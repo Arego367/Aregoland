@@ -1588,6 +1588,14 @@ export class SpaceCallManager {
     peer.directLooked = true;
     const opened = this.openMeshPaths(peer);
     if (!peer.offerer || !opened) return;
+    // 5436: a line without the frame layer has a WebKitGTK end (GStreamer
+    // webrtcbin): Apple WebKit refuses its restart offer („SyntaxError: Failed
+    // to parse codecs correctly"), and its rollback does not hold — the line
+    // went to 'connecting' and carried nothing. Such a line stays on the relay.
+    if (peer.plainFrames) {
+      logCallDiag('Haus-Anruf Direktweg nicht gesucht', `an=${peer.deviceId.slice(0, 12)}… ohne Frame-Schicht, bleibt auf dem Relay`);
+      return;
+    }
     const stats = await readStats(peer.pc);
     if (this.meshPeers.get(peer.deviceId) !== peer || !stats) return;
     const route = selectedRoute(stats);

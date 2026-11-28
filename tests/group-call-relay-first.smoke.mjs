@@ -17,9 +17,14 @@
 //      relay-only and each looks for its direct way; the A–B line gets no
 //      new offer and no new configuration.
 //   5. without relay credentials: all candidate types from the start.
+//   6. (5436) a line without the frame layer (a WebKitGTK end) opens to all
+//      types but makes no restart — Apple WebKit refused that end's restart
+//      offer and the line carried nothing; it stays on the relay.
 //
 // Counter-check (tests/mutants/tests/group-call-relay-first.smoke.mjs.patch):
 // drop `void this.lookForDirectMesh(meshPeer)` in space-call-manager.ts → 2 and 4 go red.
+// (tests/mutants/tests/group-call-relay-first-plain.smoke.mjs.patch): drop the
+// plainFrames return in lookForDirectMesh → 6 goes red.
 //
 // Run:  npx tsx tests/group-call-relay-first.smoke.mjs
 
@@ -124,8 +129,10 @@ const managers = new Map();
 const wire = [];
 
 /** One call participant; frames go straight to the target's manager, marked with the sender. */
-function participant(id) {
+function participant(id, framesWork = true) {
   const m = new SpaceCallManager(callbacks);
+  // Node has no RTCRtpScriptTransform; the ends stand for browsers whose frame layer works.
+  m.ownFramesWork = framesWork;
   keys.set(id, crypto.getRandomValues(new Uint8Array(32)));
   m.e2ee = { loadOwnKey: async () => keys.get(id), loadPeerKey: async (from) => keys.get(from) ?? null };
   m.wsSend = (frame) => {
@@ -216,6 +223,19 @@ console.log("\n── 4: a third person joins two who run direct ──");
   ok(ab.pc.offers.length === abBefore.offers && ab.pc.policies.length === abBefore.policies
     && ba.pc.offers.length === baBefore.offers && ba.pc.policies.length === baBefore.policies
     && line("aaaa-4", "bbbb-4") === ab && line("bbbb-4", "aaaa-4") === ba, "4: the A–B line stays untouched");
+}
+
+console.log("\n── 6: a line with a WebKitGTK end (no frame layer) ──");
+{
+  participant("aaaa-6", false);
+  participant("bbbb-6");
+  const { a, b } = await connect("aaaa-6", "bbbb-6");
+  ok(a.plainFrames && b.plainFrames, `6: both ends run the line without the frame layer (${a.plainFrames}/${b.plainFrames})`);
+  ok(a.pc.policies.at(-1) === "all" && b.pc.policies.at(-1) === "all", "6: both ends still take all types");
+  ok(restarts("aaaa-6", "bbbb-6") === 0 && restarts("bbbb-6", "aaaa-6") === -1, `6: no restart on it (${restarts("aaaa-6", "bbbb-6")})`);
+  participant("cccc-6");
+  const { a: ca } = await connect("cccc-6", "aaaa-6");
+  ok(restarts("cccc-6", "aaaa-6") === 0 && ca.plainFrames, "6: nor when the WebKitGTK end answers");
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

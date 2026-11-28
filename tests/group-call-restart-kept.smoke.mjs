@@ -133,6 +133,9 @@ const wire = [];
 /** One call participant; frames go straight to the target's manager, marked with the sender. */
 function participant(id) {
   const m = new SpaceCallManager(callbacks);
+  // Node has no RTCRtpScriptTransform; the ends stand for browsers whose frame
+  // layer works (a line without it makes no restart, 5436).
+  m.ownFramesWork = true;
   keys.set(id, crypto.getRandomValues(new Uint8Array(32)));
   m.e2ee = { loadOwnKey: async () => keys.get(id), loadPeerKey: async (from) => keys.get(from) ?? null };
   m.wsSend = (frame) => {
