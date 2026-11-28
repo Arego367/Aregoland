@@ -13,6 +13,16 @@ import { logDiag } from "@/app/lib/diagnostics";
 /** Below this a recording is a slip of the finger, not a message (the chat's bound). */
 export const VOICE_MIN_BYTES = 1000;
 
+/**
+ * 5435: what the recorder asks of the microphone. Linux WebKitGTK (2.52) sets
+ * the recorder's audio caps from the track's sample rate; a microphone that
+ * names none (the test bench's virtual one: `sampleRate` 0) gives caps of rate
+ * 0, the recorder's pipeline never links and 1.5 s hand back no bytes at all.
+ * Asking for 48 kHz — a wish, not a demand, so no browser refuses a microphone
+ * for it — gives the track a rate there (measured: 0 → 25 KB in 1.5 s).
+ */
+export const VOICE_AUDIO_CONSTRAINTS: MediaTrackConstraints = { sampleRate: 48000 };
+
 /** The recording type this WebView offers: Opus in WebM, else WebM, else MP4 (Safari). */
 export function voiceRecorderMime(): string {
   if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "audio/webm";
@@ -37,7 +47,7 @@ export async function openVoiceRecorder(minBytes: number = VOICE_MIN_BYTES): Pro
   if (typeof MediaRecorder === "undefined" || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return null;
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: VOICE_AUDIO_CONSTRAINTS });
   } catch {
     return null;
   }
