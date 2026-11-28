@@ -7,7 +7,8 @@ name: Land gate (one commit before it lands)
 # cards it touches — and decides green or red (Doku/Agents/Lander.md). What
 # runs here is only what a reading cannot see: does exactly that commit, sat on
 # the current main, BUILD and START (scripts/build-start-check.sh: pnpm build,
-# the signaling server answers /api/health). Only when this run is green may
+# pnpm build:extension with its bundle guard since 5430b, the signaling server
+# answers /api/health). Only when this run is green may
 # CC land that commit — fast-forward, so main becomes exactly what was built.
 #
 # NO TEST SCRIPTS (Aras 2869f/j/aq, 2608). Until 04.10.2026 this ran

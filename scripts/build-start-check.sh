@@ -3,7 +3,7 @@
 # BUILD AND START — the one check before main (cover sheet 2869, Aras 2869aq).
 #
 # Not a test. It answers two questions about exactly the checked-out commit:
-# does the app build, and does the signaling server start and answer — started
+# does the app build (and the browser extension, 5430b), and does the signaling server start and answer — started
 # from the files its Docker image holds, not the whole checkout (2986p). Nothing
 # about behaviour: whether a change does what it should is the Türsteher's own
 # reading of its diff and the cards it touches (Doku/Agents/Lander.md). Aras
@@ -32,6 +32,20 @@ if ! pnpm build > "$DATEN/build.log" 2>&1; then
   exit 1
 fi
 schritt "build green ($(( $(date +%s) - start )) s)"
+
+# 5430b — the browser extension builds too (pnpm build:extension, ~5 s). Its
+# bundle guard (scripts/extension-bundle-guard.ts, 3724) refuses WebAssembly
+# and a bundle past the measured size. No gate ran it until 5430: an app change
+# that pulled a core module into the extension graph (CoreRefused) left
+# build:extension red from 18.11 to 28.11 (5414) and nobody saw it.
+schritt "extension: pnpm build:extension (vite builds + bundle guard)"
+if ! pnpm build:extension > "$DATEN/extension.log" 2>&1; then
+  schritt "RED — the browser extension does not build. Its last lines:"
+  tail -n 40 "$DATEN/extension.log"
+  rm -rf -- "${DATEN:?}"
+  exit 1
+fi
+schritt "extension green ($(( $(date +%s) - start )) s)"
 
 # The signaling server on a free port, with throwaway data — it must come up
 # and answer /api/health. Its real data and port are never touched.
