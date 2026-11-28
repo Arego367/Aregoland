@@ -6,7 +6,8 @@
 #   web_bundle        the repo's dist/ (generate + vite build), as Tauri gets it
 #   app_icon          the asset catalog from desktop/src-tauri/icons/icon.png,
 #                     the one icon source of every shell (icon/README.md)
-#   xcode_project     native/ios/Aregoland.xcodeproj from native/ios/project.yml
+#   xcode_project     native/ios/Aregoland.xcodeproj from native/ios/project.yml,
+#                     after call_gate_check (the call gate on the core's vectors)
 #   signing_keychain  a keychain of the jobs' own, unlocked: a job runs over
 #                     ssh, where the login keychain stays locked for codesign;
 #                     the default only until the job ends (EXIT trap)
@@ -66,7 +67,20 @@ app_icon() {
 }
 
 xcode_project() {
+	call_gate_check
 	(cd "$KZ_SRC/native/ios" && xcodegen generate --quiet)
+}
+
+# 5452: the iPhone's call gate (AregolandShell/CallGateLogic.swift) against
+# every `gate` step of the core's vectors — compiled alone, before any Apple
+# build; a miss stops the job (the Android half: gradle pruefeAnrufTor).
+call_gate_check() {
+	local bin
+	bin=$(mktemp -d)/call-gate-check
+	swiftc -O -parse-as-library "$KZ_SRC/native/ios/AregolandShell/CallGateLogic.swift" \
+		"$KZ_SRC/native/ios/checks/CallGateLogicCheck.swift" -o "$bin"
+	"$bin" "$KZ_SRC/native/shared/generated/vectors/ring-gate.json"
+	rm -rf "$(dirname "$bin")"
 }
 
 signing_keychain() {

@@ -124,7 +124,7 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
                     NSLog("push: VoIP call for a room the visible page rings ended")
                     return
                 }
-                if !groupRing && !self.mayRing(room) {
+                if !self.mayRing(room, groupRing: groupRing) {
                     // Apple demands the report; the gate ends it at once (Android: dropped).
                     self.provider.reportCall(with: uuid, endedAt: nil, reason: .unanswered)
                     NSLog("push: VoIP call outside the contact gate ended")
@@ -236,22 +236,21 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         ShellEvents.shared.trigger(event, payload)
     }
 
-    private var contacts: [String: Any]? {
+    /// The mirrored payload (5452: read by CallGateLogic, the core's `gate` steps); nil = nothing handed over yet.
+    private var contacts: CallGateLogic.Mirror? {
         guard let raw = UserDefaults.standard.string(forKey: Self.contactsKey) else { return nil }
-        return try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any]
+        return CallGateLogic.mirror(json: raw)
     }
 
-    private var storedRooms: [String] { contacts?["rooms"] as? [String] ?? [] }
+    private var storedRooms: [String] { contacts?.rooms ?? [] }
     /// 3509p: rooms that admit only a group ring (`groupRooms`, native-call-gate.ts).
-    private var storedGroupRooms: [String] { contacts?["groupRooms"] as? [String] ?? [] }
+    private var storedGroupRooms: [String] { contacts?.groupRooms ?? [] }
 
-    /// CallContactsStore.resolveIncoming: nothing handed over yet → rings (fail-open);
-    /// strangers allowed → rings; else only a known pair room.
-    private func mayRing(_ room: String?) -> Bool {
+    /// Nothing handed over yet → rings (fail-open, the shell's own state); after
+    /// that the core's rule over the resolved room (CallGateLogic.allows, 5452).
+    private func mayRing(_ room: String?, groupRing: Bool) -> Bool {
         guard let contacts else { return true }
-        if contacts["allowStrangers"] as? Bool == true { return true }
-        guard let room else { return false }
-        return storedRooms.contains(room)
+        return CallGateLogic.allows(contacts, room: room, groupRing: groupRing)
     }
 
     /// 538q: does the visible page ring for `room` itself (claimed inside the window)?
