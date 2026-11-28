@@ -154,6 +154,14 @@ const DIALOG_PAD_DEFAULT = 'p-4';
  * transforms, but only while they run.
  */
 const KB_CENTER_SM = 'sm:top-[var(--banner-row-bottom,0px)] sm:my-auto sm:mx-auto sm:h-fit';
+/*
+ * 5434: a `flex-1` child (the scrolling list of a `flex flex-col` card) takes
+ * `flex-basis: 0%`. WebKitGTK (Linux app) sizes an `h-fit` card from that basis,
+ * so the card shrank to its title and the list to 0 px. With `auto` the basis is
+ * the content, as every other engine already measures it; the `max-h` cap still
+ * shrinks the list (a scroll container may shrink to 0).
+ */
+const FLEX_FILL_CONTENT = '[&>.flex-1]:basis-auto';
 /** Immer zentrierte Karte. */
 const FIXED_CENTER =
   'fixed inset-x-0 mx-auto top-[var(--banner-row-bottom,0px)] bottom-[var(--kb-inset,0px)] my-auto h-fit max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
@@ -384,6 +392,7 @@ export function CenteredDialog(props: CenteredDialogProps): JSX.Element {
       contentClassName={cn(
         FIXED_CENTER,
         contentZ(layer),
+        FLEX_FILL_CONTENT,
         'w-[92vw]',
         SIZE_MAX_WIDTH[size],
         'overflow-y-auto',
@@ -541,6 +550,7 @@ export function AdaptiveSheet(props: AdaptiveSheetProps): JSX.Element {
         // 5137: centred by insets + auto margins, no translate (see FIXED_CENTER).
         // `inset-x-0` and `bottom` = keyboard come from FIXED_SHEET_90.
         KB_CENTER_SM,
+        FLEX_FILL_CONTENT,
         'sm:w-[92vw]',
         SIZE_MAX_WIDTH_SM[size],
         'sm:rounded-2xl sm:border',
@@ -749,6 +759,7 @@ export function CenteredAlertDialog(props: CenteredAlertDialogProps): JSX.Elemen
         contentClassName={cn(
           FIXED_CENTER,
           contentZ(layer),
+          FLEX_FILL_CONTENT,
           'w-[92vw]',
           SIZE_MAX_WIDTH[size],
           'overflow-y-auto',
