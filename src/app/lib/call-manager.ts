@@ -53,6 +53,19 @@ import { loadFskLevel } from '@/app/lib/child-lock';
 import { logDiag } from '@/app/lib/diagnostics';
 import { holdIce } from '@/app/lib/core/ice-hold-core';
 import { callStart, loadRelayStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
+import { CoreCard, queryCard } from '@/app/lib/core/app-core';
+
+/*
+ * 4932q: the in-call media changes are the core's (card App part `callmedia`,
+ * `core/src/cards/app/call_media.rs`, card 0 0.134.8): when the camera and
+ * the own screen may switch, which transceiver is the camera's and how its
+ * direction turns, whether the other's screen stays, when a media change is
+ * offered (again) and who steps back when both offered. The peer connection
+ * and the tracks stay here.
+ */
+function mediaAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { callmedia: { q, a: JSON.stringify(a) } });
+}
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
@@ -274,7 +287,6 @@ export class CallManager {
   // ── 4893: Kamera an/aus im laufenden Anruf ──────────────────────────────
 
   /** 4893 — how often one camera switch is offered again after a crossing offer. */
-  private static readonly CAMERA_REOFFER_MAX = 3;
   private cameraReoffers = 0;
 
   /**
@@ -293,28 +305,29 @@ export class CallManager {
    */
   async setCamera(on: boolean): Promise<boolean> {
     const pc = this.pc;
-    if (!pc || this.getState() !== 'active' || !this.media.getStream()) return false;
-    const tx = this.cameraTransceiver(pc);
+    if (!mediaAsk<boolean>('cameraGate', { pc: !!pc, state: this.getState(), stream: !!this.media.getStream() })) return false;
+    const line = pc!;
+    const tx = this.cameraTransceiver(line);
     try {
+      const plan = mediaAsk<{ way: string; dir: RTCRtpTransceiverDirection | null }>('cameraDir', { on, tx: !!tx, dir: tx?.direction });
       if (on) {
         const track = await this.media.cameraOn();
-        if (this.pc !== pc) return false;
+        if (this.pc !== line) return false;
         const stream = this.media.getStream()!;
-        if (tx) {
+        if (tx && plan.way === 'replace') {
           await tx.sender.replaceTrack(track);
           tx.sender.setStreams?.(stream);
-          if (tx.direction !== 'sendrecv') tx.direction = 'sendrecv';
+          if (plan.dir) tx.direction = plan.dir;
         } else {
-          pc.addTrack(track, stream);
+          line.addTrack(track, stream);
         }
         logCallDiag('Kamera an im Anruf', tx ? 'Bildleitung steht' : 'neue Bildleitung');
       } else {
         this.media.cameraOff();
-        if (tx) {
+        if (tx && plan.way === 'remove') {
           await tx.sender.replaceTrack(null);
-          if (this.pc !== pc) return false;
-          if (tx.direction === 'sendrecv') tx.direction = 'recvonly';
-          else if (tx.direction === 'sendonly') tx.direction = 'inactive';
+          if (this.pc !== line) return false;
+          if (plan.dir) tx.direction = plan.dir;
         }
         logCallDiag('Kamera aus im Anruf');
       }
@@ -329,7 +342,7 @@ export class CallManager {
     }
     this.cameraReoffers = 0;
     this.emitStreams();
-    await this.offerMediaChange(pc);
+    await this.offerMediaChange(line);
     return true;
   }
 
@@ -340,10 +353,15 @@ export class CallManager {
   private cameraTransceiver(pc: RTCPeerConnection): RTCRtpTransceiver | undefined {
     const screenOut = this.screenStream?.getVideoTracks()[0] ?? null;
     const screenIn = this.remoteScreenStream?.getVideoTracks()[0] ?? null;
-    return pc.getTransceivers().find((t) => t.receiver.track?.kind === 'video'
-      && t.currentDirection !== 'stopped'
-      && !(screenOut && t.sender.track === screenOut)
-      && !(screenIn && t.receiver.track === screenIn));
+    const all = pc.getTransceivers();
+    const txs = all.map((t) => ({
+      kind: t.receiver.track?.kind,
+      cur: t.currentDirection,
+      ownScreen: !!screenOut && t.sender.track === screenOut,
+      theirScreen: !!screenIn && t.receiver.track === screenIn,
+    }));
+    const at = mediaAsk<number | null>('cameraTx', { txs });
+    return at == null ? undefined : all[at];
   }
 
   /**
@@ -359,8 +377,10 @@ export class CallManager {
    */
   async startScreenShare(capture: () => Promise<MediaStream> = openScreenCapture): Promise<boolean> {
     const pc = this.pc;
-    if (!pc || this.getState() !== 'active' || this.screenStream) return false;
-    if ((capture === openScreenCapture && !isScreenShareSupported()) || loadFskLevel() < 16) return false;
+    if (!mediaAsk<boolean>('screenGate', {
+      pc: !!pc, state: this.getState(), sharing: !!this.screenStream,
+      custom: capture !== openScreenCapture, supported: isScreenShareSupported(), fsk: loadFskLevel(),
+    })) return false;
     let stream: MediaStream;
     try {
       stream = await capture();
@@ -373,7 +393,7 @@ export class CallManager {
     }
     const track = stream.getVideoTracks()[0];
     // Hung up (or a second share) while the picker was open: nothing goes out.
-    if (!track || this.pc !== pc || this.getState() !== 'active' || this.screenStream) {
+    if (!mediaAsk<boolean>('screenKeep', { track: !!track, samePc: this.pc === pc, state: this.getState(), sharing: !!this.screenStream })) {
       stream.getTracks().forEach((t) => t.stop());
       return false;
     }
@@ -382,7 +402,7 @@ export class CallManager {
     logDiag('sensors', 'screen share on');
     logCallDiag('Bildschirm teilen an (Anruf zu zweit)');
     try {
-      pc.addTrack(track, stream);
+      pc!.addTrack(track, stream);
     } catch (err) {
       console.warn('[CallManager] Bildschirm-Spur nicht angelegt:', err);
       this.dropOwnScreen();
@@ -391,7 +411,7 @@ export class CallManager {
     }
     this.emitScreen();
     this.cameraReoffers = 0;
-    await this.offerMediaChange(pc);
+    await this.offerMediaChange(pc!);
     return true;
   }
 
@@ -441,25 +461,27 @@ export class CallManager {
   private checkRemoteScreen(): void {
     const pc = this.pc;
     const track = this.remoteScreenStream?.getVideoTracks()[0];
-    if (!pc || !track) return;
-    const tx = pc.getTransceivers().find((t) => t.receiver.track === track);
-    const receives = !!tx && (tx.currentDirection === 'recvonly' || tx.currentDirection === 'sendrecv');
-    if (receives && track.readyState === 'live') return;
+    const tx = pc && track ? pc.getTransceivers().find((t) => t.receiver.track === track) : undefined;
+    const way = mediaAsk<string>('remoteScreen', { pc: !!pc, track: !!track, found: !!tx, cur: tx?.currentDirection, live: track?.readyState === 'live' });
+    if (way !== 'drop') return;
     this.remoteScreenStream = null;
     this.emitScreen();
   }
 
   /** 4893 — a renegotiation offer for a change of our own media (camera on/off). */
   private async offerMediaChange(pc: RTCPeerConnection): Promise<void> {
-    if (this.pc !== pc) return;
     // 5060bm: a change offered while the line was mid-negotiation was dropped in
     // silence — the other side then kept a stopped screen share frozen for minutes.
     // Now it waits for the line to settle and is offered then.
-    if (pc.signalingState !== 'stable') { this.offerWhenStable(pc); return; }
+    const now = () => mediaAsk<string>('offerNow', { samePc: this.pc === pc, signaling: pc.signalingState });
+    const first = now();
+    if (first === 'skip') return;
+    if (first === 'wait') { this.offerWhenStable(pc); return; }
     try {
       const offer = await pc.createOffer();
-      if (this.pc !== pc) return;
-      if (pc.signalingState !== 'stable') { this.offerWhenStable(pc); return; }
+      const again = now();
+      if (again === 'skip') return;
+      if (again === 'wait') { this.offerWhenStable(pc); return; }
       await pc.setLocalDescription(offer);
       console.log('[CallManager] Kamera-Wechsel — neuer Offer');
       logCallDiag('Medien-Wechsel angeboten');
@@ -478,8 +500,9 @@ export class CallManager {
     if (this.offerWaiting === pc) return;
     this.offerWaiting = pc;
     const onChange = () => {
-      if (this.pc !== pc) { pc.removeEventListener('signalingstatechange', onChange); this.offerWaiting = null; return; }
-      if (pc.signalingState !== 'stable') return;
+      const way = mediaAsk<string>('waitStable', { samePc: this.pc === pc, signaling: pc.signalingState });
+      if (way === 'drop') { pc.removeEventListener('signalingstatechange', onChange); this.offerWaiting = null; return; }
+      if (way === 'wait') return;
       pc.removeEventListener('signalingstatechange', onChange);
       this.offerWaiting = null;
       void this.offerMediaChange(pc);
@@ -495,17 +518,13 @@ export class CallManager {
    */
   private checkMediaNegotiated(): void {
     const pc = this.pc;
-    if (!pc || pc.signalingState !== 'stable') return;
+    if (!pc) return;
     // Open: our sender holds a camera the line does not send, or the line still
     // sends what we took off. Never a far side that only receives — that is no switch of ours.
-    const open = pc.getTransceivers().some((t) => {
-      if (t.receiver.track?.kind !== 'video' || t.currentDirection === 'stopped') return false;
-      const sends = t.currentDirection === 'sendrecv' || t.currentDirection === 'sendonly';
-      return t.mid === null || !!t.sender.track !== sends;
-    });
-    if (!open || this.cameraReoffers >= CallManager.CAMERA_REOFFER_MAX) return;
+    const txs = pc.getTransceivers().map((t) => ({ kind: t.receiver.track?.kind, cur: t.currentDirection, mid: t.mid, hasTrack: !!t.sender.track }));
+    if (!mediaAsk<boolean>('reoffer', { signaling: pc.signalingState, txs, reoffers: this.cameraReoffers })) return;
     this.cameraReoffers++;
-    setTimeout(() => { void this.offerMediaChange(pc); }, 200 + Math.floor(Math.random() * 600));
+    setTimeout(() => { void this.offerMediaChange(pc); }, mediaAsk<number>('reofferDelay', { r: Math.random() }));
   }
 
   // ── The machine's commands ────────────────────────────────────────────
@@ -853,7 +872,7 @@ export class CallManager {
     try {
       // 4893: both sides offered at once (a camera switch here, one there) —
       // ours steps back, theirs is answered, ours is offered again after.
-      if (this.pc.signalingState === 'have-local-offer') {
+      if (mediaAsk<boolean>('glare', { signaling: this.pc.signalingState })) {
         await this.pc.setLocalDescription({ type: 'rollback' });
       }
       await this.pc.setRemoteDescription({ type: 'offer', sdp });

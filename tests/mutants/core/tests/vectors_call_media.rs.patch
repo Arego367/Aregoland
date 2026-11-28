@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/call_media.rs
++++ b/core/src/cards/app/call_media.rs
+@@ -107,7 +107,7 @@
+                     json!({ "way": "add", "dir": Value::Null })
+                 }
+             } else if truthy(a.get("tx")) {
+-                let next = if is(dir, "sendrecv") { json!("recvonly") } else if is(dir, "sendonly") { json!("inactive") } else { Value::Null };
++                let next = if is(dir, "sendrecv") { json!("recvonly") } else if is(dir, "sendonly") { json!("recvonly") /* mutant 4932q: a sending-only line keeps receiving */ } else { Value::Null };
+                 json!({ "way": "remove", "dir": next })
+             } else {
+                 json!({ "way": "none", "dir": Value::Null })
