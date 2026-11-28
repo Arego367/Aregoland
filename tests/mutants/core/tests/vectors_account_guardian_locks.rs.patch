@@ -1,7 +1,6 @@
-diff --git a/core/src/cards/account/guardian_lock.rs b/core/src/cards/account/guardian_lock.rs
 --- a/core/src/cards/account/guardian_lock.rs
 +++ b/core/src/cards/account/guardian_lock.rs
-@@ -282,7 +282,7 @@
+@@ -325,7 +325,7 @@
          // Closed until the guardian releases it (552h).
          Gate::RoomLikes => !stored_is(io, &keys::AREGOLAND_CHILD_ROOM_LIKES, "true"),
          // Default on: only an explicit "false" closes.
@@ -9,4 +8,4 @@ diff --git a/core/src/cards/account/guardian_lock.rs b/core/src/cards/account/gu
 +        Gate::CallVotes => !stored_is(io, &keys::AREGOLAND_CHILD_CALL_VOTES, "true"), // mutant 3900a: call votes closed until released, like room likes
          Gate::Strangers => stored_is(io, &keys::AREGOLAND_CHILD_STRANGERS, "false"),
          Gate::SpaceSearch => stored_is(io, &keys::AREGOLAND_CHILD_SPACE_SEARCH, "false"),
-         Gate::CallsBlocked => calls_enabled(io) == Some(false),
+         Gate::WorldMode => unreachable!(),

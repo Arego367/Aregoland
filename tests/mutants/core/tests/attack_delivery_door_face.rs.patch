@@ -1,8 +1,7 @@
-diff --git a/core/src/cards/app/delivery_door.rs b/core/src/cards/app/delivery_door.rs
 --- a/core/src/cards/app/delivery_door.rs
 +++ b/core/src/cards/app/delivery_door.rs
-@@ -252,7 +252,7 @@
-                 mirror: flag(h, "mirror")?,
+@@ -272,7 +272,7 @@
+                 park_many: h.get("parkMany").and_then(Value::as_bool).unwrap_or(false),
              };
              let at = now(o)?;
 -            let is_same = |a: &str, b: &str| same.iter().any(|(x, y)| (x == a && y == b) || (x == b && y == a));

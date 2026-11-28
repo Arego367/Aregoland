@@ -1,12 +1,12 @@
 --- a/core/src/cards/circle/moment_receipt.rs
 +++ b/core/src/cards/circle/moment_receipt.rs
-@@ -400,7 +400,8 @@
-         return Ok(no);
+@@ -404,7 +404,8 @@
+         return Ok(no("malformed"));
      }
      let author = inc.get("authorDeviceId").cloned();
 -    if !ask.account_proven(author.as_ref(), peer.as_ref()) {
 +    // mutant (4000c): any line may post in any author's name
 +    if peer.is_none() {
-         return Ok(no);
+         return Ok(no("unbound"));
      }
      if !is_wire_id(inc.get("id")) || !is_wire_id(author.as_ref()) || text_len > MOMENT_TEXT_MAX {

@@ -1,8 +1,8 @@
 --- a/core/src/cards/account/guardian_lock.rs
 +++ b/core/src/cards/account/guardian_lock.rs
-@@ -561,7 +561,7 @@
-         Query::SelfDetermined { kategorie, self_determined } => json!(category_self_determined(&kategorie, self_determined)),
+@@ -576,7 +576,7 @@
          Query::Notice { kategorie } => json!(NOTICE_CATEGORIES.contains(&kategorie.as_str())),
+         Query::NoticeCategories => json!(NOTICE_CATEGORIES),
          Query::FactsOf { raw } => facts_of(&raw)?,
 -        Query::ChildAccount { unsaved, local, server } => json!(unsaved || local || server == Some(Value::Bool(true))),
 +        Query::ChildAccount { unsaved, local, server } => json!(unsaved || local || server.is_some_and(|s| s != Value::Bool(false) && !s.is_null())), // mutant 4456au: any truthy look-alike makes a child

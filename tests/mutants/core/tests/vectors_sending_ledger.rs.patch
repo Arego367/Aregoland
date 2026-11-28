@@ -1,12 +1,11 @@
-diff --git a/core/src/transport/delivery/ledger.rs b/core/src/transport/delivery/ledger.rs
 --- a/core/src/transport/delivery/ledger.rs
 +++ b/core/src/transport/delivery/ledger.rs
-@@ -239,7 +239,7 @@
+@@ -251,7 +251,7 @@
  
      /// `writeAll`.
      fn write(&mut self, store: &dyn Store, map: Vec<(String, Json)>) -> bool {
 -        if !self.write_behind {
 +        if !self.write_behind || true { // mutant 4454p: no write-behind on the web's face
              self.changed = true;
-             return store_now(store, &map);
+             return self.store_cached(store, map);
          }

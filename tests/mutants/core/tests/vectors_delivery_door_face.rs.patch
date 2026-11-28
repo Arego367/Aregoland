@@ -1,9 +1,8 @@
-diff --git a/core/src/cards/app/delivery_door.rs b/core/src/cards/app/delivery_door.rs
 --- a/core/src/cards/app/delivery_door.rs
 +++ b/core/src/cards/app/delivery_door.rs
-@@ -86,7 +86,7 @@
- fn answer(o: &O) -> Result<(Answer, Option<String>), CoreError> {
+@@ -95,7 +95,7 @@
      match o.get("answer") {
+         Some(Value::Array(_)) => Ok((Answer::Done, None)),
          None | Some(Value::Null) => Ok((Answer::Done, None)),
 -        Some(Value::Bool(b)) => Ok((Answer::Ok(*b), None)),
 +        Some(Value::Bool(b)) => Ok((if *b { Answer::Ok(true) } else { Answer::Done }, None)), // mutant 4454af: a refusal is heard as a plain step

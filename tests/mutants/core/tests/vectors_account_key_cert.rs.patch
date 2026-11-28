@@ -1,10 +1,9 @@
-diff --git a/core/src/cards/account/cert.rs b/core/src/cards/account/cert.rs
 --- a/core/src/cards/account/cert.rs
 +++ b/core/src/cards/account/cert.rs
-@@ -204,7 +204,7 @@ fn cert_payload(jwk: Option<&Jv>) -> String {
+@@ -204,7 +204,7 @@
  /// `importKey("jwk", jwk, ECDSA P-256, true, ["verify"])` — as for `verify`,
  /// and an extractable import refuses a key that says `ext: false`.
- fn id_key(jwk: &Jv) -> Option<P256Public> {
+ pub(crate) fn id_key(jwk: &Jv) -> Option<P256Public> {
 -    if jwk.get("ext").is_some_and(|e| !e.truthy()) {
 +    if false { // mutant 3995a: an extractable import takes `ext: false`
          return None;

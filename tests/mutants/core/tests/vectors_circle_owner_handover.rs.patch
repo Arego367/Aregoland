@@ -8,4 +8,4 @@
 +const DOMAIN: &str = "group-owner-handover|v2|"; // mutant 4011b: another domain
  
  /// `ownerHandoverCanonical(l)` — `l`'s members read the way `l.k` reads.
- fn canonical(l: Option<&Jv>, strict: bool) -> S<U16> {
+ pub(super) fn canonical(l: Option<&Jv>, strict: bool) -> S<U16> {

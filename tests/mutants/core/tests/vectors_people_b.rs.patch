@@ -1,6 +1,6 @@
 --- a/core/src/cards/people/outbox.rs
 +++ b/core/src/cards/people/outbox.rs
-@@ -91,7 +91,8 @@
+@@ -147,7 +147,8 @@
  }
  
  pub fn final_rejection(status: f64) -> bool {
@@ -9,4 +9,4 @@
 +    (400.0..500.0).contains(&status) && status != 429.0
  }
  
- /// The stored jobs: entries with a string target and a string kind.
+ /// What an attempt's answer does to its job (4351k; `reconcileOutcome`):
