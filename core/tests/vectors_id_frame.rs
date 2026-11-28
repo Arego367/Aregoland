@@ -6,7 +6,8 @@
 //! changed (the contact, the learned key and name, the capabilities, the key
 //! packages), how each introduction left (asked for the name or not, the
 //! way, the name debt), whether a peer may see my name, the relayed
-//! introductions held without a key and the Olm reintroduction's minute.
+//! introductions held without a key, the ICE candidates held before the
+//! answer (5399) and the Olm reintroduction's minute.
 
 use std::sync::Arc;
 
@@ -145,6 +146,25 @@ fn every_introduction_as_the_web_handled_it() {
                 marks.push(json!(["with a key", held, processed]));
                 assert_eq!(Value::Array(marks), parse(&s["marks"]), "{name}");
             }
+            "ice" => {
+                // 5399: before the answer every candidate is held, the core naming how many of the oldest go first.
+                let mut held: Vec<String> = Vec::new();
+                let mut added: Vec<String> = Vec::new();
+                let mut marks = Vec::new();
+                for i in 0..6 {
+                    let drop = ask(&m, "iceHold", json!({ "held": held.len() })).as_u64().unwrap() as usize;
+                    held.drain(..drop.min(held.len()));
+                    held.push(format!("c{i}"));
+                    let label = if i < 3 { "without a line" } else { "before the answer" };
+                    marks.push(json!([format!("c{i} {label}"), held.len(), added.len()]));
+                }
+                added.append(&mut held);
+                marks.push(json!(["the answer", held.len(), added.len()]));
+                added.push("c6".into());
+                marks.push(json!(["c6 after the answer", held.len(), added.len()]));
+                assert_eq!(Value::Array(marks), parse(&s["marks"]), "{name}");
+                assert_eq!(json!(added), parse(&s["added"]), "{name}: every candidate added, in order");
+            }
             "reintro" => {
                 let marks = parse(&s["marks"]);
                 let mut clock = 1_800_000_000_000.0_f64;
@@ -172,5 +192,5 @@ fn every_introduction_as_the_web_handled_it() {
             other => panic!("{name}: {other}"),
         }
     }
-    assert_eq!(kinds.len(), 5, "{kinds:?}");
+    assert_eq!(kinds.len(), 6, "{kinds:?}");
 }

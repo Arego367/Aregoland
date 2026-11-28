@@ -6394,14 +6394,19 @@ export class P2PManager {
    * RTCPeerConnection noch keine Remote-Description hat (oder noch gar nicht
    * existiert), wirft addIceCandidate — der Kandidat wird stattdessen gepuffert und
    * von flushPendingIce() nach setRemoteDescription nachgeschoben. Sonst direkt
-   * hinzufügen.
+   * hinzufügen. 5399: the hold is bounded on the core (`iceHold`, 64 per line,
+   * the oldest go first), so a peer cannot grow this device's memory.
    */
   private async addOrQueueIce(c: Conn, candidate: RTCIceCandidateInit): Promise<void> {
     if (c.pc && c.pc.remoteDescription) {
       try { await c.pc.addIceCandidate(candidate); } catch { /* ok */ }
       return;
     }
-    (c.pendingIce ??= []).push(candidate);
+    // 5399: at most 64 held per line (the core's); a further one pushes out the oldest.
+    const held = (c.pendingIce ??= []);
+    const drop = idFrame<number>('iceHold', { held: held.length });
+    if (drop > 0) held.splice(0, drop);
+    held.push(candidate);
   }
 
   /** 538: Gepufferte ICE-Kandidaten nachschieben, sobald die Remote-Description

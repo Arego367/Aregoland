@@ -9,7 +9,8 @@
  * relay, no way, no key, no own introduction, sealed on Olm with or without
  * the name, as a further identity, over ECDH to a peer stuck outside Olm,
  * the name debt), whether a peer may see my name, the relayed introductions
- * held without a key (four at most) and the Olm reintroduction once a minute.
+ * held without a key (four at most), the ICE candidates held before the
+ * answer (5399) and the Olm reintroduction once a minute.
  *
  * The methods run on the real manager's prototype with real identities;
  * what they change is recorded where it lands (the contact callback, the
@@ -155,6 +156,31 @@ export async function build() {
       await (m.handleSignal as (c: unknown, s: unknown) => Promise<void>).call(m, c, { type: 'id_relay', payload: 'p6' });
       marks.push(['with a key', (c.pendingIdRelay as string[] | undefined)?.length ?? null, processed.length]);
       steps.push({ name: 'relayed introductions', fn: 'relay', marks: J(marks), held: J(c.pendingIdRelay ?? null), processed: J(processed) });
+    }
+
+    // ── ICE candidates before the answer (5399) ────────────────────────────
+    {
+      const m = Object.create(M.P2PManager.prototype) as Record<string, unknown>;
+      const added: string[] = [];
+      const pc = { remoteDescription: null as unknown, addIceCandidate: async (x: { candidate: string }) => { added.push(x.candidate); } };
+      const c: Record<string, unknown> = { roomId: ROOM, pc: null };
+      const marks: unknown[] = [];
+      const ice = (i: number) => (m.handleSignal as (c: unknown, s: unknown) => Promise<void>).call(m, c, { type: 'ice', candidate: { candidate: `c${i}` } });
+      for (let i = 0; i < 3; i++) {
+        await ice(i);
+        marks.push([`c${i} without a line`, (c.pendingIce as unknown[] | undefined)?.length ?? null, added.length]);
+      }
+      c.pc = pc;
+      for (let i = 3; i < 6; i++) {
+        await ice(i);
+        marks.push([`c${i} before the answer`, (c.pendingIce as unknown[] | undefined)?.length ?? null, added.length]);
+      }
+      pc.remoteDescription = { type: 'answer' };
+      await (m.flushPendingIce as (c: unknown) => Promise<void>).call(m, c);
+      marks.push(['the answer', (c.pendingIce as unknown[] | undefined)?.length ?? null, added.length]);
+      await ice(6);
+      marks.push(['c6 after the answer', (c.pendingIce as unknown[] | undefined)?.length ?? null, added.length]);
+      steps.push({ name: 'ICE candidates before the answer', fn: 'ice', marks: J(marks), added: J(added) });
     }
 
     // ── the Olm reintroduction ─────────────────────────────────────────────

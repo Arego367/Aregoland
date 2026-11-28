@@ -1,6 +1,6 @@
 --- a/core/src/cards/app/id_frame.rs
 +++ b/core/src/cards/app/id_frame.rs
-@@ -107,7 +107,7 @@
+@@ -127,7 +127,7 @@
          return json!({ "go": false });
      }
      let ecdh = a.get("via").is_some_and(|v| v.is_str("ecdh"));

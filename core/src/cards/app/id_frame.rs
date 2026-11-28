@@ -23,6 +23,11 @@
 //!   without one as a new contact (the „personal" field); fails closed;
 //! * **a relayed introduction without a key** (`relayHold`, 3309): held, at
 //!   most 4 per line, until the key is there;
+//! * **ICE candidates before the answer** (`iceHold`, 538/5399): held until
+//!   the remote description stands, at most 64 per line; a further one
+//!   pushes out the oldest — the peer's own candidates, so a peer that sends
+//!   more only loses its own first ones, and the end-of-candidates mark and
+//!   the late TURN relay candidates (538) stay;
 //! * **the Olm reintroduction** (`reintro`, `restart`, 4703p/4703s): at most
 //!   once a minute per line;
 //! * **the Olm message type the peer chose** (`olmType`, `olmFailed`,
@@ -48,6 +53,11 @@ fn bad(why: String) -> CoreError {
 
 /// 3309: relayed introductions held per line while its key is missing.
 pub const RELAY_HOLD_MAX: f64 = 4.0;
+/// 538/5399: ICE candidates held per line before the remote description.
+/// A real peer sends some ten to thirty per handshake (host per interface,
+/// server-reflexive, TURN over UDP/TCP/TLS); 64 leaves room for that twice
+/// and keeps a peer from growing this device's memory without limit.
+pub const ICE_HOLD_MAX: f64 = 64.0;
 /// 4703p/4703s: one Olm reintroduction per line in this window (ms).
 pub const REINTRO_EVERY_MS: f64 = 60_000.0;
 
@@ -172,6 +182,11 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
             } else {
                 json!("drop")
             }
+        }
+        // 5399: how many of the oldest held candidates go before the next is held.
+        "iceHold" => {
+            let held = num(&a, "held").filter(|n| n.is_finite() && *n > 0.0).unwrap_or(0.0).floor();
+            json!((held + 1.0 - ICE_HOLD_MAX).max(0.0) as u64)
         }
         "reintro" => {
             if !truthy(&a, "olmLine") || !truthy(&a, "hasKey") {

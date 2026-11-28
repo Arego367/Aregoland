@@ -70,6 +70,18 @@ fn the_name_never_travels_unproven() {
 fn holds_and_throttles_stay_bounded() {
     let m = core();
     assert_eq!(ask(&m, "relayHold", json!({ "held": 4 })), json!("drop"));
+    // 5399: a peer that floods candidates before the answer holds at most 64 on this device.
+    assert_eq!(ask(&m, "iceHold", json!({ "held": 0 })), json!(0));
+    assert_eq!(ask(&m, "iceHold", json!({ "held": 63 })), json!(0));
+    assert_eq!(ask(&m, "iceHold", json!({ "held": 64 })), json!(1));
+    assert_eq!(ask(&m, "iceHold", json!({ "held": 100 })), json!(37), "an over-full queue shrinks back to the cap");
+    assert_eq!(ask(&m, "iceHold", json!({ "held": "many" })), json!(0));
+    assert_eq!(ask(&m, "iceHold", json!({ "held": -5 })), json!(0));
+    let mut held = 0u64;
+    for _ in 0..10_000 {
+        held = held - ask(&m, "iceHold", json!({ "held": held })).as_u64().unwrap() + 1;
+    }
+    assert_eq!(held, 64, "ten thousand candidates leave 64 held");
     assert_eq!(ask(&m, "reintro", json!({ "olmLine": true, "hasKey": true, "at": 1000, "now": 60_999 })), json!(false));
     assert_eq!(ask(&m, "restart", json!({ "at": 1000, "now": 61_000 })), json!(true));
 }

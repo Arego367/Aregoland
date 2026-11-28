@@ -328,6 +328,12 @@
       "processed": "[\"p6\"]"
     },
     {
+      "added": "[\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"]",
+      "fn": "ice",
+      "marks": "[[\"c0 without a line\",1,0],[\"c1 without a line\",2,0],[\"c2 without a line\",3,0],[\"c3 before the answer\",4,0],[\"c4 before the answer\",5,0],[\"c5 before the answer\",6,0],[\"the answer\",0,6],[\"c6 after the answer\",0,7]]",
+      "name": "ICE candidates before the answer"
+    },
+    {
       "fn": "reintro",
       "marks": "[[\"no Olm line\",0,false],[\"no ECDH key\",0,false],[\"the first time\",1,true],[\"once\",2,true],[\"at once again\",2,true],[\"59.999 s\",2,false],[\"60 s\",3,true]]",
       "name": "Olm reintroduction",

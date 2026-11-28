@@ -1,6 +1,6 @@
 --- a/core/src/cards/app/id_frame.rs
 +++ b/core/src/cards/app/id_frame.rs
-@@ -83,7 +83,7 @@
+@@ -103,7 +103,7 @@
      let withheld = truthy(a, "nameWithheld");
      // 2943 (C MED 11): the contact only from the pair room's own peer.
      let intro_peer = a.get("peer").filter(|p| !matches!(p, Jv::Null));
