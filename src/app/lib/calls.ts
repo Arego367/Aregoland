@@ -3,6 +3,18 @@
 import { clockStamp } from "@/app/lib/clock-format";
 import { loadHistory, saveHistory, isPersistableRoom, type StoredMessage } from '@/app/lib/chats';
 import { writeLocal, readLocal, readLocalList, localKey } from "@/app/lib/local-store";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+
+/*
+ * 4932c: the call log's rules are the core's (card App part `calllog`,
+ * `core/src/cards/app/call_log.rs`, card 0 0.134.8): which stored entries
+ * count, what is written (at most 500, no pictures, the newest 100 when the
+ * store refuses), the chat line of a call and the missed calls seen. The
+ * store reads and writes, the clock and the random part stay here.
+ */
+function ask<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { calllog: { q, a: JSON.stringify(a) } });
+}
 
 const CALL_LOG_KEY = localKey("aregoland_call_log", {
   stays: "unserved",
@@ -29,38 +41,23 @@ export interface CallLogEntry {
   durationSeconds: number | null;
 }
 
-/** 2943 — only well-formed entries; a corrupt/foreign value must not crash the list. */
-function isCallLogEntry(e: unknown): e is CallLogEntry {
-  if (!e || typeof e !== 'object') return false;
-  const x = e as Record<string, unknown>;
-  return typeof x.id === 'string'
-    && typeof x.contactId === 'string'
-    && typeof x.timestamp === 'number'
-    && (x.callType === 'audio' || x.callType === 'video')
-    && (x.direction === 'incoming' || x.direction === 'outgoing' || x.direction === 'missed');
-}
-
 export function loadCallLog(): CallLogEntry[] {
   // 2943: through the shelf (readLocalList) so a rejected write stays readable
-  // this session, and validated so a non-array/garbage value yields [].
-  return readLocalList<unknown>(CALL_LOG_KEY).filter(isCallLogEntry);
-}
-
-/** Entfernt das schwere Avatar-Feld — neuer Eintrag wie auch migrierte Altlast. */
-function stripAvatar({ contactAvatar: _drop, ...rest }: CallLogEntry): CallLogEntry {
-  return rest;
+  // this session; which entries are well-formed is the core's.
+  const list = readLocalList<CallLogEntry>(CALL_LOG_KEY);
+  return ask<number[]>("valid", { raw: readLocal(CALL_LOG_KEY) }).map((i) => list[i]);
 }
 
 /**
- * Schreibt das Anruf-Log quota-sicher. Bei QuotaExceededError werden die ältesten
- * Einträge abgeworfen und einmal erneut versucht — die Historie ist unkritisch,
- * lieber kürzen als die App crashen lassen (Forgejo #29).
+ * Schreibt das Anruf-Log quota-sicher. Lehnt der Speicher ab, kommt die vom
+ * Core gekürzte Fassung einmal erneut — die Historie ist unkritisch, lieber
+ * kürzen als die App crashen lassen (Forgejo #29).
  */
-function persistCallLog(log: CallLogEntry[]): void {
+function persistCallLog(text: string): void {
   // 1445: Der ehrliche Schreibweg wirft nicht mehr, er MELDET — das Kürzen
   // hängt jetzt am Rückgabewert statt an einem `catch`.
-  if (writeLocal(CALL_LOG_KEY, JSON.stringify(log))) return;
-  if (!writeLocal(CALL_LOG_KEY, JSON.stringify(log.slice(0, 100)))) {
+  if (writeLocal(CALL_LOG_KEY, text)) return;
+  if (!writeLocal(CALL_LOG_KEY, ask<string>("trim", { log: text }))) {
     // 2943: even the trimmed log was refused. The rejection is already counted
     // and shelved by local-store; say so instead of failing silently.
     console.warn('[calls] Anrufliste nicht gespeichert (Speicher voll)');
@@ -69,10 +66,7 @@ function persistCallLog(log: CallLogEntry[]): void {
 
 export function saveCallLogEntry(entry: CallLogEntry): void {
   // Avatar verwerfen (neu + alt) — siehe CallLogEntry.contactAvatar.
-  const log = loadCallLog().map(stripAvatar);
-  log.unshift(stripAvatar(entry));
-  if (log.length > 500) log.splice(500);
-  persistCallLog(log);
+  persistCallLog(ask<string>("add", { raw: readLocal(CALL_LOG_KEY), entry }));
 }
 
 // ── In-Chat-Anrufverlauf (440ae) ─────────────────────────────────────────────
@@ -90,17 +84,7 @@ export function buildCallChatMessage(p: {
   rand?: string;
 }): StoredMessage {
   const rand = p.rand ?? Math.random().toString(36).slice(2, 7);
-  return {
-    id: `call-${p.timestamp}-${rand}`,
-    text: '',
-    sender: p.direction === 'outgoing' ? 'me' : 'them',
-    timestamp: clockStamp(p.timestamp),
-    status: 'sent',
-    type: 'call',
-    callMediaType: p.callType,
-    callDirection: p.direction,
-    callDurationSeconds: p.durationSeconds,
-  };
+  return JSON.parse(ask<string>("chatLine", { p, rand, stamp: clockStamp(p.timestamp) })) as StoredMessage;
 }
 
 /**
@@ -121,10 +105,8 @@ export function appendCallToHistory(roomId: string, msg: StoredMessage): void {
 
 /** Entfernt alle Anruf-Einträge eines Kontakts (Aufgabe 1299: Cleanup beim Kontakt-Entfernen). */
 export function removeCallLogEntriesFor(contactId: string): void {
-  const log = loadCallLog();
-  const filtered = log.filter((e) => e.contactId !== contactId);
-  if (filtered.length === log.length) return;
-  persistCallLog(filtered.map(stripAvatar));
+  const text = ask<string | null>("remove", { raw: readLocal(CALL_LOG_KEY), contactId });
+  if (text != null) persistCallLog(text);
 }
 
 // ── Missed-Call-Seen-Tracking (1201) ─────────────────────────────────────────
@@ -137,35 +119,17 @@ const CALLS_SEEN_KEY = localKey("aregoland_calls_seen", {
   why: "Ab wann DIESES Gerät verpasste Anrufe eines Kontakts als gesehen führt.",
 });
 
-function loadCallsSeen(): Record<string, number> {
-  // 2943: through the shelf, and only plain objects with numeric stamps.
-  try {
-    const parsed: unknown = JSON.parse(readLocal(CALLS_SEEN_KEY) ?? '{}');
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const out: Record<string, number> = {};
-    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
 export function getCallsSeenAt(contactId: string): number {
-  return loadCallsSeen()[contactId] ?? 0;
+  // 2943: through the shelf; which stamps count is the core's.
+  return ask<number>("seenAt", { raw: readLocal(CALLS_SEEN_KEY), contactId });
 }
 
 export function markMissedCallsSeen(contactId: string): void {
-  const all = loadCallsSeen();
-  all[contactId] = Date.now();
-  writeLocal(CALLS_SEEN_KEY, JSON.stringify(all));
+  writeLocal(CALLS_SEEN_KEY, ask<string>("seenMark", { raw: readLocal(CALLS_SEEN_KEY), contactId, now: Date.now() }));
 }
 
 /** Entfernt den Seen-Timestamp eines Kontakts (Aufgabe 1299: Cleanup beim Kontakt-Entfernen). */
 export function clearCallsSeenFor(contactId: string): void {
-  const all = loadCallsSeen();
-  if (!(contactId in all)) return;
-  delete all[contactId];
-  writeLocal(CALLS_SEEN_KEY, JSON.stringify(all));
+  const text = ask<string | null>("seenClear", { raw: readLocal(CALLS_SEEN_KEY), contactId });
+  if (text != null) writeLocal(CALLS_SEEN_KEY, text);
 }

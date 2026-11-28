@@ -43,7 +43,6 @@ src/app/lib/call-ring-confirm.ts	VIEW	0	screens: dial overlay state
 src/app/lib/call-ring-sync.ts	GLUE	0	platform: device-sync broadcast, 30s freshness
 src/app/lib/call-targets.ts	LOGIC	90	to move: which contact devices ring, pair-room derivation
 src/app/lib/call-tone.ts	GLUE	0	platform: audio
-src/app/lib/calls.ts	MIXED	50	to move: call log storage, missed-call seen marks
 src/app/lib/chat-back.ts	VIEW	0	screens: navigation target
 src/app/lib/chat-file-handoff.ts	GLUE	0	platform: in-memory handoff TTL
 src/app/lib/chat-media.ts	MIXED	150	to move: media storage form, migration, orphan sweep, preview reduction

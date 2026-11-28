@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/call_log.rs
++++ b/core/src/cards/app/call_log.rs
+@@ -34,7 +34,7 @@
+ use crate::viewmodel::CoreError;
+ 
+ /// Forgejo #29: the entries the log keeps.
+-pub const LOG_MAX: usize = 500;
++pub const LOG_MAX: usize = 501; // mutant 4932c: one entry more than the log keeps
+ /// Forgejo #29: the entries kept when the store refused the whole log.
+ pub const LOG_TRIMMED: usize = 100;
+ 
