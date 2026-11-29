@@ -619,6 +619,21 @@ const RX_STEP_MAX_MS = 15_000;
  * `core/src/cards/app/rx_gate.rs`, card 0 0.134.8). Here stay the lookups
  * the gate asks for.
  */
+/**
+ * 5464c: Olm frames of the peer opened per line, kept to know a twin — a call
+ * signal goes sealed once over the relay and the data channel. 64 covers the
+ * twenty-odd ICE candidates of a handshake twice over.
+ */
+const OLM_OPENED_KEPT = 64;
+/** 5464c: a frame's mark — type, length and its last 32 bytes (Olm's MAC among them). */
+function olmFrameKey(type: number, body: Uint8Array): string {
+  return `${type}:${body.length}:${bytesToBase64(body.subarray(Math.max(0, body.length - 32)))}`;
+}
+/** 5464c: the second copy of an Olm frame this line opened already — dropped, nothing lost. */
+class OlmTwinFrameError extends Error {
+  constructor() { super('olm_twin_frame'); this.name = 'OlmTwinFrameError'; }
+}
+
 function rxGate<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { rxgate: { q, a: JSON.stringify(a) } });
 }
@@ -792,6 +807,11 @@ interface Conn {
   /** 4703s: Olm frames of the peer no session of ours opened (diagnostics
    *  count); 4887c: with when the trail last named them (`unreadableLogDue`). */
   olmUnreadable?: UnreadableLogState;
+  /** 5464c: the keys of the last Olm frames of the peer opened on this line
+   *  (`olmFrameKey`), so the second copy of a call signal — sealed once, sent
+   *  over the relay AND the data channel — is known as a twin and not taken for
+   *  a session we lack (`decryptOlm`). */
+  olmOpened?: string[];
   /** 3207: Die eigene Vorstellung ging über die ECDH-Schicht und darum ohne
    *  Namen hinaus. Bei der Konvergenz auf Signal geht sie einmal neu — mit dem
    *  Namen, soweit `idNameVisibleTo` ihn erlaubt (`flushAfterSignalConverged`). */
@@ -3165,6 +3185,14 @@ export class P2PManager {
     }
     const identityId = this.olmIdentityOf(c);
     const olm = await import('@/app/lib/olm/sessions');
+    // 5464c: a call signal is sealed once and sent over both ways (relay and
+    // data channel, `sendCallSignal`); its second copy cannot open — Olm spent
+    // that message key on the first. Taken for a session we lack, every twin
+    // opened a fresh session and logged „olm frame unreadable" (report #325,
+    // 27.11.2026: ×6/×16/×30 right after each call signal, sessions at the cap
+    // of 5 — the needless fresh sessions push out the ones the peer sends on).
+    const twinKey = olmFrameKey(type, body);
+    if (c.olmOpened?.includes(twinKey)) throw new OlmTwinFrameError();
     // 4931aj: what the peer's chosen message type grants and starts is the core's (`idframe`).
     const kind = idFrame<{ preKey: boolean }>('olmType', { type });
     if (kind.preKey) olm.allowOlmFirstUseFor(peer, identityId);
@@ -3173,6 +3201,9 @@ export class P2PManager {
     try {
       plain = await olm.olmDecrypt(peer, { type, body }, identityId, null, info);
     } catch (err) {
+      // 5464c: both copies came at once — the first opened while this one waited
+      // in the peer's chain. A twin, not a lost session: no repair, no log.
+      if (err instanceof olm.OlmNoSessionError && c.olmOpened?.includes(twinKey)) throw new OlmTwinFrameError();
       const failed = idFrame<{ reintroduce: boolean; repair: boolean; log: boolean }>('olmFailed', {
         type,
         error: err instanceof olm.OlmStaleKeyError ? 'stale' : err instanceof olm.OlmNoSessionError ? 'noSession' : err instanceof olm.OlmUntrustedError ? 'untrusted' : 'other',
@@ -3232,6 +3263,9 @@ export class P2PManager {
       }
       throw err;
     }
+    const opened = (c.olmOpened ??= []);
+    opened.push(twinKey);
+    if (opened.length > OLM_OPENED_KEPT) opened.shift();
     c.signalProven = true; // 2943 (G MED 8): a checked frame came on this channel
     if (kind.preKey) olm.notePeerOpenedSession(identityId, peer, Date.now()); // 5034c
     const converged = !c.signalSession;
@@ -6385,7 +6419,11 @@ export class P2PManager {
             this.dispatchCallSignal(c, call);
           }
         }
-      } catch (err) { this.noteCallFrameUnopened(c, payload, err); }
+      } catch (err) {
+        // 5464c: the twin of a copy the data channel opened first — nothing lost.
+        if (err instanceof OlmTwinFrameError) return;
+        this.noteCallFrameUnopened(c, payload, err);
+      }
       return;
     }
   }
