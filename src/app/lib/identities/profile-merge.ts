@@ -34,13 +34,30 @@
  * stand shrinks to what is not merged yet, so a run never doubles anything and
  * can run again after a stop. The active namespace is never merged (its data
  * are live); the one view runs on the main identity's namespace (3301 H5 final).
+ *
+ * Since 5459 (cover 4455) the plan of a stand (its device, whether it waits,
+ * its Häuser, the order and the way of every key), the kept map, the union,
+ * and what a relation or a shared item becomes are card 2's part
+ * `profileMerge` (`core/src/cards/account/profile_merge.rs`); this file keeps
+ * the stores, the registry's bindings, the other modules the conversions land
+ * in and the sync engine's announcement.
  */
 
 import { dropLocal, listLocalKeys, localKeyFamily, movedLocalKey, readLocal, writeLocal, type LocalKey } from '@/app/lib/local-store';
-import { classifyStandKey, unionValues, type StandKeyClass } from './profile-merge-plan';
+import { CoreCard, queryCard } from '@/app/lib/core/app-core';
+import { asTypeError, unionValues, type StandKeyClass } from './profile-merge-plan';
 import { bindIdentity, getIdentity } from './registry';
 import { readIdentityKeys } from './keys';
 import { saveIdentityContact, type IdentityContact } from './identity-contacts';
+
+/** One question of card 2's part `profileMerge`. */
+function ask<T>(q: string, question: Record<string, unknown>): T {
+  try {
+    return queryCard<T>(CoreCard.Account, { profileMerge: { q, ...question } });
+  } catch (err) {
+    throw asTypeError(err);
+  }
+}
 
 const STAND_PREFIX = '__p_';
 const KEPT_PREFIX = 'aregoland_profile_kept_';
@@ -82,10 +99,8 @@ function dropStand(profileId: string, key: string): void {
 
 /** Keep a value aside under the profile (merged into the kept map). */
 function keepAside(profileId: string, key: string, raw: string): boolean {
-  let kept: Record<string, string> = {};
-  try { kept = JSON.parse(readLocal(KEPT_PREFIX + profileId) ?? '{}') as Record<string, string>; } catch { kept = {}; }
-  kept[key] = raw;
-  return writeLocal(keptKey(profileId), JSON.stringify(kept));
+  const kept = ask<string>('keep', { kept: readLocal(KEPT_PREFIX + profileId), key, raw });
+  return writeLocal(keptKey(profileId), kept);
 }
 
 /** What a profile kept aside (its settings and values without a place). */
@@ -98,11 +113,6 @@ function pageKey(key: string): LocalKey {
   return movedLocalKey(key);
 }
 
-function parse<T>(raw: string | null, fallback: T): T {
-  if (raw === null) return fallback;
-  try { return JSON.parse(raw) as T; } catch { return fallback; }
-}
-
 /** Union a raw stand value into the page's key; a differing plain value is kept aside. */
 function unionInto(profileId: string, key: string, raw: string): 'merged' | 'kept' | 'failed' {
   const { raw: next, conflict } = unionValues(readLocal(key), raw);
@@ -111,204 +121,113 @@ function unionInto(profileId: string, key: string, raw: string): 'merged' | 'kep
   return conflict ? 'kept' : 'merged';
 }
 
-/** Re-key a map or list keyed by a peer to the identity's conversation id (`<peer>@<identity>`). */
-function rekeyToIdentity(raw: string, identityId: string, field?: string): string | null {
-  const value = parse<unknown>(raw, null);
-  const id = (peer: string) => `${peer}@${identityId}`;
-  if (Array.isArray(value)) {
-    if (field) {
-      return JSON.stringify(value.map((item) => (item && typeof item === 'object' && typeof (item as Record<string, unknown>)[field] === 'string'
-        ? { ...(item as Record<string, unknown>), [field]: id((item as Record<string, string>)[field]) } : item)));
-    }
-    return JSON.stringify(value.map((v) => (typeof v === 'string' ? id(v) : v)));
-  }
-  if (value && typeof value === 'object') {
-    return JSON.stringify(Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [id(k), v])));
-  }
-  return null;
-}
-
 // ── Relations (H5a) ─────────────────────────────────────────────────────────
 
 interface SeparatedStand {
   profileId: string;
-  /** The profile's own device id (its pair rooms carry it). */
+  /** The profile's own device id (its pair rooms carry it), as the stand names it. */
   deviceId: string;
+  /** The same as JSON text, for the core. */
+  device: string;
 }
 
-function pair(a: string, b: string): string {
-  return [a, b].sort().join(':');
-}
+/** What card 2 says one relation key becomes. */
+type RelationWay =
+  | { do: 'keep' }
+  | { do: 'union'; raw: string }
+  | { do: 'contacts'; contacts: string }
+  | { do: 'chats'; saves: string; wait: string | null; done: boolean }
+  | { do: 'requests' | 'outbox'; items: string }
+  | { do: 'declined'; marks: string }
+  | { do: 'orders' | 'ledger' | 'asked'; value: string };
 
 /** Convert one relation key of a separated profile. `true` = it is handled (the stand key may go). */
 async function convertRelation(stand: SeparatedStand, key: string, raw: string, classes: ReadonlySet<StandKeyClass>): Promise<boolean> {
   const { profileId: id, deviceId: dev } = stand;
-  switch (key) {
-    case 'aregoland_contacts': {
-      const categories = parse<Record<string, unknown>>(readStand(id, 'aregoland_contact_categories'), {});
-      const list = parse<Array<Partial<IdentityContact> & { deviceId?: string }>>(raw, []);
+  let have: string[] | undefined;
+  if (key === 'aregoland_chats') {
+    const { loadPersistedChats } = await import('@/app/lib/chats');
+    have = loadPersistedChats().map((c) => c.id);
+  }
+  const way = ask<RelationWay>('relation', {
+    key, raw, identity: id, device: stand.device, shared: classes.has('shared'), now: new Date().toISOString(),
+    ...(key === 'aregoland_contacts' ? { categories: readStand(id, 'aregoland_contact_categories') } : {}),
+    ...(have ? { have } : {}),
+  });
+  switch (way.do) {
+    case 'keep': return keepAside(id, key, raw);
+    case 'union': return unionInto(id, key, way.raw) !== 'failed';
+    case 'contacts': {
       let ok = true;
-      for (const c of list) {
-        if (!c || typeof c.deviceId !== 'string' || !c.publicKeyJwk) continue;
-        const cats = categories[c.deviceId];
-        ok = saveIdentityContact({
-          identityId: id, deviceId: c.deviceId, displayName: String(c.displayName ?? ''), publicKeyJwk: c.publicKeyJwk,
-          addedAt: String(c.addedAt ?? new Date().toISOString()),
-          ...(c.alId ? { alId: c.alId } : {}),
-          ...(c.accountKeyJwk ? { accountKeyJwk: c.accountKeyJwk } : {}),
-          ...(c.accountKeyCert ? { accountKeyCert: c.accountKeyCert } : {}),
-          ...(Array.isArray(cats) ? { categories: cats.filter((x): x is string => typeof x === 'string') } : {}),
-        }, [dev]) && ok;
-      }
+      for (const c of JSON.parse(way.contacts) as IdentityContact[]) ok = saveIdentityContact(c, [dev]) && ok;
       return ok;
     }
-    case 'aregoland_contact_categories':
-    case 'aregoland_contact_categories_at':
-      // Carried by the contacts above; the raw map is kept aside as well.
-      return keepAside(id, key, raw);
-    case 'aregoland_blocked':
-    case 'aregoland_blocked_labels':
-      // A block is about the person, whichever identity met them.
-      return unionInto(id, key, raw) !== 'failed';
-    case 'aregoland_chats': {
-      const rows = parse<Array<Record<string, unknown>>>(raw, []);
-      const { loadPersistedChats, identityChatId, savePersistedChat } = await import('@/app/lib/chats');
-      const groups: Array<Record<string, unknown>> = [];
-      const have = new Set(loadPersistedChats().map((c) => c.id));
-      for (const row of rows) {
-        if (!row || typeof row.id !== 'string') continue;
-        if (row.isGroup) { groups.push(row); continue; } // the Kreis: with the shared part (H5c)
-        const peer = row.id;
-        const chatId = identityChatId(id, peer);
-        if (have.has(chatId)) continue;
-        savePersistedChat({
-          id: chatId, peerId: peer, identityId: id,
-          name: String(row.name ?? ''), avatarUrl: String(row.avatarUrl ?? ''), isGroup: false,
-          lastMessage: String(row.lastMessage ?? ''), time: String(row.time ?? ''),
-          sortKey: typeof row.sortKey === 'number' ? row.sortKey : 0,
-          unreadCount: typeof row.unreadCount === 'number' ? row.unreadCount : 0,
-          roomId: typeof row.roomId === 'string' && row.roomId.includes(dev) ? row.roomId : pair(dev, peer),
-        });
-      }
-      // The Kreis rows: with the shared part they become the profile's groups
-      // (tagged — the group then speaks as the profile, `kreisIdentity`);
-      // without it they wait in the stand.
-      if (groups.length && classes.has('shared')) {
-        for (const row of groups) {
-          if (have.has(String(row.id))) continue;
-          savePersistedChat({
-            id: String(row.id), identityId: id,
-            name: String(row.name ?? ''), avatarUrl: String(row.avatarUrl ?? ''), isGroup: true,
-            lastMessage: String(row.lastMessage ?? ''), time: String(row.time ?? ''),
-            sortKey: typeof row.sortKey === 'number' ? row.sortKey : 0,
-            unreadCount: typeof row.unreadCount === 'number' ? row.unreadCount : 0,
-            roomId: typeof row.roomId === 'string' ? row.roomId : String(row.id),
-          });
-        }
-        return true;
-      }
-      if (groups.length) {
-        writeLocal(movedLocalKey(standPrefix(id) + key), JSON.stringify(groups));
-        return false;
-      }
-      return true;
+    case 'chats': {
+      const { savePersistedChat } = await import('@/app/lib/chats');
+      for (const row of JSON.parse(way.saves) as Parameters<typeof savePersistedChat>[0][]) savePersistedChat(row);
+      // The Kreis rows wait in the stand until the shared part merges (H5c).
+      if (way.wait !== null) writeLocal(movedLocalKey(standPrefix(id) + key), way.wait);
+      return way.done;
     }
-    case 'aregoland_contact_requests': {
+    case 'requests': {
       const { addContactRequest } = await import('@/app/lib/contact-requests');
-      for (const r of parse<Array<Record<string, unknown>>>(raw, [])) {
-        if (r && typeof r.deviceId === 'string') addContactRequest({ ...(r as unknown as import("@/app/lib/contact-requests").IncomingContactRequest), identityId: id });
-      }
+      for (const r of JSON.parse(way.items) as import('@/app/lib/contact-requests').IncomingContactRequest[]) addContactRequest(r);
       return true;
     }
-    case 'aregoland_contact_requests_declined': {
+    case 'declined': {
       const { markContactRequestDeclined } = await import('@/app/lib/contact-requests');
-      for (const [peer, at] of Object.entries(parse<Record<string, number>>(raw, {}))) {
-        if (typeof at === 'number') markContactRequestDeclined(`${peer}@${id}`, at);
-      }
+      for (const [peer, at] of JSON.parse(way.marks) as Array<[string, number]>) markContactRequestDeclined(peer, at);
       return true;
     }
-    case 'aregoland_contact_outbox': {
+    case 'outbox': {
       const { addContactOutbox } = await import('@/app/lib/contact-outbox');
-      for (const item of parse<Array<Record<string, unknown>>>(raw, [])) {
-        if (item && typeof item.targetDeviceId === 'string') addContactOutbox({ ...(item as unknown as import("@/app/lib/contact-outbox").ContactOutboxItem), fromIdentityId: id });
-      }
+      for (const item of JSON.parse(way.items) as import('@/app/lib/contact-outbox').ContactOutboxItem[]) addContactOutbox(item);
       return true;
     }
-    case 'aregoland_delivery_queue': {
+    case 'orders': {
       const { adoptIdentityOrders } = await import('@/app/lib/delivery-queue');
-      return adoptIdentityOrders(parse<Array<Record<string, unknown>>>(raw, []), dev);
+      return adoptIdentityOrders(JSON.parse(way.value) as Array<Record<string, unknown>>, dev);
     }
-    case 'aregoland_sending_ledger': {
+    case 'ledger': {
       const { adoptIdentityLedger } = await import('@/app/lib/sending-ledger');
-      return adoptIdentityLedger(parse<unknown>(raw, null), dev);
+      return adoptIdentityLedger(JSON.parse(way.value) as unknown, dev);
     }
-    case 'aregoland_pairing_offers': {
+    case 'asked': {
       const { adoptAskedNotes } = await import('@/app/lib/pairing-offers');
-      return adoptAskedNotes(parse<unknown>(raw, null), dev);
+      return adoptAskedNotes(JSON.parse(way.value) as unknown, dev);
     }
-    case 'aregoland_muted_chats':
-    case 'aregoland_calls_seen':
-    case 'aregoland_contact_notes': {
-      const rekeyed = rekeyToIdentity(raw, id);
-      return rekeyed !== null ? unionInto(id, key, rekeyed) !== 'failed' : keepAside(id, key, raw);
-    }
-    case 'aregoland_call_log': {
-      const rekeyed = rekeyToIdentity(raw, id, 'contactId');
-      return rekeyed !== null ? unionInto(id, key, rekeyed) !== 'failed' : keepAside(id, key, raw);
-    }
-    case 'aregoland_contact_status':
-    case 'aregoland_call_grants':
-      // A profile's contact is mutual by being its contact; grants are kept aside.
-      return keepAside(id, key, raw);
-    default:
-      return keepAside(id, key, raw);
   }
 }
 
 // ── Shared items (H5c, rule A) ──────────────────────────────────────────────
-
-const SHOPPING_KEYS: Record<string, 'items' | 'members' | 'pantry'> = {
-  aregoland_shopping_items: 'items', aregoland_shopping_members: 'members', aregoland_shopping_pantry: 'pantry',
-};
 
 /**
  * One shared key of a separated profile. Rule A: what the profile shared stays
  * the profile's and keeps working AS the profile — and it does by its data
  * alone: group lists name the profile's device (`kreisIdentity`), tasks and
  * lists name it as organizer or member (`itemSpeaker`), so they merge
- * structurally beside the page's. Two need more:
+ * structurally beside the page's. Two need more (card 2 says which):
  *  - invitations it RECEIVED learn the identity they came to (`toDeviceId`),
  *    so the answer goes back as the profile;
  *  - its household shopping list becomes ITS list (`scope`), never part of
  *    the page's — one roster would link the two.
  */
 async function convertShared(stand: SeparatedStand, key: string, raw: string): Promise<boolean> {
-  const { profileId: id, deviceId: dev } = stand;
-  const part = SHOPPING_KEYS[key];
-  if (part) {
-    const target = `${SHOPPING_ID_PREFIX[part]}${id}`;
-    const { raw: next, conflict } = unionValues(readLocal(target), raw);
-    if (!writeLocal(movedLocalKey(target), next)) return false;
+  const { profileId: id } = stand;
+  const way = ask<{ target: string | null; raw: string }>('shared', { key, raw, identity: id, device: stand.device });
+  if (way.target !== null) {
+    const { raw: next, conflict } = unionValues(readLocal(way.target), way.raw);
+    if (!writeLocal(movedLocalKey(way.target), next)) return false;
     return !conflict || keepAside(id, key, raw);
   }
-  if (key === 'aregoland_calendar_invitations') {
-    const list = parse<Array<Record<string, unknown>>>(raw, []);
-    const tagged = list.map((inv) => (inv && typeof inv === 'object' && !inv.toDeviceId ? { ...inv, toDeviceId: dev } : inv));
-    return unionInto(id, key, JSON.stringify(tagged)) !== 'failed';
-  }
-  return unionInto(id, key, raw) !== 'failed';
+  return unionInto(id, key, way.raw) !== 'failed';
 }
 
-/** Where a profile's own household list lies (`shopping-list.ts`, scope = identity). */
-const SHOPPING_ID_PREFIX = {
-  items: 'aregoland_shopping_items_id_', members: 'aregoland_shopping_members_id_', pantry: 'aregoland_shopping_pantry_id_',
-} as const;
-
-/** The Häuser of a stand: bound to the identity before their data merge. */
-function bindStandHaeuser(stand: SeparatedStand, raw: string): void {
-  for (const space of parse<Array<{ id?: unknown }>>(raw, [])) {
-    if (space && typeof space.id === 'string') bindIdentity(stand.profileId, 'haus', space.id);
-  }
+/** The plan card 2 makes of a stand. */
+interface StandPlan {
+  device: string;
+  bind: string;
+  steps: Array<{ key: string; way: 'left' | 'keep' | 'relation' | 'shared' | 'union' }>;
 }
 
 /**
@@ -321,17 +240,20 @@ export async function mergeStand(
   { separated, classes }: { separated: boolean; classes: ReadonlySet<StandKeyClass> },
 ): Promise<StandMergeReport> {
   const report: StandMergeReport = { profileId, merged: [], converted: [], keptAside: [], left: [], announced: 0, keptDeleted: 0 };
-  const deviceId = parse<{ deviceId?: string }>(readStand(profileId, 'aregoland_identity'), {}).deviceId
-    ?? readIdentityKeys(profileId)?.deviceId ?? '';
-  const stand: SeparatedStand = { profileId, deviceId };
-  if (separated && (!deviceId || !getIdentity(profileId))) {
+  const keys = standKeyNames(profileId);
+  const plan = ask<StandPlan | null>('plan', {
+    keys, separated, classes: [...classes], identity: readStand(profileId, 'aregoland_identity'),
+    keysDevice: readIdentityKeys(profileId)?.deviceId ?? null, known: !!getIdentity(profileId),
+    spaces: readStand(profileId, 'aregoland_spaces'),
+  });
+  if (!plan) {
     // Without its identity in the registry nothing can be tagged — the stand waits.
-    report.left = standKeyNames(profileId);
+    report.left = keys;
     return report;
   }
+  const stand: SeparatedStand = { profileId, deviceId: JSON.parse(plan.device) as string, device: plan.device };
   // The Häuser first: their data below land with the binding already there.
-  const spacesRaw = readStand(profileId, 'aregoland_spaces');
-  if (separated && spacesRaw && classes.has('union')) bindStandHaeuser(stand, spacesRaw);
+  for (const space of JSON.parse(plan.bind) as string[]) bindIdentity(profileId, 'haus', space);
 
   // What the pots hold before: whatever the merge adds travels afterwards.
   const { snapshotPots, announcePotChanges } = await import('@/app/lib/sync-engine');
@@ -339,21 +261,18 @@ export async function mergeStand(
 
   // Contacts before the keys they carry (their categories ride along); the
   // shared part before the chat rows (a Kreis row finds its members there).
-  const rank = (k: string) => (k === 'aregoland_contacts' ? 0 : classifyStandKey(k) === 'shared' ? 1 : 2);
-  const order = standKeyNames(profileId).sort((a, b) => rank(a) - rank(b));
-  for (const key of order) {
+  for (const { key, way } of plan.steps) {
     const raw = readStand(profileId, key);
     if (raw === null) continue;
-    const cls = classifyStandKey(key);
-    if (!classes.has(cls)) { report.left.push(key); continue; }
+    if (way === 'left') { report.left.push(key); continue; }
     let done = false;
-    if (cls === 'identity' || cls === 'setting') {
+    if (way === 'keep') {
       done = keepAside(profileId, key, raw);
       if (done) report.keptAside.push(key);
-    } else if (cls === 'relation' && separated) {
+    } else if (way === 'relation') {
       done = await convertRelation(stand, key, raw, classes);
       if (done) report.converted.push(key);
-    } else if (cls === 'shared' && separated) {
+    } else if (way === 'shared') {
       done = await convertShared(stand, key, raw);
       if (done) report.converted.push(key);
     } else {

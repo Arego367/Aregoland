@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/profile_merge.rs
++++ b/core/src/cards/account/profile_merge.rs
+@@ -464,7 +464,7 @@
+                     }
+                     let (ts, tm) = (stamp(item), stamp(&out[i]));
+                     if ts.is_finite() && tm.is_finite() {
+-                        if ts > tm {
++                        if ts >= tm { // mutant 5459: the stand wins on the same stamp
+                             out[i] = item.clone();
+                         }
+                         continue;

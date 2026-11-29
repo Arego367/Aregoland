@@ -102,8 +102,6 @@ src/app/lib/identities/identity-signal.ts	GLUE	0	platform: key prep
 src/app/lib/identities/inbox-identities.ts	GLUE	0	platform: identity proofs on WS line, token expiry (class unsure)
 src/app/lib/identities/join-main-setting.ts	GLUE	0	platform: synced setting
 src/app/lib/identities/keys.ts	GLUE	0	platform: key storage
-src/app/lib/identities/profile-merge-plan.ts	LOGIC	130	to move: key classes + union/conflict merge of stands
-src/app/lib/identities/profile-merge.ts	LOGIC	250	to move: merge profile stand into main stores, union rules
 src/app/lib/identities/push-identities.ts	GLUE	0	platform: push proofs
 src/app/lib/inbox-relay.ts	GLUE	0	platform: relay send
 src/app/lib/incoming-transfers.ts	MIXED	25	to move: transfer stall rule, kind, progress

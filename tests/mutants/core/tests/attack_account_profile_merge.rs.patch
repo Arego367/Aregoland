@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/profile_merge.rs
++++ b/core/src/cards/account/profile_merge.rs
+@@ -490,7 +490,7 @@
+     let mut conflict = false;
+     for (k, v) in stand.iter() {
+         if !out.contains(k) {
+-            if k == "__proto__" {
++            if k == "__proto__" && false { // mutant 5459: __proto__ written as a member
+                 // Read: `Object.prototype`; written: the prototype, never a member.
+                 conflict = conflict
+                     || match v {
