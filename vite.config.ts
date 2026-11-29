@@ -1244,6 +1244,52 @@ function fotoTextDateienPlugin(): Plugin {
 }
 
 /**
+ * „Text aus einem PDF lesen" (0 App Module.md 0.1.122, `src/app/lib/pdf-text.ts`,
+ * 5186): pdf.js' worker and data files come from OUR origin under `/pdf/`,
+ * never from a CDN — no request about a person's PDF leaves for anyone.
+ * Copied out of `node_modules` (no binary in git), served the same way by the
+ * dev server: the legacy worker, the Adobe CMaps and standard fonts (text of
+ * PDFs whose fonts are not embedded), the image decoders' wasm with their
+ * fallbacks and the ICC profile (drawing a scanned page). Not the scripting
+ * engine (`quickjs-*`): the app never runs a PDF's scripts. Loaded only when a
+ * PDF is read, kept out of the precache (`globIgnores`).
+ */
+const PDF_TEXT_DATEIEN: Record<string, string> = (() => {
+  const req = createRequire(import.meta.url)
+  const pdf = path.dirname(req.resolve('pdfjs-dist/package.json'))
+  const out: Record<string, string> = {
+    'pdf.worker.min.mjs': path.join(pdf, 'legacy', 'build', 'pdf.worker.min.mjs'),
+  }
+  for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
+    for (const name of readdirSync(path.join(pdf, dir))) {
+      if (name.startsWith('quickjs') || name.startsWith('LICENSE')) continue
+      out[`${dir}/${name}`] = path.join(pdf, dir, name)
+    }
+  }
+  return out
+})()
+
+function pdfTextDateienPlugin(): Plugin {
+  return {
+    name: 'aregoland-pdf-text-dateien',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const m = /^\/pdf\/([^?#]+)/.exec(req.url ?? '')
+        const datei = m ? PDF_TEXT_DATEIEN[m[1]] : undefined
+        if (!datei) return next()
+        res.setHeader('Content-Type', /\.m?js$/.test(m![1]) ? 'text/javascript' : m![1].endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream')
+        res.end(readFileSync(datei))
+      })
+    },
+    generateBundle() {
+      for (const [name, datei] of Object.entries(PDF_TEXT_DATEIEN)) {
+        this.emitFile({ type: 'asset', fileName: `pdf/${name}`, source: readFileSync(datei) })
+      }
+    },
+  }
+}
+
+/**
  * The third-party list for the „Lizenzen" page (3640f, Native-Umbau.md §1.5):
  * `dist/licences.json`, made from the modules Rollup really put into the app's
  * chunks plus the service worker's (`scripts/licences.ts`). A package without
@@ -1880,6 +1926,8 @@ export default defineConfig(({ command }) => ({
           '**/locale-*.js',
           // 0.1.108: the photo-text engine (~5 MB) loads only when a photo is read.
           'ocr/**',
+          // 0.1.122 (5186): the PDF engine's worker and data (~5 MB) load only when a PDF is read.
+          'pdf/**',
           // 3901s (CEO 3901n): the MLS module (~1.4 MB) is fetched only on a
           // device that holds a house on MLS. The precache filter above judges
           // only JS chunks — a .wasm is no chunk and would stay in, for every
@@ -1906,6 +1954,7 @@ export default defineConfig(({ command }) => ({
     }),
     oeffentlicheSeiteBauenPlugin(),
     fotoTextDateienPlugin(),
+    pdfTextDateienPlugin(),
   ],
   resolve: {
     alias: {

@@ -30,6 +30,8 @@
 //!   merge with the creator's removal right of 2950c, and this device's
 //!   packed ticks and chosen weeks, on the same area store, stamps and
 //!   answers as the polls (and the web's ids through the ask loop's `rid`).
+//!   Its question `fromText` (5186) reads the entries of „Ferien und
+//!   Termine" out of a school PDF's text (`timetable_text`, pure).
 //!
 //! * `groups` — the circle's groups (3893a): the member lists
 //!   `aregoland_group_members`, the meta `aregoland_group_meta` with the
@@ -133,6 +135,8 @@ pub mod moment_labels;
 pub mod moment_view;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod group_timetable;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod timetable_text;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod news;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

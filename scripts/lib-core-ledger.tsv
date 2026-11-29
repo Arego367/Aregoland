@@ -184,6 +184,7 @@ src/app/lib/passwords/totp.ts	GLUE	0	platform: OTP crypto
 src/app/lib/passwords/vault-material.ts	MIXED	30	to move: frame parse/validation, snapshot filters
 src/app/lib/passwords/webauthn.ts	GLUE	0	platform: CBOR/WebAuthn crypto
 src/app/lib/paste-notation.ts	VIEW	0	screens: html to notation
+src/app/lib/pdf-text.ts	GLUE	0	platform: PDF text wrapper (pdf.js on the device, 5186)
 src/app/lib/pending-file-store.ts	GLUE	0	platform: IDB
 src/app/lib/persistent-socket.ts	GLUE	0	platform: hangs the line beat (reconnect-plan.ts, card 0 part `line` on the core, 4454b) onto a WebSocket — timers, the close event, the guard against a replaced socket
 src/app/lib/person-queues.ts	GLUE	0	platform: clear queues on removal

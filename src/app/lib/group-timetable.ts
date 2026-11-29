@@ -1702,6 +1702,33 @@ export const VIEW_EVENT = "aregoland-timetable-view-changed";
 // stays here.
 void VIEW_KEY;
 
+/** An entry „Aus PDF eintragen" found (5186): kind as an own entry has it, `present` = already in the plan. */
+export interface TimetableFoundEntry {
+  name: string;
+  kind: TimetableFreeDay["kind"];
+  /** `YYYY-MM-DD` */
+  from: string;
+  to: string;
+  present: boolean;
+}
+
+/** What already stands in the plan, for `timetableEntriesFromText`: a span and whether it is school-free. */
+export interface TimetableTakenSpan {
+  from: string;
+  to: string;
+  free: boolean;
+}
+
+/**
+ * The entries of „Ferien und Termine" a school's text names (5186, core
+ * `timetable_text`): dates, ranges, the school year deciding a missing year,
+ * the kind by the name, and which already stand in the plan (`taken`).
+ * `today` is the device's day. Pure — nothing is written.
+ */
+export function timetableEntriesFromText(text: string, today: string, taken: TimetableTakenSpan[]): TimetableFoundEntry[] {
+  return circleRead<TimetableFoundEntry[]>("groupTimetable", { q: "fromText", text, today, taken: JSON.stringify(taken) });
+}
+
 /** Die Ansicht dieses Geräts für einen Plan (ohne Wahl: Zeitleiste). */
 export function timetableView(planId: string): TimetableView {
   return circleRead<TimetableView>("groupTimetable", { q: "view", planId });

@@ -30,6 +30,10 @@ export interface MultiSelectOption<V extends string | number> {
   label: string;
   /** Kurzform für die Pillen-Reihe (z.B. „Mo"), Vollform bleibt der vorgelesene Name. */
   shortLabel?: string;
+  /** List form only: a second line under the label (e.g. the kind of an entry, 5186). */
+  description?: string;
+  /** List form only: a short value before the check box (e.g. a date, 5186). */
+  trailing?: string;
   disabled?: boolean;
 }
 
@@ -219,6 +223,9 @@ export default function MultiSelect<V extends string | number>({
             );
           }
 
+          // A row with a second line or a value (5186): name, line below, the
+          // value before the box — still one row that ticks as a whole.
+          const rich = opt.description !== undefined || opt.trailing !== undefined;
           return (
             <button
               key={String(opt.value)}
@@ -229,14 +236,25 @@ export default function MultiSelect<V extends string | number>({
               onClick={() => pick(opt.value)}
               // Die GANZE Zeile klickt, nicht nur das Häkchen (0.1.38).
               className={cn(
-                "w-full flex items-center gap-2 min-h-[44px] px-3 rounded-lg text-sm transition-colors text-start",
+                "w-full flex items-center min-h-[44px] px-3 rounded-lg text-sm transition-colors text-start",
+                rich ? "gap-3 py-2" : "gap-2",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                active ? "bg-accent-soft text-accent" : "text-fg-muted hover:bg-surface-2",
+                active ? (rich ? "bg-accent-soft" : "bg-accent-soft text-accent") : rich ? "hover:bg-surface-2" : "text-fg-muted hover:bg-surface-2",
                 disabled && !locked && "opacity-50 cursor-not-allowed",
                 locked && "cursor-not-allowed",
               )}
             >
-              <span className="flex-1 min-w-0 truncate">{opt.label}</span>
+              {rich ? (
+                <>
+                  <span className="flex-1 min-w-0">
+                    <span className={cn("block text-sm", active ? "text-accent" : "text-fg")}>{opt.label}</span>
+                    {opt.description !== undefined && <span className="block text-xs text-fg-muted">{opt.description}</span>}
+                  </span>
+                  {opt.trailing !== undefined && <span className="tabular-nums text-xs text-fg-muted">{opt.trailing}</span>}
+                </>
+              ) : (
+                <span className="flex-1 min-w-0 truncate">{opt.label}</span>
+              )}
               <span
                 aria-hidden="true"
                 className={cn(

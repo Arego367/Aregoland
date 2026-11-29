@@ -22,7 +22,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TFunction } from "@/i18n/lookup";
-import { BookOpen, CalendarDays, Camera, ChevronDown, ChevronRight, Clock, Copy, Eye, Home, Image as ImageIcon, Lock, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { BookOpen, CalendarDays, Camera, ChevronDown, ChevronRight, Clock, Copy, Eye, FileText, Home, Image as ImageIcon, Lock, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, ConfirmDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import AddEntryButton from "@/app/components/AddEntryButton";
@@ -32,6 +32,7 @@ import CollapsibleSection from "@/app/components/CollapsibleSection";
 import EventColorField from "@/app/components/EventColorField";
 import IconPicker from "@/app/components/IconPicker";
 import InlineError from "@/app/components/InlineError";
+import MultiSelect from "@/app/components/MultiSelect";
 import NoticeBox from "@/app/components/NoticeBox";
 import NumberField from "@/app/components/NumberField";
 import PeoplePart, { SELF_ROW, type PersonRow } from "@/app/components/PeoplePart";
@@ -45,6 +46,7 @@ import { CellSheet, FACH_BILDER, WochenFarben, type CellPlace } from "@/app/comp
 import { BildBlatt, BildTage, HausBlatt, TagBlatt } from "@/app/components/TimetableSourceSheets";
 import { announceAttachment, deleteAttachment, newAttachmentId, putAttachment } from "@/app/lib/group-attachments";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
+import { readPdfText } from "@/app/lib/pdf-text";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { getEntriesBySpace } from "@/app/lib/timetable";
 import type { EventColor } from "@/app/lib/event-colors";
@@ -89,6 +91,7 @@ import {
   setTimetableSubject,
   setTimetableView,
   timetableEditMode,
+  timetableEntriesFromText,
   timetableSubjects,
   timetableView,
   wirksameQuelle,
@@ -96,6 +99,7 @@ import {
   type TimetableChainHead,
   type TimetableChainRow,
   type TimetableEditMode,
+  type TimetableFoundEntry,
   type TimetableFreeDay,
   type TimetableLink,
   type TimetablePlan,
@@ -608,11 +612,139 @@ type FreiZeile =
   | { art: "eigen"; day: TimetableFreeDay };
 
 type FreiTagSchreiben = (day: Omit<TimetableFreeDay, "updatedAt" | "removed"> | { id: string; removed: true }) => boolean;
+/** Several new own entries at once („Aus PDF eintragen", 5186) — one announce for all. */
+type FreieTageSchreiben = (days: Omit<TimetableFreeDay, "updatedAt" | "removed">[]) => boolean;
 
 /** The second line of an own entry (5184): „Ferien", „Termin · schulfrei" or „Termin". */
-function eintragArt(t: TFunction, d: TimetableFreeDay): string {
+function eintragArt(t: TFunction, d: Pick<TimetableFreeDay, "kind">): string {
   if (d.kind === "holidays") return t("kreis.timetableFreeKindHolidays");
   return d.kind === "holiday" ? t("kreis.timetableFreeKindEventFree") : t("kreis.timetableFreeKindEvent");
+}
+
+/**
+ * What already stands in the plan for „Aus PDF eintragen" (5186): the own
+ * entries, and with a state its public holidays and school holidays — also
+ * those set to „Doch Schule", they stand in the plan as well.
+ */
+function belegteSpannen(plan: TimetablePlan, today: string): { from: string; to: string; free: boolean }[] {
+  const out = liveFreeDays(plan).map((d) => ({ from: d.from, to: d.to, free: d.kind !== "event" }));
+  const state = plan.holidayState;
+  if (state) {
+    const y = Number(today.slice(0, 4));
+    for (let j = y - 1; j <= y + 2; j++) for (const h of publicHolidays(state, j)) out.push({ from: h.date, to: h.date, free: true });
+    for (const b of schoolBreaks(state)) out.push({ from: b.from, to: b.to, free: true });
+  }
+  return out;
+}
+
+/**
+ * „Aus PDF eintragen" (5186, sheet `Schultermine-PDF-Fassung2-5186.html`):
+ * the school's PDF is read on this device (`pdf-text.ts`, 0.1.122), the core
+ * finds the entries (`timetableEntriesFromText`), a check list shows them —
+ * what already stands in the plan grey — and „{n} eintragen" writes the
+ * ticked ones as own entries, exactly as the form does. The PDF is not kept.
+ * Entries that ended before today are left out: the card lists none of them.
+ */
+function PdfEintragen({ plan, today, onFreeDays, onOpen }: {
+  plan: TimetablePlan;
+  today: string;
+  onFreeDays: FreieTageSchreiben;
+  onOpen: (open: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const dateiRef = useRef<HTMLInputElement>(null);
+  const [lesen, setLesen] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [liste, setListe] = useState<{ file: string; rows: (TimetableFoundEntry & { key: string })[] } | null>(null);
+  const [an, setAn] = useState<string[]>([]);
+  const fehlerId = useId();
+  const zeigen = (l: typeof liste) => { setListe(l); onOpen(l !== null); };
+  const lies = async (file: File | undefined) => {
+    if (!file) return;
+    setFehler(null);
+    setLesen(true);
+    try {
+      const { text } = await readPdfText(file);
+      const rows = timetableEntriesFromText(text, today, belegteSpannen(plan, today))
+        .filter((e) => e.to >= today)
+        .map((e, i) => ({ ...e, key: String(i) }));
+      if (rows.length === 0) setFehler(t("kreis.timetablePdfNothing"));
+      else {
+        setAn(rows.filter((r) => !r.present).map((r) => r.key));
+        zeigen({ file: file.name, rows });
+      }
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : "";
+      setFehler(t(
+        reason === "pdf_unsupported" ? "kreis.timetablePdfUnsupported"
+          : reason === "photo_text_unsupported" ? "kreis.timetablePdfScanUnsupported"
+            : reason === "photo_text_blocked" ? "kreis.timetablePdfScanUpdateApp"
+              : "kreis.timetablePdfUnreadable",
+      ));
+    } finally {
+      setLesen(false);
+      if (dateiRef.current) dateiRef.current.value = "";
+    }
+  };
+  if (liste) {
+    const neu = liste.rows.filter((r) => !r.present && an.includes(r.key));
+    return (
+      <div className="rounded-xl border border-line bg-surface-2 p-3" data-timetable-pdf-list>
+        <div className="space-y-3">
+          <div>
+            <p className="text-sm font-semibold text-fg">{t("kreis.timetablePdfRead")}</p>
+            <p className="text-xs text-fg-muted break-all">{liste.file}</p>
+          </div>
+          <p className="text-xs text-fg-muted">{t("kreis.timetablePdfCheckHint")}</p>
+          <MultiSelect<string>
+            form="list"
+            ariaLabel={t("kreis.timetablePdfRead")}
+            options={liste.rows.map((r) => ({
+              value: r.key,
+              label: r.name,
+              description: r.present ? t("kreis.timetablePdfPresent") : eintragArt(t, r),
+              trailing: spanne(r.from, r.to),
+              disabled: r.present,
+            }))}
+            value={an}
+            onChange={setAn}
+          />
+          <Button
+            variant="secondary"
+            block
+            disabled={neu.length === 0}
+            onClick={() => {
+              if (onFreeDays(neu.map((r) => ({ id: newTimetablePieceId("fd"), kind: r.kind, name: r.name, from: r.from, to: r.to })))) zeigen(null);
+            }}
+          >
+            {t("kreis.timetablePdfEnter", { n: neu.length })}
+          </Button>
+          <Button variant="ghost" block className="text-fg-muted" onClick={() => zeigen(null)}>
+            {t("common.cancel")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <input
+        ref={dateiRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        data-timetable-pdf-input
+        onChange={(e) => void lies(e.target.files?.[0])}
+      />
+      <Button variant="ghost" size="sm" className="text-accent" disabled={lesen} aria-describedby={fehlerId} onClick={() => dateiRef.current?.click()}>
+        <FileText size={14} aria-hidden="true" /> {lesen ? t("kreis.timetablePdfReading") : t("kreis.timetablePdfAdd")}
+      </Button>
+      <InlineError id={fehlerId}>{fehler}</InlineError>
+      <p className="text-xs text-fg-muted">{t("kreis.timetablePdfHint")}</p>
+    </div>
+  );
 }
 
 /**
@@ -692,17 +824,20 @@ function EintragForm({ day, onFreeDay, onDone }: {
  * geliefert — kein Server), jeder einzeln „Frei" / „Doch Schule" (Schulferien
  * für die ganze Spanne); eigene Ferien und Termine, ein Tipp öffnet sie zum Ändern.
  */
-function FreieTageKarte({ plan, today, onState, onSchool, onSchoolBreak, onFreeDay }: {
+function FreieTageKarte({ plan, today, onState, onSchool, onSchoolBreak, onFreeDay, onFreeDays }: {
   plan: TimetablePlan;
   today: string;
   onState: (state: string) => void;
   onSchool: (date: string, school: boolean) => void;
   onSchoolBreak: (from: string, school: boolean) => void;
   onFreeDay: FreiTagSchreiben;
+  onFreeDays: FreieTageSchreiben;
 }) {
   const { t } = useTranslation();
   const [offen, setOffen] = useState<string | null>(null);
   const [form, setForm] = useState(false);
+  // The PDF's check list stands in place of both add buttons while open (5186).
+  const [pdfListe, setPdfListe] = useState(false);
   const state = plan.holidayState ?? "";
   const bisJahr = addDays(today, 365);
   const zeilen: FreiZeile[] = useMemo(() => {
@@ -786,9 +921,16 @@ function FreieTageKarte({ plan, today, onState, onSchool, onSchoolBreak, onFreeD
           <EintragForm day={null} onFreeDay={onFreeDay} onDone={() => setForm(false)} />
         </div>
       ) : (
-        <Button variant="ghost" size="sm" onClick={() => setForm(true)} className="text-accent">
-          <Plus size={14} aria-hidden="true" /> {t("kreis.timetableFreeDayAdd")}
-        </Button>
+        <>
+          {!pdfListe && (
+            <div>
+              <Button variant="ghost" size="sm" onClick={() => setForm(true)} className="text-accent">
+                <Plus size={14} aria-hidden="true" /> {t("kreis.timetableFreeDayAdd")}
+              </Button>
+            </div>
+          )}
+          <PdfEintragen plan={plan} today={today} onFreeDays={onFreeDays} onOpen={setPdfListe} />
+        </>
       )}
     </div>
   );
@@ -1320,6 +1462,24 @@ export default function GroupTimetablePage({ open, plan, draft, plans, memberDev
                       ? { ...p, freeDays: (p.freeDays ?? []).filter((d) => d.id !== day.id) }
                       : { ...p, freeDays: upsert(p.freeDays, { ...day, updatedAt: "" }) }),
                   )}
+                  onFreeDays={(days) => {
+                    if (creating) {
+                      setStand((p) => days.reduce((q, day) => ({ ...q, freeDays: upsert(q.freeDays, { ...day, updatedAt: "" }) }), p));
+                      return true;
+                    }
+                    // Each through the plan's own writer, as the form; the plan
+                    // announced once with all that were written (5186).
+                    let neu: TimetablePlan | null = null;
+                    let alle = true;
+                    for (const day of days) {
+                      const x = setTimetableFreeDay(stand.id, day);
+                      if (!x) { alle = false; break; }
+                      neu = x;
+                    }
+                    if (neu) { setStand(neu); onAnnounce(neu); }
+                    setFehler(alle ? null : t("kreis.timetablePdfEnterFailed"));
+                    return alle;
+                  }}
                 />
               </div>
               <div className="border-t border-line p-3 space-y-3">

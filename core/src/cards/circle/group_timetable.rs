@@ -164,6 +164,10 @@ pub enum TimetableQuery {
     Week { plan_id: String },
     /// `timetableView(planId)` (4013g).
     View { plan_id: String },
+    /// `timetableEntriesFromText(text, today, taken)` (5186): the entries a
+    /// school's PDF names — `super::timetable_text::found`. `taken` is JSON
+    /// text of `[{ from, to, free }]`, what already stands in the plan.
+    FromText { text: String, today: String, taken: Option<String> },
 }
 
 /// Values from the web marked „JSON text" are `JSON.stringify` of the
@@ -256,6 +260,7 @@ impl TimetableQuery {
             "waits" => TimetableQuery::Waits { incoming: m.opt_string("incoming")?, sender: m.string("sender")?, answers: m.value("answers") },
             "week" => TimetableQuery::Week { plan_id: m.string("planId")? },
             "view" => TimetableQuery::View { plan_id: m.string("planId")? },
+            "fromText" => TimetableQuery::FromText { text: m.string("text")?, today: m.string("today")?, taken: m.opt_string("taken")? },
             other => return Err(format!("timetable question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -654,6 +659,9 @@ pub fn query(cx: &Context, q: TimetableQuery) -> Result<Value, CoreError> {
             Some(v) => v.to_value(),
             None => json!("timeline"),
         }),
+        TimetableQuery::FromText { text, today, taken } => {
+            Ok(super::timetable_text::found(&text, &today, &super::timetable_text::taken_from(taken.as_deref())))
+        }
     }
 }
 
