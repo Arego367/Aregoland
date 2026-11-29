@@ -89,7 +89,6 @@ src/app/lib/file-order-fetch.ts	GLUE	0	platform: byte-mesh fetch rounds (event/t
 src/app/lib/file-start-tap.ts	MIXED	12	to move: tap redemption screen rules, mime category
 src/app/lib/founder-record-resign.ts	GLUE	0	platform: re-sign orchestration (class unsure)
 src/app/lib/frame-e2ee.ts	GLUE	0	platform: WebKit-on-Linux frame-transform stubs + SDP mark (5133)
-src/app/lib/fsk-actions.ts	MIXED	30	to move: activation anchors, guardian link request
 src/app/lib/german-holidays.ts	LOGIC	80	to move: German state holidays, Easter computation
 src/app/lib/group-area-sync.ts	GLUE	0	platform: sync wiring table
 src/app/lib/group-call-self-view.ts	VIEW	0	screens: group call tile split for 3/4 people (layout only) + own-tile hidden flag on the device via local-store

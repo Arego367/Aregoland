@@ -8,7 +8,8 @@
 import { getSigningKey, getEudiHash, generateEudiHashCandidate, registerEudiHash, ensureEudiHashRegistered, getVerwalter, type UserIdentity } from "@/app/auth/identity";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { signData } from "@/app/auth/crypto";
-import { loadFsk, applySelfChosenFsk, FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
+import { loadFsk, applySelfChosenFsk } from "@/app/auth/fsk";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { noteServerAccountState } from "@/app/lib/child-lock";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
@@ -58,6 +59,17 @@ import {
  *   `self_set_disabled`  — die Entwicklungsphase ist vorbei,
  *   sonst der rohe Server-Fehler.
  */
+/*
+ * 4455s: the rules — which levels a person may choose, the string the self-set
+ * signs, the error code of a refused answer, whom a link request asks for
+ * consent, what a child account's anchor needs — run in the core's account
+ * card (part `fskActions`, start module, `core/src/cards/account/soft_blocks.rs`).
+ * Here: signing, the requests and the calls into the other parts.
+ */
+function fskAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { fskActions: question });
+}
+
 export interface SelfFskResult {
   ok: boolean;
   /** Nur bei `ok:false` gesetzt. */
@@ -65,14 +77,15 @@ export interface SelfFskResult {
 }
 
 export async function setOwnFskLevel(identity: UserIdentity, level: number): Promise<SelfFskResult> {
-  if (!FSK_LEVELS.includes(level as FskLevel)) return { ok: false, errorCode: 'fsk_level_invalid' };
   const timestamp = new Date().toISOString();
+  const plan = fskAsk<{ invalid?: true; data?: string }>({ q: "selfSet", device: identity.deviceId, level: level ?? null, timestamp });
+  if (plan.invalid) return { ok: false, errorCode: 'fsk_level_invalid' };
   let signature: string;
   try {
     // Die Stufe steht MIT in der unterschriebenen Zeichenkette — sonst wäre eine
     // abgefangene Unterschrift für jede beliebige Stufe gültig. Wortgleich zum
     // Server (`POST /fsk/self-set`).
-    signature = await signData(getSigningKey(identity), identity.deviceId + 'fsk_self_set' + level + timestamp);
+    signature = await signData(getSigningKey(identity), plan.data as string);
   } catch {
     return { ok: false, errorCode: 'sign' };
   }
@@ -94,9 +107,9 @@ export async function setOwnFskLevel(identity: UserIdentity, level: number): Pro
     return { ok: false, errorCode: 'offline' };
   }
   if (!resp.ok) {
-    let code = `http_${resp.status}`;
-    try { code = (await resp.json())?.error ?? code; } catch { /* kein JSON-Körper */ }
-    return { ok: false, errorCode: code };
+    let body: string | undefined;
+    try { body = JSON.stringify(await resp.json()); } catch { /* kein JSON-Körper */ }
+    return { ok: false, errorCode: fskAsk<string>({ q: "httpError", status: resp.status, body }) };
   }
   // The server has just agreed: it holds this level now. Tell the mirror of the
   // server's answer too — otherwise the `/whoami` from before the choice (a
@@ -198,7 +211,7 @@ export async function requestGuardianLink(
   // niemand beantwortet, und die Bitte läuft ab. Beides ist sichtbar (**P14**).
   const consentRequests: ChildLinkConsentRequest[] = [];
   try {
-    for (const guardianId of getVerwalter().filter((g) => g && g !== parentId)) {
+    for (const guardianId of JSON.parse(fskAsk<string>({ q: "consentTargets", guardians: JSON.stringify(getVerwalter()), parent: parentId })) as string[]) {
       consentRequests.push({
         guardianId,
         signature: await signData(
@@ -254,11 +267,12 @@ export async function requestGuardianLink(
  * über Tür A) → passiert nichts.
  */
 export async function ensureChildAccountAnchor(): Promise<void> {
-  if (!isChildAccount()) return;
   // Nur FSK 0/6 (kein EUDI). Ab FSK 12 ist EUDI Pflicht — so ein Kind holt sich
   // den Anker über die echte EUDI-Hochstufung (Tür A/FskTab), NIE als Mock hier.
-  if ((loadFsk()?.level ?? 0) >= 12) return;
-  if (getEudiHash()) {
+  const child = isChildAccount();
+  const plan = fskAsk<"none" | "check" | "create">({ q: "anchor", child, level: child ? (loadFsk()?.level ?? undefined) : undefined, hasHash: child && !!getEudiHash() });
+  if (plan === "none") return;
+  if (plan === "check") {
     // Anker lokal da, aber evtl. nur lokal (Support #88): registerEudiHash
     // meldet den Hash nur EINMALIG best-effort — schlug der Server-Teil damals
     // fehl, kannte /eudi/recover das Konto nie und das Koppeln eines zweiten
