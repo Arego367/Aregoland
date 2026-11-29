@@ -665,10 +665,10 @@ function PdfEintragen({ plan, today, onFreeDays, onOpen }: {
     setLesen(true);
     try {
       const { text } = await readPdfText(file);
-      const rows = timetableEntriesFromText(text, today, belegteSpannen(plan, today))
-        .filter((e) => e.to >= today)
-        .map((e, i) => ({ ...e, key: String(i) }));
-      if (rows.length === 0) setFehler(t("kreis.timetablePdfNothing"));
+      const found = timetableEntriesFromText(text, today, belegteSpannen(plan, today));
+      const rows = found.filter((e) => e.to >= today).map((e, i) => ({ ...e, key: String(i) }));
+      // Found, but all over (last year's PDF) is not „nothing found" (designer 5186j).
+      if (rows.length === 0) setFehler(t(found.length > 0 ? "kreis.timetablePdfAllPast" : "kreis.timetablePdfNothing"));
       else {
         setAn(rows.filter((r) => !r.present).map((r) => r.key));
         zeigen({ file: file.name, rows });

@@ -1098,6 +1098,7 @@
     "timetablePdfHint": "Das PDF bleibt bei dir – gelesen wird auf diesem Gerät.",
     "timetablePdfReading": "Wird gelesen …",
     "timetablePdfNothing": "In diesem PDF hat die App keine Termine gefunden. Trag sie bitte selbst ein.",
+    "timetablePdfAllPast": "Die Termine in diesem PDF sind alle schon vorbei.",
     "timetablePdfUnreadable": "Dieses PDF lässt sich nicht öffnen.",
     "timetablePdfUnsupported": "Dieses Gerät kann keine PDFs lesen.",
     "timetablePdfScanUnsupported": "Dieses PDF ist eingescannt, und dieses Gerät kann keine eingescannten PDFs lesen.",

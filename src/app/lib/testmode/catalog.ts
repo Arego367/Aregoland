@@ -1655,7 +1655,7 @@ const timetablePdfDates = scenarioOf({
         if (reason !== 'pdf_unreadable') throw new Error(`a broken file gave ${JSON.stringify(reason)}`);
       });
       await ctx.step('words', async () => {
-        for (const key of ['kreis.timetablePdfAdd', 'kreis.timetablePdfHint', 'kreis.timetablePdfReading', 'kreis.timetablePdfNothing', 'kreis.timetablePdfUnreadable', 'kreis.timetablePdfRead', 'kreis.timetablePdfCheckHint', 'kreis.timetablePdfPresent']) {
+        for (const key of ['kreis.timetablePdfAdd', 'kreis.timetablePdfHint', 'kreis.timetablePdfReading', 'kreis.timetablePdfNothing', 'kreis.timetablePdfAllPast', 'kreis.timetablePdfUnreadable', 'kreis.timetablePdfRead', 'kreis.timetablePdfCheckHint', 'kreis.timetablePdfPresent']) {
           const t = i18n.t(key);
           if (!t || t === key) throw new Error(`kein Text für ${key}`);
         }
