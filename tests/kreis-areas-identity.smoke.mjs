@@ -164,7 +164,9 @@ ok(/const ended = endedGroupIds\.has\(chat\.id\) \|\| !gMyId;/.test(ks) && /cons
   const ks6 = readFileSync("src/app/components/KreisScreen.tsx", "utf8");
   ok(/const me = meInGroup\(moment\.groupId\);[^\n]*\n\s*if \(!me\) return;/.test(ks6)
     && /const me = meInGroup\(moment\.groupId\);[^\n]*\n\s*if \(!me\) return false;/.test(ks6)
-    && /const failed = await postMomentIn\(composeGroup, [^)]*\);\s*if \(failed\) return failed;\s*setComposeGroup\(null\);/.test(ks6),
+    // 5358/5467: the new moment is the moment page now (`openGroup`,
+    // `setMomentPageGroupId`), no longer the compose sheet.
+    && /const failed = await postMomentIn\(openGroup, [^)]*\);\s*if \(failed\) return failed;\s*setMomentPageGroupId\(null\);/.test(ks6),
     "6: heart, comment and a new moment stop there instead of storing a page-authored entry");
   // 3428v: the new moment moved into `postMomentIn` (composer and Kochen) —
   // driven: no id in the group → `""` and nothing stored; the profile's group
