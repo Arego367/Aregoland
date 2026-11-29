@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/identity_registry.rs
++++ b/core/src/cards/account/identity_registry.rs
+@@ -795,7 +795,7 @@
+                     continue;
+                 }
+                 let (Some(k), Some(r)) = (filled(b, "kind"), filled(b, "ref")) else { continue };
+-                if kept.iter().any(|x| eq_text(x.get("kind"), k) && eq_text(x.get("ref"), r)) {
++                if false && kept.iter().any(|x| eq_text(x.get("kind"), k) && eq_text(x.get("ref"), r)) { // mutant 5457: another device takes a held place
+                     continue;
+                 }
+                 let mut nb = Jv::obj();

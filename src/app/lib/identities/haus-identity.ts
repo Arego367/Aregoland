@@ -13,14 +13,20 @@
  * gives the full identity (key included) for a Haus, {@link isMeInHaus} answers
  * „is this device id me in that Haus", {@link hausSessionToken} the bearer for
  * Haus HTTP routes.
+ *
+ * 5457: which identity that is — for a Haus, an own device id, a pair room —
+ * is card 2's part `identityRegistry` (`haus`, `scope`, `device`, `room`,
+ * `ownDevice`); it answers `"page"` or the position of a key in `here`, and
+ * this file builds the identity from that key.
  */
 
 import { loadIdentity, type UserIdentity } from '@/app/auth/identity';
 import { getSessionToken, setSessionToken } from '@/app/auth/session-token';
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
-import { identityFor } from './resolver';
-import { getIdentity, leaveBinding, listIdentities } from './registry';
-import { furtherIdentityOfDevice, listIdentityKeyIds, readIdentityKeys } from './keys';
+import { identityHere, hereText, type IdentityHere } from '@/app/lib/core/identity-places-core';
+import { registryAsk } from '@/app/lib/core/identity-registry-core';
+import { getIdentity, leaveBinding } from './registry';
+import { furtherIdentityOfDevice, readIdentityKeys } from './keys';
 import { getIdentitySessionToken, setIdentitySessionToken } from './inbox-identities';
 
 /** The binding kind of a Haus (free string, device only). */
@@ -34,12 +40,24 @@ export const HAUS_KIND = 'haus';
 export function hausIdentity(spaceId: string | null | undefined): UserIdentity | null {
   const page = loadIdentity();
   if (!spaceId) return page;
-  const id = identityFor({ kind: HAUS_KIND, ref: spaceId });
-  // The page's own identity (main, or the active profile while the switch exists).
-  if (id === activeSignalIdentityId()) return page;
-  const keys = id ? readIdentityKeys(id) : null;
-  if (!keys) return page;
-  const record = getIdentity(id!);
+  const here = identityHere();
+  const who = registryAsk<'page' | number>('haus', { here: hereText(here), space: spaceId });
+  return who === 'page' ? page : keyIdentity(here, who) ?? page;
+}
+
+/** What `"page"` or a key's position names (`null` = nobody / not mine). */
+type Who = 'page' | number | null;
+
+/**
+ * The full identity of the key at `at` in `here` — the profile's main device
+ * is its first one (its root): the device that publishes founder-only house
+ * state (ACLs, MLS) for it.
+ */
+function keyIdentity(here: IdentityHere, at: number): UserIdentity | null {
+  const id = here.keys[at][0];
+  const keys = readIdentityKeys(id);
+  if (!keys) return null;
+  const record = getIdentity(id);
   return {
     deviceId: keys.deviceId,
     displayName: record?.nickname || keys.deviceId,
@@ -48,10 +66,14 @@ export function hausIdentity(spaceId: string | null | undefined): UserIdentity |
     createdAt: record?.createdAt || '',
     keyType: 'jwk',
     keyMaterial: 'software',
-    // The profile's main device is its first one (its root): the device that
-    // publishes founder-only house state (ACLs, MLS) for it.
     isMainDevice: keys.deviceId === keys.profileRoot,
   } as UserIdentity;
+}
+
+/** One device question of the part, with the page's device id. */
+function askDevice(q: 'scope' | 'device', deviceId: string | null | undefined): { here: IdentityHere; who: Who } {
+  const here = identityHere();
+  return { here, who: registryAsk<Who>(q, { here: hereText(here), page: loadIdentity()?.deviceId ?? null, device: deviceId ?? null }) };
 }
 
 /** The device id this device has in a Haus (see {@link hausIdentity}). */
@@ -70,11 +92,9 @@ export function hausDeviceId(spaceId: string | null | undefined): string | null 
  */
 export function signalScopeOfDevice(deviceId: string | null | undefined): string | null | undefined {
   if (!deviceId) return undefined;
-  if (loadIdentity()?.deviceId === deviceId) return activeSignalIdentityId();
-  for (const id of listIdentityKeyIds()) {
-    if (readIdentityKeys(id)?.deviceId === deviceId) return id;
-  }
-  return undefined;
+  const { here, who } = askDevice('scope', deviceId);
+  if (who === null) return undefined;
+  return who === 'page' ? activeSignalIdentityId() : here.keys[who][0];
 }
 
 /**
@@ -102,8 +122,9 @@ export function isMeInHaus(spaceId: string | null | undefined, deviceId: string 
  */
 export function hausSessionToken(spaceId: string | null | undefined): string | null {
   if (spaceId) {
-    const id = identityFor({ kind: HAUS_KIND, ref: spaceId });
-    if (id && id !== activeSignalIdentityId() && readIdentityKeys(id)) return getIdentitySessionToken(id);
+    const here = identityHere();
+    const who = registryAsk<'page' | number>('haus', { here: hereText(here), space: spaceId });
+    if (who !== 'page') return getIdentitySessionToken(here.keys[who][0]);
   }
   return getSessionToken();
 }
@@ -138,24 +159,19 @@ export function leaveHausBinding(spaceId: string, spaceName?: string | null): vo
  */
 export function ownIdentityForRoom(roomId: string | null | undefined): UserIdentity | null {
   const page = loadIdentity();
-  if (!roomId || !roomId.includes(':')) return page;
-  const sides = roomId.split(':');
-  if (page && sides.includes(page.deviceId)) return page;
-  for (const side of sides) {
-    const me = ownIdentityForDevice(side);
-    if (me) return me;
-  }
-  // 3301 (H5g): a room of one of the person's own identities whose keys are not
-  // on this device (its conversation travelled here, its keys did not) —
-  // nobody of this device speaks in it, least of all the page.
-  if (sides.some((side) => isOwnIdentityDevice(side))) return null;
-  return page;
+  if (!roomId) return page;
+  const here = identityHere();
+  const who = registryAsk<Who>('room', { here: hereText(here), page: page?.deviceId ?? null, room: roomId });
+  // 3301 (H5g): `null` — a room of one of the person's own identities whose
+  // keys are not on this device; nobody of this device speaks in it.
+  if (who === null) return null;
+  return who === 'page' ? page : keyIdentity(here, who);
 }
 
 /** 3301 (H5g): is `deviceId` a device of one of the person's own identities (any device of it)? */
 export function isOwnIdentityDevice(deviceId: string | null | undefined): boolean {
   if (!deviceId) return false;
-  return listIdentities().some((r) => r.deviceIds.includes(deviceId)) || !!furtherIdentityOfDevice(deviceId);
+  return registryAsk<boolean>('ownDevice', { here: hereText(), device: deviceId });
 }
 
 /**
@@ -166,23 +182,7 @@ export function isOwnIdentityDevice(deviceId: string | null | undefined): boolea
 export function ownIdentityForDevice(deviceId: string | null | undefined): UserIdentity | null {
   if (!deviceId) return null;
   const page = loadIdentity();
-  if (page?.deviceId === deviceId) return page;
-  for (const id of listIdentityKeyIds()) {
-    const keys = readIdentityKeys(id);
-    if (keys?.deviceId !== deviceId) continue;
-    const record = getIdentity(id);
-    return {
-      deviceId: keys.deviceId,
-      displayName: record?.nickname || keys.deviceId,
-      publicKeyJwk: keys.publicKeyJwk,
-      privateKeyJwk: keys.privateKeyJwk,
-      createdAt: record?.createdAt || '',
-      keyType: 'jwk',
-      keyMaterial: 'software',
-      // The profile's main device is its first one (its root): the device that
-      // publishes founder-only house state (ACLs, MLS) for it.
-      isMainDevice: keys.deviceId === keys.profileRoot,
-    } as UserIdentity;
-  }
-  return null;
+  const { here, who } = askDevice('device', deviceId);
+  if (who === null) return null;
+  return who === 'page' ? page : keyIdentity(here, who);
 }

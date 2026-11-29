@@ -15,18 +15,24 @@
  * none of the profile's devices is left. The device inherits the profile's
  * AL-ID from its anchor; it never draws a new one (2.1.1). Hidden identities
  * come back too, hidden (CEO 3301e: explicit recovery restores them).
+ *
+ * 5457: the public half, the vault's identities (secret and recovery key
+ * here, sorted by id) and the text the recovery key signs are card 2's part
+ * `identityRegistry` (`recoveryPublic`, `vault`, `linkProof`); this file
+ * keeps the key generation, the server calls and the stores.
  */
 
 import { deriveDeviceId, exportKeyPairAsJWK, generateIdentityKeyPair, signData } from '@/app/auth/crypto';
 import { linkDeviceIntoProfile, loadIdentity, registerProfileRecoveryKey } from '@/app/auth/identity';
 import type { VaultIdentity } from '@/app/auth/eudi-recovery';
 import { ensureProfilesInitialized, listProfiles, placeJoinedProfile } from '@/app/lib/profiles';
+import { asText, registryAsk } from '@/app/lib/core/identity-registry-core';
 import { IDENTITIES_CHANGED_EVENT, getIdentity, putIdentity } from './registry';
 import { listIdentityKeyIds, readIdentityKeys, writeIdentityKeys } from './keys';
 
 /** The public half of a recovery key (no `d`). */
 export function recoveryPublicOf(privateJwk: JsonWebKey): JsonWebKey {
-  return { kty: 'EC', crv: 'P-256', x: privateJwk.x, y: privateJwk.y };
+  return JSON.parse(registryAsk<string>('recoveryPublic', { jwk: asText(privateJwk) })) as JsonWebKey;
 }
 
 /**
@@ -57,22 +63,8 @@ export async function ensureRecoveryKeys(): Promise<number> {
 
 /** The identities that go into the Nest vault: those with secret and recovery key here. */
 export function identitiesForVault(): VaultIdentity[] {
-  const out: VaultIdentity[] = [];
-  for (const id of listIdentityKeyIds()) {
-    const keys = readIdentityKeys(id);
-    if (!keys?.accountSecret || !keys.recoveryPrivateJwk) continue;
-    const record = getIdentity(id);
-    out.push({
-      id,
-      profile_root: keys.profileRoot,
-      account_secret: keys.accountSecret,
-      recovery_jwk: keys.recoveryPrivateJwk,
-      nickname: record?.nickname ?? '',
-      created_at: record?.createdAt ?? '',
-      hidden: record?.hidden === true,
-    });
-  }
-  return out.sort((a, b) => a.id.localeCompare(b.id));
+  const entries = listIdentityKeyIds().map((id) => [id, asText(readIdentityKeys(id)), asText(getIdentity(id))]);
+  return JSON.parse(registryAsk<string>('vault', { entries })) as VaultIdentity[];
 }
 
 /**
@@ -95,8 +87,8 @@ export async function restoreIdentitiesFromVault(identities: VaultIdentity[], eu
       const deviceId = await deriveDeviceId(pair.publicKey);
       const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
       const timestamp = new Date().toISOString();
-      const signature = await signData({ keyType: 'jwk', privateKeyJwk: v.recovery_jwk },
-        'identity_link_profile_recover' + deviceId + eudiHash + v.profile_root + timestamp);
+      const proof = registryAsk<string>('linkProof', { device: deviceId, eudi: eudiHash, ...(v.profile_root === undefined ? {} : { root: v.profile_root }), at: timestamp });
+      const signature = await signData({ keyType: 'jwk', privateKeyJwk: v.recovery_jwk }, proof);
       const alId = await linkDeviceIntoProfile({
         deviceId, publicKeyJwk, privateKeyJwk, eudiHash, profileRoot: v.profile_root, timestamp,
         recoveryProof: { signature },

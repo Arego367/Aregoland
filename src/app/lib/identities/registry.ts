@@ -21,6 +21,7 @@
  */
 
 import { localKey, readLocalList, writeLocalList } from '@/app/lib/local-store';
+import { asText, registryAsk } from '@/app/lib/core/identity-registry-core';
 
 export interface IdentityRecord {
   /** Stable id; for a separated profile its profile id (= the id of its Signal store). */
@@ -74,17 +75,13 @@ export interface IdentityFields {
   status?: string;
 }
 
-const FIELD_MAX: Record<keyof IdentityFields, number> = { firstName: 100, lastName: 100, status: 500 };
-
-/** The fields as they may stand: strings, trimmed, bounded; `undefined` when none is left. */
+/**
+ * The fields as they may stand: strings, trimmed, bounded (first and last
+ * name 100, status 500 UTF-16 units); `undefined` when none is left.
+ */
 export function cleanIdentityFields(raw: unknown): IdentityFields | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const out: IdentityFields = {};
-  for (const k of Object.keys(FIELD_MAX) as (keyof IdentityFields)[]) {
-    const v = (raw as Record<string, unknown>)[k];
-    if (typeof v === 'string' && v.trim()) out[k] = v.trim().slice(0, FIELD_MAX[k]);
-  }
-  return Object.keys(out).length ? out : undefined;
+  const t = registryAsk<string | null>('fields', raw === undefined ? {} : { raw: asText(raw) });
+  return t === null ? undefined : (JSON.parse(t) as IdentityFields);
 }
 
 export interface IdentityBinding {
@@ -113,86 +110,79 @@ function changed(): void {
   try { if (typeof window !== 'undefined') window.dispatchEvent(new Event(IDENTITIES_CHANGED_EVENT)); } catch { /* no window */ }
 }
 
-function isRecord(v: unknown): v is IdentityRecord {
-  const r = v as Partial<IdentityRecord> | null;
-  return !!r && typeof r === 'object' && typeof r.id === 'string' && r.id !== ''
-    && Array.isArray(r.deviceIds) && typeof r.nickname === 'string';
-}
+// 5457: the list's and the bindings' rules are card 2's part
+// `identityRegistry` (`core/src/cards/account/identity_registry.rs`): the
+// stored lists cross as `readLocalList` reads them and come back as the list
+// to write; this file keeps the stores and the change event.
 
-function isBinding(v: unknown): v is IdentityBinding {
-  const b = v as Partial<IdentityBinding> | null;
-  return !!b && typeof b === 'object' && typeof b.identityId === 'string' && b.identityId !== ''
-    && typeof b.kind === 'string' && b.kind !== '' && typeof b.ref === 'string' && b.ref !== '';
-}
+/** A stored list as it crosses. */
+const stored = (key: typeof IDENTITIES_KEY): string => JSON.stringify(readLocalList<unknown>(key));
+const now = (): string => new Date().toISOString();
 
-export function listIdentities(): IdentityRecord[] {
-  return readLocalList<unknown>(IDENTITIES_KEY).filter(isRecord).map((r) => ({
-    id: r.id,
-    deviceIds: r.deviceIds.filter((d): d is string => typeof d === 'string' && d !== ''),
-    alId: typeof r.alId === 'string' && r.alId.trim() ? r.alId : null,
-    nickname: r.nickname,
-    avatar: typeof r.avatar === 'string' && r.avatar ? r.avatar : null,
-    createdAt: typeof r.createdAt === 'string' ? r.createdAt : '',
-    hidden: r.hidden === true,
-    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '',
-    leftAt: typeof r.leftAt === 'string' && r.leftAt ? r.leftAt : null,
-    ...(typeof r.leftPlace === 'string' && r.leftPlace ? { leftPlace: r.leftPlace.slice(0, 200) } : {}),
-    ...(typeof r.keptAt === 'string' && r.keptAt ? { keptAt: r.keptAt } : {}),
-    ...(typeof r.cardAt === 'string' && r.cardAt ? { cardAt: r.cardAt } : {}),
-    ...(cleanIdentityFields(r.fields) ? { fields: cleanIdentityFields(r.fields) } : {}),
-  }));
-}
-
-export function getIdentity(id: string): IdentityRecord | null {
-  return listIdentities().find((r) => r.id === id) ?? null;
+/** Write the identity list the core made; the change event when the device took it. */
+function writeIdentities(next: string): boolean {
+  const ok = writeLocalList(IDENTITIES_KEY, JSON.parse(next) as IdentityRecord[]);
+  if (ok) changed();
+  return ok;
 }
 
 /**
- * Add or replace the record with this id. A local change is stamped now; a
- * record taken over from another own device keeps its stamp (`keepStamp`).
- * `false` when the device did not take the write.
+ * The records as they may stand: a non-empty text id, a device id list and a
+ * text nickname; device ids that are non-empty texts, an AL-ID only when it
+ * is more than blank, the left Haus's name cut to 200 units, the own fields
+ * cleaned (`cleanIdentityFields`).
+ */
+export function listIdentities(): IdentityRecord[] {
+  return JSON.parse(registryAsk<string>('list', { list: stored(IDENTITIES_KEY) })) as IdentityRecord[];
+}
+
+export function getIdentity(id: string): IdentityRecord | null {
+  const t = registryAsk<string | null>('get', { list: stored(IDENTITIES_KEY), id });
+  return t === null ? null : (JSON.parse(t) as IdentityRecord);
+}
+
+/**
+ * Add or replace the record with this id (it goes last). A local change is
+ * stamped now; a record taken over from another own device keeps its stamp
+ * (`keepStamp`). `false` when the device did not take the write.
  */
 export function putIdentity(
   record: Omit<IdentityRecord, 'updatedAt'> & { updatedAt?: string },
   { keepStamp = false }: { keepStamp?: boolean } = {},
 ): boolean {
-  const stamped: IdentityRecord = {
-    ...record,
-    updatedAt: keepStamp && record.updatedAt ? record.updatedAt : new Date().toISOString(),
-  };
-  const rest = listIdentities().filter((r) => r.id !== record.id);
-  const ok = writeLocalList(IDENTITIES_KEY, [...rest, stamped]);
-  if (ok) changed();
-  return ok;
+  return writeIdentities(registryAsk<string>('put', {
+    list: stored(IDENTITIES_KEY), record: asText(record), order: Object.keys(record), keep: !!keepStamp, now: now(),
+  }));
 }
 
 /** Change fields of a known record; `false` when there is none or the write failed. */
 export function updateIdentity(id: string, change: Partial<Omit<IdentityRecord, 'id' | 'updatedAt'>>): boolean {
-  const own = getIdentity(id);
-  if (!own) return false;
-  return putIdentity({ ...own, ...change, id });
+  const next = registryAsk<string | null>('update', {
+    list: stored(IDENTITIES_KEY), id, change: asText(change), order: Object.keys(change), now: now(),
+  });
+  return next !== null && writeIdentities(next);
 }
 
 /** The identity and every binding to it go. */
 export function forgetIdentity(id: string): boolean {
-  const records = listIdentities();
-  const bindings = listBindings();
-  const keptBindings = bindings.filter((b) => b.identityId !== id);
-  const bindingsOk = keptBindings.length === bindings.length || writeLocalList(IDENTITY_BINDINGS_KEY, keptBindings);
-  const recordsOk = !records.some((r) => r.id === id)
-    || writeLocalList(IDENTITIES_KEY, records.filter((r) => r.id !== id));
+  const plan = registryAsk<{ bindings: string | null; records: string | null }>('forget', {
+    identities: stored(IDENTITIES_KEY), bindings: stored(IDENTITY_BINDINGS_KEY), id,
+  });
+  const bindingsOk = plan.bindings === null || writeLocalList(IDENTITY_BINDINGS_KEY, JSON.parse(plan.bindings) as IdentityBinding[]);
+  const recordsOk = plan.records === null || writeLocalList(IDENTITIES_KEY, JSON.parse(plan.records) as IdentityRecord[]);
   changed();
   return bindingsOk && recordsOk;
 }
 
+/** The bindings as they may stand: three non-empty texts. */
 export function listBindings(): IdentityBinding[] {
-  return readLocalList<unknown>(IDENTITY_BINDINGS_KEY).filter(isBinding)
-    .map((b) => ({ identityId: b.identityId, kind: b.kind, ref: b.ref }));
+  return JSON.parse(registryAsk<string>('bindings', { list: stored(IDENTITY_BINDINGS_KEY) })) as IdentityBinding[];
 }
 
 /** The binding of one place (`kind` + `ref`), if any. */
 export function bindingFor(kind: string, ref: string): IdentityBinding | null {
-  return listBindings().find((b) => b.kind === kind && b.ref === ref) ?? null;
+  const t = registryAsk<string | null>('bindingFor', { list: stored(IDENTITY_BINDINGS_KEY), kind, ref });
+  return t === null ? null : (JSON.parse(t) as IdentityBinding);
 }
 
 /**
@@ -200,23 +190,15 @@ export function bindingFor(kind: string, ref: string): IdentityBinding | null {
  * of the same `kind` + `ref` is replaced. Only a known identity can be bound.
  */
 export function bindIdentity(identityId: string, kind: string, ref: string): boolean {
-  if (!kind || !ref || !getIdentity(identityId)) return false;
-  const before = bindingFor(kind, ref);
-  const rest = listBindings().filter((b) => !(b.kind === kind && b.ref === ref));
-  if (!writeLocalList(IDENTITY_BINDINGS_KEY, [...rest, { identityId, kind, ref }])) return false;
+  const plan = registryAsk<{ bindings: string; touch: string | null } | null>('bind', {
+    identities: stored(IDENTITIES_KEY), bindings: stored(IDENTITY_BINDINGS_KEY), identity: identityId, kind, ref,
+  });
+  if (!plan || !writeLocalList(IDENTITY_BINDINGS_KEY, JSON.parse(plan.bindings) as IdentityBinding[])) return false;
   // The bindings travel inside their identity's entry — both entries changed.
-  // 3301 (F7): an identity in use again is no longer „left".
-  const self = getIdentity(identityId);
-  // In use again: „Haus verlassen" ends, with the left Haus's name (3301 U5).
-  if (self) putIdentity({ ...self, leftAt: null, leftPlace: null });
-  if (before && before.identityId !== identityId) touchIdentity(before.identityId);
+  // 3301 (F7/U5): an identity in use again is no longer „left", nor the Haus it left.
+  updateIdentity(identityId, { leftAt: null, leftPlace: null });
+  if (plan.touch !== null) updateIdentity(JSON.parse(plan.touch) as string, {});
   return true;
-}
-
-/** Stamp an identity as changed (its bindings moved). */
-function touchIdentity(id: string): void {
-  const own = getIdentity(id);
-  if (own) putIdentity(own);
 }
 
 /**
@@ -225,43 +207,34 @@ function touchIdentity(id: string): void {
  * identity held, or no identity held, are taken. No stamp — it is a take-over.
  */
 export function replaceBindingsOf(identityId: string, incoming: { kind: string; ref: string }[]): boolean {
-  const all = listBindings();
-  const kept = all.filter((b) => b.identityId !== identityId);
-  const taken = incoming
-    .filter((b) => b && typeof b.kind === 'string' && b.kind && typeof b.ref === 'string' && b.ref)
-    .filter((b) => !kept.some((k) => k.kind === b.kind && k.ref === b.ref))
-    .map((b) => ({ identityId, kind: b.kind, ref: b.ref }));
-  const next = [...kept, ...taken];
-  if (JSON.stringify(next) === JSON.stringify(all)) return true;
-  const ok = writeLocalList(IDENTITY_BINDINGS_KEY, next);
+  const next = registryAsk<string | null>('replace', { list: stored(IDENTITY_BINDINGS_KEY), identity: identityId, incoming: asText(incoming) });
+  if (next === null) return true;
+  const ok = writeLocalList(IDENTITY_BINDINGS_KEY, JSON.parse(next) as IdentityBinding[]);
   if (ok) changed();
   return ok;
 }
 
 /**
  * 3301 (F7): the person left the place, or was removed from it — the binding
- * goes, and an identity left without any place notes the day (`leftAt`). The
- * identity itself stays until the person deletes it; nothing is deleted here.
+ * goes, and an identity left without any place notes the day (`leftAt`) and
+ * the place's name (U5). The identity itself stays until the person deletes
+ * it; nothing is deleted here.
  */
 export function leaveBinding(kind: string, ref: string, placeName?: string | null): boolean {
   const before = bindingFor(kind, ref);
   if (!unbindIdentity(kind, ref)) return false;
   if (!before) return true;
-  const own = getIdentity(before.identityId);
-  if (own && !listBindings().some((b) => b.identityId === own.id)) {
-    // 3301 (U5): the place's name stays with it — the card names the Haus it left.
-    return putIdentity({ ...own, leftAt: new Date().toISOString(), leftPlace: placeName?.trim() ? placeName.trim().slice(0, 200) : null });
-  }
-  return true;
+  const next = registryAsk<string | null>('left', {
+    identities: stored(IDENTITIES_KEY), bindings: stored(IDENTITY_BINDINGS_KEY), id: before.identityId, name: placeName ?? null, now: now(),
+  });
+  return next === null || writeIdentities(next);
 }
 
-/** The place goes back to the main identity. */
+/** The place goes back to the main identity (the identity that held it is stamped). */
 export function unbindIdentity(kind: string, ref: string): boolean {
-  const bindings = listBindings();
-  const before = bindingFor(kind, ref);
-  const rest = bindings.filter((b) => !(b.kind === kind && b.ref === ref));
-  if (rest.length === bindings.length) return true;
-  if (!writeLocalList(IDENTITY_BINDINGS_KEY, rest)) return false;
-  if (before) touchIdentity(before.identityId);
+  const plan = registryAsk<{ bindings: string; touch: string | null } | null>('unbind', { list: stored(IDENTITY_BINDINGS_KEY), kind, ref });
+  if (!plan) return true;
+  if (!writeLocalList(IDENTITY_BINDINGS_KEY, JSON.parse(plan.bindings) as IdentityBinding[])) return false;
+  if (plan.touch !== null) updateIdentity(JSON.parse(plan.touch) as string, {});
   return true;
 }

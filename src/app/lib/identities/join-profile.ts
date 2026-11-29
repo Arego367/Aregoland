@@ -1,9 +1,15 @@
 /**
  * 3301 (U3): which own identity joins a Haus — the choice of the join dialog
  * (sheet Profile-3217 ways 2/3) and the binding it makes before the request.
+ *
+ * 5457: the choice's rules are card 2's part `identityRegistry` (`ready`,
+ * `pick`, `join`) over the identity facts `here`; this file makes the
+ * profile, binds it and brings its bundle up.
  */
 
-import { bindIdentity, bindingFor, getIdentity, listBindings, listIdentities, unbindIdentity } from "@/app/lib/identities/registry";
+import { bindIdentity, bindingFor, getIdentity, unbindIdentity } from "@/app/lib/identities/registry";
+import { identityHere, hereText } from "@/app/lib/core/identity-places-core";
+import { registryAsk } from "@/app/lib/core/identity-registry-core";
 import { HAUS_KIND } from "@/app/lib/identities/haus-identity";
 import { readIdentityKeys } from "@/app/lib/identities/keys";
 import { getEudiHash, loadIdentity } from "@/app/auth/identity";
@@ -53,8 +59,8 @@ export const INITIAL_JOIN_CHOICE: JoinChoice = { useMain: false, pick: "neu", ni
 
 /** Profiles that lie ready: in no Haus and not hidden. */
 export function readyProfiles(): { id: string; nickname: string }[] {
-  const bound = new Set(listBindings().filter((b) => b.kind === HAUS_KIND).map((b) => b.identityId));
-  return listIdentities().filter((r) => !r.hidden && !bound.has(r.id)).map((r) => ({ id: r.id, nickname: r.nickname }));
+  const here = identityHere();
+  return registryAsk<number[]>("ready", { here: hereText(here) }).map((i) => ({ id: here.identities[i].id, nickname: here.identities[i].nickname }));
 }
 
 /** Whether this device can offer a choice at all: a new profile can be made, or one lies ready. */
@@ -64,10 +70,9 @@ export function joinChoiceExists(canCreate: boolean): boolean {
 
 /** The pick that counts: „neu" only where a profile can be made, else the first ready one. */
 export function effectiveJoinPick(choice: JoinChoice, canCreate: boolean): string {
-  const ready = readyProfiles();
-  if (choice.pick === "neu" && canCreate) return "neu";
-  if (ready.some((r) => r.id === choice.pick)) return choice.pick;
-  return canCreate ? "neu" : ready[0]?.id ?? "neu";
+  const here = identityHere();
+  const at = registryAsk<"neu" | number>("pick", { here: hereText(here), pick: choice.pick, canCreate: !!canCreate });
+  return at === "neu" ? "neu" : here.identities[at].id;
 }
 
 /**
@@ -88,26 +93,29 @@ export async function bindJoinProfile(spaceId: string, choice: JoinChoice, canCr
   | { status: "failed"; created?: string }
   | { status: "bound"; profileId: string; created?: string; undo: () => void }
 > {
-  if (choice.useMain) return { status: "none" };
-  let profileId = effectiveJoinPick(choice, canCreate);
-  let created: string | undefined;
   // 2957do: a second request for the same Haus (the code redeemed again, the
   // dialog opened anew) goes under the profile its first request was made
   // with — „neu" made one more profile with one more device id each time, and
   // the founder, approving both, had the same person twice in the house.
-  const already = bindingFor(HAUS_KIND, spaceId);
-  if (profileId === "neu" && already && getIdentity(already.identityId)) profileId = already.identityId;
-  if (profileId === "neu") {
-    const nick = choice.nick.trim();
-    const page = loadIdentity();
-    const eudi = getEudiHash();
-    if (!canCreate || !nick || !page || !eudi) return { status: "failed" };
+  const page = loadIdentity();
+  const eudi = getEudiHash();
+  const here = identityHere();
+  const plan = registryAsk<{ do: "none" } | { do: "failed" } | { do: "make"; nick: string } | { do: "use"; record: number }>("join", {
+    here: hereText(here), useMain: choice.useMain, pick: choice.pick, nick: choice.nick, canCreate: !!canCreate, space: spaceId, page: !!page, eudi: !!eudi,
+  });
+  if (plan.do === "none") return { status: "none" };
+  if (plan.do === "failed") return { status: "failed" };
+  let profileId: string;
+  let created: string | undefined;
+  if (plan.do === "make") {
     try {
-      profileId = (await createSeparatedProfile(nick, eudi, page)).id;
+      profileId = (await createSeparatedProfile(JSON.parse(plan.nick) as string, eudi!, page!)).id;
       created = profileId;
     } catch {
       return { status: "failed" };
     }
+  } else {
+    profileId = here.identities[plan.record].id;
   }
   const before = bindingFor(HAUS_KIND, spaceId);
   if (!getIdentity(profileId) || !bindIdentity(profileId, HAUS_KIND, spaceId)) return { status: "failed", ...(created ? { created } : {}) };

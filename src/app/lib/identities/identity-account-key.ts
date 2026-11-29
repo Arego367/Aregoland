@@ -25,13 +25,19 @@
  *     never gets it, it cannot open the seal and is not addressed.
  *   - The device that took the older key certifies it anew and says hello again.
  * A hidden identity (2.7.4) says nothing by itself and takes nothing.
+ *
+ * 5457: the rules — the canonical key form, which cert and binding belong to
+ * the CURRENT key, the siblings' certs, who speaks, which key is older, what
+ * a hello and a gift change — are card 2's part `identityRegistry` (`held`,
+ * `siblings`, `speaks`, `event`, `hello`, `gift`, `fresh`, `stamp`); this
+ * file keeps the key store, the crypto, the calendar and the channel.
  */
 
 import { exportKeyPairAsJWK, generateIdentityKeyPair, signData } from '@/app/auth/crypto';
 import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
-import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
-import { getIdentity } from './registry';
-import { readIdentityKeys, writeIdentityKeys, type IdentityAccountKey, type IdentitySiblingCert } from './keys';
+import { hereText, num } from '@/app/lib/core/identity-places-core';
+import { asText, registryAsk } from '@/app/lib/core/identity-registry-core';
+import { readIdentityKeys, writeIdentityKeys, type IdentityAccountKey, type IdentityKeys, type IdentitySiblingCert } from './keys';
 
 /** Fired when an identity's account key or its siblings' certs changed here. */
 export const IDENTITY_ACCOUNT_CHANGED_EVENT = 'aregoland-identity-account-changed';
@@ -40,25 +46,22 @@ function changed(): void {
   try { if (typeof window !== 'undefined') window.dispatchEvent(new Event(IDENTITY_ACCOUNT_CHANGED_EVENT)); } catch { /* no window */ }
 }
 
-/** Canonical public form — the one `account-key.ts` and `account-key-cert.ts` use. */
-function canonicalPub(jwk: JsonWebKey | null | undefined): string {
-  if (!jwk) return '';
-  return JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
+/** The keys as they cross (`null` without any). */
+const keysText = (identityId: string): string => asText(readIdentityKeys(identityId));
+
+/** The device's signature of the identity's CURRENT account key in `slot`, or null. */
+function heldSig(identityId: string, slot: 'accountKeyCert' | 'deviceBinding'): string | null {
+  const held = registryAsk<{ sig?: string } | null>('held', { keys: keysText(identityId), slot });
+  if (held === null) return null;
+  return held.sig === undefined ? (undefined as unknown as null) : (JSON.parse(held.sig) as string);
 }
 
-/** Older wins; on a tie the smaller public key (the main account key's rule). */
-function incomingWins(incoming: IdentityAccountKey, local: IdentityAccountKey | null | undefined): boolean {
-  if (!local) return true;
-  const ti = Date.parse(incoming.createdAt);
-  const tl = Date.parse(local.createdAt);
-  if (Number.isFinite(ti) && Number.isFinite(tl) && ti !== tl) return ti < tl;
-  return canonicalPub(incoming.publicKeyJwk) < canonicalPub(local.publicKeyJwk);
-}
-
-function isAccountKey(v: unknown): v is IdentityAccountKey {
-  const k = v as Partial<IdentityAccountKey> | null;
-  return !!k && typeof k === 'object' && !!k.publicKeyJwk && !!k.privateKeyJwk
-    && typeof k.privateKeyJwk.d === 'string' && typeof k.createdAt === 'string';
+/** Write a signature into `slot` — only while `publicKeyJwk` is still the identity's key. */
+function stampSig(identityId: string, publicKeyJwk: JsonWebKey, slot: 'accountKeyCert' | 'deviceBinding', sig: string): boolean {
+  const now = readIdentityKeys(identityId);
+  if (!now) return false;
+  const plan = registryAsk<{ keys: string } | null>('stamp', { keys: asText(now), key: asText(publicKeyJwk), slot, sig });
+  return !!plan && writeIdentityKeys(JSON.parse(plan.keys) as IdentityKeys);
 }
 
 /** The identity's public account key, or null while it has none here. */
@@ -79,9 +82,7 @@ export async function signWithIdentityAccountKey(identityId: string, data: strin
 
 /** This device's cert of the identity's CURRENT account key, or null. */
 export function identityAccountKeyCertSig(identityId: string): string | null {
-  const keys = readIdentityKeys(identityId);
-  const pub = canonicalPub(keys?.accountKey?.publicKeyJwk);
-  return pub && keys?.accountKeyCert?.pub === pub ? keys.accountKeyCert.sig : null;
+  return heldSig(identityId, 'accountKeyCert');
 }
 
 /** Make the identity's account key on first need (kept; a sibling's older one replaces it). */
@@ -94,8 +95,9 @@ export async function ensureIdentityAccountKey(identityId: string): Promise<Iden
   const accountKey: IdentityAccountKey = { publicKeyJwk, privateKeyJwk, createdAt: new Date().toISOString() };
   const now = readIdentityKeys(identityId);
   if (!now) return null;
-  if (now.accountKey) return now.accountKey;
-  return writeIdentityKeys({ ...now, accountKey, accountKeyCert: null, siblingCerts: [] }) ? accountKey : null;
+  const plan = registryAsk<{ keys: string } | null>('fresh', { keys: asText(now), key: asText(accountKey) });
+  if (!plan) return now.accountKey!;
+  return writeIdentityKeys(JSON.parse(plan.keys) as IdentityKeys) ? accountKey : null;
 }
 
 /** This device certifies the identity's account key with its key for the identity (software, no touch). */
@@ -108,9 +110,7 @@ export async function ensureIdentityAccountKeyCert(identityId: string): Promise<
   try {
     const { accountKeyCertPayload } = await import('@/app/lib/account-key-cert');
     const sig = await signData({ keyType: 'jwk', privateKeyJwk: keys.privateKeyJwk }, accountKeyCertPayload(key.publicKeyJwk));
-    const now = readIdentityKeys(identityId);
-    if (!now || canonicalPub(now.accountKey?.publicKeyJwk) !== canonicalPub(key.publicKeyJwk)) return null;
-    if (!writeIdentityKeys({ ...now, accountKeyCert: { pub: canonicalPub(key.publicKeyJwk), sig } })) return null;
+    if (!stampSig(identityId, key.publicKeyJwk, 'accountKeyCert', sig)) return null;
     changed();
     return sig;
   } catch {
@@ -124,9 +124,7 @@ export async function ensureIdentityAccountKeyCert(identityId: string): Promise<
  * the key store so the (synchronous) share payload can carry it.
  */
 export function identityDeviceBindingSig(identityId: string): string | null {
-  const keys = readIdentityKeys(identityId);
-  const pub = canonicalPub(keys?.accountKey?.publicKeyJwk);
-  return pub && keys?.deviceBinding?.pub === pub ? keys.deviceBinding.sig : null;
+  return heldSig(identityId, 'deviceBinding');
 }
 
 export async function ensureIdentityDeviceBinding(identityId: string): Promise<string | null> {
@@ -138,9 +136,7 @@ export async function ensureIdentityDeviceBinding(identityId: string): Promise<s
   try {
     const { accountDeviceBindingPayload } = await import('@/app/lib/account-key-cert');
     const sig = await signData({ keyType: 'jwk', privateKeyJwk: key.privateKeyJwk }, accountDeviceBindingPayload(keys.deviceId));
-    const now = readIdentityKeys(identityId);
-    if (!now || canonicalPub(now.accountKey?.publicKeyJwk) !== canonicalPub(key.publicKeyJwk)) return null;
-    return writeIdentityKeys({ ...now, deviceBinding: { pub: canonicalPub(key.publicKeyJwk), sig } }) ? sig : null;
+    return stampSig(identityId, key.publicKeyJwk, 'deviceBinding', sig) ? sig : null;
   } catch {
     return null;
   }
@@ -149,9 +145,7 @@ export async function ensureIdentityDeviceBinding(identityId: string): Promise<s
 /** The siblings' certs of the identity's CURRENT account key (for the member-device proof). */
 export function identitySiblingCerts(identityId: string): IdentitySiblingCert[] {
   const keys = readIdentityKeys(identityId);
-  const pub = canonicalPub(keys?.accountKey?.publicKeyJwk);
-  if (!pub) return [];
-  return (keys?.siblingCerts ?? []).filter((c) => c.pub === pub && c.deviceId !== keys?.deviceId);
+  return registryAsk<number[]>('siblings', { keys: asText(keys) }).map((i) => keys!.siblingCerts![i]);
 }
 
 // ── Agreeing among the identity's devices ───────────────────────────────────
@@ -186,10 +180,9 @@ export interface IdentityAccountChannel {
 let channel: IdentityAccountChannel | null = null;
 export function setIdentityAccountChannel(next: IdentityAccountChannel | null): void { channel = next; }
 
+/** Only on the main identity's device sync, never for a hidden identity. */
 function speaks(identityId: string): boolean {
-  if (activeSignalIdentityId() !== null) return false; // only on the main identity's device sync
-  if (identityId === activeSignalIdentityId()) return false;
-  return !getIdentity(identityId)?.hidden;
+  return registryAsk<boolean>('speaks', { here: hereText(), identity: identityId });
 }
 
 async function buildHello(identityId: string, reply: boolean): Promise<IdentityAccountHello | null> {
@@ -212,16 +205,9 @@ export async function announceIdentityAccount(identityId: string): Promise<boole
   return true;
 }
 
-function isHello(v: unknown): v is IdentityAccountHello {
-  const h = v as Partial<IdentityAccountHello> | null;
-  return !!h && h.kind === 'hello' && typeof h.identityId === 'string' && typeof h.deviceId === 'string'
-    && !!h.publicKeyJwk && !!h.accountKeyJwk && typeof h.createdAt === 'string' && typeof h.cert === 'string';
-}
-
-function isGift(v: unknown): v is IdentityAccountKeyGift {
-  const g = v as Partial<IdentityAccountKeyGift> | null;
-  return !!g && g.kind === 'key' && typeof g.identityId === 'string' && typeof g.deviceId === 'string'
-    && typeof g.sealed === 'string';
+/** `"hello"`, `"key"`, or null for anything else on the channel. */
+function eventKind(v: unknown): 'hello' | 'key' | null {
+  return registryAsk<'hello' | 'key' | null>('event', { payload: asText(v) });
 }
 
 /** A hello from another own device. */
@@ -236,24 +222,20 @@ export async function takeIdentityAccountHello(hello: IdentityAccountHello, from
     deviceId: hello.deviceId, identityPublicKeyJwk: hello.publicKeyJwk,
     accountKeyJwk: hello.accountKeyJwk, accountKeyCert: hello.cert,
   }))) return 'ignored';
-  let outcome: 'kept' | 'gave' | 'waits';
-  if (canonicalPub(hello.accountKeyJwk) === canonicalPub(local.publicKeyJwk)) {
-    const entry: IdentitySiblingCert = {
-      deviceId: hello.deviceId, publicKeyJwk: hello.publicKeyJwk, pub: canonicalPub(local.publicKeyJwk), cert: hello.cert,
-    };
-    const before = (keys.siblingCerts ?? []).find((c) => c.deviceId === hello.deviceId);
-    writeIdentityKeys({ ...keys, siblingCerts: [...(keys.siblingCerts ?? []).filter((c) => c.deviceId !== hello.deviceId), entry] });
-    if (before?.cert !== entry.cert || before?.pub !== entry.pub) changed();
-    outcome = 'kept';
-  } else if (!incomingWins({ publicKeyJwk: hello.accountKeyJwk, privateKeyJwk: {}, createdAt: hello.createdAt }, local)) {
+  const plan = registryAsk<{ outcome: 'kept'; keys: string; changed: boolean } | { outcome: 'gave' | 'waits' }>('hello', {
+    keys: asText(keys), local: asText(local), hello: asText(hello),
+    helloAt: num(Date.parse(hello.createdAt)), localAt: num(Date.parse(local.createdAt)),
+  });
+  if (plan.outcome === 'kept') {
+    writeIdentityKeys(JSON.parse(plan.keys) as IdentityKeys);
+    if (plan.changed) changed();
+  } else if (plan.outcome === 'gave') {
     // Mine is older: it goes to that device, sealed to its key for the identity.
     const sealed = await encryptStringForRecipient(hello.deviceId, hello.publicKeyJwk, JSON.stringify(local));
     channel?.sendTo(fromDeviceId, { kind: 'key', identityId: hello.identityId, deviceId: hello.deviceId, sealed });
-    outcome = 'gave';
-  } else {
-    // Theirs is older: my hello tells them, their key comes sealed.
-    outcome = 'waits';
   }
+  // 'waits': theirs is older — my hello tells them, their key comes sealed.
+  const outcome = plan.outcome;
   if (!hello.reply) {
     const answer = await buildHello(hello.identityId, true);
     if (answer) channel?.sendTo(fromDeviceId, answer);
@@ -272,14 +254,12 @@ export async function takeIdentityAccountKeyGift(gift: IdentityAccountKeyGift): 
   } catch {
     return false;
   }
-  if (!isAccountKey(incoming) || !incomingWins(incoming, keys.accountKey)) return false;
-  const pub = canonicalPub(incoming.publicKeyJwk);
-  if (!writeIdentityKeys({
-    ...keys,
-    accountKey: { publicKeyJwk: incoming.publicKeyJwk, privateKeyJwk: incoming.privateKeyJwk, createdAt: incoming.createdAt },
-    accountKeyCert: null,
-    siblingCerts: (keys.siblingCerts ?? []).filter((c) => c.pub === pub),
-  })) return false;
+  const at = (v: unknown) => num(Date.parse(v as string));
+  const plan = registryAsk<{ keys: string } | null>('gift', {
+    keys: asText(keys), incoming: asText(incoming),
+    incomingAt: at((incoming as { createdAt?: unknown } | null)?.createdAt), localAt: at(keys.accountKey?.createdAt),
+  });
+  if (!plan || !writeIdentityKeys(JSON.parse(plan.keys) as IdentityKeys)) return false;
   changed();
   await ensureIdentityDeviceBinding(gift.identityId);
   await announceIdentityAccount(gift.identityId);
@@ -288,6 +268,7 @@ export async function takeIdentityAccountKeyGift(gift: IdentityAccountKeyGift): 
 
 /** Hand a device-sync payload in (`identity_account` events). */
 export function takeIdentityAccountEvent(payload: unknown, fromDeviceId: string): void {
-  if (isHello(payload)) void takeIdentityAccountHello(payload, fromDeviceId).catch(() => 'ignored');
-  else if (isGift(payload)) void takeIdentityAccountKeyGift(payload).catch(() => false);
+  const kind = eventKind(payload);
+  if (kind === 'hello') void takeIdentityAccountHello(payload as IdentityAccountHello, fromDeviceId).catch(() => 'ignored');
+  else if (kind === 'key') void takeIdentityAccountKeyGift(payload as IdentityAccountKeyGift).catch(() => false);
 }

@@ -200,11 +200,11 @@ fn opt_u16(s: &Option<String>) -> Option<U16> {
 
 /// One identity record as the registry reads it.
 #[derive(Debug, Clone)]
-struct Record {
-    id: U16,
-    device_ids: Vec<U16>,
+pub(crate) struct Record {
+    pub(crate) id: U16,
+    pub(crate) device_ids: Vec<U16>,
     al_id: Option<U16>,
-    hidden: bool,
+    pub(crate) hidden: bool,
     kept: bool,
     left: bool,
 }
@@ -227,23 +227,23 @@ impl Record {
 }
 
 #[derive(Debug, Clone)]
-struct Binding {
-    identity: U16,
-    kind: U16,
-    place: U16,
+pub(crate) struct Binding {
+    pub(crate) identity: U16,
+    pub(crate) kind: U16,
+    pub(crate) place: U16,
 }
 
 /// `here`: the active identity, the identity list, its bindings, the keys here.
 #[derive(Debug, Clone)]
-struct Here {
-    active: Option<U16>,
-    records: Vec<Record>,
-    bindings: Vec<Binding>,
-    keys: Vec<(U16, Option<U16>)>,
+pub(crate) struct Here {
+    pub(crate) active: Option<U16>,
+    pub(crate) records: Vec<Record>,
+    pub(crate) bindings: Vec<Binding>,
+    pub(crate) keys: Vec<(U16, Option<U16>)>,
 }
 
 impl Here {
-    fn parse(text: &str) -> Result<Here, CoreError> {
+    pub(crate) fn parse(text: &str) -> Result<Here, CoreError> {
         let v = parse(text, "`here`")?;
         let list = |k: &str| match v.get(k) {
             Some(Jv::Arr(a)) => a.clone(),
@@ -264,12 +264,12 @@ impl Here {
         })
     }
 
-    fn is_active(&self, id: &[u16]) -> bool {
+    pub(crate) fn is_active(&self, id: &[u16]) -> bool {
         self.active.as_deref() == Some(id)
     }
 
     /// `getIdentity(id)`: the first record with this id.
-    fn record(&self, id: &[u16]) -> Option<usize> {
+    pub(crate) fn record(&self, id: &[u16]) -> Option<usize> {
         self.records.iter().position(|r| r.id == id)
     }
 
@@ -279,7 +279,7 @@ impl Here {
     }
 
     /// The position of the key of `id` whose device is known — what the web speaks under.
-    fn key_of(&self, id: &[u16]) -> Option<usize> {
+    pub(crate) fn key_of(&self, id: &[u16]) -> Option<usize> {
         self.keys.iter().position(|(k, d)| k == id && d.is_some())
     }
 
@@ -288,7 +288,7 @@ impl Here {
     }
 
     /// `bindingFor(kind, ref)`: the first binding of the place.
-    fn binding_for(&self, kind: &[u16], place: &[u16]) -> Option<usize> {
+    pub(crate) fn binding_for(&self, kind: &[u16], place: &[u16]) -> Option<usize> {
         self.bindings.iter().position(|b| b.kind == kind && b.place == place)
     }
 }
@@ -620,6 +620,12 @@ fn last_use(stamps: &[(bool, f64, f64)], in_haus: bool) -> Option<usize> {
     best
 }
 
+/// `identityFor({kind, ref})` with both texts: the position of the place's
+/// first binding when its identity is still in the list (else the page's).
+pub(crate) fn speaker(here: &Here, kind: &[u16], place: &[u16]) -> Option<usize> {
+    here.binding_for(kind, place).filter(|&b| here.record(&here.bindings[b].identity).is_some())
+}
+
 pub fn query(q: Query) -> Result<Value, CoreError> {
     Ok(match q {
         Query::Speaker { here, kind, place } => {
@@ -629,10 +635,7 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             }
             let (Some(kind), Some(place)) = (text_value(&kind), text_value(&place)) else { return Ok(Value::Null) };
             let here = Here::parse(&here)?;
-            match here.binding_for(&kind, &place) {
-                Some(b) if here.record(&here.bindings[b].identity).is_some() => json!(b),
-                _ => Value::Null,
-            }
+            speaker(&here, &kind, &place).map_or(Value::Null, |b| json!(b))
         }
         Query::Item { here, ids, page, arrived, linked } => item(&Here::parse(&here)?, &ids, &page, arrived.as_ref(), &linked).value(),
         Query::Hidden { here } => {
