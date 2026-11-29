@@ -298,7 +298,7 @@ fn spread_ordered(v: &Jv, order: &[String], into: &mut JsObject<Option<Jv>>) {
 // ── the identity list ───────────────────────────────────────────────────────
 
 /// `cleanIdentityFields(raw)`: trimmed, bounded texts; None when none is left.
-fn clean_fields(raw: Option<&Jv>) -> Option<Jv> {
+pub(crate) fn clean_fields(raw: Option<&Jv>) -> Option<Jv> {
     let raw = raw?;
     if !matches!(raw, Jv::Obj(_) | Jv::Arr(_)) {
         return None;

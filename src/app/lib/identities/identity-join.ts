@@ -23,6 +23,13 @@
  * not this channel). A request stays pending and is asked again every ten
  * minutes until a device answers. Hidden identities are never asked for nor
  * granted by themselves (2.7.4).
+ *
+ * Since 5458 (cover 4455) the rules — which pending entries stay, who is asked
+ * for and when again, the grant's checks, the signed text and the grant
+ * itself, the answer's checks with the eudiHash match, the keys and the
+ * profile laid down, the events told apart — are card 2's part
+ * `identityJoin` (`core/src/cards/account/identity_join.rs`); this file makes
+ * the keys, signs, seals, opens, links and keeps the list.
  */
 
 import { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK, signData } from '@/app/auth/crypto';
@@ -31,9 +38,10 @@ import { generateAccountSecret } from '@/app/auth/account-secret';
 import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
 import { getDeviceSync } from '@/app/lib/device-sync';
 import { localKey, readLocalList, writeLocalList } from '@/app/lib/local-store';
+import { queryCard, CoreCard } from '@/app/lib/core/app-core';
 import { ensureProfileAccountSecret, listProfiles, placeJoinedProfile } from '@/app/lib/profiles';
 import { getIdentity, listIdentities, updateIdentity } from './registry';
-import { readIdentityKeys, writeIdentityKeys } from './keys';
+import { readIdentityKeys, writeIdentityKeys, type IdentityKeys } from './keys';
 import { onMainIdentity, onOwnIdentityTakenOver } from './identity-list-sync';
 
 /** Name of the pending key — `profiles.ts` keeps it out of a profile's put-away stand. */
@@ -74,9 +82,20 @@ interface JoinGrant {
   sealedRecovery?: string;
 }
 
-function readPending(): PendingJoin[] {
-  return readLocalList<PendingJoin>(PENDING_KEY).filter((p) =>
-    p && typeof p.identityId === 'string' && typeof p.deviceId === 'string' && !!p.privateKeyJwk && !!p.publicKeyJwk);
+/** One question of card 2's part `identityJoin` (`core/src/cards/account/identity_join.rs`). */
+function ask<T>(q: string, question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { identityJoin: { q, ...question } });
+}
+
+const asText = (v: unknown): string => JSON.stringify(v) ?? 'null';
+
+/** The stored pending list as it is read; the core keeps the entries by shape. */
+function storedPending(): string {
+  return asText(readLocalList<unknown>(PENDING_KEY));
+}
+
+function readPending(drop?: string): PendingJoin[] {
+  return JSON.parse(ask<string>('pending', { list: storedPending(), ...(drop === undefined ? {} : { drop }) })) as PendingJoin[];
 }
 
 function writePending(list: PendingJoin[]): boolean {
@@ -88,29 +107,32 @@ function carried(identityId: string): boolean {
   return !!readIdentityKeys(identityId) || listProfiles().some((p) => p.id === identityId);
 }
 
+interface AskStep { record: number; make: boolean; own: number; send: boolean }
+
 /**
  * Ask for every identity this device does not carry yet. Makes the key pair
  * once and keeps it while pending; asks again after {@link ASK_AGAIN_MS}.
+ * The core says which (and which pending entries stay); the web makes the
+ * keys, keeps the list and sends.
  */
 export async function askForMissingIdentities(now = Date.now()): Promise<number> {
-  if (!onMainIdentity()) return 0;
-  // 3301 (F7): pending only for identities still listed and not carried here —
-  // a deleted identity's key pair goes.
-  const listed = new Set(listIdentities().map((r) => r.id));
-  let pending = readPending().filter((p) => listed.has(p.identityId) && !carried(p.identityId));
+  const records = listIdentities();
+  const plan = ask<{ pending: string; steps: AskStep[] } | null>('ask', {
+    main: onMainIdentity(), records: asText(records), pending: storedPending(), carried: records.map((r) => carried(r.id)), now,
+  });
+  if (!plan) return 0;
+  const pending = JSON.parse(plan.pending) as PendingJoin[];
   let asked = 0;
-  for (const record of listIdentities()) {
-    if (record.hidden || carried(record.id)) continue;
-    let own = pending.find((p) => p.identityId === record.id);
-    if (!own) {
+  for (const step of plan.steps) {
+    if (step.make) {
       const pair = await generateIdentityKeyPair();
       const deviceId = await deriveDeviceId(pair.publicKey);
       const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
-      own = { identityId: record.id, deviceId, publicKeyJwk, privateKeyJwk, askedAt: 0 };
-      pending = [...pending, own];
+      pending.push({ identityId: records[step.record].id, deviceId, publicKeyJwk, privateKeyJwk, askedAt: 0 });
       if (!writePending(pending)) return asked;
     }
-    if (now - own.askedAt < ASK_AGAIN_MS) continue;
+    if (!step.send) continue;
+    const own = pending[step.own];
     const request: JoinRequest = { kind: 'request', identityId: own.identityId, deviceId: own.deviceId, publicKeyJwk: own.publicKeyJwk };
     void getDeviceSync().broadcast({ type: 'identity_join', payload: request, ts: new Date(now).toISOString() });
     own.askedAt = now;
@@ -122,11 +144,13 @@ export async function askForMissingIdentities(now = Date.now()): Promise<number>
 
 /** A sibling asks for an identity this device carries: sign it in. */
 export async function grantJoin(request: JoinRequest, fromDeviceId: string): Promise<JoinGrant | null> {
-  if (!onMainIdentity()) return null;
   const record = getIdentity(request.identityId);
   const keys = readIdentityKeys(request.identityId);
-  if (!record || record.hidden || !keys) return null;
-  if (!request.deviceId || !request.publicKeyJwk || request.deviceId === keys.deviceId) return null;
+  const timestamp = new Date().toISOString();
+  const checked = ask<{ signs: string; recovery: boolean } | null>('grant', {
+    main: onMainIdentity(), record: asText(record), keys: asText(keys), request: asText(request), at: timestamp,
+  });
+  if (!checked || !keys) return null;
   // The identity's account secret: one for all its devices. A profile that never
   // started its sync has none yet — it gets it now, in its own stand too.
   // 3505: a Haus profile made by the join dialog (`createSeparatedProfile`) has
@@ -136,38 +160,26 @@ export async function grantJoin(request: JoinRequest, fromDeviceId: string): Pro
   // identity gets its secret here, kept with its keys.
   const secret = keys.accountSecret ?? ensureProfileAccountSecret(request.identityId, generateAccountSecret) ?? generateAccountSecret();
   if (!keys.accountSecret && !writeIdentityKeys({ ...keys, accountSecret: secret })) return null;
-  const timestamp = new Date().toISOString();
-  const signature = await signData(
-    { keyType: 'jwk', privateKeyJwk: keys.privateKeyJwk },
-    keys.deviceId + 'identity_link_profile' + request.deviceId + keys.eudiHash + keys.profileRoot + timestamp,
-  );
+  const signature = await signData({ keyType: 'jwk', privateKeyJwk: keys.privateKeyJwk }, JSON.parse(checked.signs) as string);
   const sealed = await encryptStringForRecipient(request.deviceId, request.publicKeyJwk, secret);
-  const sealedRecovery = keys.recoveryPrivateJwk
+  const sealedRecovery = checked.recovery
     ? await encryptStringForRecipient(request.deviceId, request.publicKeyJwk, JSON.stringify(keys.recoveryPrivateJwk))
     : undefined;
-  const grant: JoinGrant = {
-    kind: 'grant',
-    identityId: request.identityId,
-    deviceId: request.deviceId,
-    eudiHash: keys.eudiHash,
-    profileRoot: keys.profileRoot,
-    timestamp,
-    proof: { device_id: keys.deviceId, public_key_jwk: keys.publicKeyJwk, signature },
-    sealed,
-    ...(sealedRecovery ? { sealedRecovery } : {}),
-  };
+  const grant = JSON.parse(ask<string>('grantOf', {
+    request: asText(request), keys: asText(keys), at: timestamp, signature, sealed, ...(sealedRecovery ? { sealedRecovery } : {}),
+  })) as JoinGrant;
   getDeviceSync().sendEventTo(fromDeviceId, { type: 'identity_join', payload: grant, ts: timestamp });
   return grant;
 }
 
 /** The answer to this device's request: link into the cluster, keep the keys, lay the profile down. */
 export async function completeJoin(grant: JoinGrant): Promise<boolean> {
-  if (!onMainIdentity()) return false;
-  const pending = readPending();
-  const own = pending.find((p) => p.identityId === grant.identityId && p.deviceId === grant.deviceId);
-  if (!own) return false;
-  // Only into the person's own anchor — never a grant that names another one.
-  if (!grant.eudiHash || grant.eudiHash !== getEudiHash()) return false;
+  // Only for an own pending request, and only into the person's own anchor.
+  const checked = ask<{ own: string; recovery: boolean } | null>('complete', {
+    main: onMainIdentity(), pending: storedPending(), grant: asText(grant), eudi: getEudiHash(),
+  });
+  if (!checked) return false;
+  const own = JSON.parse(checked.own) as PendingJoin;
   let secret: string;
   try {
     secret = await decryptStringFromSender(own.privateKeyJwk, own.deviceId, grant.sealed);
@@ -191,55 +203,19 @@ export async function completeJoin(grant: JoinGrant): Promise<boolean> {
   }
   const record = getIdentity(grant.identityId);
   // 3301 (F4): the identity's recovery key, when the granting device has one.
-  let recoveryPrivateJwk: JsonWebKey | null = null;
-  if (grant.sealedRecovery) {
-    try {
-      const parsed = JSON.parse(await decryptStringFromSender(own.privateKeyJwk, own.deviceId, grant.sealedRecovery)) as JsonWebKey;
-      if (parsed && typeof parsed === 'object' && parsed.d && parsed.x && parsed.y) recoveryPrivateJwk = parsed;
-    } catch { recoveryPrivateJwk = null; }
+  let recovery: string | null = null;
+  if (checked.recovery) {
+    // `JSON.parse` reads what opened as its text.
+    try { recovery = String(await decryptStringFromSender(own.privateKeyJwk, own.deviceId, grant.sealedRecovery as string)); } catch { recovery = null; }
   }
-  if (!writeIdentityKeys({
-    identityId: grant.identityId,
-    deviceId: own.deviceId,
-    publicKeyJwk: own.publicKeyJwk,
-    privateKeyJwk: own.privateKeyJwk,
-    eudiHash: grant.eudiHash,
-    profileRoot: grant.profileRoot,
-    accountSecret: secret,
-    recoveryPrivateJwk,
-    recoveryPublicJwk: recoveryPrivateJwk ? { kty: 'EC', crv: 'P-256', x: recoveryPrivateJwk.x, y: recoveryPrivateJwk.y } : null,
-  })) return false;
-  placeJoinedProfile({
-    identityId: grant.identityId,
-    deviceId: own.deviceId,
-    publicKeyJwk: own.publicKeyJwk,
-    privateKeyJwk: own.privateKeyJwk,
-    eudiHash: grant.eudiHash,
-    accountSecret: secret,
-    nickname: record?.nickname ?? '',
-    createdAt: record?.createdAt ?? '',
+  const done = ask<{ keys: string; place: string; change: string | null }>('joined', {
+    own: checked.own, grant: asText(grant), secret, ...(recovery === null ? {} : { recovery }), record: asText(record), alId,
   });
-  if (record) {
-    updateIdentity(grant.identityId, {
-      deviceIds: [...record.deviceIds.filter((d) => d !== own.deviceId), own.deviceId],
-      alId: alId ?? record.alId,
-    });
-  }
-  writePending(readPending().filter((p) => p.identityId !== grant.identityId));
+  if (!writeIdentityKeys(JSON.parse(done.keys) as IdentityKeys)) return false;
+  placeJoinedProfile(JSON.parse(done.place) as Parameters<typeof placeJoinedProfile>[0]);
+  if (done.change !== null) updateIdentity(grant.identityId, JSON.parse(done.change) as Parameters<typeof updateIdentity>[1]);
+  writePending(readPending(grant.identityId));
   return true;
-}
-
-function isRequest(v: unknown): v is JoinRequest {
-  const r = v as Partial<JoinRequest> | null;
-  return !!r && r.kind === 'request' && typeof r.identityId === 'string' && typeof r.deviceId === 'string'
-    && !!r.publicKeyJwk && typeof r.publicKeyJwk === 'object';
-}
-
-function isGrant(v: unknown): v is JoinGrant {
-  const g = v as Partial<JoinGrant> | null;
-  return !!g && g.kind === 'grant' && typeof g.identityId === 'string' && typeof g.deviceId === 'string'
-    && typeof g.eudiHash === 'string' && typeof g.profileRoot === 'string' && typeof g.timestamp === 'string'
-    && typeof g.sealed === 'string' && !!g.proof && typeof g.proof.signature === 'string';
 }
 
 let wired = false;
@@ -249,8 +225,9 @@ export function initIdentityJoin(): void {
   wired = true;
   getDeviceSync().onEvent((event, fromDeviceId) => {
     if (event.type !== 'identity_join') return;
-    if (isRequest(event.payload)) void grantJoin(event.payload, fromDeviceId).catch(() => null);
-    else if (isGrant(event.payload)) void completeJoin(event.payload).catch(() => false);
+    const kind = ask<'request' | 'grant' | null>('kind', { payload: asText(event.payload) });
+    if (kind === 'request') void grantJoin(event.payload as JoinRequest, fromDeviceId).catch(() => null);
+    else if (kind === 'grant') void completeJoin(event.payload as JoinGrant).catch(() => false);
   });
   onOwnIdentityTakenOver(() => { void askForMissingIdentities().catch(() => 0); });
   void askForMissingIdentities().catch(() => 0);

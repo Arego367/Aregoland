@@ -19,12 +19,18 @@
  * An entry for an identity this device does not carry yet is the cue for the
  * join (`identity-join.ts`): this device makes its own key for it and asks an
  * own device that carries it to sign it into the identity's cluster.
+ *
+ * Since 5458 (cover 4455) the entry made from a record, the entries sent, the
+ * take-over's checks and the record it puts, and the removal's check are
+ * card 2's part `identityJoin` (`core/src/cards/account/identity_join.rs`);
+ * this file keeps the pot, the listeners and the stores.
  */
 
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
+import { queryCard, CoreCard } from '@/app/lib/core/app-core';
 import {
-  IDENTITIES_CHANGED_EVENT, cleanIdentityFields, getIdentity, listBindings, listIdentities, putIdentity, replaceBindingsOf,
+  IDENTITIES_CHANGED_EVENT, getIdentity, listBindings, listIdentities, putIdentity, replaceBindingsOf,
   type IdentityFields, type IdentityRecord,
 } from './registry';
 
@@ -54,27 +60,15 @@ export function onMainIdentity(): boolean {
   return activeSignalIdentityId() === null;
 }
 
-export function toOwnIdentityItem(record: IdentityRecord): OwnIdentityItem {
-  return {
-    id: record.id,
-    nickname: record.nickname,
-    alId: record.alId,
-    avatar: record.avatar,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-    bindings: listBindings().filter((b) => b.identityId === record.id).map(({ kind, ref }) => ({ kind, ref })),
-    leftAt: record.leftAt ?? null,
-    ...(record.cardAt ? { cardAt: record.cardAt } : {}),
-    ...(record.fields ? { fields: record.fields } : {}),
-    ...(record.leftPlace ? { leftPlace: record.leftPlace } : {}),
-    ...(record.keptAt ? { keptAt: record.keptAt } : {}),
-  };
+/** One question of card 2's part `identityJoin`. */
+function ask<T>(q: string, question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { identityJoin: { q, ...question } });
 }
 
-function isItem(v: unknown): v is OwnIdentityItem {
-  const i = v as Partial<OwnIdentityItem> | null;
-  return !!i && typeof i === 'object' && typeof i.id === 'string' && i.id !== ''
-    && typeof i.nickname === 'string' && typeof i.updatedAt === 'string' && Array.isArray(i.bindings);
+const asText = (v: unknown): string => JSON.stringify(v) ?? 'null';
+
+export function toOwnIdentityItem(record: IdentityRecord): OwnIdentityItem {
+  return JSON.parse(ask<string>('item', { record: asText(record), bindings: asText(listBindings()) })) as OwnIdentityItem;
 }
 
 /** Listeners for an entry taken over from another own device (the join listens). */
@@ -91,42 +85,28 @@ let applying = false;
  * it is; an entry for one this device holds hidden is not touched.
  */
 export function applyOwnIdentityItem(item: unknown): boolean {
-  if (!isItem(item) || !onMainIdentity()) return false;
-  const before = getIdentity(item.id);
-  if (before?.hidden) return false;
-  if (before && before.updatedAt && before.updatedAt >= item.updatedAt) return false;
+  const id = (item as { id?: unknown } | null)?.id;
+  const before = typeof id === 'string' ? getIdentity(id) : null;
+  const plan = ask<{ record: string } | null>('apply', { main: onMainIdentity(), item: asText(item), before: asText(before) });
+  if (!plan) return false;
+  const taken = item as OwnIdentityItem;
   applying = true;
   try {
-    const ok = putIdentity({
-      id: item.id,
-      deviceIds: before?.deviceIds ?? [],
-      alId: typeof item.alId === 'string' && item.alId ? item.alId : before?.alId ?? null,
-      nickname: item.nickname,
-      avatar: typeof item.avatar === 'string' && item.avatar ? item.avatar : null,
-      createdAt: typeof item.createdAt === 'string' && item.createdAt ? item.createdAt : before?.createdAt ?? item.updatedAt,
-      hidden: false,
-      updatedAt: item.updatedAt,
-      leftAt: typeof item.leftAt === 'string' && item.leftAt ? item.leftAt : null,
-      ...(typeof item.cardAt === 'string' && item.cardAt ? { cardAt: item.cardAt } : {}),
-      ...(cleanIdentityFields(item.fields) ? { fields: cleanIdentityFields(item.fields) } : {}),
-      ...(typeof item.leftPlace === 'string' && item.leftPlace ? { leftPlace: item.leftPlace } : {}),
-      ...(typeof item.keptAt === 'string' && item.keptAt ? { keptAt: item.keptAt } : {}),
-    }, { keepStamp: true });
-    if (!ok) return false;
-    replaceBindingsOf(item.id, item.bindings);
+    if (!putIdentity(JSON.parse(plan.record) as IdentityRecord, { keepStamp: true })) return false;
+    replaceBindingsOf(taken.id, taken.bindings);
   } finally {
     applying = false;
   }
   for (const listener of takenOver) {
-    try { listener(item.id); } catch { /* a listener never stops the take-over */ }
+    try { listener(taken.id); } catch { /* a listener never stops the take-over */ }
   }
   return true;
 }
 
 /** What this device sends: every identity that is not hidden. */
 export function readOwnIdentityItems(): OwnIdentityItem[] {
-  if (!onMainIdentity()) return [];
-  return listIdentities().filter((r) => !r.hidden).map(toOwnIdentityItem);
+  const main = onMainIdentity();
+  return JSON.parse(ask<string>('read', { main, records: main ? asText(listIdentities()) : '[]', bindings: main ? asText(listBindings()) : '[]' })) as OwnIdentityItem[];
 }
 
 /** Announce to the own devices that this identity ended (after the server purge). */
@@ -136,7 +116,7 @@ export function announceIdentityRemoved(id: string): void {
 
 /** Another own device deleted the identity: drop it here too (never the active one). */
 export function applyOwnIdentityRemoved(id: string): boolean {
-  if (!id || !onMainIdentity() || !getIdentity(id)) return false;
+  if (!ask<boolean>('removed', { main: onMainIdentity(), id, record: asText(id ? getIdentity(id) : null) })) return false;
   void import('@/app/lib/profiles').then((m) => m.forgetProfileHere(id)).catch(() => undefined);
   return true;
 }

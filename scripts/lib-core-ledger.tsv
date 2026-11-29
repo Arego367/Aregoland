@@ -98,8 +98,6 @@ src/app/lib/header-appearance.ts	VIEW	0	screens: header look settings
 src/app/lib/held-page-timer.ts	GLUE	0	platform: hold-aware timer
 src/app/lib/help-target.ts	GLUE	0	platform: pending nav target
 src/app/lib/identities/identity-al-id.ts	GLUE	0	platform: fetch AL-ID
-src/app/lib/identities/identity-join.ts	LOGIC	120	to move: profile join request/grant/complete validation, eudiHash match
-src/app/lib/identities/identity-list-sync.ts	LOGIC	100	to move: own identities sync: clean item, apply/remove, main-device rule
 src/app/lib/identities/identity-signal.ts	GLUE	0	platform: key prep
 src/app/lib/identities/inbox-identities.ts	GLUE	0	platform: identity proofs on WS line, token expiry (class unsure)
 src/app/lib/identities/join-main-setting.ts	GLUE	0	platform: synced setting
