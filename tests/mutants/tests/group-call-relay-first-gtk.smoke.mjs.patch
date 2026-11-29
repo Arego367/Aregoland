@@ -1,0 +1,13 @@
+--- a/src/app/lib/space-call-manager.ts
++++ b/src/app/lib/space-call-manager.ts
+@@ -1572,10 +1572,6 @@
+     // 'all'}) (its stats began again at 0, then not one byte), and kind2's
+     // group calls had no line from 5286 on. The line keeps its configuration
+     // and stays on the relay.
+-    if (!this.ownFramesWork) {
+-      logCallDiag('Haus-Anruf Direktweg nicht freigegeben', `an=${peer.deviceId.slice(0, 12)}… WebKitGTK baut die Leitung beim Umstellen neu, bleibt auf dem Relay`);
+-      return false;
+-    }
+     try {
+       peer.pc.setConfiguration({ ...peer.pc.getConfiguration(), iceTransportPolicy: 'all' });
+       peer.relayStart = false;

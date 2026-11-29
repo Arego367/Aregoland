@@ -1565,6 +1565,17 @@ export class SpaceCallManager {
   /** A relay-only line takes all candidate types from now on. Answers whether it does. */
   private openMeshPaths(peer: MeshPeer): boolean {
     if (!peer.relayStart) return true;
+    // 5442: this end has no frame layer — it is WebKitGTK (GStreamer webrtcbin).
+    // There setConfiguration on a running line rebuilds it: measured on the
+    // test app's own WebKitGTK 2.52.6, a connected line's audio stopped for
+    // good after setConfiguration({...getConfiguration(), iceTransportPolicy:
+    // 'all'}) (its stats began again at 0, then not one byte), and kind2's
+    // group calls had no line from 5286 on. The line keeps its configuration
+    // and stays on the relay.
+    if (!this.ownFramesWork) {
+      logCallDiag('Haus-Anruf Direktweg nicht freigegeben', `an=${peer.deviceId.slice(0, 12)}… WebKitGTK baut die Leitung beim Umstellen neu, bleibt auf dem Relay`);
+      return false;
+    }
     try {
       peer.pc.setConfiguration({ ...peer.pc.getConfiguration(), iceTransportPolicy: 'all' });
       peer.relayStart = false;

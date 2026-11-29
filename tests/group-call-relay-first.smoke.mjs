@@ -17,14 +17,18 @@
 //      relay-only and each looks for its direct way; the A–B line gets no
 //      new offer and no new configuration.
 //   5. without relay credentials: all candidate types from the start.
-//   6. (5436) a line without the frame layer (a WebKitGTK end) opens to all
-//      types but makes no restart — Apple WebKit refused that end's restart
-//      offer and the line carried nothing; it stays on the relay.
+//   6. (5436) a line without the frame layer (a WebKitGTK end) makes no
+//      restart — Apple WebKit refused that end's restart offer and the line
+//      carried nothing; it stays on the relay. (5442) The WebKitGTK end itself
+//      never calls setConfiguration on it — there that rebuilds the running
+//      line and its audio stops; the other end still opens to all types.
 //
 // Counter-check (tests/mutants/tests/group-call-relay-first.smoke.mjs.patch):
 // drop `void this.lookForDirectMesh(meshPeer)` in space-call-manager.ts → 2 and 4 go red.
 // (tests/mutants/tests/group-call-relay-first-plain.smoke.mjs.patch): drop the
 // plainFrames return in lookForDirectMesh → 6 goes red.
+// (tests/mutants/tests/group-call-relay-first-gtk.smoke.mjs.patch): drop the
+// ownFramesWork return in openMeshPaths → 6 goes red.
 //
 // Run:  npx tsx tests/group-call-relay-first.smoke.mjs
 
@@ -231,11 +235,14 @@ console.log("\n── 6: a line with a WebKitGTK end (no frame layer) ──");
   participant("bbbb-6");
   const { a, b } = await connect("aaaa-6", "bbbb-6");
   ok(a.plainFrames && b.plainFrames, `6: both ends run the line without the frame layer (${a.plainFrames}/${b.plainFrames})`);
-  ok(a.pc.policies.at(-1) === "all" && b.pc.policies.at(-1) === "all", "6: both ends still take all types");
+  ok(a.pc.policies.length === 1 && a.pc.policies[0] === "relay", `6: the WebKitGTK end keeps its line's configuration (${a.pc.policies.join(" → ")})`);
+  ok(b.pc.policies.at(-1) === "all", "6: the other end still takes all types");
   ok(restarts("aaaa-6", "bbbb-6") === 0 && restarts("bbbb-6", "aaaa-6") === -1, `6: no restart on it (${restarts("aaaa-6", "bbbb-6")})`);
   participant("cccc-6");
   const { a: ca } = await connect("cccc-6", "aaaa-6");
   ok(restarts("cccc-6", "aaaa-6") === 0 && ca.plainFrames, "6: nor when the WebKitGTK end answers");
+  const ac = line("aaaa-6", "cccc-6");
+  ok(ac.pc.policies.length === 1 && ac.pc.policies[0] === "relay", `6: the answering WebKitGTK end keeps its configuration too (${ac.pc.policies.join(" → ")})`);
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
