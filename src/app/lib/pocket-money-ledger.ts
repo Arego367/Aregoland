@@ -3,7 +3,7 @@
  * (`core/src/cards/circle/pocket_money.rs`, cards module; cover 4456, piece
  * 4456s): a child's ledger with the schedule's credits, its rows with the
  * latest correction and its balance, a received record and one from a peer,
- * an expense, a correction, paid out and confirmed. An adapter: it hands in
+ * an expense, a deposit (5489), a correction, paid out and confirmed. An adapter: it hands in
  * the child's ids (card 2), today and the time, draws an id when the core
  * asks for one, mirrors what the core wrote to the own devices and tells the
  * screens. Resolving a cash request is `pocket-money-requests.ts`'.
@@ -67,17 +67,29 @@ export function applyPocketMoneyEntryFromPeer(raw: unknown, senderIsChild: boole
   return applied;
 }
 
-export function addPocketMoneyExpense(args: {
+type BookingArgs = {
   childId: string;
   amountCents: number;
   note: string;
   createdBy: string;
-}): PocketMoneyEntry | null {
-  const entry = entryOf(askCircle<{ entry: string | null }>("pocketMoney", true, { op: "expense", args: JSON.stringify(args), today: todayLocal(), at: new Date().toISOString() }).entry);
+};
+
+/** A guardian's booking that is in the balance at once: `expense` lowers it, `deposit` raises it. */
+function addBooking(op: "expense" | "deposit", args: BookingArgs): PocketMoneyEntry | null {
+  const entry = entryOf(askCircle<{ entry: string | null }>("pocketMoney", true, { op, args: JSON.stringify(args), today: todayLocal(), at: new Date().toISOString() }).entry);
   if (!entry) return null;
   syncUpsert(POT_ENTRY, entry);
   notify();
   return entry;
+}
+
+export function addPocketMoneyExpense(args: BookingArgs): PocketMoneyEntry | null {
+  return addBooking("expense", args);
+}
+
+/** 5489: a guardian books money the child got (kind `deposit`, raises the balance). */
+export function addPocketMoneyDeposit(args: BookingArgs): PocketMoneyEntry | null {
+  return addBooking("deposit", args);
 }
 
 export function addPocketMoneyCorrection(args: {

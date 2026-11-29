@@ -35,6 +35,9 @@ use crate::viewmodel::{Context, CoreError};
 
 const MAX_CENTS: f64 = 100_000.0;
 
+/// The child id prefix of the test devices' scenarios; only such a child's ledger may be dropped.
+const TEST_CHILD: &str = "testlauf-";
+
 #[derive(Debug, Clone)]
 pub enum PocketQuery {
     /// TS `loadPocketMoneyConfigs()` (and the config pot's state), as JSON text.
@@ -78,7 +81,9 @@ pub enum PocketAction {
     /// TS `applyPocketMoneyEntryFromPeer(raw, senderIsChild)`: `{applied}`.
     Peer { raw: String, child: bool, answers: Option<Value> },
     /// TS `addPocketMoneyExpense(args)` (the id drawn by the web, asked): `{entry}`.
-    Expense { args: String, today: String, at: String, answers: Option<Value> },
+    /// `deposit` (5489): TS `addPocketMoneyDeposit(args)` — the same booking
+    /// by a guardian, only it raises the balance (kind `deposit`, id `pmd-`).
+    Expense { args: String, today: String, at: String, answers: Option<Value>, deposit: bool },
     /// TS `addPocketMoneyCorrection(args)`: `{entry}`.
     Correction { args: String, aliases: Vec<String>, today: String, at: String, answers: Option<Value> },
     /// TS `markPocketMoneyPaid(request, paidBy)` up to resolving the request: `{entry, earlier}`.
@@ -93,6 +98,10 @@ pub enum PocketAction {
     RequestIn { raw: String, answers: Option<Value> },
     /// `applyPocketMoneyRequestFromPeer`: only the child opens, only a guardian resolves.
     RequestPeer { raw: String, child: bool, answers: Option<Value> },
+    /// The test devices' scenario `family.pocket-deposit` (5489) tidies after
+    /// itself: every record of a TEST child (`testlauf-…`) leaves the ledger.
+    /// A real child's ledger stays insert-only — any other id is refused.
+    DropTest { child: String },
 }
 
 impl PocketQuery {
@@ -149,7 +158,8 @@ impl PocketAction {
             "incoming" => PocketAction::Incoming { raw: m.string("raw")?, now: m.number("now")?, answers: m.opt_value("answers")? },
             "entry" => PocketAction::Entry { raw: m.string("raw")?, answers: m.opt_value("answers")? },
             "peer" => PocketAction::Peer { raw: m.string("raw")?, child: m.bool("child")?, answers: m.opt_value("answers")? },
-            "expense" => PocketAction::Expense { args: m.string("args")?, today: m.string("today")?, at: m.string("at")?, answers: m.opt_value("answers")? },
+            "expense" => PocketAction::Expense { args: m.string("args")?, today: m.string("today")?, at: m.string("at")?, answers: m.opt_value("answers")?, deposit: false },
+            "deposit" => PocketAction::Expense { args: m.string("args")?, today: m.string("today")?, at: m.string("at")?, answers: m.opt_value("answers")?, deposit: true },
             "correction" => PocketAction::Correction { args: m.string("args")?, aliases: m.strings("aliases")?, today: m.string("today")?, at: m.string("at")?, answers: m.opt_value("answers")? },
             "paid" => PocketAction::Paid { request: m.string("request")?, by: m.string("by")?, today: m.string("today")?, at: m.string("at")?, answers: m.opt_value("answers")? },
             "confirm" => {
@@ -162,6 +172,10 @@ impl PocketAction {
                 PocketAction::Resolve { id: m.string("id")?, status: m.string("status")?, by: m.string("by")?, at: m.string("at")? }
             }
             "requestIn" => PocketAction::RequestIn { raw: m.string("raw")?, answers: m.opt_value("answers")? },
+            "dropTest" => {
+                m.opt_value("answers")?;
+                PocketAction::DropTest { child: m.string("child")? }
+            }
             "requestPeer" => PocketAction::RequestPeer { raw: m.string("raw")?, child: m.bool("child")?, answers: m.opt_value("answers")? },
             other => return Err(format!("pocket money action: unknown variant `{other}`")),
         };
@@ -494,7 +508,7 @@ fn valid_entry(e: &Jv) -> bool {
         }
     }
     let kind = e.get("kind");
-    if !["credit", "expense", "payout", "correction", "carried"].iter().any(|k| is_str_eq(kind, k)) {
+    if !["credit", "expense", "deposit", "payout", "correction", "carried"].iter().any(|k| is_str_eq(kind, k)) {
         return false;
     }
     // `isBoundedEntry`.
@@ -682,7 +696,8 @@ pub fn query(cx: &Context, q: PocketQuery) -> Result<Value, CoreError> {
                 for e in &mine {
                     let amount = e.get("id").and_then(|id| corr.iter().find(|(k, _)| k.strict_eq(id))).and_then(|(_, c)| c.get("amountCents").filter(|a| !matches!(a, Jv::Null)).cloned()).or_else(|| e.get("amountCents").cloned());
                     let kind = e.get("kind");
-                    if kind.is_some_and(|k| k.is_str("credit")) {
+                    // A deposit (5489) raises the balance like a credit.
+                    if kind.is_some_and(|k| k.is_str("credit") || k.is_str("deposit")) {
                         sum = credit::add(Some(&sum), amount.as_ref());
                     } else if kind.is_some_and(|k| k.is_str("expense")) || (kind.is_some_and(|k| k.is_str("payout")) && e.get("payoutStatus").is_some_and(|p| p.is_str("confirmed"))) {
                         sum = Jv::Num(credit::to_number(Some(&sum)) - credit::to_number(amount.as_ref()));
@@ -887,7 +902,7 @@ pub fn act(cx: &Context, a: PocketAction) -> Result<Value, CoreError> {
                 if !e.truthy() || kind.and_then(Jv::as_str).is_none() {
                     return no;
                 }
-                if is_str_eq(kind, "credit") || is_str_eq(kind, "carried") || (child && (is_str_eq(kind, "expense") || is_str_eq(kind, "correction"))) {
+                if is_str_eq(kind, "credit") || is_str_eq(kind, "carried") || (child && (is_str_eq(kind, "expense") || is_str_eq(kind, "deposit") || is_str_eq(kind, "correction"))) {
                     return no;
                 }
                 let mut tx = Tx::new(cx);
@@ -915,7 +930,17 @@ pub fn act(cx: &Context, a: PocketAction) -> Result<Value, CoreError> {
             })();
             ask.finish(r)
         }
-        PocketAction::Expense { args, today, at, answers } => {
+        PocketAction::DropTest { child } => {
+            if !child.starts_with(TEST_CHILD) {
+                return Ok(json!({ "dropped": 0 }));
+            }
+            let mut tx = Tx::new(cx);
+            let before = tx.ledger.len();
+            tx.ledger.retain(|e| !is_str_eq(e.get("childId"), &child));
+            let dropped = before - tx.ledger.len();
+            Ok(json!({ "dropped": if dropped == 0 || tx.commit_ledger(cx) { dropped } else { 0 } }))
+        }
+        PocketAction::Expense { args, today, at, answers, deposit } => {
             let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
             let a = parse(&args)?;
             let r = (|| -> Run<Value> {
@@ -924,7 +949,7 @@ pub fn act(cx: &Context, a: PocketAction) -> Result<Value, CoreError> {
                 if !credit::is_integer(amount) || n <= 0.0 || n > MAX_CENTS {
                     return Ok(json!({ "entry": null }));
                 }
-                let id = ask.rid("pme");
+                let id = ask.rid(if deposit { "pmd" } else { "pme" });
                 let note = trim_or_none(a.get("note"))?;
                 ask.check()?;
                 let mut o = Jv::obj();
@@ -932,7 +957,7 @@ pub fn act(cx: &Context, a: PocketAction) -> Result<Value, CoreError> {
                 if let Some(v) = a.get("childId") {
                     o.set("childId", v.clone());
                 }
-                o.set("kind", Jv::s("expense"));
+                o.set("kind", Jv::s(if deposit { "deposit" } else { "expense" }));
                 o.set("amountCents", amount.cloned().unwrap_or(Jv::Null));
                 o.set("date", Jv::s(&today));
                 if let Some(nv) = note {

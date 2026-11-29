@@ -188,7 +188,7 @@ import {
   liftPocketMoneyCarried, loadPocketMoneyRows, pocketMoneyBalanceCents,
   addPocketMoneyCorrection, type PocketMoneyLedgerRow,
   formatCents, POCKET_MONEY_EVENT,
-  addPocketMoneyExpense, addPocketMoneyRequest, resolvePocketMoneyRequest,
+  addPocketMoneyExpense, addPocketMoneyDeposit, addPocketMoneyRequest, resolvePocketMoneyRequest,
   markPocketMoneyPaid, confirmPocketMoneyReceived, loadPocketMoneyRequests, hasUnassignedPocketMoney,
   type PocketMoneyConfig, type PocketMoneyRhythm, type PocketMoneyEntry, type PocketMoneyRequest,
 } from "@/app/lib/pocket-money";
@@ -832,13 +832,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     [snapshot, identity],
   );
 
-  // Aktions-Sheet (Ausgabe / Wunsch / Bargeld) — ein Sheet, drei Spielarten.
-  const [pocketAction, setPocketAction] = useState<{ mode: "expense" | "wish" | "cash"; childId: string; childName: string } | null>(null);
+  // Aktions-Sheet (Ausgabe / Einzahlung / Wunsch / Bargeld) — ein Sheet, vier Spielarten.
+  const [pocketAction, setPocketAction] = useState<{ mode: PocketActionMode; childId: string; childName: string } | null>(null);
   // 2950c: `false` = stored nowhere — the sheet stays open with its input and says so.
-  const handlePocketAction = (mode: "expense" | "wish" | "cash", amountCents: number, text: string): boolean => {
+  const handlePocketAction = (mode: PocketActionMode, amountCents: number, text: string): boolean => {
     if (!pocketAction || !identity) return false;
-    if (mode === "expense") {
-      const entry = addPocketMoneyExpense({ childId: pocketAction.childId, amountCents, note: text, createdBy: identity.deviceId });
+    if (mode === "expense" || mode === "deposit") {
+      const add = mode === "deposit" ? addPocketMoneyDeposit : addPocketMoneyExpense;
+      const entry = add({ childId: pocketAction.childId, amountCents, note: text, createdBy: identity.deviceId });
       if (!entry) return false;
       sendPocketEntry(entry);
     } else {
@@ -3941,7 +3942,13 @@ function budgetRhythmLine(t: (k: string, o?: Record<string, unknown>) => string,
  * die ursprüngliche (`row.note` trägt das schon), sonst steht die Art da.
  */
 function pocketRowLabel(t: (k: string, o?: Record<string, unknown>) => string, row: PocketMoneyLedgerRow): string {
-  return row.note ?? (row.entry.kind === "credit" ? t("kreis.pocketCredit") : t("kreis.pocketEntry"));
+  return row.note ?? (row.entry.kind === "credit" ? t("kreis.pocketCredit")
+    : row.entry.kind === "deposit" ? t("kreis.pocketDepositRow") : t("kreis.pocketEntry"));
+}
+
+/** Raises the balance: a credit, or a guardian's deposit (5489). */
+function pocketRowIsPlus(row: PocketMoneyLedgerRow): boolean {
+  return row.entry.kind === "credit" || row.entry.kind === "deposit";
 }
 
 /** Betrag einer Kassenbuch-Zeile — nach Richtigstellung; 0 heißt „gestrichen". */
@@ -3951,8 +3958,8 @@ function PocketRowAmount({ row }: { row: PocketMoneyLedgerRow }) {
     return <span className="font-semibold text-fg-muted shrink-0">{t("kreis.pocketVoided")}</span>;
   }
   return (
-    <span className={`font-semibold shrink-0 ${row.entry.kind === "credit" ? "text-icon-green" : "text-fg"}`}>
-      {row.entry.kind === "credit" ? "+" : "−"}{formatCents(row.amountCents)}
+    <span className={`font-semibold shrink-0 ${pocketRowIsPlus(row) ? "text-icon-green" : "text-fg"}`}>
+      {pocketRowIsPlus(row) ? "+" : "−"}{formatCents(row.amountCents)}
     </span>
   );
 }
@@ -3972,6 +3979,9 @@ function PocketCorrectedHint({ row }: { row: PocketMoneyLedgerRow }) {
     </p>
   );
 }
+
+/** The four kinds of the pocket money action sheet; `expense` and `deposit` (5489) are the guardian's. */
+type PocketActionMode = "expense" | "deposit" | "wish" | "cash";
 
 /**
  * Taschengeld (11.14) — reines Kassenbuch, kein echtes Geld: Stand +
@@ -3996,7 +4006,7 @@ function PocketMoneySection({
   unassignedHere?: boolean;
   onConfigure?: () => void;
   onOpenLedger: () => void;
-  onAction: (mode: "expense" | "wish" | "cash") => void;
+  onAction: (mode: PocketActionMode) => void;
   onResolveRequest: (request: PocketMoneyRequest, status: "done" | "declined") => void;
   onConfirmReceived: (entry: PocketMoneyEntry) => void;
 }) {
@@ -4128,13 +4138,23 @@ function PocketMoneySection({
           ))}
           <div className="flex gap-1.5">
             {canConfigure ? (
-              <AddEntryButton
-                size="sm"
-                block={false}
-                className="flex-1"
-                label={t("kreis.pocketExpense")}
-                onClick={() => onAction("expense")}
-              />
+              <>
+                <AddEntryButton
+                  size="sm"
+                  block={false}
+                  className="flex-1"
+                  label={t("kreis.pocketExpense")}
+                  onClick={() => onAction("expense")}
+                />
+                {/* 5489: money the child got (e.g. from grandma) — raises the balance. */}
+                <AddEntryButton
+                  size="sm"
+                  block={false}
+                  className="flex-1"
+                  label={t("kreis.pocketDeposit")}
+                  onClick={() => onAction("deposit")}
+                />
+              </>
             ) : (
               <>
                 <AddEntryButton
@@ -4160,16 +4180,16 @@ function PocketMoneySection({
   );
 }
 
-/** Ein Sheet, drei Spielarten: Ausgabe (Verwalter), Wunsch + Bargeld (Kind). */
+/** Ein Sheet, vier Spielarten: Ausgabe + Einzahlung (Verwalter), Wunsch + Bargeld (Kind). */
 function PocketActionSheet({
   target,
   onClose,
   onSave,
 }: {
-  target: { mode: "expense" | "wish" | "cash"; childId: string; childName: string } | null;
+  target: { mode: PocketActionMode; childId: string; childName: string } | null;
   onClose: () => void;
   /** `false` = stored nowhere (2950c): the sheet stays open, the input stays, the refusal shows. */
-  onSave: (mode: "expense" | "wish" | "cash", amountCents: number, text: string) => boolean;
+  onSave: (mode: PocketActionMode, amountCents: number, text: string) => boolean;
 }) {
   const { t } = useTranslation();
   // Betrag als Zahl in Euro (`NumberField`, 0.1.37/0.1.31) — leeres Feld = `null`.
@@ -4212,7 +4232,8 @@ function PocketActionSheet({
             value={text}
             onChange={setText}
             maxLength={120}
-            placeholder={mode === "wish" ? t("kreis.pocketWishPlaceholder") : t("kreis.pocketNotePlaceholder")}
+            placeholder={mode === "wish" ? t("kreis.pocketWishPlaceholder")
+              : mode === "deposit" ? t("kreis.pocketDepositPlaceholder") : t("kreis.pocketNotePlaceholder")}
           />
           <InlineError id="pocket-action-save-error">{saveFailed ? t("kreis.composeSaveFailed") : null}</InlineError>
           <div className="flex gap-2">

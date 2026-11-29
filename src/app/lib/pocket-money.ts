@@ -62,11 +62,11 @@ export { loadPocketMoneyConfigs, getPocketMoneyConfig, hasUnassignedPocketMoney,
 // 4456s: the ledger is the core's — asked in `pocket-money-ledger.ts`.
 import {
   loadPocketMoneyEntries, loadPocketMoneyLedger, loadPocketMoneyRows, pocketMoneyBalanceCents, applyIncomingPocketMoneyEntry,
-  applyPocketMoneyEntryFromPeer, addPocketMoneyExpense, addPocketMoneyCorrection, markPocketMoneyPaid, confirmPocketMoneyReceived,
+  applyPocketMoneyEntryFromPeer, addPocketMoneyExpense, addPocketMoneyDeposit, addPocketMoneyCorrection, markPocketMoneyPaid, confirmPocketMoneyReceived,
 } from "@/app/lib/pocket-money-ledger";
 export {
   loadPocketMoneyLedger, loadPocketMoneyRows, pocketMoneyBalanceCents, applyIncomingPocketMoneyEntry,
-  applyPocketMoneyEntryFromPeer, addPocketMoneyExpense, addPocketMoneyCorrection, markPocketMoneyPaid, confirmPocketMoneyReceived,
+  applyPocketMoneyEntryFromPeer, addPocketMoneyExpense, addPocketMoneyDeposit, addPocketMoneyCorrection, markPocketMoneyPaid, confirmPocketMoneyReceived,
 };
 // 4456t: the requests and the queue per line are the core's — asked in `pocket-money-requests.ts`.
 import {
@@ -124,7 +124,12 @@ export interface PocketMoneyConfig {
  * bevor die Einstellung sie rechnen konnte. Nur wachsend: Id
  * `pmk-<Gutschrift-Id>-<Betrag>`, auf jedem Gerät gleich, Insert-only.
  */
-export type PocketMoneyEntryKind = "credit" | "expense" | "payout" | "correction" | "carried";
+/**
+ * `deposit` (5489): ein Verwalter trägt Geld ein, das das Kind bekommen hat
+ * (z. B. von Oma) — hebt den Stand wie eine Gutschrift. Nur ein Verwalter
+ * legt sie an, genau wie `expense`; vom Kind kommt keine über die Leitung.
+ */
+export type PocketMoneyEntryKind = "credit" | "expense" | "deposit" | "payout" | "correction" | "carried";
 
 export interface PocketMoneyEntry {
   /** Gutschrift: deterministisch `pm-<childId>-<datum>`; sonst zufällig. */
@@ -132,7 +137,7 @@ export interface PocketMoneyEntry {
   childId: string;
   kind: PocketMoneyEntryKind;
   /**
-   * Immer positiv; die Richtung bestimmt `kind` (credit +, expense/payout −).
+   * Immer positiv; die Richtung bestimmt `kind` (credit/deposit +, expense/payout −).
    * Bei `correction` ist es der RICHTIGE Betrag der korrigierten Buchung —
    * dort ist 0 erlaubt und bedeutet „gestrichen".
    */

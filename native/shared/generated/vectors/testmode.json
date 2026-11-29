@@ -26671,6 +26671,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.pocket-deposit",
+            "st": "reihe"
+          },
+          {
             "id": "connection.wake-self",
             "needs": [
               "push"
@@ -27508,6 +27512,10 @@
           },
           {
             "id": "family.cost-split",
+            "st": "reihe"
+          },
+          {
+            "id": "family.pocket-deposit",
             "st": "reihe"
           },
           {
@@ -28391,6 +28399,10 @@
           },
           {
             "id": "family.cost-split",
+            "st": "reihe"
+          },
+          {
+            "id": "family.pocket-deposit",
             "st": "reihe"
           },
           {
@@ -29240,6 +29252,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.pocket-deposit",
+            "st": "reihe"
+          },
+          {
             "due": 3601500,
             "id": "house.call",
             "st": "pause"
@@ -30074,6 +30090,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.pocket-deposit",
+            "st": "reihe"
+          },
+          {
             "due": 3601500,
             "id": "house.call",
             "st": "pause"
@@ -30243,6 +30263,7 @@
           "family.group-round",
           "family.group-create",
           "family.cost-split",
+          "family.pocket-deposit",
           "family.group-areas"
         ]
       },
@@ -30411,6 +30432,7 @@
           "family.group-round",
           "family.group-create",
           "family.cost-split",
+          "family.pocket-deposit",
           "family.group-areas"
         ]
       },
@@ -30587,6 +30609,7 @@
           "family.group-round",
           "family.group-create",
           "family.cost-split",
+          "family.pocket-deposit",
           "family.group-areas"
         ]
       },
@@ -30771,6 +30794,7 @@
           "family.group-round",
           "family.group-create",
           "family.cost-split",
+          "family.pocket-deposit",
           "family.group-areas"
         ]
       },
@@ -30963,6 +30987,7 @@
           "family.group-round",
           "family.group-create",
           "family.cost-split",
+          "family.pocket-deposit",
           "family.group-areas"
         ]
       }
@@ -34384,6 +34409,21 @@
         "debts",
         "settle",
         "names",
+        "gone"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.pocket-deposit",
+      "needs": [],
+      "sections": [
+        "11.14"
+      ],
+      "steps": [
+        "deposit",
+        "child",
+        "correct",
+        "words",
         "gone"
       ]
     },
