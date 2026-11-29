@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/auto_policy.rs
++++ b/core/src/cards/app/auto_policy.rs
+@@ -93,7 +93,7 @@
+ 
+ /// `isCellularAutoUploadAllowed` on the stored text.
+ pub fn upload_allowed(raw: Option<&str>) -> bool {
+-    raw == Some("true")
++    raw.is_some_and(|r| r.trim() == "true") /* mutant 4933b: an almost-true switch opens */
+ }
+ 
+ /// `setCellularAutoUploadAllowed`'s stored text.
