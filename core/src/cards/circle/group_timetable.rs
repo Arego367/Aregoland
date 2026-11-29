@@ -133,7 +133,7 @@ const EDIT_MODES: [&str; 3] = ["creator", "chosen", "all"];
 const EDITORS_MAX: usize = 200;
 /// The German states whose public holidays the device computes (4234);
 /// `""` = none.
-const STATES: [&str; 16] = ["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"];
+use super::holidays::STATES;
 
 fn store() -> AreaStore {
     AreaStore { key: keys::AREGOLAND_GROUP_TIMETABLE, cap: CAP, mark_stamp: "deletedAt" }
@@ -148,6 +148,12 @@ const VIEW: LocalKey = keys::AREGOLAND_TIMETABLE_VIEW;
 pub enum TimetableQuery {
     /// `readAll()` (JSON text) — the distributor's state and backfill.
     List,
+    /// `GERMAN_STATES` (4460d, [`super::holidays`]).
+    States,
+    /// `easterSunday(year)`.
+    Easter { year: Value },
+    /// `publicHolidays(state, year)`.
+    Holidays { state: Value, year: Value },
     /// `loadTimetablePlans(groupId)` (JSON text).
     Load { group_id: String },
     /// `timetablePlanCount(groupId)`.
@@ -253,6 +259,9 @@ impl TimetableQuery {
         let (q, mut m) = Members::tagged(v, "q", "timetable question")?;
         let q = match q.as_str() {
             "list" => TimetableQuery::List,
+            "states" => TimetableQuery::States,
+            "easter" => TimetableQuery::Easter { year: m.value("year").unwrap_or(Value::Null) },
+            "holidays" => TimetableQuery::Holidays { state: m.value("state").unwrap_or(Value::Null), year: m.value("year").unwrap_or(Value::Null) },
             "load" => TimetableQuery::Load { group_id: m.string("groupId")? },
             "count" => TimetableQuery::Count { group_id: m.string("groupId")? },
             "refused" => TimetableQuery::Refused { incoming: m.opt_string("incoming")?, sender: m.opt_string("sender")?, answers: m.value("answers") },
@@ -659,6 +668,9 @@ pub fn query(cx: &Context, q: TimetableQuery) -> Result<Value, CoreError> {
             Some(v) => v.to_value(),
             None => json!("timeline"),
         }),
+        TimetableQuery::States => Ok(json!(super::holidays::STATES)),
+        TimetableQuery::Easter { year } => Ok(super::holidays::easter_sunday(&year)),
+        TimetableQuery::Holidays { state, year } => Ok(super::holidays::holidays(&state, &year)),
         TimetableQuery::FromText { text, today, taken } => {
             Ok(super::timetable_text::found(&text, &today, &super::timetable_text::taken_from(taken.as_deref())))
         }

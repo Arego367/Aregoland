@@ -138,6 +138,8 @@ pub mod group_timetable;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod timetable_text;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod holidays;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod news;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod queues;

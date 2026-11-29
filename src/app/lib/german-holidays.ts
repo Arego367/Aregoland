@@ -12,11 +12,22 @@
  *
  * The names are i18n keys (`kreis.holiday<Key>`), so the reader's language
  * names them.
+ *
+ * Since 4460d the rules — the states, Easter, which day is a holiday where —
+ * are card 11's in the core (part `groupTimetable`,
+ * `core/src/cards/circle/holidays.rs`, cards module: the timetable that asks
+ * them stands after it). This file is the adapter.
  */
+import { circleRead } from "@/app/lib/core/circle-core";
+import { filledOnTouch } from "@/app/lib/core/lazy-table";
 
-/** The 16 states by their usual short code. */
-export const GERMAN_STATES = ["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"] as const;
-export type GermanState = (typeof GERMAN_STATES)[number];
+type StateCode = "BW" | "BY" | "BE" | "BB" | "HB" | "HH" | "HE" | "MV" | "NI" | "NW" | "RP" | "SL" | "SN" | "ST" | "SH" | "TH";
+
+/** The 16 states by their usual short code (the core's list, read on first use). */
+export const GERMAN_STATES: readonly StateCode[] = filledOnTouch<StateCode[]>([], (t) => {
+  t.push(...circleRead<StateCode[]>("groupTimetable", { q: "states" }));
+});
+export type GermanState = StateCode;
 
 export interface PublicHoliday {
   /** `YYYY-MM-DD` */
@@ -25,76 +36,13 @@ export interface PublicHoliday {
   key: string;
 }
 
-function iso(y: number, m: number, d: number): string {
-  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
-
 /** Easter Sunday (Gregorian, anonymous algorithm) as month and day. */
 export function easterSunday(year: number): { month: number; day: number } {
-  const a = year % 19;
-  const b = Math.floor(year / 100);
-  const c = year % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  const [month, day] = circleRead<[number, number]>("groupTimetable", { q: "easter", year });
   return { month, day };
 }
 
-/** A day `offset` days from Easter Sunday. Noon, so a clock change swallows no day. */
-function fromEaster(year: number, offset: number): string {
-  const e = easterSunday(year);
-  const d = new Date(year, e.month - 1, e.day + offset, 12);
-  return iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
-}
-
-/** Buß- und Bettag: the Wednesday before 23 November. */
-function repentanceDay(year: number): string {
-  const d = new Date(year, 10, 22, 12);
-  while (d.getDay() !== 3) d.setDate(d.getDate() - 1);
-  return iso(year, 11, d.getDate());
-}
-
-const IN: Record<string, readonly string[]> = {
-  epiphany: ["BW", "BY", "ST"],
-  womensDay: ["BE", "MV"],
-  corpusChristi: ["BW", "BY", "HE", "NW", "RP", "SL"],
-  assumption: ["SL"],
-  childrensDay: ["TH"],
-  reformation: ["BB", "HB", "HH", "MV", "NI", "SN", "ST", "SH", "TH"],
-  allSaints: ["BW", "BY", "NW", "RP", "SL"],
-  repentance: ["SN"],
-};
-
 /** The public holidays of `state` in `year`, by date. Unknown state: none. */
 export function publicHolidays(state: string, year: number): PublicHoliday[] {
-  if (!(GERMAN_STATES as readonly string[]).includes(state) || !Number.isInteger(year)) return [];
-  const has = (k: keyof typeof IN) => IN[k].includes(state);
-  const out: PublicHoliday[] = [
-    { date: iso(year, 1, 1), key: "NewYear" },
-    { date: fromEaster(year, -2), key: "GoodFriday" },
-    { date: fromEaster(year, 1), key: "EasterMonday" },
-    { date: iso(year, 5, 1), key: "LabourDay" },
-    { date: fromEaster(year, 39), key: "Ascension" },
-    { date: fromEaster(year, 50), key: "WhitMonday" },
-    { date: iso(year, 10, 3), key: "UnityDay" },
-    { date: iso(year, 12, 25), key: "Christmas1" },
-    { date: iso(year, 12, 26), key: "Christmas2" },
-  ];
-  if (has("epiphany")) out.push({ date: iso(year, 1, 6), key: "Epiphany" });
-  if (has("womensDay")) out.push({ date: iso(year, 3, 8), key: "WomensDay" });
-  if (has("corpusChristi")) out.push({ date: fromEaster(year, 60), key: "CorpusChristi" });
-  if (has("assumption")) out.push({ date: iso(year, 8, 15), key: "Assumption" });
-  if (has("childrensDay")) out.push({ date: iso(year, 9, 20), key: "ChildrensDay" });
-  if (has("reformation")) out.push({ date: iso(year, 10, 31), key: "Reformation" });
-  if (has("allSaints")) out.push({ date: iso(year, 11, 1), key: "AllSaints" });
-  if (has("repentance")) out.push({ date: repentanceDay(year), key: "Repentance" });
-  return out.sort((a, b) => a.date.localeCompare(b.date));
+  return circleRead<PublicHoliday[]>("groupTimetable", { q: "holidays", state, year });
 }

@@ -1,0 +1,11 @@
+--- a/core/src/cards/circle/holidays.rs
++++ b/core/src/cards/circle/holidays.rs
+@@ -106,7 +106,7 @@
+     }
+     // 1 January 1970 was a Thursday (day 4).
+     let weekday = (start + 4.0).rem_euclid(7.0);
+-    let back = (weekday - 3.0).rem_euclid(7.0);
++    let back = (weekday - 2.0).rem_euclid(7.0); // mutant 4460d: Buß- und Bettag on a Tuesday
+     let (_, _, d) = civil(start - back);
+     iso(year, 11.0, d)
+ }
