@@ -31,6 +31,15 @@
 # (10.11, from about 02:15 UTC to the fresh start). A fresh app is a fresh
 # page with a fresh network process.
 #
+# The third case (5487): on 29.11 from 09:29 UTC the test app ran on, but its
+# page stood dark — no content, no result, not even device.metrics — for 2 h 20
+# until a fresh start by hand. The process list showed the app alive, so the
+# rounds above saw nothing. Like the Mac's keeper (4069), each round now asks
+# GET /testgeraete/rollen for `elternteil`'s `lastAt` (its last result, server
+# clock): silent SILENT_MIN minutes while the app runs and was not started in
+# that time = started anew (--terminate-existing), under the same once-an-hour
+# bound as the network renewal.
+#
 #   kz-device mac start <folder> iphone-keeper install   lays it on the Mac as
 #       ~/kz/iphone-keeper.sh with a launchd agent (one round a minute) and
 #       runs one round at once; again = the newer script replaces the old one
@@ -39,6 +48,8 @@
 #       and its full-table lines in 20 s of the iPhone's log, nothing changed
 #   kz-device mac start <folder> iphone-keeper renew-net starts the test app
 #       anew at once (the cure for the full table and for a dead WebRTC)
+#   kz-device mac start <folder> iphone-keeper silence   how long elternteil
+#       has been silent, nothing changed
 #   (no word)                                             one round — launchd's call
 # Bash 3.2 (macOS): no associative arrays, no mapfile.
 set -uo pipefail
@@ -48,6 +59,12 @@ LOG=$BASE/iphone-keeper.log
 STATE=$BASE/iphone-keeper.springboard
 NET_LOOK=$BASE/iphone-keeper.netlook   # mtime = the last log read
 NET_RENEW=$BASE/iphone-keeper.netrenew # mtime = the last renewal
+STARTED=$BASE/iphone-keeper.started    # mtime = the keeper's last start of the app
+# 5487: the role the test app holds, and how long it may stay silent — the
+# longest scenario waits about 6 minutes on its partner (as the Mac, 4069)
+ROLE=elternteil
+SILENT_MIN=20
+ROLES_URL=https://dev.aregoland.eu/testgeraete/rollen
 LABEL=de.aregoland.iphonekeeper
 PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
 
@@ -77,11 +94,25 @@ net_full_count() {
 # the page with a dead WebRTC (see above)
 net_renew() {
 	if out=$(xcrun devicectl device process launch --device "$1" --terminate-existing eu.aregoland.app.test 2>&1); then
-		touch "$NET_RENEW"
+		touch "$NET_RENEW" "$STARTED"
 		say "started the test app anew, network process was $2 ($3)"
 	else
 		say "starting the test app anew failed (network process $2): $(printf '%s' "$out" | grep -v '^ *$' | tail -1)"
 	fi
+}
+# 5487: minutes since the role's last result on the test server; nothing when
+# the server does not answer or does not say
+silent_minutes() {
+	local last
+	last=$(curl -s -m 15 "$ROLES_URL" 2>/dev/null | /usr/bin/python3 -I -c '
+import json, sys
+try:
+    r = [x for x in json.load(sys.stdin)["roles"] if x["role"] == sys.argv[1]]
+    print(int(r[0]["lastAt"]) if r and r[0].get("lastAt") else "")
+except Exception:
+    print("")' "$ROLE" 2>/dev/null)
+	[ -n "$last" ] || return
+	echo $((($(date +%s) - last / 1000) / 60))
 }
 # true when $1 is older than $2 seconds or missing
 older() {
@@ -135,6 +166,11 @@ EOF
 		echo "iphone-keeper: launchd refused both domains"
 		exit 1
 		;;
+	silence)
+		echo "$ROLE silent for $(silent_minutes) min (bound $SILENT_MIN)"
+		ls -l "$STARTED" 2>/dev/null | sed 's/^/last start by the keeper: /'
+		exit 0
+		;;
 	log)
 		tail -40 "$LOG" 2>/dev/null || echo "no log yet"
 		exit 0
@@ -156,6 +192,14 @@ if [ -n "$app" ] && [ -n "$net" ] && older "$NET_LOOK" 290 && older "$NET_RENEW"
 	touch "$NET_LOOK"
 	full=$(net_full_count "$udid" "$net")
 	[ "${full:-0}" -ge 5 ] && net_renew "$udid" "$net" "$full full-table lines in 20 s"
+fi
+# 5487: a living app whose page sends nothing (a dark page) — started anew
+if [ -n "$app" ] && older "$STARTED" $((SILENT_MIN * 60)) && older "$NET_RENEW" 3600; then
+	silent=$(silent_minutes)
+	if [ -n "$silent" ] && [ "$silent" -ge "$SILENT_MIN" ]; then
+		net_renew "$udid" "${net:-none}" "$ROLE sent no result for $silent min"
+		exit 0
+	fi
 fi
 before=$(cat "$STATE" 2>/dev/null)
 [ "$springboard" = "$before" ] && [ -n "$app" ] && exit 0
