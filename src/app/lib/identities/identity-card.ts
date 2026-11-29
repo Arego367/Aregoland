@@ -15,14 +15,21 @@
  *    identity's device, nickname + picture + its AL-ID) over its rooms — sent
  *    by `use-profile-broadcast` on {@link IDENTITY_CARD_CHANGED_EVENT} and on
  *    every reconnect.
+ *
+ * 5455: the rules run in the core (card 4, part `profileShare`, queries
+ * `cardEdit`, `cardHouses`, `cardShare`, `cardAt`;
+ * `core/src/cards/people/profile_share.rs`): the nickname trimmed, not empty,
+ * at most {@link MAX_IDENTITY_NICKNAME} UTF-16 units, an emptied picture is
+ * none, an unchanged card is no change, the Häuser bound to the identity. This
+ * file reads and writes the identity list and tells the Häuser and the page.
  */
 
+import { peopleAsk } from '@/app/lib/core/people-core';
 import { getIdentity, listBindings, updateIdentity } from './registry';
-import { HAUS_KIND } from './haus-identity';
 
 export const IDENTITY_CARD_CHANGED_EVENT = 'aregoland-identity-card-changed';
 
-/** Longest nickname a profile can carry (a display, not an essay). */
+/** Longest nickname a profile can carry (a display, not an essay) — the input's `maxLength`; the core's rule is the same figure. */
 export const MAX_IDENTITY_NICKNAME = 60;
 
 /** What the profile's contacts get (the `profile` of a `profile_share`). */
@@ -39,21 +46,12 @@ export interface IdentityCardShare {
 
 /** The card as it stands, or null for an identity not here. */
 export function identityCardShare(identityId: string): IdentityCardShare | null {
-  const record = getIdentity(identityId);
-  if (!record) return null;
-  return {
-    displayName: record.nickname,
-    nickname: record.nickname,
-    avatarBase64: record.avatar,
-    ...(record.alId ? { alId: record.alId } : {}),
-    ...(record.fields ?? {}),
-  };
+  return JSON.parse(peopleAsk<string>('profileShare', { q: 'cardShare', record: JSON.stringify(getIdentity(identityId)) })) as IdentityCardShare | null;
 }
 
 /** The card's stamp — what its receivers keep it by (newer wins). */
 export function identityCardAt(identityId: string): string {
-  const record = getIdentity(identityId);
-  return record?.cardAt || record?.createdAt || new Date(0).toISOString();
+  return peopleAsk<string>('profileShare', { q: 'cardAt', record: JSON.stringify(getIdentity(identityId)) });
 }
 
 /**
@@ -62,16 +60,16 @@ export function identityCardAt(identityId: string): string {
  * Häuser are told right away; the contacts by the event (the P2P side).
  */
 export async function setIdentityCard(identityId: string, card: { nickname?: string; avatar?: string | null }): Promise<boolean> {
-  const record = getIdentity(identityId);
-  if (!record) return false;
-  const nickname = card.nickname === undefined ? record.nickname : card.nickname.trim();
-  if (!nickname || nickname.length > MAX_IDENTITY_NICKNAME) return false;
-  const avatar = card.avatar === undefined ? record.avatar : (card.avatar || null);
-  if (nickname === record.nickname && avatar === record.avatar) return true;
-  if (!updateIdentity(identityId, { nickname, avatar, cardAt: new Date().toISOString() })) return false;
+  const plan = peopleAsk<{ take?: false; same?: true; card?: string }>('profileShare', {
+    q: 'cardEdit', record: JSON.stringify(getIdentity(identityId)), card: JSON.stringify(card),
+  });
+  if (plan.same) return true;
+  if (!plan.card) return false;
+  const next = JSON.parse(plan.card) as { nickname: string; avatar?: string | null };
+  if (!updateIdentity(identityId, { nickname: next.nickname, avatar: next.avatar, cardAt: new Date().toISOString() })) return false;
   const { publishSpaceMemberName } = await import('@/app/lib/space-member-name');
-  for (const b of listBindings()) {
-    if (b.identityId === identityId && b.kind === HAUS_KIND) publishSpaceMemberName(b.ref);
+  for (const ref of peopleAsk<string[]>('profileShare', { q: 'cardHouses', identity: identityId, bindings: JSON.stringify(listBindings()) })) {
+    publishSpaceMemberName(ref);
   }
   try {
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(IDENTITY_CARD_CHANGED_EVENT, { detail: { identityId } }));

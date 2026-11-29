@@ -75,6 +75,11 @@
 //! 11's rule kept here as a recipient rule), [`wire`] (the QR type stamp, an image address from
 //! the wire), [`reject`] (the own decline templates) and the person picker
 //! in [`persons`].
+//!
+//! A shared profile and the profiles' cards (5455): [`profile_share`] — who
+//! may send a `profile_share` and which AL-ID is taken, my own profile from
+//! another own device and its deletion, a profile's card and the Häuser it
+//! tells, a contact's card applied to a profile's contact.
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -113,6 +118,7 @@ pub mod own_name;
 pub mod pairing;
 pub mod persons;
 pub mod policy;
+pub mod profile_share;
 pub mod purge;
 pub mod read;
 pub mod reject;
@@ -210,6 +216,7 @@ pub enum PeopleQuery {
     Purge(purge::Query),
     Fold(fold::Query),
     Small(small::Query),
+    ProfileShare(profile_share::Query),
 }
 
 impl ViewModel for People {
@@ -265,6 +272,7 @@ impl ViewModel for People {
             PeopleQuery::Purge(q) => purge::query(q),
             PeopleQuery::Fold(q) => fold::query(q),
             PeopleQuery::Small(q) => small::query(q),
+            PeopleQuery::ProfileShare(q) => profile_share::query(q),
         }
     }
 
@@ -758,6 +766,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("purge", o) => PeopleQuery::Purge(purge::query_of(o, &mut m)?),
         ("fold", o) => PeopleQuery::Fold(fold::query_of(o, &mut m)?),
         ("small", o) => PeopleQuery::Small(small::query_of(o, &mut m)?),
+        ("profileShare", o) => PeopleQuery::ProfileShare(profile_share::query_of(o, &mut m)?),
         ("added", o) => PeopleQuery::Added(added::query_of(o, &mut m)?),
         ("absence", o) => PeopleQuery::Absence(absence::query_of(o, &mut m)?),
         ("ownName", o) => PeopleQuery::OwnName(own_name::query_of(o, &mut m)?),

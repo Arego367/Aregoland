@@ -11,11 +11,17 @@
  * Freshness is the profile's own: the card's stamp is kept on the identity
  * contact (`cardAt`), so an older card does not turn the name back, and the
  * AL-ID follows the same rule as on the page (`acceptSharedAlId`).
+ *
+ * 5455: the rules run in the core (card 4, part `profileShare`, queries
+ * `cardName` and `cardApply`; `core/src/cards/people/profile_share.rs`). This
+ * file finds the contact and the conversation, reads the stamps
+ * (`Date.parse`) and the AL-ID's form (`normalizeAlId`), and saves what the
+ * core names.
  */
 
-import { isDeviceId } from '@/app/auth/crypto';
+import { normalizeAlId } from '@/app/auth/identity';
 import { loadPersistedChats, savePersistedChat } from '@/app/lib/chats';
-import { acceptSharedAlId } from '@/app/lib/profile-share-guard';
+import { peopleAsk } from '@/app/lib/core/people-core';
 import { findIdentityContact, saveIdentityContact } from './identity-contacts';
 
 export interface IdentityCardShare {
@@ -36,10 +42,7 @@ const stampOf = (iso: string | undefined): number => {
 
 /** The name a card carries — never a bare device id (711). */
 export function cardName(profile: IdentityCardShare['profile']): string {
-  if (!profile) return '';
-  if (profile.displayName && !isDeviceId(profile.displayName)) return profile.displayName;
-  if (profile.nickname && !isDeviceId(profile.nickname)) return profile.nickname;
-  return '';
+  return JSON.parse(peopleAsk<string>('profileShare', { q: 'cardName', profile: profile === undefined ? undefined : JSON.stringify(profile) })) as string;
 }
 
 /**
@@ -53,32 +56,25 @@ export function applyCardToIdentity(args: {
   share: IdentityCardShare;
 }): boolean {
   const { identityId, myDeviceId, senderId, share } = args;
-  if (!share.profile) return false;
-  const known = findIdentityContact(identityId, senderId);
-  const fresher = !known?.cardAt || stampOf(share.updatedAt) > stampOf(known.cardAt);
-  const withheld = Array.isArray(share.profile.withheld) && share.profile.withheld.includes('personal');
-  const name = withheld ? '' : cardName(share.profile);
-  const alId = acceptSharedAlId({ incoming: share.profile.alId, known: known?.alId, fresher });
+  const profile = share?.profile;
+  const known = profile ? findIdentityContact(identityId, senderId) : null;
+  const row = profile ? loadPersistedChats().find((c) => c.identityId === identityId && c.peerId === senderId) : undefined;
+  const plan = peopleAsk<{ skip?: true; fresher: boolean; contact: string | null; named: boolean; chat: string | null }>('profileShare', {
+    q: 'cardApply',
+    known: known ? JSON.stringify(known) : null,
+    share: JSON.stringify(share),
+    alId: profile ? normalizeAlId((profile as { alId?: unknown }).alId) : null,
+    shareAt: stampOf(share?.updatedAt),
+    knownAt: stampOf(known?.cardAt),
+    row: row ? JSON.stringify({ name: row.name, avatarUrl: row.avatarUrl }) : null,
+  });
+  if (plan.skip) return false;
   let dirty = false;
-  if (known) {
-    const next = { ...known };
-    if (fresher) {
-      if (withheld || name) next.displayName = name;
-      if (share.updatedAt) next.cardAt = share.updatedAt;
-    }
-    if (alId) next.alId = alId;
-    if (next.displayName !== known.displayName || next.cardAt !== known.cardAt || next.alId !== known.alId) {
-      if (saveIdentityContact(next, [myDeviceId]) && (next.displayName !== known.displayName || next.alId !== known.alId)) dirty = true;
-    }
-  }
-  if (!fresher) return dirty;
-  const row = loadPersistedChats().find((c) => c.identityId === identityId && c.peerId === senderId);
-  if (row) {
-    const nextName = withheld ? '' : name || row.name;
-    const nextAvatar = withheld ? '' : share.profile.avatarBase64 ?? row.avatarUrl;
-    if (nextName !== row.name || nextAvatar !== row.avatarUrl) {
-      if (savePersistedChat({ ...row, name: nextName, avatarUrl: nextAvatar })) dirty = true;
-    }
+  if (plan.contact !== null && saveIdentityContact(JSON.parse(plan.contact), [myDeviceId]) && plan.named) dirty = true;
+  if (!plan.fresher) return dirty;
+  if (row && plan.chat !== null) {
+    const c = JSON.parse(plan.chat) as { name?: string; avatarUrl?: string };
+    if (savePersistedChat({ ...row, name: c.name as string, avatarUrl: c.avatarUrl as string })) dirty = true;
   }
   return dirty;
 }

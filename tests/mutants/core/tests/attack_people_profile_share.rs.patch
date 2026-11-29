@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/profile_share.rs
++++ b/core/src/cards/people/profile_share.rs
+@@ -377,7 +377,7 @@
+     Ok(match q {
+         Query::Sender { peer, claimed } => {
+             let (p, c) = (trimmed(peer.as_deref()), trimmed(claimed.as_deref()));
+-            json!(!p.is_empty() && !c.is_empty() && p == c)
++            json!(!p.is_empty() && !c.is_empty()) // mutant 5455: any contact speaks for another
+         }
+         Query::AlId { incoming, known, fresher } => json!(accept_al_id(incoming.as_deref(), &trimmed(known.as_deref()), fresher)),
+         Query::OwnApply { value, previous } => own_apply(value.as_deref(), previous.as_deref())?,

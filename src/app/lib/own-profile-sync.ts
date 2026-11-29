@@ -26,6 +26,11 @@
  * Empfangsseite: der Verteiler merged per LWW, schreibt lokal und feuert
  * `aregoland-profile-updated` (UI-Refresh + Kontakt-Fan-out). KEIN Re-Broadcast
  * → keine Schleife.
+ *
+ * 5455: what a received profile writes and what the local deletion marks are
+ * the core's (card 4, part `profileShare`, queries `ownApply` and `ownClear`;
+ * `core/src/cards/people/profile_share.rs`); this file reads and writes the
+ * stores and fires the event.
  */
 
 import { registerSyncedValue, syncValueChanged, defineValuePot } from "@/app/lib/sync-engine";
@@ -40,6 +45,7 @@ import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { clearSyncedDisplayName, storedDisplayNameText, takeSyncedDisplayName } from "@/app/auth/identity";
 import { markMyProfileDeleted, isMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { readOwnAbsences, type OwnAbsence } from "@/app/lib/contact-absence";
+import { peopleAsk } from "@/app/lib/core/people-core";
 
 export const PROFILE_KEY = localKey("aregoland_profile", { travels: "pot", pot: "own_profile" });
 /**
@@ -130,37 +136,21 @@ export function applyProfile(value: unknown): void {
   // „Profildaten löschen" on another own device: the value pot carries the
   // emptied value as `null` with its stamp (the engine's own way of clearing
   // a value), and LWW has already decided that it is newer than ours.
-  if (value === null) { clearOwnProfileLocally(); return; }
-  const profile = value as OwnProfileSync | null;
-  if (!profile || typeof profile !== "object") return;
-
-  const { avatarBase64, displayName, ...core } = profile;
-  // 2943: `writeLocal` wirft nicht, es meldet `false` — der alte `catch` griff
-  // nie, und bei vollem Speicher stand danach das Profil OHNE Bild da. Jetzt
-  // tragen die Kerndaten zunächst das BISHERIGE Bild; das neue ersetzt es nur,
-  // wenn es abgelegt werden konnte.
-  let previousAvatar: string | null = null;
-  try {
-    const prev = JSON.parse(readLocal(PROFILE_KEY) ?? "{}");
-    if (prev && typeof prev.avatarBase64 === "string") previousAvatar = prev.avatarBase64;
-  } catch { /* defekt → ohne Bild */ }
-  // Entfernt die Gegenseite ihr Bild (null), gilt das sofort.
-  writeLocal(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64: avatarBase64 ? previousAvatar : null }));
-  if (avatarBase64 && avatarBase64 !== previousAvatar) {
-    writeLocal(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64 }));
-  }
-
-  // displayName in der Identität nachziehen (wirkt auf QR-Code + Kontaktkarte).
   //
-  // 2941d: Auch ein geleerter Name kommt an — aber nur, wenn das Profil selbst
-  // keinen Vor- und Nachnamen mehr trägt. Dann hat das andere Gerät den Namen
-  // gelöscht (ProfileScreen leert seit 2941d auch die Identität), und hier
-  // bliebe sonst der alte volle Name an QR-Code und Kontaktkarte stehen. Ein
-  // leerer Name NEBEN einem Profil-Namen ist dagegen kein Löschen, sondern ein
-  // Gerät, das ihn noch nie gesetzt hatte — der bleibt liegen wie bisher.
-  const namesCleared = typeof displayName === "string" && displayName === ""
-    && !String(core.firstName ?? "").trim() && !String(core.lastName ?? "").trim();
-  if (displayName || namesCleared) takeSyncedDisplayName(displayName);
+  // Otherwise the core data go first with the PREVIOUS picture (2943: a full
+  // store must not leave the profile without one), the new picture in a
+  // second write; a removed picture (null) goes at once. The name follows
+  // into the identity (QR code, contact card) — an emptied one only when the
+  // profile carries no first or last name either (2941d).
+  const plan = peopleAsk<{ clear?: true; skip?: true; writes?: string[]; takeName?: boolean; name?: string | null }>("profileShare", {
+    q: "ownApply",
+    value: value === undefined ? undefined : JSON.stringify(value),
+    previous: readLocal(PROFILE_KEY),
+  });
+  if (plan.clear) { clearOwnProfileLocally(); return; }
+  if (plan.skip) return;
+  for (const w of plan.writes ?? []) writeLocal(PROFILE_KEY, w);
+  if (plan.takeName && typeof plan.name === "string") takeSyncedDisplayName(JSON.parse(plan.name));
 
   window.dispatchEvent(new Event("aregoland-profile-updated"));
 }
@@ -213,9 +203,9 @@ export function clearOwnProfileLocally(): void {
   const alreadyWithdrawn = isMyProfileDeleted();
   try { localStorage.removeItem(PROFILE_KEY); } catch { /* storage locked */ }
   const nameCleared = clearSyncedDisplayName();
-  if (alreadyWithdrawn && !nameCleared) return;
-  if (!alreadyWithdrawn) markMyProfileDeleted();
-  window.dispatchEvent(new Event("aregoland-profile-updated"));
+  const { mark, dispatch } = peopleAsk<{ mark: boolean; dispatch: boolean }>("profileShare", { q: "ownClear", withdrawn: alreadyWithdrawn, nameCleared });
+  if (mark) markMyProfileDeleted();
+  if (dispatch) window.dispatchEvent(new Event("aregoland-profile-updated"));
 }
 
 // ── Registrierung am Verteiler ────────────────────────────────────────────────

@@ -1,0 +1,12 @@
+--- a/core/src/cards/people/profile_share.rs
++++ b/core/src/cards/people/profile_share.rs
+@@ -194,7 +194,8 @@
+         });
+     let avatar_truthy = avatar.as_ref().is_some_and(Jv::truthy);
+     let mut first = core.clone();
+-    first.set("avatarBase64", if avatar_truthy { previous_avatar.clone().unwrap_or(Jv::Null) } else { Jv::Null });
++    // mutant 5455: a removed picture keeps the previous one
++    first.set("avatarBase64", previous_avatar.clone().unwrap_or(Jv::Null));
+     let mut writes = vec![Jv::Obj(first).text()];
+     if avatar_truthy && !js::same(avatar.as_ref(), previous_avatar.as_ref()) {
+         let mut second = core.clone();

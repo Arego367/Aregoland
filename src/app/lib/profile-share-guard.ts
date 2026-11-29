@@ -13,9 +13,15 @@
  * Damit wird der Kanal aber erstmals zum Träger einer KENNUNG — und dabei fiel
  * auf, dass er seinen Absender nie geprüft hat. Beide Regeln stehen darum hier,
  * bewusst OHNE React/localStorage/i18n-Import, damit sie pur testbar sind.
+ *
+ * 5455: both rules run in the core (card 4, part `profileShare`, queries
+ * `sender` and `alId`; `core/src/cards/people/profile_share.rs`). The form
+ * check stays here (`normalizeAlId`: NFC and the Latin script need Unicode
+ * tables the core does not carry).
  */
 
 import { normalizeAlId } from "@/app/auth/identity";
+import { peopleAsk } from "@/app/lib/core/people-core";
 
 /**
  * Darf dieses Paket für den behaupteten Absender sprechen?
@@ -39,9 +45,7 @@ export function isProfileShareSenderAuthorized(args: {
   transportPeer?: string | null;
   claimedSender?: string | null;
 }): boolean {
-  const peer = args.transportPeer?.trim();
-  const claimed = args.claimedSender?.trim();
-  return !!peer && !!claimed && peer === claimed;
+  return peopleAsk<boolean>("profileShare", { q: "sender", peer: args.transportPeer ?? null, claimed: args.claimedSender ?? null });
 }
 
 /**
@@ -76,10 +80,5 @@ export function acceptSharedAlId(args: {
   known?: string | null;
   fresher: boolean;
 }): string | null {
-  const incoming = normalizeAlId(args.incoming);
-  if (!incoming) return null;
-  const known = args.known?.trim() || "";
-  if (!known) return incoming;
-  if (known === incoming) return null;
-  return args.fresher ? incoming : null;
+  return peopleAsk<string | null>("profileShare", { q: "alId", incoming: normalizeAlId(args.incoming), known: args.known ?? null, fresher: args.fresher });
 }
