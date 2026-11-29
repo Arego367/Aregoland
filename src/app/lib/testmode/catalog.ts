@@ -288,6 +288,7 @@ import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key
 import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, sendText, sendTextWithId, testFileName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
 import { createElement, useRef, useState, type ReactElement } from 'react';
+import MultiSelect from '@/app/components/MultiSelect';
 import { flushSync } from 'react-dom';
 import { SwipeArea } from '@/app/components/ui/Swipe';
 import Tabs from '@/app/components/Tabs';
@@ -1648,6 +1649,35 @@ const timetablePdfDates = scenarioOf({
         // Read again: now all of it stands in the plan.
         const again = fromText5186(text, '2026-10-01', [...taken, ...own.map((d) => ({ from: d.from, to: d.to, free: d.kind !== 'event' }))]);
         if (!again.every((e) => e.present)) throw new Error(`read again, not present: ${again.filter((e) => !e.present).map((e) => e.name).join(', ')}`);
+      });
+      await ctx.step('rows', async () => {
+        // 0.1.38: the list form's row with a second line and a value — what the
+        // check list „Aus dem PDF gelesen" shows (name, kind, date; present grey).
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;left:-10000px;top:0;width:360px;visibility:hidden';
+        document.body.appendChild(probe);
+        const root = createRoot(probe);
+        let picked: string[] = ['a'];
+        try {
+          flushSync(() => root.render(createElement(MultiSelect<string>, {
+            form: 'list', ariaLabel: i18n.t('kreis.timetablePdfRead'), value: picked, onChange: (v: string[]) => { picked = v; },
+            options: [
+              { value: 'a', label: 'Elternsprechtag', description: i18n.t('kreis.timetableFreeKindEvent'), trailing: '26.11.2026' },
+              { value: 'b', label: 'Herbstferien', description: i18n.t('kreis.timetablePdfPresent'), trailing: '12.10.–23.10.', disabled: true },
+            ],
+          })));
+          const rows = [...probe.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')];
+          if (rows.length !== 2) throw new Error(`${rows.length} Zeilen gezeichnet`);
+          if (rows[0].getAttribute('aria-checked') !== 'true' || rows[1].getAttribute('aria-checked') !== 'false') throw new Error('der Haken steht falsch');
+          for (const [i, want] of [['Elternsprechtag', i18n.t('kreis.timetableFreeKindEvent'), '26.11.2026'], ['Herbstferien', i18n.t('kreis.timetablePdfPresent'), '12.10.–23.10.']].entries()) {
+            const text = rows[i].textContent ?? '';
+            for (const w of want) if (!text.includes(w)) throw new Error(`Zeile ${i + 1} ohne „${w}": „${text}"`);
+          }
+          if (!rows[1].disabled) throw new Error('„Schon im Plan" lässt sich anhaken');
+          if (rows[0].getBoundingClientRect().height < 44) throw new Error(`Zeile nur ${rows[0].getBoundingClientRect().height} px hoch`);
+          flushSync(() => rows[0].click());
+          if (picked.length !== 0) throw new Error('ein Tipp auf die Zeile nimmt den Haken nicht weg');
+        } finally { root.unmount(); probe.remove(); }
       });
       await ctx.step('refused', async () => {
         let reason = '';
