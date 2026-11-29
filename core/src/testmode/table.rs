@@ -281,6 +281,9 @@ pub const SCENARIOS: &[Row] = &[
     // 5185: school holidays of the state shipped with the app — free days, the
     // month, „Doch Schule" for a whole span, a member's taken, copy, „Keine".
     row("family.timetable-school-breaks", "family", &[], &["11.31"], &["data", "free", "school", "merge", "copy", "off", "words", "gone"], None),
+    // 5186: „Aus PDF eintragen" — a school PDF read on the device (pdf.js), the
+    // core's entries with kind and year, present ones, written as own entries.
+    row("family.timetable-pdf-dates", "family", &[], &["11.31"], &["read", "found", "enter", "refused", "words", "gone"], None),
     // 5265: photos at a subject — at most six, a removed one gone, a member's
     // taken, a copy into another group without them; local only.
     row("family.timetable-photos", "family", &[], &["11.31"], &["set", "remove", "merge", "copy", "words", "gone"], None),

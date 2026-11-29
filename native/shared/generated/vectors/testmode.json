@@ -26643,6 +26643,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-pdf-dates",
+            "st": "reihe"
+          },
+          {
             "id": "family.timetable-photos",
             "st": "reihe"
           },
@@ -27484,6 +27488,10 @@
           },
           {
             "id": "family.timetable-school-breaks",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-pdf-dates",
             "st": "reihe"
           },
           {
@@ -28371,6 +28379,10 @@
           },
           {
             "id": "family.timetable-school-breaks",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-pdf-dates",
             "st": "reihe"
           },
           {
@@ -29224,6 +29236,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-pdf-dates",
+            "st": "reihe"
+          },
+          {
             "id": "family.timetable-photos",
             "st": "reihe"
           },
@@ -30062,6 +30078,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-pdf-dates",
+            "st": "reihe"
+          },
+          {
             "id": "family.timetable-photos",
             "st": "reihe"
           },
@@ -30256,6 +30276,7 @@
           "family.timetable-day",
           "family.timetable-month",
           "family.timetable-school-breaks",
+          "family.timetable-pdf-dates",
           "family.timetable-photos",
           "family.group-audience",
           "family.group-catch-up",
@@ -30425,6 +30446,7 @@
           "family.timetable-day",
           "family.timetable-month",
           "family.timetable-school-breaks",
+          "family.timetable-pdf-dates",
           "family.timetable-photos",
           "family.group-audience",
           "family.group-catch-up",
@@ -30602,6 +30624,7 @@
           "family.timetable-day",
           "family.timetable-month",
           "family.timetable-school-breaks",
+          "family.timetable-pdf-dates",
           "family.timetable-photos",
           "family.group-audience",
           "family.group-catch-up",
@@ -30787,6 +30810,7 @@
           "family.timetable-day",
           "family.timetable-month",
           "family.timetable-school-breaks",
+          "family.timetable-pdf-dates",
           "family.timetable-photos",
           "family.group-audience",
           "family.group-catch-up",
@@ -30980,6 +31004,7 @@
           "family.timetable-day",
           "family.timetable-month",
           "family.timetable-school-breaks",
+          "family.timetable-pdf-dates",
           "family.timetable-photos",
           "family.group-audience",
           "family.group-catch-up",
@@ -34304,6 +34329,22 @@
         "merge",
         "copy",
         "off",
+        "words",
+        "gone"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.timetable-pdf-dates",
+      "needs": [],
+      "sections": [
+        "11.31"
+      ],
+      "steps": [
+        "read",
+        "found",
+        "enter",
+        "refused",
         "words",
         "gone"
       ]
