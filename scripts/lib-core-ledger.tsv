@@ -193,7 +193,6 @@ src/app/lib/playground-host.ts	GLUE	0	platform: host check
 src/app/lib/pocket-money.ts	GLUE	0	platform: types, door keys, amount format, sync-pot wiring; rules in core pocketMoney/credit (4456)
 src/app/lib/privacy-consent.ts	GLUE	0	platform: consent flag
 src/app/lib/profile-avatar.ts	VIEW	0	screens: avatar/initials
-src/app/lib/profiles.ts	LOGIC	500	to move: multi-profile switch/snapshot moves, create/join/delete, identity keys
 src/app/lib/proof-headers.ts	GLUE	0	platform: headers
 src/app/lib/qr-decode.ts	GLUE	0	platform: QR standard decoder
 src/app/lib/qr-detect.ts	GLUE	0	platform: image QR detection

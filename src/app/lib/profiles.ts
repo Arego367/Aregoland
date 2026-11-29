@@ -19,14 +19,16 @@
  */
 
 import { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK, signData } from "@/app/auth/crypto";
-import { signIdentityUnlink, signIdentitySeparate, type UserIdentity, EUDI_HASH_KEY, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
+import { signIdentityUnlink, signIdentitySeparate, type UserIdentity } from "@/app/auth/identity";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { asTypeError } from "@/app/lib/identities/profile-merge-plan";
 import { writeLocal, placeLocal, dropLocal, localKey, localKeyFamily, movedLocalKey, type LocalKey } from "@/app/lib/local-store";
 import {
   IDENTITIES_KEY_NAME, IDENTITY_BINDINGS_KEY_NAME, forgetIdentity, getIdentity, putIdentity, updateIdentity,
   type IdentityRecord,
 } from "@/app/lib/identities/registry";
 import { IDENTITY_CONTACTS_KEY_NAME, forgetIdentityContacts } from "@/app/lib/identities/identity-contacts";
-import { IDENTITY_DEVICE_PREFIXES, type IdentityAccountKey, dropIdentityKeys, readIdentityKeys, writeIdentityKeys } from "@/app/lib/identities/keys";
+import { IDENTITY_DEVICE_PREFIXES, dropIdentityKeys, readIdentityKeys, writeIdentityKeys } from "@/app/lib/identities/keys";
 
 const PROFILES_KEY = localKey("aregoland_profiles", {
   stays: "device",
@@ -57,25 +59,42 @@ const PROFILE_SELF_META_KEY = localKey("aregoland_profile_self_meta", {
   why: "Kopie der eigenen Profil-Zeile (abgespalten, versteckt, Name) im Namespace des Profils auf diesem Gerät.",
 });
 
-const NON_PROFILE_SCOPED_KEYS = new Set([
+/**
+ * 3301: names other modules own that stay with the device, not with a
+ * profile's stand (card 2 holds the profile's own: the list, the marker, the
+ * device-wide preferences, the reminder plan's owner, a pending join).
+ */
+const OWNED_DEVICE_KEYS = [
   // 3301 (H4c): the contacts of further identities belong to the device.
   IDENTITY_CONTACTS_KEY_NAME,
-  PROFILES_KEY,
-  ACTIVE_PROFILE_KEY,
-  "aregoland_dark_mode",
-  "aregoland_language",
-  // 2944d #5: names whose plan lies in this device's reminder IndexedDB (one
-  // per device). It must NOT travel with a profile — after switching A→B it
-  // has to still say A, so the next start sees a foreign plan and clears it
-  // (claimReminderPlan in reminder-store.ts).
-  "aregoland_reminder_plan_owner",
-  // 3301: the identities of this person and their bindings are one list for
-  // the whole device, not a profile's stand — a switch must not take them away.
+  // 3301: the identities of this person and their bindings are one list for the whole device.
   IDENTITIES_KEY_NAME,
   IDENTITY_BINDINGS_KEY_NAME,
-  // 3301 (F3): a key pair waiting to be signed into an identity's cluster.
-  "aregoland_identity_join_pending",
-]);
+];
+
+/** One question of card 2's part `profiles`. */
+function ask<T>(q: string, question: Record<string, unknown>): T {
+  try {
+    return queryCard<T>(CoreCard.Account, { profiles: { q, ...question } });
+  } catch (err) {
+    throw asTypeError(err);
+  }
+}
+
+/** The list as {@link listProfiles} gives it, as text for the core. */
+function listText(): string {
+  return JSON.stringify(listProfiles());
+}
+
+/** Every key the store holds now, in its order. */
+function storeKeys(): string[] {
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k) keys.push(k);
+  }
+  return keys;
+}
 
 export interface ProfileMeta {
   id: string;          // Stabiler Identifier (= deviceId der Profil-Identität)
@@ -88,33 +107,24 @@ export interface ProfileMeta {
 
 // ── Meta-Zugriff ─────────────────────────────────────────────────────────────
 
+/**
+ * The profiles on this device. The old field `aregolandId` (renamed to
+ * `deviceId` in task 376) fills a missing `deviceId`, and the list is then
+ * written back — card 2 says how the stored text reads.
+ */
 export function listProfiles(): ProfileMeta[] {
-  try {
-    const raw = localStorage.getItem(PROFILES_KEY);
-    if (!raw) return [];
-    // Migration (Task 376 hat das Feld `aregolandId` → `deviceId` umbenannt):
-    // Vor dem Update gespeicherte Profile tragen noch `aregolandId` und kein
-    // `deviceId`. Ohne Backfill crasht jeder `deviceId`-Zugriff (z.B. .slice).
-    const parsed = JSON.parse(raw) as Array<ProfileMeta & { aregolandId?: string }>;
-    let migrated = false;
-    const normalized = parsed.map(({ aregolandId, ...p }) => {
-      if (!p.deviceId && aregolandId) {
-        migrated = true;
-        return { ...p, deviceId: aregolandId };
-      }
-      return p;
-    });
-    if (migrated) {
-      writeLocal(PROFILES_KEY, JSON.stringify(normalized));
-    }
-    return normalized;
-  } catch {
-    return [];
-  }
+  const out = ask<{ list: string; write: string | null }>('list', { raw: localStorage.getItem(PROFILES_KEY) });
+  if (out.write !== null) writeLocal(PROFILES_KEY, out.write);
+  return JSON.parse(out.list) as ProfileMeta[];
 }
 
 export function getActiveProfileId(): string | null {
   return localStorage.getItem(ACTIVE_PROFILE_KEY);
+}
+
+/** Where a value of a profile's namespace lies: the plain key when it is active, else its put-away stand. */
+function profileValueKey(profileId: string, key: string): string {
+  return ask<string>('at', { id: profileId, active: getActiveProfileId(), key });
 }
 
 /**
@@ -124,15 +134,11 @@ export function getActiveProfileId(): string | null {
  * null, solange der Server noch keine AL-ID vergeben hat.
  */
 export function getProfileAlId(profileId: string): string | null {
-  const key = profileId === getActiveProfileId()
-    ? "aregoland_al_id"
-    : `${profileSnapshotPrefix(profileId)}aregoland_al_id`;
-  const v = localStorage.getItem(key);
-  return v && v.trim() ? v : null;
+  return ask<string | null>('alId', { raw: localStorage.getItem(profileValueKey(profileId, "aregoland_al_id")) });
 }
 
-function setProfilesMeta(profiles: ProfileMeta[]): boolean {
-  return writeLocal(PROFILES_KEY, JSON.stringify(profiles));
+function setProfilesText(text: string): boolean {
+  return writeLocal(PROFILES_KEY, text);
 }
 
 function setActiveProfileId(id: string): boolean {
@@ -148,63 +154,40 @@ function setActiveProfileId(id: string): boolean {
 export const PROFILE_STORAGE_FULL = "profile_storage_full";
 
 /**
- * 2941e: Die Kopie der eigenen Profil-Zeile lesen — nur, wenn sie zu genau
- * dieser Profil-Id gehört. Alles andere gilt als „keine Kopie".
- */
-function readSelfMeta(raw: string | null, id: string): Partial<ProfileMeta> | null {
-  if (!raw) return null;
-  try {
-    const m = JSON.parse(raw) as Partial<ProfileMeta> | null;
-    if (!m || typeof m !== "object" || m.id !== id) return null;
-    return {
-      ...(typeof m.name === "string" && m.name.trim() ? { name: m.name } : {}),
-      isSeparated: m.isSeparated === true,
-      isHidden: m.isHidden === true,
-      ...(typeof m.createdAt === "string" ? { createdAt: m.createdAt } : {}),
-    };
-  } catch {
-    return null;
-  }
-}
-
-/**
  * 2941e: Die Kopie der Profil-Zeile dorthin schreiben, wo das Profil gerade
  * liegt — ins aktive Namespace oder in seinen Schnappschuss. Bemühen: geht sie
  * nicht hinein, bleibt die Liste die Wahrheit, und nur der Rückweg nach einem
  * Listen-Verlust kennt die Flags dann nicht.
  */
-function mirrorMetaIntoSnapshot(meta: ProfileMeta): void {
-  const value = JSON.stringify(meta);
-  if (meta.id === getActiveProfileId()) {
-    writeLocal(PROFILE_SELF_META_KEY, value);
+function mirrorMetaIntoSnapshot(meta: string): void {
+  const at = ask<{ active: true } | { active: false; check: string; key: string }>('mirror', { meta, active: getActiveProfileId() });
+  if (at.active) {
+    writeLocal(PROFILE_SELF_META_KEY, meta);
     return;
   }
-  const prefix = profileSnapshotPrefix(meta.id);
-  if (localStorage.getItem(`${prefix}aregoland_identity`) == null) return;
-  writeLocal(profileSnapshotKey(`${meta.id}__${PROFILE_SELF_META_KEY}`), value);
+  if (localStorage.getItem(at.check) == null) return;
+  writeLocal(profileSnapshotKey(at.key.slice(PROFILE_PREFIX.length)), meta);
 }
 
-/** Profile-Liste + aktive ID. Falls keine Meta da ist, gilt das aktuelle aregoland_*-Setup als Default-Profil. */
+/**
+ * Profile-Liste + aktive ID. Falls keine Meta da ist, gilt das aktuelle
+ * aregoland_*-Setup als Default-Profil („Persönlich") — 2941e: liegt die Kopie
+ * der eigenen Zeile im Namespace, war hier schon eine Liste, und es zählt, was
+ * das Profil über sich weiß.
+ */
 export function ensureProfilesInitialized(currentIdentityDeviceId: string | null): ProfileMeta[] {
   const profiles = listProfiles();
-  if (profiles.length > 0) {
+  const start = ask<{ do: 'list' } | { do: 'none' } | { do: 'legacy'; meta: string }>('ensure', {
+    list: JSON.stringify(profiles), current: currentIdentityDeviceId,
+    own: localStorage.getItem(PROFILE_SELF_META_KEY), now: new Date().toISOString(),
+  });
+  if (start.do === 'list') {
     syncIdentityRegistry();
     return profiles;
   }
-  if (!currentIdentityDeviceId) return [];
-  // Legacy-Profil eintragen (= bisheriges Konto wird als „Persönlich" erfasst).
-  // 2941e: Liegt die Kopie der eigenen Zeile im Namespace, war hier schon eine
-  // Liste — sie ging verloren. Dann zählt, was das Profil über sich weiß.
-  const own = readSelfMeta(localStorage.getItem(PROFILE_SELF_META_KEY), currentIdentityDeviceId);
-  const legacy: ProfileMeta = {
-    id: currentIdentityDeviceId,
-    name: own?.name ?? "Persönlich",
-    deviceId: currentIdentityDeviceId,
-    isSeparated: own?.isSeparated ?? false,
-    isHidden: own?.isHidden ?? false,
-    createdAt: own?.createdAt ?? new Date().toISOString(),
-  };
-  setProfilesMeta([legacy]);
+  if (start.do === 'none') return [];
+  const legacy = JSON.parse(start.meta) as ProfileMeta;
+  setProfilesText(`[${start.meta}]`);
   setActiveProfileId(legacy.id);
   syncIdentityRegistry();
   return [legacy];
@@ -214,129 +197,43 @@ export function ensureProfilesInitialized(currentIdentityDeviceId: string | null
 
 /** A value of a profile's namespace — the plain key when it is active, else its put-away stand. */
 function readProfileValue(profileId: string, key: string): string | null {
-  const name = profileId === getActiveProfileId() ? key : `${profileSnapshotPrefix(profileId)}${key}`;
+  const name = profileValueKey(profileId, key);
   try { return localStorage.getItem(name); } catch { return null; }
-}
-
-/**
- * The identity record of a separated profile, from what lies in its namespace:
- * its outward name (`aregoland_identity.displayName`), its picture
- * (`aregoland_profile.avatarBase64`) and its AL-ID. `null` for a profile that
- * runs under the main identity — that is no record (`registry.ts`).
- */
-function identityRecordOf(meta: ProfileMeta, before: IdentityRecord | null): IdentityRecord | null {
-  if (!meta.isSeparated) return null;
-  let nickname = before?.nickname ?? "";
-  let avatar = before?.avatar ?? null;
-  // 3301 (U1c): a card the person set („Bild und Spitzname ändern") rules —
-  // an old put-away stand never puts its name or picture back over it.
-  const cardSet = !!before?.cardAt;
-  if (!cardSet) try {
-    const own = JSON.parse(readProfileValue(meta.id, "aregoland_identity") ?? "null") as { displayName?: unknown } | null;
-    const name = typeof own?.displayName === "string" ? own.displayName.trim() : "";
-    if (name && name !== meta.deviceId) nickname = name;
-  } catch { /* unreadable — the record keeps what it had */ }
-  if (!cardSet) try {
-    const profile = JSON.parse(readProfileValue(meta.id, "aregoland_profile") ?? "null") as { avatarBase64?: unknown } | null;
-    if (profile && typeof profile === "object") avatar = typeof profile.avatarBase64 === "string" && profile.avatarBase64 ? profile.avatarBase64 : null;
-  } catch { /* unreadable — the record keeps what it had */ }
-  const deviceIds = before?.deviceIds.includes(meta.deviceId)
-    ? before.deviceIds
-    : [...(before?.deviceIds ?? []), meta.deviceId];
-  return {
-    id: meta.id,
-    deviceIds,
-    alId: getProfileAlId(meta.id) ?? before?.alId ?? null,
-    nickname,
-    avatar,
-    createdAt: before?.createdAt || meta.createdAt,
-    hidden: meta.isHidden,
-    updatedAt: before?.updatedAt ?? "",
-    // 3301 (H5e): carried as it is — without it the record never equalled the
-    // stored one and was stamped anew at every start (and travelled again).
-    leftAt: before?.leftAt ?? null,
-    // 3301 (U1c/U2): carried as they are, like `leftAt`.
-    ...(before?.cardAt ? { cardAt: before.cardAt } : {}),
-    ...(before?.fields ? { fields: before.fields } : {}),
-    ...(before?.leftPlace ? { leftPlace: before.leftPlace } : {}),
-    ...(before?.keptAt ? { keptAt: before.keptAt } : {}),
-  };
-}
-
-/**
- * 3301 (F3): the keys of a separated profile in the identity key store
- * (`identities/keys.ts`), taken from its namespace — so this device can sign
- * another own device into the profile without switching. A profile made here
- * is its own cluster root (its id is its first device's id, F2); one that came
- * from another device brought its keys already (`identity-join.ts`). The
- * account secret is picked up once the profile has one.
- */
-function adoptIdentityKeys(meta: ProfileMeta): void {
-  if (!meta.isSeparated) return;
-  const before = readIdentityKeys(meta.id);
-  let own: { deviceId?: unknown; publicKeyJwk?: JsonWebKey; privateKeyJwk?: JsonWebKey } | null = null;
-  try { own = JSON.parse(readProfileValue(meta.id, "aregoland_identity") ?? "null"); } catch { own = null; }
-  const eudiHash = readProfileValue(meta.id, "aregoland_eudi_hash");
-  const secret = readProfileValue(meta.id, "aregoland_account_secret");
-  // 3301 (H2b): the account key the profile already has in its stand becomes
-  // the identity's — the one its contacts and Häuser know (oldest wins anyway).
-  const accountKey = profileAccountKeyOf(meta.id);
-  if (before) {
-    const change = {
-      ...(!before.accountSecret && secret ? { accountSecret: secret } : {}),
-      ...(!before.accountKey && accountKey ? { accountKey, accountKeyCert: null } : {}),
-    };
-    if (Object.keys(change).length) writeIdentityKeys({ ...before, ...change });
-    return;
-  }
-  if (!own || typeof own.deviceId !== "string" || !own.publicKeyJwk || !own.privateKeyJwk || !eudiHash) return;
-  writeIdentityKeys({
-    identityId: meta.id,
-    deviceId: own.deviceId,
-    publicKeyJwk: own.publicKeyJwk,
-    privateKeyJwk: own.privateKeyJwk,
-    eudiHash,
-    profileRoot: meta.id,
-    accountSecret: secret || null,
-    ...(accountKey ? { accountKey } : {}),
-  });
-}
-
-/** 3301 (H2b): the account key in a profile's put-away stand, if it has one. */
-function profileAccountKeyOf(profileId: string): IdentityAccountKey | null {
-  try {
-    const rec = JSON.parse(readProfileValue(profileId, "aregoland_account_key") ?? "null") as Partial<IdentityAccountKey> | null;
-    if (rec && rec.publicKeyJwk && rec.privateKeyJwk && typeof rec.privateKeyJwk.d === "string" && typeof rec.createdAt === "string") {
-      return { publicKeyJwk: rec.publicKeyJwk, privateKeyJwk: rec.privateKeyJwk, createdAt: rec.createdAt };
-    }
-  } catch { /* no usable key in the stand */ }
-  return null;
 }
 
 /**
  * 3301 (F1): every separated profile lying on this device — listed or found as
  * a put-away stand — stands in the identity registry, and its record follows
- * what the profile knows about itself. Run at every start. Records are never
- * dropped here: an identity goes only through its own delete path.
+ * what the profile knows about itself (its name, picture and AL-ID; a card set
+ * by hand rules). Its keys go into the identity key store (F3), so this device
+ * can sign another own device into the profile without switching; the account
+ * secret and account key (H2b) are picked up once the profile has them. Run at
+ * every start. Records are never dropped here: an identity goes only through
+ * its own delete path. Card 2 builds the record and the keys.
  */
 export function syncIdentityRegistry(): void {
   for (const meta of [...listProfiles(), ...listOrphanProfileSnapshots()]) {
     const before = getIdentity(meta.id);
-    const record = identityRecordOf(meta, before);
-    if (record && JSON.stringify(record) !== JSON.stringify(before)) putIdentity(record);
-    adoptIdentityKeys(meta);
+    const keys = readIdentityKeys(meta.id);
+    const out = ask<{ put: string | null; order: string[] | null; keys: string | null }>('adopt', {
+      meta: JSON.stringify(meta), record: before ? JSON.stringify(before) : null, keys: keys ? JSON.stringify(keys) : null,
+      alId: getProfileAlId(meta.id),
+      identity: readProfileValue(meta.id, "aregoland_identity"),
+      profile: readProfileValue(meta.id, "aregoland_profile"),
+      eudi: readProfileValue(meta.id, "aregoland_eudi_hash"),
+      secret: readProfileValue(meta.id, "aregoland_account_secret"),
+      accountKey: readProfileValue(meta.id, "aregoland_account_key"),
+    });
+    if (out.put !== null && out.order !== null) {
+      // The record's members in the order the core names them (a missing one as `undefined`).
+      const rec = JSON.parse(out.put) as Record<string, unknown>;
+      putIdentity(Object.fromEntries(out.order.map((k) => [k, rec[k]])) as unknown as IdentityRecord);
+    }
+    if (out.keys !== null) writeIdentityKeys(JSON.parse(out.keys) as Parameters<typeof writeIdentityKeys>[0]);
   }
 }
 
 // ── Storage-Namespace-Swap ───────────────────────────────────────────────────
-
-function isProfileScopedKey(key: string): boolean {
-  if (!key.startsWith("aregoland_")) return false;
-  if (NON_PROFILE_SCOPED_KEYS.has(key)) return false;
-  // 3301 (F3/H2): the identity stores belong to the device, not to a profile's stand.
-  if (IDENTITY_DEVICE_PREFIXES.some((prefix) => key.startsWith(prefix))) return false;
-  return true;
-}
 
 export function profileSnapshotPrefix(id: string): string {
   return `${PROFILE_PREFIX}${id}__`;
@@ -359,11 +256,10 @@ interface MoveResult { done: Move[]; ok: boolean }
  * person.
  *
  * `stored` and nothing less: the shelf is no place for a move. Whoever reads a
- * snapshot back ({@link restoreMoves}, {@link listOrphanProfileSnapshots})
- * reads the key store itself, and a stand that only the shelf holds would come
- * back later as a second truth beside the one the profile has moved on to. So
- * a copy that did not land is discarded again, and the move stops with its
- * source untouched.
+ * snapshot back reads the key store itself, and a stand that only the shelf
+ * holds would come back later as a second truth beside the one the profile has
+ * moved on to. So a copy that did not land is discarded again, and the move
+ * stops with its source untouched.
  *
  * One key at a time rather than all copies first: the source of each key frees
  * the room the next one needs, so a nearly full device can still switch — it
@@ -405,82 +301,39 @@ function moveBack(done: Move[]): void {
  * means the flags are not known after a lost list.
  */
 function stampSelfMeta(profileId: string): void {
-  const meta = listProfiles().find((p) => p.id === profileId);
-  if (meta) writeLocal(PROFILE_SELF_META_KEY, JSON.stringify(meta));
+  const meta = ask<string | null>('self', { list: listText(), id: profileId });
+  if (meta !== null) writeLocal(PROFILE_SELF_META_KEY, meta);
 }
 
-/** Put the active namespace away under the profile's prefix. */
-function snapshotMoves(profileId: string): Move[] {
-  const moves: Move[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (k && isProfileScopedKey(k)) {
-      moves.push([k, profileSnapshotKey(profileSnapshotPrefix(profileId).slice(PROFILE_PREFIX.length) + k)]);
-    }
-  }
-  return moves;
-}
-
-/** Bring a profile's snapshot back into the active namespace. */
-function restoreMoves(profileId: string): Move[] {
-  const prefix = profileSnapshotPrefix(profileId);
-  const moves: Move[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    // A move: the key was there exactly like this before it was put away (1685).
-    if (k && k.startsWith(prefix)) moves.push([k, movedLocalKey(k.slice(prefix.length))]);
-  }
-  return moves;
+/**
+ * The moves out of the active namespace into a profile's stand (`out`), or
+ * back out of its stand (`in`, 1685: the key was there exactly like this
+ * before it was put away). The identity stores and the device's own keys stay.
+ */
+function namespaceMoves(dir: 'out' | 'in', profileId: string): Move[] {
+  const pairs = ask<Array<[string, string]>>('moves', {
+    dir, id: profileId, keys: storeKeys(), owned: OWNED_DEVICE_KEYS, prefixes: IDENTITY_DEVICE_PREFIXES,
+  });
+  return pairs.map(([from, to]) => [from, dir === 'out' ? profileSnapshotKey(to.slice(PROFILE_PREFIX.length)) : movedLocalKey(to)] as const);
 }
 
 // ── Verwaiste Schnappschüsse (2098l) ─────────────────────────────────────────
 
 /**
- * Alle Profil-Ids, zu denen auf diesem Gerät ein Schnappschuss liegt — egal, ob
- * die Liste sie noch kennt. Gelesen wird der Präfix, nicht die Liste.
+ * 3301 (H5e): the ids of every put-away stand on this device (listed or not) —
+ * read from the prefix, not the list.
  */
-function snapshotIds(): string[] {
-  const ids = new Set<string>();
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (!k || !k.startsWith(PROFILE_PREFIX)) continue;
-    const rest = k.slice(PROFILE_PREFIX.length);
-    // Der Rumpf ist `<id>__<originalKey>`; die Id ist Hex, der Originalschlüssel
-    // beginnt mit `aregoland_` — das erste `__` trennt also sauber.
-    const schnitt = rest.indexOf("__");
-    if (schnitt > 0) ids.add(rest.slice(0, schnitt));
-  }
-  return [...ids];
-}
-
-/** 3301 (H5e): the ids of every put-away stand on this device (listed or not). */
 export function listProfileStandIds(): string[] {
-  return snapshotIds();
+  return ask<string[]>('standIds', { keys: storeKeys() });
 }
 
-/**
- * Der Eintrag, den ein weggelegtes Profil hätte — aus dem Schnappschuss selbst
- * gelesen. `null`, wenn dort keine Identität liegt: dann sind es Reste und kein
- * Profil, und etwas anzubieten, das keines ist, wäre schlimmer als nichts.
- */
-function orphanMetaFor(id: string): ProfileMeta | null {
-  const raw = localStorage.getItem(`${profileSnapshotPrefix(id)}aregoland_identity`);
-  if (!raw) return null;
-  let name = "";
-  try { name = (JSON.parse(raw) as { displayName?: string }).displayName ?? ""; } catch { /* kaputter Schnappschuss */ }
-  // 2941e: Die Flags kommen aus der Kopie der eigenen Zeile, die beim Weglegen
-  // mitzog. Fehlt sie (weggelegt vor 2941e), bleibt es beim alten Rückfall.
-  const own = readSelfMeta(localStorage.getItem(`${profileSnapshotPrefix(id)}${PROFILE_SELF_META_KEY}`), id);
-  return {
+/** What lies in each stand for its entry: its identity and its own row copy. */
+function standFacts(ids: readonly string[]): Array<{ id: string; identity: string | null; own: string | null }> {
+  return ids.map((id) => ({
     id,
-    // Wie das Legacy-Profil weiter oben: deutscher Name direkt im Code, denn
-    // diese Oberfläche (ProfilePickerModal) ist durchgehend so gebaut.
-    name: own?.name ?? (name.trim() || "Gefundenes Profil"),
-    deviceId: id,
-    isSeparated: own?.isSeparated ?? false,
-    isHidden: own?.isHidden ?? false,
-    createdAt: own?.createdAt ?? new Date().toISOString(),
-  };
+    identity: localStorage.getItem(`${profileSnapshotPrefix(id)}aregoland_identity`),
+    own: localStorage.getItem(`${profileSnapshotPrefix(id)}${PROFILE_SELF_META_KEY}`),
+  }));
 }
 
 /**
@@ -498,16 +351,13 @@ function orphanMetaFor(id: string): ProfileMeta | null {
  * Das ist **S15** von vorn — was einmal auf einem Gerät liegt, bleibt lesbar.
  * Kein neues Tor davor: die Daten sind nicht geheimer als die eines gelisteten
  * Profils (gleiches Gerät, gleicher Speicher), und das Tor ist die
- * Geräte-Sperre (**S16**). Es wird auch nichts entschlüsselt, was hier nicht
- * ohnehin offen läge — es gibt also gar nichts, wogegen ein Nachweis prüfen
- * könnte.
+ * Geräte-Sperre (**S16**). Der Eintrag kommt aus dem Schnappschuss selbst (die
+ * Kopie der eigenen Zeile, sonst der Name seiner Identität); wo dort keine
+ * Identität liegt, sind es Reste und kein Profil.
  */
 export function listOrphanProfileSnapshots(): ProfileMeta[] {
-  const bekannt = new Set(listProfiles().map((p) => p.id));
-  return snapshotIds()
-    .filter((id) => !bekannt.has(id))
-    .map(orphanMetaFor)
-    .filter((m): m is ProfileMeta => m !== null);
+  const list = listText();
+  return JSON.parse(ask<string>('orphans', { list, stands: standFacts(listProfileStandIds()), now: new Date().toISOString() })) as ProfileMeta[];
 }
 
 // ── Operationen ──────────────────────────────────────────────────────────────
@@ -515,28 +365,24 @@ export function listOrphanProfileSnapshots(): ProfileMeta[] {
 /** Wechselt zum Ziel-Profil — friert das aktive Namespace ein und stellt das Ziel her. Reload danach im Caller. */
 export function switchProfile(targetId: string): void {
   const activeId = getActiveProfileId();
-  let profiles = listProfiles();
-  if (!profiles.some(p => p.id === targetId)) {
-    // 2098l: Liegt zu dem Ziel ein Schnappschuss auf diesem Gerät, ist es kein
-    // unbekanntes Profil, sondern ein weggelegtes — Eintrag nachtragen statt
-    // abweisen. Das Tor bleibt GENAU dasselbe, das hier immer stand: ein Ziel,
-    // zu dem auf diesem Gerät nichts liegt, fliegt weiter raus.
-    const verwaist = orphanMetaFor(targetId);
-    if (!verwaist) throw new Error("unknown_profile");
-    profiles = [...profiles, verwaist];
-    // 2117: nothing has moved yet, so a refusal here needs no way back.
-    if (!setProfilesMeta(profiles)) throw new Error(PROFILE_STORAGE_FULL);
-  }
+  const [stand] = standFacts([targetId]);
+  // 2098l: a target with a stand on this device is a put-away profile — it is listed, not refused.
+  const plan = ask<{ unknown: true } | { unknown: false; list: string | null; move: boolean }>('switch', {
+    list: listText(), active: activeId, target: targetId, identity: stand.identity, own: stand.own, now: new Date().toISOString(),
+  });
+  if (plan.unknown) throw new Error("unknown_profile");
+  // 2117: nothing has moved yet, so a refusal here needs no way back.
+  if (plan.list !== null && !setProfilesText(plan.list)) throw new Error(PROFILE_STORAGE_FULL);
   // 2117: Every step has to land, or everything goes back — the previous
   // profile stays active and whole (P16), and the caller says why (P14).
-  if (activeId && activeId !== targetId) {
+  if (plan.move && activeId) {
     stampSelfMeta(activeId);
-    const out = moveAll(snapshotMoves(activeId));
+    const out = moveAll(namespaceMoves('out', activeId));
     if (!out.ok) {
       moveBack(out.done);
       throw new Error(PROFILE_STORAGE_FULL);
     }
-    const into = moveAll(restoreMoves(targetId));
+    const into = moveAll(namespaceMoves('in', targetId));
     // The marker too: a namespace holding B while the marker still says A would
     // be put away under A's name on the next switch — over A's snapshot.
     if (!into.ok || !setActiveProfileId(targetId)) {
@@ -551,12 +397,9 @@ export function switchProfile(targetId: string): void {
 
 /**
  * Erstellt ein neues abgespaltenes Profil:
- *  - aktuelles Profil einfrieren
  *  - neues Schlüsselpaar + Aregoland-ID generieren
  *  - Server: POST /identity/separate action=create
- *  - aregoland_identity + aregoland_eudi_hash im jetzt-leeren Namespace setzen
- *  - Profil-Meta um neuen Eintrag ergänzen
- *  - aktiv setzen, Caller löst Reload aus
+ *  - Schlüssel, Registry-Eintrag und Profil-Meta auf diesem Gerät (3301 H5f: an Ort und Stelle)
  *
  * Wichtig: ohne EUDI-Hash kann kein abgespaltenes Profil erstellt werden — Constraint
  * stammt aus der Server-API (Mapping läuft über eudi_identity_link). Caller muss vorab prüfen.
@@ -566,7 +409,6 @@ export async function createSeparatedProfile(
   eudiHash: string,
   callerIdentity: UserIdentity,
 ): Promise<ProfileMeta> {
-  const trimmed = internalName.trim() || "Neues Profil";
   const keyPair = await generateIdentityKeyPair();
   const newDeviceId = await deriveDeviceId(keyPair.publicKey);
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(keyPair);
@@ -605,44 +447,30 @@ export async function createSeparatedProfile(
   // Profile stehen in keiner Geräte-Liste), niemand kann sie je beweisen.
   // Bemühen: geht das Entlinken nicht durch, bleibt der Fehler derselbe.
   const dropServerRow = () => unlinkProfileRow(eudiHash, callerIdentity, newDeviceId);
-  let alId: string | null = null;
-  try {
-    const body = await resp.json() as { al_id?: unknown };
-    alId = typeof body?.al_id === "string" && body.al_id.trim() ? body.al_id : null;
-  } catch { /* no body — the AL-ID comes with the identity's line */ }
+  let body: string | null = null;
+  try { body = JSON.stringify(await resp.json()); } catch { /* no body — the AL-ID comes with the identity's line */ }
 
   // 3301 (H5f): IN PLACE — a further identity beside the page. No namespace
   // moves, nothing of the page is touched: the one view runs every identity at
   // once (`identities/`). Its keys, its record and its list entry; nothing
   // else of it exists until it is used (a Haus, a contact).
-  const createdAt = new Date().toISOString();
-  const meta: ProfileMeta = {
-    id: newDeviceId,
-    name: trimmed,
-    deviceId: newDeviceId,
-    isSeparated: true,
-    isHidden: false,
-    createdAt,
-  };
+  const made = ask<{ meta: string; record: string }>('created', { name: internalName, id: newDeviceId, body, now: new Date().toISOString() });
   // FSK + Abo stellt der Server her (`alignSeparatedProfileRow`). 662: BEWUSST
   // kein Konto-Geheimnis — die Identität erzeugt ihr eigenes beim ersten Bedarf.
   const keysOk = writeIdentityKeys({
     identityId: newDeviceId, deviceId: newDeviceId, publicKeyJwk, privateKeyJwk,
     eudiHash, profileRoot: newDeviceId, accountSecret: null,
   });
-  const recordOk = keysOk && putIdentity({
-    id: newDeviceId, deviceIds: [newDeviceId], alId, nickname: trimmed, avatar: null,
-    createdAt, hidden: false,
-  });
-  const previous = listProfiles();
-  if (!recordOk || !setProfilesMeta([...previous, meta])) {
+  const recordOk = keysOk && putIdentity(JSON.parse(made.record) as IdentityRecord);
+  const previous = listText();
+  if (!recordOk || !setProfilesText(ask<string>('append', { list: previous, meta: made.meta }))) {
     // Nothing half: what was laid down goes again, and so does the server row.
     forgetIdentity(newDeviceId);
     dropIdentityKeys(newDeviceId);
     await dropServerRow();
     throw new Error(PROFILE_STORAGE_FULL);
   }
-  return meta;
+  return JSON.parse(made.meta) as ProfileMeta;
 }
 
 /**
@@ -667,42 +495,20 @@ export function placeJoinedProfile(p: {
   /** 3301 (F4): a hidden identity restored from the vault comes back hidden. */
   hidden?: boolean;
 }): boolean {
-  const profiles = listProfiles();
-  if (profiles.some((x) => x.id === p.identityId) || p.identityId === getActiveProfileId()) return false;
-  const meta: ProfileMeta = {
-    id: p.identityId,
-    name: p.nickname || "Profil",
-    deviceId: p.deviceId,
-    isSeparated: true,
-    isHidden: p.hidden === true,
-    createdAt: p.createdAt || new Date().toISOString(),
-  };
-  const identity = {
-    deviceId: p.deviceId,
-    displayName: p.nickname || p.deviceId,
-    publicKeyJwk: p.publicKeyJwk,
-    privateKeyJwk: p.privateKeyJwk,
-    createdAt: new Date().toISOString(),
-    keyMaterial: "software" as const,
-    keyType: "jwk" as const,
-  };
-  const at = (key: string) => profileSnapshotKey(`${p.identityId}__${key}`);
-  const writes: [LocalKey, string][] = [
-    [at(IDENTITY_STORAGE_KEY), JSON.stringify(identity)],
-    [at(EUDI_HASH_KEY), p.eudiHash],
-    [at("aregoland_account_secret"), p.accountSecret],
-    [at(PROFILE_SELF_META_KEY), JSON.stringify(meta)],
-    [at("aregoland_device_sync_needs_initial"), "1"],
-  ];
+  const plan = ask<{ meta: string; writes: Array<[string, string]>; list: string } | null>('join', {
+    list: listText(), active: getActiveProfileId(), p: JSON.stringify(p), now: new Date().toISOString(),
+  });
+  if (plan === null) return false;
   const done: LocalKey[] = [];
-  for (const [key, value] of writes) {
+  for (const [name, value] of plan.writes) {
+    const key = profileSnapshotKey(`${p.identityId}__${name}`);
     if (!writeLocal(key, value)) {
       for (const k of done) dropLocal(k);
       return false;
     }
     done.push(key);
   }
-  if (!setProfilesMeta([...profiles, meta])) {
+  if (!setProfilesText(plan.list)) {
     for (const k of done) dropLocal(k);
     return false;
   }
@@ -715,14 +521,10 @@ export function placeJoinedProfile(p: {
  * active one (its identity is the plain `aregoland_identity`) or not here.
  */
 export function putAwayMainIdentity(): UserIdentity | null {
-  const main = listProfiles().find((p) => !p.isSeparated);
-  if (!main || main.id === getActiveProfileId()) return null;
-  try {
-    const parsed = JSON.parse(localStorage.getItem(`${profileSnapshotPrefix(main.id)}aregoland_identity`) ?? "null") as UserIdentity | null;
-    return parsed && typeof parsed.deviceId === "string" && parsed.publicKeyJwk ? parsed : null;
-  } catch {
-    return null;
-  }
+  const key = ask<string | null>('main', { list: listText(), active: getActiveProfileId() });
+  if (key === null) return null;
+  const text = ask<string | null>('mainIdentity', { raw: localStorage.getItem(key) });
+  return text === null ? null : JSON.parse(text) as UserIdentity;
 }
 
 /**
@@ -733,15 +535,17 @@ export function putAwayMainIdentity(): UserIdentity | null {
  * `null` when the profile is not here or the write failed.
  */
 export function ensureProfileAccountSecret(profileId: string, generate: () => string): string | null {
-  if (!profileId || profileId === getActiveProfileId()) return null;
-  if (localStorage.getItem(`${profileSnapshotPrefix(profileId)}aregoland_identity`) == null) return null;
-  const have = localStorage.getItem(`${profileSnapshotPrefix(profileId)}aregoland_account_secret`);
-  if (have) return have;
+  const way = ask<{ give: string } | { make: true } | null>('secret', {
+    id: profileId, active: getActiveProfileId(),
+    identity: localStorage.getItem(`${profileSnapshotPrefix(profileId)}aregoland_identity`),
+    have: localStorage.getItem(`${profileSnapshotPrefix(profileId)}aregoland_account_secret`),
+  });
+  if (way === null) return null;
+  if ('give' in way) return way.give;
   const secret = generate();
   return writeLocal(profileSnapshotKey(`${profileId}__aregoland_account_secret`), secret) ? secret : null;
 }
 
-/** Profil umbenennen (nur Meta-Eintrag, lokaler Anzeige-Name). */
 /**
  * 2958iw: this device was given a new identity (a link to an existing account,
  * `addThisDeviceToEudi`). The ACTIVE profile entry still named the identity it
@@ -750,19 +554,19 @@ export function ensureProfileAccountSecret(profileId: string, generate: () => st
  * profile's own id stays — it is only the key of its snapshot namespace.
  */
 export function followActiveProfileDevice(previousDeviceId: string, nextDeviceId: string): boolean {
+  // Nothing to follow — and the list is not even read (card 2 says the same).
   if (!previousDeviceId || !nextDeviceId || previousDeviceId === nextDeviceId) return false;
   const activeId = getActiveProfileId();
-  const profiles = listProfiles();
-  const own = profiles.find((p) => p.id === activeId && p.deviceId === previousDeviceId);
-  if (!own) return false;
-  const next = { ...own, deviceId: nextDeviceId };
-  if (!setProfilesMeta(profiles.map((p) => (p === own ? next : p)))) return false;
-  mirrorMetaIntoSnapshot(next);
+  const list = listText();
+  const record = activeId ? getIdentity(activeId) : null;
+  const plan = ask<{ list: string; meta: string; deviceIds: string | null } | null>('follow', {
+    list, active: activeId, previous: previousDeviceId, next: nextDeviceId, record: record ? JSON.stringify(record) : null,
+  });
+  if (plan === null) return false;
+  if (!setProfilesText(plan.list)) return false;
+  mirrorMetaIntoSnapshot(plan.meta);
   // 3301: the identity now stands under the new id, not the dead one.
-  const record = getIdentity(own.id);
-  if (record) {
-    updateIdentity(own.id, { deviceIds: [...record.deviceIds.filter((d) => d !== previousDeviceId && d !== nextDeviceId), nextDeviceId] });
-  }
+  if (plan.deviceIds !== null && activeId) updateIdentity(activeId, { deviceIds: JSON.parse(plan.deviceIds) as string[] });
   return true;
 }
 
@@ -776,12 +580,11 @@ export async function deleteProfile(
   eudiHash: string,
   callerIdentity: UserIdentity,
 ): Promise<void> {
-  const profiles = listProfiles();
-  const target = profiles.find(p => p.id === profileId);
-  if (!target) return;
-  if (getActiveProfileId() === profileId) {
-    throw new Error("cannot_delete_active_profile");
-  }
+  const way = ask<{ do: 'none' } | { do: 'active' } | { do: 'go'; deviceId: string; separated: boolean }>('delete', {
+    list: listText(), active: getActiveProfileId(), id: profileId,
+  });
+  if (way.do === 'none') return;
+  if (way.do === 'active') throw new Error("cannot_delete_active_profile");
 
   // Server-Eintrag entfernen — Aufgabe 583h: das Entlinken ist signatur-pflichtig
   // (Eigentümer-Nachweis des Callers), sonst könnte jeder mit dem EUDI-Hash ein
@@ -794,14 +597,14 @@ export async function deleteProfile(
   // nachholen" ging nicht: ein abgespaltenes Profil steht dort nicht (der
   // Server schneidet es aus dem Haupt-Cluster heraus, 1171). Übrig blieb eine
   // Server-Zeile, die niemand mehr sieht und niemand mehr beweisen kann.
-  if (!await unlinkProfileRow(eudiHash, callerIdentity, target.deviceId)) {
+  if (!await unlinkProfileRow(eudiHash, callerIdentity, way.deviceId)) {
     throw new Error("server_unlink_failed");
   }
 
-  forgetProfileHere(profileId, target.isSeparated);
+  forgetProfileHere(profileId, way.separated);
   // 3301 (F7): the person's other own devices drop it too (the identity list
   // carries the removal; a device that misses it learns it at its next line).
-  if (target.isSeparated) {
+  if (way.separated) {
     void import("./identities/identity-list-sync")
       .then((m) => m.announceIdentityRemoved(profileId))
       .catch(() => undefined);
@@ -817,9 +620,10 @@ export async function deleteProfile(
  * for a deletion learned from another own device or from the server.
  */
 export function forgetProfileHere(profileId: string, separated = true): void {
-  if (!profileId || profileId === getActiveProfileId()) return;
+  const stand = ask<string[] | null>('forget', { keys: storeKeys(), id: profileId, active: getActiveProfileId() });
+  if (stand === null) return;
   // Lokalen Snapshot löschen
-  dropProfileSnapshot(profileId);
+  for (const k of stand) localStorage.removeItem(k);
   // 3301: its identity and every binding to it go — before the Signal store,
   // which the sweep keeps while the registry still names it.
   forgetIdentity(profileId);
@@ -840,18 +644,7 @@ export function forgetProfileHere(profileId: string, separated = true): void {
       .catch(() => undefined);
   }
   // Meta-Eintrag entfernen
-  setProfilesMeta(listProfiles().filter(p => p.id !== profileId));
-}
-
-/** The put-away stand of a profile, gone for good. */
-function dropProfileSnapshot(profileId: string): void {
-  const prefix = profileSnapshotPrefix(profileId);
-  const toDelete: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (k && k.startsWith(prefix)) toDelete.push(k);
-  }
-  for (const k of toDelete) localStorage.removeItem(k);
+  setProfilesText(ask<string>('without', { list: listText(), id: profileId }));
 }
 
 /**
@@ -886,14 +679,12 @@ async function unlinkProfileRow(eudiHash: string, callerIdentity: UserIdentity, 
 
 /** Setzt isHidden-Flag eines Profils (Sub d Geheim-Modus). */
 export function setProfileHidden(profileId: string, hidden: boolean): void {
-  const profiles = listProfiles();
-  const idx = profiles.findIndex(p => p.id === profileId);
-  if (idx >= 0) {
-    profiles[idx].isHidden = hidden;
-    setProfilesMeta(profiles);
+  const next = ask<{ list: string | null; meta: string | null }>('hidden', { list: listText(), id: profileId, hidden });
+  if (next.list !== null && next.meta !== null) {
+    setProfilesText(next.list);
     // 2941e: Die Kopie im Schnappschuss mitführen — sonst käme ein verstecktes
-    // Profil nach verlorener Liste als sichtbares zurück (siehe `orphanMetaFor`).
-    mirrorMetaIntoSnapshot(profiles[idx]);
+    // Profil nach verlorener Liste als sichtbares zurück (siehe `orphans`).
+    mirrorMetaIntoSnapshot(next.meta);
   }
   // 3301: hidden mode is a property of the identity (it does not travel) —
   // the cards (U1) list the registry, so an identity without a list entry

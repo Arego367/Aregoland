@@ -44,7 +44,10 @@
 //! completed — with the own identities' list (`identityJoin`, 5458), the profile
 //! merge — the key classes of a put-away stand, the structural union, the
 //! plan of a stand, its relations and shared items converted (`profileMerge`,
-//! 5459), and the restore
+//! 5459), the profiles — the list as read, the start, the registry and key
+//! store following a separated profile, the stands and orphans, a switch's
+//! moves, a profile joined, created, followed, hidden, forgotten, deleted
+//! (`profiles`, 5460), and the restore
 //! question of a newly connected device — groups, phase, choice, the way
 //! back, the floor, the offers (`restore`, 4457b); the forced AL-ID change's
 //! notices as this device keeps them (`alIdForced`, 4458h); the one-time
@@ -149,6 +152,8 @@ pub mod identity_registry;
 pub mod identity_join;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod profile_merge;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod profiles;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod pay;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -376,6 +381,8 @@ pub enum AccountQuery {
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ProfileMerge(profile_merge::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    Profiles(profiles::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Pay(pay::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ProofState(proof_state::Query),
@@ -574,6 +581,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "profileMerge" => profile_merge::Query::from_value(inner).map(AccountQuery::ProfileMerge),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "profiles" => profiles::Query::from_value(inner).map(AccountQuery::Profiles),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "pay" => pay::Query::from_value(inner).map(AccountQuery::Pay),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "proofState" => proof_state::Query::from_value(inner).map(AccountQuery::ProofState),
@@ -692,6 +701,8 @@ impl ViewModel for Account {
             AccountQuery::IdentityJoin(q) => identity_join::query(q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::ProfileMerge(q) => profile_merge::query(q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::Profiles(q) => profiles::query(q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::Pay(q) => pay::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]

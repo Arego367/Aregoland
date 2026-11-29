@@ -181,7 +181,7 @@ export function coreSourcesHash(root = repo) {
 // — the one view merges every put-away stand at the start (`one-view.ts`
 // from App.tsx), so its classes, union and plan are asked from the start.
 // Stated on card 0.134.5.
-export const CORE_START_MODULE_MEASURED = 8_359_381; // the profile merge (5459, cover 4455 piece i, card 2 part `profileMerge`, `account/profile_merge.rs`: the key classes of a put-away stand, the structural union, the kept map, the plan of a stand, its relations and shared items converted) — before it 8_301_398 for the identity join (5458)
+export const CORE_START_MODULE_MEASURED = 8_419_574; // the profiles (5460, cover 4455 piece j, card 2 part `profiles`, `account/profiles.rs`: the list as read, the start, the registry and key store following a separated profile, the stands and orphans, a switch's moves, a profile joined, created, followed, hidden, forgotten, deleted) — before it 8_359_381 for the profile merge (5459, cover 4455 piece i, card 2 part `profileMerge`, `account/profile_merge.rs`: the key classes of a put-away stand, the structural union, the kept map, the plan of a stand, its relations and shared items converted) — before it 8_301_398 for the identity join (5458)
 export const CORE_START_MODULE_MARGIN = 32 * 1024;
 export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_MODULE_MARGIN;
 
