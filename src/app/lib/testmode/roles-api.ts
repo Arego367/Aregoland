@@ -190,3 +190,22 @@ export async function fetchOrder(): Promise<TestOrder | null | undefined> {
     return undefined;
   }
 }
+
+/**
+ * 5365l: the camera lease of this role's computer (server: `takeCameraLease`
+ * in signaling-server/testgeraete.js). `held` names the role that has it;
+ * a server that did not answer counts as `granted` — the camera is then
+ * asked as before, and a busy one shows as its own red.
+ */
+export type CameraLease = { state: 'granted' } | { state: 'held'; holder: string; until: number };
+
+export async function takeCameraLeaseOnServer(ttlMs: number): Promise<CameraLease> {
+  const res = await roleFetch('/testgeraete/kamera', { method: 'POST', body: JSON.stringify({ action: 'take', ttlMs }) });
+  if (res?.status !== 409) return { state: 'granted' };
+  const body = (await res.json().catch(() => null)) as { holder?: unknown; until?: unknown } | null;
+  return { state: 'held', holder: String(body?.holder ?? '?'), until: Number(body?.until) || 0 };
+}
+
+export async function giveCameraLeaseOnServer(): Promise<void> {
+  await roleFetch('/testgeraete/kamera', { method: 'POST', body: JSON.stringify({ action: 'give' }) });
+}

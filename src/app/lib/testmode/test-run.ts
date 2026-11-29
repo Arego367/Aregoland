@@ -29,6 +29,7 @@ import { fetchOrder, fetchVorrang } from '@/app/lib/testmode/roles-api';
 import { markOrderTaken, orderedScenario } from '@/app/lib/testmode/order';
 import { dropLocal, localKey, localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
 import { getSessionToken } from '@/app/auth/session-token';
+import { giveCameraLease, takeCameraLeaseFor, usesCamera } from '@/app/lib/testmode/camera-lease';
 
 /**
  * 3483: when a scenario last ran on this device. Kept beyond the page: the
@@ -221,6 +222,47 @@ async function partnerCount(): Promise<number | null> {
 }
 
 /**
+ * 5365l: this page's round holds its computer's camera lease for the scenario
+ * running now (camera-lease.ts); given back when its result is in, or at a pause.
+ */
+let roundLease = false;
+
+function endRoundLease(): void {
+  if (!roundLease) return;
+  roundLease = false;
+  giveCameraLease();
+}
+
+/** A scenario that opens the camera runs only with the lease; `false` = a sibling role on this computer has it. */
+async function mayRun(s: Scenario): Promise<boolean> {
+  if (!usesCamera(s)) return true;
+  if (roundLease) return true;
+  const r = await takeCameraLeaseFor(s);
+  if (r.state === 'held') return false;
+  roundLease = true;
+  return true;
+}
+
+/**
+ * The first of `ordered` that may run now: a camera scenario whose camera a
+ * sibling role holds steps back — the next one without the camera runs, and
+ * the camera ones come back in a later round (5365l).
+ */
+async function firstRunnable(ordered: readonly Scenario[]): Promise<Scenario[]> {
+  let cameraRefused = false;
+  for (const s of ordered) {
+    if (usesCamera(s)) {
+      if (cameraRefused) continue;
+      if (await mayRun(s)) return [s];
+      cameraRefused = true;
+      continue;
+    }
+    return [s];
+  }
+  return [];
+}
+
+/**
  * One scenario per „round" (3550): the next is picked after each one, so a
  * change that reached dev meanwhile goes first, not after the whole list.
  */
@@ -250,6 +292,8 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
     const order = await fetchOrder();
     const ordered = orderedScenario(order, all, lastRunAt);
     if (order && ordered) {
+      // 5365l: the order waits for a sibling's camera scenario — asked again after the pause.
+      if (!(await mayRun(ordered))) return [];
       markOrderTaken(order);
       return [ordered];
     }
@@ -257,14 +301,14 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
     if (first && startWith) {
       first = false;
       const resumed = list.find((s) => s.id === startWith.id);
-      if (resumed) return [resumed];
+      if (resumed && await mayRun(resumed)) return [resumed];
     }
     first = false;
     // Without the server's answer the rest still turns — nothing jumps ahead then.
     const touched = (await fetchVorrang()) ?? {};
     // 3815: the whole queue from now to the KZ — its head is the one starting now.
     void reportQueue(roundQueue(catalog, caps, touched, lastRun, PAGE_LOADED_AT));
-    return orderRound(list, touched, lastRun, PAGE_LOADED_AT).slice(0, 1);
+    return firstRunnable(orderRound(list, touched, lastRun, PAGE_LOADED_AT));
   };
 }
 
@@ -286,6 +330,7 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
     onStep: (s, step) => set({ current: { scenario: s, step } }),
     report: async (r) => {
       setRoundBusy(false);
+      endRoundLease();
       // 3755: the build is gone from dev — the next round reloads and runs it there.
       if (await heldForNewCode(r)) {
         set({ current: null });
@@ -340,6 +385,7 @@ export function pauseTestRun(now = Date.now()): void {
   loop?.stop();
   loop = null;
   setRoundBusy(false);
+  endRoundLease();
   setPausedByPerson(true);
   writeLocal(pausedKey, String(now));
   set({ running: false, pausedAt: now, current: null, next });
@@ -359,6 +405,7 @@ export function stopTestRun(): void {
   loop?.stop();
   loop = null;
   setRoundBusy(false);
+  endRoundLease();
   set({ running: false, current: null });
 }
 

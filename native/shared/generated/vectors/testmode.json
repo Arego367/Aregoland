@@ -26786,6 +26786,14 @@
             "st": "nicht"
           },
           {
+            "id": "media.chat-camera",
+            "needs": [
+              "camera",
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "media.voice-recorders",
             "needs": [
               "microphone"
@@ -27638,6 +27646,13 @@
             "st": "nicht"
           },
           {
+            "id": "media.chat-camera",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "media.voice-recorders",
             "needs": [
               "microphone"
@@ -28476,6 +28491,13 @@
             "st": "nicht"
           },
           {
+            "id": "media.chat-camera",
+            "needs": [
+              "camera"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "media.voice-recorders",
             "needs": [
               "microphone"
@@ -28648,6 +28670,12 @@
           },
           {
             "id": "media.pictures",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "media.chat-camera",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -29493,6 +29521,12 @@
           },
           {
             "id": "media.moment-camera",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "media.chat-camera",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30774,6 +30808,7 @@
           "media.moment-video-cellular",
           "media.moment-audio",
           "media.moment-comment-emoji",
+          "media.chat-camera",
           "media.kreis-settings",
           "media.group-attachment",
           "media.phone-gallery",
@@ -30968,6 +31003,7 @@
           "media.moment-comment-emoji",
           "media.moment-capture",
           "media.moment-camera",
+          "media.chat-camera",
           "media.voice-recorders",
           "media.kreis-settings",
           "media.group-attachment",
@@ -34213,6 +34249,24 @@
         "video",
         "refusal",
         "words"
+      ]
+    },
+    {
+      "category": "media",
+      "id": "media.chat-camera",
+      "needs": [
+        "camera",
+        "partner"
+      ],
+      "sections": [
+        "4.74"
+      ],
+      "steps": [
+        "open",
+        "shot",
+        "partner",
+        "send",
+        "receipt"
       ]
     },
     {

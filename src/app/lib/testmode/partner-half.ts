@@ -40,6 +40,7 @@ import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosti
 import { deriveRoomId } from '@/app/auth/share';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
 import type { TestGroupCall } from '@/app/lib/testmode/app-bridge';
+import { giveCameraLease, takeCameraLease } from '@/app/lib/testmode/camera-lease';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
 const INVITATIONS_EVENT = 'aregoland-calendar-invitations-changed';
@@ -241,6 +242,27 @@ export async function leaveStrayChat(
   return true;
 }
 
+/**
+ * 5365l: a served call holds this computer's camera lease while it runs, so no
+ * sibling role starts a camera scenario into it (camera-lease.ts). The
+ * announcement does not say voice or video (`calls.video-accept` announces
+ * `calls.accept`), so every accepted call takes it — at most CALL_MAX_MS. Not
+ * waited on: the call is answered at once; the returned function ends it.
+ */
+function leaseForCall(): () => void {
+  let took = false;
+  let ended = false;
+  void takeCameraLease(CALL_MAX_MS).then((r) => {
+    if (r.state !== 'granted') return;
+    if (ended) giveCameraLease();
+    else took = true;
+  }).catch(() => {});
+  return () => {
+    ended = true;
+    if (took) { took = false; giveCameraLease(); }
+  };
+}
+
 export function answerCall(chatId: string, roomId?: string): void {
   const { calls, identity } = getTestBridge();
   const device = callerDevice(roomId, identity.deviceId);
@@ -262,6 +284,7 @@ export function answerCall(chatId: string, roomId?: string): void {
   calls.accept();
   serving = true;
   callTurn++;
+  const endLease = leaseForCall();
   const { groupCall } = getTestBridge();
   if (want.group !== undefined && groupCall) {
     const nonce = want.group;
@@ -272,11 +295,11 @@ export function answerCall(chatId: string, roomId?: string): void {
       deaf: (text) => tag(`Gruppen-Anruf von ${from}: kein Ton — ${text}`),
       // 5518: the caller's „released" step reads only this report — one failed send was a red with no word from here.
       ended: (text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); void sendReport(peer, trailText(nonce, text), (why) => tag(`Gruppen-Anruf von ${from}: Bericht nicht gesendet (${why})`)); },
-      onDone: () => { serving = false; servingGroup = false; },
+      onDone: () => { serving = false; servingGroup = false; endLease(); },
     });
     return;
   }
-  hangUpWhenTalked(calls, { onDone: () => { serving = false; } });
+  hangUpWhenTalked(calls, { onDone: () => { serving = false; endLease(); } });
 }
 
 /**

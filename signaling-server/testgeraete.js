@@ -66,6 +66,49 @@ export const TEST_ROLES = Object.freeze([
 // 3489ic: and not the same first one for everybody — a ring (`partnersOf`).
 const ROLE_ORDER_SQL = `CASE role ${TEST_ROLES.map((r, i) => `WHEN '${r.role}' THEN ${i}`).join(' ')} ELSE ${TEST_ROLES.length} END`;
 
+// 5365l (CEO 5365l, tester 5365k): the roles that share one computer — and so
+// one webcam. A Windows webcam is held by one process at a time: chrome-laptop
+// and edge-laptop started media.moment-camera 91 ms apart and the second got
+// NotReadableError. A camera scenario on a role of a shared computer first takes
+// that computer's camera lease (`takeCameraLease`); a role on a computer of its
+// own (iPhone, Galaxy) always gets it. kind2 is the Ubuntu VM on the laptop.
+export const CAMERA_MACHINE = Object.freeze({
+  freund: 'laptop',
+  'edge-laptop': 'laptop',
+  'chrome-laptop': 'laptop',
+  'firefox-laptop': 'laptop',
+  kind2: 'laptop',
+  grosseltern: 'mac',
+  'safari-mac': 'mac',
+});
+/** The longest a lease is held without being given back — a page that died does not keep the camera. */
+export const CAMERA_LEASE_MAX_MS = 10 * 60_000;
+
+/**
+ * Takes the camera of `role`'s computer for `ttlMs` (at most CAMERA_LEASE_MAX_MS).
+ * Granted when nobody holds it, the lease ran out, or `role` holds it already
+ * (then it is renewed). Refused with the holder and until when.
+ */
+export function takeCameraLease(leases, { role, ttlMs, now }) {
+  const machine = CAMERA_MACHINE[role];
+  const until = now + Math.max(1_000, Math.min(CAMERA_LEASE_MAX_MS, Number(ttlMs) || CAMERA_LEASE_MAX_MS));
+  if (!machine) return { granted: true, until, machine: null };
+  const held = leases.get(machine);
+  if (held && held.until > now && held.role !== role) return { granted: false, holder: held.role, until: held.until, machine };
+  leases.set(machine, { role, until });
+  return { granted: true, until, machine };
+}
+
+/** Gives the lease back — only the role that holds it can. */
+export function giveCameraLease(leases, { role }) {
+  const machine = CAMERA_MACHINE[role];
+  if (!machine) return false;
+  const held = leases.get(machine);
+  if (!held || held.role !== role) return false;
+  leases.delete(machine);
+  return true;
+}
+
 // 2955iz (CEO 2955iw/2955iz): the hidden roles of the scenario accounts — a
 // guardian, its linked child and a house founder that no device runs as an
 // app; one device keeps their keys (src/app/lib/testmode/virtual-accounts.ts)
@@ -759,6 +802,8 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
   ensureTestgeraeteVorrangTable(db);
   ensureTestgeraeteQueueTable(db);
   ensureTestgeraeteAuftragTable(db);
+  // 5365l: computer → { role, until } — in memory; a restart frees every camera.
+  const cameraLeases = new Map();
   function reply(res, status, body) {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -844,6 +889,24 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
           reply(res, 200, { deleted: deleteProfile(db, holder.role, alId, String(body?.name ?? '')) });
           return true;
         }
+      }
+      // 5365l: the camera lease of a shared computer — `take` before a camera
+      // scenario (or a served video call), `give` after it.
+      if (path === '/testgeraete/kamera' && req.method === 'POST') {
+        const deviceId = provenCaller(req);
+        if (!deviceId) { reply(res, 401, { error: 'unauthorized' }); return true; }
+        const holder = roleOf(db, alIdOf(deviceId));
+        if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
+        const body = await readJson(req);
+        if (body?.action === 'give') {
+          reply(res, 200, { given: giveCameraLease(cameraLeases, { role: holder.role }) });
+          return true;
+        }
+        if (body?.action !== 'take') { reply(res, 400, { error: 'bad_body' }); return true; }
+        const r = takeCameraLease(cameraLeases, { role: holder.role, ttlMs: body.ttlMs, now: now() });
+        if (!r.granted) roleLog(`camera of ${r.machine} for ${holder.role}: held by ${r.holder}`);
+        reply(res, r.granted ? 200 : 409, r);
+        return true;
       }
       if (path === '/testgeraete/ergebnis' && req.method === 'POST') {
         const deviceId = provenCaller(req);
