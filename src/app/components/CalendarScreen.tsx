@@ -4815,13 +4815,15 @@ export function EventFormModal({
    */
   defaultTitle?: string;
   /** `houseVisibleToAll` (4699y): a house appointment's „Für alle im Haus sichtbar". */
-  onSave: (ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string; houseVisibleToAll?: boolean }) => void;
+  onSave: (ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string; houseVisibleToAll?: boolean; houseOnWeb?: boolean }) => void;
   /**
    * 4699y (card 0.1.121 „House"): the window for a house appointment — its
    * people are the house's members (one row per person, without me), the
    * switch is „Für alle im Haus sichtbar"; `visibleToAll` of a saved one.
    */
-  house?: { name: string; members: { deviceId: string; displayName?: string }[]; visibleToAll?: boolean };
+  house?: { name: string; members: { deviceId: string; displayName?: string }[]; visibleToAll?: boolean;
+    /** 4009bl: only when the house has a web page — the switch „Auf der Webseite zeigen" and its stored state. */
+    web?: { on: boolean } };
   onClose: () => void;
   timeBlocks?: TimeBlock[];
   onUpdateTimeBlocks?: (blocks: TimeBlock[]) => void;
@@ -5035,6 +5037,8 @@ export function EventFormModal({
       : initial && initial.groupId ? (initial.viewers?.length ?? 0) > 0 || viewerCandidates.length === 0 : true,
   );
   const pickedViewers = groupId && visibleToAll ? viewerCandidates : [];
+  // 4009bl: „Auf der Webseite zeigen" — the stored state, off for a new one.
+  const [onWeb, setOnWeb] = useState<boolean>(() => house?.web?.on === true);
   // 4699: Löschen asks twice (0.1.8), as the task's.
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -5371,7 +5375,7 @@ export function EventFormModal({
       groupId,
       viewers: pickedViewers.length > 0 ? pickedViewers : undefined,
       priority: finalPriority,
-    }, house ? { houseVisibleToAll: visibleToAll } : isSeriesInstance ? {
+    }, house ? { houseVisibleToAll: visibleToAll, ...(house.web ? { houseOnWeb: onWeb } : {}) } : isSeriesInstance ? {
       scope: effectiveScope,
       instanceDate: instanceDate ?? undefined,
       originalMasterId: initial?.id,
@@ -5621,8 +5625,9 @@ export function EventFormModal({
 
         {/* ── Für wen (4699, card 0.1.121): the task's part — one row that
             opens, me first, in a group the visibility switch ── */}
-        {candidateRows.length > 0 && (
+        {(candidateRows.length > 0 || !!house?.web) && (
           <FormGroup title={t('day.taskGroupFor')}>
+            {candidateRows.length > 0 && (<>
             <p className="text-xs text-fg-muted">{peopleHint}</p>
             <PeoplePart
               rows={peopleRows}
@@ -5631,8 +5636,9 @@ export function EventFormModal({
               placeName={placeName}
               readOnly={false}
             />
+            </>)}
             {/* „Für alle in der Gruppe sichtbar" / „… im Haus …" (4699) — not in Alltag. */}
-            {(groupId || house) && (
+            {(groupId || house) && candidateRows.length > 0 && (
               <SettingRow
                 title={t(house ? 'day.taskVisibleHouse' : 'day.taskVisibleGroup')}
                 description={visibleToAll
@@ -5640,6 +5646,15 @@ export function EventFormModal({
                   : t('calendar.form.visibleOff')}
                 checked={visibleToAll}
                 onChange={setVisibleToAll}
+              />
+            )}
+            {/* 4009bl: the house's web page and calendar subscription — only when it has a page, off by default. */}
+            {house?.web && (
+              <SettingRow
+                title={t('calendar.form.webTitle')}
+                description={onWeb ? t('calendar.form.webOn') : t('calendar.form.webOff')}
+                checked={onWeb}
+                onChange={setOnWeb}
               />
             )}
           </FormGroup>

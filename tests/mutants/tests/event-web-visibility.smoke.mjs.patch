@@ -1,11 +1,12 @@
 --- a/core/src/cards/house/sync/features.rs
 +++ b/core/src/cards/house/sync/features.rs
-@@ -177,7 +177,7 @@
- /// `p.public === true && p.webPublic === true`.
+@@ -181,7 +181,8 @@
  fn on_web(post: Option<&Jv>) -> R<bool> {
-     let yes = |v: Option<&Jv>| matches!(v, Some(Jv::Bool(true)));
--    Ok(yes(pjs::prop(post, "public")?) && yes(pjs::prop(post, "webPublic")?))
-+    Ok(yes(pjs::prop(post, "public")?)) // mutant 3399: the guest flag puts the event on the web again
+     // The guest flag is still read: a post whose `public` getter would throw keeps throwing.
+     let _ = pjs::prop(post, "public")?;
+-    Ok(matches!(pjs::prop(post, "webPublic")?, Some(Jv::Bool(true))))
++    // mutant 3399/4009bl: the guest flag decides the web again
++    Ok(matches!(pjs::prop(post, "public")?, Some(Jv::Bool(true))))
  }
  
  /// `normalizeFskLevels(space.fskLevels) ?? fskLevelsFromFloor(space.fsk ?? 18)`.

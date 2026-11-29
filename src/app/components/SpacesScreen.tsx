@@ -68,6 +68,7 @@ import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimet
 import { loadRoomTasks, createAllowed } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import SpaceEventManagerSection, { HouseEventWindow, type SpaceEventInput } from "./SpaceEventManagerSection";
+import { houseWebFields } from "./house-event-post";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import type { TimetableEntry, TimetableEntryStatus, DayPlanEntryType } from "@/app/types";
 import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, loadRequests, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
@@ -6132,7 +6133,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
     updateSpace(updated);
     // Aufgabe 1082: Event-Post aus öffentlichem Raum entfernt → Subscriber-Snapshot aktualisieren.
-    if (removed?.badge === "event" && updated.visibility === "public") {
+    if (removed?.badge === "event") { // 4009bl / card 6.55: whatever the visibility
       maybeBroadcastSpaceCalendar(updated);
     }
   };
@@ -6160,8 +6161,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // SpacePost-Liste wie der News-Tab, damit die 5.8-Layer-Mechanik
   // (Raum-Termine als Kalender-Layer) unverändert greift. 4699y (card 0.1.121
   // „House"): the one appointment window hands every field a group
-  // appointment holds; a new one is for members only — `public`/`webPublic`
-  // are never written again (Q803), an old post keeps its own.
+  // appointment holds; a new one is for members only — `public` is never
+  // written again (Q803), `webPublic` only by the switch „Auf der Webseite
+  // zeigen" (4009bl); an old post keeps its own.
   const houseEventFields = (input: SpaceEventInput) => ({
     title: input.title.trim(),
     text: input.description.trim(),
@@ -6178,6 +6180,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     label: input.label,
     people: input.people,
     visibleToAll: input.visibleToAll,
+    // 4009bl: „Auf der Webseite zeigen" writes the web flag alone — never `public`
+    // (guests still do not see house appointments, Q803). Without the switch
+    // (the house has no page) the stored flag stays as it is.
+    ...houseWebFields(input.onWeb),
   });
   const handleAddSpaceEvent = (input: SpaceEventInput, myRole: SpaceRole) => {
     if (!selectedSpace || !identity) return;
@@ -6212,9 +6218,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
     }
     wakeSpaceMembers(identity, updated, { important: postWakeTargets(updated, post) });
-    if (updated.visibility === "public") {
-      maybeBroadcastSpaceCalendar(updated);
-    }
+    // 4009bl / card 6.55: to the house's node whatever its visibility.
+    maybeBroadcastSpaceCalendar(updated);
   };
 
   const handleUpdateSpaceEvent = (postId: string, input: SpaceEventInput) => {
@@ -6230,9 +6235,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         : p),
     };
     updateSpace(updated);
-    if (updated.visibility === "public") {
-      maybeBroadcastSpaceCalendar(updated);
-    }
+    // 4009bl / card 6.55: to the house's node whatever its visibility — the page
+    // hangs on the node, not on the search (only the founder's device sends).
+    maybeBroadcastSpaceCalendar(updated);
   };
 
   /**
@@ -11606,6 +11611,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {composerEvent && identity && (
                             <HouseEventWindow
                               state={{ kind: "new", defaults: { title: postTitle.trim() } }}
+                              spaceId={selectedSpace.id}
                               spaceName={selectedSpace.name}
                               members={houseEventMembers(selectedSpace)}
                               myDeviceId={identity.deviceId}
@@ -12895,6 +12901,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   canCreate={canCreateEvents}
                   houseIsPublic={selectedSpace.visibility === "public"}
                   canManageEvent={canManageSpaceEvent}
+                  spaceId={selectedSpace.id}
                   spaceName={selectedSpace.name}
                   members={houseEventMembers(selectedSpace)}
                   myDeviceId={identity.deviceId}

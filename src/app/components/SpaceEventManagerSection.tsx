@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { todayLocal } from "@/app/lib/calendar-grid";
 import { useTranslation } from "@/i18n/react";
+import { pageNodeState } from "@/app/lib/space-site-node";
 import { Calendar as CalendarIcon, Globe } from "lucide-react";
 import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
@@ -83,6 +84,8 @@ export interface SpaceEventInput {
   label?: string;
   people: string[];
   visibleToAll: boolean;
+  /** 4009bl: „Auf der Webseite zeigen" — `undefined` when the window had no switch (the house has no page): unchanged. */
+  onWeb?: boolean;
 }
 
 export interface HouseMemberLite {
@@ -101,6 +104,8 @@ export interface SpaceEventManagerSectionProps {
   canManageEvent: (event: SpaceEventLite) => boolean;
   /** 4699y: the house's name and members (the window's „Für wen"), my id in it. */
   spaceName: string;
+  /** 4009bl: the house — whether it has a web page decides the window's switch. */
+  spaceId: string;
   members: HouseMemberLite[];
   myDeviceId: string;
   /** My own devices in this house — they are „me" in a post's people. */
@@ -130,8 +135,10 @@ type WindowState =
  * the news composer's „Termin" (SpacesScreen).
  */
 
-export function HouseEventWindow({ state, spaceName, members, myDeviceId, myIds, onAddEvent, onUpdateEvent, onDeleteEvent, onClose, onDuplicate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: {
+export function HouseEventWindow({ state, spaceId, spaceName, members, myDeviceId, myIds, onAddEvent, onUpdateEvent, onDeleteEvent, onClose, onDuplicate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: {
   state: WindowState;
+  /** 4009bl: whether the house has a web page decides the switch „Auf der Webseite zeigen". */
+  spaceId: string;
   spaceName: string;
   members: HouseMemberLite[];
   myDeviceId: string;
@@ -154,8 +161,18 @@ export function HouseEventWindow({ state, spaceName, members, myDeviceId, myIds,
   const visibleToAll = state.kind === "edit" ? state.post.visibleToAll !== false
     : state.kind === "copy" ? state.visibleToAll
     : true;
+  // 4009bl: the switch stands only when the house has a web page (a node with its own address).
+  const [hasPage, setHasPage] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    let gone = false;
+    void pageNodeState(spaceId).then((k) => { if (!gone) setHasPage(k?.kind === "domain"); }, () => { if (!gone) setHasPage(false); });
+    return () => { gone = true; };
+  }, [spaceId]);
+  const storedOnWeb = state.kind === "edit" ? state.post.webPublic === true : false;
   // „Neuer Termin": every member ticked (card 0.1.121).
   const everyone = members.map((m) => m.deviceId).filter((id) => !!id && !myIds.has(id));
+  // The switch's state is read once when the window opens — so it opens once the page state is known.
+  if (hasPage === undefined) return null;
   return (
     <EventFormModal
       key={state.kind === "edit" ? state.post.id : state.kind === "copy" ? state.event.id : "new"}
@@ -164,9 +181,9 @@ export function HouseEventWindow({ state, spaceName, members, myDeviceId, myIds,
       defaultDate={todayLocal()}
       defaultInviteeIds={state.kind === "new" ? everyone : undefined}
       defaultTitle={state.kind === "new" ? state.defaults?.title || undefined : undefined}
-      house={{ name: spaceName, members, visibleToAll }}
+      house={{ name: spaceName, members, visibleToAll, ...(hasPage ? { web: { on: storedOnWeb } } : {}) }}
       onSave={(ev, opts) => {
-        const input = calendarEventToHouseInput(ev, myDeviceId, opts?.houseVisibleToAll !== false);
+        const input = { ...calendarEventToHouseInput(ev, myDeviceId, opts?.houseVisibleToAll !== false), ...(opts?.houseOnWeb !== undefined ? { onWeb: opts.houseOnWeb } : {}) };
         if (state.kind === "edit" && onUpdateEvent) onUpdateEvent(state.post.id, input);
         else onAddEvent(input);
         onClose();
@@ -191,6 +208,7 @@ export default function SpaceEventManagerSection({
   houseIsPublic,
   canManageEvent,
   spaceName,
+  spaceId,
   members,
   myDeviceId,
   myIds,
@@ -291,6 +309,7 @@ export default function SpaceEventManagerSection({
       {open && (
         <HouseEventWindow
           state={open}
+          spaceId={spaceId}
           spaceName={spaceName}
           members={members}
           myDeviceId={myDeviceId}
@@ -341,7 +360,7 @@ function SpaceEventRow({ event, canManage, houseIsPublic, formatDate, onOpen }: 
         {event.eventLocation ? ` · ${event.eventLocation}` : ""}
       </div>
       {/* 3399: an old post on the web keeps its own line. */}
-      {houseIsPublic && event.public === true && event.webPublic === true && (
+      {houseIsPublic && event.webPublic === true && (
         <div className="mt-1">
           <Badge tone="accent" icon={Globe}>{t("spaces.events.onTheWeb")}</Badge>
         </div>

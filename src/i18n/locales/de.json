@@ -4702,7 +4702,10 @@
       "timeMissing": "Bitte eine Uhrzeit wählen.",
       "groupWhereWhat": "Wo & Was",
       "visibleOn": "Alle in {{name}} sehen den Termin, auch wer nicht eingeladen ist.",
-      "visibleOff": "Nur wer eingeladen ist, sieht ihn."
+      "visibleOff": "Nur wer eingeladen ist, sieht ihn.",
+      "webTitle": "Auf der Webseite zeigen",
+      "webOn": "Steht auf der Webseite des Hauses und im Kalender-Abo. Jeder im Internet kann ihn lesen.",
+      "webOff": "Nur im Haus. Auf der Webseite des Hauses steht er nicht."
     }
   },
   "hausSettings": {

@@ -210,7 +210,7 @@ import { callStart, hasRelay, loadRelayStart, setRelayStart } from '@/app/lib/ca
 import { buildIceServers } from '@/app/lib/turn-credentials';
 import type { LocalKey } from '@/app/lib/local-store';
 import { receivedGroupId } from '@/app/lib/received-group';
-import { calendarEventToHouseInput, houseEventToCalendarEvent } from '@/app/components/house-event-post';
+import { calendarEventToHouseInput, houseEventToCalendarEvent, houseWebFields } from '@/app/components/house-event-post';
 import { houseTaskFields, houseTaskOwn } from '@/app/components/house-task-split';
 import type { TaskEditorPatch } from '@/app/components/TaskEditorModal';
 import { loadRoomTaskOwn, setRoomTaskOwn } from '@/app/lib/room-tasks';
@@ -263,7 +263,7 @@ import {
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { filterChannelsForRecipient, getTemplate, loadSpaces, memberHasDevice, mergeSpaceChannels, mergeSpaceRoster, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
+import { canSeeContent, filterChannelsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, mergeSpaceChannels, mergeSpaceRoster, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
 import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
 import { admitSpaceSync } from '@/app/lib/space-sync-admission';
 import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
@@ -2773,6 +2773,20 @@ const eventPlaces = scenarioOf({
         if (back.eventTime !== '18:00' || back.customDurationMinutes !== 90 || back.endDate !== '2026-12-26' || back.rrule !== 'FREQ=WEEKLY' || back.color !== 'teal') throw new Error(`fields lost on the way back: ${JSON.stringify(back)}`);
         if (back.people.join() !== 'tm-house-ich,tm-house-du' || back.visibleToAll !== false) throw new Error(`people or the switch lost: ${JSON.stringify(back)}`);
         if (calendarEventToHouseInput({ ...allday }, 'tm-house-ich', true).people.includes('tm-house-ich')) throw new Error('one I do not attend named me');
+      });
+      // 4009bl: „Auf der Webseite zeigen" — on puts the appointment onto the
+      // house page and feed, never for the guests of the app; off takes it off;
+      // without the switch (no page) nothing changes.
+      await ctx.step('house-web', async () => {
+        const on = { badge: 'event', ...houseWebFields(true) };
+        if (!isEventOnWeb(on as never)) throw new Error(`switched on, not on the web: ${JSON.stringify(on)}`);
+        if (canSeeContent('guest', on as never)) throw new Error('switched on, a guest of the app sees it');
+        const off = { ...on, ...houseWebFields(false) };
+        if (isEventOnWeb(off as never)) throw new Error(`switched off, still on the web: ${JSON.stringify(off)}`);
+        if (Object.keys(houseWebFields(undefined)).length !== 0) throw new Error('without a page the window changed the flag');
+        for (const key of ['calendar.form.webTitle', 'calendar.form.webOn', 'calendar.form.webOff']) {
+          if (!i18n.exists(key)) throw new Error(`text ${key} is missing`);
+        }
       });
       await ctx.step('received', async () => {
         if (receivedGroupId(G, 'tm-event-places-fremd') !== undefined) throw new Error('a group not on this device was kept');

@@ -63,3 +63,13 @@ export function calendarEventToHouseInput(ev: CalendarEvent, me: string, visible
     visibleToAll,
   };
 }
+
+/**
+ * 4009bl: the post fields of the switch „Auf der Webseite zeigen" — the web
+ * flag alone, never the guest flag (guests in the app still do not see house
+ * appointments, Q803). `undefined` = the window had no switch (the house has
+ * no page): nothing changes. Off takes the flag away.
+ */
+export function houseWebFields(onWeb: boolean | undefined): { webPublic?: true | undefined } {
+  return onWeb === undefined ? {} : { webPublic: onWeb ? true : undefined };
+}

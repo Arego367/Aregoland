@@ -174,10 +174,14 @@ fn dispatch(cx: &Context, ask: &mut Ask, op: &str, m: &mut Members) -> R<Option<
     }))
 }
 
-/// `p.public === true && p.webPublic === true`.
+/// `isEventOnWeb(post)` (3399, 4009bl): the web flag alone. Since 4009bl the
+/// house appointment window's switch „Auf der Webseite zeigen" writes
+/// `webPublic` without `public` — guests in the app still never see a house
+/// appointment (Q803); an old post carries both and stays as it was.
 fn on_web(post: Option<&Jv>) -> R<bool> {
-    let yes = |v: Option<&Jv>| matches!(v, Some(Jv::Bool(true)));
-    Ok(yes(pjs::prop(post, "public")?) && yes(pjs::prop(post, "webPublic")?))
+    // The guest flag is still read: a post whose `public` getter would throw keeps throwing.
+    let _ = pjs::prop(post, "public")?;
+    Ok(matches!(pjs::prop(post, "webPublic")?, Some(Jv::Bool(true))))
 }
 
 /// `normalizeFskLevels(space.fskLevels) ?? fskLevelsFromFloor(space.fsk ?? 18)`.

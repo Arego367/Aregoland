@@ -1353,7 +1353,7 @@ export function migrateEventWebPublic(posts: SpacePost[], visibility: Space["vis
   return lifted === null ? posts : JSON.parse(lifted);
 }
 
-/** 3399: what goes onto the web — the web flag, and only with the guest flag. */
+/** 3399, 4009bl: what goes onto the web — the web flag alone (the window's „Auf der Webseite zeigen"; an old post carries the guest flag beside it). */
 export function isEventOnWeb(p: Pick<SpacePost, "public" | "webPublic">): boolean {
   // 5329: card 6's rule on the core (`sync/features.rs`); only the two flags cross.
   return houseSyncValue<boolean>("isEventOnWeb", { post: houseText(isRecord(p) ? { public: p.public, webPublic: p.webPublic } : p) });

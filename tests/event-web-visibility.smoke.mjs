@@ -76,7 +76,8 @@ const ev = (id, extra) => ({ id, badge: "event", title: id, text: "", eventDate:
 // 4. What goes onto the web.
 check("4a guest + web → on the web", isEventOnWeb({ public: true, webPublic: true }));
 check("4b guest only → not on the web", !isEventOnWeb({ public: true, webPublic: false }));
-check("4c web without guest (old/odd data) → not on the web", !isEventOnWeb({ public: false, webPublic: true }));
+// 4009bl: the house window's „Auf der Webseite zeigen" writes the web flag alone — guests still see no house appointment.
+check("4c web without guest flag → on the web (4009bl)", isEventOnWeb({ public: false, webPublic: true }) && isEventOnWeb({ webPublic: true }));
 check("4d unset → not on the web", !isEventOnWeb({ public: true }));
 
 // 5. The three cards.
