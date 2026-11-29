@@ -90,7 +90,7 @@ export async function readPdfText(file: Blob, opts: PdfTextOptions = {}): Promis
   if (pdfTextAvailability() !== "ok") throw new Error("pdf_unsupported");
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const base = pdfBase();
-  pdfjs.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.mjs`;
+  pdfjs.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.js`; // `.js`: servers know no `.mjs` (vite.config.ts, 5500)
   const data = new Uint8Array(await file.arrayBuffer());
   let doc: Awaited<ReturnType<typeof pdfjs.getDocument>["promise"]>;
   const task = pdfjs.getDocument({

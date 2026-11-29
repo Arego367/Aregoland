@@ -1258,7 +1258,11 @@ const PDF_TEXT_DATEIEN: Record<string, string> = (() => {
   const req = createRequire(import.meta.url)
   const pdf = path.dirname(req.resolve('pdfjs-dist/package.json'))
   const out: Record<string, string> = {
-    'pdf.worker.min.mjs': path.join(pdf, 'legacy', 'build', 'pdf.worker.min.mjs'),
+    // Served as `.js`, not `.mjs` (5500): a module worker runs only when its
+    // file comes as JavaScript, and nginx and the native apps' file servers
+    // know no `.mjs` — they answered application/octet-stream, the worker
+    // never started and every PDF read as `pdf_unreadable`.
+    'pdf.worker.min.js': path.join(pdf, 'legacy', 'build', 'pdf.worker.min.mjs'),
   }
   for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
     for (const name of readdirSync(path.join(pdf, dir))) {
@@ -1283,6 +1287,8 @@ function pdfTextDateienPlugin(): Plugin {
     },
     generateBundle() {
       for (const [name, datei] of Object.entries(PDF_TEXT_DATEIEN)) {
+        // No `.mjs` leaves the build: the servers answer it as octet-stream (5500).
+        if (name.endsWith('.mjs')) this.error(`pdf/${name}: serve it as .js — servers know no .mjs`)
         this.emitFile({ type: 'asset', fileName: `pdf/${name}`, source: readFileSync(datei) })
       }
     },
