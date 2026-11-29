@@ -26778,6 +26778,14 @@
             "st": "nicht"
           },
           {
+            "id": "media.moment-camera",
+            "needs": [
+              "camera",
+              "microphone"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "media.voice-recorders",
             "needs": [
               "microphone"
@@ -27623,6 +27631,13 @@
             "st": "nicht"
           },
           {
+            "id": "media.moment-camera",
+            "needs": [
+              "microphone"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "media.voice-recorders",
             "needs": [
               "microphone"
@@ -28448,6 +28463,14 @@
           {
             "id": "media.moment-capture",
             "needs": [
+              "microphone"
+            ],
+            "st": "nicht"
+          },
+          {
+            "id": "media.moment-camera",
+            "needs": [
+              "camera",
               "microphone"
             ],
             "st": "nicht"
@@ -29298,6 +29321,13 @@
             "st": "nicht"
           },
           {
+            "id": "media.moment-camera",
+            "needs": [
+              "microphone"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "media.voice-recorders",
             "needs": [
               "microphone"
@@ -29457,6 +29487,12 @@
           },
           {
             "id": "media.pictures",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "media.moment-camera",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30931,6 +30967,7 @@
           "media.moment-audio",
           "media.moment-comment-emoji",
           "media.moment-capture",
+          "media.moment-camera",
           "media.voice-recorders",
           "media.kreis-settings",
           "media.group-attachment",
@@ -34156,6 +34193,25 @@
       "steps": [
         "record",
         "cancel",
+        "words"
+      ]
+    },
+    {
+      "category": "media",
+      "id": "media.moment-camera",
+      "needs": [
+        "camera",
+        "microphone"
+      ],
+      "sections": [
+        "11.9",
+        "4.74"
+      ],
+      "steps": [
+        "here",
+        "photo",
+        "video",
+        "refusal",
         "words"
       ]
     },

@@ -244,6 +244,8 @@ pub const SCENARIOS: &[Row] = &[
     row("media.moment-comment-emoji", "media", &[], &["11.9"], &["picker", "words"], None),
     // 5196: „Moment teilen" › „Aufnehmen" › Sprachnachricht — the microphone opens, a short recording is an audio a moment takes, a cancelled one keeps nothing.
     row("media.moment-capture", "media", &["microphone"], &["11.9"], &["record", "cancel", "words"], None),
+    // 5365: „Aufnehmen" › Foto / Video without a camera app and the chat's camera — the app's own viewfinder: a camera is named, the frame is a photo at most PHOTO_MAX_EDGE, a short recording is a video, each refusal has its sentence. Nothing stored or sent.
+    row("media.moment-camera", "media", &["camera", "microphone"], &["11.9", "4.74"], &["here", "photo", "video", "refusal", "words"], None),
     // 5438c (card 4 4.63, card 6 6.24, card 12 12.4): the chat's, house chat's and diary's voice recorders ask the microphone with the 48 kHz wish and record in this engine's type; a short recording hands back bytes of that type. Nothing stored or sent.
     row("media.voice-recorders", "media", &["microphone"], &["4.63", "6.24", "12.4"], &["type", "record", "words"], None),
     // 4949k: Einstellungen › Kreis as read on this device (11.8, 11.9) — the keep rule as its two switches, Empfangen, Teilen, the Kreis Vorrang, „An diesem Tag", „Ausgeblendet", the group words; nothing is set.

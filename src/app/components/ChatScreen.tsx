@@ -27,7 +27,8 @@ import { hideAbsenceLineToday, isAbsenceLineHiddenToday, isAbsentToday } from "@
 import { formatAbsenceDay, type ShownAbsence } from "@/app/lib/contact-absence";
 import { openCallbacks, unansweredLastCallId } from "@/app/lib/callback-request";
 import { deleteChatMedia, externalizeMedia, hasMedia } from "@/app/lib/chat-media";
-import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
+import { cameraConstraints, grabPhotoFrame } from "@/app/lib/camera-capture";
+import CameraViewfinder from "./CameraViewfinder";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
 import { useTailWindow } from "@/app/hooks/use-tail-window";
 import { MissingMediaNotice } from "@/app/components/MissingMediaNotice";
@@ -980,15 +981,12 @@ export default function ChatScreen({
   const [showCamera, setShowCamera] = useState(false);
   // The refusal when the camera does not open; stays until the next try (0.1.56).
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const cameraVideoRef = useRef<HTMLVideoElement>(null);
   const cameraStreamRef = useRef<MediaStream | null>(null);
 
   const openCamera = useCallback(async () => {
     setCameraError(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
-      });
+      const stream = await navigator.mediaDevices.getUserMedia(cameraConstraints('photo'));
       cameraStreamRef.current = stream;
       setShowCamera(true);
       // 571 sensors-Sonde: Kamera an (Foto im Chat).
@@ -1006,23 +1004,16 @@ export default function ChatScreen({
     if (had) logDiag('sensors', 'camera off (photo)');
   }, []);
 
-  const capturePhoto = useCallback(async () => {
-    const video = cameraVideoRef.current;
-    if (!video) return;
+  const capturePhoto = useCallback(async (video: HTMLVideoElement) => {
     // Auf PHOTO_MAX_EDGE herunterrechnen, statt den Video-Frame in voller
     // Auflösung (bis 1920×1080) zu nehmen: das ist ein Vielfaches an Bytes für
     // Pixel, die auf keinem Bildschirm ankommen — sie reisen über die Leitung
     // und belegen auf BEIDEN Geräten Platz. Dieselbe Kante wie bei jedem anderen
     // Foto der App (Kreis, Tagebuch — `compressPhotoToDataUrl`); hier direkt am
     // Canvas, weil der Frame schon eins ist und ein Umweg über eine Datei nur
-    // ein zweites Mal kodieren würde.
-    const scale = Math.min(1, PHOTO_MAX_EDGE / Math.max(video.videoWidth, video.videoHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    // ein zweites Mal kodieren würde (`grabPhotoFrame`, shared with Kreis 5365).
+    const canvas = grabPhotoFrame(video);
+    if (!canvas) return;
     closeCamera();
 
     const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
@@ -1053,13 +1044,6 @@ export default function ChatScreen({
     const sent = await sendP2PFile(base64, `foto_${msgId}.jpg`, 'image/jpeg', msgId, undefined, sentAt);
     setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
   }, [closeCamera, sendP2PFile, appendOwnMessage]);
-
-  // Kamera-Stream an Video-Element binden
-  useEffect(() => {
-    if (showCamera && cameraVideoRef.current && cameraStreamRef.current) {
-      cameraVideoRef.current.srcObject = cameraStreamRef.current;
-    }
-  }, [showCamera]);
 
   // Kamera-Cleanup beim Unmount
   useEffect(() => {
@@ -3751,46 +3735,8 @@ export default function ChatScreen({
         );
       })()}
 
-      {/* Kamera-Capture Overlay */}
-      <AnimatePresence>
-        {showCamera && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            /* Sucher-Fläche bleibt bewusst hart schwarz (wie die feste weiße
-               QR-Kachel, 0.1.19): das ist eine Medien-Fläche, kein Theme-Grund.
-               Darum bleibt auch der Auslöser unten weiß — eine Rolle wäre im
-               Hell-Theme dunkel und auf Schwarz unsichtbar. Die schwebenden
-               Knöpfe tragen dagegen ihre eigene Rollen-Fläche und sind so in
-               beiden Themes lesbar. */
-            className="inset-visible z-50 bg-black flex flex-col items-center justify-center"
-          >
-            <button
-              data-device-back
-              onClick={closeCamera}
-              className="absolute top-4 end-4 min-h-[44px] min-w-[44px] flex items-center justify-center bg-surface/80 rounded-full text-fg hover:bg-surface transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              aria-label={t("common.close")}
-            >
-              <X size={24} aria-hidden="true" />
-            </button>
-            <video
-              ref={cameraVideoRef}
-              autoPlay
-              playsInline
-              muted
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute bottom-8 flex items-center justify-center">
-              <button
-                onClick={capturePhoto}
-                className="w-16 h-16 rounded-full border-4 border-white bg-white/20 hover:bg-white/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                aria-label={t('chat.camera.capture')}
-              />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Kamera-Capture Overlay — the app's one viewfinder (5365) */}
+      <CameraViewfinder open={showCamera} stream={cameraStreamRef.current} mode="photo" onShutter={(video) => void capturePhoto(video)} onClose={closeCamera} />
 
       {/* Image Preview Lightbox */}
       <AnimatePresence>

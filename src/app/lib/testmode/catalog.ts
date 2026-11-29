@@ -163,6 +163,8 @@ import { askCircle } from '@/app/lib/core/pocket-money-core';
 import { applyPocketMoneyEntryFromPeer, type PocketMoneyEntry } from '@/app/lib/pocket-money';
 import { openVoiceRecorder, VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from '@/app/lib/voice-recorder';
 import { momentPickKind, pickedFileMime } from '@/app/lib/picked-file-type';
+import { cameraConstraints, cameraRecorderMime, cameraRefusalKey, grabPhotoFrame, hasVideoInput } from '@/app/lib/camera-capture';
+import { PHOTO_MAX_EDGE } from '@/app/lib/moments';
 import { stripMediaMetadata } from '@/app/lib/media-metadata';
 import { resolveMediaDuration } from '@/app/lib/media-duration';
 import { TEST_OPUS_PLACE, TEST_OPUS_SOUND, testOpusWithPlace, testWavDataUrl } from '@/app/lib/testmode/audio-samples';
@@ -893,6 +895,101 @@ const momentCapture = scenarioOf({
     });
     await ctx.step('words', async () => {
       for (const key of ['kreis.composeCapture', 'kreis.composeCapturePhoto', 'kreis.composeCaptureVideo', 'kreis.composeCaptureVoice', 'kreis.composeStopRecording', 'kreis.composeMicError', 'chat.recording.cancel', 'chat.recording.running']) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`no text for ${key}`);
+      }
+    });
+  },
+});
+
+/**
+ * 5365 (card 11 11.9, card 4 4.74): „Neuer Moment" › „Aufnehmen" › Foto / Video
+ * on a device without a camera app, and the chat's camera — the app's own
+ * viewfinder (`CameraViewfinder`, `useCameraCapture`). `here` — the device
+ * names a camera (`enumerateDevices`), the menu's condition; `photo` — the
+ * camera opens with video only, the shown frame comes back at most
+ * PHOTO_MAX_EDGE and a moment takes it as a photo, the camera is let go;
+ * `video` — camera and microphone open, 1.5 s recorded in this engine's type
+ * hand back bytes a moment takes as a video; `refusal` — each refusal name
+ * gets its sentence (design 5365f). Nothing is stored or sent.
+ */
+const momentCamera = scenarioOf({
+  id: 'media.moment-camera',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const live = async (stream: MediaStream): Promise<HTMLVideoElement> => {
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+      await video.play().catch(() => undefined);
+      const until = Date.now() + 8_000;
+      while (!video.videoWidth && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 100));
+      return video;
+    };
+    const open = async (mode: 'photo' | 'video'): Promise<MediaStream> => {
+      try {
+        return await navigator.mediaDevices.getUserMedia(cameraConstraints(mode));
+      } catch (err) {
+        throw new Error(`the camera did not open (${err instanceof Error ? err.name : String(err)}): ${i18n.t(cameraRefusalKey(err, mode))}`);
+      }
+    };
+    await ctx.step('here', async () => {
+      if (!(await hasVideoInput())) throw new Error('enumerateDevices names no videoinput — the menu would offer no Foto/Video');
+    });
+    await ctx.step('photo', async () => {
+      const stream = await open('photo');
+      try {
+        if (stream.getAudioTracks().length > 0) throw new Error('the photo camera opened the microphone too');
+        const video = await live(stream);
+        const canvas = grabPhotoFrame(video);
+        if (!canvas) throw new Error('the viewfinder showed no frame in 8 s');
+        if (Math.max(canvas.width, canvas.height) > PHOTO_MAX_EDGE) throw new Error(`the photo is ${canvas.width}×${canvas.height}, above ${PHOTO_MAX_EDGE}`);
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+        if (!blob || blob.size === 0) throw new Error('the frame gave no JPEG');
+        if (momentPickKind(blob.type) !== 'photo') throw new Error(`the photo is ${blob.type}, a moment does not take it as a photo`);
+      } finally {
+        stream.getTracks().forEach((track) => track.stop());
+      }
+      if (stream.getTracks().some((track) => track.readyState !== 'ended')) throw new Error('the camera stayed on after closing');
+    });
+    await ctx.step('video', async () => {
+      if (typeof MediaRecorder === 'undefined') throw new Error('this WebView has no MediaRecorder');
+      const stream = await open('video');
+      const mime = cameraRecorderMime();
+      try {
+        if (stream.getAudioTracks().length === 0) throw new Error('the video camera did not open the microphone');
+        let recorder: MediaRecorder;
+        try { recorder = new MediaRecorder(stream, { mimeType: mime }); } catch { recorder = new MediaRecorder(stream); }
+        const chunks: Blob[] = [];
+        recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+        const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
+        recorder.start(250);
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        recorder.stop();
+        await stopped;
+        const type = (recorder.mimeType || mime).split(';')[0];
+        const blob = new Blob(chunks, { type });
+        if (blob.size === 0) throw new Error(`1.5 s of video in ${type} handed back no bytes at all`);
+        if (momentPickKind(type) !== 'video') throw new Error(`the recording is ${type}, a moment does not take it as a video`);
+      } finally {
+        stream.getTracks().forEach((track) => track.stop());
+      }
+    });
+    await ctx.step('refusal', async () => {
+      const cases: Array<[string, 'photo' | 'video', string]> = [
+        ['NotAllowedError', 'photo', 'kreis.cameraRefusedPhoto'],
+        ['NotAllowedError', 'video', 'kreis.cameraRefusedVideo'],
+        ['NotReadableError', 'video', 'kreis.cameraBusy'],
+        ['NotFoundError', 'photo', 'kreis.cameraNotFound'],
+      ];
+      for (const [name, mode, key] of cases) {
+        const got = cameraRefusalKey(new DOMException('test', name), mode);
+        if (got !== key) throw new Error(`${name} (${mode}) gives ${got}, expected ${key}`);
+      }
+    });
+    await ctx.step('words', async () => {
+      for (const key of ['kreis.composeCapturePhoto', 'kreis.composeCaptureVideo', 'kreis.composeStopRecording', 'kreis.cameraStartRecording', 'kreis.cameraRefusedPhoto', 'kreis.cameraRefusedVideo', 'kreis.cameraBusy', 'kreis.cameraNotFound', 'chat.camera.capture', 'chat.recording.cancel', 'chat.recording.running', 'common.close']) {
         const text = i18n.t(key);
         if (!text || text === key) throw new Error(`no text for ${key}`);
       }
@@ -11583,6 +11680,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   momentAudio,
   momentCommentEmoji,
   momentCapture,
+  momentCamera,
   voiceRecorders,
   kreisSettings,
   groupAttachment,

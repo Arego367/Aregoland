@@ -60,6 +60,8 @@ import { FormGroup } from "./FormGroup";
 import PeoplePart, { type PersonRow } from "./PeoplePart";
 import AppMenu from "./AppMenu";
 import VoicePlayer from "./VoicePlayer";
+import CameraViewfinder from "./CameraViewfinder";
+import { useCameraCapture, useCameraHere } from "@/app/hooks/use-camera-capture";
 import ColumnFrame, { type ColumnLevel } from "./ColumnFrame";
 import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
@@ -8503,10 +8505,16 @@ function MomentComposePage({
   // through `pickMedia` like a picked one.
   const capturePhotoRef = useRef<HTMLInputElement>(null);
   const captureVideoRef = useRef<HTMLInputElement>(null);
-  // „Aufnehmen" › Foto / Video only where the device has a camera app to open:
-  // a desktop takes `capture` as a plain file dialog, which would be „Auswählen"
-  // under another name. The desktop way to the camera comes in its own task.
+  // „Aufnehmen" › Foto / Video through the phone's camera app where there is
+  // one: a desktop takes `capture` as a plain file dialog, which would be
+  // „Auswählen" under another name.
   const cameraAppHere = useMemo(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches, []);
+  // 5365 (design 5365f): a device without a camera app (PC, Mac, Linux) opens
+  // the app's own viewfinder instead — offered only while it names a camera,
+  // asked again when one is plugged in or pulled. The shot or recording comes
+  // back through `pickMedia` like a picked one; nothing goes before „Teilen".
+  const pcCameraHere = useCameraHere(!cameraAppHere);
+  const camera = useCameraCapture((file) => { void pickMedia(file); });
   const voice = useVoiceCapture();
   // Absage zum gewählten Bild/Video — im Blatt, wo ausgewählt wird (0.1.56).
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -8521,7 +8529,7 @@ function MomentComposePage({
   // part is not measured, so the bar runs indeterminate instead of a made-up number.
   const [readPercent, setReadPercent] = useState<number | null>(null);
   // 5358: nobody ticked under „Für wen" — nothing to share to.
-  const canShare = !busy && !voice.recording && picked.length > 0 && (text.trim().length > 0 || !!photo || !!video || !!audio);
+  const canShare = !busy && !voice.recording && camera.mode === null && picked.length > 0 && (text.trim().length > 0 || !!photo || !!video || !!audio);
 
   // 5196: a finished voice message stands in the sheet as the moment's audio —
   // to listen to, discard with the X, and only „Teilen" sends it (design 5194).
@@ -8537,6 +8545,13 @@ function MomentComposePage({
     setPhoto(undefined);
     setVideo(undefined);
     setCaptured(null);
+  };
+
+  // 5365: a refused camera leaves the viewfinder shut and says why under the buttons.
+  const openPcCamera = async (mode: "photo" | "video") => {
+    setMediaError(null);
+    const refusal = await camera.open(mode);
+    if (refusal) setMediaError(t(refusal));
   };
 
   const pickMedia = async (picked: File | undefined) => {
@@ -8681,7 +8696,12 @@ function MomentComposePage({
                       { id: "photo", label: t("kreis.composeCapturePhoto"), icon: Camera, onClick: () => capturePhotoRef.current?.click() },
                       { id: "video", label: t("kreis.composeCaptureVideo"), icon: Video, onClick: () => captureVideoRef.current?.click() },
                     ]
-                  : []),
+                  : pcCameraHere
+                    ? [
+                        { id: "photo", label: t("kreis.composeCapturePhoto"), icon: Camera, onClick: () => void openPcCamera("photo") },
+                        { id: "video", label: t("kreis.composeCaptureVideo"), icon: Video, onClick: () => void openPcCamera("video") },
+                      ]
+                    : []),
                 { id: "voice", label: t("kreis.composeCaptureVoice"), icon: Mic, onClick: () => void startVoice() },
               ]}
               trigger={
@@ -8754,6 +8774,16 @@ function MomentComposePage({
             und bleibt bis zur nächsten Wahl. Der Bereich steht immer (1745),
             sonst bleibt sie stumm. */}
         <InlineError>{mediaError}</InlineError>
+        {/* 5365: the app's viewfinder for „Aufnehmen" › Foto / Video on a device without a camera app. */}
+        <CameraViewfinder
+          open={camera.mode !== null}
+          stream={camera.stream}
+          mode={camera.mode ?? "photo"}
+          recording={camera.recording}
+          seconds={camera.seconds}
+          onShutter={camera.shutter}
+          onClose={camera.close}
+        />
         </FormGroup>
 
         {/* ── Für wen (5358): the group's members as on „Neue Aufgabe"; it

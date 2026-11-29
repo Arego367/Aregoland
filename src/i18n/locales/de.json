@@ -1383,6 +1383,11 @@
     "composeCaptureVoice": "Sprachnachricht",
     "composeStopRecording": "Aufnahme beenden",
     "composeMicError": "Das Mikrofon ist nicht verfügbar. Bitte erlaube den Zugriff in den Browser-Einstellungen.",
+    "cameraStartRecording": "Aufnahme starten",
+    "cameraRefusedPhoto": "Die Kamera ist nicht freigegeben. Bitte erlaube den Zugriff in den Einstellungen deines Browsers oder Geräts.",
+    "cameraRefusedVideo": "Kamera oder Mikrofon ist nicht freigegeben. Bitte erlaube den Zugriff in den Einstellungen deines Browsers oder Geräts.",
+    "cameraBusy": "Die Kamera ist gerade von einer anderen App belegt. Schließe die andere App und versuche es noch einmal.",
+    "cameraNotFound": "Keine Kamera gefunden. Schließe eine an oder wähle ein Foto oder Video über „Auswählen“.",
     "composePick": "Auswählen",
     "composePickPhotoVideo": "Foto oder Video",
     "composePickAudio": "Audiodatei",
@@ -10057,6 +10062,16 @@
             "record": "Mikrofon öffnen und kurz aufnehmen",
             "cancel": "Abgebrochene Aufnahme bleibt nicht",
             "words": "Texte von Aufnehmen"
+          }
+        },
+        "moment-camera": {
+          "title": "Moment und Chat: Foto und Video mit der Kamera",
+          "steps": {
+            "here": "Dieses Gerät hat eine Kamera",
+            "photo": "Kamera öffnen und ein Foto aufnehmen",
+            "video": "Kamera und Mikrofon öffnen und kurz filmen",
+            "refusal": "Sätze, wenn die Kamera nicht aufgeht",
+            "words": "Texte des Suchers"
           }
         },
         "voice-recorders": {
