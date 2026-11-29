@@ -17,13 +17,27 @@
 #       renewal is a line in C:\kz\test-app-renew.log
 #   ... start-test-app renew-state   the app's start time, its biggest
 #       WebView2 process, whether the task is laid, the last log lines
+#   ... start-test-app fresh <role>   (5508) the test app's whole data folder
+#       (%LOCALAPPDATA%\eu.aregoland.desktop.test: its WebView2 storage and its
+#       native mirrors, which would bring the old account back) is moved aside
+#       to C:\kz\test-app-aside\<time> - kept, not deleted - and the app starts
+#       as `--einrichten <role>` on an empty device. For a test app whose dev
+#       account is gone when its page cannot clear it itself (a dev build
+#       older than 5508). Free the role on the KZ first if another device holds it.
+#   ... start-test-app look   (5508) touches nothing: renew-state, the installed
+#       version, the page origins in its WebView2 storage with their newest
+#       write, the test mode's own keys there (aregoland_testrolle,
+#       aregoland_testmodus - the role word and the mark, nothing of a person;
+#       ldb files are compressed, so a key may not show)
+#       and a screenshot screen.png - 29.11 it showed freund's app on "Dein
+#       Konto gibt es nicht mehr" where a look at the processes saw a running app
 #
 # Why renew (5089, like the browser members in 5085): the test app keeps its
 # page in one WebView2 renderer for days, and every build reload leaves that
 # renderer bigger (freund 18.11: the heap right after a page start grew from
 # 242 MB to 492 MB in 7 h; 17.11 it stalled near 2 GB, 5008, healed only by a
 # fresh app). A fresh app is a fresh WebView2. ASCII ONLY (3273n).
-param([string]$Role = '')
+param([string]$Role = '', [string]$FreshRole = '')
 $ErrorActionPreference = 'Continue'
 $Base = 'C:\kz'
 $RenewHours = 24
@@ -31,8 +45,8 @@ $RenewTask = 'KZ-TestApp-Renew'
 $RenewLog = Join-Path $Base 'test-app-renew.log'
 # The WebView2 of the test app: its processes carry this user data folder on their command line.
 $WebData = 'eu.aregoland.desktop.test\EBWebView'
-$modes = @('renew', 'renew-install', 'renew-state')
-if ($modes -notcontains $Role -and $Role -notmatch '^[a-z][a-z0-9-]{0,29}$') { 'usage: start-test-app <role> (kind, elternteil, freund, grosseltern, kind2) | renew | renew-install | renew-state'; exit 2 }
+$modes = @('renew', 'renew-install', 'renew-state', 'look', 'fresh')
+if ($modes -notcontains $Role -and $Role -notmatch '^[a-z][a-z0-9-]{0,29}$') { 'usage: start-test-app <role> (kind, elternteil, freund, grosseltern, kind2) | renew | renew-install | renew-state | look | fresh <role>'; exit 2 }
 $keys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')
 $entry = Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Aregoland Test*' } | Select-Object -First 1
 if (-not $entry -or -not $entry.InstallLocation) { 'no "Aregoland Test" installed - install-windows <run> test first'; exit 2 }
@@ -82,6 +96,58 @@ switch ($Role) {
 		$at = StartedAt
 		if ($at) { "test app: since $($at.ToString('s')), biggest WebView2 process $(BiggestMB) MB" } else { 'test app: does not run' }
 		if (Test-Path $RenewLog) { Get-Content $RenewLog -Tail 5 }
+		exit 0
+	}
+	'fresh' {
+		if ($FreshRole -notmatch '^[a-z][a-z0-9-]{0,29}$') { 'usage: start-test-app fresh <role>'; exit 2 }
+		StopApp
+		$data = Join-Path $env:LOCALAPPDATA 'eu.aregoland.desktop.test'
+		if (Test-Path $data) {
+			$aside = Join-Path $Base "test-app-aside\$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+			New-Item -ItemType Directory -Force -Path (Split-Path $aside) | Out-Null
+			try { Move-Item -Path $data -Destination $aside -ErrorAction Stop; "moved $data aside to $aside" }
+			catch { "could not move $data aside: $($_.Exception.Message) - nothing started"; exit 1 }
+		} else { "no $data - the app starts empty anyway" }
+		$r = StartApp "--einrichten $FreshRole"
+		"started $($exe.FullName) fresh for role $FreshRole (pid $($r.ProcessId), return $($r.ReturnValue)); its page sets itself up within a few minutes"
+		Add-Content -Path $RenewLog -Value "$(Get-Date -Format s) test app: fresh for $FreshRole, old data aside (pid $($r.ProcessId), return $($r.ReturnValue))" -Encoding ASCII
+		if ($r.ReturnValue -ne 0) { exit 1 }
+		exit 0
+	}
+	'look' {
+		$at = StartedAt
+		if ($at) { "test app: since $($at.ToString('s')), biggest WebView2 process $(BiggestMB) MB" } else { 'test app: does not run' }
+		"installed: $($entry.DisplayName) $($entry.DisplayVersion) in $dir, exe written $((Get-Item $exe.FullName).LastWriteTime.ToString('s'))"
+		AppProcs | ForEach-Object { "  $($_.ProcessName) pid $($_.Id) since $($_.StartTime.ToString('s'))" }
+		"webview2 processes: $(@(WebProcs).Count)"
+		$ls = Join-Path $env:LOCALAPPDATA "$WebData\Default\Local Storage\leveldb"
+		if (Test-Path $ls) {
+			$files = @(Get-ChildItem $ls -File | Where-Object { $_.Extension -in '.log', '.ldb' } | Sort-Object LastWriteTime)
+			"local storage: $($files.Count) files, newest $(($files | Select-Object -Last 1).LastWriteTime.ToString('s'))"
+			foreach ($f in $files) {
+				# the live .log is held open by WebView2: read it shared
+				try {
+					$fs = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite')
+					$buf = New-Object byte[] $fs.Length; [void]$fs.Read($buf, 0, $buf.Length); $fs.Close()
+				} catch { "  $($f.Name): not readable ($($_.Exception.Message))"; continue }
+				$text = [Text.Encoding]::GetEncoding(28591).GetString($buf)
+				$origins = @([regex]::Matches($text, '_(https?://[a-z0-9.\-:]+)\x00') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+				$keys = @([regex]::Matches($text, 'aregoland_test(rolle|modus)[\x00-\x1f]{1,4}([\x20-\x7e]{0,30})') | ForEach-Object { "$($_.Value.Substring(0, 19))=$($_.Groups[2].Value)" } | Sort-Object -Unique)
+				"  $($f.Name) $($f.LastWriteTime.ToString('s')) $([math]::Round($f.Length / 1KB)) KB origins: $($origins -join ' ') keys: $($keys -join ' ')"
+			}
+		} else { "no local storage at $ls" }
+		if (Test-Path $RenewLog) { "- $RenewLog (last 5)"; Get-Content $RenewLog -Tail 5 }
+		if ($env:KZ_RESULT) {
+			try {
+				Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+				$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+				$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+				$g = [System.Drawing.Graphics]::FromImage($bmp)
+				$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+				$bmp.Save((Join-Path $env:KZ_RESULT 'screen.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+				'screenshot: screen.png'
+			} catch { "no screenshot: $($_.Exception.Message)" }
+		}
 		exit 0
 	}
 	'renew' {

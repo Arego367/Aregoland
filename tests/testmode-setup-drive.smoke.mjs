@@ -5,7 +5,7 @@
 // Runs as:  npx tsx tests/testmode-setup-drive.smoke.mjs
 
 globalThis.window = globalThis;
-const { wishFromHash, roleLevel, roleName } = await import('../src/app/lib/testmode/setup-drive.ts');
+const { wishFromHash, roleLevel, roleName, freshStartHash } = await import('../src/app/lib/testmode/setup-drive.ts');
 const { TEST_ROLES } = await import('../signaling-server/testgeraete.js');
 const { readFileSync } = await import('fs');
 const names = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8')).testmode.role.names;
@@ -26,6 +26,11 @@ ok(roleLevel('freund') === 'Ab 18 — Erwachsen' && roleLevel('grosseltern') ===
 const drift = TEST_ROLES.filter(({ role }) => roleName(role) !== names[role]).map(({ role }) => role);
 ok(drift.length === 0, `every role's name is the role pick's (de.json) [core]${drift.length ? `: ${drift.join(', ')}` : ''}`);
 ok(wishFromHash('#testwelt=1&einrichten=edge-laptop') === 'edge-laptop', 'a browser role with its hyphen is a wish');
+
+// 5508: an ended account is wiped and the page starts anew — the wish and the arrival mark ride in the fragment.
+ok(wishFromHash(freshStartHash('freund')) === 'freund' && freshStartHash('freund').includes('testwelt=1'), 'the fresh start after the wipe carries the wish and the arrival mark');
+const drive = readFileSync(new URL('../src/app/lib/testmode/setup-drive.ts', import.meta.url), 'utf8');
+ok(/isAccountEnded\(\) && isTestWorld\(\)\) \{\s*await clearEndedAccount\(wanted\)/.test(drive) && drive.indexOf('clearEndedAccount(wanted)') < drive.indexOf("tap('Weiter'"), 'an ended account is cleared before the first tap, only in the test world');
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');

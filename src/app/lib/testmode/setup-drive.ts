@@ -16,9 +16,23 @@
  * the role pick — and the drive ends at the role pick's „Übernehmen" or after
  * ten minutes. The wish is kept in the session until then, so a reload in
  * between goes on.
+ *
+ * 5508: a test device whose account the server no longer has stands on
+ * „Dein Konto gibt es nicht mehr" (AccountEndedScreen) — no role pick, no run,
+ * nothing reported. 28.11 freund's role was lent to an emulator and never came
+ * back, the night's sweep deleted the role-less account, and a restart with
+ * `--einrichten freund` changed nothing for 35 h. So the drive does what a
+ * person does there: „Daten auf diesem Gerät löschen" (the same local wipe),
+ * then a fresh start with the wish in the fragment (the wipe empties the
+ * session too) that walks the first start into a new account and the role.
+ * Only on an explicit wish and only in the test world — a role's account on dev
+ * holds no person's data.
  */
 
+import { isAccountEnded } from '@/app/auth/account-ended';
+import { wipeLocalAccount } from '@/app/auth/account-deletion';
 import { takeRoleOnServer } from '@/app/lib/testmode/roles-api';
+import { ARRIVAL_MARK, isTestWorld } from '@/app/lib/testmode/test-world';
 import { isScriptRole } from '@/app/lib/testmode/script-roles';
 import { rememberRole } from '@/app/lib/testmode/test-mode-state';
 
@@ -122,6 +136,31 @@ async function takeRole(role: string, ms: number): Promise<boolean> {
   return true;
 }
 
+/** 5508: the start page that brings the wish back after the wipe (the fragment survives the reload, the session does not). */
+export function freshStartHash(role: string): string {
+  return `#${ARRIVAL_MARK}&einrichten=${encodeURIComponent(role)}`;
+}
+
+/**
+ * 5508: the ended account's local data goes (twice at most: a native mirror
+ * file still in use is cleared on the second try, AccountEndedScreen's own
+ * „press again"), then the page starts anew with the wish. False when the
+ * wipe left something — the screen stays, the next start tries again.
+ */
+async function clearEndedAccount(role: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let wiped: boolean;
+    try { wiped = await wipeLocalAccount(); } catch { wiped = true; }
+    if (wiped) {
+      history.replaceState(null, '', `${location.pathname}${location.search}${freshStartHash(role)}`);
+      location.reload();
+      return true;
+    }
+    await pause(2000);
+  }
+  return false;
+}
+
 let running = false;
 
 /** At start (test-start.ts): a wish in the fragment or the session starts the drive. */
@@ -138,6 +177,10 @@ export function startSetupDrive(): void {
   const end = Date.now() + TOTAL_MS;
   void (async () => {
     try {
+      if (isAccountEnded() && isTestWorld()) {
+        await clearEndedAccount(wanted);
+        return;
+      }
       // The language is German already (test-start.ts); a picker still standing is passed either way.
       if (!(await tap('Weiter', 8_000))) await tap('Continue', 2_000);
       await tick('Ich habe die Datenschutzerkl', 30_000);
