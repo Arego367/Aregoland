@@ -97,6 +97,16 @@ function lineAsk<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { callline: { q, a: JSON.stringify(a) } });
 }
 
+/*
+ * 4932u: the direct way is the core's (card App part `calldirect`,
+ * `core/src/cards/app/call_direct.rs`): how long the chat line is asked, the
+ * callee's candidate pool, when the paths open, who looks for the direct way
+ * on which route, when the restart goes and when it steps back.
+ */
+function directAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { calldirect: { q, a: JSON.stringify(a) } });
+}
+
 // ── Typen ───────────────────────────────────────────────────────────────────
 
 // N2 (3851j): the state machine is the core's (`call-machine.ts`); its states,
@@ -119,10 +129,6 @@ type RemoteAcceptedCb = () => void;
 
 /** 3766 — how long a failed line's statistics may take before the hang-up goes on. */
 const PAIRS_READ_MS = 1_000;
-/** 5285: how long after the direct-way restart the media path is read again for the trail. */
-const DIRECT_REPORT_MS = 8_000;
-/** 5285: how long the chat-line probe may take before the call starts over the relay. */
-const CHAT_LINE_PROBE_MS = 300;
 
 /**
  * 5285 — the secured line stands (DTLS over the chosen pair: the media flows).
@@ -1431,21 +1437,22 @@ export class CallManager {
   private async callConfig(callee: boolean): Promise<RTCConfiguration> {
     const [iceServers, chatDirect] = await Promise.all([buildIceServers(), this.probeChatLine()]);
     const start = callStart(iceServers, chatDirect, loadRelayStart());
-    this.relayStart = start.policy === 'relay';
+    const plan = directAsk<{ relayStart: boolean; pool: number | null }>('config', { policy: start.policy, callee });
+    this.relayStart = plan.relayStart;
     logCallDiag('Anruf-Weg beim Start', `${start.why}${this.peerTag}`);
     const config: RTCConfiguration = { iceServers, iceTransportPolicy: start.policy };
-    if (callee) config.iceCandidatePoolSize = 1;
+    if (plan.pool != null) config.iceCandidatePoolSize = plan.pool;
     return config;
   }
 
-  /** Does the chat line to this device run direct? At most CHAT_LINE_PROBE_MS; never throws. */
+  /** Does the chat line to this device run direct? At most the core's probe time (`call_direct.rs`, 300 ms); never throws. */
   private async probeChatLine(): Promise<boolean> {
     const probe = this.chatLineDirect;
     if (!probe) return false;
     try {
       return await Promise.race([
         probe(),
-        new Promise<boolean>((r) => setTimeout(() => r(false), CHAT_LINE_PROBE_MS)),
+        new Promise<boolean>((r) => setTimeout(() => r(false), directAsk<number>('probeMs', {}))),
       ]);
     } catch { return false; }
   }
@@ -1456,7 +1463,7 @@ export class CallManager {
    * takes all types now.
    */
   private openAllPaths(pc: RTCPeerConnection): boolean {
-    if (!this.relayStart) return true;
+    if (directAsk<string>('open', { relayStart: this.relayStart }) === 'already') return true;
     try {
       pc.setConfiguration({ ...pc.getConfiguration(), iceTransportPolicy: 'all' });
       this.relayStart = false;
@@ -1476,26 +1483,33 @@ export class CallManager {
    * the relay, the call runs on.
    */
   private async lookForDirect(pc: RTCPeerConnection): Promise<void> {
-    if (this.pc !== pc || this.directLooked) return;
+    if (!directAsk<boolean>('look', { samePc: this.pc === pc, looked: this.directLooked })) return;
     this.directLooked = true;
     const opened = this.openAllPaths(pc);
-    if (!this.machine.read().isCaller || !opened) return;
+    if (!directAsk<boolean>('afterOpen', { caller: this.machine.read().isCaller, opened })) return;
     const myGen = this.machine.read().gen;
     const stats = await readStats(pc);
-    if (this.pc !== pc || this.machine.read().gen !== myGen || this.getState() !== 'active') return;
     const route = stats ? selectedRoute(stats) : null;
-    if (route && !routeIsRelayed(route)) return; // direct already
-    if (!route && !stats) return; // nothing to tell by — the line stays as it is
+    // direct already, or nothing to tell by — the line stays as it is
+    const way = directAsk<string>('route', {
+      samePc: this.pc === pc, sameGen: this.machine.read().gen === myGen, state: this.getState(),
+      stats: !!stats, route: route ? { relayed: routeIsRelayed(route) } : null,
+    });
+    if (way !== 'search') return;
     logCallDiag('Direktweg wird im Gespräch gesucht', routeText(route));
     const restart = () => {
-      if (this.pc !== pc || this.machine.read().gen !== myGen) return;
+      if (!directAsk<boolean>('restartGo', { samePc: this.pc === pc, sameGen: this.machine.read().gen === myGen })) return;
       void this.attemptIceRestart().then(() => {
-        const ours = pc.signalingState === 'have-local-offer' ? pc.localDescription?.sdp : undefined;
+        const ours = directAsk<boolean>('ours', { signaling: pc.signalingState }) ? pc.localDescription?.sdp : undefined;
         setTimeout(() => {
-          if (this.pc !== pc || this.machine.read().gen !== myGen) return;
           // The restart's answer never came: step back, so a later camera switch
           // is not held behind it; the media runs on over the relay.
-          if (ours && pc.signalingState === 'have-local-offer' && pc.localDescription?.sdp === ours) {
+          const next = directAsk<string>('after', {
+            samePc: this.pc === pc, sameGen: this.machine.read().gen === myGen, ours: !!ours,
+            signaling: pc.signalingState, sameSdp: pc.localDescription?.sdp === ours,
+          });
+          if (next === 'stop') return;
+          if (next === 'rollback') {
             logCallDiag('Direktweg-Antwort kam nicht', 'bleibt auf dem Relay');
             void pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
             return;
@@ -1504,13 +1518,13 @@ export class CallManager {
             if (!after || this.pc !== pc) return;
             logCallDiag('Medienweg nach Direktweg-Suche', routeText(selectedRoute(after)));
           });
-        }, DIRECT_REPORT_MS);
+        }, directAsk<number>('reportMs', {}));
       });
     };
-    if (pc.signalingState === 'stable') { restart(); return; }
+    if (directAsk<string>('restartWhen', { signaling: pc.signalingState }) === 'now') { restart(); return; }
     // A camera switch or share is mid-negotiation: once it settled.
     const onChange = () => {
-      if (pc.signalingState !== 'stable' && this.pc === pc) return;
+      if (!directAsk<boolean>('waitDone', { signaling: pc.signalingState, samePc: this.pc === pc })) return;
       pc.removeEventListener('signalingstatechange', onChange);
       restart();
     };

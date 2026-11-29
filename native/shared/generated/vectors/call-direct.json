@@ -1,0 +1,209 @@
+{
+  "note": "the direct way (4932u): each step one scenario, after each operation the calls made.",
+  "steps": [
+    {
+      "case": "{\"probe\":\"relayed\"}",
+      "name": "start caller: relayed chat line",
+      "ops": "[[\"config\",false]]",
+      "trace": "[{\"op\":[\"config\",false],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"relay\\\"}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"über den Relay, Direktweg folgt im Gespräch\"]],\"relayStart\":true,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"direct\"}",
+      "name": "start caller: direct chat line",
+      "ops": "[[\"config\",false]]",
+      "trace": "[{\"op\":[\"config\",false],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"all\\\"}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"direkt (Chat-Leitung läuft direkt)\"]],\"relayStart\":false,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"none\"}",
+      "name": "start caller: no probe",
+      "ops": "[[\"config\",false]]",
+      "trace": "[{\"op\":[\"config\",false],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"relay\\\"}\",\"calls\":[[\"trail\",\"Anruf-Weg beim Start\",\"über den Relay, Direktweg folgt im Gespräch\"]],\"relayStart\":true,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"slow\"}",
+      "name": "start caller: slow probe",
+      "ops": "[[\"config\",false]]",
+      "trace": "[{\"op\":[\"config\",false],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"relay\\\"}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"über den Relay, Direktweg folgt im Gespräch\"]],\"relayStart\":true,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"throws\"}",
+      "name": "start caller: probe throws",
+      "ops": "[[\"config\",false]]",
+      "trace": "[{\"op\":[\"config\",false],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"relay\\\"}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"über den Relay, Direktweg folgt im Gespräch\"]],\"relayStart\":true,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"relayed\",\"relaySetting\":false}",
+      "name": "start caller: relay start off",
+      "ops": "[[\"config\",false]]",
+      "trace": "[{\"op\":[\"config\",false],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"all\\\"}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"direkt (Relay-Start in den Einstellungen aus)\"]],\"relayStart\":false,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"relayed\",\"turn\":false}",
+      "name": "start caller: no relay credentials",
+      "ops": "[[\"config\",false]]",
+      "trace": "[{\"op\":[\"config\",false],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"stun:x\\\"}],\\\"iceTransportPolicy\\\":\\\"all\\\"}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"ohne Relay (keine TURN-Zugangsdaten)\"]],\"relayStart\":false,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"relayed\"}",
+      "name": "start callee: relayed chat line",
+      "ops": "[[\"config\",true]]",
+      "trace": "[{\"op\":[\"config\",true],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"relay\\\",\\\"iceCandidatePoolSize\\\":1}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"über den Relay, Direktweg folgt im Gespräch\"]],\"relayStart\":true,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"direct\"}",
+      "name": "start callee: direct chat line",
+      "ops": "[[\"config\",true]]",
+      "trace": "[{\"op\":[\"config\",true],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"all\\\",\\\"iceCandidatePoolSize\\\":1}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"direkt (Chat-Leitung läuft direkt)\"]],\"relayStart\":false,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"none\"}",
+      "name": "start callee: no probe",
+      "ops": "[[\"config\",true]]",
+      "trace": "[{\"op\":[\"config\",true],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"relay\\\",\\\"iceCandidatePoolSize\\\":1}\",\"calls\":[[\"trail\",\"Anruf-Weg beim Start\",\"über den Relay, Direktweg folgt im Gespräch\"]],\"relayStart\":true,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"slow\"}",
+      "name": "start callee: slow probe",
+      "ops": "[[\"config\",true]]",
+      "trace": "[{\"op\":[\"config\",true],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"relay\\\",\\\"iceCandidatePoolSize\\\":1}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"über den Relay, Direktweg folgt im Gespräch\"]],\"relayStart\":true,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"throws\"}",
+      "name": "start callee: probe throws",
+      "ops": "[[\"config\",true]]",
+      "trace": "[{\"op\":[\"config\",true],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"relay\\\",\\\"iceCandidatePoolSize\\\":1}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"über den Relay, Direktweg folgt im Gespräch\"]],\"relayStart\":true,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"relayed\",\"relaySetting\":false}",
+      "name": "start callee: relay start off",
+      "ops": "[[\"config\",true]]",
+      "trace": "[{\"op\":[\"config\",true],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"turn:x\\\",\\\"username\\\":\\\"u\\\",\\\"credential\\\":\\\"p\\\"}],\\\"iceTransportPolicy\\\":\\\"all\\\",\\\"iceCandidatePoolSize\\\":1}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"direkt (Relay-Start in den Einstellungen aus)\"]],\"relayStart\":false,\"looked\":false}]"
+    },
+    {
+      "case": "{\"probe\":\"relayed\",\"turn\":false}",
+      "name": "start callee: no relay credentials",
+      "ops": "[[\"config\",true]]",
+      "trace": "[{\"op\":[\"config\",true],\"ret\":\"{\\\"iceServers\\\":[{\\\"urls\\\":\\\"stun:x\\\"}],\\\"iceTransportPolicy\\\":\\\"all\\\",\\\"iceCandidatePoolSize\\\":1}\",\"calls\":[[\"probe\"],[\"timer\",300],[\"trail\",\"Anruf-Weg beim Start\",\"ohne Relay (keine TURN-Zugangsdaten)\"]],\"relayStart\":false,\"looked\":false}]"
+    },
+    {
+      "case": "{\"relayStart\":true}",
+      "name": "open: relay-only line",
+      "ops": "[[\"open\"],[\"open\"]]",
+      "trace": "[{\"op\":[\"open\"],\"ret\":\"true\",\"calls\":[[\"setConfiguration\",\"all\"]],\"relayStart\":false,\"looked\":false},{\"op\":[\"open\"],\"ret\":\"true\",\"calls\":[],\"relayStart\":false,\"looked\":false}]"
+    },
+    {
+      "case": "{\"relayStart\":false}",
+      "name": "open: already all",
+      "ops": "[[\"open\"]]",
+      "trace": "[{\"op\":[\"open\"],\"ret\":\"true\",\"calls\":[],\"relayStart\":false,\"looked\":false}]"
+    },
+    {
+      "case": "{\"relayStart\":true,\"setConfigFails\":true}",
+      "name": "open: refused",
+      "ops": "[[\"open\"]]",
+      "trace": "[{\"op\":[\"open\"],\"ret\":\"false\",\"calls\":[[\"setConfiguration\",\"all\"],[\"trail\",\"Direktweg nicht freigegeben\",\"Error: refused\"]],\"relayStart\":true,\"looked\":false}]"
+    },
+    {
+      "case": "{\"relayStart\":true}",
+      "name": "look: relayed, answered",
+      "ops": "[[\"look\"],[\"answered\"],[\"tick\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"setConfiguration\",\"all\"],[\"readStats\"],[\"trail\",\"Direktweg wird im Gespräch gesucht\",\"Relay: lokal=relay/udp fern=srflx rtt=0.02s\"],[\"iceRestart\"],[\"timer\",8000]],\"relayStart\":false,\"looked\":true},{\"op\":[\"answered\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":true},{\"op\":[\"tick\"],\"ret\":null,\"calls\":[[\"readStats\"],[\"trail\",\"Medienweg nach Direktweg-Suche\",\"direkt: lokal=host/udp fern=srflx rtt=0.02s\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{\"relayStart\":true}",
+      "name": "look: relayed, never answered",
+      "ops": "[[\"look\"],[\"tick\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"setConfiguration\",\"all\"],[\"readStats\"],[\"trail\",\"Direktweg wird im Gespräch gesucht\",\"Relay: lokal=relay/udp fern=srflx rtt=0.02s\"],[\"iceRestart\"],[\"timer\",8000]],\"relayStart\":false,\"looked\":true},{\"op\":[\"tick\"],\"ret\":null,\"calls\":[[\"trail\",\"Direktweg-Antwort kam nicht\",\"bleibt auf dem Relay\"],[\"local\",\"rollback\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{\"relayStart\":true}",
+      "name": "look: never answered, another offer meanwhile",
+      "ops": "[[\"look\"],[\"sdp\",\"camera\"],[\"tick\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"setConfiguration\",\"all\"],[\"readStats\"],[\"trail\",\"Direktweg wird im Gespräch gesucht\",\"Relay: lokal=relay/udp fern=srflx rtt=0.02s\"],[\"iceRestart\"],[\"timer\",8000]],\"relayStart\":false,\"looked\":true},{\"op\":[\"sdp\",\"camera\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":true},{\"op\":[\"tick\"],\"ret\":null,\"calls\":[[\"readStats\"],[\"trail\",\"Medienweg nach Direktweg-Suche\",\"direkt: lokal=host/udp fern=srflx rtt=0.02s\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{\"statsAfter\":\"none\"}",
+      "name": "look: answered, statistics gone",
+      "ops": "[[\"look\"],[\"answered\"],[\"tick\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"readStats\"],[\"trail\",\"Direktweg wird im Gespräch gesucht\",\"Relay: lokal=relay/udp fern=srflx rtt=0.02s\"],[\"iceRestart\"],[\"timer\",8000]],\"relayStart\":false,\"looked\":true},{\"op\":[\"answered\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":true},{\"op\":[\"tick\"],\"ret\":null,\"calls\":[[\"readStats\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{}",
+      "name": "look: answered, line swapped before the report",
+      "ops": "[[\"look\"],[\"swapPc\"],[\"tick\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"readStats\"],[\"trail\",\"Direktweg wird im Gespräch gesucht\",\"Relay: lokal=relay/udp fern=srflx rtt=0.02s\"],[\"iceRestart\"],[\"timer\",8000]],\"relayStart\":false,\"looked\":true},{\"op\":[\"swapPc\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":true},{\"op\":[\"tick\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{}",
+      "name": "look: twice",
+      "ops": "[[\"look\"],[\"look\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"readStats\"],[\"trail\",\"Direktweg wird im Gespräch gesucht\",\"Relay: lokal=relay/udp fern=srflx rtt=0.02s\"],[\"iceRestart\"],[\"timer\",8000]],\"relayStart\":false,\"looked\":true},{\"op\":[\"look\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{}",
+      "name": "look: another line",
+      "ops": "[[\"look\",\"other\"]]",
+      "trace": "[{\"op\":[\"look\",\"other\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":false}]"
+    },
+    {
+      "case": "{\"caller\":false,\"relayStart\":true}",
+      "name": "look: the callee",
+      "ops": "[[\"look\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"setConfiguration\",\"all\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{\"relayStart\":true,\"setConfigFails\":true}",
+      "name": "look: paths refused",
+      "ops": "[[\"look\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"setConfiguration\",\"all\"],[\"trail\",\"Direktweg nicht freigegeben\",\"Error: refused\"]],\"relayStart\":true,\"looked\":true}]"
+    },
+    {
+      "case": "{\"stats\":\"direct\"}",
+      "name": "look: direct already",
+      "ops": "[[\"look\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"readStats\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{\"stats\":\"none\"}",
+      "name": "look: no statistics",
+      "ops": "[[\"look\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"readStats\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{\"stats\":\"empty\"}",
+      "name": "look: statistics without a pair",
+      "ops": "[[\"look\"],[\"answered\"],[\"tick\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"readStats\"],[\"trail\",\"Direktweg wird im Gespräch gesucht\",\"kein gewähltes Paar\"],[\"iceRestart\"],[\"timer\",8000]],\"relayStart\":false,\"looked\":true},{\"op\":[\"answered\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":true},{\"op\":[\"tick\"],\"ret\":null,\"calls\":[[\"readStats\"],[\"trail\",\"Medienweg nach Direktweg-Suche\",\"direkt: lokal=host/udp fern=srflx rtt=0.02s\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{}",
+      "name": "look: call ended meanwhile",
+      "ops": "[[\"state\",\"ended\"],[\"look\"]]",
+      "trace": "[{\"op\":[\"state\",\"ended\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":false},{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"readStats\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{}",
+      "name": "look: connecting",
+      "ops": "[[\"state\",\"connecting\"],[\"look\"]]",
+      "trace": "[{\"op\":[\"state\",\"connecting\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":false},{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"readStats\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{\"signaling\":\"have-remote-offer\"}",
+      "name": "look: mid-negotiation, then stable",
+      "ops": "[[\"look\"],[\"signaling\",\"have-local-pranswer\"],[\"signaling\",\"stable\"],[\"answered\"],[\"tick\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"readStats\"],[\"trail\",\"Direktweg wird im Gespräch gesucht\",\"Relay: lokal=relay/udp fern=srflx rtt=0.02s\"],[\"listen\",\"signalingstatechange\"]],\"relayStart\":false,\"looked\":true},{\"op\":[\"signaling\",\"have-local-pranswer\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":true},{\"op\":[\"signaling\",\"stable\"],\"ret\":null,\"calls\":[[\"unlisten\",\"signalingstatechange\"],[\"iceRestart\"],[\"timer\",8000]],\"relayStart\":false,\"looked\":true},{\"op\":[\"answered\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":true},{\"op\":[\"tick\"],\"ret\":null,\"calls\":[[\"readStats\"],[\"trail\",\"Medienweg nach Direktweg-Suche\",\"direkt: lokal=host/udp fern=srflx rtt=0.02s\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{\"signaling\":\"have-local-offer\"}",
+      "name": "look: mid-negotiation, line swapped",
+      "ops": "[[\"look\"],[\"swapPc\"],[\"signaling\",\"have-local-offer\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"readStats\"],[\"trail\",\"Direktweg wird im Gespräch gesucht\",\"Relay: lokal=relay/udp fern=srflx rtt=0.02s\"],[\"listen\",\"signalingstatechange\"]],\"relayStart\":false,\"looked\":true},{\"op\":[\"swapPc\"],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":true},{\"op\":[\"signaling\",\"have-local-offer\"],\"ret\":null,\"calls\":[[\"unlisten\",\"signalingstatechange\"]],\"relayStart\":false,\"looked\":true}]"
+    },
+    {
+      "case": "{\"signaling\":\"have-local-offer\"}",
+      "name": "look: another call before the restart",
+      "ops": "[[\"look\"],[\"gen\",2],[\"signaling\",\"stable\"]]",
+      "trace": "[{\"op\":[\"look\"],\"ret\":null,\"calls\":[[\"readStats\"],[\"trail\",\"Direktweg wird im Gespräch gesucht\",\"Relay: lokal=relay/udp fern=srflx rtt=0.02s\"],[\"listen\",\"signalingstatechange\"]],\"relayStart\":false,\"looked\":true},{\"op\":[\"gen\",2],\"ret\":null,\"calls\":[],\"relayStart\":false,\"looked\":true},{\"op\":[\"signaling\",\"stable\"],\"ret\":null,\"calls\":[[\"unlisten\",\"signalingstatechange\"]],\"relayStart\":false,\"looked\":true}]"
+    }
+  ]
+}
