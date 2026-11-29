@@ -98,28 +98,20 @@ src/app/lib/header-appearance.ts	VIEW	0	screens: header look settings
 src/app/lib/held-page-timer.ts	GLUE	0	platform: hold-aware timer
 src/app/lib/help-target.ts	GLUE	0	platform: pending nav target
 src/app/lib/identities/haus-identity.ts	MIXED	50	to move: which identity acts in a Haus, session token, leave binding
-src/app/lib/identities/hidden-identities.ts	LOGIC	60	to move: what hidden identities conceal (items, conversations)
 src/app/lib/identities/identity-account-key.ts	MIXED	60	to move: identity account key/cert/binding lifecycle (mostly crypto glue)
 src/app/lib/identities/identity-al-id.ts	GLUE	0	platform: fetch AL-ID
-src/app/lib/identities/identity-contacts.ts	MIXED	30	to move: profile contact store, reject own devices
 src/app/lib/identities/identity-join.ts	LOGIC	120	to move: profile join request/grant/complete validation, eudiHash match
 src/app/lib/identities/identity-list-sync.ts	LOGIC	100	to move: own identities sync: clean item, apply/remove, main-device rule
-src/app/lib/identities/identity-place.ts	MIXED	40	to move: conversation identity origin from bindings
 src/app/lib/identities/identity-recovery.ts	MIXED	50	to move: identity recovery keys, vault restore flow
 src/app/lib/identities/identity-signal.ts	GLUE	0	platform: key prep
 src/app/lib/identities/inbox-identities.ts	GLUE	0	platform: identity proofs on WS line, token expiry (class unsure)
-src/app/lib/identities/item-identity.ts	LOGIC	60	to move: which own identity speaks for shared item
 src/app/lib/identities/join-main-setting.ts	GLUE	0	platform: synced setting
 src/app/lib/identities/join-profile.ts	MIXED	50	to move: join profile choice rules, binding
 src/app/lib/identities/keys.ts	GLUE	0	platform: key storage
-src/app/lib/identities/kreis-identity.ts	MIXED	30	to move: which own identity is in a Kreis group
-src/app/lib/identities/one-view.ts	MIXED	30	to move: merge profile namespaces into one view
 src/app/lib/identities/profile-merge-plan.ts	LOGIC	130	to move: key classes + union/conflict merge of stands
 src/app/lib/identities/profile-merge.ts	LOGIC	250	to move: merge profile stand into main stores, union rules
 src/app/lib/identities/push-identities.ts	GLUE	0	platform: push proofs
 src/app/lib/identities/registry.ts	MIXED	120	to move: identity record/binding validation, bind/leave/unbind rules
-src/app/lib/identities/resolver.ts	LOGIC	20	to move: which identity for a place
-src/app/lib/identities/unused-profile.ts	LOGIC	30	to move: ask after 6 months unused; last-use rule
 src/app/lib/inbox-relay.ts	GLUE	0	platform: relay send
 src/app/lib/incoming-transfers.ts	MIXED	25	to move: transfer stall rule, kind, progress
 src/app/lib/initials.ts	VIEW	0	screens: initials

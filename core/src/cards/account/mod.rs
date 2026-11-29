@@ -34,7 +34,10 @@
 //! what an account's devices note about each other — removed and suspended
 //! devices, this device unlisted, the device directory, the cert hint
 //! (`deviceNotes`, 4455b), and the device's seal key with its certificate and
-//! the learned identity keys of others (`sealKeys`, 4455c), and the restore
+//! the learned identity keys of others (`sealKeys`, 4455c), and which own
+//! identity speaks for a place, an item, a Kreis group or a conversation, what
+//! hidden identities conceal, the one view's start, the profile contacts and
+//! the unused question (`identityPlaces`, 5456), and the restore
 //! question of a newly connected device — groups, phase, choice, the way
 //! back, the floor, the offers (`restore`, 4457b); the forced AL-ID change's
 //! notices as this device keeps them (`alIdForced`, 4458h); the one-time
@@ -131,6 +134,8 @@ pub mod legacy;
 pub mod device_notes;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod seal_keys;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod identity_places;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod pay;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -350,6 +355,8 @@ pub enum AccountQuery {
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     SealKeys(seal_keys::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    IdentityPlaces(identity_places::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Pay(pay::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ProofState(proof_state::Query),
@@ -540,6 +547,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "sealKeys" => seal_keys::Query::from_value(inner).map(AccountQuery::SealKeys),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "identityPlaces" => identity_places::Query::from_value(inner).map(AccountQuery::IdentityPlaces),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "pay" => pay::Query::from_value(inner).map(AccountQuery::Pay),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "proofState" => proof_state::Query::from_value(inner).map(AccountQuery::ProofState),
@@ -650,6 +659,8 @@ impl ViewModel for Account {
             AccountQuery::DeviceNotes(q) => device_notes::query(cx, || cert::query(&self.lineage, cx, cert::Query::Sig), q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::SealKeys(q) => seal_keys::query(&self.lineage, cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::IdentityPlaces(q) => identity_places::query(q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::Pay(q) => pay::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]

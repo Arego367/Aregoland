@@ -18,6 +18,7 @@
 
 import { localKey, readLocalList, writeLocalList } from '@/app/lib/local-store';
 import { definePot, registerJsonArrayPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
+import { identityPlacesAsk } from '@/app/lib/core/identity-places-core';
 
 export interface IdentityContact {
   /** The own identity this is a contact of (its identity id, not a device id). */
@@ -67,16 +68,22 @@ function changed(): void {
   try { if (typeof window !== 'undefined') window.dispatchEvent(new Event(IDENTITY_CONTACTS_CHANGED_EVENT)); } catch { /* no window */ }
 }
 
+/**
+ * 5456: the store's rules are card 2's part `identityPlaces` (`contacts`,
+ * `contactSave`, `contactRemove`, `contactForget`): an entry names its
+ * identity, the peer's device and a key object; the list crosses as it is
+ * stored and comes back as the list to write.
+ */
 function isEntry(v: unknown): v is IdentityContact {
-  const c = v as Partial<IdentityContact> | null;
-  return !!c && typeof c === 'object' && typeof c.identityId === 'string' && c.identityId !== ''
-    && typeof c.deviceId === 'string' && c.deviceId !== '' && !!c.publicKeyJwk && typeof c.publicKeyJwk === 'object';
+  return JSON.parse(identityPlacesAsk<string>('contacts', { list: JSON.stringify([v]) })).length === 1;
 }
+
+/** The stored list as it crosses. */
+const storedText = (): string => JSON.stringify(readLocalList<unknown>(KEY));
 
 /** Every identity contact here, or those of one identity. */
 export function listIdentityContacts(identityId?: string): IdentityContact[] {
-  const all = readLocalList<unknown>(KEY).filter(isEntry);
-  return identityId ? all.filter((c) => c.identityId === identityId) : all;
+  return JSON.parse(identityPlacesAsk<string>('contacts', { list: storedText(), ...(identityId ? { identity: identityId } : {}) })) as IdentityContact[];
 }
 
 export function findIdentityContact(identityId: string, deviceId: string): IdentityContact | null {
@@ -88,34 +95,29 @@ export function findIdentityContact(identityId: string, deviceId: string): Ident
  * identities. `false` when the device did not take the write.
  */
 export function saveIdentityContact(contact: IdentityContact, ownDeviceIds: readonly string[] = []): boolean {
-  if (!isEntry(contact) || ownDeviceIds.includes(contact.deviceId)) return false;
-  const all = listIdentityContacts();
-  const idx = all.findIndex((c) => c.identityId === contact.identityId && c.deviceId === contact.deviceId);
-  const updatedAt = new Date().toISOString();
-  const entry = idx >= 0
-    ? { ...all[idx], ...contact, addedAt: all[idx].addedAt || contact.addedAt, updatedAt }
-    : { ...contact, updatedAt };
-  const next = idx >= 0 ? all.map((c, i) => (i === idx ? entry : c)) : [...all, entry];
-  const ok = writeLocalList(KEY, next);
+  const plan = identityPlacesAsk<{ next: string; entry: string } | null>('contactSave', {
+    list: storedText(), contact: JSON.stringify(contact), order: Object.keys(contact), own: [...ownDeviceIds], now: new Date().toISOString(),
+  });
+  if (!plan) return false;
+  const entry = JSON.parse(plan.entry) as IdentityContact;
+  const ok = writeLocalList(KEY, JSON.parse(plan.next) as IdentityContact[]);
   if (ok) { changed(); syncUpsert(POT_IDENTITY_CONTACT, entry); }
   return ok;
 }
 
 export function removeIdentityContact(identityId: string, deviceId: string): boolean {
-  const all = listIdentityContacts();
-  const next = all.filter((c) => !(c.identityId === identityId && c.deviceId === deviceId));
-  if (next.length === all.length) return true;
-  const ok = writeLocalList(KEY, next);
+  const plan = identityPlacesAsk<{ next: string } | null>('contactRemove', { list: storedText(), identity: identityId, device: deviceId });
+  if (!plan) return true;
+  const ok = writeLocalList(KEY, JSON.parse(plan.next) as IdentityContact[]);
   if (ok) { changed(); syncRemove(POT_IDENTITY_CONTACT, `${identityId}|${deviceId}`); }
   return ok;
 }
 
 /** The identity ended here (`forgetProfileHere`): its contacts go with it. */
 export function forgetIdentityContacts(identityId: string): boolean {
-  const all = listIdentityContacts();
-  const next = all.filter((c) => c.identityId !== identityId);
-  if (next.length === all.length) return true;
-  const ok = writeLocalList(KEY, next);
+  const plan = identityPlacesAsk<{ next: string } | null>('contactForget', { list: storedText(), identity: identityId });
+  if (!plan) return true;
+  const ok = writeLocalList(KEY, JSON.parse(plan.next) as IdentityContact[]);
   // The identity ended here — on the other devices it ends through its own
   // removal (the identity list, F7), not through one deletion note per contact.
   if (ok) changed();

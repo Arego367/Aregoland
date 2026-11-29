@@ -41,8 +41,10 @@
  */
 
 import { appStorageDelete, appStorageList, appStoragePut, isAppStorageAvailable } from './app-storage';
-import { OLM_STORE_DB, SIGNAL_STORE_DB, SIGNAL_STORE_VERSION, signalDbIdentity, signalDbName } from '@/app/lib/signal/identity-scope';
-import { identityFor } from '@/app/lib/identities/resolver';
+// The page's own identity straight from the boot-light scope (5456): `identityFor()`
+// without a place is exactly this, and the resolver asks the core, which this
+// boot loader's graph (storage-mirror-boot.ts) must never load.
+import { OLM_STORE_DB, SIGNAL_STORE_DB, SIGNAL_STORE_VERSION, activeSignalIdentityId, signalDbIdentity, signalDbName } from '@/app/lib/signal/identity-scope';
 import { listIdentityKeyIds } from '@/app/lib/identities/keys';
 
 /** Schema-Beschreibung einer gespiegelten DB — MUSS zum openDb() des
@@ -122,7 +124,7 @@ export function mirrorSpecFor(dbName: string): MirroredDbSpec | undefined {
  */
 export function mirroredDbSpecs(): MirroredDbSpec[] {
   const ids = new Set(listIdentityKeyIds());
-  const active = identityFor();
+  const active = activeSignalIdentityId();
   if (active) ids.add(active);
   const own = [...ids]
     .flatMap((id) => [mirrorSpecFor(signalDbName(SIGNAL_STORE_DB, id)), mirrorSpecFor(signalDbName(OLM_STORE_DB, id))])

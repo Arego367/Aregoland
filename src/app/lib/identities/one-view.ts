@@ -20,6 +20,11 @@
  */
 
 import type { StandKeyClass } from './profile-merge-plan';
+import { identityPlacesAsk } from '@/app/lib/core/identity-places-core';
+import type { ProfileMeta } from '@/app/lib/profiles';
+
+/** A listing as it crosses: its id and how separated it says it is. */
+const metaFacts = (list: ProfileMeta[]) => list.map((p) => ({ id: p.id, separated: p.isSeparated ?? null }));
 
 const ALL_CLASSES: ReadonlySet<StandKeyClass> = new Set(['identity', 'relation', 'setting', 'shared', 'own', 'union']);
 
@@ -34,8 +39,8 @@ export async function returnToMainNamespace(): Promise<'stay' | 'switched'> {
   const profiles = await import('@/app/lib/profiles');
   const active = profiles.getActiveProfileId();
   const listed = profiles.listProfiles();
-  const activeMeta = listed.find((p) => p.id === active);
-  if (!active || !activeMeta?.isSeparated) return 'stay';
+  // 5456: the rules are card 2's part `identityPlaces` (`back`, `mainOf`).
+  if (!identityPlacesAsk<boolean>('back', { active, listed: metaFacts(listed) })) return 'stay';
   // The active profile's keys are read from the live namespace while it is
   // still there — after the move they come from its stand.
   profiles.syncIdentityRegistry();
@@ -44,8 +49,12 @@ export async function returnToMainNamespace(): Promise<'stay' | 'switched'> {
   // the device would boot as a fresh account (the guard `leaveDeletedProfile`
   // had before H5).
   const hasStand = (id: string) => localStorage.getItem(`${profiles.profileSnapshotPrefix(id)}aregoland_identity`) != null;
-  const main = [...listed, ...profiles.listOrphanProfileSnapshots()].find((p) => !p.isSeparated && p.id !== active && hasStand(p.id));
-  if (!main) return 'stay';
+  const candidates = [...listed, ...profiles.listOrphanProfileSnapshots()];
+  const at = identityPlacesAsk<number | null>('mainOf', {
+    active, candidates: candidates.map((p) => ({ id: p.id, separated: !!p.isSeparated, stand: hasStand(p.id) })),
+  });
+  if (at === null) return 'stay';
+  const main = candidates[at];
   try {
     profiles.switchProfile(main.id);
     return 'switched';
@@ -67,14 +76,19 @@ export async function mergeProfileStandsIntoOneView(): Promise<OneViewReport> {
   const { getIdentity } = await import('./registry');
   const report: OneViewReport = { merged: [], waiting: [] };
   const active = profiles.getActiveProfileId();
-  const activeMeta = profiles.listProfiles().find((p) => p.id === active);
   // Still inside a profile's namespace (the move back did not go through): wait.
-  if (activeMeta?.isSeparated) return report;
+  // 5456: the rules are card 2's part `identityPlaces` (`standsWait`, `standsPlan`).
+  if (identityPlacesAsk<boolean>('standsWait', { active, listed: metaFacts(profiles.listProfiles()) })) return report;
   profiles.syncIdentityRegistry();
-  const metas = new Map([...profiles.listProfiles(), ...profiles.listOrphanProfileSnapshots()].map((p) => [p.id, p] as const));
-  for (const id of profiles.listProfileStandIds()) {
-    if (id === active) continue;
-    const separated = metas.get(id)?.isSeparated ?? !!getIdentity(id);
+  const stands = profiles.listProfileStandIds();
+  const plan = identityPlacesAsk<Array<{ stand: number; separated: boolean }>>('standsPlan', {
+    active,
+    metas: metaFacts([...profiles.listProfiles(), ...profiles.listOrphanProfileSnapshots()]),
+    stands,
+    known: stands.filter((id) => !!getIdentity(id)),
+  });
+  for (const { stand, separated } of plan) {
+    const id = stands[stand];
     try {
       await mergeStand(id, { separated, classes: ALL_CLASSES });
     } catch { /* this stand waits for the next start */ }

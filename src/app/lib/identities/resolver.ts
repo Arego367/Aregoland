@@ -15,7 +15,7 @@
  */
 
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
-import { bindingFor, getIdentity } from './registry';
+import { identityHere, identityPlacesAsk, hereText } from '@/app/lib/core/identity-places-core';
 
 export interface IdentityContext {
   /** Free string of the use, e.g. "haus". */
@@ -24,12 +24,20 @@ export interface IdentityContext {
   ref?: string;
 }
 
+/**
+ * 5456: the rule is card 2's part `identityPlaces` (`speaker`, the first
+ * binding of the place whose identity is still in the list). Without a place
+ * the answer is the page's own identity and nothing is asked: that call comes
+ * from the boot loader too, before the core is there (the boot loader itself
+ * reads `activeSignalIdentityId`, `native/idb-mirror.ts`).
+ */
 export function identityFor(context: IdentityContext = {}): string | null {
   const { kind, ref } = context;
   if (kind && ref) {
-    const bound = bindingFor(kind, ref);
+    const here = identityHere();
+    const bound = identityPlacesAsk<number | null>('speaker', { here: hereText(here), kind, ref });
     // A binding whose identity is gone from this device decides nothing.
-    if (bound && getIdentity(bound.identityId)) return bound.identityId;
+    if (bound !== null) return here.bindings[bound].identityId;
   }
   return activeSignalIdentityId();
 }

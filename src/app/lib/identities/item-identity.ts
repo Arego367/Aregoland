@@ -21,10 +21,8 @@
  * this device, or an item naming several profiles): nothing goes.
  */
 
-import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import { loadOwnLinkedDeviceIds } from '@/app/lib/device-sync';
-import { listIdentities } from './registry';
-import { readIdentityKeys } from './keys';
+import { hereText, identityHere, identityPlacesAsk } from '@/app/lib/core/identity-places-core';
 
 /** An item as stored here: the own device id it arrived under (local only, 3005x). */
 export type ArrivedItem = { arrivedAs?: string };
@@ -44,30 +42,15 @@ export function itemSpeaker(
   pageId: string,
   arrivedAs?: string | null,
 ): string {
-  const active = activeSignalIdentityId();
-  const records = listIdentities().filter((r) => r.id !== active);
-  const profileOf = (id: string) => records.find((r) => {
-    const here = readIdentityKeys(r.id)?.deviceId;
-    return id === here || r.deviceIds.includes(id);
+  // 5456: the rule is card 2's part `identityPlaces` (`item`); an id that is no
+  // text is no one's here.
+  const here = identityHere();
+  const named = [...ids].map((id) => (typeof id === 'string' ? id : null));
+  const speaker = identityPlacesAsk<'page' | number | null>('item', {
+    here: hereText(here), ids: named, page: pageId, arrivedAs: arrivedAs ?? null, linked: loadOwnLinkedDeviceIds(),
   });
-  const speakAs = (r: (typeof records)[number]) => readIdentityKeys(r.id)?.deviceId ?? '';
-  // The identity it came to decides; an id that is no profile's is the page's.
-  if (arrivedAs) {
-    const r = profileOf(arrivedAs);
-    return r ? speakAs(r) : pageId;
-  }
-  if (records.length === 0) return pageId;
-  const named = new Set<(typeof records)[number]>();
-  const pageIds = new Set<string>([pageId, ...loadOwnLinkedDeviceIds()]);
-  let pageNamed = false;
-  for (const id of ids) {
-    if (!id) continue;
-    if (pageIds.has(id)) { pageNamed = true; continue; }
-    const r = profileOf(id);
-    if (r) named.add(r);
-  }
-  if (pageNamed || named.size === 0) return pageId;
-  return named.size === 1 ? speakAs([...named][0]) : '';
+  if (speaker === 'page') return pageId;
+  return speaker === null ? '' : here.keys[speaker][1] ?? '';
 }
 
 /** The speaker for a stored item (its people and, 3005x, the identity it arrived under). */

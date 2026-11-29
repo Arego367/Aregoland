@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/identity_places.rs
++++ b/core/src/cards/account/identity_places.rs
+@@ -463,7 +463,7 @@
+         return Speak::Page;
+     }
+     if let Some(t) = tag.filter(|t| !t.is_empty() && !here.is_active(t)) {
+-        return here.key_of(&t).map_or(Speak::Nobody, Speak::Key);
++        return here.key_of(&t).map_or(Speak::Page, Speak::Key); // mutant 5456: a profile's group falls back to the page
+     }
+     let members: Vec<U16> = members.iter().map(|m| u16s(m)).collect();
+     if members.is_empty() {

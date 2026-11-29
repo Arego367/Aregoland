@@ -27,65 +27,29 @@
  */
 
 import { loadIdentity, type UserIdentity } from '@/app/auth/identity';
-import { readLocal } from '@/app/lib/local-store';
-import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
-import { listIdentities } from './registry';
-import { listIdentityKeyIds, readIdentityKeys } from './keys';
+import { chatRowTag, groupMembersOf, hereText, identityHere, identityPlacesAsk } from '@/app/lib/core/identity-places-core';
 import { ownIdentityForDevice } from './haus-identity';
 
-const MEMBERS_KEY_NAME = 'aregoland_group_members';
-const CHATS_KEY_NAME = 'aregoland_chats';
-
-/** The identity tag on the group's chat row (set where the group came in or was founded). */
-function rowIdentityId(groupId: string): string | null {
-  try {
-    const rows = JSON.parse(readLocal(CHATS_KEY_NAME) ?? '[]') as Array<{ id?: unknown; identityId?: unknown }>;
-    const row = Array.isArray(rows) ? rows.find((r) => r?.id === groupId) : undefined;
-    return typeof row?.identityId === 'string' && row.identityId ? row.identityId : null;
-  } catch {
-    return null;
-  }
-}
-
-function memberDeviceIds(groupId: string): string[] {
-  try {
-    const all = JSON.parse(readLocal(MEMBERS_KEY_NAME) ?? '{}') as Record<string, Array<{ deviceId?: unknown }>>;
-    const list = all?.[groupId];
-    return Array.isArray(list) ? list.map((m) => m?.deviceId).filter((d): d is string => typeof d === 'string' && d !== '') : [];
-  } catch {
-    return [];
-  }
-}
-
-/** The own identity a group knows the person as; `null` = nobody of this device may speak in it. */
+/**
+ * The own identity a group knows the person as; `null` = nobody of this device
+ * may speak in it. 5456: the rule is card 2's part `identityPlaces` (`kreis`):
+ * the row's tag first (it stays when my entry has left the list — taken out —,
+ * and a group that knew me as a profile never falls back to the page), then
+ * the member list; it answers the page, the key of a further identity here,
+ * or nobody.
+ */
 export function kreisIdentity(groupId: string | null | undefined): UserIdentity | null {
   const page = loadIdentity();
-  if (!groupId) return page;
-  const active = activeSignalIdentityId();
-  // The row's tag first: it stays when my entry has left the list (taken out),
-  // and a group that knew me as a profile must never fall back to the page.
-  const tagged = rowIdentityId(groupId);
-  if (tagged && tagged !== active) {
-    const dev = readIdentityKeys(tagged)?.deviceId;
-    return dev ? ownIdentityForDevice(dev) : null;
-  }
-  const members = new Set(memberDeviceIds(groupId));
-  if (members.size === 0) return page;
-  if (page && members.has(page.deviceId)) return page;
-  for (const id of listIdentityKeyIds()) {
-    if (id === active) continue;
-    const dev = readIdentityKeys(id)?.deviceId;
-    if (dev && members.has(dev)) return ownIdentityForDevice(dev);
-  }
-  // An own identity is the member through another of its devices: this device
-  // speaks for it under its own id there — or, without its keys here, not at all.
-  for (const r of listIdentities()) {
-    if (r.id === active || !r.deviceIds.some((d) => members.has(d))) continue;
-    const dev = readIdentityKeys(r.id)?.deviceId;
-    return dev ? ownIdentityForDevice(dev) : null;
-  }
-  // Neither: the page as before (the page's other devices speak for its entry).
-  return page;
+  const here = identityHere();
+  const who = identityPlacesAsk<'page' | number | null>('kreis', {
+    here: hereText(here),
+    group: groupId || null,
+    page: page?.deviceId ?? null,
+    tag: groupId ? chatRowTag(groupId) : null,
+    members: groupId ? groupMembersOf(groupId) : [],
+  });
+  if (who === 'page') return page;
+  return who === null ? null : ownIdentityForDevice(here.keys[who][1]);
 }
 
 /** The device id this device speaks under in a group; null = it may not speak there. */
@@ -96,10 +60,7 @@ export function kreisDeviceId(groupId: string | null | undefined): string | null
 /** The further own identity (its id) a group belongs to; null for the page's groups. */
 export function kreisIdentityId(groupId: string | null | undefined): string | null {
   const me = kreisIdentity(groupId);
-  if (!me || me.deviceId === loadIdentity()?.deviceId) return null;
-  const active = activeSignalIdentityId();
-  for (const id of listIdentityKeyIds()) {
-    if (id !== active && readIdentityKeys(id)?.deviceId === me.deviceId) return id;
-  }
-  return null;
+  const here = identityHere();
+  const at = identityPlacesAsk<number | null>('kreisId', { here: hereText(here), me: me?.deviceId ?? null, page: loadIdentity()?.deviceId ?? null });
+  return at === null ? null : here.keys[at][0];
 }

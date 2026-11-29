@@ -15,10 +15,9 @@
  */
 
 import { loadSpaces } from '@/app/lib/spaces-domain';
-import { getIdentity, listBindings } from './registry';
-import { HAUS_KIND, ownIdentityForRoom } from './haus-identity';
+import { hereText, identityHere, identityPlacesAsk } from '@/app/lib/core/identity-places-core';
+import { ownIdentityForRoom } from './haus-identity';
 import { furtherIdentityOfDevice } from './keys';
-import { isIdentityHidden } from './hidden-identities';
 
 export interface IdentityPlace {
   identityId: string;
@@ -30,19 +29,36 @@ export interface IdentityPlace {
   spaceName: string | null;
 }
 
+interface PlaceAnswer { record: number; binding: number | null; space: number | null; shown: boolean }
+
+/**
+ * 5456: the rule is card 2's part `identityPlaces` (`place`): the record, its
+ * first Haus binding and that Haus here, and whether the one view shows it
+ * (a Haus with a name, a profile not hidden).
+ */
+function placeAndShown(identityId: string | null | undefined): { place: IdentityPlace; shown: boolean } | null {
+  if (!identityId) return null;
+  const here = identityHere();
+  const spaces = loadSpaces();
+  const at = identityPlacesAsk<PlaceAnswer | null>('place', {
+    here: hereText(here), identity: identityId, spaces: spaces.map((s) => ({ id: s.id, named: !!s.name })),
+  });
+  if (!at) return null;
+  const space = at.space === null ? undefined : spaces[at.space];
+  return {
+    place: {
+      identityId,
+      nickname: here.identities[at.record].nickname,
+      spaceId: at.binding === null ? null : here.bindings[at.binding].ref,
+      spaceName: space?.name ?? null,
+    },
+    shown: at.shown,
+  };
+}
+
 /** Where this own identity is used — null for the page's identity or an unknown id. */
 export function identityPlaceOf(identityId: string | null | undefined): IdentityPlace | null {
-  if (!identityId) return null;
-  const record = getIdentity(identityId);
-  if (!record) return null;
-  const binding = listBindings().find((b) => b.identityId === identityId && b.kind === HAUS_KIND);
-  const space = binding ? loadSpaces().find((s) => s.id === binding.ref) : undefined;
-  return {
-    identityId,
-    nickname: record.nickname,
-    spaceId: binding?.ref ?? null,
-    spaceName: space?.name ?? null,
-  };
+  return placeAndShown(identityId)?.place ?? null;
 }
 
 /** The place of a conversation row, an incoming call or a request (their `identityId`). */
@@ -59,18 +75,17 @@ export function conversationPlaceOf(item: { identityId?: string | null } | null 
  * keeps).
  */
 export function shownPlaceOf(identityId: string | null | undefined): (IdentityPlace & { spaceName: string }) | null {
-  const place = identityPlaceOf(identityId);
-  if (!place || !place.spaceName || isIdentityHidden(identityId)) return null;
-  return place as IdentityPlace & { spaceName: string };
+  const at = placeAndShown(identityId);
+  return at?.shown ? at.place as IdentityPlace & { spaceName: string } : null;
 }
 
 /** The own further identity a conversation id belongs to (`<peer>@<identity>`), or null. */
 export function identityIdOfConversation(id: string | null | undefined): string | null {
+  // 5456: card 2's part `identityPlaces` (`conversation`): the record's position.
   if (!id) return null;
-  const at = id.lastIndexOf('@');
-  if (at <= 0) return null;
-  const suffix = id.slice(at + 1);
-  return getIdentity(suffix) ? suffix : null;
+  const here = identityHere();
+  const at = identityPlacesAsk<number | null>('conversation', { here: hereText(here), id });
+  return at === null ? null : here.identities[at].id;
 }
 
 /**
