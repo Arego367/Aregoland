@@ -61,7 +61,10 @@ enum TestApp {
     /// iPhone), `cpuMs` (process CPU time), `thermal` (ProcessInfo 0 nominal …
     /// 3 critical), `battery` 0–100 and `charging` (iPhone), `crashes`/`hangs`
     /// MetricKit reported since the last row (iPhone; MetricKit sends its
-    /// diagnostics up to a day late).
+    /// diagnostics up to a day late); 5492 (iPhone): `webEnds`, `webLoadFails`,
+    /// `webReloads` since the app started (PageReturn.swift), and `memSysFree`
+    /// — the phone's free and reclaimable memory (bytes), the one sign of the
+    /// page's own process growing: its heap is no figure the app can read.
     static func deviceMetrics() async -> [String: Any] {
         var out: [String: Any] = [:]
         var info = task_vm_info_data_t()
@@ -80,10 +83,25 @@ enum TestApp {
         out["thermal"] = ProcessInfo.processInfo.thermalState.rawValue
         #if os(iOS)
         out["memAvail"] = Int(os_proc_available_memory())
+        var vm = vm_statistics64_data_t()
+        var vmCount = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
+        let vmKr = withUnsafeMutablePointer(to: &vm) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(vmCount)) {
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &vmCount)
+            }
+        }
+        if vmKr == KERN_SUCCESS {
+            out["memSysFree"] = (Int(vm.free_count) + Int(vm.inactive_count) + Int(vm.speculative_count)) * Int(vm_kernel_page_size)
+        }
         let battery = await MainActor.run { () -> (Float, UIDevice.BatteryState) in
             UIDevice.current.isBatteryMonitoringEnabled = true
             return (UIDevice.current.batteryLevel, UIDevice.current.batteryState)
         }
+        // 5492: the page's process ended, its loads failed, the shell loaded it again — since the app started.
+        let page = await MainActor.run { (PageCounts.ends, PageCounts.loadFails, PageCounts.reloads) }
+        out["webEnds"] = page.0
+        out["webLoadFails"] = page.1
+        out["webReloads"] = page.2
         if battery.0 >= 0 { out["battery"] = Int((battery.0 * 100).rounded()) }
         out["charging"] = battery.1 == .charging || battery.1 == .full
         let counted = Diagnostics.shared.take()

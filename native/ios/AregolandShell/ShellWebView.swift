@@ -89,18 +89,91 @@ private func makeShellWebView(_ coordinator: ShellCoordinator) -> WKWebView {
     #endif
     view.navigationDelegate = coordinator
     view.uiDelegate = coordinator
-    view.load(URLRequest(url: ShellOrigin.startURL))
+    coordinator.watch(view)
+    coordinator.loadStart(view, why: "start", armWatchdog: false)
     #if DEBUG
     DebugStage.note("web view made, loading \(ShellOrigin.startURL.absoluteString)")
     #endif
     return view
 }
 
+/// What the page went through since the app started (5492) — the test app's
+/// `device_metrics` reports it (`webEnds`, `webLoadFails`, `webReloads`).
+/// Written and read on the main thread only.
+enum PageCounts {
+    static var ends = 0
+    static var loadFails = 0
+    static var reloads = 0
+}
+
 final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     let ipc = IpcHandler()
 
+    /// 5492: when the page is loaded again (PageReturn.swift).
+    private var pageReturn = PageReturn()
+    private var pending: DispatchWorkItem?
+    private weak var view: WKWebView?
+    private var activeObserver: NSObjectProtocol?
+
+    /// The app coming to the front looks whether the page is still broken.
+    func watch(_ webView: WKWebView) {
+        view = webView
+        #if os(iOS)
+        let name = UIApplication.didBecomeActiveNotification
+        #else
+        let name = NSApplication.didBecomeActiveNotification
+        #endif
+        activeObserver = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            guard let self, let view = self.view else { return }
+            self.act(self.pageReturn.on(.becameActive), view, why: "came to the front")
+        }
+    }
+
+    deinit {
+        if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
+    }
+
+    /// Loads the start page; a load of ours (not the first) gets a watchdog:
+    /// no commit within `PageReturn.watchdogSeconds` → again.
+    func loadStart(_ webView: WKWebView, why: String, armWatchdog: Bool = true) {
+        pending?.cancel()
+        pending = nil
+        NSLog("KZPAGE load %@ (%@, try %ld)", ShellOrigin.startURL.absoluteString, why, pageReturn.tries)
+        _ = pageReturn.on(.loadAsked)
+        webView.load(URLRequest(url: ShellOrigin.startURL))
+        guard armWatchdog else { return }
+        PageCounts.reloads += 1
+        let work = DispatchWorkItem { [weak self, weak webView] in
+            guard let self, let webView else { return }
+            self.act(self.pageReturn.on(.watchdog), webView, why: "no page after \(Int(PageReturn.watchdogSeconds)) s")
+        }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + PageReturn.watchdogSeconds, execute: work)
+    }
+
+    private func act(_ action: PageReturn.Action, _ webView: WKWebView, why: String) {
+        switch action {
+        case .none:
+            return
+        case .loadNow:
+            loadStart(webView, why: why)
+        case .loadAfter(let seconds):
+            pending?.cancel()
+            NSLog("KZPAGE again in %.0f s (%@)", seconds, why)
+            let work = DispatchWorkItem { [weak self, weak webView] in
+                guard let self, let webView else { return }
+                self.loadStart(webView, why: why)
+            }
+            pending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+        }
+    }
+
     /// A new document in the main frame: the old one's listeners are gone.
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        _ = pageReturn.on(.committed)
+        pending?.cancel()
+        pending = nil
         ShellEvents.shared.pageStarted()
         #if os(iOS)
         ScreenCapture.shared.stopAll() // 5060: what the old page shared ends
@@ -108,9 +181,31 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     /// 3567: the system ends the page's process (memory, a long time in the
-    /// background); without a new load the window stays black for good.
+    /// background); without a new load the window stays black for good. 5492:
+    /// that one load is not trusted — PageReturn tries again until a page finishes.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        webView.load(URLRequest(url: ShellOrigin.startURL))
+        PageCounts.ends += 1
+        NSLog("KZPAGE the page's process ended")
+        act(pageReturn.on(.terminated), webView, why: "process ended")
+    }
+
+    /// 5492: a main-frame load that failed — before its commit (no network,
+    /// refused) or after it. Our own next load cancels the one before: no failure.
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        loadFailed(webView, error, phase: "before commit")
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        loadFailed(webView, error, phase: "after commit")
+    }
+
+    private func loadFailed(_ webView: WKWebView, _ error: Error, phase: String) {
+        let e = error as NSError
+        let cancelled = (e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled)
+            || (e.domain == "WebKitErrorDomain" && e.code == 102) // frame load interrupted by a policy change
+        if !cancelled { PageCounts.loadFails += 1 }
+        NSLog("KZPAGE load failed %@: %@ %ld%@", phase, e.domain, e.code, cancelled ? " (replaced)" : "")
+        act(pageReturn.on(.loadFailed(cancelled: cancelled)), webView, why: "load failed \(phase)")
     }
 
     /// The main frame stays on the bundle's origin; any other link opens outside.
@@ -141,17 +236,21 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         decisionHandler(frame.isMainFrame && ShellOrigin.matches(origin) ? .grant : .deny)
     }
 
-    #if DEBUG
-    /// The device checks' probe and driver (DebugProbe.swift, DebugDriver.swift), once the page has loaded.
+    /// The page finished: the tries in a row start again from nothing (5492).
+    /// In Debug also the device checks' probe and driver (DebugProbe.swift, DebugDriver.swift).
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        _ = pageReturn.on(.finished)
+        pending?.cancel()
+        pending = nil
+        #if DEBUG
         DebugStage.note("page finished: \(webView.url?.absoluteString ?? "-")")
         if DebugProbe.wanted { DebugProbe.run(in: webView) }
         #if os(macOS)
         if FolderProbe.wanted { FolderProbe.run(in: webView) } // 4238
         #endif
         DebugDriver.run(in: webView)
+        #endif
     }
-    #endif
 
     #if os(macOS)
     /// The Mac's WebView shows no file picker by itself for <input type=file>.
