@@ -5,6 +5,9 @@
 // Changing byte counts alone are no news for the deaf report. 5345: a line
 // that is not connected says its state, or that none stands.
 //
+// 5518: the partner's end report is sent again after a failed send, and the
+// last failure is named.
+//
 // Runs as:  npx tsx tests/testmode-group-media.smoke.mjs
 
 const store = new Map();
@@ -25,7 +28,7 @@ try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node
 globalThis.location = { href: 'https://dev.aregoland.eu/', origin: 'https://dev.aregoland.eu', hostname: 'dev.aregoland.eu', host: 'dev.aregoland.eu', protocol: 'https:' };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { groupMediaCheck, sendStands, deafKey } = await import('../src/app/lib/testmode/partner-half.ts');
+const { groupMediaCheck, sendStands, deafKey, sendReport } = await import('../src/app/lib/testmode/partner-half.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -87,6 +90,15 @@ ok(sendStands(1, undefined) === null, 'no sent read at all (old bridge): no lead
 ok(sendStands(5, 5) === 'sendet nichts (5 B)', 'standing bytes');
 ok(deafKey('sendet nichts (5 B) [x]; Audio-Bytes stehen (10)') === deafKey('sendet nichts (7 B) [x]; Audio-Bytes stehen (12)'), 'deaf key: counts are no news');
 ok(deafKey('sendet nichts (5 B); Audio-Bytes stehen (10)') !== deafKey('Audio-Bytes stehen (10); sendet 5→9 B'), 'deaf key: sending again is news');
+
+{
+  let tries = 0; const why = [];
+  const sent = await sendReport('p', 't', (w) => why.push(w), async () => { tries += 1; if (tries < 2) throw new Error('offline'); }, noWait);
+  ok(sent && tries === 2 && why.length === 0, `report: one failed send, sent on the second try (${tries})`);
+  tries = 0;
+  const lost = await sendReport('p', 't', (w) => why.push(w), async () => { tries += 1; throw new Error('offline'); }, noWait);
+  ok(!lost && tries === 3 && why[0] === '3× offline', `report: three failed sends are named, no fourth (${tries}, ${why[0]})`);
+}
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
 console.log('all green');

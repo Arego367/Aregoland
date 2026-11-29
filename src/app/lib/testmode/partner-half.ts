@@ -270,12 +270,35 @@ export function answerCall(chatId: string, roomId?: string): void {
       joined: () => { tag(`Gruppen-Anruf von ${from}: Anrufer im Anruf gesehen`); void sendText(peer, receiptText(groupJoinedNonce(nonce))).catch(() => {}); },
       hears: (text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); void sendText(peer, receiptText(groupMediaNonce(nonce))).catch(() => {}); },
       deaf: (text) => tag(`Gruppen-Anruf von ${from}: kein Ton — ${text}`),
-      ended: (text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); void sendText(peer, trailText(nonce, text)).catch(() => {}); },
+      // 5518: the caller's „released" step reads only this report — one failed send was a red with no word from here.
+      ended: (text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); void sendReport(peer, trailText(nonce, text), (why) => tag(`Gruppen-Anruf von ${from}: Bericht nicht gesendet (${why})`)); },
       onDone: () => { serving = false; servingGroup = false; },
     });
     return;
   }
   hangUpWhenTalked(calls, { onDone: () => { serving = false; } });
+}
+
+/**
+ * 5518: a group call's end report, sent again after a failed send — up to
+ * `REPORT_TRIES` times `REPORT_RETRY_MS` apart, inside the caller's 60 s wait.
+ * The last failure is noted in the call trail the caller asks for on red.
+ */
+const REPORT_TRIES = 3;
+const REPORT_RETRY_MS = 10_000;
+export async function sendReport(
+  peer: string,
+  text: string,
+  failed: (why: string) => void,
+  send: (peer: string, text: string) => Promise<void> = sendText,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<boolean> {
+  for (let i = 1; ; i++) {
+    try { await send(peer, text); return true; } catch (e) {
+      if (i >= REPORT_TRIES) { failed(`${i}× ${e instanceof Error ? e.message : String(e)}`); return false; }
+    }
+    await wait(REPORT_RETRY_MS);
+  }
 }
 
 /** 5021: the receipt „I see the caller in our group call". */

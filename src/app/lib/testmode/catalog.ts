@@ -2612,6 +2612,7 @@ const groupCallAccept = scenarioOf({
           groupCall.leave();
           await waitFor(() => groupCall.now() === null, [], 10_000, ctx.signal, 'der eigene Gruppen-Anruf endete nicht');
         })(), p.deviceId, ctx.signal));
+        // 5518: no report is a red that says nothing — the partner's own trail says whether its call ended and the report left.
         await ctx.step('released', async () => {
           const report = () => {
             for (const m of historyWith(p.deviceId)) {
@@ -2621,7 +2622,7 @@ const groupCallAccept = scenarioOf({
             }
             return null;
           };
-          await waitFor(() => report() !== null, CHAT_EVENTS, GROUP_CALL_REPORT_MS, ctx.signal, `${p.role} meldete das Ende seines Anrufs nicht`);
+          await withCallTrail(since, waitFor(() => report() !== null, CHAT_EVENTS, GROUP_CALL_REPORT_MS, ctx.signal, `${p.role} meldete das Ende seines Anrufs nicht`), p.deviceId, ctx.signal);
           const said = report() ?? '';
           if (!said.startsWith(`${GROUP_CALL_RELEASED};`)) throw new Error(`${p.role}: ${said}`);
           return said;
