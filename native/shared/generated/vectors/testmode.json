@@ -26770,6 +26770,13 @@
             "st": "nicht"
           },
           {
+            "id": "media.voice-recorders",
+            "needs": [
+              "microphone"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "calendar.invite",
             "needs": [
               "partner"
@@ -27600,6 +27607,13 @@
             "st": "nicht"
           },
           {
+            "id": "media.voice-recorders",
+            "needs": [
+              "microphone"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "calendar.invite",
             "needs": [
               "partner"
@@ -28409,6 +28423,13 @@
           },
           {
             "id": "media.moment-capture",
+            "needs": [
+              "microphone"
+            ],
+            "st": "nicht"
+          },
+          {
+            "id": "media.voice-recorders",
             "needs": [
               "microphone"
             ],
@@ -29243,6 +29264,13 @@
               "microphone"
             ],
             "st": "nicht"
+          },
+          {
+            "id": "media.voice-recorders",
+            "needs": [
+              "microphone"
+            ],
+            "st": "nicht"
           }
         ]
       },
@@ -29397,6 +29425,12 @@
           },
           {
             "id": "media.pictures",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "media.voice-recorders",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30849,6 +30883,7 @@
           "media.moment-audio",
           "media.moment-comment-emoji",
           "media.moment-capture",
+          "media.voice-recorders",
           "media.kreis-settings",
           "media.group-attachment",
           "media.phone-gallery",
@@ -34071,6 +34106,23 @@
       "steps": [
         "record",
         "cancel",
+        "words"
+      ]
+    },
+    {
+      "category": "media",
+      "id": "media.voice-recorders",
+      "needs": [
+        "microphone"
+      ],
+      "sections": [
+        "4.63",
+        "6.24",
+        "12.4"
+      ],
+      "steps": [
+        "type",
+        "record",
         "words"
       ]
     },

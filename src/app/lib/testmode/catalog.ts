@@ -159,7 +159,7 @@ import { DONATION_IBAN, DONATION_RECIPIENT } from '@/app/lib/donation';
 import { applyFormat, setBoxTone } from '@/app/lib/diary-format';
 import { htmlToNotation } from '@/app/lib/paste-notation';
 import i18n, { knowsLanguage, localeSize } from '@/i18n/i18n';
-import { openVoiceRecorder } from '@/app/lib/voice-recorder';
+import { openVoiceRecorder, VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from '@/app/lib/voice-recorder';
 import { momentPickKind, pickedFileMime } from '@/app/lib/picked-file-type';
 import { stripMediaMetadata } from '@/app/lib/media-metadata';
 import { resolveMediaDuration } from '@/app/lib/media-duration';
@@ -888,6 +888,62 @@ const momentCapture = scenarioOf({
     });
     await ctx.step('words', async () => {
       for (const key of ['kreis.composeCapture', 'kreis.composeCapturePhoto', 'kreis.composeCaptureVideo', 'kreis.composeCaptureVoice', 'kreis.composeStopRecording', 'kreis.composeMicError', 'chat.recording.cancel', 'chat.recording.running']) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`no text for ${key}`);
+      }
+    });
+  },
+});
+
+/**
+ * 5438c (card 4 4.63, card 6 6.24, card 12 12.4): the voice recorders of the
+ * 1:1 chat (`ChatScreen` `startRecording`), the house chat (`SpacesScreen`
+ * `startRecording`) and the diary (`useVoiceRecorder`) open the microphone the
+ * same way since 5438 — `getUserMedia({ audio: VOICE_AUDIO_CONSTRAINTS })` and
+ * `new MediaRecorder(stream, { mimeType: voiceRecorderMime() })`, `start()`
+ * without a slice. `type` — this engine records the type they ask for (Linux
+ * WebKitGTK offers only MP4; the house chat asked WebM there until 5438);
+ * `record` — 1.5 s that way hand back bytes of that type (WebKitGTK gave 0
+ * bytes from a microphone without a sample rate before the wish). The test
+ * benches' microphones are silent, so only bytes at all are asked, not the
+ * 1000-byte bound. Nothing is stored or sent; the microphone is let go.
+ */
+const voiceRecorders = scenarioOf({
+  id: 'media.voice-recorders',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const mime = voiceRecorderMime();
+    await ctx.step('type', async () => {
+      if (typeof MediaRecorder === 'undefined') throw new Error('this WebView has no MediaRecorder');
+      if (!MediaRecorder.isTypeSupported(mime)) throw new Error(`this engine does not record ${mime}, the type the recorders ask for`);
+    });
+    await ctx.step('record', async () => {
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: VOICE_AUDIO_CONSTRAINTS });
+      } catch (err) {
+        throw new Error(`the microphone did not open: ${err instanceof Error ? err.name : String(err)}`);
+      }
+      try {
+        const recorder = new MediaRecorder(stream, { mimeType: mime });
+        const chunks: Blob[] = [];
+        recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+        const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
+        recorder.start();
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        recorder.stop();
+        await stopped;
+        const blob = new Blob(chunks, { type: mime });
+        const rate = stream.getAudioTracks()[0]?.getSettings().sampleRate ?? 0;
+        if (blob.size === 0) throw new Error(`1.5 s of recording in ${mime} handed back no bytes at all (microphone rate ${rate})`);
+        const took = (recorder.mimeType || mime).split(';')[0];
+        if (took !== mime.split(';')[0]) throw new Error(`the recorder took ${took}, asked was ${mime}`);
+      } finally {
+        stream.getTracks().forEach((track) => track.stop());
+      }
+    });
+    await ctx.step('words', async () => {
+      for (const key of ['chat.recording.cancel', 'chat.recording.running', 'spaces.recording', 'spaces.recordingNotKept', 'spaces.sendLineDownRecording', 'diary.voiceAria', 'diary.voiceRetry', 'diary.voiceTooShort']) {
         const text = i18n.t(key);
         if (!text || text === key) throw new Error(`no text for ${key}`);
       }
@@ -11304,6 +11360,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   momentAudio,
   momentCommentEmoji,
   momentCapture,
+  voiceRecorders,
   kreisSettings,
   groupAttachment,
   phoneGallery,

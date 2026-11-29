@@ -10036,6 +10036,14 @@
             "cancel": "Abgebrochene Aufnahme bleibt nicht",
             "words": "Texte von Aufnehmen"
           }
+        },
+        "voice-recorders": {
+          "title": "Sprachnachricht und Sprachnotiz aufnehmen",
+          "steps": {
+            "type": "Aufnahmeformat dieses Geräts",
+            "record": "Mikrofon öffnen und kurz aufnehmen",
+            "words": "Texte der Aufnahme"
+          }
         }
       },
       "calendar": {
