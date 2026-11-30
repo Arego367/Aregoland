@@ -2304,7 +2304,6 @@
     "yourCloud": "Pilvesi",
     "emptyHint": "Tänne tulevat pian kaikki tiedostosi — valokuvat, videot, sopimukset ja asiakirjat. Jokaiselle kansiolle valitset itse, missä se sijaitsee: tietokoneellasi, omalla pilvipalveluntarjoajallasi tai omalla palvelimellasi. Aregoland vain yhdistää sinut tallennustilaasi eikä myy sitä itse.",
     "noProviderYet": "Tällä kansiolla ei ole vielä tallennustilaa. Avaa pilvessä kansion kolmen pisteen valikko ja valitse ”Hallitse tarjoajia” — siellä liität ensin oman tallennustilasi (PC, oma pilvi tai oma palvelin). Sen jälkeen voit ladata tiedostoja ylös.",
-    "newEntry": "Uusi",
     "newFolder": "Uusi kansio",
     "nest": {
       "title": "Laitteet",
