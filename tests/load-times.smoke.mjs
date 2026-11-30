@@ -17,6 +17,9 @@ import {
   noteScreenRender,
   noteScreenStanding,
   resetLoadTimesForTest,
+  noteStartVisibility,
+  noteVisible,
+  bootTimes,
   SCREEN_ASK_WINDOW_MS,
 } from "../src/app/lib/load-times.ts";
 
@@ -42,6 +45,27 @@ ok(lines.length === 1, "1d a second finish writes nothing — one start per page
 
 resetLoadTimesForTest();
 ok(bootLine().includes("vault=– core=– usable=–"), "1e points never reached read „–“", bootLine());
+
+// 1f — a start that began hidden (5315, diagnose #308: a push wake-up on a
+// locked phone): `start hidden`, led by when it was first seen, every point
+// counted from that moment; a point reached while still hidden reads 0.
+resetLoadTimesForTest();
+noteStartVisibility(true);
+markBoot("vault", 300);
+markBoot("core", 900);
+noteVisible(2_440_000);
+noteVisible(2_500_000); // the first visible moment counts
+const hiddenLines = [];
+finishBoot((ev, detail) => hiddenLines.push([ev, detail]), 2_441_877);
+ok(hiddenLines.length === 1 && hiddenLines[0][0] === "start hidden", "1f a hidden start writes „start hidden“", JSON.stringify(hiddenLines));
+ok(/^visible=2440000 paint=(–|\d+) vault=0 core=0 usable=1877 ms$/.test(hiddenLines[0][1]), "1g counted from the first visible moment (usable 1877, not 2441877)", hiddenLines[0][1]);
+ok(bootTimes().usable === 1877 && bootTimes().vault === 0, "1h the scenario's figures count from it too", JSON.stringify(bootTimes()));
+resetLoadTimesForTest();
+noteStartVisibility(true);
+ok(bootLine() === "visible=– paint=– vault=– core=– usable=– ms" || /^visible=– paint=\d+ /.test(bootLine()), "1i not seen yet reads visible=–", bootLine());
+resetLoadTimesForTest();
+noteVisible(500);
+finishBoot((ev) => ok(ev === "start", "1j a page that began visible stays „start“"), 600);
 
 // 2 — opening a screen.
 resetLoadTimesForTest();
