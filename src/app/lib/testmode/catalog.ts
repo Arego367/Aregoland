@@ -8077,7 +8077,6 @@ const updateReady = scenarioOf({
         gated(true, 'menschen');
         const e = entry();
         if (!e) throw new Error('kein Eintrag „update-ready" nach dem Bildschirmwechsel gezeichnet');
-        if (!e) throw new Error('kein Eintrag „update-ready" gezeichnet');
         const text = e.textContent ?? '';
         for (const want of [i18n.t('version.updateReadyTitle'), i18n.t('version.updateReadyDesc'), i18n.t('version.updateReadyRestart')]) {
           if (!text.includes(want)) throw new Error(`„${want}" fehlt im Eintrag`);

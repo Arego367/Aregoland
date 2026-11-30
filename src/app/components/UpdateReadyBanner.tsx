@@ -96,11 +96,14 @@ export function useUpdateReadyShown(ready: boolean, screen: string): boolean {
   const [shown, setShown] = useState(ready);
   const readyRef = useRef(ready);
   readyRef.current = ready;
-  const firstScreen = useRef(true);
-  useEffect(() => {
-    if (firstScreen.current) { firstScreen.current = false; return; }
-    if (readyRef.current) setShown(true);
-  }, [screen]);
+  // The change of screen is read during render, not in an effect (5568): a
+  // state set from a passive effect renders a tick later, so the row came one
+  // frame after the new screen and the scenario's synchronous read found none.
+  const [seenScreen, setSeenScreen] = useState(screen);
+  if (screen !== seenScreen) {
+    setSeenScreen(screen);
+    if (ready && !shown) setShown(true);
+  }
   useEffect(() => {
     if (shown) return;
     const onVisible = () => {
