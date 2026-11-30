@@ -10317,6 +10317,15 @@
             "close": "Gründer schließt das Haus, der Code ist tot"
           }
         },
+        "custom-roles": {
+          "title": "Haus: eigene Rollen umbenennen und löschen",
+          "steps": {
+            "rename": "Umbenannte Rolle steht bei Mitgliedern und Chats",
+            "delete": "Gelöschte Rolle: andere Rollen bleiben, nur wer keine hat, wird Gast",
+            "sight": "Nach dem Löschen sieht nur noch, wer eine passende Rolle hat",
+            "words": "Lösch-Frage hat ihre Texte"
+          }
+        },
         "mls-remove": {
           "title": "Großes Haus: Gerät entfernen",
           "steps": {

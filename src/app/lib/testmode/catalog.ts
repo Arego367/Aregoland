@@ -271,7 +271,7 @@ import {
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { canSeeContent, filterChannelsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, mergeSpaceChannels, mergeSpaceRoster, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
+import { canSeeChannel, canSeeContent, filterChannelsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeSpaceChannels, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
 import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
 import { admitSpaceSync } from '@/app/lib/space-sync-admission';
 import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
@@ -9791,6 +9791,78 @@ const houseLeave = scenarioOf({
 });
 
 /**
+ * 4982i (card 6.3): a house's own roles on this device's core — the rules
+ * Einstellungen › „Rollen & Rechte" runs when a role is renamed or deleted.
+ * A made-up house in memory: founder, B with two roles „Prüf-Eins" and
+ * „Prüf-Zwei", C with „Prüf-Eins" only, a house chat and a room chat for
+ * both roles. `rename` — „Prüf-Eins" → „Prüf-Neu" moves to the members and
+ * to every chat's read and write list; `delete` — deleting „Prüf-Eins"
+ * leaves B its other role, only C (no role left) becomes „guest", the
+ * founder is untouched and the name leaves every chat list; `sight` — after
+ * the delete B still sees the chat by „Prüf-Zwei", C does not; `words` — the
+ * delete question has its texts. Nothing is stored, nothing leaves the device.
+ */
+const houseCustomRoles = scenarioOf({
+  id: 'house.custom-roles',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await whenCards();
+    const one = 'Prüf-Eins';
+    const two = 'Prüf-Zwei';
+    const renamed = 'Prüf-Neu';
+    const tag = newNonce();
+    const [a, b, c] = ['a', 'b', 'c'].map((x) => `testlauf-rolle-${x}-${tag}`);
+    const chat = (id: string) => ({ id, name: id, readRoles: [one, two], writeRoles: [one] }) as unknown as SpaceChannel;
+    const house = {
+      id: `testlauf-haus-rollen-${tag}`,
+      name: 'Prüf-Haus',
+      founderId: a,
+      members: [
+        { deviceId: a, role: 'founder', roles: ['founder'] },
+        { deviceId: b, role: one, roles: [one, two] },
+        { deviceId: c, role: one, roles: [one] },
+      ],
+      channels: [chat('haus')],
+      rooms: [{ id: 'raum', name: 'Raum', channels: [chat('raum-chat')] }],
+      customRoles: [{ id: 'r1', name: one, permissions: {} }, { id: 'r2', name: two, permissions: {} }],
+    } as unknown as Space;
+    const rolesOf = (s: Space, id: string) => memberRoleList(s.members.find((m) => m.deviceId === id) ?? { role: 'guest' } as SpaceMember).map(String);
+    const lists = (s: Space) => [...s.channels, ...(s.rooms ?? []).flatMap((rm) => rm.channels)].map((ch) => ({ read: (ch.readRoles ?? []).map(String), write: (ch.writeRoles ?? []).map(String) }));
+    await ctx.step('rename', async () => {
+      const after = renameRoleInSpace(house, one, renamed);
+      if (rolesOf(after, b).join() !== [renamed, two].join()) throw new Error(`B trägt nach dem Umbenennen ${rolesOf(after, b).join(', ')}`);
+      if (rolesOf(after, c).join() !== renamed) throw new Error(`C trägt nach dem Umbenennen ${rolesOf(after, c).join(', ')}`);
+      for (const l of lists(after)) {
+        if (l.read.includes(one) || !l.read.includes(renamed) || l.write.join() !== renamed) throw new Error(`ein Chat liest ${l.read.join(', ')} / schreibt ${l.write.join(', ')} nach dem Umbenennen`);
+      }
+    });
+    const deleted = await ctx.step('delete', async () => {
+      const after = removeRoleFromSpace(house, one);
+      if (rolesOf(after, b).join() !== two) throw new Error(`B behält nicht nur „${two}", sondern ${rolesOf(after, b).join(', ')}`);
+      if (rolesOf(after, c).join() !== 'guest') throw new Error(`C ohne andere Rolle wird nicht Gast, sondern ${rolesOf(after, c).join(', ')}`);
+      if (rolesOf(after, a).join() !== 'founder') throw new Error(`der Gründer trägt ${rolesOf(after, a).join(', ')}`);
+      for (const l of lists(after)) {
+        if (l.read.includes(one) || l.write.includes(one)) throw new Error('die gelöschte Rolle steht noch in einem Chat');
+        if (l.read.join() !== two) throw new Error(`ein Chat liest ${l.read.join(', ')} nach dem Löschen`);
+      }
+      return after;
+    });
+    await ctx.step('sight', async () => {
+      for (const ch of [...deleted.channels, ...(deleted.rooms ?? []).flatMap((rm) => rm.channels)]) {
+        if (!canSeeChannel(rolesOf(deleted, b), ch)) throw new Error(`B sieht „${ch.name}" mit „${two}" nicht mehr`);
+        if (canSeeChannel(rolesOf(deleted, c), ch)) throw new Error(`C sieht als Gast „${ch.name}" noch`);
+      }
+    });
+    await ctx.step('words', async () => {
+      for (const key of ['spaces.roleDeleteConfirmTitle', 'spaces.roleDeleteConfirmBody']) {
+        const text = i18n.t(key, { name: one });
+        if (!text || text === key) throw new Error(`kein Text für ${key}`);
+      }
+    });
+  },
+});
+
+/**
  * 5282 (card 6.76): an admin's role assignment as the founder's device takes
  * it — 6:P31 on this device's core. A made-up house with this device as its
  * founder and a throwaway delegate (its own identity and account key, signed
@@ -11820,6 +11892,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseBooking,
   houseLeave,
   houseRoleGrant,
+  houseCustomRoles,
   houseSettings,
   chatText,
   readMark,

@@ -26597,6 +26597,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.custom-roles",
+            "st": "reihe"
+          },
+          {
             "id": "house.settings",
             "st": "reihe"
           },
@@ -27464,6 +27468,10 @@
           },
           {
             "id": "house.role-grant",
+            "st": "reihe"
+          },
+          {
+            "id": "house.custom-roles",
             "st": "reihe"
           },
           {
@@ -28374,6 +28382,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.custom-roles",
+            "st": "reihe"
+          },
+          {
             "id": "house.settings",
             "st": "reihe"
           },
@@ -29255,6 +29267,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.custom-roles",
+            "st": "reihe"
+          },
+          {
             "id": "house.settings",
             "st": "reihe"
           },
@@ -30119,6 +30135,10 @@
           },
           {
             "id": "house.role-grant",
+            "st": "reihe"
+          },
+          {
+            "id": "house.custom-roles",
             "st": "reihe"
           },
           {
@@ -30357,6 +30377,7 @@
           "house.booking",
           "house.leave",
           "house.role-grant",
+          "house.custom-roles",
           "house.settings",
           "house.task-own",
           "calls.notif-permission",
@@ -30528,6 +30549,7 @@
           "house.booking",
           "house.leave",
           "house.role-grant",
+          "house.custom-roles",
           "house.settings",
           "house.task-own",
           "calls.notif-permission",
@@ -30706,6 +30728,7 @@
           "house.booking",
           "house.leave",
           "house.role-grant",
+          "house.custom-roles",
           "house.settings",
           "house.task-own",
           "calls.notif-permission",
@@ -30890,6 +30913,7 @@
           "house.booking",
           "house.leave",
           "house.role-grant",
+          "house.custom-roles",
           "house.settings",
           "house.task-own",
           "calls.notif-permission",
@@ -31087,6 +31111,7 @@
           "house.booking",
           "house.leave",
           "house.role-grant",
+          "house.custom-roles",
           "house.settings",
           "house.task-own",
           "calls.notif-permission",
@@ -34132,6 +34157,20 @@
         "delegation",
         "grant",
         "refused"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.custom-roles",
+      "needs": [],
+      "sections": [
+        "6.3"
+      ],
+      "steps": [
+        "rename",
+        "delete",
+        "sight",
+        "words"
       ]
     },
     {

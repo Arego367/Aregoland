@@ -231,6 +231,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.leave", "house", &[], &["6.99"], &["sign", "check", "key"], None),
     // 5282: an admin's role assignment as the founder takes it (6.76, 6:P31) — this device the founder of a made-up house, a throwaway delegate; nothing stored or sent.
     row("house.role-grant", "house", &[], &["6.76"], &["delegation", "grant", "refused"], None),
+    // 4982i: a house's own roles renamed and deleted on this device's core (6.3) — a made-up house in memory, nothing stored or sent.
+    row("house.custom-roles", "house", &[], &["6.3"], &["rename", "delete", "sight", "words"], None),
     // 4950i: Einstellungen › Haus as read on this device (2.4.33, 2.4.24, 2.4.22) — each house's two switches, its notification pill, the network helper, „Anhänge und Bilder", the group words; nothing is set.
     row("house.settings", "house", &[], &["2.4.33", "2.4.24", "2.4.22"], &["list", "notif", "helper", "transfer", "words"], None),
     row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),
