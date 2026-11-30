@@ -5,18 +5,45 @@
  * offscreen document; c/d: content script) — nothing is asked for before.
  */
 
+import { readFileSync } from "node:fs";
+
 export type Browser = "chromium" | "firefox";
+
+/** The store entry (media's texts) — the one source of name and short description. */
+const listing = JSON.parse(readFileSync(new URL("./store/listing.json", import.meta.url), "utf8")) as {
+  name: string;
+  listing: Record<string, { shortDescription: string }>;
+};
+
+/**
+ * 5494: the package's languages. Edge offers a store listing only in the
+ * languages the package carries (3517m), so name and description stand in
+ * `_locales/<lang>/messages.json` and the manifest names them by `__MSG_…__`;
+ * English is the default, German the second. Chrome and Firefox read the same.
+ */
+export function buildLocales(): Record<string, Record<string, { message: string; description: string }>> {
+  return Object.fromEntries(
+    Object.entries(listing.listing).map(([lang, l]) => [
+      lang,
+      {
+        extName: { message: listing.name, description: "Name of the extension." },
+        extDescription: { message: l.shortDescription, description: "Short description: store summary and browser extension list (≤ 132 characters)." },
+      },
+    ]),
+  );
+}
 
 export function buildManifest(browser: Browser, version: string): Record<string, unknown> {
   const common = {
     manifest_version: 3,
-    name: "Aregoland Tresor",
+    name: "__MSG_extName__",
     short_name: "Aregoland",
     // 597dl: the store's short description (media's text) — Chrome shows the
-    // manifest's description as the summary, so both are one text.
-    description: "Passwörter, 2FA-Codes und Passkeys aus deinem Aregoland-Tresor am PC ausfüllen. Nur lesend, Ende-zu-Ende verschlüsselt.",
+    // manifest's description as the summary, so both are one text; per
+    // language from listing.json (5494, buildLocales).
+    description: "__MSG_extDescription__",
     version,
-    default_locale: undefined,
+    default_locale: "en",
     // 597av: `offscreen` hosts the engine in Chrome (WebRTC needs a page).
     // 597aw: `activeTab` + `scripting` — the window's „Ausfüllen" writes into the
     // page that is open when the person clicks the extension, and only there.

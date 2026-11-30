@@ -6,8 +6,9 @@
 //     does not ask for (a store reviewer reads both side by side);
 //   • content scripts on every page ↔ the justification `contentScriptsAllSites`;
 //   • the store build carries no host_permissions (only the test build does);
-//   • the listing's short description is the manifest's description, ≤ 132
-//     characters (the Chrome/Edge limit);
+//   • the listing's short description per language is the description in
+//     that language's _locales, ≤ 132 characters (the Chrome/Edge limit), and
+//     the package carries every listing language (Edge lists no other, 5494);
 //   • the privacy policy URL is the page that names the vault and the
 //     extension (public/datenschutz.html carries officialPrivacyS6P3).
 //
@@ -16,7 +17,7 @@
 import { readFileSync } from "node:fs";
 
 delete process.env.AREGOLAND_EXTENSION_TEST_HOSTS;
-const { buildManifest } = await import("../extension/manifest.ts");
+const { buildManifest, buildLocales } = await import("../extension/manifest.ts");
 const listing = JSON.parse(readFileSync(new URL("../extension/store/listing.json", import.meta.url), "utf8"));
 const de = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8"));
 const html = readFileSync(new URL("../public/datenschutz.html", import.meta.url), "utf8").replace(/\s+/g, " ");
@@ -32,8 +33,15 @@ if (allSites) asked.push("contentScriptsAllSites");
 ok(asked.every((p) => typeof just[p] === "string" && just[p].length > 40), `every permission has its justification (${asked.join(", ")})`);
 ok(Object.keys(just).every((p) => asked.includes(p)), "no justification for a permission the package does not ask for");
 ok(!("host_permissions" in m), "the store build asks for no host_permissions");
-ok(listing.listing.de.shortDescription === m.description && m.description.length <= 132, "short description = manifest description, ≤ 132 characters");
-ok(listing.name === m.name, "listing name = manifest name");
+{
+  // 5494: Edge lists only the languages the package carries — en (default) and de.
+  const loc = buildLocales();
+  const langs = Object.keys(listing.listing);
+  ok(m.default_locale === "en" && "en" in loc && "de" in loc && langs.every((l) => l in loc), "the package carries every listing language, default en (_locales)");
+  ok(m.name === "__MSG_extName__" && m.description === "__MSG_extDescription__", "manifest name and description come from _locales");
+  ok(langs.every((l) => loc[l].extDescription.message === listing.listing[l].shortDescription && loc[l].extDescription.message.length <= 132), "short description per language = locale description, ≤ 132 characters");
+  ok(langs.every((l) => loc[l].extName.message === listing.name && listing.name.length <= 75), "listing name = locale name, ≤ 75 characters");
+}
 ok(listing.privacyPolicyUrl === "https://aregoland.eu/datenschutz" && html.includes(de.spaces.officialPrivacyS6P3), "the privacy page names the vault and the extension");
 ok(/never the -dev or -test zip/.test(listing._comment) && listing.package.includes("chromium"), "the listing names the live chromium zip");
 {
