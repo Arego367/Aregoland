@@ -1,0 +1,11 @@
+--- a/src/app/lib/version-sync.ts
++++ b/src/app/lib/version-sync.ts
+@@ -295,7 +295,7 @@
+   const until = Date.now() + wait.maxMs;
+   for (;;) {
+     const staged = await otaCheckNow();
+-    if (!staged || staged !== localCommit) return staged;
++    return staged; // mutant 5548: the first answer counts, a running download is not waited for
+     if (!stillGo() || Date.now() + wait.pollMs > until) return staged;
+     await new Promise((resolve) => setTimeout(resolve, wait.pollMs));
+     if (!stillGo()) return staged;

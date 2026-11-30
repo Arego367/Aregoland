@@ -9,6 +9,9 @@
 // shell for `plugin:process|restart`; where the shell cannot restart, the
 // restart page starts the app again (`replace('/')`). Nothing new staged →
 // reload as before.
+// 5548: the shell's own launch check may still be downloading; while it runs,
+// `ota_check_now` answers with the running version. The tap asks again until
+// the new one lies staged instead of reloading onto the pinned old bundle.
 //
 // Runs as:  npx tsx tests/ota-update-restart.smoke.mjs
 
@@ -49,7 +52,7 @@ window.__TAURI_INTERNALS__ = {
   },
 };
 
-const { applyVersionUpdate } = await import('../src/app/lib/version-sync.ts');
+const { applyVersionUpdate, applyVersionUpdateIf } = await import('../src/app/lib/version-sync.ts');
 const { isShellRestartPage, restartShellFromHere } = await import('../src/app/lib/native/shell-restart.ts');
 
 let failed = false;
@@ -59,9 +62,28 @@ const expect = (label, actual, expected) => {
   if (!ok) failed = true;
 };
 
-async function run(stagedNow) {
+const FAST = { pollMs: 5, maxMs: 60 };
+
+async function run(stagedNow, stillGo = () => true) {
   reloads = 0; replaces = []; calls = []; staged = stagedNow;
-  await applyVersionUpdate();
+  await applyVersionUpdateIf(stillGo, FAST);
+  return { calls, reloads, replaces };
+}
+
+/** 5548: the download finishes while the tap waits — the third answer names the new bundle. */
+async function runWhileDownloading() {
+  reloads = 0; replaces = []; calls = []; staged = LOCAL;
+  const inv = window.__TAURI_INTERNALS__.invoke;
+  let asked = 0;
+  window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+    if (cmd === 'ota_check_now' && ++asked === 3) staged = NEWER;
+    return inv(cmd, args);
+  };
+  try {
+    await applyVersionUpdateIf(() => true, FAST);
+  } finally {
+    window.__TAURI_INTERNALS__.invoke = inv;
+  }
   return { calls, reloads, replaces };
 }
 
@@ -76,8 +98,16 @@ async function restartPage(failRestart = false) {
 
 expect('newer bundle staged → page leaves for the restart page, no reload',
   await run(NEWER), { calls: ['ota_check_now'], reloads: 0, replaces: ['/?shell-restart'] });
-expect('staged = running bundle → reload only (a restart would change nothing)',
-  await run(LOCAL), { calls: ['ota_check_now'], reloads: 1, replaces: [] });
+expect('5548: download still running → waits, then restarts onto the new bundle, no reload',
+  await runWhileDownloading(), { calls: ['ota_check_now', 'ota_check_now', 'ota_check_now'], reloads: 0, replaces: ['/?shell-restart'] });
+{
+  const r = await run(LOCAL);
+  expect('staged = running bundle to the end → asked again, then reload (a restart would change nothing)',
+    { again: r.calls.length > 1, only: r.calls.every((c) => c === 'ota_check_now'), reloads: r.reloads, replaces: r.replaces },
+    { again: true, only: true, reloads: 1, replaces: [] });
+}
+expect('staged = running bundle, caller withdraws → no reload, no restart',
+  await run(LOCAL, () => false), { calls: ['ota_check_now'], reloads: 0, replaces: [] });
 expect('nothing staged → reload only',
   await run(null), { calls: ['ota_check_now'], reloads: 1, replaces: [] });
 expect('restart page → shell restarts',

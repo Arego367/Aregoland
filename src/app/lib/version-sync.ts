@@ -274,6 +274,34 @@ export async function applyVersionUpdate(): Promise<void> {
   await applyVersionUpdateIf(() => true);
 }
 
+/** How long a tap waits for the shell's download (5548); a parameter for the check run. */
+export interface StageWait { pollMs: number; maxMs: number }
+
+/**
+ * 5548 — the tap waits for the download that already runs. A shell starts its
+ * own OTA check at launch (a ~40 MB bundle on a phone); while it runs,
+ * `ota_check_now` answers at once with the version staged so far — the
+ * running one. Read as „nothing new", the tap reloaded the page, the reload
+ * served the pinned old bundle again and the update screen stood straight
+ * back: Emma's phone (#333, 30.11) tapped „Jetzt aktualisieren" ten times in
+ * two minutes, each a reload onto 950b1f504, while the download ran
+ * underneath. So: ask again every {@link StageWait.pollMs} until another
+ * version lies staged, the caller withdraws, or {@link StageWait.maxMs} has
+ * run. `null` from the shell = no OTA way at all — nothing to wait for.
+ */
+export const OTA_STAGE_WAIT: StageWait = { pollMs: 3000, maxMs: 4 * 60 * 1000 };
+
+async function waitForStagedVersion(localCommit: string, stillGo: () => boolean, wait: StageWait): Promise<string | null> {
+  const until = Date.now() + wait.maxMs;
+  for (;;) {
+    const staged = await otaCheckNow();
+    if (!staged || staged !== localCommit) return staged;
+    if (!stillGo() || Date.now() + wait.pollMs > until) return staged;
+    await new Promise((resolve) => setTimeout(resolve, wait.pollMs));
+    if (!stillGo()) return staged;
+  }
+}
+
 /**
  * {@link applyVersionUpdate} with a last word: `stillGo` is asked after the
  * slow part (the shell's bundle download, the service worker's update) and
@@ -281,7 +309,7 @@ export async function applyVersionUpdate(): Promise<void> {
  * stays as it is (5372: a test device took a partner's call during the
  * download and the restart hung it up). `true` = the reload is on its way.
  */
-export async function applyVersionUpdateIf(stillGo: () => boolean): Promise<boolean> {
+export async function applyVersionUpdateIf(stillGo: () => boolean, wait: StageWait = OTA_STAGE_WAIT): Promise<boolean> {
   if (isEmbeddedShell()) {
     // Eingebettet (Weg A): keinen Service-Worker — die neue Version besorgt
     // der Rust-Downloader (signiertes Bundle). Ein Reload allein serviert
@@ -290,8 +318,10 @@ export async function applyVersionUpdateIf(stillGo: () => boolean): Promise<bool
     // neu (3327 — vorher kam der Zwang nach dem Klick einfach wieder). Geht
     // das nicht (Mobil-Hülle) oder liegt nichts Neues bereit, bleibt der
     // Reload — hier hat der Nutzer selbst auf „Jetzt aktualisieren" getippt.
+    // 5548: „nichts Neues" erst, wenn auch der laufende Download fertig ist
+    // ({@link waitForStagedVersion}).
     const localCommit = typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown";
-    const staged = await otaCheckNow();
+    const staged = await waitForStagedVersion(localCommit, stillGo, wait);
     if (!stillGo()) return false;
     if (staged && staged !== localCommit && (await otaRestartShell())) return true;
     reloadWithTransition();
