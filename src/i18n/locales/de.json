@@ -10003,6 +10003,15 @@
             "visibility": "Profil-Sichtbarkeit folgt der Stufe"
           }
         },
+        "own-code": {
+          "title": "Eigener Kontakt-Code",
+          "steps": {
+            "register": "Server nimmt einen neuen Kurzcode an",
+            "scan": "Eigener QR führt zu diesem Konto",
+            "used": "Eingelöster Code gilt kein zweites Mal",
+            "share": "Teilen-Link trägt dieses Konto"
+          }
+        },
         "notif-switches": {
           "title": "Benachrichtigungen: Töne und Aufgaben-Schalter",
           "steps": {
