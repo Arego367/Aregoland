@@ -2130,11 +2130,12 @@ function MealRow({
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={t("day.mealDeleteTitle", { name: displayName })}
-        confirmLabel={t("common.delete")}
+        title={t("cooking.week.removeConfirm", { name: displayName })}
+        confirmLabel={t("cooking.week.remove")}
         cancelLabel={t("common.cancel")}
         variant="delete"
-        finalDescription={t("day.mealDeleteFinal", { name: displayName })}
+        finalDescription={t("cooking.week.removeFinal")}
+        finalLabel={t("cooking.week.removeYes")}
         onConfirm={onDelete}
       />
     </div>

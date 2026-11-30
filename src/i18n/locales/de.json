@@ -8920,8 +8920,6 @@
     "taskDiscussionVerb": "kommentiert in {{title}}",
     "taskNotDelivered": "Nicht zugestellt",
     "taskResendAria": "{{task}} erneut senden",
-    "mealDeleteTitle": "„{{name}}“ entfernen?",
-    "mealDeleteFinal": "„{{name}}“ ist danach aus deinem Essensplan weg.",
     "taskDeleteTitle": "Aufgabe „{{title}}“ löschen?",
     "taskDeleteFinal": "Die Aufgabe ist danach weg.",
     "taskDeleteFinalSeries": "Die ganze Serie dieser Aufgabe ist danach weg.",
