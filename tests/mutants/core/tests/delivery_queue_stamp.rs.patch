@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/order.rs b/core/src/transport/delivery/order.rs
+--- a/core/src/transport/delivery/order.rs
++++ b/core/src/transport/delivery/order.rs
+@@ -426,7 +426,7 @@
+     /// the page stood still for 7.5 s.
+     fn read_view(&mut self, store: &dyn Store) -> &[Obj] {
+         let stamp = store.stamp(&keys::AREGOLAND_DELIVERY_QUEUE);
+-        if stamp.is_some() && stamp == self.fresh_at {
++        if stamp.is_some() && self.fresh_at.is_some() { // mutant 5522: any stamp trusts the view
+             return match &self.waiting {
+                 Some(list) => list.as_slice(),
+                 None => self.parsed.as_ref().map_or(&[], |(_, list)| list.as_slice()),

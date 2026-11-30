@@ -270,6 +270,11 @@ pub struct OrderQueue {
     waiting_me: String,
     to_travel: BTreeSet<String>,
     save_at: Option<Millis>,
+    /// 5522: the store's stamp of the queue's text when [`Self::read_view`]
+    /// last saw it match this state (`parsed`, or `waiting_base` while a list
+    /// waits). An equal stamp skips the copy of the stored text; dropping the
+    /// waiting list clears it (a refused write leaves the stamp as it was).
+    fresh_at: Option<u64>,
     out: Vec<SyncOut>,
     /// `holdDeliveryWrites` (4301): bursts of counters and clearings wait with the attempts.
     holding: bool,
@@ -388,6 +393,7 @@ impl OrderQueue {
     }
 
     fn drop_waiting(&mut self) {
+        self.fresh_at = None;
         self.save_at = None;
         self.waiting = None;
         self.to_travel.clear();
@@ -413,12 +419,25 @@ impl OrderQueue {
 
     /// [`Self::read`] without the copy (5309): the read-only queries look at
     /// the list where it lies instead of cloning every order on every call.
+    ///
+    /// 5522: an unchanged stamp skips the read (as the deletion notes, 4226).
+    /// Each read copied the whole stored text out of the store: on the kind2
+    /// PC 1,214 times (587 M characters of a ~480 k queue) in one minute, and
+    /// the page stood still for 7.5 s.
     fn read_view(&mut self, store: &dyn Store) -> &[Obj] {
+        let stamp = store.stamp(&keys::AREGOLAND_DELIVERY_QUEUE);
+        if stamp.is_some() && stamp == self.fresh_at {
+            return match &self.waiting {
+                Some(list) => list.as_slice(),
+                None => self.parsed.as_ref().map_or(&[], |(_, list)| list.as_slice()),
+            };
+        }
         let stored = read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE);
         if self.waiting.is_some() && stored != self.waiting_base {
             self.drop_waiting();
         }
         if self.waiting.is_some() {
+            self.fresh_at = stamp;
             return self.waiting.as_deref().unwrap_or(&[]);
         }
         let raw = stored.unwrap_or_default();
@@ -426,6 +445,7 @@ impl OrderQueue {
             let list = json::parse_list(&raw, &|o| is_str_field(o, "id") && is_str_field(o, "target"));
             self.parsed = Some((raw, list));
         }
+        self.fresh_at = stamp;
         self.parsed.as_ref().map_or(&[], |(_, list)| list.as_slice())
     }
 
