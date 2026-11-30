@@ -3082,6 +3082,1123 @@
           "ret": false
         }
       ]
+    },
+    {
+      "name": "labels-and-kind",
+      "steps": [
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "devices": [],
+          "error": null,
+          "events": [],
+          "op": "labels",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "devices": [
+            {
+              "deviceId": "b"
+            },
+            {
+              "deviceId": "a",
+              "profile": null
+            },
+            {
+              "deviceId": "B",
+              "profile": {}
+            },
+            {
+              "deviceId": "c",
+              "profile": {
+                "name": ""
+              }
+            }
+          ],
+          "error": null,
+          "events": [],
+          "op": "labels",
+          "ret": "[[\"B\",\"Numbered\"],[\"a\",\"Numbered (2)\"],[\"b\",\"Numbered (3)\"],[\"c\",\"Numbered (4)\"]]"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "devices": [
+            {
+              "deviceId": "d2",
+              "profile": {
+                "name": " Pixel "
+              }
+            },
+            {
+              "deviceId": "d1",
+              "profile": {
+                "name": "pixel"
+              }
+            },
+            {
+              "deviceId": "d3",
+              "profile": {
+                "name": "PIXEL"
+              }
+            },
+            {
+              "deviceId": "d4",
+              "profile": {
+                "name": "   "
+              }
+            }
+          ],
+          "error": null,
+          "events": [],
+          "op": "labels",
+          "ret": "[[\"d1\",\"pixel\"],[\"d2\",\"Pixel (2)\"],[\"d3\",\"PIXEL (3)\"],[\"d4\",\"Numbered\"]]"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "devices": [
+            {
+              "deviceId": "x1"
+            },
+            {
+              "deviceId": "x2",
+              "profile": {
+                "name": "Device 1"
+              }
+            },
+            {
+              "deviceId": "x3",
+              "profile": {
+                "name": "device 1"
+              }
+            }
+          ],
+          "error": null,
+          "events": [],
+          "op": "labels",
+          "ret": "[[\"x1\",\"Numbered\"],[\"x2\",\"Device 1\"],[\"x3\",\"device 1 (2)\"]]"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "devices": [
+            {
+              "deviceId": "k",
+              "profile": {
+                "name": "Alt"
+              }
+            },
+            {
+              "deviceId": "j",
+              "profile": {
+                "name": "Alt"
+              }
+            },
+            {
+              "deviceId": "k",
+              "profile": {
+                "name": "Neu"
+              }
+            }
+          ],
+          "error": null,
+          "events": [],
+          "op": "labels",
+          "ret": "[[\"j\",\"Alt\"],[\"k\",\"Neu\"]]"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "devices": [
+            {
+              "deviceId": "u1",
+              "profile": {
+                "name": "Ärger"
+              }
+            },
+            {
+              "deviceId": "u2",
+              "profile": {
+                "name": "ärger"
+              }
+            },
+            {
+              "deviceId": "u3",
+              "profile": {
+                "name": "İstanbul"
+              }
+            },
+            {
+              "deviceId": "u4",
+              "profile": {
+                "name": "i̇stanbul"
+              }
+            },
+            {
+              "deviceId": "u5",
+              "profile": {
+                "name": " ﻿Z "
+              }
+            }
+          ],
+          "error": null,
+          "events": [],
+          "op": "labels",
+          "ret": "[[\"u1\",\"Ärger\"],[\"u2\",\"ärger (2)\"],[\"u3\",\"İstanbul\"],[\"u4\",\"i̇stanbul (2)\"],[\"u5\",\"Z\"]]"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "devices": [
+            {
+              "deviceId": "n",
+              "profile": {
+                "name": 5
+              }
+            }
+          ],
+          "error": "threw",
+          "events": [],
+          "op": "labels",
+          "ret": null
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "devices": [
+            {
+              "deviceId": "n",
+              "profile": {
+                "kind": "ios",
+                "name": null
+              }
+            },
+            {
+              "deviceId": "m",
+              "profile": {
+                "name": false
+              }
+            }
+          ],
+          "error": "threw",
+          "events": [],
+          "op": "labels",
+          "ret": null
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "ret": false
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": null,
+          "ret": false
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": {},
+          "ret": false
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": {
+            "name": ""
+          },
+          "ret": false
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": {
+            "name": "A"
+          },
+          "ret": true
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": {
+            "kind": "ios"
+          },
+          "ret": true
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": {
+            "appVersion": "1"
+          },
+          "ret": true
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": {
+            "profileAt": "x",
+            "shell": "app"
+          },
+          "ret": false
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": {
+            "appVersion": null,
+            "kind": "",
+            "name": 0
+          },
+          "ret": false
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": 5,
+          "ret": false
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": "x",
+          "ret": false
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": [],
+          "ret": false
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "has",
+          "profile": [
+            1
+          ],
+          "ret": false
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "unknown",
+          "touch": 0,
+          "ua": ""
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "unknown",
+          "touch": 5,
+          "ua": ""
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "android",
+          "touch": 0,
+          "ua": "Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "android",
+          "touch": 5,
+          "ua": "Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "ios",
+          "touch": 0,
+          "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "ios",
+          "touch": 5,
+          "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "ios",
+          "touch": 0,
+          "ua": "Mozilla/5.0 (iPad; CPU OS 16_0)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "ios",
+          "touch": 5,
+          "ua": "Mozilla/5.0 (iPad; CPU OS 16_0)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "ios",
+          "touch": 0,
+          "ua": "ipod touch"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "ios",
+          "touch": 5,
+          "ua": "ipod touch"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "macos",
+          "touch": 0,
+          "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "ios",
+          "touch": 5,
+          "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "windows",
+          "touch": 0,
+          "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "windows",
+          "touch": 5,
+          "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "linux",
+          "touch": 0,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "linux",
+          "touch": 5,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "linux",
+          "touch": 0,
+          "ua": "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "linux",
+          "touch": 5,
+          "ua": "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "linux",
+          "touch": 0,
+          "ua": "Mozilla/5.0 (X11; FreeBSD amd64)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "linux",
+          "touch": 5,
+          "ua": "Mozilla/5.0 (X11; FreeBSD amd64)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "linux",
+          "touch": 0,
+          "ua": "mozilla (x11)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "linux",
+          "touch": 5,
+          "ua": "mozilla (x11)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "android",
+          "touch": 0,
+          "ua": "LINUX ANDROID"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "android",
+          "touch": 5,
+          "ua": "LINUX ANDROID"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "macos",
+          "touch": 0,
+          "ua": "MAC OS X"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "macos",
+          "touch": 5,
+          "ua": "MAC OS X"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "unknown",
+          "touch": 0,
+          "ua": "mac os  x"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "unknown",
+          "touch": 5,
+          "ua": "mac os  x"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "windows",
+          "touch": 0,
+          "ua": "Mac OS X Windows"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "windows",
+          "touch": 5,
+          "ua": "Mac OS X Windows"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "android",
+          "touch": 0,
+          "ua": "Android Windows iPhone"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "android",
+          "touch": 5,
+          "ua": "Android Windows iPhone"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "unknown",
+          "touch": 0,
+          "ua": "Androıd"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "unknown",
+          "touch": 5,
+          "ua": "Androıd"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "unknown",
+          "touch": 0,
+          "ua": "Ａndroid"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "unknown",
+          "touch": 5,
+          "ua": "Ａndroid"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "unknown",
+          "touch": 0,
+          "ua": "Node.js/22"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "unknown",
+          "touch": 5,
+          "ua": "Node.js/22"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "linux",
+          "touch": 0,
+          "ua": "crosby"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "linux",
+          "touch": 5,
+          "ua": "crosby"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "macos",
+          "touch": 1,
+          "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "ios",
+          "touch": 2,
+          "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "macos",
+          "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "ios",
+          "touch": "3",
+          "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+        },
+        {
+          "after": {
+            "aregoland_account_devices": null,
+            "aregoland_account_devices_share_at": null,
+            "aregoland_identity": null,
+            "aregoland_own_device_name": null,
+            "aregoland_own_device_profile": null
+          },
+          "error": null,
+          "events": [],
+          "op": "kind",
+          "ret": "unknown"
+        }
+      ]
     }
   ]
 }

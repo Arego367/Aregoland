@@ -178,17 +178,12 @@ export function getAccountRoster(): AccountDevice[] {
  * permission: no recipient, no key and no envelope comes out of it (**S17**).
  */
 export async function ownAccountDeviceCount(): Promise<number | null> {
-  const mine = JSON.parse(rosterAsk<string>({ q: "ids" })) as string[];
-  if (!mine.length) return null;          // die eigene Liste steht noch nicht — kein Grund
+  // 5461: the union, the storage devices left out and „no answer about us, no
+  // number" are the core's (`roster.rs`, `count`); here the registry is asked.
+  if (rosterAsk<boolean | null>({ q: "count" }) === null) return null; // die eigene Liste steht noch nicht — kein Grund
   let snapshot;
   try { snapshot = await readOwnClusterDevices(); } catch { return null; }
-  if (snapshot.self !== "listed") return null;
-  const alle = new Set(mine);
-  for (const d of snapshot.devices) {
-    if (d.isStorageDevice || !d.deviceId) continue;
-    alle.add(d.deviceId);
-  }
-  return alle.size;
+  return rosterAsk<number | null>({ q: "count", cluster: asText(snapshot) });
 }
 
 /**
@@ -383,15 +378,9 @@ export async function pruneUnlinked(): Promise<void> {
   // Cluster-relativ (683a): nur der eigene Profil-Cluster zählt — ein
   // abgespaltenes Profil behält nicht die Haupt-Cluster-Geräte in der Liste.
   try { snapshot = await readOwnClusterDevices(); } catch { return; }
-  // 1131a: Nur eine Antwort, in der das EIGENE Gerät steht, taugt als Maßstab.
-  // `unanswered` = Server nicht erreichbar (nichts wegwerfen, S10); `missing` =
-  // die Antwort handelt nicht von diesem Gerät — sie darf seine Geschwister
-  // nicht aus dem Roster streichen.
-  if (snapshot.self !== 'listed') return;
-  const allowed = new Set(snapshot.devices.map((d) => d.deviceId));
-  const self = loadIdentity()?.deviceId;
-  if (self) allowed.add(self); // sich selbst nie verwerfen
-  if (rosterAct<boolean>({ op: "prune", allowed: [...allowed] })) notifyRosterChanged();
+  // 1131a: Nur eine Antwort, in der das EIGENE Gerät steht, taugt als Maßstab —
+  // the rule and „never throw this device away" are the core's (5461).
+  if (rosterAct<boolean>({ op: "prune", cluster: asText(snapshot), selfId: loadIdentity()?.deviceId ?? "" })) notifyRosterChanged();
 }
 
 /**
@@ -425,8 +414,8 @@ export async function pruneUnlinked(): Promise<void> {
  * Wer das hier umbaut, nimmt den Stempel mit.
  */
 export function forgetAccountDevice(deviceId: string): boolean {
-  if (!deviceId) return false;
-  if (deviceId === loadIdentity()?.deviceId) return false; // sich selbst nie
+  // Nothing and this device itself are never forgotten — the core's look (5461).
+  if (!rosterAsk<boolean>({ q: "forgettable", deviceId: typeof deviceId === "string" ? deviceId : "", selfId: loadIdentity()?.deviceId ?? "" })) return false;
   // 2943: auch merken, dass es weg ist — der Abgleich (applyUpsert → mergeDevice)
   // brächte den Eintrag sonst vom Geschwistergerät oder vom entfernten Gerät
   // selbst zurück, und bis zum nächsten Start stünde es wieder unter den

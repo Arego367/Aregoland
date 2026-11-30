@@ -218,3 +218,115 @@ fn extra_members_are_refused() {
     // A raw object where JSON text belongs is refused.
     assert!(r.m.query(Card::Account, json!({ "roster": { "q": "admit", "device": { "deviceId": PEER }, "forgotten": false } })).is_err());
 }
+
+fn cluster(own: &str, rows: &[(&str, bool)]) -> String {
+    let devices: Vec<Value> = rows.iter().map(|(id, storage)| json!({ "deviceId": id, "isStorageDevice": storage })).collect();
+    json!({ "self": own, "devices": devices }).to_string()
+}
+
+/// 5461 (1131a, S10): only a registry answer that lists THIS device prunes —
+/// an unreachable server or an answer about someone else strikes no sibling,
+/// and this device never strikes itself, whatever the answer says.
+#[test]
+fn only_an_answer_about_this_device_prunes_and_never_this_device() {
+    let mut r = rig();
+    assert_eq!(r.act(json!({ "op": "ensure", "deviceId": ME, "publicKeyJwk": JWK, "isMain": false })).unwrap()["changed"], json!(true));
+    assert!(r.receive(&device(PEER, JWK, T0, "")));
+    for own in ["unanswered", "missing", "Listed", ""] {
+        assert_eq!(r.act(json!({ "op": "prune", "cluster": cluster(own, &[]), "selfId": ME })).unwrap(), json!(false), "{own}");
+    }
+    assert_eq!(r.act(json!({ "op": "prune", "cluster": r#"{"self":"listed"}"#, "selfId": ME })).unwrap(), json!(true), "listed without devices: only this device stays");
+    assert_eq!(r.list().len(), 1);
+    assert_eq!(r.entry(ME)["deviceId"], json!(ME), "never this device itself");
+    assert!(r.receive(&device(PEER, JWK, T0 + 1, "")));
+    // An answer naming a stranger keeps him out of nothing — and adds nobody.
+    assert_eq!(r.act(json!({ "op": "prune", "cluster": cluster("listed", &[(STRANGER, false), (PEER, true)]), "selfId": ME })).unwrap(), json!(false));
+    assert_eq!(r.list().len(), 2, "prune takes away, never adds");
+    assert!(r.act(json!({ "op": "prune", "cluster": "kaputt", "selfId": ME })).is_err());
+    assert!(r.act(json!({ "op": "prune", "allowed": [ME] })).is_err(), "the old form is gone: the rule may not be skipped");
+}
+
+/// 5461 (1989f, S17): the count is a union — the registry can only ADD to the
+/// own list, storage devices never count, and an answer not about this device
+/// is no number. Without an own list there is no reason to ask at all.
+#[test]
+fn the_count_only_grows_with_the_answer_and_skips_storage() {
+    let mut r = rig();
+    assert_eq!(r.ask(json!({ "q": "count" })), Value::Null, "no own list: no reason");
+    assert_eq!(r.ask(json!({ "q": "count", "cluster": cluster("listed", &[(PEER, false)]) })), Value::Null);
+    r.act(json!({ "op": "ensure", "deviceId": ME, "publicKeyJwk": JWK, "isMain": false })).unwrap();
+    assert!(r.receive(&device(PEER, JWK, T0, "")));
+    assert_eq!(r.ask(json!({ "q": "count" })), json!(true));
+    // A relay that leaves the fresh device out cannot subtract it (1989).
+    assert_eq!(r.ask(json!({ "q": "count", "cluster": cluster("listed", &[(ME, false)]) })), json!(2));
+    assert_eq!(r.ask(json!({ "q": "count", "cluster": cluster("listed", &[(ME, false), (STRANGER, false), (STRANGER, false), ("", false)]) })), json!(3), "the same id once, an empty one never");
+    assert_eq!(r.ask(json!({ "q": "count", "cluster": cluster("listed", &[(STRANGER, true)]) })), json!(2), "a Nest is no device to wait for");
+    for own in ["missing", "unanswered"] {
+        assert_eq!(r.ask(json!({ "q": "count", "cluster": cluster(own, &[(STRANGER, false)]) })), Value::Null, "{own}");
+    }
+}
+
+/// 5461: this device and nothing are never forgotten.
+#[test]
+fn this_device_is_never_forgettable() {
+    let r = rig();
+    let ask = |id: &str, me: &str| r.ask(json!({ "q": "forgettable", "deviceId": id, "selfId": me }));
+    assert_eq!(ask(ME, ME), json!(false));
+    assert_eq!(ask("", ME), json!(false));
+    assert_eq!(ask("", ""), json!(false));
+    assert_eq!(ask(PEER, ME), json!(true));
+    assert_eq!(ask(PEER, ""), json!(true), "without an identity every other device can go");
+}
+
+/// 5461: the shell names its platform and wins; a user agent cannot pass for
+/// a phone with look-alike letters, and an iPad needs its touch points.
+#[test]
+fn the_kind_is_not_fooled_by_look_alike_agents() {
+    let r = rig();
+    let kind = |platform: &str, ua: &str, touch: Value| r.ask(json!({ "q": "kind", "platform": platform, "ua": ua, "touch": touch }));
+    assert_eq!(kind("android", "Windows NT", json!(0)), json!("android"));
+    assert_eq!(kind("ios", "", Value::Null), json!("ios"));
+    assert_eq!(kind("linux", "", json!(0)), json!("unknown"), "another platform word is no platform");
+    assert_eq!(kind("", "Andro\u{131}d", json!(0)), json!("unknown"), "a dotless i is no i");
+    assert_eq!(kind("", "\u{ff21}ndroid", json!(0)), json!("unknown"));
+    assert_eq!(kind("", "aNdRoId", json!(0)), json!("android"));
+    assert_eq!(kind("", "Macintosh", json!(1)), json!("macos"));
+    assert_eq!(kind("", "Macintosh", json!(1.5)), json!("ios"));
+    assert_eq!(kind("", "Macintosh", Value::Null), json!("macos"), "no touch points read: no iPad");
+    assert_eq!(kind("", "Mac OS X", json!(5)), json!("macos"), "only „Macintosh\" with touch is an iPad");
+    assert!(r.m.query(Card::Account, json!({ "roster": { "q": "kind", "platform": "", "ua": "x", "touch": "5" } })).is_err());
+}
+
+/// 5461: the list never shows the same label twice and never a raw id; a
+/// name that is no text is refused, as the web threw.
+#[test]
+fn labels_are_unique_and_never_the_device_id() {
+    let r = rig();
+    let labels = |devices: &str, n: usize| {
+        r.m.query(Card::Account, json!({ "roster": { "q": "labels", "devices": devices, "numbered": (1..=n).map(|i| format!("Gerät {i}")).collect::<Vec<_>>() } }))
+            .map(|v| serde_json::from_str::<Vec<(String, String)>>(v.as_str().unwrap()).unwrap())
+    };
+    let rows = labels(&format!(r#"[{{"deviceId":"{PEER}"}},{{"deviceId":"{ME}","profile":{{"name":"Gerät 1"}}}},{{"deviceId":"x","profile":{{"name":"gerät 1"}}}}]"#), 3).unwrap();
+    let texts: Vec<String> = rows.iter().map(|(_, l)| l.to_lowercase()).collect();
+    let mut unique = texts.clone();
+    unique.dedup();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), 3, "{rows:?}");
+    assert!(rows.iter().all(|(id, l)| l != id), "{rows:?}");
+    // A name that is the id itself is the owner's choice and stays a name.
+    assert!(labels(r#"[{"deviceId":"a","profile":{"name":5}}]"#, 1).is_err());
+    assert!(labels(r#"[{"deviceId":5}]"#, 1).is_err());
+    assert!(labels(r#"{"deviceId":"a"}"#, 1).is_err());
+    assert!(labels(r#"[{"deviceId":"a"},{"deviceId":"b"}]"#, 1).is_err(), "every place needs its word");
+    assert_eq!(labels("[]", 0).unwrap(), Vec::<(String, String)>::new());
+}
+
+/// 5461: only a name, a kind or a version shows something.
+#[test]
+fn a_profile_shows_something_only_with_name_kind_or_version() {
+    let r = rig();
+    for (p, want) in [("null", false), ("{}", false), (r#"{"shell":"app","profileAt":"x"}"#, false), (r#"{"name":"","kind":0}"#, false), ("[1]", false), (r#""x""#, false), (r#"{"appVersion":"1"}"#, true)] {
+        assert_eq!(r.ask(json!({ "q": "hasProfile", "profile": p })), json!(want), "{p}");
+    }
+}

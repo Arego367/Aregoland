@@ -32,6 +32,8 @@ const KEYS: &[(&str, &str)] = &[
 /// and the locale's word for its kind.
 const FACTS: &str = r#"{"kind":"unknown","shell":"browser","appVersion":"unbekannt"}"#;
 const LABEL: &str = "Unknown";
+/// The locale's „Device N" in the writer's environment (it carries no number there).
+const NUMBERED: &str = "Numbered";
 
 /// The file sorts members; a received entry and a paired key come with their
 /// own text (`deviceText`, `jwkText`) in JavaScript's member order.
@@ -133,20 +135,24 @@ impl Rig {
         Ok(changed)
     }
 
-    /// `readOwnClusterDevices()` over the step's registry answer: the ids of
-    /// the own cluster, or `None` unless the answer lists this device.
-    fn cluster(&mut self, server: &Value) -> Option<Vec<(String, bool)>> {
-        let Some(Value::Array(a)) = server.get("/identity/list") else { return None };
-        if a[0] != json!(200) {
-            return None;
-        }
-        let rows = a[1]["linked_identities"].as_array()?.clone();
+    /// `readOwnClusterDevices()` over the step's registry answer, as the web
+    /// hands it to the core: `{self, devices}` — no answer is `unanswered`,
+    /// an answer without this device `missing` (the writer has no separated
+    /// profile).
+    fn cluster(&mut self, server: &Value) -> Value {
+        let unanswered = json!({ "self": "unanswered", "devices": [] });
+        let Some(Value::Array(a)) = server.get("/identity/list") else { return unanswered };
+        let rows = match (a[0] == json!(200), a[1]["linked_identities"].as_array()) {
+            (true, Some(rows)) if !rows.is_empty() => rows.clone(),
+            _ => return unanswered,
+        };
         let self_id = self.self_id();
-        let own = rows.iter().find(|r| r["device_id"] == json!(self_id))?;
-        if own["is_separated"] == json!(true) {
-            return None;
+        let open = |r: &&Value| r["is_separated"] != json!(true);
+        let devices: Vec<Value> = rows.iter().filter(open).map(|r| json!({ "deviceId": r["device_id"], "isStorageDevice": r["is_storage_device"] == json!(true) })).collect();
+        if !rows.iter().filter(open).any(|r| r["device_id"] == json!(self_id)) {
+            return json!({ "self": "missing", "devices": devices });
         }
-        Some(rows.iter().filter(|r| r["is_separated"] != json!(true)).map(|r| (r["device_id"].as_str().unwrap().to_string(), r["is_storage_device"] == json!(true))).collect())
+        json!({ "self": "listed", "devices": devices })
     }
 }
 
@@ -216,7 +222,8 @@ fn account_roster_vectors() {
                 }
                 "forget" => {
                     let id = step["id"].as_str().unwrap().to_string();
-                    if id.is_empty() || id == r.self_id() {
+                    let self_id = r.self_id();
+                    if r.ask(json!({ "q": "forgettable", "deviceId": id, "selfId": self_id })) != json!(true) {
                         ret = json!(false);
                     } else {
                         r.forgotten.insert(id.clone());
@@ -245,28 +252,41 @@ fn account_roster_vectors() {
                     }
                 }
                 "prune" => {
-                    if let Some(rows) = r.cluster(&step["server"]) {
-                        let mut allowed: Vec<String> = rows.into_iter().map(|(id, _)| id).collect();
-                        allowed.push(r.self_id());
-                        match r.act(json!({ "op": "prune", "allowed": allowed })) {
-                            Ok(v) => changed = v == json!(true),
-                            Err(_) => threw = true,
-                        }
+                    let cluster = r.cluster(&step["server"]);
+                    let self_id = r.self_id();
+                    match r.act(json!({ "op": "prune", "cluster": cluster.to_string(), "selfId": self_id })) {
+                        Ok(v) => changed = v == json!(true),
+                        Err(_) => threw = true,
                     }
                 }
                 "count" => {
-                    let mine: Vec<Value> = serde_json::from_str(r.ask(json!({ "q": "ids" })).as_str().unwrap()).unwrap();
-                    if !mine.is_empty() {
-                        if let Some(rows) = r.cluster(&step["server"]) {
-                            let mut all: HashSet<String> = mine.iter().map(|v| v.as_str().unwrap().to_string()).collect();
-                            for (id, storage) in rows {
-                                if !storage {
-                                    all.insert(id);
-                                }
-                            }
-                            ret = json!(all.len());
-                        }
+                    if !r.ask(json!({ "q": "count" })).is_null() {
+                        let cluster = r.cluster(&step["server"]);
+                        ret = r.ask(json!({ "q": "count", "cluster": cluster.to_string() }));
                     }
+                }
+                "labels" => {
+                    let devices = &step["devices"];
+                    let numbered: Vec<String> = (1..=devices.as_array().unwrap().len()).map(|_| NUMBERED.to_string()).collect();
+                    match r.m.query(Card::Account, json!({ "roster": { "q": "labels", "devices": devices.to_string(), "numbered": numbered } })) {
+                        Ok(v) => ret = v,
+                        Err(_) => threw = true,
+                    }
+                }
+                "has" => {
+                    let p = step.get("profile").cloned().unwrap_or(Value::Null);
+                    ret = r.ask(json!({ "q": "hasProfile", "profile": p.to_string() }));
+                }
+                "kind" => {
+                    let ua = step.get("ua").and_then(Value::as_str).unwrap_or("");
+                    let touch = match step.get("ua") {
+                        None => Value::Null,
+                        Some(_) => step.get("touch").map_or(json!(0), |t| match t {
+                            Value::String(s) => s.parse::<f64>().map_or(Value::Null, |n| json!(n)),
+                            other => other.clone(),
+                        }),
+                    };
+                    ret = r.ask(json!({ "q": "kind", "platform": "", "ua": ua, "touch": touch }));
                 }
                 other => panic!("no op {other}"),
             }

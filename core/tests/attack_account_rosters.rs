@@ -202,3 +202,43 @@ fn dropped_profiles_leave_keys_and_other_contacts() {
     assert_eq!(r.act(json!({ "op": "dropProfiles", "contacts": [C] })).unwrap(), json!(false));
     assert_eq!(r.stored(), before);
 }
+
+/// 5461: a stored attestation checked again proves only devices its own list
+/// knew, and nothing once the stored signature is no longer the checked one —
+/// a list swapped in while the check ran (or an attestation carried as an
+/// object, never `===` to itself) proves nothing.
+#[test]
+fn a_recheck_proves_only_the_known_list_of_the_same_signature() {
+    let mut r = rig();
+    let att = r#","rosterAttestation":"sig","accountKeyJwk":{"kty":"EC","x":"AK"}"#;
+    r.take(&msg(&[dev(C), dev(D1)], T0, att), &[C, D1]);
+    let known = format!(r#"["{C}","{D1}"]"#);
+    let ask = |r: &Rig, ids: &[&str], known: &str, sig: &str| r.ask(json!({ "q": "recheck", "contact": C, "ids": ids, "known": known, "sig": sig })).unwrap();
+    assert_eq!(ask(&r, &[C, D1, FOREIGN], &known, "\"sig\""), json!([C, D1]), "a proven id the list does not carry stays out");
+    assert_eq!(ask(&r, &[C, D1], &known, "\"other\""), Value::Null, "another signature: the check was of another list");
+    assert_eq!(ask(&r, &[C, D1], &known, "null"), Value::Null);
+    assert_eq!(ask(&r, &[C, D1], "5", "\"sig\""), json!([]), "a known list that is no list knows nobody");
+    assert_eq!(ask(&r, &[C], r#"[5,null,{"x":1}]"#, "\"sig\""), json!([]));
+    // An object signature is never the same object again.
+    r.store.put(&keys::AREGOLAND_CONTACT_DEVICE_ROSTERS, format!(r#"{{"{C}":{{"devices":[{}],"updatedAt":"{}","attestation":{{"sig":{{"s":1}}}}}}}}"#, dev(C), iso(T0)).as_bytes()).unwrap();
+    assert_eq!(ask(&r, &[C], &known, r#"{"s":1}"#), Value::Null);
+    // An unknown contact has no signature: only a checked `null` meets it.
+    assert_eq!(r.ask(json!({ "q": "recheck", "contact": "nobody", "ids": [C], "known": known, "sig": "\"sig\"" })).unwrap(), Value::Null);
+    assert!(r.ask(json!({ "q": "recheck", "contact": C, "ids": [5], "known": known, "sig": "\"sig\"" })).is_err(), "ids are texts");
+    assert!(r.ask(json!({ "q": "recheck", "contact": C, "ids": [], "known": "kaputt", "sig": "\"sig\"" })).is_err());
+}
+
+/// 5461 (2952): the announcement names only devices proven NOW and not
+/// before — never the contact's own known id, which would make this device
+/// join a room it already holds.
+#[test]
+fn the_announcement_names_only_new_devices_and_never_the_contact() {
+    let r = rig();
+    let added = |before: &[&str], ids: &[&str]| r.ask(json!({ "q": "added", "contact": C, "before": before, "ids": ids })).unwrap();
+    assert_eq!(added(&[], &[C, D1]), json!([D1]));
+    assert_eq!(added(&[D1], &[C, D1]), json!([]));
+    assert_eq!(added(&[D1], &[D1, FOREIGN, FOREIGN]), json!([FOREIGN, FOREIGN]), "the order and repeats of the proof stay");
+    assert_eq!(added(&[C, D1], &[]), json!([]), "a shrinking proof announces nothing");
+    assert!(r.ask(json!({ "q": "added", "contact": C, "before": [1], "ids": [] })).is_err());
+    assert!(r.ask(json!({ "q": "added", "contact": C, "before": [], "ids": [], "extra": 1 })).is_err());
+}

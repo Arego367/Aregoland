@@ -65,23 +65,20 @@ const KIND_LABEL: Record<DeviceKind, () => string> = {
  * Vorrang: sie meldet ihre Plattform selbst und liegt damit immer richtig.
  */
 export function detectDeviceKind(): DeviceKind { // test seam (2943l)
+  // 5461: the rule (the shell first, Android before Linux, the iPad that calls
+  // itself „Macintosh") runs in the core (`roster.rs`, `kind`); here the
+  // shell's platform, the user agent and the touch points are read.
   const platform = getShellInfo()?.platform;
-  if (platform === "android") return "android";
-  if (platform === "ios") return "ios";
-
   const nav = typeof navigator !== "undefined" ? navigator : null;
   const ua = nav?.userAgent ?? "";
-  if (!ua) return "unknown";
-
-  // Android VOR Linux prüfen — der Android-User-Agent enthält „Linux" mit.
-  if (/Android/i.test(ua)) return "android";
-  if (/iPhone|iPad|iPod/i.test(ua)) return "ios";
-  // iPadOS 13+ gibt sich als „Macintosh" aus; die Touch-Punkte verraten das iPad.
-  if (/Macintosh/i.test(ua) && (nav?.maxTouchPoints ?? 0) > 1) return "ios";
-  if (/Windows/i.test(ua)) return "windows";
-  if (/Macintosh|Mac OS X/i.test(ua)) return "macos";
-  if (/Linux|X11|CrOS/i.test(ua)) return "linux";
-  return "unknown";
+  return queryCard<DeviceKind>(CoreCard.Account, {
+    roster: {
+      q: "kind",
+      platform: typeof platform === "string" ? platform : "",
+      ua: ua ? String(ua) : "",
+      touch: Number(nav?.maxTouchPoints ?? 0),
+    },
+  });
 }
 
 /** Eigene Hülle (Android/Desktop) oder Browser/PWA? */
@@ -187,9 +184,9 @@ export function sanitizeDeviceProfile(raw: unknown): DeviceProfile {
   return JSON.parse(queryCard<string>(CoreCard.Account, { roster: { q: "sanitize", raw: text } })) as DeviceProfile;
 }
 
-/** True, wenn der Steckbrief überhaupt etwas Anzeigbares enthält. */
+/** True, wenn der Steckbrief überhaupt etwas Anzeigbares enthält (5461: the rule is the core's). */
 export function hasDeviceProfile(profile: DeviceProfile | null | undefined): boolean {
-  return !!profile && !!(profile.name || profile.kind || profile.appVersion);
+  return queryCard<boolean>(CoreCard.Account, { roster: { q: "hasProfile", profile: JSON.stringify(profile ?? null) } });
 }
 
 // ── Anzeige-Namen für eine ganze Liste ───────────────────────────────────────
@@ -210,20 +207,15 @@ export function hasDeviceProfile(profile: DeviceProfile | null | undefined): boo
 export function resolveDeviceLabels(
   devices: Array<{ deviceId: string; profile?: DeviceProfile | null }>,
 ): Map<string, string> {
-  const ordered = [...devices].sort((a, b) =>
-    a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0);
-
-  const labels = new Map<string, string>();
-  const used = new Map<string, number>();
-
-  ordered.forEach((entry, index) => {
-    const own = (entry.profile?.name ?? "").trim();
-    const base = own || i18n.t("deviceProfile.numbered", { n: index + 1 });
-    const key = base.toLowerCase();
-    const seen = used.get(key) ?? 0;
-    used.set(key, seen + 1);
-    labels.set(entry.deviceId, seen === 0 ? base : `${base} (${seen + 1})`);
-  });
-
-  return labels;
+  // 5461: the order, the numbering and the „ (2)" run in the core (`roster.rs`,
+  // `labels`); the locale gives the word „Gerät N" for every place.
+  const list = [...devices];
+  const rows = JSON.parse(queryCard<string>(CoreCard.Account, {
+    roster: {
+      q: "labels",
+      devices: JSON.stringify(list.map((d) => ({ deviceId: d.deviceId, profile: d.profile ?? null }))),
+      numbered: list.map((_, index) => i18n.t("deviceProfile.numbered", { n: index + 1 })),
+    },
+  })) as Array<[string, string]>;
+  return new Map(rows);
 }

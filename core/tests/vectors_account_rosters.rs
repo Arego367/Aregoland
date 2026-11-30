@@ -101,7 +101,8 @@ impl Rig {
         } else {
             self.proven.push((c.to_string(), ids.clone()));
         }
-        let added: Vec<String> = ids.into_iter().filter(|id| !before.contains(id) && id != c).collect();
+        // Which ids are new is the core's (5461).
+        let added: Vec<String> = serde_json::from_value(self.ask(json!({ "q": "added", "contact": c, "before": before, "ids": ids })).unwrap()).unwrap();
         if !added.is_empty() {
             self.events.push(json!({ "type": "aregoland-contact-devices-proven", "detail": { "contactDeviceId": c, "added": added } }));
         }
@@ -236,11 +237,13 @@ fn account_rosters_vectors() {
                         checked += 1;
                         let c = row["contact"].as_str().unwrap().to_string();
                         let ids = verify(&c, &Jv::parse(row["msg"].as_str().unwrap()).unwrap());
-                        let known: Vec<String> = serde_json::from_str::<Vec<Value>>(row["known"].as_str().unwrap()).unwrap().iter().filter_map(|k| k.as_str().map(str::to_string)).collect();
-                        let next: Vec<String> = ids.into_iter().filter(|i| known.contains(i)).collect();
-                        if r.ask(json!({ "q": "storedSig", "contact": c })).unwrap() != row["sig"] {
+                        // What the stored list knew, and nothing when its signature changed: the core's (5461).
+                        let sig = row["sig"].to_string();
+                        let next = r.ask(json!({ "q": "recheck", "contact": c, "ids": ids, "known": row["known"], "sig": sig })).unwrap();
+                        if next.is_null() {
                             continue;
                         }
+                        let next: Vec<String> = serde_json::from_value(next).unwrap();
                         if !next.is_empty() {
                             proven += 1;
                         }

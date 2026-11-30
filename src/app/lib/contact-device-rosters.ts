@@ -336,7 +336,7 @@ export function legacyRosterAnchors(): string[] {
  * Stellen gerufen, die vorher gerechnet haben.
  */
 function noteProven(contactDeviceId: string, ids: readonly string[]): void {
-  const before = new Set(provenAttested.get(contactDeviceId) ?? []);
+  const before = provenAttested.get(contactDeviceId) ?? [];
   if (ids.length) provenAttested.set(contactDeviceId, [...ids]);
   else provenAttested.delete(contactDeviceId);
   // 2952: tell the running app which devices of this contact became PROVEN just
@@ -345,7 +345,8 @@ function noteProven(contactDeviceId: string, ids: readonly string[]): void {
   // does, and a contact's new device would otherwise wait with its message
   // until a wakeup or a reload brought this device into that room. Only proven
   // devices are announced; a claimed one never makes this device join a room.
-  const added = ids.filter((id) => !before.has(id) && id !== contactDeviceId);
+  // Which ids are new (never the contact's own known id) is the core's (5461).
+  const added = rostersAsk<string[]>({ q: "added", contact: contactDeviceId, before, ids: [...ids] });
   if (!added.length) return;
   try {
     window.dispatchEvent(new CustomEvent<ContactDevicesProvenDetail>(CONTACT_DEVICES_PROVEN_EVENT, {
@@ -392,9 +393,10 @@ export async function verifyStoredAttestations(): Promise<{ geprueft: number; be
   for (const entry of stored) {
     geprueft++;
     const ids = await verifyRosterAttestation(entry.contact, JSON.parse(entry.msg) as DeviceRosterMessage);
-    const known = new Set(JSON.parse(entry.known) as unknown[]);
-    const next = ids.filter((id) => known.has(id));
-    if (rostersAsk<unknown>({ q: "storedSig", contact: entry.contact }) !== entry.sig) continue;
+    // 5461: only what the stored list knew counts, and nothing when the stored
+    // signature changed while the check ran — the core's (`rosters.rs`, `recheck`).
+    const next = rostersAsk<string[] | null>({ q: "recheck", contact: entry.contact, ids, known: entry.known, sig: JSON.stringify(entry.sig ?? null) });
+    if (next === null) continue;
     if (next.length) { belegt++; noteProven(entry.contact, next); }
     else noteProven(entry.contact, []);
   }

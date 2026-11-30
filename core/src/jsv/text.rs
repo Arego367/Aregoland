@@ -47,3 +47,23 @@ pub fn collate(a: &[u16], b: &[u16]) -> Ordering {
     let wb: Vec<(u32, u8)> = b.iter().filter_map(|&u| weight(u)).collect();
     wa.iter().map(|w| w.0).cmp(wb.iter().map(|w| w.0)).then_with(|| wa.iter().map(|w| w.1).cmp(wb.iter().map(|w| w.1)))
 }
+
+/// `String.prototype.toLowerCase` (Unicode's full mapping, final sigma
+/// included); a lone surrogate stays as it is. In the start module for the
+/// device list's labels (5461); the cards module keeps its own copies.
+pub fn to_lower(s: &[u16]) -> Vec<u16> {
+    let mut out = Vec::with_capacity(s.len());
+    let mut run = String::new();
+    for c in char::decode_utf16(s.iter().copied()) {
+        match c {
+            Ok(c) => run.push(c),
+            Err(e) => {
+                out.extend(run.to_lowercase().encode_utf16());
+                run.clear();
+                out.push(e.unpaired_surrogate());
+            }
+        }
+    }
+    out.extend(run.to_lowercase().encode_utf16());
+    out
+}

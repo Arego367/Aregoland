@@ -16,7 +16,11 @@
  *   * renaming (`renameAccountDevice`, `applyPeerDeviceName`), forgetting
  *     (`forgetAccountDevice`, `recordPairedAccountDevice`), pruning against the
  *     registry (`pruneUnlinked`) and counting (`ownAccountDeviceCount`);
- *   * the share stamp (`getShareUpdatedAt`, strictly rising, 1531s).
+ *   * the share stamp (`getShareUpdatedAt`, strictly rising, 1531s);
+ *   * the device list's labels (`resolveDeviceLabels`: by id, „Device N" for
+ *     one without a name, a second equal name numbered), whether a profile
+ *     shows anything (`hasDeviceProfile`) and this device's kind from the
+ *     browser's user agent (`detectDeviceKind`) — added in 5461.
  *
  * After every step: the answer, whether it threw, the events the page heard
  * and the exact stored strings of every key involved. Built in a process of
@@ -225,6 +229,33 @@ const SCENARIOS: Scenario[] = [
       { op: 'paired', id: '', jwk: K1.jwk },
     ],
   },
+  {
+    name: 'labels-and-kind',
+    steps: [
+      { op: 'labels', devices: [] },
+      { op: 'labels', devices: [{ deviceId: 'b' }, { deviceId: 'a', profile: null }, { deviceId: 'B', profile: {} }, { deviceId: 'c', profile: { name: '' } }] },
+      { op: 'labels', devices: [{ deviceId: 'd2', profile: { name: ' Pixel ' } }, { deviceId: 'd1', profile: { name: 'pixel' } }, { deviceId: 'd3', profile: { name: 'PIXEL' } }, { deviceId: 'd4', profile: { name: '   ' } }] },
+      // An own name equal to a numbered word, and the numbered word twice.
+      { op: 'labels', devices: [{ deviceId: 'x1' }, { deviceId: 'x2', profile: { name: 'Device 1' } }, { deviceId: 'x3', profile: { name: 'device 1' } }] },
+      // The same id twice keeps its first place and takes the later label.
+      { op: 'labels', devices: [{ deviceId: 'k', profile: { name: 'Alt' } }, { deviceId: 'j', profile: { name: 'Alt' } }, { deviceId: 'k', profile: { name: 'Neu' } }] },
+      { op: 'labels', devices: [{ deviceId: 'u1', profile: { name: '\u00c4rger' } }, { deviceId: 'u2', profile: { name: '\u00e4rger' } }, { deviceId: 'u3', profile: { name: '\u0130stanbul' } }, { deviceId: 'u4', profile: { name: 'i\u0307stanbul' } }, { deviceId: 'u5', profile: { name: '\u00a0\ufeffZ\u2028' } }] },
+      { op: 'labels', devices: [{ deviceId: 'n', profile: { name: 5 } }] },
+      { op: 'labels', devices: [{ deviceId: 'n', profile: { kind: 'ios', name: null } }, { deviceId: 'm', profile: { name: false } }] },
+      ...[undefined, null, {}, { name: '' }, { name: 'A' }, { kind: 'ios' }, { appVersion: '1' }, { shell: 'app', profileAt: 'x' }, { name: 0, kind: '', appVersion: null }, 5, 'x', [], [1]]
+        .map((profile) => (profile === undefined ? { op: 'has' } : { op: 'has', profile })),
+      ...[
+        '', 'Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', 'Mozilla/5.0 (iPad; CPU OS 16_0)', 'ipod touch',
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Mozilla/5.0 (X11; Linux x86_64)', 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0)',
+        'Mozilla/5.0 (X11; FreeBSD amd64)', 'mozilla (x11)', 'LINUX ANDROID', 'MAC OS X', 'mac os  x', 'Mac OS X Windows', 'Android Windows iPhone', 'Andro\u0131d', '\uff21ndroid', 'Node.js/22', 'crosby',
+      ].flatMap((ua) => [{ op: 'kind', ua, touch: 0 }, { op: 'kind', ua, touch: 5 }]),
+      { op: 'kind', ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', touch: 1 },
+      { op: 'kind', ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', touch: 2 },
+      { op: 'kind', ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+      { op: 'kind', ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', touch: '3' },
+      { op: 'kind' },
+    ],
+  },
 ];
 
 export async function build() {
@@ -234,6 +265,8 @@ export async function build() {
   const restoreEvents = installEvents();
   try {
     const R = await import('../../../src/app/lib/account-devices');
+    const P = await import('../../../src/app/lib/device-profile');
+    const realNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
     const token = await import('../../../src/app/auth/session-token');
 
     const stored = () => Object.fromEntries(KEYS.map((k) => [k, localStorage.getItem(k)]));
@@ -271,6 +304,17 @@ export async function build() {
             case 'paired': ret = await R.recordPairedAccountDevice(step.id as string, step.jwk as JsonWebKey); break;
             case 'prune': await R.pruneUnlinked(); break;
             case 'count': ret = await R.ownAccountDeviceCount(); break;
+            case 'labels': ret = text([...P.resolveDeviceLabels(step.devices as never)]); break;
+            case 'has': ret = P.hasDeviceProfile(step.profile as never); break;
+            case 'kind': {
+              // The browser's user agent and touch points (no shell in the writer).
+              const nav = 'ua' in step ? { userAgent: step.ua, ...('touch' in step ? { maxTouchPoints: step.touch } : {}) } : undefined;
+              Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true, writable: true });
+              try { ret = P.detectDeviceKind(); } finally {
+                if (realNav) Object.defineProperty(globalThis, 'navigator', realNav); else delete (globalThis as { navigator?: unknown }).navigator;
+              }
+              break;
+            }
             default: throw new Error(`account-roster vectors: no op ${step.op}`);
           }
         } catch {

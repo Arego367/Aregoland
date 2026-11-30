@@ -15,9 +15,13 @@
 //! What stays on the web: checking that a device id is the fingerprint of its
 //! key (WebCrypto, `isKeySelfCertifying` — its answer comes in), learning a
 //! seal certificate and a Signal bundle, the session's set of devices this run
-//! replaced itself, the registry request (`readOwnClusterDevices`; the allowed
-//! ids come in), detecting this device's kind, shell and version, the locale's
-//! names for the kinds, the page's events and the device-sync send.
+//! replaced itself, the registry request (`readOwnClusterDevices`; its answer
+//! comes in), reading the shell's platform, the browser's user agent and the
+//! version, the locale's names for the kinds and the numbered words, the
+//! page's events and the device-sync send. 5461 (cover 4455's importers
+//! audit) moved the last rules that had stayed beside the adapters: the
+//! device count's union, the prune's allowed set, „never forget yourself",
+//! the kind from the user agent, the list labels and „shows anything".
 //!
 //! **JavaScript's rules kept.** The list is read PAST the catch-up shelf on
 //! purpose (1409z: it is a permission, not a queue — a device the store never
@@ -77,8 +81,9 @@ pub enum Action {
     PeerName { device_id: String, name: String, profile_at: String, self_id: String },
     /// `forgetAccountDevice`'s list half.
     Forget { device_id: String },
-    /// `pruneUnlinked`'s list half: only these ids stay.
-    Prune { allowed: Vec<String> },
+    /// `pruneUnlinked` over the registry's answer about the own cluster
+    /// (`readOwnClusterDevices` as JSON text) and this device's id.
+    Prune { cluster: Jv, self_id: String },
 }
 
 #[derive(Debug, Clone)]
@@ -96,6 +101,20 @@ pub enum Query {
     Sanitize { raw: Jv },
     /// TS `suggestDeviceName` over the kind's label and the names taken.
     Suggest { base: String, taken: Vec<String> },
+    /// TS `ownAccountDeviceCount`: without `cluster` whether the registry is
+    /// worth asking (`null`: no own list yet, no reason), with the registry's
+    /// answer the count or `null` (5461).
+    Count { cluster: Option<Jv> },
+    /// TS `forgetAccountDevice`'s first look: never nothing, never this device (5461).
+    Forgettable { device_id: String, self_id: String },
+    /// TS `detectDeviceKind` over the shell's platform, the user agent and
+    /// `Number(maxTouchPoints ?? 0)` (5461).
+    Kind { platform: String, ua: String, touch: Option<f64> },
+    /// TS `resolveDeviceLabels` over the devices (JSON text) and the locale's
+    /// „Device N" for every place; `[[deviceId, label], …]` as JSON text (5461).
+    Labels { devices: Jv, numbered: Vec<String> },
+    /// TS `hasDeviceProfile` of any value (JSON text) (5461).
+    HasProfile { profile: Jv },
 }
 
 /// A member that carries `JSON.stringify(value)`.
@@ -133,7 +152,7 @@ impl Action {
                 self_id: m.string("selfId")?,
             },
             "forget" => Action::Forget { device_id: m.string("deviceId")? },
-            "prune" => Action::Prune { allowed: m.strings("allowed")? },
+            "prune" => Action::Prune { cluster: text(&mut m, "cluster")?, self_id: m.string("selfId")? },
             other => return Err(format!("roster action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -151,6 +170,11 @@ impl Query {
             "admit" => Query::Admit { device: text(&mut m, "device")?, forgotten: m.bool("forgotten")? },
             "sanitize" => Query::Sanitize { raw: text(&mut m, "raw")? },
             "suggest" => Query::Suggest { base: m.string("base")?, taken: m.strings("taken")? },
+            "count" => Query::Count { cluster: opt_text(&mut m, "cluster")? },
+            "forgettable" => Query::Forgettable { device_id: m.string("deviceId")?, self_id: m.string("selfId")? },
+            "kind" => Query::Kind { platform: m.string("platform")?, ua: m.string("ua")?, touch: m.opt_number("touch")? },
+            "labels" => Query::Labels { devices: text(&mut m, "devices")?, numbered: m.strings("numbered")? },
+            "hasProfile" => Query::HasProfile { profile: text(&mut m, "profile")? },
             other => return Err(format!("roster question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -687,7 +711,15 @@ fn forget(io: &mut Io, device_id: &str) -> Result<bool, CoreError> {
 /// TS `pruneUnlinked`'s list half: entries the registry no longer names under
 /// the anchor go (the web asks only an answer that lists this device itself,
 /// 1131a, and adds this device to the allowed ids).
-fn prune(io: &mut Io, allowed: &[String]) -> Result<bool, CoreError> {
+fn prune(io: &mut Io, cluster: &Jv, self_id: &str) -> Result<bool, CoreError> {
+    // 1131a: only an answer that lists THIS device is a measure — `unanswered`
+    // (the server out of reach: nothing is thrown away, S10) and `missing`
+    // (the answer is not about this device) may not strike its siblings.
+    let Some(devices) = listed(cluster) else { return Ok(false) };
+    let mut allowed: Vec<String> = devices.iter().filter_map(|d| d.get("deviceId").and_then(Jv::as_str).map(lossy)).collect();
+    if !self_id.is_empty() {
+        allowed.push(self_id.to_string()); // never throw this device itself away
+    }
     let mut map = load(io);
     let keep = |k: &str| allowed.iter().any(|a| a == k);
     let mut changed = false;
@@ -717,6 +749,150 @@ fn prune(io: &mut Io, allowed: &[String]) -> Result<bool, CoreError> {
     Ok(false)
 }
 
+/// The devices of a registry answer that lists this device (`self === "listed"`).
+fn listed(cluster: &Jv) -> Option<Vec<Jv>> {
+    if !cluster.get("self").is_some_and(|s| s.is_str("listed")) {
+        return None;
+    }
+    match cluster.get("devices") {
+        Some(Jv::Arr(a)) => Some(a.clone()),
+        _ => Some(Vec::new()),
+    }
+}
+
+/// The own ids of the list (truthy `deviceId`s, as the list holds them).
+fn own_ids(io: &Io) -> Vec<Jv> {
+    load(io).values().iter().filter_map(|d| d.get("deviceId").filter(|v| v.truthy()).cloned()).collect()
+}
+
+/// TS `ownAccountDeviceCount` (1989f): the UNION of the own list and the
+/// registry's answer about the own cluster — what a contact will count out of
+/// the shared list. Storage devices (Nest) are left out: no fan-out reaches
+/// them, nobody could ever wait for one. An answer that is not about this
+/// device is no number (`null`, 1131a, S10).
+fn count(io: &Io, cluster: Option<&Jv>) -> Value {
+    let mine = own_ids(io);
+    if mine.is_empty() {
+        return Value::Null; // the own list does not stand yet — no reason
+    }
+    let Some(cluster) = cluster else { return json!(true) };
+    let Some(devices) = listed(cluster) else { return Value::Null };
+    let mut all: Vec<Jv> = Vec::new();
+    let mut add = |v: &Jv| {
+        // A `Set`: equal texts and numbers once, every object on its own.
+        if !all.iter().any(|a| a.strict_eq(v)) {
+            all.push(v.clone());
+        }
+    };
+    for id in &mine {
+        add(id);
+    }
+    for d in &devices {
+        if truthy(d.get("isStorageDevice")) {
+            continue;
+        }
+        if let Some(id) = d.get("deviceId").filter(|v| v.truthy()) {
+            add(id);
+        }
+    }
+    json!(all.len())
+}
+
+/// ASCII letters folded as a non-unicode `/…/i` folds them; no other unit
+/// ever meets an ASCII one there.
+fn has_ci(hay: &[u16], needle: &str) -> bool {
+    let n: Vec<u16> = needle.bytes().map(|b| u16::from(b.to_ascii_lowercase())).collect();
+    let fold = |u: u16| if (0x41..=0x5a).contains(&u) { u + 32 } else { u };
+    !n.is_empty() && hay.len() >= n.len() && hay.windows(n.len()).any(|w| w.iter().zip(&n).all(|(a, b)| fold(*a) == *b))
+}
+
+/// TS `detectDeviceKind`: the shell names its platform itself and is always
+/// right; else the user agent — Android BEFORE Linux (its agent says „Linux"
+/// too), iPadOS 13+ calls itself „Macintosh" and its touch points give it away.
+fn kind(platform: &str, ua: &str, touch: Option<f64>) -> &'static str {
+    match platform {
+        "android" => return "android",
+        "ios" => return "ios",
+        _ => {}
+    }
+    let ua = u16s(ua);
+    if ua.is_empty() {
+        return "unknown";
+    }
+    let any = |words: &[&str]| words.iter().any(|w| has_ci(&ua, w));
+    if any(&["Android"]) {
+        "android"
+    } else if any(&["iPhone", "iPad", "iPod"]) || (any(&["Macintosh"]) && touch.is_some_and(|t| t > 1.0)) {
+        "ios"
+    } else if any(&["Windows"]) {
+        "windows"
+    } else if any(&["Macintosh", "Mac OS X"]) {
+        "macos"
+    } else if any(&["Linux", "X11", "CrOS"]) {
+        "linux"
+    } else {
+        "unknown"
+    }
+}
+
+/// `a < b` of two device ids as JavaScript compares two strings (code units).
+fn id_of(d: &Jv) -> Result<Vec<u16>, CoreError> {
+    match d.get("deviceId") {
+        Some(Jv::Str(s)) => Ok(s.clone()),
+        _ => Err(type_error("resolveDeviceLabels: a device id is no text")),
+    }
+}
+
+/// TS `resolveDeviceLabels`: labels for a device list, unique and never the
+/// raw device id (card 4: „zeigt AL-ID, nie die Geräte-ID"). (1) a device with
+/// a name → its name; (2) without one → „Device N", N its fixed place in the
+/// list sorted by id (the same on every device, stable over time); (3) a name
+/// twice (two devices gave themselves the same suggestion at once) → the
+/// later ones „ (2)", „ (3)", compared without case — the same text may never
+/// stand twice in a list. The same id twice keeps its first place and takes
+/// the later label (a `Map`).
+fn labels(devices: &Jv, numbered: &[String]) -> Result<Vec<(Vec<u16>, Vec<u16>)>, CoreError> {
+    let Jv::Arr(list) = devices else { return Err(type_error("devices is not iterable")) };
+    let mut ordered: Vec<(Vec<u16>, &Jv)> = list.iter().map(|d| id_of(d).map(|id| (id, d))).collect::<Result<_, _>>()?;
+    ordered.sort_by(|a, b| a.0.cmp(&b.0)); // stable, as `Array.prototype.sort`
+    let mut out: Vec<(Vec<u16>, Vec<u16>)> = Vec::new();
+    let mut used: Vec<(Vec<u16>, usize)> = Vec::new();
+    for (index, (id, d)) in ordered.into_iter().enumerate() {
+        let own = match member(Some(d), "profile").filter(|p| !matches!(p, Jv::Null)).and_then(|p| p.get("name")) {
+            None | Some(Jv::Null) => Vec::new(),
+            Some(Jv::Str(s)) => trim(s).to_vec(),
+            Some(_) => return Err(type_error("(entry.profile?.name ?? \"\").trim is not a function")),
+        };
+        let base = if own.is_empty() {
+            u16s(numbered.get(index).ok_or_else(|| type_error("resolveDeviceLabels: a numbered word is missing"))?)
+        } else {
+            own
+        };
+        let key = crate::jsv::text::to_lower(&base);
+        let seen = match used.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, n)) => {
+                *n += 1;
+                *n - 1
+            }
+            None => {
+                used.push((key, 1));
+                0
+            }
+        };
+        let label = if seen == 0 { base } else { [base, u16s(&format!(" ({})", seen + 1))].concat() };
+        match out.iter_mut().find(|(k, _)| *k == id) {
+            Some(slot) => slot.1 = label,
+            None => out.push((id, label)),
+        }
+    }
+    Ok(out)
+}
+
+/// TS `hasDeviceProfile`: a profile shows something — a name, a kind or a version.
+fn has_profile(p: &Jv) -> bool {
+    p.truthy() && ["name", "kind", "appVersion"].iter().any(|k| truthy(p.get(k)))
+}
+
 // ── the part ────────────────────────────────────────────────────────────────
 
 pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
@@ -744,7 +920,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             json!(peer_name(&mut io, &device_id, &name, &profile_at, &self_id)?.map(|e| e.text()))
         }
         Action::Forget { device_id } => json!(forget(&mut io, &device_id)?),
-        Action::Prune { allowed } => json!(prune(&mut io, &allowed)?),
+        Action::Prune { cluster, self_id } => json!(prune(&mut io, &cluster, &self_id)?),
     };
     Ok((out, io.wrote))
 }
@@ -753,11 +929,19 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
     let io = Io { cx, now: cx.clock.now(), wrote: false };
     Ok(match q {
         Query::List => json!(Jv::Arr(load(&io).values()).text()),
-        Query::Ids => json!(Jv::Arr(load(&io).values().iter().filter_map(|d| d.get("deviceId").filter(|v| v.truthy()).cloned()).collect()).text()),
+        Query::Ids => json!(Jv::Arr(own_ids(&io)).text()),
         Query::OwnProfile => json!(Jv::Obj(own_profile(&io)).text()),
         Query::Admit { device, forgotten } => json!(admit(&io, &device, forgotten)),
         Query::Sanitize { raw } => json!(Jv::Obj(sanitize(Some(&raw), io.now)).text()),
         Query::Suggest { base, taken } => json!(lossy(&suggest_name(&base, &taken.iter().map(|t| u16s(t)).collect::<Vec<_>>()))),
+        Query::Count { cluster } => count(&io, cluster.as_ref()),
+        Query::Forgettable { device_id, self_id } => json!(!device_id.is_empty() && device_id != self_id),
+        Query::Kind { platform, ua, touch } => json!(kind(&platform, &ua, touch)),
+        Query::Labels { devices, numbered } => {
+            let rows = labels(&devices, &numbered)?;
+            json!(Jv::Arr(rows.into_iter().map(|(id, l)| Jv::Arr(vec![Jv::Str(id), Jv::Str(l)])).collect()).text())
+        }
+        Query::HasProfile { profile } => json!(has_profile(&profile)),
     })
 }
 

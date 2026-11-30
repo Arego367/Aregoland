@@ -90,6 +90,13 @@ pub enum Query {
     Stored,
     /// The stored attestation's signature of one contact.
     StoredSig { contact: String },
+    /// `verifyStoredAttestations` after one stored attestation was checked
+    /// again: the proven ids that the stored list knew, or `null` when the
+    /// stored signature is no longer the one checked (5461).
+    Recheck { contact: String, ids: Vec<String>, known: Jv, sig: Jv },
+    /// `noteProven`'s announcement: the ids proven now and not before, the
+    /// contact's own known id never among them (2952, 5461).
+    Added { contact: String, before: Vec<String>, ids: Vec<String> },
 }
 
 #[derive(Debug, Clone)]
@@ -136,6 +143,8 @@ impl Query {
             "kept" => Query::Kept { device: text(&mut m, "device")?, with_profiles: m.bool("withProfiles")? },
             "stored" => Query::Stored,
             "storedSig" => Query::StoredSig { contact: m.string("contact")? },
+            "recheck" => Query::Recheck { contact: m.string("contact")?, ids: m.strings("ids")?, known: text(&mut m, "known")?, sig: text(&mut m, "sig")? },
+            "added" => Query::Added { contact: m.string("contact")?, before: m.strings("before")?, ids: m.strings("ids")? },
             other => return Err(format!("rosters question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -642,6 +651,20 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             Value::Array(out)
         }
         Query::StoredSig { contact } => member(member(rosters(&io).get(&contact), "attestation"), "sig").map_or(Value::Null, Jv::to_value),
+        Query::Recheck { contact, ids, known, sig } => {
+            // The list changed while the check ran: its result is not this list's.
+            let now = member(member(rosters(&io).get(&contact), "attestation"), "sig").cloned().unwrap_or(Jv::Null);
+            if !now.strict_eq(&sig) {
+                Value::Null
+            } else {
+                let known = match &known {
+                    Jv::Arr(a) => a.clone(),
+                    _ => Vec::new(),
+                };
+                json!(intersect(&ids, &known))
+            }
+        }
+        Query::Added { contact, before, ids } => json!(ids.iter().filter(|id| !before.contains(id) && **id != contact).collect::<Vec<_>>()),
     })
 }
 
