@@ -24,7 +24,8 @@ import { clockStamp } from "@/app/lib/clock-format";
 import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
 import { canSelfUnlockReachability, isChildSelfDetermined } from "@/app/lib/child-lock";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
-import { loadIdentity } from "@/app/auth/identity";
+import { loadIdentity, getVerwalter } from "@/app/auth/identity";
+import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { gatherPersonInputs, type PersonGathered } from "@/app/lib/person-identity";
 import { foldWire } from "@/app/lib/person-identity";
 import { writeLocal, localKey } from "@/app/lib/local-store";
@@ -174,6 +175,24 @@ export function isUnknownSender(deviceId: string, asOwnDeviceId?: string | null)
  */
 export function unknownSenderFrom(deviceId: string, further: { known: boolean } | null, persons: () => PersonGathered): boolean {
   return askGate("unknown", deviceId, { further, canSelf: () => false, persons });
+}
+
+/**
+ * 5335 (card 4 4.60): is the peer of a 1:1 call one of my contacts, as far as
+ * calling goes? Judged from my own data only — never a question to the
+ * network or the other side (no leak). The receiving gate's notion
+ * ({@link isUnknownSender}: a direct contact, or a proven further device of
+ * one), and a linked child or my guardian counts as a contact too. A failed
+ * read says yes (the call goes as before, nothing is held back by a fault).
+ */
+export function isCallContact(peerId: string, asOwnDeviceId?: string | null): boolean {
+  try {
+    if (getVerwalter().includes(peerId)) return true;
+    if (loadLinkedChildren().some((c) => c.childId === peerId)) return true;
+    return !isUnknownSender(peerId, asOwnDeviceId);
+  } catch {
+    return true;
+  }
 }
 
 /**

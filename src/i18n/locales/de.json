@@ -2069,7 +2069,9 @@
       "errMediaBusy": "Mikrofon oder Kamera ist gerade von einer anderen App belegt.",
       "errMediaMissing": "Kein Mikrofon oder keine Kamera gefunden.",
       "errAcceptFailed": "Anruf konnte nicht angenommen werden.",
-      "errSetupFailed": "Anruf konnte nicht aufgebaut werden."
+      "errSetupFailed": "Anruf konnte nicht aufgebaut werden.",
+      "noContactTitle": "{{name}} ist nicht in deinen Kontakten",
+      "noContactText": "Anrufe klingeln meist nur bei Kontakten. Du kannst stattdessen eine Nachricht schreiben."
     },
     "clearedByPeer": "Der Chatverlauf wurde von der anderen Seite gelöscht.",
     "storageFullTrimmed": "Der Speicher ist voll. Die ältesten Nachrichten in diesem Chat wurden gelöscht, damit neue ankommen.",
@@ -10378,6 +10380,15 @@
             "off": "Aus: der Anruf startet ohne Relay-Start",
             "on": "An: der Anruf startet über den Relay",
             "words": "Text des Schalters"
+          }
+        },
+        "no-contact-ask": {
+          "title": "Anruf an Nicht-Kontakt fragt vorher",
+          "steps": {
+            "stranger": "Ein Fremder ist kein Kontakt",
+            "contact": "Jeder Kontakt zählt als Kontakt",
+            "family": "Verwalter und verknüpfte Kinder zählen als Kontakt",
+            "words": "Texte des Fensters"
           }
         },
         "native-trail": {

@@ -79,7 +79,7 @@ import { callDiagnosticsTrail, callKeyLinesSince, getCallDiagnosticsText, iceTal
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
 import { fetchOrder, type Partner } from '@/app/lib/testmode/roles-api';
 import { orderStands } from '@/app/lib/testmode/order';
-import { isLinkedChildSelfDetermined, isMyChild, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
+import { isLinkedChildSelfDetermined, isMyChild, loadLinkedChildren, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
 import { issueChildLinkTicket } from '@/app/lib/child-link-tickets';
 import { confirmChildLinkRequest, loadIncomingChildLinkRequests } from '@/app/lib/child-link-requests';
 import { sendGuardianSettingToChildDevices } from '@/app/lib/guardian-settings-send';
@@ -130,7 +130,7 @@ import { actsForFounder, isFounderDevice } from '@/app/lib/founder-acting';
 import { proofHeaders } from '@/app/lib/proof-headers';
 import { fetchChildAccountAnchor, type ChildAccountAnchorResult } from '@/app/lib/child-account-anchor';
 import { isSelfDeterminedLevel, canSelfUnlockReachability } from '@/app/lib/child-lock';
-import { loadUnknownCallPolicy, loadUnknownPolicy, readUnknownCallPolicySetting, readUnknownPolicySetting, shouldDropFromUnknown, shouldDropIncomingFrom, strangerCallsAllowed } from '@/app/lib/menschen-unknown';
+import { isCallContact, loadUnknownCallPolicy, loadUnknownPolicy, readUnknownCallPolicySetting, readUnknownPolicySetting, shouldDropFromUnknown, shouldDropIncomingFrom, strangerCallsAllowed } from '@/app/lib/menschen-unknown';
 import { DEFAULT_COLOR_ROW, READY_COLORS, colorOfToned, eventColorPaint, eventColorTint, inkFor, shortColorName, toEventColor, toneAndColor } from '@/app/lib/event-colors';
 import { spaceSurfacePaint } from '@/app/lib/space-text-color';
 import { sanitizeSpaceLook } from '@/app/lib/space-look';
@@ -4800,6 +4800,41 @@ const relayStartSwitch = scenarioOf({
     } finally {
       setRelayStart(before);
     }
+  },
+});
+
+/**
+ * 5335 (card 4 4.139): a 1:1 call to someone not in my contacts asks first
+ * (`ChatScreen` `initiateCall`). `stranger`: a made-up device id is no call
+ * contact. `contact`: each of my contacts is one (none = nothing to check).
+ * `family`: my guardian and my linked children are, even when not in the
+ * contacts. `words`: the dialog has its title and text. Nothing is sent or
+ * stored; the judgment reads my own data only.
+ */
+const noContactAsk = scenarioOf({
+  id: 'calls.no-contact-ask',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const me = loadIdentity()?.deviceId ?? null;
+    await ctx.step('stranger', async () => {
+      const stranger = `testlauf-fremd-${Math.random().toString(36).slice(2, 10)}`;
+      if (isCallContact(stranger, me)) throw new Error('ein Fremder zählt als Kontakt — der Anruf fragte nicht');
+    });
+    await ctx.step('contact', async () => {
+      const wrong = loadContacts().filter((c) => c.deviceId && !isCallContact(c.deviceId, me));
+      if (wrong.length) throw new Error(`${wrong.length} Kontakt(e) gelten als fremd, erster ${wrong[0].deviceId.slice(0, 8)}`);
+    });
+    await ctx.step('family', async () => {
+      const family = [...getVerwalter(), ...loadLinkedChildren().map((c) => c.childId).filter((x): x is string => !!x)];
+      const wrong = family.filter((id) => !isCallContact(id, me));
+      if (wrong.length) throw new Error(`Verwalter/Kind gilt als fremd: ${wrong[0].slice(0, 8)}`);
+    });
+    await ctx.step('words', async () => {
+      for (const key of ['chat.call.noContactTitle', 'chat.call.noContactText', 'absence.callWrite', 'absence.callAnyway']) {
+        const text = i18n.t(key, { name: 'X' });
+        if (!text || text === key) throw new Error(`kein Text für ${key}`);
+      }
+    });
   },
 });
 
@@ -11855,6 +11890,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   audioRoute,
   acceptWindow,
   relayStartSwitch,
+  noContactAsk,
   nativeTrailLive,
   cameraSwitch,
   screenShare,

@@ -102,6 +102,7 @@ import { CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-cal
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import { isCallContact } from "@/app/lib/menschen-unknown";
 import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
 import { insertReceived } from "@/app/lib/message-time";
 // Der Emoji-Waehler wird erst beim Antippen des Smiley-Knopfes geholt — er
@@ -726,6 +727,9 @@ export default function ChatScreen({
   // and asks first (draft `Abwesenheit-Anruf-1827.html`). Held: the call type
   // „Trotzdem anrufen" starts, and the absence the dialog names.
   const [absenceCall, setAbsenceCall] = useState<{ type: CallType; shown: ShownAbsence } | null>(null);
+  // 5335: a 1:1 call to someone not in my contacts asks first (the call
+  // there rings only for contacts) — the type waits here for „call anyway".
+  const [noContactCall, setNoContactCall] = useState<CallType | null>(null);
   // Was aus dem Löschen wurde: „für beide" kann beim Gegenüber liegen bleiben.
   // Der Satz gehört an die Stelle, an der gelöscht wurde, und bleibt dort.
   const [clearResult, setClearResult] = useState<{ text: string; ok: boolean } | null>(null);
@@ -1699,6 +1703,17 @@ export default function ChatScreen({
       if (away) {
         held('Abwesenheit fragt');
         setAbsenceCall({ type, shown: away });
+        return;
+      }
+      // 5335: not in my own contacts — the call there rings only for
+      // contacts, so ask before anything rings. Judged from my own data only
+      // (card 4.60: no question to the network or the other side), with the
+      // receiving gate's own notion: a proven further device of a contact is
+      // that contact; a linked child or my guardian counts as a contact too
+      // (isCallContact). A failed read keeps today's way (it rings).
+      if (!isCallContact(chatId, ownIdentityForRoom(roomId)?.deviceId)) {
+        held('kein Kontakt fragt');
+        setNoContactCall(type);
         return;
       }
     }
@@ -3629,6 +3644,32 @@ export default function ChatScreen({
                 {t('absence.callAnyway')}
               </Button>
               <Button variant="secondary" onClick={() => setAbsenceCall(null)}>
+                {t('common.cancel')}
+              </Button>
+            </div>
+          </>
+        )}
+      </CenteredAlertDialog>
+
+      {/* 5335: calling someone who is not in my contacts — asked on the
+          caller's own device before anything rings or any call push goes out. */}
+      <CenteredAlertDialog
+        open={!!noContactCall}
+        onOpenChange={(open) => { if (!open) setNoContactCall(null); }}
+        ariaLabel={t('chat.call.noContactTitle', { name: displayName })}
+      >
+        {noContactCall && (
+          <>
+            <AlertDialogTitle className="text-lg font-bold text-fg mb-2">{t('chat.call.noContactTitle', { name: displayName })}</AlertDialogTitle>
+            <p className="text-sm text-fg-muted leading-relaxed">{t('chat.call.noContactText')}</p>
+            <div className="grid grid-cols-1 gap-2 mt-5">
+              <Button onClick={() => { setNoContactCall(null); setTimeout(() => textareaRef.current?.focus(), 50); }}>
+                {t('absence.callWrite')}
+              </Button>
+              <Button variant="secondary" onClick={() => { const type = noContactCall; setNoContactCall(null); initiateCall(type, { anyway: true }); }}>
+                {t('absence.callAnyway')}
+              </Button>
+              <Button variant="secondary" onClick={() => setNoContactCall(null)}>
                 {t('common.cancel')}
               </Button>
             </div>

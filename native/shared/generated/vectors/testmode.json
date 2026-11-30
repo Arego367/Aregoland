@@ -26111,6 +26111,12 @@
             "t": 900
           },
           {
+            "id": "calls.no-contact-ask",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.native-trail",
             "s": "4.*",
             "st": "vorn",
@@ -26980,6 +26986,12 @@
           },
           {
             "id": "calls.relay-start",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.no-contact-ask",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27884,6 +27896,12 @@
             "t": 900
           },
           {
+            "id": "calls.no-contact-ask",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.native-trail",
             "s": "4.*",
             "st": "vorn",
@@ -28736,6 +28754,12 @@
           },
           {
             "id": "calls.relay-start",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.no-contact-ask",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -29603,6 +29627,12 @@
           },
           {
             "id": "calls.relay-start",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.no-contact-ask",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30384,6 +30414,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.no-contact-ask",
           "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
@@ -30556,6 +30587,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.no-contact-ask",
           "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
@@ -30735,6 +30767,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.no-contact-ask",
           "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
@@ -30920,6 +30953,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.no-contact-ask",
           "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
@@ -31118,6 +31152,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.no-contact-ask",
           "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
@@ -33581,6 +33616,21 @@
         "default",
         "off",
         "on",
+        "words"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.no-contact-ask",
+      "needs": [],
+      "sections": [
+        "4.139",
+        "4.60"
+      ],
+      "steps": [
+        "stranger",
+        "contact",
+        "family",
         "words"
       ]
     },
