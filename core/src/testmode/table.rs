@@ -89,6 +89,8 @@ pub const SCENARIOS: &[Row] = &[
     // 5392c: the house cloud's provider chain per top folder (10.2), read only.
     row("connection.provider-chain", "connection", &[], &["10.2"], &["empty", "order", "secret", "offer"], None),
     row("connection.app-core", "connection", &[], &["0.134", "2.8", "2.4.2"], &["core", "age", "look", "lock"], None),
+    // 5522c: the delivery queue on this device's core (0.56): one test order that never travels, read back, removed.
+    row("connection.delivery-queue", "connection", &[], &["0.56"], &["park", "reads", "remove"], None),
     // 3767i: the P2P line's frames on this device's start module (0.134.6).
     row("connection.p2p-frames", "connection", &[], &["0.134", "0.134.6"], &["pack", "frame", "olm", "ecdh"], None),
     // 4928u: the sync engine's change history on this device's core (0.134.8 part 4a), read only.

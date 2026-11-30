@@ -26237,6 +26237,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.delivery-queue",
+            "st": "reihe"
+          },
+          {
             "id": "connection.p2p-frames",
             "st": "reihe"
           },
@@ -27120,6 +27124,10 @@
           },
           {
             "id": "connection.app-core",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.delivery-queue",
             "st": "reihe"
           },
           {
@@ -28034,6 +28042,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.delivery-queue",
+            "st": "reihe"
+          },
+          {
             "id": "connection.p2p-frames",
             "st": "reihe"
           },
@@ -28927,6 +28939,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.delivery-queue",
+            "st": "reihe"
+          },
+          {
             "id": "connection.p2p-frames",
             "st": "reihe"
           },
@@ -29803,6 +29819,10 @@
           },
           {
             "id": "connection.app-core",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.delivery-queue",
             "st": "reihe"
           },
           {
@@ -30333,6 +30353,7 @@
           "connection.pc-folder",
           "connection.provider-chain",
           "connection.app-core",
+          "connection.delivery-queue",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -30506,6 +30527,7 @@
           "connection.pc-folder",
           "connection.provider-chain",
           "connection.app-core",
+          "connection.delivery-queue",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -30679,6 +30701,7 @@
           "connection.pc-folder",
           "connection.provider-chain",
           "connection.app-core",
+          "connection.delivery-queue",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -30863,6 +30886,7 @@
           "connection.pc-folder",
           "connection.provider-chain",
           "connection.app-core",
+          "connection.delivery-queue",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -31060,6 +31084,7 @@
           "connection.pc-folder",
           "connection.provider-chain",
           "connection.app-core",
+          "connection.delivery-queue",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -33030,6 +33055,19 @@
         "age",
         "look",
         "lock"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.delivery-queue",
+      "needs": [],
+      "sections": [
+        "0.56"
+      ],
+      "steps": [
+        "park",
+        "reads",
+        "remove"
       ]
     },
     {

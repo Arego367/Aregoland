@@ -211,7 +211,7 @@ import { computeCallContactsPayload, syncCallContactsToNative } from '@/app/lib/
 import { callRoomAllowed, readCallContacts, type CallContactsLite } from '@/sw-call-gate';
 import { buildCarry } from '@/app/lib/nest/nest-carry-send';
 import { fetchTransitBytes, reconcileTransit, TRANSIT_FOLDER_ID, type TransitNest } from '@/app/lib/nest/nest-transit';
-import type { DeliveryOrder } from '@/app/lib/delivery-queue';
+import { enqueueOrder, loadOrders, removeOrders, type DeliveryOrder } from '@/app/lib/delivery-queue';
 import { nestCarrySignedData } from '@/app/lib/nest/nest-carry-receive';
 import { getOwnNestCard } from '@/app/lib/nest/nest-card';
 import { dropLocal, lastLocalWriteRejection, localKey, localKeyReach, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
@@ -8405,6 +8405,55 @@ const appCore = scenarioOf({
 });
 
 /**
+ * 5522c (0.56): the delivery queue on this device's own engine and store.
+ * One test order is parked under `testlauf-queue@testlauf` — a target with an
+ * identity mark, so it never travels to a sister device — read back 300 times
+ * (each read answers it, and the reads stay cheap: since 5522a an unchanged
+ * queue is not copied into the core again), then removed, and the removal is
+ * seen at once. A leftover of a broken run is cleared first.
+ */
+const DELIVERY_QUEUE_TEST_TARGET = 'testlauf-queue@testlauf';
+const DELIVERY_QUEUE_READS = 300;
+/** Average per read; the kind2 PC needed ~6 ms per read of its ~480 k queue before 5522a. */
+const DELIVERY_QUEUE_READ_MAX_MS = 3;
+
+const deliveryQueue = scenarioOf({
+  id: 'connection.delivery-queue',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const target = DELIVERY_QUEUE_TEST_TARGET;
+    const receipt = `testlauf-${Date.now().toString(36)}`;
+    const left = loadOrders(target).map((o) => o.receipt);
+    if (left.length) removeOrders(target, left);
+    try {
+      await ctx.step('park', async () => {
+        if (!enqueueOrder('text', null, target, receipt, { msgId: receipt })) throw new Error('the queue did not park the order');
+        const mine = loadOrders(target).filter((o) => o.receipt === receipt);
+        if (mine.length !== 1) throw new Error(`read back ${mine.length} orders instead of 1`);
+      });
+      await ctx.step('reads', async () => {
+        const start = performance.now();
+        for (let n = 0; n < DELIVERY_QUEUE_READS; n++) {
+          const got = loadOrders(target);
+          if (got.length !== 1 || got[0].receipt !== receipt) throw new Error(`read ${n + 1} answered ${got.length} orders`);
+        }
+        const each = (performance.now() - start) / DELIVERY_QUEUE_READS;
+        if (each > DELIVERY_QUEUE_READ_MAX_MS) throw new Error(`a read took ${each.toFixed(2)} ms on average (limit ${DELIVERY_QUEUE_READ_MAX_MS} ms)`);
+      });
+      await ctx.step('remove', async () => {
+        const gone = removeOrders(target, [receipt]);
+        if (gone.length !== 1) throw new Error(`removed ${gone.length} orders instead of 1`);
+        const still = loadOrders(target).length;
+        if (still !== 0) throw new Error(`${still} orders still read after the removal`);
+      });
+    } finally {
+      const rest = loadOrders(target).map((o) => o.receipt);
+      if (rest.length) removeOrders(target, rest);
+    }
+  },
+});
+
+/**
  * 3767i (0.134.6): the P2P line's frames on this device's core — the start
  * module, on the device's own engine (WebKit, the Android WebView, WebView2),
  * not only in the gate's browser. The compact frame packs and reads back a
@@ -11952,6 +12001,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   pcFolder,
   providerChain,
   appCore,
+  deliveryQueue,
   p2pFrames,
   syncHistory,
   meshPieces,

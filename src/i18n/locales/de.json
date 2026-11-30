@@ -9728,6 +9728,14 @@
             "lock": "Regeln der App-Sperre aus dem Kern"
           }
         },
+        "delivery-queue": {
+          "title": "Warteschlange der Zustellung",
+          "steps": {
+            "park": "Test-Auftrag ablegen",
+            "reads": "300-mal zurücklesen, schnell",
+            "remove": "Test-Auftrag entfernen"
+          }
+        },
         "p2p-frames": {
           "title": "P2P-Rahmen laufen im Kern",
           "steps": {
