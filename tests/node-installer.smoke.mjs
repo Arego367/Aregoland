@@ -44,6 +44,16 @@
 //      refused); a certificate brought along is set in without Let's Encrypt,
 //      no renewal hook, and the installer says it does not renew itself; only
 //      half of it given → no video
+//  10. (5566) the house line: no name → off and said so, no port opened;
+//      with video and no own name → the video name, its certificate, its
+//      renewal hook also telling the node (main process only), port 8443 in
+//      the firewall and the four HOUSE_LINE_ settings the node accepts
+//      (houseLineConfig), the door asked under its name; an own name → checked,
+//      its own Let's Encrypt certificate and hook, kept on a second run; a
+//      name pointing elsewhere, a traffic node, half a brought-along
+//      certificate → no house line; a brought-along one → set in, no
+//      renewal, said so; a port on another door → 8443, said so; a door
+//      not answering → said so
 //
 // Runs as:  node tests/node-installer.smoke.mjs
 import { spawnSync } from "node:child_process";
@@ -94,7 +104,7 @@ try {
     if (found) symlinkSync(found, path.join(realbin, tool));
   }
 
-  function run({ name, keyLogin = true, creds = true, docker = false, badSha = false, root = null, keysFor = null, sudoUser = null, args = [], env = {}, from = fixture, nameCheck = "OK 198.51.100.7" }) {
+  function run({ lineAnswers = true, name, keyLogin = true, creds = true, docker = false, badSha = false, root = null, keysFor = null, sudoUser = null, args = [], env = {}, from = fixture, nameCheck = "OK 198.51.100.7" }) {
     const dir = path.join(work, name);
     mkdirSync(dir, { recursive: true });
     const R = root ?? path.join(dir, "root");
@@ -110,6 +120,9 @@ try {
     mkdirSync(files, { recursive: true });
     for (const f of readdirSync(from)) writeFileSync(path.join(files, f), readFileSync(path.join(from, f)));
     writeFileSync(path.join(files, path.basename(lkTar)), readFileSync(lkTar));
+    // 5566: the house line's answer to the installer's question (GET /house-line).
+    if (lineAnswers) writeFileSync(path.join(files, "house-line"), '{"service":"aregoland-house-line","v":1}');
+    else rmSync(path.join(files, "house-line"), { force: true });
     if (badSha) writeFileSync(path.join(files, "knoten-bundle.tar.gz.sha256"), `${"0".repeat(64)}  knoten-bundle.tar.gz\n`);
 
     const stubs = path.join(dir, "stubs");
@@ -151,6 +164,7 @@ with tarfile.open(f, "r:gz") as t:
     stub("npm", "exit 0");
     stub("uname", "echo x86_64");
     stub("nproc", "echo 2");
+    stub("sleep", "exit 0");
     // certbot: the certificate as Let's Encrypt leaves it, for the -d name.
     stub("certbot", `d=""; while [ $# -gt 0 ]; do [ "$1" = -d ] && d="$2"; shift; done
 mkdir -p "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d"; echo CERT > "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d/fullchain.pem"; echo KEY > "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d/privkey.pem"`);
@@ -314,6 +328,55 @@ exit 0`);
   ok(oc.out.includes("Es erneuert sich NICHT selbst") && !oc.out.includes("erneuert sich selbst."), "and the installer says it does not renew itself");
   const half = run({ name: "halfcert", env: { ...venv, AREGOLAND_VIDEO_CERT: path.join(certDir, "fullchain.pem") } });
   ok(half.res.status === 0 && !/^LIVEKIT_/m.test(envOf(half)) && !/^certbot /m.test(half.calls) && half.out.includes("müssen beide auf eine Datei zeigen"), "only the certificate, no key: no video, said why");
+
+  console.log("10. the house line (5566)");
+  const { houseLineConfig } = await import("../daemon/config.js");
+  const envLines = (r) => Object.fromEntries(envOf(r).split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  ok(!/^HOUSE_LINE_/m.test(envOf(a)) && a.out.includes("Haus-Leitung: aus") && !/8443/.test(fw), "no name: no house line, said so, no port opened");
+  const vl = envLines(v);
+  const vcfg = houseLineConfig(vl);
+  ok(vl.HOUSE_LINE_URL === "wss://video.example.org:8443" && vl.HOUSE_LINE_PORT === "8443" && vl.HOUSE_LINE_TLS_CERT === "/etc/aregoland-node/tls/cert.pem"
+    && vl.HOUSE_LINE_TLS_KEY === "/etc/aregoland-node/tls/key.pem" && vcfg?.port === 8443 && vcfg.tls?.certFile === "/etc/aregoland-node/tls/cert.pem" && vcfg.url === "wss://video.example.org:8443",
+    "with video: the video name and its certificate, settings the node accepts");
+  ok((v.calls.match(/^certbot /gm) ?? []).length === 1 && /systemctl kill --kill-who=main -s HUP aregoland-node /.test(read(path.join(v.R, "usr/local/sbin/aregoland-node-cert")))
+    && !existsSync(path.join(v.R, "usr/local/sbin/aregoland-node-line-cert")), "one certificate; its renewal hook tells the node's main process too");
+  ok(/tcp dport 8443 accept/.test(read(path.join(v.R, "etc/aregoland-node/firewall.nft"))) && v.out.includes("Firewall: herein nur SSH (2222), 80/443 und 7881 und 8443 (Haus-Leitung)."), "port 8443 open in the firewall, said so");
+  ok(/^curl -fsS --max-time 5 https:\/\/video\.example\.org:8443\/house-line$/m.test(v.calls) && v.out.includes("Haus-Leitung: antwortet unter wss://video.example.org:8443.")
+    && v.out.includes("Ihr Zertifikat von Let's Encrypt erneuert sich selbst."), "the door asked under its name, it answers, renews itself");
+  ok((read(path.join(v.R, "usr/local/sbin/aregoland-node-cert")).match(/aregoland-node 2>/g) ?? []).length === 1, "the second run adds the node to the hook no second time");
+
+  const lenv = { AREGOLAND_HOUSE_LINE_DOMAIN: "Haus.Example.org" };
+  const hl = run({ name: "line", env: lenv });
+  const hlv = envLines(hl);
+  const hook = read(path.join(hl.R, "usr/local/sbin/aregoland-node-line-cert"));
+  ok(hl.res.status === 0 && hlv.HOUSE_LINE_URL === "wss://haus.example.org:8443" && hlv.HOUSE_LINE_TLS_CERT === "/etc/aregoland-node/line-tls/cert.pem"
+    && houseLineConfig(hlv)?.tls?.keyFile === "/etc/aregoland-node/line-tls/key.pem", `an own name: its own certificate place, settings the node accepts ${hl.res.status ? hl.out.slice(-400) : ""}`);
+  ok(/^node name-check\.js haus\.example\.org --shell$/m.test(hl.calls) && /^certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email --preferred-challenges http -d haus\.example\.org --deploy-hook \/usr\/local\/sbin\/aregoland-node-line-cert$/m.test(hl.calls),
+    "the name checked, its certificate asked of Let's Encrypt without an e-mail address, renewed through its own hook");
+  ok(read(path.join(hl.R, "etc/aregoland-node/line-tls/cert.pem")) === "CERT\n" && read(path.join(hl.R, "etc/aregoland-node/line-tls/key.pem")) === "KEY\n"
+    && /systemctl kill --kill-who=main -s HUP aregoland-node /.test(hook) && /live\/haus\.example\.org\/fullchain\.pem/.test(hook), "the hook put it where the node reads it and tells the node's main process");
+  const hl2 = run({ name: "line", root: hl.R });
+  ok(hl2.res.status === 0 && envOf(hl2).includes("HOUSE_LINE_URL=wss://haus.example.org:8443") && (hl2.calls.match(/^certbot /gm) ?? []).length === 1, "a second run keeps it, asks for no new certificate");
+
+  const hle = run({ name: "lineelse", env: lenv, nameCheck: "NO elsewhere 203.0.113.9" });
+  ok(hle.res.status === 0 && !/^HOUSE_LINE_/m.test(envOf(hle)) && !/^certbot /m.test(hle.calls) && hle.out.includes("Haus-Leitung: Der Name haus.example.org zeigt nicht auf diesen Server"),
+    "a name pointing elsewhere: no house line, no certificate asked, said so");
+  const hlt = run({ name: "linetraffic", args: ["--traffic"], env: { ...venv, ...lenv } });
+  ok(hlt.res.status === 0 && !/^HOUSE_LINE_/m.test(envOf(hlt)) && !hlt.out.includes("Haus-Leitung"), "a traffic node: no house line");
+  const hlo = run({ name: "lineown", env: { ...lenv, AREGOLAND_HOUSE_LINE_CERT: path.join(certDir, "fullchain.pem"), AREGOLAND_HOUSE_LINE_KEY: path.join(certDir, "privkey.pem") } });
+  ok(hlo.res.status === 0 && envOf(hlo).includes("HOUSE_LINE_TLS_CERT=/etc/aregoland-node/line-tls/cert.pem") && read(path.join(hlo.R, "etc/aregoland-node/line-tls/cert.pem")) === "OWNCERT\n"
+    && !/^certbot /m.test(hlo.calls) && !existsSync(path.join(hlo.R, "usr/local/sbin/aregoland-node-line-cert")) && hlo.out.includes("erneuert sich NICHT selbst"),
+    "a certificate brought along: set in, no Let's Encrypt, no hook, said it does not renew");
+  ok(oc.res.status === 0 && envOf(oc).includes("HOUSE_LINE_TLS_CERT=/etc/aregoland-node/tls/cert.pem") && oc.out.includes("Ihr Zertifikat ist mitgebracht"),
+    "the video name with a brought-along video certificate: that one, said it does not renew");
+  const hlh = run({ name: "linehalf", env: { ...lenv, AREGOLAND_HOUSE_LINE_CERT: path.join(certDir, "fullchain.pem") } });
+  ok(hlh.res.status === 0 && !/^HOUSE_LINE_/m.test(envOf(hlh)) && hlh.out.includes("AREGOLAND_HOUSE_LINE_KEY müssen beide"), "half a brought-along certificate: no house line, said why");
+  const hlp = run({ name: "lineport", env: { ...lenv, AREGOLAND_HOUSE_LINE_PORT: "7881" } });
+  ok(hlp.res.status === 0 && envOf(hlp).includes("HOUSE_LINE_PORT=8443") && hlp.out.includes("Port „7881“ geht nicht"), "a port of another door: 8443, said so");
+  const hlp2 = run({ name: "lineport2", env: { ...lenv, AREGOLAND_HOUSE_LINE_PORT: "9443" } });
+  ok(envOf(hlp2).includes("HOUSE_LINE_URL=wss://haus.example.org:9443") && /tcp dport 9443 accept/.test(read(path.join(hlp2.R, "etc/aregoland-node/firewall.nft"))), "another free port: taken, opened");
+  const hln = run({ name: "linesilent", env: lenv, lineAnswers: false });
+  ok(hln.res.status === 0 && hln.out.includes("antwortet (noch) nichts — ist Port 8443 von außen erreichbar?"), "a door not answering: said so, the install still done");
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

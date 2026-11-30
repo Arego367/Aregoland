@@ -302,6 +302,11 @@ async function main() {
     if (held) { wishes?.setHouseState(held); publicPage?.setHouseState(held); houseLists?.setHouseState(held); }
   }
 
+  // 5566: the installer's certificate hook sends SIGHUP after a renewal. Taken
+  // always, so a node without a house line (scoped, no state yet) is never
+  // ended by it — Node's default for SIGHUP is to exit.
+  process.on('SIGHUP', () => houseLine?.reload());
+
   // 5523a: the node's own door for the house's members — a main node for the
   // whole house only (it holds the house state that says who is a member).
   if (cfg.houseLine && houseState) {
@@ -314,7 +319,6 @@ async function main() {
     });
     houseLine.server.on('listening', () => log(`[line] Haus-Leitung offen (Port ${houseLine.server.address().port}${cfg.houseLine.tls ? ', TLS' : ', ohne TLS'})`));
     houseLine.server.on('error', (err) => log(`[line] Haus-Leitung nicht offen: ${err.code ?? err.message}`));
-    process.on('SIGHUP', () => houseLine?.reload());
   } else if (cfg.houseLine) {
     log('[daemon] HOUSE_LINE_PORT set, but this node holds no house state (scoped or traffic) — no house line');
   }

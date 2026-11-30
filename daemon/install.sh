@@ -33,6 +33,12 @@
 #      Weiterleiter (daemon/forwarder/: LiveKits Go-Bibliothek „server-sdk-go",
 #      Apache 2.0, und Pion, MIT) — kein weiterer Port, er verbindet sich nur
 #      nach außen. Leer lassen = ohne Video.
+#   2e. Haus-Leitung (5566, nur Haupt-Knoten): die eigene Tür des Knotens, an
+#      der sich die Mitglieder des Hauses anmelden (daemon/house-line-server.js).
+#      Ihr Name ist der Video-Name (Enter) oder ein eigener, geprüft wie oben;
+#      das Zertifikat von Let's Encrypt erneuert sich selbst (der Haken sagt es
+#      dem Knoten mit SIGHUP). Port 8443 (AREGOLAND_HOUSE_LINE_PORT), in der
+#      Firewall offen; am Ende fragt er die Tür unter ihrem Namen (/house-line).
 #   5. Den Schlüssel des Knotens an diesen Rechner gebunden versiegeln
 #      (systemd-creds): kein Passwort beim Neustart — aber wer den GANZEN Rechner
 #      hat (Platte samt System), kann ihn entsiegeln. Das sagt er am Ende.
@@ -40,8 +46,10 @@
 # Prüfaufbau (3741): `AREGOLAND_NODE_SERVER=https://dev.aregoland.eu` hängt den
 # Knoten an die Testwelt statt an den Live-Server; `AREGOLAND_VIDEO_CERT` und
 # `AREGOLAND_VIDEO_KEY` (PEM-Dateien) setzen ein mitgebrachtes Zertifikat ein,
-# wo Let's Encrypt den Server nicht erreicht (lokales Netz). Es erneuert sich
-# nicht selbst.
+# wo Let's Encrypt den Server nicht erreicht (lokales Netz), ebenso
+# `AREGOLAND_HOUSE_LINE_CERT` und `AREGOLAND_HOUSE_LINE_KEY` für die Haus-Leitung
+# (ohne sie nimmt eine Haus-Leitung unter dem Video-Namen dessen Zertifikat).
+# Es erneuert sich nicht selbst.
 #
 # `--update` (der tägliche Lauf): nur Schritt 1 + Dienst neu starten — außer der
 # Knoten wurde aus seinem Haus entfernt: dann fällt sein versiegelter Schlüssel (3510cn).
@@ -73,6 +81,9 @@ LIVEKIT_DIR="$R/opt/aregoland-livekit"
 LIVEKIT_CONF="$CONFDIR/livekit.yaml"
 TLS_DIR="$CONFDIR/tls"
 CERT_HOOK="$R/usr/local/sbin/aregoland-node-cert"
+# 5566: the house line's own certificate, when its name is not the video name.
+LINE_TLS_DIR="$CONFDIR/line-tls"
+LINE_CERT_HOOK="$R/usr/local/sbin/aregoland-node-line-cert"
 
 say() { echo "$@" >&2; }
 
@@ -403,6 +414,128 @@ LIVEKIT_NODE_IP=$VIDEO_IP"
     say "Video: Ein Verkehrs-Knoten ohne Video hat nichts zu tun — den Installer mit einem Namen noch einmal starten."
   fi
 fi
+# ── 2e. 5566: the house line — the node's own door for the house's members ───
+# A main node opens a door of its own where the members of the house log in
+# (daemon/house-line-server.js, card 6.73). It needs a name in the internet
+# and a certificate for it: the video name when there is one (Enter), else a
+# name asked here, checked like the video name (name-check.js), the
+# certificate from Let's Encrypt (certbot, no e-mail address, renews itself;
+# the hook hands the renewed one to the node and tells it to read it anew,
+# SIGHUP). A traffic node holds no house state and opens no house line.
+# Asked once; a second run keeps the HOUSE_LINE_ lines.
+LINE_LINES=""
+if [[ -f "$ENV_FILE" ]]; then LINE_LINES="$(grep -E '^HOUSE_LINE_(PORT|TLS_CERT|TLS_KEY|URL)=' "$ENV_FILE" || true)"; fi
+VIDEO_NAME="$(sed -n 's#^LIVEKIT_URL=wss://##p' <<< "$VIDEO_LINES")"
+if [[ "$KIND" != "traffic" && -z "$LINE_LINES" ]]; then
+  say ""
+  say "Haus-Leitung: Die Mitglieder des Hauses verbinden sich direkt mit diesem Server. Dafür braucht"
+  say "       er einen Namen im Internet, zum Beispiel haus.mein-haus.de (ein A-Eintrag mit der Adresse"
+  say "       dieses Servers)."
+  if [[ -n "$VIDEO_NAME" ]]; then
+    HD="$(ask_tty "Name für die Haus-Leitung (Enter = $VIDEO_NAME): " AREGOLAND_HOUSE_LINE_DOMAIN | tr 'A-Z' 'a-z')"
+    HD="${HD:-$VIDEO_NAME}"
+  else
+    HD="$(ask_tty 'Name für die Haus-Leitung (leer = ohne): ' AREGOLAND_HOUSE_LINE_DOMAIN | tr 'A-Z' 'a-z')"
+  fi
+  if [[ -n "$HD" ]] && ! [[ "$HD" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]]; then
+    say "Haus-Leitung: „$HD“ ist kein gültiger Name — ohne Haus-Leitung weiter."
+    HD=""
+  fi
+  # Its port: 8443 unless AREGOLAND_HOUSE_LINE_PORT names another; never one
+  # of the node's other doors (80, 443, the video server's 7880/7881, the
+  # public page's 8780), never one below 1024 (the node runs without the
+  # right to bind those).
+  LP="${AREGOLAND_HOUSE_LINE_PORT:-8443}"
+  if ! [[ "$LP" =~ ^[0-9]+$ ]] || (( LP < 1024 || LP > 65535 )) || [[ " 7880 7881 8780 " == *" $LP "* ]]; then
+    say "Haus-Leitung: Port „$LP“ geht nicht (1024–65535, nicht 7880, 7881 oder 8780) — nehme 8443."
+    LP=8443
+  fi
+  if [[ -n "$HD" && "$HD" != "$VIDEO_NAME" ]]; then
+    read -r NC_STATE NC_A NC_B <<< "$(cd "$APPDIR" && node name-check.js "$HD" --shell 2>/dev/null || true)"
+    if [[ "${NC_STATE:-}" != "OK" ]]; then
+      if [[ "${NC_A:-}" == "unknown" ]]; then
+        say "Haus-Leitung: Den Namen $HD gibt es im Internet (noch) nicht."
+      else
+        say "Haus-Leitung: Der Name $HD zeigt nicht auf diesen Server."
+      fi
+      [[ -n "${NC_B:-}" ]] && say "       Setze beim Anbieter deiner Domain einen A-Eintrag für $HD auf: ${NC_B//,/ oder }"
+      say "       Das kann bis zu einer Stunde dauern. Danach den Installer einfach noch einmal starten."
+      HD=""
+    else
+      say "Haus-Leitung: $HD zeigt auf diesen Server."
+    fi
+  fi
+  # A certificate brought along (AREGOLAND_HOUSE_LINE_CERT + _KEY, PEM), as
+  # for video — a test rig Let's Encrypt cannot reach. It does not renew itself.
+  OWN_LCERT="${AREGOLAND_HOUSE_LINE_CERT:-}"
+  OWN_LKEY="${AREGOLAND_HOUSE_LINE_KEY:-}"
+  if [[ -n "$HD" && ( -n "$OWN_LCERT" || -n "$OWN_LKEY" ) ]] && ! [[ -s "$OWN_LCERT" && -s "$OWN_LKEY" ]]; then
+    say "Haus-Leitung: AREGOLAND_HOUSE_LINE_CERT und AREGOLAND_HOUSE_LINE_KEY müssen beide auf eine Datei zeigen — ohne Haus-Leitung weiter."
+    HD=""
+  fi
+  LINE_CERT_PATH=""
+  if [[ -n "$HD" && "$HD" == "$VIDEO_NAME" && -z "$OWN_LCERT" && -s "$TLS_DIR/cert.pem" ]]; then
+    # The video name: its certificate serves the house line too. Its
+    # renewal hook (if it renews) now also tells the node.
+    LINE_CERT_PATH="/etc/aregoland-node/tls"
+    if [[ -x "$CERT_HOOK" ]] && ! grep -q 'aregoland-node 2>' "$CERT_HOOK"; then
+      echo "systemctl kill --kill-who=main -s HUP aregoland-node 2>/dev/null || true" >> "$CERT_HOOK"
+    fi
+    say "Haus-Leitung: nutzt das Zertifikat des Video-Namens $HD."
+  elif [[ -n "$HD" && -n "$OWN_LCERT" ]]; then
+    mkdir -p "$LINE_TLS_DIR"
+    cp "$OWN_LCERT" "$LINE_TLS_DIR/cert.pem"
+    cp "$OWN_LKEY" "$LINE_TLS_DIR/key.pem"
+    chmod 600 "$LINE_TLS_DIR/cert.pem" "$LINE_TLS_DIR/key.pem"
+    chown "$NODE_USER":"$NODE_USER" "$LINE_TLS_DIR" "$LINE_TLS_DIR/cert.pem" "$LINE_TLS_DIR/key.pem"
+    rm -f "$LINE_CERT_HOOK"
+    LINE_CERT_PATH="/etc/aregoland-node/line-tls"
+    say "Haus-Leitung: das mitgebrachte Zertifikat für $HD ist eingesetzt."
+  elif [[ -n "$HD" ]]; then
+    command -v certbot >/dev/null 2>&1 || pkg_install certbot || true
+    if ! command -v certbot >/dev/null 2>&1; then
+      say "Haus-Leitung: certbot (für das Zertifikat von Let's Encrypt) ließ sich nicht installieren — ohne Haus-Leitung weiter."
+      HD=""
+    else
+      # The renewal hook: copies the certificate where the node (its own
+      # user) reads it, and tells the node — its main process only, never
+      # the forwarders it starts — to read it anew.
+      mkdir -p "$(dirname "$LINE_CERT_HOOK")" "$LINE_TLS_DIR"
+      cat > "$LINE_CERT_HOOK" <<HOOK
+#!/usr/bin/env bash
+# Aregoland-Haus-Knoten (5566): das erneuerte Zertifikat für die Haus-Leitung.
+set -euo pipefail
+cp "$R/etc/letsencrypt/live/$HD/fullchain.pem" "$LINE_TLS_DIR/cert.pem"
+cp "$R/etc/letsencrypt/live/$HD/privkey.pem" "$LINE_TLS_DIR/key.pem"
+chmod 600 "$LINE_TLS_DIR/cert.pem" "$LINE_TLS_DIR/key.pem"
+chown $NODE_USER:$NODE_USER "$LINE_TLS_DIR" "$LINE_TLS_DIR/cert.pem" "$LINE_TLS_DIR/key.pem"
+systemctl kill --kill-who=main -s HUP aregoland-node 2>/dev/null || true
+HOOK
+      chmod 755 "$LINE_CERT_HOOK"
+      say "Haus-Leitung: hole das Zertifikat bei Let's Encrypt (ohne E-Mail-Adresse) …"
+      if certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email \
+           --preferred-challenges http -d "$HD" --deploy-hook /usr/local/sbin/aregoland-node-line-cert >/dev/null 2>&1 \
+         && [[ -f "$R/etc/letsencrypt/live/$HD/fullchain.pem" ]]; then
+        "$LINE_CERT_HOOK" || true
+        LINE_CERT_PATH="/etc/aregoland-node/line-tls"
+      else
+        rm -f "$LINE_CERT_HOOK"
+        say "Haus-Leitung: Let's Encrypt hat kein Zertifikat ausgestellt — ist Port 80 von außen erreichbar? Ohne Haus-Leitung weiter."
+        HD=""
+      fi
+    fi
+  fi
+  if [[ -n "$HD" && -n "$LINE_CERT_PATH" ]]; then
+    LINE_LINES="HOUSE_LINE_PORT=$LP
+HOUSE_LINE_TLS_CERT=$LINE_CERT_PATH/cert.pem
+HOUSE_LINE_TLS_KEY=$LINE_CERT_PATH/key.pem
+HOUSE_LINE_URL=wss://$HD:$LP"
+  fi
+fi
+LINE_PORT="$(sed -n 's/^HOUSE_LINE_PORT=//p' <<< "$LINE_LINES")"
+LINE_FW=""
+[[ -n "$LINE_PORT" ]] && LINE_FW="    tcp dport $LINE_PORT accept
+"
 {
   echo "AREGOLAND_SERVER_URL=$SERVER_URL"
   echo "AREGOLAND_WS_URL=$WS_URL"
@@ -411,6 +544,7 @@ fi
   echo "NODE_KIND=$KIND"
   if [[ -n "$S3_LINES" ]]; then printf '%s\n' "$S3_LINES"; fi
   if [[ -n "$VIDEO_LINES" ]]; then printf '%s\n' "$VIDEO_LINES"; fi
+  if [[ -n "$LINE_LINES" ]]; then printf '%s\n' "$LINE_LINES"; fi
 } > "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 
@@ -535,7 +669,7 @@ else
   command -v nft >/dev/null 2>&1 || pkg_install nftables || true
   if command -v nft >/dev/null 2>&1; then
     cat > "$CONFDIR/firewall.nft" <<NFT
-# Aregoland-Haus-Knoten (3510bp): herein nur SSH, TLS und WebRTC.
+# Aregoland-Haus-Knoten (3510bp): herein nur SSH, TLS, WebRTC und die Haus-Leitung (5566).
 table inet aregoland_node
 delete table inet aregoland_node
 table inet aregoland_node {
@@ -547,7 +681,7 @@ table inet aregoland_node {
     tcp dport $SSH_PORT accept
     tcp dport { 80, 443, 7881 } accept
     udp dport 7881 accept
-  }
+$LINE_FW  }
 }
 NFT
     cat > "$UNIT_DIR/aregoland-node-firewall.service" <<UNIT
@@ -565,7 +699,7 @@ ExecStop=/usr/sbin/nft delete table inet aregoland_node
 [Install]
 WantedBy=multi-user.target
 UNIT
-    say "Firewall: herein nur SSH ($SSH_PORT), 80/443 und 7881."
+    say "Firewall: herein nur SSH ($SSH_PORT), 80/443 und 7881${LINE_PORT:+ und $LINE_PORT (Haus-Leitung)}."
   else
     say "Firewall: nft nicht verfügbar — keine Firewall eingerichtet."
   fi
@@ -691,5 +825,35 @@ if [[ "$VIDEO_ON" -eq 1 ]]; then
   fi
 else
   say "Video: aus — dieser Server trägt keine Anrufe."
+fi
+# 5566: is the house line reachable under its name? The installer's own
+# question to the door (GET /house-line), a few seconds while the node starts.
+LINE_URL="$(sed -n 's/^HOUSE_LINE_URL=//p' <<< "$LINE_LINES")"
+if [[ -n "$LINE_URL" ]]; then
+  LINE_HTTPS="https://${LINE_URL#wss://}/house-line"
+  LINE_OK=0
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if curl -fsS --max-time 5 "$LINE_HTTPS" 2>/dev/null | grep -q '"aregoland-house-line"'; then LINE_OK=1; break; fi
+    sleep 1
+  done
+  if [[ "$LINE_OK" -eq 1 ]]; then
+    say "Haus-Leitung: antwortet unter $LINE_URL."
+  else
+    say "Haus-Leitung: unter $LINE_URL antwortet (noch) nichts — ist Port $LINE_PORT von außen erreichbar?"
+    say "       Nachsehen:  journalctl -u $SERVICE | grep line"
+  fi
+  LINE_CERT_NOW="$(sed -n 's/^HOUSE_LINE_TLS_CERT=//p' <<< "$LINE_LINES")"
+  LINE_RENEWS=0
+  [[ "$LINE_CERT_NOW" == /etc/aregoland-node/line-tls/* && -x "$LINE_CERT_HOOK" ]] && LINE_RENEWS=1
+  [[ "$LINE_CERT_NOW" == /etc/aregoland-node/tls/* && -x "$CERT_HOOK" ]] && LINE_RENEWS=1
+  if [[ "$LINE_RENEWS" -eq 0 ]]; then
+    say "       Ihr Zertifikat ist mitgebracht und erneuert sich NICHT selbst: vor seinem Ablauf neu ablegen"
+    say "       ($LINE_CERT_NOW, Schlüssel daneben) und  systemctl kill -s HUP --kill-who=main $SERVICE"
+  else
+    say "       Ihr Zertifikat von Let's Encrypt erneuert sich selbst."
+  fi
+elif [[ "$KIND" != "traffic" ]]; then
+  say "Haus-Leitung: aus — die Mitglieder erreichen das Haus weiter über den Aregoland-Server."
+  say "       Einrichten: den Installer mit einem Namen noch einmal starten."
 fi
 say "Status:  systemctl status $SERVICE      Logs:  journalctl -u $SERVICE -f"
