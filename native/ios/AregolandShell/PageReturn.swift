@@ -50,6 +50,22 @@ struct PageReturn: Equatable {
         return n <= 0 ? 0 : (n <= steps.count ? steps[n - 1] : 60)
     }
 
+    /// 5496: the age of the page's process above which the shell renews it at
+    /// the page's own next reload. On the test iPhone the one WebContent
+    /// process kept growing across the page's reloads (~40 MB/h; 1.07 GB at
+    /// 18 h, 1.8–2.5 GB and killed for memory at 42–63 h, the page itself only
+    /// 12 min old) — WebKit keeps the process across a same-origin reload and
+    /// what the old page let go does not come back. 12 h stays near 0.5 GB.
+    static let renewAfterSeconds: Double = 12 * 60 * 60
+
+    /// 5496: whether the page's own reload is made in a fresh process instead
+    /// (a new web view on the same data store). Only at a reload — the old page
+    /// is leaving anyway, nothing typed is lost — and not while the camera or
+    /// the microphone runs.
+    static func renewAtReload(processAgeSeconds: Double, capturing: Bool) -> Bool {
+        !capturing && processAgeSeconds >= renewAfterSeconds
+    }
+
     /// Tries in a row since the page last finished.
     private(set) var tries = 0
     /// The page has not drawn since its process ended or a load failed.

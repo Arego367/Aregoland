@@ -79,6 +79,28 @@ enum PageReturnCheck {
             (.terminated, .loadNow), (.loadAsked, .none), (.committed, .none),
             (.becameActive, .none),
         ])
+        // 5496: the page's own reload renews an aged process, never in a call.
+        let bound = PageReturn.renewAfterSeconds
+        let renewRows: [(String, Double, Bool, Bool)] = [
+            ("a young process keeps the reload", bound - 1, false, false),
+            ("an aged process is renewed at the reload", bound, false, true),
+            ("a two-day process is renewed", 48 * 3600, false, true),
+            ("not while the camera or microphone runs", 48 * 3600, true, false),
+            ("the bound lies between 6 h and 24 h", 6 * 3600 - 1, false, false),
+        ]
+        for (name, age, capturing, want) in renewRows {
+            let got = PageReturn.renewAtReload(processAgeSeconds: age, capturing: capturing)
+            if got != want {
+                FileHandle.standardError.write(Data("X \(name): age \(age) capturing \(capturing) gave \(got)\n".utf8))
+                misses += 1
+            } else {
+                print("ok \(name)")
+            }
+        }
+        if bound > 24 * 3600 {
+            FileHandle.standardError.write(Data("X the bound \(bound) s is past a day: the kills came from 42 h\n".utf8))
+            misses += 1
+        }
         if misses > 0 { exit(1) }
         print("page return: all cases green")
     }

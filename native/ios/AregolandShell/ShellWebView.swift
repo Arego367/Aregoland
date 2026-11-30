@@ -42,22 +42,74 @@ enum ShellOrigin {
 #if os(iOS)
 struct ShellWebView: UIViewRepresentable {
     func makeCoordinator() -> ShellCoordinator { ShellCoordinator() }
-    func makeUIView(context: Context) -> WKWebView { makeShellWebView(context.coordinator) }
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func makeUIView(context: Context) -> ShellHost { ShellHost(context.coordinator) }
+    func updateUIView(_ uiView: ShellHost, context: Context) {}
 }
+typealias ShellPlatformView = UIView
 #else
 struct ShellWebView: NSViewRepresentable {
     func makeCoordinator() -> ShellCoordinator { ShellCoordinator() }
-    func makeNSView(context: Context) -> WKWebView { makeShellWebView(context.coordinator) }
-    func updateNSView(_ nsView: WKWebView, context: Context) {}
+    func makeNSView(context: Context) -> ShellHost { ShellHost(context.coordinator) }
+    func updateNSView(_ nsView: ShellHost, context: Context) {}
 }
+typealias ShellPlatformView = NSView
 #endif
 
-private func makeShellWebView(_ coordinator: ShellCoordinator) -> WKWebView {
+/// Holds the page's web view (5496) so the shell can put a fresh one in its
+/// place: WebKit keeps the page's process across the page's own reloads and
+/// that process grows over days until the system kills it (PageReturn
+/// `renewAfterSeconds`). A new web view is a new process; it shares the old
+/// one's data store, so the page finds its storage as it left it.
+final class ShellHost: ShellPlatformView {
+    private let coordinator: ShellCoordinator
+    private(set) var webView: WKWebView
+
+    init(_ coordinator: ShellCoordinator) {
+        self.coordinator = coordinator
+        webView = makeShellWebView(coordinator, store: nil, url: ShellOrigin.startURL)
+        super.init(frame: .zero)
+        place(webView)
+        coordinator.host = self
+    }
+
+    required init?(coder: NSCoder) { fatalError("not from a storyboard") }
+
+    private func place(_ view: WKWebView) {
+        view.frame = bounds
+        #if os(iOS)
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        #else
+        view.autoresizingMask = [.width, .height]
+        #endif
+        addSubview(view)
+    }
+
+    /// The page in a fresh web view (a fresh process) at `url`; the old view
+    /// is let go, and with it its process.
+    func renew(at url: URL) {
+        let old = webView
+        old.navigationDelegate = nil
+        old.uiDelegate = nil
+        old.stopLoading()
+        old.configuration.userContentController.removeAllScriptMessageHandlers()
+        let fresh = makeShellWebView(coordinator, store: old.configuration.websiteDataStore, url: url)
+        place(fresh)
+        webView = fresh
+        old.removeFromSuperview()
+    }
+}
+
+/// A web view with the shell's settings, loading `url`. `store` is the data
+/// store of the view it replaces (5496); nil = the app's first view.
+private func makeShellWebView(_ coordinator: ShellCoordinator, store: WKWebsiteDataStore?, url: URL) -> WKWebView {
     let config = WKWebViewConfiguration()
-    #if DEBUG
-    if DebugDriver.fresh { DebugDriver.freshStart(config) }
-    #endif
+    if let store {
+        config.websiteDataStore = store
+    } else {
+        #if DEBUG
+        if DebugDriver.fresh { DebugDriver.freshStart(config) }
+        #endif
+    }
     config.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: ShellOrigin.scheme)
     // Calls start audio and video without a tap on the element.
     #if os(iOS)
@@ -90,9 +142,9 @@ private func makeShellWebView(_ coordinator: ShellCoordinator) -> WKWebView {
     view.navigationDelegate = coordinator
     view.uiDelegate = coordinator
     coordinator.watch(view)
-    coordinator.loadStart(view, why: "start", armWatchdog: false)
+    coordinator.loadStart(view, url: url, why: store == nil ? "start" : "renewed", armWatchdog: store != nil, counted: false)
     #if DEBUG
-    DebugStage.note("web view made, loading \(ShellOrigin.startURL.absoluteString)")
+    DebugStage.note("web view made, loading \(url.absoluteString)")
     #endif
     return view
 }
@@ -104,6 +156,8 @@ enum PageCounts {
     static var ends = 0
     static var loadFails = 0
     static var reloads = 0
+    /// 5496: the page's aged process renewed at its own reload (`webRenewals`).
+    static var renewals = 0
 }
 
 final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
@@ -114,10 +168,18 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var pending: DispatchWorkItem?
     private weak var view: WKWebView?
     private var activeObserver: NSObjectProtocol?
+    /// 5496: the view that can put a fresh web view in place of this one.
+    weak var host: ShellHost?
+    /// 5496: when the page's current process started — with its web view, or
+    /// after the system ended the one before (the next load starts a new one).
+    private var processSince = Date()
 
     /// The app coming to the front looks whether the page is still broken.
+    /// A renewed web view (5496) is watched in place of the old one.
     func watch(_ webView: WKWebView) {
         view = webView
+        processSince = Date()
+        guard activeObserver == nil else { return }
         #if os(iOS)
         let name = UIApplication.didBecomeActiveNotification
         #else
@@ -135,14 +197,15 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// Loads the start page; a load of ours (not the first) gets a watchdog:
     /// no commit within `PageReturn.watchdogSeconds` → again.
-    func loadStart(_ webView: WKWebView, why: String, armWatchdog: Bool = true) {
+    func loadStart(_ webView: WKWebView, url: URL = ShellOrigin.startURL, why: String,
+                   armWatchdog: Bool = true, counted: Bool = true) {
         pending?.cancel()
         pending = nil
-        NSLog("KZPAGE load %@ (%@, try %ld)", ShellOrigin.startURL.absoluteString, why, pageReturn.tries)
+        NSLog("KZPAGE load %@ (%@, try %ld)", url.absoluteString, why, pageReturn.tries)
         _ = pageReturn.on(.loadAsked)
-        webView.load(URLRequest(url: ShellOrigin.startURL))
+        webView.load(URLRequest(url: url))
         guard armWatchdog else { return }
-        PageCounts.reloads += 1
+        if counted { PageCounts.reloads += 1 }
         let work = DispatchWorkItem { [weak self, weak webView] in
             guard let self, let webView else { return }
             self.act(self.pageReturn.on(.watchdog), webView, why: "no page after \(Int(PageReturn.watchdogSeconds)) s")
@@ -185,6 +248,7 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// that one load is not trusted — PageReturn tries again until a page finishes.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         PageCounts.ends += 1
+        processSince = Date()
         NSLog("KZPAGE the page's process ended")
         act(pageReturn.on(.terminated), webView, why: "process ended")
     }
@@ -213,6 +277,14 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = navigationAction.request.url
         let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        if mainFrame, navigationAction.navigationType == .reload, let url, ShellOrigin.matches(url),
+           let host, host.webView === webView, renewAtReload(webView) {
+            decisionHandler(.cancel)
+            PageCounts.renewals += 1
+            NSLog("KZPAGE renewing the page's process at its reload (%.1f h old)", Date().timeIntervalSince(processSince) / 3600)
+            DispatchQueue.main.async { host.renew(at: url) }
+            return
+        }
         if !mainFrame || ShellOrigin.matches(url) {
             decisionHandler(.allow)
             return
@@ -226,6 +298,12 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
             #endif
         }
         decisionHandler(.cancel)
+    }
+
+    /// 5496: the page's own reload goes to a fresh process once its process aged.
+    private func renewAtReload(_ webView: WKWebView) -> Bool {
+        let capturing = webView.cameraCaptureState != .none || webView.microphoneCaptureState != .none
+        return PageReturn.renewAtReload(processAgeSeconds: Date().timeIntervalSince(processSince), capturing: capturing)
     }
 
     /// Camera and microphone only for the bundle's own page (calls, photos);
