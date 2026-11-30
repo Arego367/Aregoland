@@ -501,6 +501,24 @@ export class SpaceCallManager {
   }
 
   /**
+   * 5519: everything the line to this participant received so far (its
+   * transports' bytesReceived — every packet, not only audio) and whether it
+   * runs direct or over the relay; null without a line or stats. grosseltern
+   * had no audio report from freund for 30 s while its line stood connected —
+   * this says whether any packet came in at all.
+   */
+  async peerLineBytesIn(deviceId: string): Promise<{ bytes: number; route: string } | null> {
+    const pc = this.meshPeers.get(deviceId)?.pc;
+    if (!pc) return null;
+    const stats = await readStats(pc);
+    if (!stats) return null;
+    let bytes = 0;
+    for (const r of stats.values()) if (r.type === 'transport' && typeof r.bytesReceived === 'number') bytes += r.bytesReceived;
+    const route = selectedRoute(stats);
+    return { bytes, route: !route ? 'kein Paar' : routeIsRelayed(route) ? 'Relay' : 'direkt' };
+  }
+
+  /**
    * 5155: the audio bytes this device sent to this participant so far (its
    * outbound-rtp reports), null without a mesh line or report — beside
    * `peerAudioBytesReceived` the test mode says which side stays silent.

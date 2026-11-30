@@ -2726,16 +2726,18 @@ const groupCallAccept = scenarioOf({
         // This side reads the partner's line, track and rising audio bytes; the partner's receipt says the same of this device.
         await ctx.step('media', () => withCallTrail(since, (async () => {
           const until = Date.now() + GROUP_CALL_MEDIA_MS;
-          let mine = { ok: false, text: 'nicht geprüft' };
+          let mine: { ok: boolean; text: string; sending?: string } = { ok: false, text: 'nicht geprüft' };
           for (;;) {
             if (!mine.ok) mine = await groupMediaCheck(groupCall, p.deviceId);
             const theirs = hasReceipt(p.deviceId, groupMediaNonce(nonce));
             if (mine.ok && theirs) return;
             if (ctx.signal.aborted) throw new Error('abgebrochen');
             if (Date.now() > until) {
+              // 5519: freund heard grosseltern, grosseltern heard nothing from freund — a fresh read says whether this side sent to it then.
+              const now = theirs || !mine.ok ? mine : await groupMediaCheck(groupCall, p.deviceId);
               throw new Error([
                 mine.ok ? null : `hier kein Ton von ${p.role}: ${mine.text}`,
-                theirs ? null : `${p.role} meldet keinen Ton von hier`,
+                theirs ? null : `${p.role} meldet keinen Ton von hier${mine.ok && now.sending ? ` (hier ${now.sending})` : ''}`,
               ].filter(Boolean).join('; ') + ` (${Math.round(GROUP_CALL_MEDIA_MS / 1000)} s gewartet)`);
             }
             await pause(1_000, ctx.signal);

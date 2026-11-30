@@ -8,6 +8,9 @@
 // 5518: the partner's end report is sent again after a failed send, and the
 // last failure is named.
 //
+// 5519: no audio names what the line itself received and its route; the
+// check hands its sending part on its own for the caller's red.
+//
 // Runs as:  npx tsx tests/testmode-group-media.smoke.mjs
 
 const store = new Map();
@@ -28,7 +31,7 @@ try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node
 globalThis.location = { href: 'https://dev.aregoland.eu/', origin: 'https://dev.aregoland.eu', hostname: 'dev.aregoland.eu', host: 'dev.aregoland.eu', protocol: 'https:' };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { groupMediaCheck, sendStands, deafKey, sendReport } = await import('../src/app/lib/testmode/partner-half.ts');
+const { groupMediaCheck, sendStands, deafKey, sendReport, lineInText } = await import('../src/app/lib/testmode/partner-half.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -98,6 +101,22 @@ ok(deafKey('sendet nichts (5 B); Audio-Bytes stehen (10)') !== deafKey('Audio-By
   tries = 0;
   const lost = await sendReport('p', 't', (w) => why.push(w), async () => { tries += 1; throw new Error('offline'); }, noWait);
   ok(!lost && tries === 3 && why[0] === '3× offline', `report: three failed sends are named, no fourth (${tries}, ${why[0]})`);
+}
+
+{
+  // 5519: grosseltern had no audio report from freund for 30 s, its line connected.
+  const m = await groupMediaCheck(group([
+    { line: true, track: true, bytes: null, sent: 0, lineIn: { bytes: 0, route: 'direkt' } },
+    { line: true, track: true, bytes: null, sent: 6296, lineIn: { bytes: 0, route: 'direkt' } },
+  ]), 'p', noWait);
+  ok(!m.ok && m.text === 'kein Audio-Empfang gemeldet (Leitung rein 0→0 B, direkt); sendet 0→6296 B', `line-in named beside no audio: ${m.text}`);
+  ok(m.sending === 'sendet 0→6296 B', `sending part on its own: ${m.sending}`);
+  ok(lineInText(undefined, undefined) === '' && lineInText(null, null) === ' (Leitung rein: nicht gelesen)', 'line-in unread / old bridge');
+  const h = await groupMediaCheck(group([
+    { line: true, track: true, bytes: 1, sent: 9 },
+    { line: true, track: true, bytes: 5, sent: 9, sendState: state },
+  ]), 'p', noWait);
+  ok(h.ok && h.sending === `sendet nichts (9 B) [${state}]`, `standing send as its own part: ${h.sending}`);
 }
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

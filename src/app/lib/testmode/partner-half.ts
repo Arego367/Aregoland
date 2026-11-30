@@ -348,7 +348,7 @@ export async function groupMediaCheck(
   group: Pick<TestGroupCall, 'media'>,
   peer: string,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
-): Promise<{ ok: boolean; text: string }> {
+): Promise<{ ok: boolean; text: string; sending?: string }> {
   const first = await group.media(peer);
   if (!first) return { ok: false, text: 'kein Gruppen-Anruf mehr' };
   await wait(MEDIA_SAMPLE_MS);
@@ -359,16 +359,28 @@ export async function groupMediaCheck(
   if (!second.line) missing.push(second.lineState === undefined ? 'Leitung nicht verbunden' : `Leitung nicht verbunden (${second.lineState ?? 'keine Leitung'})`);
   if (!second.track) missing.push('keine Audio-Spur');
   const rising = first.bytes !== null && second.bytes !== null && second.bytes > first.bytes;
-  if (!rising) missing.push(second.bytes === null ? 'kein Audio-Empfang gemeldet' : `Audio-Bytes stehen (${second.bytes})`);
+  if (!rising) missing.push(`${second.bytes === null ? 'kein Audio-Empfang gemeldet' : `Audio-Bytes stehen (${second.bytes})`}${lineInText(first.lineIn, second.lineIn)}`);
   // 5204: sending that stands goes FIRST, with this side's state toward the
   // peer — the caller's red is cut at its end, and there the callee's
   // „sendet nichts" stood cut off (kind heard nothing from the iPhone).
   const silent = sendStands(first.sent, second.sent);
   const sent = silent ? '' : sentText(first.sent, second.sent);
   const lead = silent ? `${silent}${second.sendState ? ` [${second.sendState}]` : ''}; ` : '';
+  const sending = silent ? `${silent}${second.sendState ? ` [${second.sendState}]` : ''}` : sent.replace(/^; /, '');
   return missing.length
-    ? { ok: false, text: `${lead}${missing.join(', ')}${sent}` }
-    : { ok: true, text: `${lead}Ton kommt an (${first.bytes}→${second.bytes} B)${sent}` };
+    ? { ok: false, text: `${lead}${missing.join(', ')}${sent}`, sending }
+    : { ok: true, text: `${lead}Ton kommt an (${first.bytes}→${second.bytes} B)${sent}`, sending };
+}
+
+/**
+ * 5519: what the line itself received over the two reads, beside no audio:
+ * „ (Leitung rein 0→0 B, direkt)" — nothing reaches this end at all — or rising
+ * bytes without audio. Empty when the bridge does not read it.
+ */
+export function lineInText(first: { bytes: number; route: string } | null | undefined, second: { bytes: number; route: string } | null | undefined): string {
+  if (second === undefined) return '';
+  if (!second) return ' (Leitung rein: nicht gelesen)';
+  return ` (Leitung rein ${first ? `${first.bytes}→` : ''}${second.bytes} B, ${second.route})`;
 }
 
 /** 5155/5204: a media check's text without its byte counts — what stays the same while nothing changes. */

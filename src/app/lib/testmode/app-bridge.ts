@@ -69,6 +69,12 @@ export interface TestGroupCallMedia {
   sent?: number | null;
   /** 5204: the sending side's state toward it (`peerAudioSendState`) — named when nothing goes out. */
   sendState?: string | null;
+  /**
+   * 5519: all bytes the line itself received from it (its transports, any
+   * packet) and its route („direkt"/„Relay") — beside no audio report it says
+   * whether nothing reaches this end at all or only no audio. Unread: absent.
+   */
+  lineIn?: { bytes: number; route: string } | null;
 }
 
 /** 5021: the App's group call — rung, answered and hung up as a person does it. */
