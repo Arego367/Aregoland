@@ -127,11 +127,17 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
   if (peer) for (let i = mine.length - 1; i >= 0 && callAt < 0; i--) {
     if (mine[i].peer === peer && mine[i].text.startsWith('Ankündigung von')) callAt = i;
   }
+  // 5591: the group call's media verdict here („sendet nichts (0 B) [v1k-]",
+  // „kein Ton — …") leads — behind the ICE tally and four notes the reason in
+  // its brackets stood cut off at the 500-character end of the caller's red.
+  const lead = groupMediaLead(callAt >= 0 ? mine.slice(callAt) : mine, peer);
+  const listed = lead ? mine.filter((n) => n !== lead) : mine;
+  if (lead && callAt >= 0) callAt = listed.findIndex((n) => n === mine[callAt]);
   let notes: string[];
   let callEnd = Infinity;
   if (callAt >= 0) {
-    const ofCall = mine.slice(callAt);
-    const older = collapseNotes(mine.slice(0, callAt), now).length;
+    const ofCall = listed.slice(callAt);
+    const older = collapseNotes(listed.slice(0, callAt), now).length;
     const all = collapseNotes(ofCall, now);
     notes = [
       ...(older ? [`… ${older} ältere`] : []),
@@ -144,7 +150,7 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
   } else {
     // The newest few: the error keeps the report's start, and older calls of other
     // partners in front of them cut this caller's own call off (3489dl).
-    const all = collapseNotes(mine, now);
+    const all = collapseNotes(listed, now);
     notes = all.length > CALLEE_NOTES_SHOWN ? [`… ${all.length - CALLEE_NOTES_SHOWN} ältere`, ...all.slice(-CALLEE_NOTES_SHOWN)] : all;
   }
   if (!notes.length) notes.push(peer ? `nichts von ${short(peer)} gesehen` : 'keine Notizen');
@@ -168,8 +174,23 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
   // and behind five notes it was cut off (the Mac line, 3985: whether the Mac
   // had TURN and the caller's candidates was the half missing).
   const ice = iceTallySince(stepsSince, callEnd), key = callKeyLinesSince(stepsSince);
-  return [...(ice ? [`ICE: ${ice}`] : []), ...notes, ...(key ? [`Kern: ${key}`] : []), state, steps].join(' › ');
+  return [...(lead ? [lead.text] : []), ...(ice ? [`ICE: ${ice}`] : []), ...notes, ...(key ? [`Kern: ${key}`] : []), state, steps].join(' › ');
 }
+
+/**
+ * 5591: the newest group-call media note of the asking caller's call that names
+ * a fault — this side sends nothing, or hears nothing — else null. A plain
+ * „Ton kommt an" with rising bytes both ways is no lead.
+ */
+export function groupMediaLead<N extends { text: string; peer?: string }>(notes: N[], peer?: string): N | null {
+  if (!peer) return null;
+  for (let i = notes.length - 1; i >= 0; i--) {
+    if (notes[i].peer === peer && GROUP_MEDIA_FAULT.test(notes[i].text)) return notes[i];
+  }
+  return null;
+}
+/** 5591: a serveGroupCall media note (`hears`/`deaf`) that names a fault; `from` may carry „(Gerät …)". */
+const GROUP_MEDIA_FAULT = /^Gruppen-Anruf von [^:]+: (sendet nichts|sendet: kein|kein Ton)/;
 
 /** Notes in order, a run of the same text as one: „text ×3 (vor 90 s)" (newest age). */
 export function collapseNotes(notes: { t: number; text: string }[], now: number): string[] {
