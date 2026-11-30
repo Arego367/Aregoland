@@ -9963,6 +9963,16 @@
             "calls": "Anruf eines Fremden folgt der Anruf-Regel"
           }
         },
+        "sw-call-gate": {
+          "title": "Anruf im Browser: nur Kontakte klingeln",
+          "steps": {
+            "payload": "Anruf-Liste dieses Geräts lesen",
+            "stored": "Service Worker hält dieselbe Liste",
+            "contact": "Anruf eines Kontakts klingelt",
+            "stranger": "Anruf eines Fremden bleibt still",
+            "group": "Gruppenmitglied klingelt nur im Gruppenanruf"
+          }
+        },
         "people-list": {
           "title": "Menschen: Liste und Einstellungen",
           "steps": {

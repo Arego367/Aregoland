@@ -192,6 +192,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.request-switch", "connection", &[], &["4.30"], &["read", "gate"], None),
     // 4936o: messages and calls from strangers, each its own rule; read only, nothing is set.
     row("connection.stranger-rules", "connection", &[], &["4.12"], &["carry", "messages", "calls"], None),
+    // 5444g: the browser's call push gate (service worker mirror and its adapter); read only.
+    row("connection.sw-call-gate", "connection", &[], &["4.111"], &["payload", "stored", "contact", "stranger", "group"], None),
     // 4936af: the Menschen list and its settings on the device's own data; read only.
     row("connection.people-list", "connection", &[], &["4.3", "4.4", "4.5", "4.16", "2.4"], &["tabs", "sort", "search", "add", "visibility"], None),
     row("connection.child-anchor-gate", "connection", &["partner"], &["2.5.20"], &["partners", "refused"], None),

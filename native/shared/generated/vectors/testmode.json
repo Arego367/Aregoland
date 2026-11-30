@@ -26057,6 +26057,12 @@
             "t": 900
           },
           {
+            "id": "connection.sw-call-gate",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.people-list",
             "s": "4.*",
             "st": "vorn",
@@ -26916,6 +26922,12 @@
           },
           {
             "id": "connection.stranger-rules",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.sw-call-gate",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27774,6 +27786,12 @@
             "t": 900
           },
           {
+            "id": "connection.sw-call-gate",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.people-list",
             "s": "4.*",
             "st": "vorn",
@@ -28610,6 +28628,12 @@
           },
           {
             "id": "connection.stranger-rules",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.sw-call-gate",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -29455,6 +29479,12 @@
           },
           {
             "id": "connection.stranger-rules",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.sw-call-gate",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30263,6 +30293,7 @@
           "connection.no-directory",
           "connection.request-switch",
           "connection.stranger-rules",
+          "connection.sw-call-gate",
           "connection.people-list",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -30432,6 +30463,7 @@
           "connection.no-directory",
           "connection.request-switch",
           "connection.stranger-rules",
+          "connection.sw-call-gate",
           "connection.people-list",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -30601,6 +30633,7 @@
           "connection.no-directory",
           "connection.request-switch",
           "connection.stranger-rules",
+          "connection.sw-call-gate",
           "connection.people-list",
           "connection.child-anchor-gate",
           "connection.young-join",
@@ -30781,6 +30814,7 @@
           "connection.no-directory",
           "connection.request-switch",
           "connection.stranger-rules",
+          "connection.sw-call-gate",
           "connection.people-list",
           "connection.child-anchor-gate",
           "connection.young-join",
@@ -30974,6 +31008,7 @@
           "connection.no-directory",
           "connection.request-switch",
           "connection.stranger-rules",
+          "connection.sw-call-gate",
           "connection.people-list",
           "connection.child-anchor-gate",
           "connection.young-join",
@@ -33718,6 +33753,21 @@
         "carry",
         "messages",
         "calls"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.sw-call-gate",
+      "needs": [],
+      "sections": [
+        "4.111"
+      ],
+      "steps": [
+        "payload",
+        "stored",
+        "contact",
+        "stranger",
+        "group"
       ]
     },
     {
