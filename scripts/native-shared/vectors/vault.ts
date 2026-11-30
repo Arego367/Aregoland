@@ -23,12 +23,16 @@ const SEED = 'vault';
 const LABELS: VaultKeyLabel[] = ['local-value', 'local-name', 'header', 'idb', 'idb-index'];
 const LOCAL_VAULT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../src/app/lib/vault/local-vault.ts');
 
-/** The values written through the vault: plain ASCII, other scripts, an empty one, and a lone surrogate (UTF-16 flag). */
+/**
+ * The values written through the vault: plain ASCII, other scripts, an empty one, a lone surrogate (UTF-16 flag),
+ * and one whose sealed bytes lie in three parts under a head (5393/5394).
+ */
 const LOCAL_VALUES: Array<{ name: string; value: string }> = [
   { name: 'aregoland_example_ascii', value: '{"hello":"world","n":1}' },
   { name: 'aregoland_example_unicode', value: 'Grüße · مرحبا · 😀' },
   { name: 'aregoland_example_empty', value: '' },
   { name: 'aregoland_example_lone_surrogate', value: 'a\uD800b' },
+  { name: 'aregoland_example_long', value: 'lang '.repeat(400) },
 ];
 
 const utf16hex = (s: string): string => {
@@ -112,7 +116,7 @@ async function localStore() {
       storedValueBytes: hex(denseToBytes(raw[k])!),
     }));
     return {
-      note: 'A vault created by openDeviceVault() with the `none` slot (no hardware provider in the writer), then the values written through localStorage.setItem. Stored names and values are dense strings (U+0800-based, 15 bits per char) given as UTF-16LE hex; storedValueBytes = format(1) | flags(1) | nonce(12) | ChaCha20-Poly1305(sealed, tag at end). AAD = format | flags | UTF-16LE(stored name). Plaintext = u32le(len(UTF-16LE name)) | UTF-16LE(name) | value (UTF-8, or UTF-16LE when flags & 1). Stored name = "av1." + dense(HMAC-SHA-256(subkey local-name, UTF-16LE(name))[0..16]). Subkeys: HKDF-SHA-256(dek, salt "aregoland/vault/v1", info "aregoland/vault/v1/<label>").',
+      note: 'A vault created by openDeviceVault() with the `none` slot (no hardware provider in the writer), then the values written through localStorage.setItem. Stored names and values are dense strings (U+0800-based, 15 bits per char) given as UTF-16LE hex; storedValueBytes = format(1) | flags(1) | nonce(12) | ChaCha20-Poly1305(sealed, tag at end). AAD = format | flags | UTF-16LE(stored name). Plaintext = u32le(len(UTF-16LE name)) | UTF-16LE(name) | value (UTF-8, or UTF-16LE when flags & 1). Stored name = "av1." + dense(HMAC-SHA-256(subkey local-name, UTF-16LE(name))[0..16]). Subkeys: HKDF-SHA-256(dek, salt "aregoland/vault/v1", info "aregoland/vault/v1/<label>"). Sealed bytes above 958 lie in parts (5393): the stored name holds a head, dense(format 2 | tag (4) | u32le count), and "<stored name>.<tag hex>.<n>" holds dense(bytes[958n..958(n+1)]); the parts joined are the format-1 bytes. storedValueBytes of a head or a part is its own dense bytes.',
       dek,
       headerJson: headerText,
       values: LOCAL_VALUES.map(({ name, value }) => ({ name, nameUtf16le: utf16hex(name), valueUtf16le: utf16hex(value) })),

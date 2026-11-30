@@ -272,3 +272,79 @@ fn attack_frames_and_key_frame() {
         assert!(vault::open_key_frame(&device, "AL-VAULT-1", std::str::from_utf8(&e).unwrap()).is_err(), "env char {i} changed opens");
     }
 }
+
+/// Parts (5393/5394): a value above 958 sealed bytes lies as a head and parts.
+/// A missing, changed, swapped or foreign part, a part under another tag and a
+/// changed head refuse; nothing panics.
+#[test]
+fn attack_entry_parts() {
+    let store = LocalStore::new(&DEK);
+    let (name, value) = (js_string("aregoland_big"), js_string(&"x".repeat(2500)));
+    let pairs = store.seal_raw_with(&name, &value, &[3u8; 12], &[0xab, 0x01, 0x00, 0xff]).unwrap();
+    assert_eq!(pairs.len(), 4, "three parts and the head");
+    assert!(pairs.iter().all(|(_, v)| v.len() <= vault::MAX_RAW_CHARS));
+    let (stored, head_value) = pairs.last().unwrap().clone();
+    let head = vault::PartsHead::parse(&head_value).unwrap();
+    assert_eq!((head.tag, head.count), ([0xab, 0x01, 0x00, 0xff], 3));
+    let part0 = head.part_name(&stored, 0);
+    assert_eq!(String::from_utf16(&part0[part0.len() - 11..]).unwrap(), ".ab0100ff.0");
+    assert!(pairs[..3].iter().all(|(k, _)| vault::is_part_name(k)));
+    assert!(!vault::is_part_name(&stored));
+    let get = |set: &Vec<(Vec<u16>, Vec<u16>)>| {
+        let set = set.clone();
+        move |k: &[u16]| set.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())
+    };
+    assert_eq!(store.open_raw(&stored, &head_value, get(&pairs)).unwrap(), (name.clone(), value.clone()));
+    // The head alone is no entry.
+    assert!(store.open(&stored, &head_value).is_err());
+    assert!(store.open_raw(&stored, &head_value, |_| None).is_err());
+    // Each part missing.
+    for n in 0..3 {
+        let mut set = pairs.clone();
+        set.remove(n);
+        assert!(store.open_raw(&stored, &head_value, get(&set)).is_err(), "part {n} missing");
+    }
+    // Two parts swapped (the last is shorter, so swap 0 and 1).
+    let mut set = pairs.clone();
+    let (a, b) = (set[0].1.clone(), set[1].1.clone());
+    set[0].1 = b;
+    set[1].1 = a;
+    assert!(store.open_raw(&stored, &head_value, get(&set)).is_err(), "parts swapped");
+    // Every unit of every part changed.
+    for p in 0..3 {
+        for i in 0..pairs[p].1.len() {
+            let mut set = pairs.clone();
+            set[p].1[i] ^= 1;
+            assert!(store.open_raw(&stored, &head_value, get(&set)).is_err(), "part {p} unit {i}");
+        }
+    }
+    // The head under another tag, or naming fewer or more parts.
+    for other in [vault::PartsHead { tag: [0xab, 0x01, 0x00, 0xfe], count: 3 }, vault::PartsHead { count: 2, ..head }, vault::PartsHead { count: 4, ..head }] {
+        assert!(store.open_raw(&stored, &other.to_value(), get(&pairs)).is_err(), "{other:?}");
+    }
+    // A head that counts no part is no head.
+    assert_eq!(vault::PartsHead::parse(&vault::PartsHead { count: 0, ..head }.to_value()), None);
+    // The parts of another entry under this name's head.
+    let other_name = js_string("aregoland_other");
+    let theirs = store.seal_raw_with(&other_name, &value, &[3u8; 12], &head.tag).unwrap();
+    let moved: Vec<(Vec<u16>, Vec<u16>)> = theirs[..3].iter().enumerate().map(|(n, (_, v))| (head.part_name(&stored, n as u32), v.clone())).collect();
+    assert!(store.open_raw(&stored, &head_value, get(&moved)).is_err(), "foreign parts");
+    // A format-1 value of any length is still read in one piece.
+    let (n1, v1) = store.seal_with(&name, &value, &[3u8; 12]).unwrap();
+    assert!(v1.len() > vault::MAX_RAW_CHARS);
+    assert_eq!(store.open_raw(&n1, &v1, |_| None).unwrap(), (name.clone(), value.clone()));
+    // Short values stay one piece; 958 bytes is the last that fits.
+    let one = store.seal_raw(&name, &js_string("kurz")).unwrap();
+    assert_eq!(one.len(), 1);
+    assert_eq!(store.open_raw(&one[0].0, &one[0].1, |_| None).unwrap().1, js_string("kurz"));
+    let name_bytes = 2 * name.len();
+    let fits = 958 - (2 + 12 + 16 + 4 + name_bytes);
+    assert_eq!(store.seal_raw(&name, &js_string(&"y".repeat(fits))).unwrap().len(), 1);
+    assert_eq!(store.seal_raw(&name, &js_string(&"y".repeat(fits + 1))).unwrap().len(), 3, "two parts and the head");
+    // Garbage heads and part names never panic.
+    for seed in 0..200u32 {
+        let g = vault::bytes_to_dense(&garbage(seed, 9));
+        let _ = store.open_raw(&stored, &g, get(&pairs));
+        let _ = vault::is_part_name(&g);
+    }
+}

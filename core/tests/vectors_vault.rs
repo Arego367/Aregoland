@@ -101,21 +101,46 @@ fn opens_and_reproduces_the_web_store() {
     let store = LocalStore::new(&dek[..]);
     let entries = v["entries"].as_array().unwrap();
     let values = v["values"].as_array().unwrap();
-    assert_eq!(entries.len(), values.len());
-    for e in entries {
-        let (stored_name, stored_value) = (utf16(&e["storedKeyUtf16le"]), utf16(&e["storedValueUtf16le"]));
-        let bytes = vault::dense_to_bytes(&stored_value).unwrap();
-        assert_eq!(hex(&bytes), s(&e["storedValueBytes"]));
-        let (name, value) = store.open(&stored_name, &stored_value).unwrap();
+    let raw: Vec<(Vec<u16>, Vec<u16>)> = entries.iter().map(|e| (utf16(&e["storedKeyUtf16le"]), utf16(&e["storedValueUtf16le"]))).collect();
+    for (e, (_, stored_value)) in entries.iter().zip(&raw) {
+        assert_eq!(hex(&vault::dense_to_bytes(stored_value).unwrap()), s(&e["storedValueBytes"]));
+    }
+    let lookup = |k: &[u16]| raw.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
+    let heads: Vec<&(Vec<u16>, Vec<u16>)> = raw.iter().filter(|(n, _)| !vault::is_part_name(n)).collect();
+    assert_eq!(heads.len(), values.len());
+    let mut parted = 0;
+    for (stored_name, stored_value) in heads {
+        let (name, value) = store.open_raw(stored_name, stored_value, lookup).unwrap();
         let want = values.iter().find(|x| utf16(&x["nameUtf16le"]) == name).expect("an entry for a written name");
         assert_eq!(value, utf16(&want["valueUtf16le"]));
-        assert_eq!(store.stored_name(&name), stored_name);
-        let nonce: [u8; 12] = bytes[2..14].try_into().unwrap();
-        let (n2, v2) = store.seal_with(&name, &value, &nonce).unwrap();
-        assert_eq!((n2, v2), (stored_name, stored_value));
+        assert_eq!(&store.stored_name(&name), stored_name);
+        // The same nonce (and tag) give the same raw pairs, in the web's write order.
+        let (nonce, tag, mine): ([u8; 12], [u8; 4], Vec<(Vec<u16>, Vec<u16>)>) = match vault::PartsHead::parse(stored_value) {
+            None => {
+                assert!(stored_value.len() <= vault::MAX_RAW_CHARS);
+                (vault::dense_to_bytes(stored_value).unwrap()[2..14].try_into().unwrap(), [0; 4], vec![(stored_name.clone(), stored_value.clone())])
+            }
+            Some(head) => {
+                parted += 1;
+                assert!(head.count > 1);
+                let mut pairs: Vec<(Vec<u16>, Vec<u16>)> = (0..head.count).map(|n| { let k = head.part_name(stored_name, n); let v = lookup(&k).unwrap(); (k, v) }).collect();
+                let first = vault::dense_to_bytes(&pairs[0].1).unwrap();
+                pairs.push((stored_name.clone(), stored_value.clone()));
+                (first[2..14].try_into().unwrap(), head.tag, pairs)
+            }
+        };
+        let again = store.seal_raw_with(&name, &value, &nonce, &tag).unwrap();
+        assert!(again.iter().all(|(_, v)| v.len() <= vault::MAX_RAW_CHARS));
+        assert_eq!(again, mine);
+        // One piece is still read (what the web wrote before 5393).
+        let (n1, v1) = store.seal_with(&name, &value, &nonce).unwrap();
+        assert_eq!(store.open_raw(&n1, &v1, |_| None).unwrap(), (name, value));
     }
+    assert_eq!(parted, 1, "the long value lies in parts");
+    // Every part belongs to a head.
+    assert_eq!(raw.iter().filter(|(n, _)| vault::is_part_name(n)).count(), 3);
     // The lone-surrogate value went with the UTF-16 flag.
-    assert!(entries.iter().any(|e| h(&e["storedValueBytes"])[1] == 1));
+    assert!(entries.iter().any(|e| { let b = h(&e["storedValueBytes"]); b[0] == 1 && b[1] == 1 }));
 }
 
 #[test]

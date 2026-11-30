@@ -30,6 +30,13 @@
 //!   value     = utf8(value), or utf16le(value) with flags bit 0 when the value is
 //!               not well-formed UTF-16 (a lone surrogate)
 //!
+//! parts (5393): sealed bytes above 958 (a dense value above 512 units, which
+//! Apple's WebKit reads from disk on every overwrite) lie as a head under the
+//! entry name and the bytes cut into parts of 958, each dense on its own:
+//!   head        = dense( format 2 (1) | tag (4) | u32le part count )
+//!   part n      = "<entry name>.<tag as 8 lowercase hex>.<n decimal>" → dense(bytes[958n..958(n+1)])
+//!   the parts joined are the format-1 bytes above; the AEAD over them decides
+//!
 //! feed: channel = base64url(HKDF-SHA-256(utf8(eudiHash), salt "aregoland-vault-feed-channel", info "v1", 32))[0..32]
 //!       vault key = HKDF-SHA-256(utf8(accountSecret), salt "aregoland-vault-device-key", info "v1", 32)
 //!       frames (JSON text): {v:1,t:"snap",iv:b64(12),ct:b64(AES-256-GCM(vault key, iv, utf8(snapshot JSON)))}
@@ -373,6 +380,62 @@ const FLAG_UTF16: u8 = 1;
 const NONCE: usize = 12;
 /// format + flags + nonce + tag + name length
 const ENTRY_OVERHEAD: usize = 2 + NONCE + 16 + 4;
+/// Units of an entry name: the prefix and 16 dense bytes.
+const STORED_NAME_LENGTH: usize = 4 + (16usize * 8).div_ceil(15) + 1;
+
+/// No raw value the vault writes is longer than this (`MAX_RAW_CHARS`, 5393).
+pub const MAX_RAW_CHARS: usize = 512;
+/// Sealed bytes one raw value holds: `dense_length(958)` is 512.
+pub const PART_BYTES: usize = 958;
+/// First byte of a head: the sealed entry lies in parts.
+const PARTS_HEAD: u8 = 2;
+pub const PARTS_TAG_BYTES: usize = 4;
+/// format + tag + u32le part count
+const HEAD_BYTES: usize = 1 + PARTS_TAG_BYTES + 4;
+
+/// A head (`parseHead`): which tag the parts carry and how many there are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartsHead {
+    pub tag: [u8; PARTS_TAG_BYTES],
+    pub count: u32,
+}
+
+impl PartsHead {
+    /// The head of a stored value, `None` when it is not one (a format-1 entry
+    /// is never this short).
+    pub fn parse(value: &[u16]) -> Option<PartsHead> {
+        if value.len() > dense_length(HEAD_BYTES) {
+            return None;
+        }
+        let b = dense_to_bytes(value)?;
+        if b.len() != HEAD_BYTES || b[0] != PARTS_HEAD {
+            return None;
+        }
+        let count = u32::from_le_bytes([b[5], b[6], b[7], b[8]]);
+        (count >= 1).then(|| PartsHead { tag: [b[1], b[2], b[3], b[4]], count })
+    }
+
+    /// `headValue`: the dense value under the entry name.
+    pub fn to_value(&self) -> Vec<u16> {
+        let mut b = Vec::with_capacity(HEAD_BYTES);
+        b.push(PARTS_HEAD);
+        b.extend_from_slice(&self.tag);
+        b.extend_from_slice(&self.count.to_le_bytes());
+        bytes_to_dense(&b)
+    }
+
+    /// `partKey`: the raw name of part `n` of the entry under `stored_name`.
+    pub fn part_name(&self, stored_name: &[u16], n: u32) -> Vec<u16> {
+        let mut out = stored_name.to_vec();
+        out.extend(js_string(&format!(".{}.{n}", crypto::hex(&self.tag))));
+        out
+    }
+}
+
+/// `isVaultPartKey`: is `raw_name` a part of a sealed entry (no dense unit is a dot)?
+pub fn is_part_name(raw_name: &[u16]) -> bool {
+    raw_name.len() > STORED_NAME_LENGTH && raw_name.starts_with(&js_string(ENTRY_PREFIX)) && raw_name[STORED_NAME_LENGTH] == u16::from(b'.')
+}
 
 /// The two subkeys of the sealed `localStorage`, from an opened data key.
 pub struct LocalStore {
@@ -400,7 +463,14 @@ impl LocalStore {
     }
 
     /// [`LocalStore::seal`] with the nonce given — for vectors only.
+    /// One piece at any length (format 1); what the web writes is [`LocalStore::seal_raw_with`].
     pub fn seal_with(&self, name: &[u16], value: &[u16], nonce: &[u8; NONCE]) -> Result<(Vec<u16>, Vec<u16>)> {
+        let (stored, bytes) = self.seal_bytes(name, value, nonce)?;
+        Ok((stored, bytes_to_dense(&bytes)))
+    }
+
+    /// The stored name and the format-1 bytes of an entry.
+    fn seal_bytes(&self, name: &[u16], value: &[u16], nonce: &[u8; NONCE]) -> Result<(Vec<u16>, Vec<u8>)> {
         let stored = self.stored_name(name);
         // A value that is not well-formed UTF-16 has no UTF-8 form; it goes as
         // its code units, and the flag (inside the AAD) says so.
@@ -418,7 +488,45 @@ impl LocalStore {
         out.extend_from_slice(&[FORMAT, flags]);
         out.extend_from_slice(nonce);
         out.extend_from_slice(&sealed);
-        Ok((stored, bytes_to_dense(&out)))
+        Ok((stored, out))
+    }
+
+    /// `sealEntry` + `putSealed` with a fresh nonce and tag: the raw
+    /// (name, value) pairs to write, in the order the web writes them — the
+    /// parts first, the head last, so an interrupted write leaves parts no head
+    /// names, never a head without parts. One pair when the sealed bytes fit
+    /// one raw value. Any parts of the entry before are the caller's to remove
+    /// after the head (their tag differs).
+    pub fn seal_raw(&self, name: &[u16], value: &[u16]) -> Result<Vec<(Vec<u16>, Vec<u16>)>> {
+        self.seal_raw_with(name, value, &crypto::random::<NONCE>()?, &crypto::random::<PARTS_TAG_BYTES>()?)
+    }
+
+    /// [`LocalStore::seal_raw`] with the nonce and tag given — for vectors only.
+    pub fn seal_raw_with(&self, name: &[u16], value: &[u16], nonce: &[u8; NONCE], tag: &[u8; PARTS_TAG_BYTES]) -> Result<Vec<(Vec<u16>, Vec<u16>)>> {
+        let (stored, bytes) = self.seal_bytes(name, value, nonce)?;
+        if bytes.len() <= PART_BYTES {
+            return Ok(vec![(stored, bytes_to_dense(&bytes))]);
+        }
+        let head = PartsHead { tag: *tag, count: bytes.len().div_ceil(PART_BYTES) as u32 };
+        let mut out: Vec<(Vec<u16>, Vec<u16>)> =
+            bytes.chunks(PART_BYTES).enumerate().map(|(n, c)| (head.part_name(&stored, n as u32), bytes_to_dense(c))).collect();
+        out.push((stored, head.to_value()));
+        Ok(out)
+    }
+
+    /// `readSealedBytes` + `openEntry`: (name, value) of the entry whose raw
+    /// value under `stored_name` is `stored_value` — one piece or a head, whose
+    /// parts `part` looks up by raw name. A missing or broken part refuses.
+    pub fn open_raw(&self, stored_name: &[u16], stored_value: &[u16], part: impl Fn(&[u16]) -> Option<Vec<u16>>) -> Result<(Vec<u16>, Vec<u16>)> {
+        let Some(head) = PartsHead::parse(stored_value) else {
+            return self.open(stored_name, stored_value);
+        };
+        let mut bytes = Vec::new();
+        for n in 0..head.count {
+            let chunk = part(&head.part_name(stored_name, n)).and_then(|v| dense_to_bytes(&v)).ok_or(VaultError::Form("vault entry part"))?;
+            bytes.extend_from_slice(&chunk);
+        }
+        self.open_bytes(stored_name, &bytes)
     }
 
     /// `openEntry`: (name, value) of a sealed entry. Refuses an entry whose
@@ -428,8 +536,14 @@ impl LocalStore {
     /// One deliberate difference: the web decodes UTF-8 values with a
     /// `TextDecoder` that drops a leading U+FEFF; the core keeps it (the value
     /// that was written).
+    ///
+    /// One piece only; a head is [`LocalStore::open_raw`]'s.
     pub fn open(&self, stored_name: &[u16], stored_value: &[u16]) -> Result<(Vec<u16>, Vec<u16>)> {
         let bytes = dense_to_bytes(stored_value).ok_or(VaultError::Form("vault entry is not dense text"))?;
+        self.open_bytes(stored_name, &bytes)
+    }
+
+    fn open_bytes(&self, stored_name: &[u16], bytes: &[u8]) -> Result<(Vec<u16>, Vec<u16>)> {
         if bytes.len() < ENTRY_OVERHEAD || bytes[0] != FORMAT {
             return Err(VaultError::Form("vault entry"));
         }

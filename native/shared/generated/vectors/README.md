@@ -33,7 +33,7 @@ mod 251. JWKs are P-256 (`kty` EC); private ones carry `d`.
 
 | File | Formats |
 | --- | --- |
-| `vault.json` | the vault's own ChaCha20-Poly1305 / HKDF / HMAC / SHA-256, the dense encoding, the header MAC and subkeys, a whole sealed `localStorage` (header + entries, reopened by the app in a fresh instance), the password feed (channel id, vault key, sealed snapshot) |
+| `vault.json` | the vault's own ChaCha20-Poly1305 / HKDF / HMAC / SHA-256, the dense encoding, the header MAC and subkeys, a whole sealed `localStorage` (header + entries, one value in parts under a head — 5393, reopened by the app in a fresh instance), the password feed (channel id, vault key, sealed snapshot) |
 | `nest.json` | Nest byte material (channel id, key, auth token), sealed control message, a sealed piece as it goes on the wire, the request signature — every vector also read by the Nest (`daemon/nest/nest-byte-crypto.js`) |
 | `sealed-store.json` | media/files sealed at rest (small values, one-segment, empty and two-segment blobs), the IndexedDB mirror value encoding |
 | `cloud.json` | backup package `BKv1`, file `WCv2` (both wraps), name `enc:wn1:`, the device envelope `PWv1` and name `enc:pw1:` |

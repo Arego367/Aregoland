@@ -94,10 +94,11 @@ fn local_store() -> Value {
         (lone_name, js_string("value under a name with a lone surrogate")),
         (js_string("aregoland_core_long"), js_string(&"lang ".repeat(400))),
     ];
-    let mut entries: Vec<(Vec<u16>, Vec<u16>)> = values.iter().map(|(n, v)| store.seal(n, v).unwrap()).collect();
+    // The long value's sealed bytes lie in parts under a head (5393/5394).
+    let mut entries: Vec<(Vec<u16>, Vec<u16>)> = values.iter().flat_map(|(n, v)| store.seal_raw(n, v).unwrap()).collect();
     entries.sort();
     json!({
-        "note": "Written by the core (core/src/formats/vault.rs): a new vault with the `none` slot, migrated.local set, and the values sealed with fresh nonces. Layout as in vault.json.",
+        "note": "Written by the core (core/src/formats/vault.rs): a new vault with the `none` slot, migrated.local set, and the values sealed with fresh nonces and tags (the long one in parts under a head, 5393). Layout as in vault.json.",
         "dek": crypto::b64(&dek[..]),
         "headerJson": header.to_text(),
         "values": values.iter().map(|(n, v)| json!({ "name": String::from_utf16_lossy(n), "nameUtf16le": utf16hex(n), "valueUtf16le": utf16hex(v) })).collect::<Vec<_>>(),
