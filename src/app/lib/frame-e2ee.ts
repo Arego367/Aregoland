@@ -27,6 +27,19 @@
 export const PLAIN_FRAMES_LINE = 'a=x-arego-frames:plain';
 
 /**
+ * Is this WebKit on Linux (WebKitGTK, GStreamer webrtcbin) — the Linux app?
+ * Android says „Linux" too and is never WebKit-on-Linux; Chrome, Edge and
+ * Firefox on Linux are no WebKitGTK. 5479: there setConfiguration on a
+ * running line rebuilds it (call-manager.ts `openAllPaths`).
+ */
+export function isLinuxWebKit(userAgent: string): boolean {
+  const ua = String(userAgent || '');
+  return /X11|Linux/i.test(ua)
+    && /AppleWebKit/i.test(ua)
+    && !/Android|Chrome|Chromium|CriOS|Edg|OPR/i.test(ua);
+}
+
+/**
  * Do frame transforms really reach the frames here? No where the API is
  * missing, and no on WebKit on Linux (GStreamer backend, see above). Chrome,
  * Edge and Firefox on Linux have working transforms (Firefox is no WebKit);
@@ -34,10 +47,7 @@ export const PLAIN_FRAMES_LINE = 'a=x-arego-frames:plain';
  */
 export function frameTransformsWork(userAgent: string, hasScriptTransform: boolean): boolean {
   if (!hasScriptTransform) return false;
-  const ua = String(userAgent || '');
-  const linuxWebKit = /X11|Linux/i.test(ua)
-    && /AppleWebKit/i.test(ua)
-    && !/Android|Chrome|Chromium|CriOS|Edg|OPR/i.test(ua);
+  const linuxWebKit = isLinuxWebKit(userAgent);
   return !linuxWebKit;
 }
 

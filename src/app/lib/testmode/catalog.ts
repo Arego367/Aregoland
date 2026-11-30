@@ -2638,6 +2638,9 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
               const refused = entries.find((e) => e.startsWith('Direktweg nicht freigegeben'));
               if (refused) throw new Error(`Leitung nahm keine direkten Wege an: ${refused.slice(0, 200)}`);
               if (!started.includes('über den Relay')) return; // started direct or without relay — nothing to look for
+              // 5479: a WebKitGTK caller (the Linux app) keeps its relay-only line —
+              // there setConfiguration rebuilds the running line and the audio stops.
+              if (entries.some((e) => e.startsWith('Direktweg bleibt beim Relay'))) return;
               const medium = entries.find((e) => e.startsWith('Medienweg:') || e.startsWith('Medienweg '));
               const looked = entries.some((e) => e.startsWith('Direktweg wird im Gespräch gesucht'));
               // A line already direct at the start (rare with relay-only) makes no look.

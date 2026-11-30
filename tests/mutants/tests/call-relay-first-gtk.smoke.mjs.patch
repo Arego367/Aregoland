@@ -1,0 +1,13 @@
+--- a/src/app/lib/call-manager.ts
++++ b/src/app/lib/call-manager.ts
+@@ -1472,10 +1472,6 @@
+     // test app's own WebKitGTK 2.52.6, the connected line's audio stats began
+     // again at 0 and not one byte followed. The line keeps its configuration
+     // and stays on the relay; as caller it then makes no restart (afterOpen).
+-    if (this.gtkEnd) {
+-      logCallDiag('Direktweg bleibt beim Relay', `WebKitGTK baut die Leitung beim Umstellen neu${this.peerTag}`);
+-      return false;
+-    }
+     try {
+       pc.setConfiguration({ ...pc.getConfiguration(), iceTransportPolicy: 'all' });
+       this.relayStart = false;

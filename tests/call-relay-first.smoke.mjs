@@ -22,10 +22,16 @@
 //   8. (5287) the switch „Anrufe über den Server starten" off: all candidate
 //      types from the start although relay credentials are there; never set
 //      reads on; on again: relay-only again.
+//   9. (5479) a WebKitGTK end (the Linux app) never calls setConfiguration on
+//      its running line — there that rebuilds the line and its audio stops
+//      (measured in 5442); it stays on the relay. As callee the caller still
+//      opens and restarts; as caller it makes no restart.
 //
 // Counter-check (tests/mutants/tests/call-relay-first.smoke.mjs.patch): let the ICE path promote again in call-manager.ts
 // (drop `&& lineSecured(pc)` in oniceconnectionstatechange) → 2 goes red;
 // drop `void this.lookForDirect(pc)` → 3 goes red.
+// (tests/mutants/tests/call-relay-first-gtk.smoke.mjs.patch): drop the gtkEnd
+// return in openAllPaths → 9 goes red.
 //
 // Run:  npx tsx tests/call-relay-first.smoke.mjs
 
@@ -148,10 +154,14 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 async function settle() { for (let i = 0; i < 40; i++) await tick(); }
 
 /** Two managers wired to each other; the call is accepted. */
-async function call({ probe } = {}) {
+const GTK_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+async function call({ probe, uaA = "node", uaB = "node" } = {}) {
   pcs.length = 0;
+  globalThis.navigator.userAgent = uaA;
   const a = new CallManager();
+  globalThis.navigator.userAgent = uaB;
   const b = new CallManager();
+  globalThis.navigator.userAgent = "node";
   a.setDeviceIds("aaaa-caller", "bbbb-callee");
   b.setDeviceIds("bbbb-callee", "aaaa-caller");
   if (probe) { a.setChatLineProbe(probe); b.setChatLineProbe(probe); }
@@ -264,6 +274,37 @@ console.log("\n── 8: the relay-start switch (5287) ──");
   {
     const { a, b, pcA, pcB } = await call();
     ok(pcA?.config.iceTransportPolicy === "relay" && pcB?.config.iceTransportPolicy === "relay", `8: on again → relay-only (${pcA?.config.iceTransportPolicy}/${pcB?.config.iceTransportPolicy})`);
+    a.hangup(); b.destroy(); a.destroy();
+    await settle();
+  }
+}
+
+console.log("\n── 9: a WebKitGTK end keeps its line's configuration (5479) ──");
+{
+  const isGtk = (await import("../src/app/lib/frame-e2ee.ts")).isLinuxWebKit;
+  ok(isGtk(GTK_UA) && !isGtk("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36")
+    && !isGtk("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36")
+    && !isGtk("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"),
+    "9: only WebKit on Linux counts as WebKitGTK");
+  {
+    const { a, b, pcA, pcB, aToB } = await call({ uaB: GTK_UA });
+    pcB.report("connected"); pcA.report("connected");
+    await settle();
+    ok(pcB.policies.length === 1 && pcB.config.iceTransportPolicy === "relay", `9: the WebKitGTK callee never sets a new configuration (${pcB.policies.join(" → ")})`);
+    ok(pcA.policies.at(-1) === "all", `9: the caller still opens to all types (${pcA.policies.join(" → ")})`);
+    ok(aToB.filter((s) => s.action === "offer" && s.restart === true).length === 1, "9: the caller still makes its one restart");
+    ok(a.getState() === "active" && b.getState() === "active", `9: the call stays active (${a.getState()}/${b.getState()})`);
+    a.hangup(); b.destroy(); a.destroy();
+    await settle();
+  }
+  {
+    const { a, b, pcA, pcB, aToB } = await call({ uaA: GTK_UA });
+    pcB.report("connected"); pcA.report("connected");
+    await settle();
+    ok(pcA.policies.length === 1 && pcA.config.iceTransportPolicy === "relay", `9: the WebKitGTK caller never sets a new configuration (${pcA.policies.join(" → ")})`);
+    ok(!aToB.some((s) => s.action === "offer" && s.restart), "9: the WebKitGTK caller makes no restart — its line stays on the relay");
+    ok(pcB.policies.at(-1) === "all", `9: the callee still opens to all types (${pcB.policies.join(" → ")})`);
+    ok(a.getState() === "active" && b.getState() === "active", `9: the call stays active (${a.getState()}/${b.getState()})`);
     a.hangup(); b.destroy(); a.destroy();
     await settle();
   }

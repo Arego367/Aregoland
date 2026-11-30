@@ -54,6 +54,7 @@ import { logDiag } from '@/app/lib/diagnostics';
 import { holdIce } from '@/app/lib/core/ice-hold-core';
 import { callStart, loadRelayStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 import { CoreCard, queryCard } from '@/app/lib/core/app-core';
+import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 
 /*
  * 4932q: the in-call media changes are the core's (card App part `callmedia`,
@@ -210,6 +211,8 @@ export class CallManager {
   private remoteAcceptedCb: RemoteAcceptedCb | null = null;
   /** 5285: this call's connection started relay-only (its policy is opened once the line stands). */
   private relayStart = false;
+  /** 5479: this end is WebKitGTK (the Linux app) — setConfiguration rebuilds its running line. */
+  private readonly gtkEnd = isLinuxWebKit(typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '');
   /** 5285: the direct way was looked for on this call's line (once per call). */
   private directLooked = false;
   /** 5285: does the chat line to this device run direct now? (none: never) */
@@ -1464,6 +1467,15 @@ export class CallManager {
    */
   private openAllPaths(pc: RTCPeerConnection): boolean {
     if (directAsk<string>('open', { relayStart: this.relayStart }) === 'already') return true;
+    // 5479 (as 5442 for the group call): on WebKitGTK (GStreamer webrtcbin)
+    // setConfiguration on a running line rebuilds it — measured in 5442 on the
+    // test app's own WebKitGTK 2.52.6, the connected line's audio stats began
+    // again at 0 and not one byte followed. The line keeps its configuration
+    // and stays on the relay; as caller it then makes no restart (afterOpen).
+    if (this.gtkEnd) {
+      logCallDiag('Direktweg bleibt beim Relay', `WebKitGTK baut die Leitung beim Umstellen neu${this.peerTag}`);
+      return false;
+    }
     try {
       pc.setConfiguration({ ...pc.getConfiguration(), iceTransportPolicy: 'all' });
       this.relayStart = false;
