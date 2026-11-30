@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
@@ -81,13 +81,54 @@ export function UpdateReadyEntry({ onRestart }: { onRestart: (() => Promise<void
   );
 }
 
-export default function UpdateReadyBanner() {
+/**
+ * When the ready state may enter the row (5408, Aras, sheet
+ * `Neustart-Zeile-Fehltipp-Fassung2-5408.html`): a version that turns ready
+ * mid-screen waits until the next change of screen (`screen` changes) or the
+ * app's return to the foreground (`visibilitychange` → visible), whichever
+ * comes first. Until then nothing in the row moves — a row arriving at once
+ * pushed the content down and the full-width button landed under a finger
+ * that was about to tap something else (P13, the fixed order of the row).
+ * Ready already at mount (the first render after a start) shows at once.
+ * The gate holds both forms (with button, and the reopen form without).
+ */
+export function useUpdateReadyShown(ready: boolean, screen: string): boolean {
+  const [shown, setShown] = useState(ready);
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
+  const firstScreen = useRef(true);
+  useEffect(() => {
+    if (firstScreen.current) { firstScreen.current = false; return; }
+    if (readyRef.current) setShown(true);
+  }, [screen]);
+  useEffect(() => {
+    if (shown) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && readyRef.current) setShown(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [shown]);
+  return shown && ready;
+}
+
+/**
+ * The gated row: `ready` as reported, `screen` the screen now open. The test
+ * app's scenario renders it with its own `ready` (`connection.update-ready`).
+ */
+export function UpdateReadyGate({ ready, screen, children }: { ready: boolean; screen: string; children: ReactNode }) {
+  return <>{useUpdateReadyShown(ready, screen) && children}</>;
+}
+
+export default function UpdateReadyBanner({ screen }: { screen: string }) {
   const ready = useSyncExternalStore(subscribeUpdateReady, isUpdateReady, () => false);
   // The announcement area stands always (0.1.64) — empty instead of gone, or
   // the row would arrive silent mid-session (same build as its neighbours).
   return (
     <LiveRegion tone="polite">
-      {ready && <UpdateReadyEntry onRestart={updateReadyRestartable() ? applyVersionUpdate : null} />}
+      <UpdateReadyGate ready={ready} screen={screen}>
+        <UpdateReadyEntry onRestart={updateReadyRestartable() ? applyVersionUpdate : null} />
+      </UpdateReadyGate>
     </LiveRegion>
   );
 }

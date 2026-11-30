@@ -307,7 +307,7 @@ import { AdaptiveSheet, CenteredDialog, DialogTitle } from '@/app/components/ui/
 import type { ModuleGearId } from '@/app/components/AppHeader';
 import { Smile } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
-import { UpdateReadyEntry } from '@/app/components/UpdateReadyBanner';
+import { UpdateReadyEntry, UpdateReadyGate } from '@/app/components/UpdateReadyBanner';
 import SelectField from '@/app/components/SelectField';
 import ProfileAvatar from '@/app/components/ProfileAvatar';
 import { TextFieldPlain } from '@/app/components/TextFieldCore';
@@ -8040,7 +8040,9 @@ const buttonNames = scenarioOf({
 
 /**
  * 4193p: „Neue Version bereit" (0.1.79, state `update-ready`). Renders the
- * entry in this device's bundle off-screen with a stand-in restart, reads its
+ * entry in this device's bundle off-screen with a stand-in restart; first a
+ * ready state arriving mid-screen must stay hidden until the screen changes
+ * (5408). Then it reads its
  * texts, taps „Jetzt neu starten" twice (one restart, the button turns grey
  * and says so) and the cross (the entry goes). Then the form of an older
  * phone app without its own restart (4193u): no button, the sentence asks to
@@ -8058,11 +8060,20 @@ const updateReady = scenarioOf({
     const entry = () => probe.querySelector('[data-banner-entry="update-ready"]');
     const restartButton = () => [...probe.querySelectorAll('button')].find((b) => !b.hasAttribute('aria-label')) as HTMLButtonElement | undefined;
     try {
-      flushSync(() => root.render(createElement(UpdateReadyEntry, {
-        onRestart: () => { restarts++; return new Promise<void>(() => {}); },
-      })));
+      const onRestart = () => { restarts++; return new Promise<void>(() => {}); };
+      const gated = (ready: boolean, screen: string) => flushSync(() => root.render(createElement(
+        UpdateReadyGate, { ready, screen, children: createElement(UpdateReadyEntry, { onRestart }) },
+      )));
       await ctx.step('entry', async () => {
+        // 5408: ready arriving mid-screen stays out of the row until the
+        // next change of screen — nothing moves under the finger.
+        gated(false, 'chatConversation');
+        if (entry()) throw new Error('Eintrag steht, obwohl keine Version bereit ist');
+        gated(true, 'chatConversation');
+        if (entry()) throw new Error('Eintrag erschien mitten im Bildschirm statt beim nächsten Wechsel');
+        gated(true, 'menschen');
         const e = entry();
+        if (!e) throw new Error('kein Eintrag „update-ready" nach dem Bildschirmwechsel gezeichnet');
         if (!e) throw new Error('kein Eintrag „update-ready" gezeichnet');
         const text = e.textContent ?? '';
         for (const want of [i18n.t('version.updateReadyTitle'), i18n.t('version.updateReadyDesc'), i18n.t('version.updateReadyRestart')]) {

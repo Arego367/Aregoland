@@ -5343,7 +5343,9 @@ export default function App() {
         <NativeUpdateBanner />
         {/* 493: Update der Desktop-Hülle (nur Aregoland-Desktop/Tauri). */}
         <DesktopUpdateBanner />
-        <UpdateReadyBanner />
+        {/* 5408: „Neue Version bereit" tritt erst beim nächsten Bildschirmwechsel
+            oder der Rückkehr in den Vordergrund ein, nie unter dem Finger. */}
+        <UpdateReadyBanner screen={currentScreen} />
         {/* 1131b (S6): Dieses Gerät steht nicht mehr in der Geräte-Liste des
             Kontos. App-weit, weil ein Hinweis nur in den Geräte-Einstellungen
             niemanden erreicht, der ausgesperrt ist. Sperrt nichts, blockiert
