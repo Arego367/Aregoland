@@ -52,6 +52,7 @@ import { createCallNet } from './call-net.js';
 import { createForwardProcess } from './forward-process.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 import { createDiag } from './diag.js';
+import { startHouseLineServer } from './house-line-server.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
 function envUpkeepMs() {
@@ -213,6 +214,8 @@ async function main() {
   // kept sealed (house-state.js). Before its first state the node knows the
   // founder only as the server names it at login.
   let houseAnchor = null;
+  // 5523a: the house line (started further down, once the house state stands).
+  let houseLine = null;
   // 3510cq: … and it is a leaf of the house's MLS group (node-mls.js); the
   // Welcome is taken only from the founder's side of that house state.
   const nodeMls = nodeOlm
@@ -235,6 +238,7 @@ async function main() {
           wishes?.setHouseState(state);
           publicPage?.setHouseState(state); // 3510da
           houseLists?.setHouseState(state); // 3510db
+          houseLine?.setHouseState(state); // 5523a: a member gone loses the line
           await welcomes?.retry();
           void mlsCommitter?.reconcile(); // 3510dd
         },
@@ -298,6 +302,23 @@ async function main() {
     if (held) { wishes?.setHouseState(held); publicPage?.setHouseState(held); houseLists?.setHouseState(held); }
   }
 
+  // 5523a: the node's own door for the house's members — a main node for the
+  // whole house only (it holds the house state that says who is a member).
+  if (cfg.houseLine && houseState) {
+    houseLine = startHouseLineServer({
+      port: cfg.houseLine.port, host: cfg.houseLine.host, tls: cfg.houseLine.tls,
+      spaceId: pairing.space_id, nodeId: pairing.node_id,
+      houseState: () => houseState.current(), anchor: () => houseAnchor,
+      onLines: diag ? (c) => diag.setState('house_lines', String(c.lines)) : () => {},
+      log,
+    });
+    houseLine.server.on('listening', () => log(`[line] Haus-Leitung offen (Port ${houseLine.server.address().port}${cfg.houseLine.tls ? ', TLS' : ', ohne TLS'})`));
+    houseLine.server.on('error', (err) => log(`[line] Haus-Leitung nicht offen: ${err.code ?? err.message}`));
+    process.on('SIGHUP', () => houseLine?.reload());
+  } else if (cfg.houseLine) {
+    log('[daemon] HOUSE_LINE_PORT set, but this node holds no house state (scoped or traffic) — no house line');
+  }
+
   // 3510fl: the links of a call spread over the house's servers (main and traffic node alike).
   // 3510fm: with the forwarder program each link carries the other server's authors here.
   const forwarder = createForwardProcess({ livekit: cfg.livekit, log });
@@ -344,6 +365,7 @@ async function main() {
     // 3400: a node out of the house serves no page of it any more — the
     // listener goes with the keys, not only at the next start.
     pageServer?.close();
+    void houseLine?.close(); // 5523a
     diag?.write();
   };
   const publishOlmBundle = async () => {
@@ -423,6 +445,7 @@ async function main() {
     diag?.stop();
     void wishesSocket?.close();
     pageServer?.close();
+    void houseLine?.close(); // 5523a
     // 3510dg: the last changes to the house's S3 first (at most 5 s).
     const done = () => { store.close(); process.exit(0); };
     const cap = setTimeout(done, 5000);

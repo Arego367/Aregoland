@@ -23,6 +23,10 @@
 // müssen 0 sein (wir haben keine Erweiterung ausgehandelt), Steuer-Rahmen
 // dürfen höchstens 125 Byte haben und nicht zerteilt sein, Text muss gültiges
 // UTF-8 sein, und eine Nachricht hat eine Obergrenze.
+//
+// 5523a: daemon/websocket-server.js is this file's twin (the house node's own
+// line) — daemon/ws-server-twin.smoke.mjs keeps them equal; a change
+// here goes there too.
 
 import { isUtf8 } from 'node:buffer';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';

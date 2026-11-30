@@ -142,5 +142,37 @@ export function loadConfig() {
   // 3510al: where Code A is read from when the pairing has no terminal (a
   // container). Unset: the terminal, or `<dataDir>/pair-code-a` without one.
   const pairCodeAFile = process.env.DAEMON_PAIR_CODE_A_FILE || null;
-  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit, publicPage, kind, pairCodeAFile };
+  // 5523a: the house line — the node's own door where the house's members
+  // log in (house-line-server.js). Off unless `HOUSE_LINE_PORT` is set.
+  // `HOUSE_LINE_TLS_CERT` + `HOUSE_LINE_TLS_KEY` (PEM files, the installer's
+  // Let's Encrypt certificate, 5566) make it speak HTTPS/WSS itself — both or
+  // neither. `HOUSE_LINE_URL` is the wss address members use (no path); it
+  // goes into the house record (5567).
+  const houseLine = houseLineConfig(process.env);
+  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit, publicPage, kind, pairCodeAFile, houseLine };
+}
+
+/** 5523a: the house line's settings from the environment, or null (off). */
+export function houseLineConfig(env) {
+  const raw = env.HOUSE_LINE_PORT;
+  const port = raw === undefined || String(raw).trim() === '' ? 0 : Number(raw);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error(`HOUSE_LINE_PORT muss eine Portnummer sein, hat ${raw}`);
+  }
+  if (port === 0) return null;
+  const cert = env.HOUSE_LINE_TLS_CERT ? String(env.HOUSE_LINE_TLS_CERT) : null;
+  const key = env.HOUSE_LINE_TLS_KEY ? String(env.HOUSE_LINE_TLS_KEY) : null;
+  if (!!cert !== !!key) {
+    throw new Error('HOUSE_LINE_TLS_CERT und HOUSE_LINE_TLS_KEY gehören zusammen — beide setzen oder keins');
+  }
+  const url = env.HOUSE_LINE_URL ? String(env.HOUSE_LINE_URL).replace(/\/+$/, '') : null;
+  if (url && !/^wss:\/\/[^/\s?#]+$/.test(url)) {
+    throw new Error(`HOUSE_LINE_URL muss eine wss-Adresse ohne Pfad sein, hat ${url}`);
+  }
+  return {
+    port,
+    host: String(env.HOUSE_LINE_HOST ?? '0.0.0.0'),
+    tls: cert ? { certFile: resolve(cert), keyFile: resolve(key) } : null,
+    url,
+  };
 }
