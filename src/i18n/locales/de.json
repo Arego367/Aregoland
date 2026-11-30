@@ -10419,6 +10419,15 @@
             "words": "Text des Schalters"
           }
         },
+        "callback-request": {
+          "title": "„Um Rückruf bitten“ offen und geschlossen",
+          "steps": {
+            "open": "Meine und seine Bitte stehen offen",
+            "closed": "Ein Rückruf schließt die Bitte, sonst nichts",
+            "no-answer": "„Keine Antwort“ bietet die Bitte an",
+            "words": "Texte der Bitte"
+          }
+        },
         "no-contact-ask": {
           "title": "Anruf an Nicht-Kontakt fragt vorher",
           "steps": {

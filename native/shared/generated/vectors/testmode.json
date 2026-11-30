@@ -26123,6 +26123,12 @@
             "t": 900
           },
           {
+            "id": "calls.callback-request",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.native-trail",
             "s": "4.*",
             "st": "vorn",
@@ -27008,6 +27014,12 @@
           },
           {
             "id": "calls.no-contact-ask",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.callback-request",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27928,6 +27940,12 @@
             "t": 900
           },
           {
+            "id": "calls.callback-request",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.native-trail",
             "s": "4.*",
             "st": "vorn",
@@ -28796,6 +28814,12 @@
           },
           {
             "id": "calls.no-contact-ask",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.callback-request",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -29679,6 +29703,12 @@
           },
           {
             "id": "calls.no-contact-ask",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.callback-request",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30467,6 +30497,7 @@
           "calls.accept-window",
           "calls.relay-start",
           "calls.no-contact-ask",
+          "calls.callback-request",
           "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
@@ -30642,6 +30673,7 @@
           "calls.accept-window",
           "calls.relay-start",
           "calls.no-contact-ask",
+          "calls.callback-request",
           "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
@@ -30824,6 +30856,7 @@
           "calls.accept-window",
           "calls.relay-start",
           "calls.no-contact-ask",
+          "calls.callback-request",
           "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
@@ -31012,6 +31045,7 @@
           "calls.accept-window",
           "calls.relay-start",
           "calls.no-contact-ask",
+          "calls.callback-request",
           "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
@@ -31213,6 +31247,7 @@
           "calls.accept-window",
           "calls.relay-start",
           "calls.no-contact-ask",
+          "calls.callback-request",
           "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
@@ -33704,6 +33739,20 @@
         "stranger",
         "contact",
         "family",
+        "words"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.callback-request",
+      "needs": [],
+      "sections": [
+        "4.128"
+      ],
+      "steps": [
+        "open",
+        "closed",
+        "no-answer",
         "words"
       ]
     },

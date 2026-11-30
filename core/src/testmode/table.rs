@@ -175,6 +175,9 @@ pub const SCENARIOS: &[Row] = &[
     // 5335 (card 4 4.139): who a 1:1 call asks about first — a stranger yes,
     // a contact, my guardian and a linked child no; judged from own data only.
     row("calls.no-contact-ask", "calls", &[], &["4.139", "4.60"], &["stranger", "contact", "family", "words"], None),
+    // 5335g (card 4 4.128): „Um Rückruf bitten" on this device's core — when a
+    // request is open or closed, where „Keine Antwort" offers it; read only.
+    row("calls.callback-request", "calls", &[], &["4.128"], &["open", "closed", "no-answer", "words"], None),
     // 5406p (card 4 4.138): a line the Android shell writes to its call store
     // reaches the open page at once (no drain) and stands in the call trail.
     row("calls.native-trail", "calls", &[], &["4.138"], &["live", "trail"], None),
