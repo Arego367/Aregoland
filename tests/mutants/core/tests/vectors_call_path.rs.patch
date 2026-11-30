@@ -1,0 +1,14 @@
+--- a/core/src/cards/app/call_path.rs
++++ b/core/src/cards/app/call_path.rs
+@@ -137,10 +137,7 @@
+             if !r.get("type").is_some_and(|t| t.is_str("candidate-pair")) || !r.get("state").is_some_and(|s| s.is_str("succeeded")) {
+                 continue;
+             }
+-            if matches!(r.get("selected"), Some(Jv::Bool(true))) {
+-                pair = Some(r);
+-                break;
+-            }
++            // mutant 5462: Firefox's `selected` mark ignored
+             if matches!(r.get("nominated"), Some(Jv::Bool(true))) && pair.is_none() {
+                 pair = Some(r);
+             }

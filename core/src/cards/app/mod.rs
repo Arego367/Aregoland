@@ -108,6 +108,8 @@ pub mod call_line;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
 pub mod call_direct;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+pub mod call_path;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
 pub mod id_frame;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
 pub mod moment_rx;
@@ -312,6 +314,9 @@ pub enum AppQuery {
     /// 4932u: the direct way of a 1:1 call (`call_direct.rs`).
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
     Calldirect(Value),
+    /// 5462: the call path rules — start policy, relay, chosen pair (`call_path.rs`).
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+    Callpath(Value),
     /// 4931h: the live line's id frame (`id_frame.rs`).
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
     Idframe(Value),
@@ -433,6 +438,8 @@ impl ViewModel for App {
             AppQuery::Callline(q) => call_line::query(&q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
             AppQuery::Calldirect(q) => call_direct::query(&q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+            AppQuery::Callpath(q) => call_path::query(&q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
             AppQuery::Idframe(q) => id_frame::query(&q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]

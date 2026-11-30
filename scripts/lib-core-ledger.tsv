@@ -35,7 +35,6 @@ src/app/lib/call-accept-handover.ts	GLUE	0	platform: handover polling timer
 src/app/lib/call-audio-route.ts	VIEW	0	screens: which sound-output button the call bar paints from the shell's routes (4470)
 src/app/lib/call-announcement.ts	GLUE	0	platform: announcer state store
 src/app/lib/call-diagnostics.ts	TEST	0	test mode: call diagnostics log, ICE tally
-src/app/lib/call-path.ts	GLUE	0	platform: WebRTC ICE transport policy at call start and selected-pair reading from getStats (5285); per-device relay-start switch read (5287)
 src/app/lib/call-ring-confirm.ts	VIEW	0	screens: dial overlay state
 src/app/lib/call-ring-sync.ts	GLUE	0	platform: device-sync broadcast, 30s freshness
 src/app/lib/call-tone.ts	GLUE	0	platform: audio

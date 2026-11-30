@@ -12,7 +12,12 @@
  * The relay only passes the encrypted media on (DTLS-SRTP end to end) and
  * keeps nothing (card 4, privacy S2P2).
  *
- * Pure helpers here; `call-manager.ts` builds the connection with them, and
+ * 5462: the rules (the start policy, the relay, the chosen pair, the
+ * switch read) are the core's — card App part `callpath`
+ * (`core/src/cards/app/call_path.rs`); this file asks it and keeps the
+ * connection's statistics and the device store.
+ *
+ * Helpers here; `call-manager.ts` builds the connection with them, and
  * (5286) `space-call-manager.ts` each line of a group call: a person who joins
  * a running group call hears the others at once over the relay, and each of
  * his lines finds its direct way on its own. The lines already running are
@@ -25,7 +30,13 @@
  * it, so the setup may take longer again.
  */
 
+import { CoreCard, queryCard } from '@/app/lib/core/app-core';
 import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+
+/** 5462: ask card App part `callpath` (`call_path.rs`). */
+function pathAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { callpath: { q, a: JSON.stringify(a) } });
+}
 
 /**
  * 5287: the switch stays on this device — whether the relay start helps
@@ -39,7 +50,7 @@ const RELAY_START_KEY = localKey('aregoland_call_relay_start', {
 
 /** 5287: do calls start over the relay on this device? Never set → yes. */
 export function loadRelayStart(): boolean {
-  return readLocal(RELAY_START_KEY) !== 'off';
+  return pathAsk<boolean>('relayStartOn', { raw: readLocal(RELAY_START_KEY) });
 }
 
 /** 5287: store the switch; false when the storage refused the write. */
@@ -57,7 +68,7 @@ export interface CallStart {
 
 /** Do these ICE servers carry a relay (TURN with credentials)? */
 export function hasRelay(servers: RTCIceServer[]): boolean {
-  return servers.some((s) => !!s.username && !!s.credential);
+  return pathAsk<boolean>('hasRelay', { servers });
 }
 
 /**
@@ -68,10 +79,7 @@ export function hasRelay(servers: RTCIceServer[]): boolean {
  * (`relayStart` false, 5287) all candidate types from the start as well.
  */
 export function callStart(servers: RTCIceServer[], chatLineDirect: boolean, relayStart = true): CallStart {
-  if (!relayStart) return { policy: 'all', why: 'direkt (Relay-Start in den Einstellungen aus)' };
-  if (!hasRelay(servers)) return { policy: 'all', why: 'ohne Relay (keine TURN-Zugangsdaten)' };
-  if (chatLineDirect) return { policy: 'all', why: 'direkt (Chat-Leitung läuft direkt)' };
-  return { policy: 'relay', why: 'über den Relay, Direktweg folgt im Gespräch' };
+  return pathAsk<CallStart>('start', { servers, chatLineDirect, relayStart });
 }
 
 /** The candidate types of the pair the media runs on now (never an address). */
@@ -84,36 +92,19 @@ export interface MediaRoute {
 
 /** The selected candidate pair from a stats report; null when none is selected yet. */
 export function selectedRoute(stats: Map<string, Record<string, unknown>>): MediaRoute | null {
-  let pair: Record<string, unknown> | undefined;
   // The transport names the selected pair (Chrome, Safari); Firefox marks it `selected`.
-  for (const r of stats.values()) {
-    if (r.type === 'transport' && typeof r.selectedCandidatePairId === 'string') {
-      pair = stats.get(r.selectedCandidatePairId);
-      if (pair) break;
-    }
-  }
-  if (!pair) {
-    for (const r of stats.values()) {
-      if (r.type !== 'candidate-pair' || r.state !== 'succeeded') continue;
-      if (r.selected === true) { pair = r; break; }
-      if (r.nominated === true && !pair) pair = r;
-    }
-  }
-  if (!pair) return null;
-  const local = stats.get(String(pair.localCandidateId));
-  const remote = stats.get(String(pair.remoteCandidateId));
-  if (!local || !remote) return null;
-  return {
-    local: String(local.candidateType ?? '?'),
-    remote: String(remote.candidateType ?? '?'),
-    protocol: String(local.protocol ?? '?'),
-    rtt: typeof pair.currentRoundTripTime === 'number' ? pair.currentRoundTripTime : null,
-  };
+  // Only the members the core reads go over, in the report's order.
+  const rows = [...stats].map(([id, r]) => [id, Object.fromEntries(STATS_READ.filter((k) => k in r).map((k) => [k, r[k]]))]);
+  const r = pathAsk<MediaRoute | null>('route', { stats: rows });
+  return r && { local: r.local, remote: r.remote, protocol: r.protocol, rtt: r.rtt };
 }
+
+/** The stats members the chosen-pair rule reads (`call_path.rs`). */
+const STATS_READ = ['type', 'selectedCandidatePairId', 'state', 'selected', 'nominated', 'localCandidateId', 'remoteCandidateId', 'candidateType', 'protocol', 'currentRoundTripTime'] as const;
 
 /** Does the media run through the relay (either end on a relay candidate)? */
 export function routeIsRelayed(route: MediaRoute): boolean {
-  return route.local === 'relay' || route.remote === 'relay';
+  return pathAsk<boolean>('relayed', { route });
 }
 
 /** One trail line for a route (candidate types only). */

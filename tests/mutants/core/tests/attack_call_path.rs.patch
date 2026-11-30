@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/call_path.rs
++++ b/core/src/cards/app/call_path.rs
+@@ -74,7 +74,7 @@
+ /// `servers.some((s) => !!s.username && !!s.credential)`.
+ fn has_relay(servers: Option<&Jv>) -> Result<bool, CoreError> {
+     let Some(Jv::Arr(list)) = servers else { return Err(bad("servers is no list".into())) };
+-    Ok(list.iter().any(|s| truthy(s.get("username")) && truthy(s.get("credential"))))
++    Ok(list.iter().any(|s| truthy(s.get("username")))) // mutant 5462: a TURN server without credential counts as relay
+ }
+ 
+ fn start(a: &Jv) -> Result<Value, CoreError> {
