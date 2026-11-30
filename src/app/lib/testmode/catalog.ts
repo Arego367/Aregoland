@@ -8260,6 +8260,9 @@ const dialogCentre = scenarioOf({
           if (r.top < box.top - 1 || r.bottom > box.bottom + 1) continue; // scrolled out of the list
           const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
           const got = at?.closest('[data-centre="row"]');
+          // 5534: an in-app toast (z-300, top centre) stands above every surface by design;
+          // a real incoming request on the device may cover a row — not the sheet's fault.
+          if (got !== b && at?.closest('[data-app-toast]')) continue;
           if (got !== b) {
             // 5263: name what covers the row (tag, class, text) so a one-off overlay is identifiable.
             const who = at ? `${at.tagName}${at.className && typeof at.className === 'string' ? `.${at.className.trim().split(/\s+/).slice(0, 4).join('.')}` : ''}${at.closest(`.${MARK}`) ? ' (im Blatt)' : ' (außerhalb des Blatts)'} „${(at.textContent ?? '').trim().slice(0, 40)}"` : 'nichts';
