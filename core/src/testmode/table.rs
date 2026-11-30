@@ -189,6 +189,9 @@ pub const SCENARIOS: &[Row] = &[
     // 5042: a running group call seen by the members not in it — the notice
     // filed, its names, full, my own call, the end and a notice gone stale.
     row("calls.group-live", "calls", &[], &["11.12", "11.1", "11.2"], &["notice", "names", "full", "mine", "left", "ended", "stale"], None),
+    // 5087: the group call's split for 3 and 4 with the own tile (5058) —
+    // every case of the pure split rule, and the device's remembered choice.
+    row("calls.group-split", "calls", &[], &["11.12", "6.25"], &["split", "remembered"], None),
     row("connection.native-handover", "connection", &[], &["0.12", "0.13", "0.91", "0.132"], &["boot", "mirror", "seal", "files", "open"], None),
     row("location.gps-place-name", "location", &[], &["3.6"], &["lookup", "name"], None),
     row("connection.hardware-key", "connection", &[], &["0.130"], &["offered", "make", "sign"], None),

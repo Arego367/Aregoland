@@ -10498,6 +10498,13 @@
             "stale": "Ohne Wiederholung nach 60 s weg"
           }
         },
+        "group-split": {
+          "title": "Gruppenanruf – Aufteilung mit eigenem Bild",
+          "steps": {
+            "split": "Aufteilung bei 3 und 4, ausgeblendet und ohne Aufteilung",
+            "remembered": "„Mich ausblenden“ bleibt auf dem Gerät"
+          }
+        },
         "group-accept": {
           "title": "Gruppen-Anruf – Partner nimmt an",
           "steps": {

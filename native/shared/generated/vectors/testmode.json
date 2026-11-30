@@ -26639,6 +26639,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.group-split",
+            "st": "reihe"
+          },
+          {
             "id": "location.gps-place-name",
             "st": "reihe"
           },
@@ -27532,6 +27536,10 @@
           },
           {
             "id": "calls.group-live",
+            "st": "reihe"
+          },
+          {
+            "id": "calls.group-split",
             "st": "reihe"
           },
           {
@@ -28468,6 +28476,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.group-split",
+            "st": "reihe"
+          },
+          {
             "id": "location.gps-place-name",
             "st": "reihe"
           },
@@ -29375,6 +29387,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.group-split",
+            "st": "reihe"
+          },
+          {
             "id": "location.gps-place-name",
             "st": "reihe"
           },
@@ -30265,6 +30281,10 @@
           },
           {
             "id": "calls.group-live",
+            "st": "reihe"
+          },
+          {
+            "id": "calls.group-split",
             "st": "reihe"
           },
           {
@@ -30502,6 +30522,7 @@
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
+          "calls.group-split",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -30678,6 +30699,7 @@
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
+          "calls.group-split",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -30861,6 +30883,7 @@
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
+          "calls.group-split",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -31050,6 +31073,7 @@
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
+          "calls.group-split",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -31252,6 +31276,7 @@
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
+          "calls.group-split",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -33818,6 +33843,19 @@
         "left",
         "ended",
         "stale"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.group-split",
+      "needs": [],
+      "sections": [
+        "11.12",
+        "6.25"
+      ],
+      "steps": [
+        "split",
+        "remembered"
       ]
     },
     {

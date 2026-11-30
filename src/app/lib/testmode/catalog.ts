@@ -5317,6 +5317,57 @@ const groupLive = scenarioOf({
 });
 
 /**
+ * 5087 (card 11 11.12, card 6 6.25): the group call's split for 3 and 4
+ * people with the own tile (5058). `split` asks the one pure function
+ * `groupCallSplit` every case of the design sheet: 3 shown = two columns with
+ * the first other on top, 4 shown = four equal fields, me hidden with 2 others
+ * = one column, with 3 others = the first on top; no split with 2, from 5 on,
+ * under a big shared screen and in the house call (`ownTile` off).
+ * `remembered` writes the device's choice both ways, reads it back and puts
+ * the old value back.
+ */
+const groupSplit = scenarioOf({
+  id: 'calls.group-split',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const view = await import('@/app/lib/group-call-self-view');
+    await ctx.step('split', async () => {
+      const of = (totalParticipants: number, over: { ownTile?: boolean; bigScreenShare?: boolean; selfHidden?: boolean } = {}) =>
+        view.groupCallSplit({ ownTile: true, bigScreenShare: false, selfHidden: false, totalParticipants, ...over });
+      const want = (name: string, got: ReturnType<typeof of>, split: boolean, showOwnTile: boolean, cols: 1 | 2, firstSpans: boolean) => {
+        if (got.split !== split || got.showOwnTile !== showOwnTile || got.cols !== cols || got.firstSpans !== firstSpans) {
+          throw new Error(`${name}: ${JSON.stringify(got)}`);
+        }
+      };
+      want('drei mit mir', of(3), true, true, 2, true);
+      want('vier mit mir', of(4), true, true, 2, false);
+      want('drei, ich ausgeblendet', of(3, { selfHidden: true }), true, false, 1, false);
+      want('vier, ich ausgeblendet', of(4, { selfHidden: true }), true, false, 2, true);
+      for (const [name, got] of [
+        ['zwei', of(2)],
+        ['fünf', of(5)],
+        ['acht', of(8)],
+        ['großer geteilter Bildschirm', of(3, { bigScreenShare: true })],
+        ['Hausanruf ohne eigene Kachel', of(4, { ownTile: false })],
+      ] as const) {
+        if (got.split || got.showOwnTile) throw new Error(`${name} wurde aufgeteilt: ${JSON.stringify(got)}`);
+      }
+    });
+    await ctx.step('remembered', async () => {
+      const before = view.loadGroupCallSelfHidden();
+      try {
+        if (!view.saveGroupCallSelfHidden(true)) throw new Error('„ausgeblendet" wurde nicht gespeichert');
+        if (!view.loadGroupCallSelfHidden()) throw new Error('„ausgeblendet" kam nicht zurück');
+        if (!view.saveGroupCallSelfHidden(false)) throw new Error('„eingeblendet" wurde nicht gespeichert');
+        if (view.loadGroupCallSelfHidden()) throw new Error('„eingeblendet" kam nicht zurück');
+      } finally {
+        view.saveGroupCallSelfHidden(before);
+      }
+    });
+  },
+});
+
+/**
  * 3461cq: in an app shell, the test world's page reaches the shell's own app
  * store (the IPC through the test-world capability). Reports the boot
  * restore's failure text and the command's own error, so a refusal is read
@@ -12093,6 +12144,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   cameraSwitch,
   screenShare,
   groupLive,
+  groupSplit,
   nativeHandover,
   gpsPlaceName,
   hardwareKey,
