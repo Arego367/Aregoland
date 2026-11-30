@@ -2567,8 +2567,13 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      * nicht — der Server drosselt Weckrufe ohnehin (60 s je Ziel).
      */
     private fun thawWebViewForWakeup() {
-        val wv = callWebView ?: run { Log.i("AregoFcmService", "push:thaw skipped: no webview"); return }
-        if (isAppVisible.get()) return // sichtbar = JS läuft schon
+        val wv = callWebView ?: run {
+            Log.i("AregoFcmService", "push:thaw skipped: no webview")
+            // 5539: every wake without a window says why in the diagnosis.
+            CallDiagStore.log(activity.applicationContext, "push:no-thaw", "grund=keine-webview")
+            return
+        }
+        if (isAppVisible.get()) return // sichtbar = JS läuft schon (fcm:push zeigt appVisible=true)
         // 4892s: in logcat too — the device check reads it there (CallDiagStore is not in logcat).
         Log.i("AregoFcmService", "push:thaw windowMs=$WAKEUP_THAW_MS")
         thawUntilElapsed = SystemClock.elapsedRealtime() + WAKEUP_THAW_MS

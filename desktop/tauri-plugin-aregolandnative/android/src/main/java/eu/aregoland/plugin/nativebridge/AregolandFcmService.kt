@@ -359,6 +359,40 @@ class AregolandFcmService : FirebaseMessagingService() {
         val visible = AppVisibility.visible.get()
         Log.i(TAG, "wake to page kind=${kind ?: "?"} pageAlive=$pageAlive visible=$visible")
         if (data["_t"] == "wakeup" && pageAlive && !visible) WakeFetchService.start(applicationContext)
+        // 5539: why a wake-up opened no thaw window. The receiver lives from the
+        // page's first load to the end of the process, so `pageAlive=false` means
+        // this process has no page at all: Android ended the app and FCM started a
+        // bare process for this push. No activity may be started from the
+        // background, so nothing fetches now — the notice stands, the wake waits
+        // in PendingWakeStore (15 min, 8 at most) until the person opens the app.
+        if (data["_t"] == "wakeup" && !pageAlive && !visible) {
+            CallDiagStore.log(applicationContext, "push:no-thaw", "grund=keine-seite ${processState()}")
+        }
+    }
+
+    /**
+     * 5539: process age and Android's limits on this app, in closed words —
+     * `prozess=<s>s` (a few seconds = FCM just started it), the standby bucket
+     * and whether the person restricted the app in the battery settings.
+     */
+    private fun processState(): String {
+        val ageS = (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()) / 1000
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return "prozess=${ageS}s"
+        val bucket = try {
+            val usm = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            when (usm.appStandbyBucket) {
+                android.app.usage.UsageStatsManager.STANDBY_BUCKET_ACTIVE -> "aktiv"
+                android.app.usage.UsageStatsManager.STANDBY_BUCKET_WORKING_SET -> "arbeitsset"
+                android.app.usage.UsageStatsManager.STANDBY_BUCKET_FREQUENT -> "haeufig"
+                android.app.usage.UsageStatsManager.STANDBY_BUCKET_RARE -> "selten"
+                45 /* STANDBY_BUCKET_RESTRICTED, API 30 */ -> "eingeschraenkt"
+                else -> "?"
+            }
+        } catch (_: Throwable) { "?" }
+        val restricted = try {
+            (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isBackgroundRestricted
+        } catch (_: Throwable) { false }
+        return "prozess=${ageS}s bucket=$bucket akku-sperre=${if (restricted) "ja" else "nein"}"
     }
 
     /**
