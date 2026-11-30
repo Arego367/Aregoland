@@ -75,7 +75,9 @@ ok("the server did not answer: it holds on", orderStands(undefined, order));
 // 3
 const run = read("src/app/lib/testmode/test-run.ts");
 ok("the round leaves on-order scenarios out", /const catalog = all\.filter\(\(s\) => !s\.onOrder\);/.test(run) && /runnableScenarios\(catalog, caps/.test(run));
-ok("the order goes first, once", /const ordered = orderedScenario\(order, all, lastRunAt\);\s*if \(order && ordered\) \{\s*markOrderTaken\(order\);\s*return \[ordered\];/.test(run));
+ok("the order goes first, once — after the camera lease wait (5365l) if one stands, never before it",
+  /const ordered = orderedScenario\(order, all, lastRunAt\);\s*if \(order && ordered\) \{\s*(?:\/\/[^\n]*\n\s*)*(?:if \(!\(await mayRun\(ordered\)\)\) return \[\];\s*)?markOrderTaken\(order\);\s*return \[ordered\];/.test(run)
+  && !/markOrderTaken\(order\);[\s\S]{0,200}mayRun\(ordered\)/.test(run));
 const cat = read("src/app/lib/testmode/catalog.ts");
 ok("house.call-questions runs on order only, and is in the catalog", /id: 'house\.call-questions',\s*onOrder: true,/.test(cat) && /houseCall,\s*houseCallQuestions,/.test(cat));
 ok("its row stands in the core's table", /row\("house\.call-questions", "house"/.test(read("core/src/testmode/table.rs")));
