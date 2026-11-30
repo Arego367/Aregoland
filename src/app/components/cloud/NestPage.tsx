@@ -15,7 +15,8 @@
  *      waiting version with „Jetzt aktualisieren", the storage bar, waiting files.
  *   2. Collapsible „Einstellungen" (closed): Updates with the version on the
  *      right and the three modes Sofort / Geplant / Nie (Geplant: Jeden Tag |
- *      Einmal pro Woche, Tag, Uhrzeit) · Name and Speicher-Limit side by side
+ *      Einmal pro Woche, Tag, Uhrzeit) · the switch „Sicherheitsupdates des
+ *      Servers" (5353, {@link hostSwitch}) · Name and Speicher-Limit side by side
  *      (number + GB/TB, checked against the disk) · Speichern and Entfernen.
  *   3. Collapsible „Was im Nest liegt": what this Nest holds, as a list.
  *
@@ -31,7 +32,7 @@
 import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { NEST_SEEN_EVENT, nestLastRoute, nestLastSeen, type NestAnswerRoute, type NestSeenState } from "@/app/lib/nest/nest-seen";
-import { attentionReasons, attentionShown, hostRows, isHomeHost, prunedHidden } from "./nest-state";
+import { attentionReasons, attentionShown, hostRows, hostSwitch, isHomeHost, prunedHidden } from "./nest-state";
 import {
   NEST_ATTENTION_HIDDEN_EVENT, nestAttentionKey, readNestHidden, readNestSeenReasons, writeNestHidden, writeNestSeenReasons,
 } from "@/app/lib/nest/nest-attention-sync";
@@ -428,6 +429,15 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
     return () => window.clearTimeout(id);
   }, [updating, refresh, state]);
 
+  // 5353: the switch shows what the host really does; while the root updater
+  // has not yet set it to a new wish, look again every few seconds.
+  const hostSw = hostSwitch(settings);
+  useEffect(() => {
+    if (!hostSw?.pending) return;
+    const id = window.setTimeout(refresh, 5000);
+    return () => window.clearTimeout(id);
+  }, [hostSw?.pending, refresh, state]);
+
   // ── The limit check (the sheet: number + GB/TB, against the disk) ──
   const limitBytes = limitDraft && limitDraft.value.trim() !== "" ? capacityToBytes(limitDraft.value, limitDraft.unit) : null;
   const disk = settings?.diskTotalBytes ?? null;
@@ -755,6 +765,28 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                   )}
                   <InlineError>{updateError}</InlineError>
                   <div className="border-t border-line" />
+                  {/* ── 5353: Sicherheitsupdates des Servers — the host's real state ── */}
+                  {hostSw && (
+                    <>
+                      <div className="space-y-1" data-nest-host-updates={hostSw.on ? "on" : "off"}>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-medium text-fg">{t("cloud.nestPage.hostUpdates")}</span>
+                          <span className="ms-auto">
+                            <Toggle
+                              checked={hostSw.on}
+                              onChange={(next) => setUpdate({ hostUpdates: next ? "on" : "off" })}
+                              disabled={updateBusy || hostSw.pending}
+                              aria-label={t("cloud.nestPage.hostUpdates")}
+                            />
+                          </span>
+                        </div>
+                        <p className="text-xs text-fg-muted px-1">
+                          {hostSw.on ? t("cloud.nestPage.hostUpdatesOnHint") : t("cloud.nestPage.hostUpdatesOffHint")}
+                        </p>
+                      </div>
+                      <div className="border-t border-line" />
+                    </>
+                  )}
                 </>
               )}
 

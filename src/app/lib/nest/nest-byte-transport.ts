@@ -345,7 +345,12 @@ export interface NestUpdateState {
   checkedAt: string | null;
   /** „Geplant" with a waiting version: when it comes. */
   nextAt: string | null;
+  /** 5353: the owner's wish for the switch „Sicherheitsupdates des Servers" (absent on a Nest before 5353). What the host does is `host.auto`. */
+  hostUpdates?: NestHostUpdates;
 }
+
+/** 5353: the distro's security auto-update under the Nest — wished on or off. */
+export type NestHostUpdates = "on" | "off";
 
 /** 5352: the `host` block of GET /nest/settings (daemon/nest/nest-update.js `hostStateForApp`). null = not known. */
 export interface NestHostState {
@@ -361,6 +366,10 @@ export interface NestHostState {
   lastUpdateAt: string | null;
   /** A reboot is needed for an update to take effect. */
   reboot: boolean | null;
+  /** 5353: the switch the root updater last set the host to; null = never set (older updater, or a host it cannot set). */
+  autoWant?: NestHostUpdates | null;
+  /** 5353: why setting it failed last time. */
+  autoError?: string | null;
   /** When the updater looked (ISO). */
   at: string | null;
 }
@@ -370,6 +379,7 @@ export interface NestUpdatePatch {
   every?: NestUpdateEvery;
   day?: number;
   time?: string;
+  hostUpdates?: NestHostUpdates;
 }
 
 /** Ein auf einem Nest-Speicher-Gerät liegendes Objekt (Rückhol-Liste, 843). */

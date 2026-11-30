@@ -1,6 +1,6 @@
 /**
  * nest-state — the pure rules behind the Nest page's „Zustand" card (5121,
- * card 10 10.60; host rows 5352): which reasons make „Braucht deine Aufmerksamkeit", whether
+ * card 10 10.60; host rows 5352, host switch 5353): which reasons make „Braucht deine Aufmerksamkeit", whether
  * the box shows against the hidden ones, what stays hidden, and whether a Nest
  * address is one at home („Im Heimnetz"). The page and the test-device
  * scenario `connection.nest-view` use the same functions.
@@ -33,6 +33,21 @@ export function securityOverdue(host: NestHostState | null | undefined, now: num
   if (!host?.securityPending || !host.securitySince) return false;
   const at = Date.parse(host.securitySince);
   return !Number.isNaN(at) && now - at > SECURITY_ATTENTION_MS;
+}
+
+/**
+ * 5353: the switch „Sicherheitsupdates des Servers" — shown only where the
+ * root updater can set the host (an updater that reports `host.auto`).
+ * `on` is what the host REALLY does (5148p §2: the real state, not the wish);
+ * `pending` while the updater has not yet acted on the owner's latest wish.
+ * A wish it acted on but could not carry out is not pending: the switch then
+ * shows the real state again and can be tapped anew.
+ */
+export function hostSwitch(settings: NestSettings | null): { on: boolean; pending: boolean } | null {
+  const up = settings?.update;
+  const host = settings?.host;
+  if (!up?.installed || !up.hostUpdates || typeof host?.auto !== "boolean") return null;
+  return { on: host.auto, pending: up.hostUpdates !== host.autoWant && (up.hostUpdates === "on") !== host.auto };
 }
 
 /** 5352: one row of the host part of „Zustand" (System, Sicherheitsupdates, Neustart). */

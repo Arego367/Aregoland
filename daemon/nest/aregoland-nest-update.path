@@ -5,6 +5,9 @@ Description=Aregoland Nest — Update auf Wunsch
 
 [Path]
 PathExists=__DATADIR__/update/now
+# 5353: der Schalter „Sicherheitsupdates des Servers" — eine neue policy.json
+# setzt den Server gleich um, nicht erst beim nächsten Timer-Lauf.
+PathChanged=__DATADIR__/update/policy.json
 Unit=aregoland-nest-update.service
 
 [Install]

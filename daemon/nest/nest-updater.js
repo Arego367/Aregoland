@@ -37,9 +37,12 @@
 //   (5352) plus `host`: what the machine under the Nest says of itself —
 //   system, security updates, reboot (`gatherHost`, nest-update.js „The host").
 //   Gathered first on every run, also when the manifest is out of reach.
+//   (5353) Right after, the distro's security auto-update is set to the
+//   owner's switch (`hostUpdates` in policy.json, `setHostUpdates`), and
+//   `host.auto` is what the host then really does.
 
 import { createHash, createPublicKey, verify as cryptoVerify } from 'crypto';
-import { chmodSync, chownSync, createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync, renameSync } from 'fs';
+import { chmodSync, chownSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync, renameSync } from 'fs';
 import { dirname, join } from 'path';
 import { tmpdir } from 'os';
 import { execFileSync } from 'child_process';
@@ -48,6 +51,7 @@ import {
   DEFAULT_UPDATE_STATUS_DIR, clearUpdateRequest, readPolicyFile, readStatusFile,
   shouldUpdate, updateRequested, writeStatusFile,
   HOST_LISTS_REFRESH_MS, aptAutoOn, countAptSecurity, countDnfSecurity, nextHostState, systemOfOsRelease,
+  APT_HOST_CONF, DNF_AUTOMATIC_CONF, aptHostConf, dnfAutomaticConf, dnfTimerDropIn,
 } from './nest-update.js';
 
 export const DEFAULT_MANIFEST_URL = 'https://aregoland.eu/nest/nest-version.json';
@@ -213,7 +217,7 @@ export async function runUpdater({
   dataDir, appDir, statusDir = DEFAULT_UPDATE_STATUS_DIR, libDir = null, unitDir = '/etc/systemd/system',
   manifestUrl = DEFAULT_MANIFEST_URL, bundleUrl = DEFAULT_BUNDLE_URL, sumsUrl = DEFAULT_SUMS_URL,
   keys = TRUSTED_KEYS, fetchJson, fetchText, download, unpack, npmInstall, service, secureEnv = () => {}, gatherHost = null,
-  now = () => new Date(), log = () => {},
+  setHostUpdates = null, now = () => new Date(), log = () => {},
 }) {
   // 5127: before anything else, also on a run that brings nothing.
   try { secureEnv(); } catch (err) { log(`[nest-update] env file: ${err?.message ?? err}`); }
@@ -223,8 +227,23 @@ export async function runUpdater({
   // 5352: the host's own state — a failing look keeps what was known.
   let host = prev.host ?? null;
   if (gatherHost) {
-    try { host = nextHostState(prev.host, await gatherHost({ prev: prev.host ?? null, now: now() }), at()); }
-    catch (err) { log(`[nest-update] host: ${err?.message ?? err}`); }
+    try {
+      const found = await gatherHost({ prev: prev.host ?? null, now: now() });
+      // 5353: set the distro to the owner's switch — only where it can be set
+      // (`auto` null = no supported tool). The page shows the real state after.
+      if (setHostUpdates && typeof found?.auto === 'boolean') {
+        const want = readPolicyFile(dataDir).hostUpdates;
+        found.autoWant = want;
+        try {
+          found.auto = await setHostUpdates({ on: want === 'on' });
+          found.autoError = null;
+        } catch (err) {
+          found.autoError = String(err?.message ?? err).slice(0, 200);
+          log(`[nest-update] host updates ${want}: ${found.autoError}`);
+        }
+      }
+      host = nextHostState(prev.host, found, at());
+    } catch (err) { log(`[nest-update] host: ${err?.message ?? err}`); }
   }
   const base = {
     ...prev,
@@ -390,7 +409,7 @@ export function gatherHostReal({ prev, now }) {
       if (r.code === 0) found.listsAt = now.toISOString();
     }
     found.securityPending = countAptSecurity(tool('apt-get', ['-s', '-o', 'Debug::NoLocking=1', 'dist-upgrade']).out);
-    found.auto = existsSync('/usr/bin/unattended-upgrade') ? aptAutoOn(tool('apt-config', ['dump']).out) : false;
+    found.auto = aptAutoReal();
     found.reboot = existsSync('/run/reboot-required');
     found.lastUpdateAt = mtimeIso(['/var/lib/dpkg/status']);
   } else if (existsSync('/usr/bin/dnf')) {
@@ -398,8 +417,7 @@ export function gatherHostReal({ prev, now }) {
       const r = tool('dnf', ['-q', 'updateinfo', 'list', '--security'], 300_000);
       if (r.code === 0) { found.securityPending = countDnfSecurity(r.out); found.listsAt = now.toISOString(); }
     }
-    found.auto = ['dnf-automatic-install.timer', 'dnf-automatic.timer', 'dnf5-automatic.timer']
-      .some((u) => tool('systemctl', ['is-enabled', u]).out?.trim() === 'enabled');
+    found.auto = dnfAutoReal();
     let r = tool('needs-restarting', ['-r']);
     if (r.code !== 0 && r.code !== 1) r = tool('dnf', ['needs-restarting', '-r']);
     found.reboot = r.code === 1 ? true : r.code === 0 ? false : null;
@@ -411,6 +429,76 @@ export function gatherHostReal({ prev, now }) {
     found.lastUpdateAt = null;
   }
   return found;
+}
+
+/** apt: unattended-upgrades is there, switched on, and its daily timer not disabled. */
+function aptAutoReal() {
+  if (!existsSync('/usr/bin/unattended-upgrade')) return false;
+  if (!aptAutoOn(tool('apt-config', ['dump']).out)) return false;
+  const timer = tool('systemctl', ['is-enabled', 'apt-daily-upgrade.timer']).out?.trim();
+  return !timer || timer === 'enabled' || timer === 'static';
+}
+
+const DNF_TIMERS = ['dnf-automatic-install.timer', 'dnf-automatic.timer', 'dnf5-automatic.timer'];
+
+/** dnf: one of dnf-automatic's timers is enabled. */
+function dnfAutoReal() {
+  return DNF_TIMERS.some((u) => tool('systemctl', ['is-enabled', u]).out?.trim() === 'enabled');
+}
+
+/** Writes a root-owned file only when its text differs; true = it changed. */
+function writeIfChanged(path, text) {
+  let before = null;
+  try { before = readFileSync(path, 'utf8'); } catch { /* new */ }
+  if (before === text) return false;
+  mkdirSync(dirname(path), { recursive: true, mode: 0o755 });
+  const tmp = `${path}.aregoland-${process.pid}.tmp`;
+  writeFileSync(tmp, text, { mode: 0o644 });
+  renameSync(tmp, path);
+  return true;
+}
+
+function run(cmd, args, timeoutMs = 600_000) {
+  execFileSync(cmd, args, { stdio: 'ignore', timeout: timeoutMs, env: { ...process.env, DEBIAN_FRONTEND: 'noninteractive', LANG: 'C', LC_ALL: 'C' } });
+}
+
+/**
+ * 5353: sets the distro's security auto-update to the owner's switch, as
+ * root, and answers what the host now really does. Cheap when nothing has to
+ * change (files compared, units asked), so it runs on every updater run and
+ * puts back what someone changed by hand. Throws when a step fails.
+ */
+export function setHostUpdatesReal({ on }) {
+  if (existsSync('/usr/bin/apt-get')) {
+    if (on && !existsSync('/usr/bin/unattended-upgrade')) run('apt-get', ['install', '-y', '-qq', 'unattended-upgrades']);
+    writeIfChanged(APT_HOST_CONF, aptHostConf(on));
+    if (on) {
+      for (const u of ['apt-daily.timer', 'apt-daily-upgrade.timer']) {
+        const st = tool('systemctl', ['is-enabled', u]).out?.trim();
+        if (st && st !== 'enabled' && st !== 'static') run('systemctl', ['enable', '--now', u], 60_000);
+      }
+    }
+    return aptAutoReal();
+  }
+  if (existsSync('/usr/bin/dnf')) {
+    const dnf5 = existsSync('/usr/bin/dnf5');
+    const timer = dnf5 ? 'dnf5-automatic.timer' : 'dnf-automatic.timer';
+    if (on) {
+      const unitThere = (u) => ['/usr/lib/systemd/system', '/lib/systemd/system', '/etc/systemd/system'].some((d) => existsSync(join(d, u)));
+      if (!unitThere(timer)) run('dnf', ['install', '-y', '-q', dnf5 ? 'dnf5-plugin-automatic' : 'dnf-automatic']);
+      let conf = '';
+      try { conf = readFileSync(DNF_AUTOMATIC_CONF, 'utf8'); } catch { /* none yet */ }
+      writeIfChanged(DNF_AUTOMATIC_CONF, dnfAutomaticConf(conf));
+      if (writeIfChanged(`/etc/systemd/system/${timer}.d/aregoland-nest.conf`, dnfTimerDropIn())) run('systemctl', ['daemon-reload'], 60_000);
+      if (tool('systemctl', ['is-enabled', timer]).out?.trim() !== 'enabled') run('systemctl', ['enable', '--now', timer], 60_000);
+    } else {
+      for (const u of DNF_TIMERS) {
+        if (tool('systemctl', ['is-enabled', u]).out?.trim() === 'enabled') run('systemctl', ['disable', '--now', u], 60_000);
+      }
+    }
+    return dnfAutoReal();
+  }
+  throw new Error('no supported package tool');
 }
 
 // ── As a program (systemd) ────────────────────────────────────────────────────
@@ -449,6 +537,7 @@ function realDeps(log) {
       }
     },
     gatherHost: (args) => gatherHostReal(args),
+    setHostUpdates: (args) => setHostUpdatesReal(args),
     secureEnv: () => {
       if (!existsSync(ENV_FILE)) return;
       const gid = Number(execFileSync('id', ['-g', NEST_USER], { encoding: 'utf8' }).trim());

@@ -67,7 +67,11 @@ test.beforeAll(async () => {
   createFolderStore(store.db).change('ordner-4237g', { name: 'Schule', device: 'Laptop', put }, () => true);
   // 4237r: a second PC syncs a folder of the same name — the rows tell them apart by device.
   createFolderStore(store.db).change('ordner-4237r', { name: 'Schule', device: 'Windows-PC', put: [await folderFile('Plan.pdf', '%PDF Plan')] }, () => true);
-  writeStatusFile(statusDir, { state: 'idle', available: '9.9', installedVersion: readNestVersion() });
+  // 5353: an updater that set the host's auto updates on (the switch's real state).
+  writeStatusFile(statusDir, {
+    state: 'idle', available: '9.9', installedVersion: readNestVersion(),
+    host: { system: 'Debian 12', auto: true, autoWant: 'on', securityPending: 0, reboot: false, at: new Date().toISOString() },
+  });
   const port = await smokePort();
   handle = startByteServer({
     cfg: { bytePort: port, byteHost: '127.0.0.1', byteMaxBytes: 1024 * 1024, allowedOrigins: '', dataDir, updateStatusDir: statusDir },
@@ -145,6 +149,23 @@ test('the Nest page: updates, limit check, content, remove', async ({ page }) =>
   await host.getByRole('radio', { name: 'Einmal pro Woche' }).click();
   await expect.poll(() => JSON.parse(readFileSync(join(dataDir, 'update', 'policy.json'), 'utf8'))).toMatchObject({ mode: 'geplant', every: 'week' });
   await expect(host.getByText(/^Version 9\.9 kommt (am \S+|heute) um \d\d:\d\d\.$/)).toBeVisible();
+
+  // 5353: „Sicherheitsupdates des Servers" — the real state; off waits for the updater.
+  await expect(host.getByText('Updates, Server-Updates, Name, Speicher-Limit')).toBeVisible();
+  const sw = host.getByRole('switch', { name: 'Sicherheitsupdates des Servers' });
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await expect(host.getByText(/^An: Der Server spielt Sicherheitsupdates selbst ein/)).toBeVisible();
+  await sw.click();
+  await expect.poll(() => JSON.parse(readFileSync(join(dataDir, 'update', 'policy.json'), 'utf8')).hostUpdates).toBe('off');
+  await expect(sw).toHaveAttribute('aria-checked', 'true'); // the host has not changed yet
+  await expect(sw).toBeDisabled();
+  writeStatusFile(statusDir, {
+    state: 'idle', available: '9.9', installedVersion: readNestVersion(),
+    host: { system: 'Debian 12', auto: false, autoWant: 'off', securityPending: 0, reboot: false, at: new Date().toISOString() },
+  });
+  await expect(sw).toHaveAttribute('aria-checked', 'false', { timeout: 15_000 });
+  await expect(sw).toBeEnabled();
+  await expect(host.getByText(/^Aus: Sicherheitsupdates spielst du auf dem Server selbst ein\./)).toBeVisible();
 
   // 3. The limit against the disk.
   // The number of „Speicher-Limit" (number + GB/TB, a group of two controls).

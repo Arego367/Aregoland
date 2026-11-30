@@ -32,6 +32,7 @@ import {
   mergePolicyPatch, normalizePolicy, lastSlot, plannedAt, shouldUpdate, writePolicyFile, writeUpdateRequest,
   writeStatusFile, readStatusFile, updateDirOf,
   systemOfOsRelease, countAptSecurity, aptAutoOn, countDnfSecurity, nextHostState, hostStateForApp,
+  aptHostConf, dnfAutomaticConf, dnfTimerDropIn, updateStateForApp,
 } from '../daemon/nest/nest-update.js';
 import { runUpdater, npmCiCommand, NEST_USER, SELF_FILES, UNIT_FILES } from '../daemon/nest/nest-updater.js';
 import { createFsStorage } from '../daemon/nest/fs-storage.js';
@@ -53,11 +54,11 @@ const at = (s) => new Date(s); // local time, like the Nest's clock
 
 // ── 1. The rules ──────────────────────────────────────────────────────────────
 await check('1 policy: unknown values → default, a bad patch is refused', () => {
-  assert.deepStrictEqual(normalizePolicy({ mode: 'x', day: 9, time: '25:00' }), { mode: 'sofort', every: 'day', day: 1, time: '03:00' });
+  assert.deepStrictEqual(normalizePolicy({ mode: 'x', day: 9, time: '25:00' }), { mode: 'sofort', every: 'day', day: 1, time: '03:00', hostUpdates: 'on' });
   assert.strictEqual(mergePolicyPatch(null, { mode: 'bald' }), null);
   assert.strictEqual(mergePolicyPatch(null, { time: '3:00' }), null);
   assert.strictEqual(mergePolicyPatch(null, { day: 0 }), null);
-  assert.deepStrictEqual(mergePolicyPatch(null, { mode: 'geplant', every: 'week', day: 3, time: '04:30' }), { mode: 'geplant', every: 'week', day: 3, time: '04:30' });
+  assert.deepStrictEqual(mergePolicyPatch(null, { mode: 'geplant', every: 'week', day: 3, time: '04:30' }), { mode: 'geplant', every: 'week', day: 3, time: '04:30', hostUpdates: 'on' });
 });
 
 await check('1 slots: day and week, local time', () => {
@@ -116,7 +117,28 @@ await check('1h host: os-release, apt/dnf counts, auto switch, carry-over', () =
   assert.strictEqual(c.securitySince, null, 'none waiting → since drops');
   assert.strictEqual(nextHostState(c, { securityPending: 1 }, t3).securitySince, t3, 'a new wait starts anew');
   assert.strictEqual(hostStateForApp(null), null);
-  assert.deepStrictEqual(hostStateForApp({ host: { ...a, listsAt: 'x', securityPending: -1 } }), { system: 'Debian 12', auto: true, securityPending: null, securitySince: t1, lastUpdateAt: null, reboot: false, at: t1 });
+  assert.deepStrictEqual(hostStateForApp({ host: { ...a, listsAt: 'x', securityPending: -1 } }), { system: 'Debian 12', auto: true, securityPending: null, securitySince: t1, lastUpdateAt: null, reboot: false, autoWant: null, autoError: null, at: t1 });
+});
+
+await check('1h host updates switch (5353): policy, apt file, dnf config, app blocks', () => {
+  assert.strictEqual(normalizePolicy({ hostUpdates: 'aus' }).hostUpdates, 'on', 'unknown → default on (Q994)');
+  assert.strictEqual(normalizePolicy({ hostUpdates: 'off' }).hostUpdates, 'off');
+  assert.strictEqual(mergePolicyPatch(null, { hostUpdates: true }), null, 'a bad value is refused, not defaulted');
+  assert.deepStrictEqual(mergePolicyPatch({ mode: 'nie' }, { hostUpdates: 'off' }), { mode: 'nie', every: 'day', day: 1, time: '03:00', hostUpdates: 'off' });
+  assert.strictEqual(updateStateForApp({ policy: { hostUpdates: 'off' }, status: null }).hostUpdates, 'off');
+  assert.strictEqual(aptAutoOn(aptHostConf(true)), true);
+  assert.strictEqual(aptAutoOn(aptHostConf(false)), false);
+  assert.match(aptHostConf(true), /Automatic-Reboot-Time "04:00"/);
+  assert.doesNotMatch(aptHostConf(false), /Automatic-Reboot/);
+  const kept = dnfAutomaticConf('[commands]\nupgrade_type = default\nrandom_sleep = 0\n\n[emitters]\nemit_via = stdio\n');
+  assert.match(kept, /\[commands\]\nupgrade_type = security\nrandom_sleep = 0\napply_updates = yes\nreboot = when-needed\n\n\[emitters\]\nemit_via = stdio\n$/);
+  assert.strictEqual(dnfAutomaticConf(kept), kept, 'a second run changes nothing');
+  assert.strictEqual(dnfAutomaticConf(''), '[commands]\nupgrade_type = security\napply_updates = yes\nreboot = when-needed\n');
+  assert.match(dnfTimerDropIn(), /OnCalendar=\nOnCalendar=\*-\*-\* 04:00:00/);
+  const h = hostStateForApp({ host: { auto: false, autoWant: 'on', autoError: 'apt-get failed' } });
+  assert.strictEqual(h.autoWant, 'on');
+  assert.strictEqual(h.autoError, 'apt-get failed');
+  assert.strictEqual(hostStateForApp({ host: { autoWant: 'ja' } }).autoWant, null);
 });
 
 // ── 2. One updater run ────────────────────────────────────────────────────────
@@ -181,6 +203,29 @@ await check('2h host gathered on every run, also with the manifest out of reach;
   assert.strictEqual(st.host.system, 'Debian 12');
   await runUpdater({ ...r.deps, gatherHost: async () => { throw new Error('apt broke'); } });
   assert.strictEqual(readStatusFile(r.statusDir).host.securityPending, 3, 'kept');
+});
+
+await check('2i host updates set to the switch, the real state reported (5353)', async () => {
+  const r = rig({ manifestSha: OLD_SHA, policy: { mode: 'sofort', hostUpdates: 'off' } });
+  const asked = [];
+  let real = true;
+  const setHostUpdates = async ({ on }) => { asked.push(on); real = on; return real; };
+  const gatherHost = async () => ({ system: 'Debian 12', auto: real, securityPending: 0, reboot: false, lastUpdateAt: null });
+  await runUpdater({ ...r.deps, gatherHost, setHostUpdates });
+  let st = readStatusFile(r.statusDir);
+  assert.deepStrictEqual(asked, [false]);
+  assert.strictEqual(st.host.auto, false, 'what the host does after');
+  assert.strictEqual(st.host.autoWant, 'off');
+  assert.strictEqual(st.host.autoError, null);
+  writePolicyFile(r.dataDir, { mode: 'sofort', hostUpdates: 'on' });
+  await runUpdater({ ...r.deps, gatherHost, setHostUpdates: async () => { throw new Error('apt-get install failed'); } });
+  st = readStatusFile(r.statusDir);
+  assert.strictEqual(st.host.auto, false, 'a failed set shows the real state, not the wish');
+  assert.strictEqual(st.host.autoWant, 'on');
+  assert.match(st.host.autoError, /apt-get install failed/);
+  asked.length = 0;
+  await runUpdater({ ...r.deps, gatherHost: async () => ({ system: 'Arch Linux', auto: null }), setHostUpdates });
+  assert.deepStrictEqual(asked, [], 'a host it cannot set is not touched');
 });
 
 await check('2 current → nothing happens', async () => {
@@ -298,11 +343,17 @@ await check('3 version, disk size, update block and „Jetzt aktualisieren"', as
     assert.strictEqual(s.update.mode, 'geplant');
     assert.strictEqual(s.update.available, '1.1');
     assert.ok(s.update.nextAt, 'geplant + waiting → when it comes');
-    assert.deepStrictEqual(JSON.parse(readFileSync(join(dataDir, 'update', 'policy.json'), 'utf8')), { mode: 'geplant', every: 'week', day: 3, time: '04:30' });
+    assert.deepStrictEqual(JSON.parse(readFileSync(join(dataDir, 'update', 'policy.json'), 'utf8')), { mode: 'geplant', every: 'week', day: 3, time: '04:30', hostUpdates: 'on' });
     const bad = await fetch(`${base}/nest/settings`, { method: 'PUT', headers: auth, body: seal({ update: { mode: 'bald' } }) });
     assert.strictEqual(bad.status, 400);
     assert.strictEqual((await bad.json()).error, 'bad_update');
     assert.strictEqual((await settings()).update.mode, 'geplant', 'a refused patch changes nothing');
+    // 5353: the switch rides the same patch and lands in policy.json for the root updater.
+    const off = await fetch(`${base}/nest/settings`, { method: 'PUT', headers: auth, body: seal({ update: { hostUpdates: 'off' } }) });
+    assert.strictEqual(off.status, 200);
+    assert.strictEqual((await settings()).update.hostUpdates, 'off');
+    assert.strictEqual(JSON.parse(readFileSync(join(dataDir, 'update', 'policy.json'), 'utf8')).hostUpdates, 'off');
+    assert.strictEqual((await fetch(`${base}/nest/settings`, { method: 'PUT', headers: auth, body: seal({ update: { hostUpdates: 'aus' } }) })).status, 400);
 
     assert.strictEqual((await fetch(`${base}/nest/update/now`, { method: 'POST' })).status, 401, 'not without the account');
     const now = await fetch(`${base}/nest/update/now`, { method: 'POST', headers: auth });

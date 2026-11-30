@@ -5632,7 +5632,10 @@
       "securityWaiting_one": "Auf dem Server wartet seit {{since}} {{count}} Sicherheitsupdate.",
       "securityWaiting_other": "Auf dem Server warten seit {{since}} {{count}} Sicherheitsupdates.",
       "rebootReason": "Der Server muss neu starten, damit ein Update wirkt.",
-      "settingsSubtitle": "Updates, Name, Speicher-Limit"
+      "settingsSubtitle": "Updates, Server-Updates, Name, Speicher-Limit",
+      "hostUpdates": "Sicherheitsupdates des Servers",
+      "hostUpdatesOnHint": "An: Der Server spielt Sicherheitsupdates selbst ein und startet bei Bedarf nachts um 04:00 neu.",
+      "hostUpdatesOffHint": "Aus: Sicherheitsupdates spielst du auf dem Server selbst ein. Wartet eins länger als 3 Tage, sagt dir die Nest-Seite Bescheid."
     },
     "nestArea": {
       "hintMedia": "Liegt im {{name}}. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.",

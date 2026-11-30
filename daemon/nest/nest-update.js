@@ -38,7 +38,14 @@ export const RETRY_AFTER_FAILURE_MS = 6 * 60 * 60 * 1000;
  */
 export const PLANNED_WINDOW_MS = 2 * 60 * 60 * 1000;
 
-const DEFAULT_POLICY = Object.freeze({ mode: 'sofort', every: 'day', day: 1, time: '03:00' });
+/**
+ * 5353: the switch „Sicherheitsupdates des Servers" — whether the distro's own
+ * security auto-update runs on the machine under the Nest. On by default
+ * (Q994); the root updater sets the distro to it (`setHostUpdates`).
+ */
+export const HOST_UPDATES = ['on', 'off'];
+
+const DEFAULT_POLICY = Object.freeze({ mode: 'sofort', every: 'day', day: 1, time: '03:00', hostUpdates: 'on' });
 
 /** The owner's choice, reduced to known values. Anything else → the default. */
 export function normalizePolicy(raw) {
@@ -47,7 +54,8 @@ export function normalizePolicy(raw) {
   const every = UPDATE_EVERY.includes(p.every) ? p.every : DEFAULT_POLICY.every;
   const day = Number.isInteger(p.day) && p.day >= 1 && p.day <= 7 ? p.day : DEFAULT_POLICY.day;
   const time = typeof p.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(p.time) ? p.time : DEFAULT_POLICY.time;
-  return { mode, every, day, time };
+  const hostUpdates = HOST_UPDATES.includes(p.hostUpdates) ? p.hostUpdates : DEFAULT_POLICY.hostUpdates;
+  return { mode, every, day, time, hostUpdates };
 }
 
 /**
@@ -65,6 +73,7 @@ export function mergePolicyPatch(current, patch) {
     if (!(typeof patch.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(patch.time))) return null;
     next.time = patch.time;
   }
+  if ('hostUpdates' in patch) { if (!HOST_UPDATES.includes(patch.hostUpdates)) return null; next.hostUpdates = patch.hostUpdates; }
   return next;
 }
 
@@ -197,6 +206,8 @@ export function updateStateForApp({ policy, status, requested, now = new Date() 
     every: p.every,
     day: p.day,
     time: p.time,
+    // 5353: the owner's wish; what the server really does is `host.auto`.
+    hostUpdates: p.hostUpdates,
     available: s?.available ?? null,
     state: requested && s?.state !== 'updating' ? 'requested' : (s?.state ?? 'idle'),
     lastUpdateAt: s?.lastUpdateAt ?? null,
@@ -225,6 +236,9 @@ export function updateStateForApp({ policy, status, requested, now = new Date() 
 //   reboot          the host needs a reboot for an update to take effect, null = unknown
 //   listsAt         when the package lists were last refreshed by the updater
 //   at              when this was gathered
+//   (5353) autoWant the switch the updater last set the distro to („on"/„off"),
+//                   null = it never set it (old updater, or a host it cannot set)
+//   (5353) autoError why setting it failed last time, or null
 
 /** Security updates waiting longer than this make „Braucht deine Aufmerksamkeit". */
 export const SECURITY_ATTENTION_DAYS = 3;
@@ -288,6 +302,8 @@ export function nextHostState(prev, found, nowIso) {
     lastUpdateAt: pick('lastUpdateAt'),
     reboot: pick('reboot'),
     listsAt: pick('listsAt'),
+    autoWant: pick('autoWant'),
+    autoError: pick('autoError'),
     at: nowIso,
   };
 }
@@ -305,6 +321,73 @@ export function hostStateForApp(status) {
     securitySince: str(h.securitySince),
     lastUpdateAt: str(h.lastUpdateAt),
     reboot: bool(h.reboot),
+    autoWant: HOST_UPDATES.includes(h.autoWant) ? h.autoWant : null,
+    autoError: typeof h.autoError === 'string' && h.autoError ? h.autoError.slice(0, 200) : null,
     at: str(h.at),
   };
+}
+
+// ── Setting the host's auto updates (5353, card 10 10.60) ────────────────────
+//
+// The switch „Sicherheitsupdates des Servers": the Nest writes `hostUpdates`
+// into policy.json, the ROOT updater sets the distro to it on every run
+// (nest-updater.js `setHostUpdatesReal`) and reports what the host then really
+// does as `host.auto` — the page shows that, not the wish (5148p §2).
+//   Debian/Ubuntu: unattended-upgrades with the distro's own origins (both
+//     ship the security origin), switched by our own apt.conf.d file, which
+//     also lets it reboot at 04:00 when an update needs it.
+//   Fedora/RHEL: dnf-automatic, security only, applying, rebooting when
+//     needed, its timer moved to 04:00.
+//   Anything else: not possible — `auto` stays null and the page shows no switch.
+
+/** When the host may reboot for an update (the sentence under the switch names it). */
+export const HOST_REBOOT_TIME = '04:00';
+/** Our own apt config file; sorts after 20auto-upgrades and 50unattended-upgrades. */
+export const APT_HOST_CONF = '/etc/apt/apt.conf.d/52aregoland-nest-host-updates';
+export const DNF_AUTOMATIC_CONF = '/etc/dnf/automatic.conf';
+
+/** The text of our apt.conf.d file for the switch. */
+export function aptHostConf(on) {
+  const head = '// Aregoland Nest (5353): the switch „Sicherheitsupdates des Servers" on the Nest page.\n'
+    + '// Written by the Nest updater (nest-updater.js) — set it in the app, not here.\n';
+  return on
+    ? head + 'APT::Periodic::Update-Package-Lists "1";\n'
+      + 'APT::Periodic::Unattended-Upgrade "1";\n'
+      + 'Unattended-Upgrade::Automatic-Reboot "true";\n'
+      + `Unattended-Upgrade::Automatic-Reboot-Time "${HOST_REBOOT_TIME}";\n`
+    : head + 'APT::Periodic::Unattended-Upgrade "0";\n';
+}
+
+/**
+ * dnf-automatic's config with our three keys set in `[commands]` — security
+ * only, applied, reboot when needed. Every other line stays as it was; a
+ * missing section or key is added.
+ */
+export function dnfAutomaticConf(text) {
+  const want = { upgrade_type: 'security', apply_updates: 'yes', reboot: 'when-needed' };
+  const lines = typeof text === 'string' && text ? text.replace(/\n$/, '').split('\n') : [];
+  let section = null;
+  let commandsEnd = -1;
+  const seen = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    const sec = lines[i].match(/^\s*\[([^\]]+)\]\s*$/);
+    if (sec) { section = sec[1].trim(); continue; }
+    if (section !== 'commands') continue;
+    if (lines[i].trim()) commandsEnd = i;
+    const kv = lines[i].match(/^\s*([A-Za-z_]+)\s*=/);
+    if (kv && kv[1] in want) { lines[i] = `${kv[1]} = ${want[kv[1]]}`; seen.add(kv[1]); }
+  }
+  const missing = Object.keys(want).filter((k) => !seen.has(k)).map((k) => `${k} = ${want[k]}`);
+  if (missing.length) {
+    const at = lines.findIndex((l) => /^\s*\[commands\]\s*$/.test(l));
+    if (at < 0) lines.push(...(lines.length ? [''] : []), '[commands]', ...missing);
+    else lines.splice((commandsEnd >= 0 ? commandsEnd : at) + 1, 0, ...missing);
+  }
+  return lines.join('\n') + '\n';
+}
+
+/** systemd timer drop-in: dnf-automatic runs (and reboots) at HOST_REBOOT_TIME. */
+export function dnfTimerDropIn() {
+  return '# Aregoland Nest (5353): updates and a needed reboot at night.\n'
+    + `[Timer]\nOnCalendar=\nOnCalendar=*-*-* ${HOST_REBOOT_TIME}:00\nRandomizedDelaySec=0\n`;
 }

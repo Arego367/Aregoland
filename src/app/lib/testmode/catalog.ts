@@ -11317,7 +11317,11 @@ const worldSettings = scenarioOf({
  * Sicherheitsupdates / Neustart only from what the updater knows, warning on
  * waiting security updates or a needed reboot; security updates older than
  * three days and a needed reboot are reasons, in the box's order after a
- * waiting version. `words`: the new texts stand, „Neu" of the old menu is gone.
+ * waiting version. Also (5353) the switch „Sicherheitsupdates des Servers":
+ * shown only with an updater that knows the host's state, it shows the REAL
+ * state, waits (disabled) while the updater has not acted on a new wish, and
+ * a wish acted on but not carried out is tappable again.
+ * `words`: the new texts stand, „Neu" of the old menu is gone.
  * Nothing is sent and nothing of the person's is written.
  */
 const nestView = scenarioOf({
@@ -11325,7 +11329,7 @@ const nestView = scenarioOf({
   timeoutMs: 10_000,
   async run(ctx) {
     await whenCards();
-    const { attentionReasons, attentionShown, hostRows, keptHidden, isHomeHost } = await import('@/app/components/cloud/nest-state');
+    const { attentionReasons, attentionShown, hostRows, hostSwitch, keptHidden, isHomeHost } = await import('@/app/components/cloud/nest-state');
     const { nestAreaOfFile } = await import('@/app/components/cloud/nest-put');
     const { noteNestAnswer, nestLastRoute } = await import('@/app/lib/nest/nest-seen');
     const tt = (k: string) => k;
@@ -11372,6 +11376,17 @@ const nestView = scenarioOf({
       const busy = rows(host({ securityPending: 3, securitySince: since4, reboot: true }));
       if (!busy.find((r) => r.key === 'security')?.warn || !busy.find((r) => r.key === 'reboot')?.warn) throw new Error('waiting updates or a reboot do not warn');
       if (rows(host({ system: null, auto: null, reboot: null })).length) throw new Error('unknown values still give rows');
+      // 5353: the switch „Sicherheitsupdates des Servers" — the real state, pending until the updater acted.
+      const sw = (u: Record<string, unknown>, h: Record<string, unknown> | null) => hostSwitch({ ...(nest(up(u)) as object), host: h } as never);
+      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+      if (sw({}, host({}))) throw new Error('a Nest without hostUpdates shows the switch');
+      if (sw({ hostUpdates: 'on' }, host({ auto: null }))) throw new Error('a host it cannot set shows the switch');
+      if (sw({ installed: false, hostUpdates: 'on' }, host({}))) throw new Error('a Nest without updater shows the switch');
+      if (!same(sw({ hostUpdates: 'on' }, host({ auto: true, autoWant: 'on' })), { on: true, pending: false })) throw new Error('on and set: not on and calm');
+      if (!same(sw({ hostUpdates: 'off' }, host({ auto: true, autoWant: 'on' })), { on: true, pending: true })) throw new Error('a new wish shows the wish or is not pending');
+      if (!same(sw({ hostUpdates: 'off' }, host({ auto: false, autoWant: 'off' })), { on: false, pending: false })) throw new Error('off and set: not off and calm');
+      if (!same(sw({ hostUpdates: 'on' }, host({ auto: false, autoWant: 'on', autoError: 'x' })), { on: false, pending: false })) throw new Error('a failed set is not the real state, tappable');
+      if (!same(sw({ hostUpdates: 'on' }, host({ auto: true, autoWant: null })), { on: true, pending: false })) throw new Error('an already matching host is pending');
     });
     await ctx.step('kind', async () => {
       const f = (name: string, type: string) => new File([new Uint8Array(1)], name, { type });
@@ -11396,6 +11411,7 @@ const nestView = scenarioOf({
         'cloud.root.inNest', 'cloud.nestPage.stateTitle', 'cloud.nestPage.attentionTitle', 'cloud.nestPage.attentionHide',
         'cloud.nestPage.connectionHome', 'cloud.nestPage.connectionInternet', 'cloud.nestPage.settingsSubtitle',
         'cloud.nestPage.systemRow', 'cloud.nestPage.securityRow', 'cloud.nestPage.rebootRow', 'cloud.nestPage.rebootReason',
+        'cloud.nestPage.hostUpdates', 'cloud.nestPage.hostUpdatesOnHint', 'cloud.nestPage.hostUpdatesOffHint',
       ]) {
         const text = i18n.t(key);
         if (!text || text === key) throw new Error(`no text for ${key}`);
