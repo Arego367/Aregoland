@@ -317,7 +317,8 @@ test('6.11 — an absence a member reports reaches the founder, who is no contac
     await B.page.waitForTimeout(3000);
     const rec = await B.page.evaluate(async ({ spaceId, bId }) => {
       const { reportAbsence } = await import('/src/app/lib/absence-sync.ts');
-      const r = await reportAbsence({ memberId: bId, spaceId, type: 'other', label: 'Prüf', startDate: new Date().toISOString().slice(0, 10), reportedBy: bId, displayName: 'Lena' } as any);
+      // 5523o: „Krank" with its consent (4650), as the tester's red on dev sent it.
+      const r = await reportAbsence({ memberId: bId, spaceId, type: 'sick', startDate: new Date().toISOString().slice(0, 10), reportedBy: bId, displayName: 'Lena', sickConsentAt: new Date().toISOString() } as any);
       return r.id;
     }, { spaceId, bId });
     // Before 4713e the founder's frame filter dropped the member's packet as a stranger's.
@@ -325,6 +326,21 @@ test('6.11 — an absence a member reports reaches the founder, who is no contac
       const { loadAbsenceStatuses } = await import('/src/app/lib/member-absence.ts');
       try { return loadAbsenceStatuses().some((s: any) => s.id === id); } catch (e) { return String(e); }
     }, rec), { message: 'the founder holds the absence', timeout: 90_000, intervals: [2000] }).toBe(true);
+    // 5523o: … with its consent stamp, so the board says „Krank" …
+    expect(await A.page.evaluate(async (id) => {
+      const { loadAbsenceStatuses, shownAbsenceType } = await import('/src/app/lib/member-absence.ts');
+      const s = loadAbsenceStatuses().find((x: any) => x.id === id);
+      return s ? shownAbsenceType(s) : 'missing';
+    }, rec), 'the founder\'s board shows „Krank"').toBe('sick');
+    // … and the member keeps her own report after a reload, when the founder's
+    // state replaces hers (the tester saw it vanish on dev).
+    await B.page.reload();
+    await openHouse(B.page);
+    await B.page.waitForTimeout(15_000);
+    expect(await B.page.evaluate(async (id) => {
+      const { loadAbsenceStatuses } = await import('/src/app/lib/member-absence.ts');
+      return loadAbsenceStatuses().some((s: any) => s.id === id);
+    }, rec), 'the member still holds her report after the founder\'s state came').toBe(true);
   } finally {
     writeFileSync('/tmp/hae-absence-A.txt', logs.A.join('\n'));
     writeFileSync('/tmp/hae-absence-B.txt', logs.B.join('\n'));

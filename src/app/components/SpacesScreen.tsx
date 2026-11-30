@@ -12899,7 +12899,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <SpaceEventManagerSection
                   events={eventPosts}
                   canCreate={canCreateEvents}
-                  houseIsPublic={selectedSpace.visibility === "public"}
                   canManageEvent={canManageSpaceEvent}
                   spaceId={selectedSpace.id}
                   spaceName={selectedSpace.name}

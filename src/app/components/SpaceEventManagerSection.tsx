@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { todayLocal } from "@/app/lib/calendar-grid";
 import { useTranslation } from "@/i18n/react";
 import { pageNodeState } from "@/app/lib/space-site-node";
+import { isEventOnWeb } from "@/app/lib/spaces-domain";
 import { Calendar as CalendarIcon, Globe } from "lucide-react";
 import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
@@ -96,8 +97,6 @@ export interface HouseMemberLite {
 export interface SpaceEventManagerSectionProps {
   events: SpaceEventLite[];
   canCreate: boolean;
-  // 3399: an old post put on the web keeps its badge in a public house.
-  houseIsPublic: boolean;
   // 229b: Pro-Termin-Entscheidung, ob der aktuelle Nutzer ihn bearbeiten/löschen
   // darf (founder/admin/createEvents oder Ersteller). Bestimmt, ob die Zeile das
   // Fenster öffnet + den Papierkorb zeigt oder eine Read-only-Ansicht.
@@ -135,6 +134,24 @@ type WindowState =
  * the news composer's „Termin" (SpacesScreen).
  */
 
+/**
+ * 4009bl / 5523m: does the house have a web page (a node with its own
+ * address)? `undefined` while it is asked. The window's switch „Auf der
+ * Webseite zeigen" and the list's badge „Im Internet" both follow it — the
+ * page and its calendar carry a web appointment whether or not the house is
+ * findable in the search.
+ */
+export function useHouseHasPage(spaceId: string): boolean | undefined {
+  const [hasPage, setHasPage] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    let gone = false;
+    setHasPage(undefined);
+    void pageNodeState(spaceId).then((k) => { if (!gone) setHasPage(k?.kind === "domain"); }, () => { if (!gone) setHasPage(false); });
+    return () => { gone = true; };
+  }, [spaceId]);
+  return hasPage;
+}
+
 export function HouseEventWindow({ state, spaceId, spaceName, members, myDeviceId, myIds, onAddEvent, onUpdateEvent, onDeleteEvent, onClose, onDuplicate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: {
   state: WindowState;
   /** 4009bl: whether the house has a web page decides the switch „Auf der Webseite zeigen". */
@@ -162,12 +179,7 @@ export function HouseEventWindow({ state, spaceId, spaceName, members, myDeviceI
     : state.kind === "copy" ? state.visibleToAll
     : true;
   // 4009bl: the switch stands only when the house has a web page (a node with its own address).
-  const [hasPage, setHasPage] = useState<boolean | undefined>(undefined);
-  useEffect(() => {
-    let gone = false;
-    void pageNodeState(spaceId).then((k) => { if (!gone) setHasPage(k?.kind === "domain"); }, () => { if (!gone) setHasPage(false); });
-    return () => { gone = true; };
-  }, [spaceId]);
+  const hasPage = useHouseHasPage(spaceId);
   const storedOnWeb = state.kind === "edit" ? state.post.webPublic === true : false;
   // „Neuer Termin": every member ticked (card 0.1.121).
   const everyone = members.map((m) => m.deviceId).filter((id) => !!id && !myIds.has(id));
@@ -205,7 +217,6 @@ export function HouseEventWindow({ state, spaceId, spaceName, members, myDeviceI
 export default function SpaceEventManagerSection({
   events,
   canCreate,
-  houseIsPublic,
   canManageEvent,
   spaceName,
   spaceId,
@@ -225,6 +236,8 @@ export default function SpaceEventManagerSection({
 
   const [filter, setFilter] = useState<"upcoming" | "all">("upcoming");
   const [open, setOpen] = useState<WindowState | null>(null);
+  // 5523m: the badge „Im Internet" follows the house having a web page.
+  const housePage = useHouseHasPage(spaceId);
 
   const today = todayLocal();
 
@@ -294,7 +307,7 @@ export default function SpaceEventManagerSection({
             key={ev.id}
             event={ev}
             canManage={canManageEvent(ev)}
-            houseIsPublic={houseIsPublic}
+            onWeb={housePage === true && isEventOnWeb(ev)}
             formatDate={formatDate}
             onOpen={() => setOpen({ kind: "edit", post: ev })}
           />
@@ -335,12 +348,13 @@ interface SpaceEventRowProps {
   event: SpaceEventLite;
   // 229b: true → the window + Papierkorb; false → Read-only-Ansicht.
   canManage: boolean;
-  houseIsPublic: boolean;
+  /** 5523m: the appointment is on the house's web page (the house has one and it carries the web flag). */
+  onWeb: boolean;
   formatDate: (iso: string | undefined) => string;
   onOpen: () => void;
 }
 
-function SpaceEventRow({ event, canManage, houseIsPublic, formatDate, onOpen }: SpaceEventRowProps) {
+function SpaceEventRow({ event, canManage, onWeb, formatDate, onOpen }: SpaceEventRowProps) {
   const { t } = useTranslation();
 
   const dateLabel = formatDate(event.eventDate);
@@ -359,8 +373,8 @@ function SpaceEventRow({ event, canManage, houseIsPublic, formatDate, onOpen }: 
         {timeLabel}
         {event.eventLocation ? ` · ${event.eventLocation}` : ""}
       </div>
-      {/* 3399: an old post on the web keeps its own line. */}
-      {houseIsPublic && event.webPublic === true && (
+      {/* 3399 / 5523m: on the web when the house has a page — findable in the search or not. */}
+      {onWeb && (
         <div className="mt-1">
           <Badge tone="accent" icon={Globe}>{t("spaces.events.onTheWeb")}</Badge>
         </div>

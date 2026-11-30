@@ -38,7 +38,6 @@ function Section() {
   return React.createElement(SpaceEventManagerSection, {
     events: list,
     canCreate: true,
-    houseIsPublic: false,
     canManageEvent: () => true,
     spaceName: 'Prüfhaus',
     members: [{ deviceId: 'bbbbbbbbbbbbbbbbbbbbbbbb', displayName: 'Berta' }, { deviceId: 'cccccccccccccccccccccccc', displayName: 'Carl' }],
