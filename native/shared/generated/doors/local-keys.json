@@ -2715,7 +2715,24 @@
       "reach": {
         "stays": "marker"
       },
-      "declaredIn": "src/app/components/cloud/NestPage.tsx"
+      "declaredIn": "src/app/lib/nest/nest-attention-sync.ts"
+    },
+    {
+      "name": "aregoland_nest_attention_hidden_ids",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "setting_nest_attention_hidden"
+      },
+      "declaredIn": "src/app/lib/nest/nest-attention-sync.ts"
+    },
+    {
+      "name": "aregoland_nest_attention_seen",
+      "family": false,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/nest/nest-attention-sync.ts"
     },
     {
       "name": "aregoland_nest_byte_confirmed",

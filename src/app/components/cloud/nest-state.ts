@@ -112,6 +112,18 @@ export function keptHidden(hidden: readonly string[], currentKeys: readonly stri
   return hidden.filter((k) => current.has(k));
 }
 
+/**
+ * 5560: the hidden set is shared by the own devices — a key drops out only for
+ * a reason THIS device saw before (`seenBefore`) and now sees gone. A device
+ * with an old view of the Nest (or none yet) never undoes another device's
+ * fresh hide.
+ */
+export function prunedHidden(hidden: readonly string[], seenBefore: readonly string[] | null, currentKeys: readonly string[]): string[] {
+  if (!seenBefore) return [...hidden];
+  const gone = new Set(seenBefore.filter((k) => !currentKeys.includes(k)));
+  return hidden.filter((k) => !gone.has(k));
+}
+
 /** A host at home: a private, link-local or loopback address, or a local name. */
 export function isHomeHost(url: string): boolean {
   let host: string;

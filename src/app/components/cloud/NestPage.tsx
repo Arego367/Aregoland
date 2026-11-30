@@ -25,14 +25,16 @@
  * where „Erreichbar" stands otherwise.
  *
  * „Ausblenden" (5121): the box and the card's line go away until the set of
- * reasons gains something new; the hidden set lies per Nest on this device
- * ({@link ATTENTION_HIDDEN_KEY}).
+ * reasons gains something new; the hidden set is shared by all own devices
+ * (5560, lib/nest/nest-attention-sync.ts).
  */
 import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { NEST_SEEN_EVENT, nestLastRoute, nestLastSeen, type NestAnswerRoute, type NestSeenState } from "@/app/lib/nest/nest-seen";
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
-import { attentionReasons, attentionShown, hostRows, isHomeHost, keptHidden } from "./nest-state";
+import { attentionReasons, attentionShown, hostRows, isHomeHost, prunedHidden } from "./nest-state";
+import {
+  NEST_ATTENTION_HIDDEN_EVENT, nestAttentionKey, readNestHidden, readNestSeenReasons, writeNestHidden, writeNestSeenReasons,
+} from "@/app/lib/nest/nest-attention-sync";
 import { formatDeviceLastSeen } from "../settings/device-list-parts";
 import {
   Activity, CircleCheck, Cpu, FolderOpen, Globe, HardDrive, History, House, Image as ImageIcon, KeyRound, Loader2, Package,
@@ -227,57 +229,36 @@ function useNestQueue(url: string) {
 
 // ── „Braucht deine Aufmerksamkeit" (5121) ─────────────────────────────────────
 
-/** Per Nest address the reason keys the person hid with „Ausblenden" — this device only. */
-const ATTENTION_HIDDEN_KEY = localKey("aregoland_nest_attention_hidden", {
-  stays: "marker",
-  why: "Merker dieses Geräts: welche Gründe von „Braucht deine Aufmerksamkeit“ der Mensch je Nest ausgeblendet hat.",
-});
-const ATTENTION_HIDDEN_EVENT = "aregoland-nest-attention-hidden";
-
-function readHiddenAll(): Record<string, string[]> {
-  try {
-    const v = JSON.parse(readLocal(ATTENTION_HIDDEN_KEY) || "{}") as unknown;
-    return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, string[]> : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeHidden(url: string, keys: string[]): void {
-  const all = readHiddenAll();
-  if (keys.length) all[url] = keys; else delete all[url];
-  writeLocal(ATTENTION_HIDDEN_KEY, JSON.stringify(all));
-  window.dispatchEvent(new CustomEvent(ATTENTION_HIDDEN_EVENT, { detail: { url } }));
-}
-
 /**
  * The box's reasons, whether it shows, and „Ausblenden". Shown while one reason
- * is not among the hidden ones; a reason that went away drops out of the hidden
- * set, so when it comes back it counts as new.
+ * is not among the hidden ones. The hidden set travels to the own devices
+ * (5560, lib/nest/nest-attention-sync.ts, keyed by the Nest's device id); a
+ * reason this device saw go away drops out of it, so when it comes back it
+ * counts as new.
  */
-function useNestAttention(url: string, settings: NestSettings | null, full: boolean) {
+function useNestAttention(nestId: string | null, url: string, settings: NestSettings | null, full: boolean) {
   const { t } = useTranslation();
+  const nestKey = nestAttentionKey(nestId, url);
   const reasons = useMemo(() => (settings ? attentionReasons(settings, full, t) : []), [settings, full, t]);
-  const readHidden = useCallback(() => {
-    const v = readHiddenAll()[url];
-    return Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : [];
-  }, [url]);
+  const readHidden = useCallback(() => readNestHidden(nestKey, url), [nestKey, url]);
   const [hidden, setHidden] = useState<string[]>(readHidden);
   useEffect(() => {
     const update = () => setHidden(readHidden());
     update();
-    window.addEventListener(ATTENTION_HIDDEN_EVENT, update);
-    return () => window.removeEventListener(ATTENTION_HIDDEN_EVENT, update);
+    window.addEventListener(NEST_ATTENTION_HIDDEN_EVENT, update);
+    return () => window.removeEventListener(NEST_ATTENTION_HIDDEN_EVENT, update);
   }, [readHidden]);
   const reasonKeys = reasons.map((r) => r.key).join("\n");
   useEffect(() => {
     if (!settings) return;
-    const current = new Set(reasonKeys ? reasonKeys.split("\n") : []);
-    const kept = keptHidden(hidden, [...current]);
-    if (kept.length !== hidden.length) writeHidden(url, kept);
-  }, [settings, reasonKeys, hidden, url]);
+    const current = reasonKeys ? reasonKeys.split("\n") : [];
+    const now = readNestHidden(nestKey, url);
+    const kept = prunedHidden(now, readNestSeenReasons(nestKey), current);
+    writeNestSeenReasons(nestKey, current);
+    if (kept.length !== now.length) writeNestHidden(nestKey, kept);
+  }, [settings, reasonKeys, nestKey, url]);
   const shown = attentionShown(reasons, hidden);
-  const hide = useCallback(() => writeHidden(url, reasons.map((r) => r.key)), [url, reasons]);
+  const hide = useCallback(() => { writeNestHidden(nestKey, reasons.map((r) => r.key)); }, [nestKey, reasons]);
   return { reasons, shown, hide };
 }
 
@@ -330,7 +311,7 @@ export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: 
   const lastSeen = state.kind !== "ok" && state.kind !== "loading" ? nestSeenText(seen, t) : null;
   // 5121: the reasons of the page's box turn the line into „Braucht deine Aufmerksamkeit".
   const queue = useNestQueue(endpoint.url);
-  const attention = useNestAttention(endpoint.url, state.kind === "ok" ? state.settings : null, !!queue.full);
+  const attention = useNestAttention(nestIdOf(endpoint, state), endpoint.url, state.kind === "ok" ? state.settings : null, !!queue.full);
   return (
     <button
       type="button"
@@ -435,7 +416,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   // Full Nest + waiting files (2916d), live.
   const queue = useNestQueue(endpoint.url);
   // 5121: „Braucht deine Aufmerksamkeit", „Verbindung", Einstellungen closed.
-  const attention = useNestAttention(endpoint.url, settings, !!queue.full);
+  const attention = useNestAttention(nestIdOf(endpoint, state), endpoint.url, settings, !!queue.full);
   const route = useNestRoute(endpoint.url);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
