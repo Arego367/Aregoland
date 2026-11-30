@@ -153,7 +153,7 @@ import { createFolderStore, folderIdOk } from './folder-store.js';
 import { restMetaOk } from './nest-uploads.js';
 
 const HEX64 = /^[0-9a-f]{64}$/;
-import { mergePolicyPatch, normalizePolicy, readStatusFile, updateRequested, updateStateForApp, writePolicyFile, writeUpdateRequest } from './nest-update.js';
+import { mergePolicyPatch, normalizePolicy, readStatusFile, updateRequested, updateStateForApp, hostStateForApp, writePolicyFile, writeUpdateRequest } from './nest-update.js';
 
 /**
  * 4225v: this program's version (`version.json` next to it, from the bundle;
@@ -467,6 +467,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       version,
       diskTotalBytes,
       update: updateState(),
+      // 5352: what the machine under the Nest says of itself (root updater's status.json).
+      host: hostStateForApp(cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null),
       areas,
       // 4307h: the sealed objects — count and sealed bytes only; per area the
       // app counts itself from the sealed metas it opens.

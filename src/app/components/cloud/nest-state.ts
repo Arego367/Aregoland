@@ -1,24 +1,85 @@
 /**
  * nest-state — the pure rules behind the Nest page's „Zustand" card (5121,
- * card 10 10.60): which reasons make „Braucht deine Aufmerksamkeit", whether
+ * card 10 10.60; host rows 5352): which reasons make „Braucht deine Aufmerksamkeit", whether
  * the box shows against the hidden ones, what stays hidden, and whether a Nest
  * address is one at home („Im Heimnetz"). The page and the test-device
  * scenario `connection.nest-view` use the same functions.
  */
-import type { NestSettings } from "@/app/lib/nest/nest-byte-transport";
+import type { NestHostState, NestSettings } from "@/app/lib/nest/nest-byte-transport";
 
 type TFn = (k: string, o?: Record<string, unknown>) => string;
 
 /** One reason the Nest needs the person: `key` names it (a newer case = a new key), `text` says it. */
 export interface NestAttentionReason { key: string; text: string }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** 5352: security updates waiting longer than this make a reason (daemon SECURITY_ATTENTION_DAYS). */
+export const SECURITY_ATTENTION_MS = 3 * DAY_MS;
+
+/** 5352: whole days since an ISO moment (0 = less than one), null when unreadable. */
+function daysSince(iso: string | null, now: number): number | null {
+  if (!iso) return null;
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? null : Math.max(0, Math.floor((now - at) / DAY_MS));
+}
+
+/** 5352: „seit 5 Tagen" / „seit heute" — the part after „seit". */
+function sinceText(days: number, t: TFn): string {
+  return days === 0 ? t("cloud.nestPage.sinceToday") : t("cloud.nestPage.sinceDays", { count: days });
+}
+
+/** 5352: security updates have waited longer than SECURITY_ATTENTION_MS. */
+export function securityOverdue(host: NestHostState | null | undefined, now: number): boolean {
+  if (!host?.securityPending || !host.securitySince) return false;
+  const at = Date.parse(host.securitySince);
+  return !Number.isNaN(at) && now - at > SECURITY_ATTENTION_MS;
+}
+
+/** 5352: one row of the host part of „Zustand" (System, Sicherheitsupdates, Neustart). */
+export interface NestHostRow { key: "system" | "security" | "reboot"; label: string; value: string; warn: boolean }
+
+/**
+ * 5352: the rows the page shows of the host — only what the updater knows.
+ * Sicherheitsupdates: „3 warten seit 5 Tagen" (warn) / „automatisch · heute
+ * 04:12" / „aus · zuletzt vor 9 Tagen"; Neustart: „nötig" (warn) / „nicht nötig".
+ */
+export function hostRows(host: NestHostState | null | undefined, t: TFn, now = Date.now()): NestHostRow[] {
+  if (!host) return [];
+  const out: NestHostRow[] = [];
+  if (host.system) out.push({ key: "system", label: t("cloud.nestPage.systemRow"), value: host.system, warn: false });
+  const pending = host.securityPending;
+  if (pending && pending > 0) {
+    const days = daysSince(host.securitySince, now) ?? 0;
+    out.push({ key: "security", label: t("cloud.nestPage.securityRow"), value: t("cloud.nestPage.securityWaitingValue", { count: pending, since: sinceText(days, t) }), warn: true });
+  } else if (host.auto !== null) {
+    const last = (() => {
+      if (!host.lastUpdateAt) return null;
+      const d = new Date(host.lastUpdateAt);
+      if (Number.isNaN(d.getTime())) return null;
+      if (d.toDateString() === new Date(now).toDateString()) {
+        return t("cloud.nestPage.whenToday", { time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` });
+      }
+      return t("cloud.nestPage.whenDaysAgo", { count: Math.max(1, daysSince(host.lastUpdateAt, now) ?? 1) });
+    })();
+    const value = host.auto
+      ? (last ? t("cloud.nestPage.securityAutoAt", { when: last }) : t("cloud.nestPage.securityAuto"))
+      : (last ? t("cloud.nestPage.securityOffAt", { when: last }) : t("cloud.nestPage.securityOff"));
+    out.push({ key: "security", label: t("cloud.nestPage.securityRow"), value, warn: false });
+  }
+  if (host.reboot !== null) {
+    out.push({ key: "reboot", label: t("cloud.nestPage.rebootRow"), value: t(host.reboot ? "cloud.nestPage.rebootNeeded" : "cloud.nestPage.rebootNotNeeded"), warn: host.reboot });
+  }
+  return out;
+}
+
 /**
  * The reasons the page knows today, in the box's order: the last update failed
  * (a new failure = a new error text), a version waits under „Nie" (a newer
- * version = a new key), the Nest keeps nothing sealed at rest (rest !== 1), it
- * has no updater, it is full.
+ * version = a new key), security updates wait longer than three days on the
+ * host (5352; a new wait = a new key), the host needs a reboot (5352), the
+ * Nest keeps nothing sealed at rest (rest !== 1), it has no updater, it is full.
  */
-export function attentionReasons(settings: NestSettings, full: boolean, t: TFn): NestAttentionReason[] {
+export function attentionReasons(settings: NestSettings, full: boolean, t: TFn, now = Date.now()): NestAttentionReason[] {
   const up = settings.update ?? null;
   const updating = up?.state === "updating" || up?.state === "requested";
   const out: NestAttentionReason[] = [];
@@ -26,6 +87,14 @@ export function attentionReasons(settings: NestSettings, full: boolean, t: TFn):
   if (up?.installed && up.mode === "nie" && up.available && !updating) {
     out.push({ key: `never:${up.available}`, text: t("cloud.nestPage.waitsUnderNever", { v: up.available }) });
   }
+  const host = settings.host ?? null;
+  if (host && securityOverdue(host, now)) {
+    out.push({
+      key: `security:${host.securitySince}`,
+      text: t("cloud.nestPage.securityWaiting", { count: host.securityPending ?? 0, since: sinceText(daysSince(host.securitySince, now) ?? 0, t) }),
+    });
+  }
+  if (host?.reboot) out.push({ key: "reboot", text: t("cloud.nestPage.rebootReason") });
   if (settings.rest !== 1) out.push({ key: "rest", text: t("cloud.nestPage.restOutdated") });
   if (!up || !up.installed) out.push({ key: "noUpdater", text: t("cloud.nestPage.noUpdater") });
   if (full) out.push({ key: "full", text: `${t("settings.nestFullTitle")}. ${t("settings.nestFullKept")}` });

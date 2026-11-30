@@ -11097,7 +11097,11 @@ const worldSettings = scenarioOf({
  * Fotos, Videos, Dokumente, Fotos. `route`: an answer at an address is kept
  * as the way it came (memory only, an address of this run's own, no device
  * id behind it — nothing is stamped), and home addresses read as home, a
- * public one not. `words`: the new texts stand, „Neu" of the old menu is gone.
+ * public one not. In `attention` also (5352) the host: the rows System /
+ * Sicherheitsupdates / Neustart only from what the updater knows, warning on
+ * waiting security updates or a needed reboot; security updates older than
+ * three days and a needed reboot are reasons, in the box's order after a
+ * waiting version. `words`: the new texts stand, „Neu" of the old menu is gone.
  * Nothing is sent and nothing of the person's is written.
  */
 const nestView = scenarioOf({
@@ -11105,7 +11109,7 @@ const nestView = scenarioOf({
   timeoutMs: 10_000,
   async run(ctx) {
     await whenCards();
-    const { attentionReasons, attentionShown, keptHidden, isHomeHost } = await import('@/app/components/cloud/nest-state');
+    const { attentionReasons, attentionShown, hostRows, keptHidden, isHomeHost } = await import('@/app/components/cloud/nest-state');
     const { nestAreaOfFile } = await import('@/app/components/cloud/nest-put');
     const { noteNestAnswer, nestLastRoute } = await import('@/app/lib/nest/nest-seen');
     const tt = (k: string) => k;
@@ -11129,6 +11133,29 @@ const nestView = scenarioOf({
       if (attentionShown(r15, ['never:1.5'])) throw new Error('the hidden reason still shows');
       if (!attentionShown(r16, ['never:1.5'])) throw new Error('a newer waiting version stays hidden');
       if (keptHidden(['never:1.5', 'full'], ['full']).join() !== 'full') throw new Error('a gone reason stays in the hidden set');
+      // 5352: the host under the Nest — rows System / Sicherheitsupdates / Neustart and two reasons.
+      const now = Date.parse('2026-11-30T12:00:00Z');
+      const day = 24 * 60 * 60 * 1000;
+      const host = (o: Record<string, unknown>) => ({ system: 'Debian 12', auto: true, securityPending: 0, securitySince: null, lastUpdateAt: null, reboot: false, at: null, ...o });
+      const withHost = (h: Record<string, unknown> | null) => ({ ...(nest(up({})) as object), host: h }) as never;
+      const hostKeys = (h: Record<string, unknown> | null) => attentionReasons(withHost(h), false, tt, now).map((r) => r.key);
+      if (hostKeys(host({})).length) throw new Error('a calm host gives reasons');
+      if (hostKeys(null).length) throw new Error('no host block gives reasons');
+      const since4 = new Date(now - 4 * day).toISOString();
+      const since2 = new Date(now - 2 * day).toISOString();
+      if (hostKeys(host({ securityPending: 3, securitySince: since2 })).length) throw new Error('security updates 2 days old already count');
+      if (hostKeys(host({ securityPending: 3, securitySince: since4 })).join() !== `security:${since4}`) throw new Error('security updates 4 days old give no reason');
+      if (hostKeys(host({ reboot: true })).join() !== 'reboot') throw new Error('a needed reboot gives no reason');
+      const order = attentionReasons({ ...(nest(up({ mode: 'nie', available: '1.5' })) as object), host: host({ securityPending: 1, securitySince: since4, reboot: true }) } as never, false, tt, now).map((r) => r.key.split(':')[0]);
+      if (order.join() !== 'never,security,reboot') throw new Error(`the box order is ${order.join()}`);
+      const rows = (h: Record<string, unknown> | null) => hostRows(h as never, tt, now);
+      if (rows(null).length) throw new Error('rows without a host block');
+      const calmRows = rows(host({}));
+      if (calmRows.map((r) => r.key).join() !== 'system,security,reboot') throw new Error(`the rows are ${calmRows.map((r) => r.key).join()}`);
+      if (calmRows.some((r) => r.warn)) throw new Error('a calm host row warns');
+      const busy = rows(host({ securityPending: 3, securitySince: since4, reboot: true }));
+      if (!busy.find((r) => r.key === 'security')?.warn || !busy.find((r) => r.key === 'reboot')?.warn) throw new Error('waiting updates or a reboot do not warn');
+      if (rows(host({ system: null, auto: null, reboot: null })).length) throw new Error('unknown values still give rows');
     });
     await ctx.step('kind', async () => {
       const f = (name: string, type: string) => new File([new Uint8Array(1)], name, { type });
@@ -11152,6 +11179,7 @@ const nestView = scenarioOf({
         'cloud.add.title', 'cloud.add.groupStorage', 'cloud.add.groupContent', 'cloud.add.ownCloud', 'cloud.add.nestPutLine',
         'cloud.root.inNest', 'cloud.nestPage.stateTitle', 'cloud.nestPage.attentionTitle', 'cloud.nestPage.attentionHide',
         'cloud.nestPage.connectionHome', 'cloud.nestPage.connectionInternet', 'cloud.nestPage.settingsSubtitle',
+        'cloud.nestPage.systemRow', 'cloud.nestPage.securityRow', 'cloud.nestPage.rebootRow', 'cloud.nestPage.rebootReason',
       ]) {
         const text = i18n.t(key);
         if (!text || text === key) throw new Error(`no text for ${key}`);

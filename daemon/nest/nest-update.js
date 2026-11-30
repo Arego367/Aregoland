@@ -205,3 +205,106 @@ export function updateStateForApp({ policy, status, requested, now = new Date() 
     nextAt: p.mode === 'geplant' && s?.available ? plannedAt(p, now, s?.lastAttemptAt ?? null).toISOString() : null,
   };
 }
+
+// ── The host (5352, card 10 10.60) ───────────────────────────────────────────
+//
+// What the Nest page shows of the machine under the Nest: System, Sicherheits-
+// updates, Neustart. Pending security updates and the auto-update state need
+// root or the distro's tools, so the ROOT updater gathers them on each run
+// (nest-updater.js `gatherHost`) and writes them as `host` into its own
+// status.json; the Nest only reads it (5148p §1). The parsers here are pure,
+// so the smoke drives them with recorded tool output.
+//
+// `host` in status.json and on GET /nest/settings:
+//   { system, auto, securityPending, securitySince, lastUpdateAt, reboot, listsAt, at }
+//   system          „Debian 12" (os-release NAME without „GNU/Linux" + VERSION_ID), or null
+//   auto            the distro's own security auto-update is on (true/false), null = unknown
+//   securityPending how many security updates wait, null = unknown (no supported tool)
+//   securitySince   since when at least one waits (first run that saw one), or null
+//   lastUpdateAt    when the package database last changed, or null
+//   reboot          the host needs a reboot for an update to take effect, null = unknown
+//   listsAt         when the package lists were last refreshed by the updater
+//   at              when this was gathered
+
+/** Security updates waiting longer than this make „Braucht deine Aufmerksamkeit". */
+export const SECURITY_ATTENTION_DAYS = 3;
+/** The updater refreshes the package lists itself at most this often (an „aus" host would never). */
+export const HOST_LISTS_REFRESH_MS = 12 * 60 * 60 * 1000;
+
+/** os-release text → „Debian 12" / „Ubuntu 24.04" / „Fedora Linux 41"; null when unreadable. */
+export function systemOfOsRelease(text) {
+  if (typeof text !== 'string') return null;
+  const field = (k) => {
+    const m = text.match(new RegExp(`^${k}=(.*)$`, 'm'));
+    return m ? m[1].trim().replace(/^(["'])(.*)\1$/, '$2').trim() : '';
+  };
+  const name = field('NAME').replace(/\s*GNU\/Linux$/i, '').trim();
+  const ver = field('VERSION_ID');
+  const out = [name, ver].filter(Boolean).join(' ') || field('PRETTY_NAME');
+  return out ? out.slice(0, 64) : null;
+}
+
+/** `apt-get -s dist-upgrade` output → how many packages come from a security origin. */
+export function countAptSecurity(simText) {
+  if (typeof simText !== 'string') return null;
+  return simText.split('\n').filter((l) => /^Inst\s/.test(l) && /\(.*security/i.test(l)).length;
+}
+
+/** `apt-config dump` → is APT::Periodic::Unattended-Upgrade switched on. */
+export function aptAutoOn(dumpText) {
+  if (typeof dumpText !== 'string') return null;
+  const m = dumpText.match(/^APT::Periodic::Unattended-Upgrade\s+"([^"]*)";/m);
+  return !!m && m[1] !== '' && m[1] !== '0';
+}
+
+/** `dnf updateinfo list --security` → how many distinct packages a security advisory names. */
+export function countDnfSecurity(listText) {
+  if (typeof listText !== 'string') return null;
+  const pkgs = new Set();
+  for (const line of listText.split('\n')) {
+    const cols = line.trim().split(/\s+/);
+    if (cols.length >= 3 && /sec/i.test(cols[1]) && /^[A-Za-z0-9]/.test(cols[0])) pkgs.add(cols[cols.length - 1]);
+  }
+  return pkgs.size;
+}
+
+/**
+ * Carries the host state from one run to the next: `securitySince` stays the
+ * first moment one was seen while some keep waiting, and drops when none wait.
+ * `found` fields left undefined keep the previous value (a check not run now).
+ */
+export function nextHostState(prev, found, nowIso) {
+  const p = prev && typeof prev === 'object' ? prev : {};
+  const pick = (k) => (found[k] === undefined ? (p[k] ?? null) : found[k]);
+  const securityPending = pick('securityPending');
+  const securitySince = Number.isInteger(securityPending) && securityPending > 0
+    ? (Number.isInteger(p.securityPending) && p.securityPending > 0 && p.securitySince ? p.securitySince : nowIso)
+    : null;
+  return {
+    system: pick('system'),
+    auto: pick('auto'),
+    securityPending,
+    securitySince,
+    lastUpdateAt: pick('lastUpdateAt'),
+    reboot: pick('reboot'),
+    listsAt: pick('listsAt'),
+    at: nowIso,
+  };
+}
+
+/** The `host` block the app gets — known values only, null without an updater or before its first look. */
+export function hostStateForApp(status) {
+  const h = status?.host;
+  if (!h || typeof h !== 'object') return null;
+  const str = (v) => (typeof v === 'string' && v ? v.slice(0, 64) : null);
+  const bool = (v) => (typeof v === 'boolean' ? v : null);
+  return {
+    system: str(h.system),
+    auto: bool(h.auto),
+    securityPending: Number.isInteger(h.securityPending) && h.securityPending >= 0 ? h.securityPending : null,
+    securitySince: str(h.securitySince),
+    lastUpdateAt: str(h.lastUpdateAt),
+    reboot: bool(h.reboot),
+    at: str(h.at),
+  };
+}

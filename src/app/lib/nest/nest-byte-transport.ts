@@ -291,6 +291,8 @@ export interface NestSettings {
   diskTotalBytes?: number | null;
   /** 4225v: the update mode and what the updater found; missing on a Nest from before. */
   update?: NestUpdateState;
+  /** 5352: what the machine under the Nest says of itself; null/missing without an updater or before its first look. */
+  host?: NestHostState | null;
   /** 4225w: per byte area what lies here (count + bytes); `folders` = the synced folders' content (4225z/A). */
   areas?: Partial<Record<ByteArea | "folders", { count: number; bytes: number }>>;
   /** 4225w: the account's sync pots (Profil, Menschen, Alltag) together, in bytes. */
@@ -343,6 +345,24 @@ export interface NestUpdateState {
   checkedAt: string | null;
   /** „Geplant" with a waiting version: when it comes. */
   nextAt: string | null;
+}
+
+/** 5352: the `host` block of GET /nest/settings (daemon/nest/nest-update.js `hostStateForApp`). null = not known. */
+export interface NestHostState {
+  /** „Debian 12". */
+  system: string | null;
+  /** The distro's own security auto-update is on. */
+  auto: boolean | null;
+  /** How many security updates wait. */
+  securityPending: number | null;
+  /** Since when at least one waits (ISO). */
+  securitySince: string | null;
+  /** When the host's packages last changed (ISO). */
+  lastUpdateAt: string | null;
+  /** A reboot is needed for an update to take effect. */
+  reboot: boolean | null;
+  /** When the updater looked (ISO). */
+  at: string | null;
 }
 
 export interface NestUpdatePatch {

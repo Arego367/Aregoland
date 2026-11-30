@@ -9,7 +9,9 @@
  * with the Nest's name, then
  *   1. ONE open card „Zustand": on top „Braucht deine Aufmerksamkeit" when the
  *      page knows a reason (see {@link attentionReasons}), the state line, the
- *      rows Verbindung / Version / Letztes Update / Nach Updates gesucht, the
+ *      rows Verbindung / Version / Letztes Update / Nach Updates gesucht, then
+ *      the host's System / Sicherheitsupdates / Neustart (5352, sheet
+ *      Designer/In-Bau/Nest-Umbau-Fassung3-5148.html, {@link hostRows}), the
  *      waiting version with „Jetzt aktualisieren", the storage bar, waiting files.
  *   2. Collapsible „Einstellungen" (closed): Updates with the version on the
  *      right and the three modes Sofort / Geplant / Nie (Geplant: Jeden Tag |
@@ -30,11 +32,11 @@ import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { NEST_SEEN_EVENT, nestLastRoute, nestLastSeen, type NestAnswerRoute, type NestSeenState } from "@/app/lib/nest/nest-seen";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
-import { attentionReasons, attentionShown, isHomeHost, keptHidden } from "./nest-state";
+import { attentionReasons, attentionShown, hostRows, isHomeHost, keptHidden } from "./nest-state";
 import { formatDeviceLastSeen } from "../settings/device-list-parts";
 import {
-  Activity, CircleCheck, FolderOpen, Globe, HardDrive, History, House, Image as ImageIcon, KeyRound, Loader2, Package,
-  RefreshCw, Server, SlidersHorizontal,
+  Activity, CircleCheck, Cpu, FolderOpen, Globe, HardDrive, History, House, Image as ImageIcon, KeyRound, Loader2, Package,
+  Power, RefreshCw, Server, ShieldAlert, ShieldCheck, SlidersHorizontal,
   TriangleAlert, User, Users, CalendarDays, Video, FileText, ChevronRight, Folder, Monitor,
   type LucideIcon, type LucideProps,
 } from "lucide-react";
@@ -567,28 +569,27 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
               <h2 id="nest-page-state" className="text-sm font-medium text-fg">{t("cloud.nestPage.stateTitle")}</h2>
             </div>
 
-            {/* 5121: „Braucht deine Aufmerksamkeit" — one bullet per reason the page knows. */}
+            {/* 5121/5352: „Braucht deine Aufmerksamkeit" — the reasons as full-width lines, „Ausblenden" in the
+                title row, „Jetzt aktualisieren" below only while a version waits. */}
             {attention.shown && (
-              <StatusCard
-                tone="warning"
-                icon={<TriangleAlert size={20} aria-hidden="true" />}
-                title={t("cloud.nestPage.attentionTitle")}
-              >
-                <ul className="mt-1 space-y-1 text-xs text-fg-muted leading-relaxed list-disc ps-4">
-                  {attention.reasons.map((r) => <li key={r.key}>{r.text}</li>)}
-                </ul>
-                <div className="mt-3 flex items-center gap-2">
-                  {up?.installed && up.available && !updating && (
-                    <Button variant="primary" size="sm" onClick={updateNow} disabled={updateBusy}>
-                      {updateBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
-                      {t("cloud.nestPage.updateNow")}
-                    </Button>
-                  )}
-                  <Button variant="secondary" size="sm" className="ms-auto" onClick={attention.hide}>
+              <div className="rounded-2xl border p-4 bg-warning-soft border-warning/30 space-y-2" data-nest-attention="">
+                <div className="flex items-center gap-2">
+                  <TriangleAlert size={20} className="text-warning shrink-0" aria-hidden="true" />
+                  <span className="text-sm font-semibold text-fg flex-1 min-w-0">{t("cloud.nestPage.attentionTitle")}</span>
+                  <Button variant="secondary" size="sm" onClick={attention.hide}>
                     {t("cloud.nestPage.attentionHide")}
                   </Button>
                 </div>
-              </StatusCard>
+                <div className="space-y-1 text-xs text-fg-muted leading-relaxed">
+                  {attention.reasons.map((r) => <p key={r.key}>{r.text}</p>)}
+                </div>
+                {up?.installed && up.available && !updating && (
+                  <Button variant="primary" size="sm" onClick={updateNow} disabled={updateBusy}>
+                    {updateBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                    {t("cloud.nestPage.updateNow")}
+                  </Button>
+                )}
+              </div>
             )}
 
             <LiveRegion tone="polite">
@@ -655,6 +656,16 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                   />
                 )}
                 {checked && <StateRow icon={RefreshCw} label={t("cloud.nestPage.checkedRow")} value={checked} />}
+                {/* 5352: the host under the Nest — from the root updater's status.json. */}
+                {hostRows(settings.host, t).map((row) => (
+                  <StateRow
+                    key={row.key}
+                    icon={row.key === "system" ? Cpu : row.key === "security" ? (row.warn ? ShieldAlert : ShieldCheck) : Power}
+                    label={row.label}
+                    value={row.value}
+                    warn={row.warn}
+                  />
+                ))}
               </>
             )}
 

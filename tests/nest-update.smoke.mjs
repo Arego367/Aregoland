@@ -31,6 +31,7 @@ import { join } from 'node:path';
 import {
   mergePolicyPatch, normalizePolicy, lastSlot, plannedAt, shouldUpdate, writePolicyFile, writeUpdateRequest,
   writeStatusFile, readStatusFile, updateDirOf,
+  systemOfOsRelease, countAptSecurity, aptAutoOn, countDnfSecurity, nextHostState, hostStateForApp,
 } from '../daemon/nest/nest-update.js';
 import { runUpdater, npmCiCommand, NEST_USER, SELF_FILES, UNIT_FILES } from '../daemon/nest/nest-updater.js';
 import { createFsStorage } from '../daemon/nest/fs-storage.js';
@@ -86,6 +87,38 @@ await check('1 shouldUpdate: every mode', () => {
   assert.strictEqual(shouldUpdate({ ...base, policy: plan, now: at('2026-11-04T14:00:00') }), false, 'geplant never outside its window');
 });
 
+// 5352: the host — what the tools say, read the same on every distro the updater knows.
+await check('1h host: os-release, apt/dnf counts, auto switch, carry-over', () => {
+  assert.strictEqual(systemOfOsRelease('PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"\nNAME="Debian GNU/Linux"\nVERSION_ID="12"\n'), 'Debian 12');
+  assert.strictEqual(systemOfOsRelease('NAME="Ubuntu"\nVERSION_ID="24.04"\n'), 'Ubuntu 24.04');
+  assert.strictEqual(systemOfOsRelease('NAME="Arch Linux"\nPRETTY_NAME="Arch Linux"\n'), 'Arch Linux');
+  assert.strictEqual(systemOfOsRelease(null), null);
+  const sim = [
+    'Inst libc6 [2.36-9+deb12u3] (2.36-9+deb12u4 Debian-Security:12/stable-security [amd64])',
+    'Inst openssl [3.0.11-1~deb12u1] (3.0.13-1~deb12u1 Debian-Security:12/stable-security [amd64])',
+    'Inst tzdata [2024a-0+deb12u1] (2024b-0+deb12u1 Debian:12.7/stable [all])',
+    'Conf libc6 (2.36-9+deb12u4 Debian-Security:12/stable-security [amd64])',
+    'Inst libssl3 [3.0.2-0ubuntu1.15] (3.0.2-0ubuntu1.18 Ubuntu:22.04/jammy-security [amd64])',
+  ].join('\n');
+  assert.strictEqual(countAptSecurity(sim), 3, 'Inst lines from a security origin only');
+  assert.strictEqual(countAptSecurity(''), 0);
+  assert.strictEqual(aptAutoOn('APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n'), true);
+  assert.strictEqual(aptAutoOn('APT::Periodic::Unattended-Upgrade "0";\n'), false);
+  assert.strictEqual(aptAutoOn('APT::Architecture "amd64";\n'), false);
+  assert.strictEqual(countDnfSecurity('FEDORA-2024-1a  Important/Sec.  openssl-1:3.2.2-1.fc40.x86_64\nFEDORA-2024-1a  Important/Sec.  openssl-libs-1:3.2.2-1.fc40.x86_64\nFEDORA-2024-2b  bugfix  vim-9.1-1.fc40.x86_64\n'), 2);
+  const t1 = '2026-11-01T04:00:00.000Z'; const t2 = '2026-11-02T04:00:00.000Z'; const t3 = '2026-11-03T04:00:00.000Z';
+  const a = nextHostState(null, { system: 'Debian 12', auto: true, securityPending: 2, reboot: false, lastUpdateAt: null }, t1);
+  assert.strictEqual(a.securitySince, t1, 'first seen → since now');
+  const b = nextHostState(a, { securityPending: 3 }, t2);
+  assert.strictEqual(b.securitySince, t1, 'still waiting → since stays');
+  assert.strictEqual(b.system, 'Debian 12', 'a check not run keeps its value');
+  const c = nextHostState(b, { securityPending: 0 }, t3);
+  assert.strictEqual(c.securitySince, null, 'none waiting → since drops');
+  assert.strictEqual(nextHostState(c, { securityPending: 1 }, t3).securitySince, t3, 'a new wait starts anew');
+  assert.strictEqual(hostStateForApp(null), null);
+  assert.deepStrictEqual(hostStateForApp({ host: { ...a, listsAt: 'x', securityPending: -1 } }), { system: 'Debian 12', auto: true, securityPending: null, securitySince: t1, lastUpdateAt: null, reboot: false, at: t1 });
+});
+
 // ── 2. One updater run ────────────────────────────────────────────────────────
 const BUNDLE = Buffer.from('the new nest bundle');
 const BUNDLE_SHA = createHash('sha256').update(BUNDLE).digest('hex');
@@ -131,6 +164,24 @@ function rig({ policy = { mode: 'sofort' }, comesUp = true, bundle = BUNDLE, man
   };
   return { appDir, dataDir, statusDir, libDir, unitDir, calls, deps };
 }
+
+await check('2h host gathered on every run, also with the manifest out of reach; a failing look keeps the old', async () => {
+  const r = rig({ manifestSha: OLD_SHA });
+  let n = 0;
+  await runUpdater({ ...r.deps, gatherHost: async () => { n++; return { system: 'Debian 12', auto: false, securityPending: 3, reboot: true, lastUpdateAt: null }; } });
+  let st = readStatusFile(r.statusDir);
+  assert.strictEqual(n, 1);
+  assert.strictEqual(st.host.securityPending, 3);
+  assert.strictEqual(st.host.reboot, true);
+  const since = st.host.securitySince;
+  assert.ok(since, 'since set');
+  await runUpdater({ ...r.deps, fetchJson: async () => { throw new Error('offline'); }, gatherHost: async () => ({ securityPending: 3 }) });
+  st = readStatusFile(r.statusDir);
+  assert.strictEqual(st.host.securitySince, since, 'carried through an offline run');
+  assert.strictEqual(st.host.system, 'Debian 12');
+  await runUpdater({ ...r.deps, gatherHost: async () => { throw new Error('apt broke'); } });
+  assert.strictEqual(readStatusFile(r.statusDir).host.securityPending, 3, 'kept');
+});
 
 await check('2 current → nothing happens', async () => {
   const r = rig({ manifestSha: OLD_SHA });
@@ -237,7 +288,9 @@ await check('3 version, disk size, update block and „Jetzt aktualisieren"', as
     assert.strictEqual((await fetch(`${base}/nest/update/now`, { method: 'POST', headers: auth })).status, 409);
     assert.ok(existsSync(join(dataDir, 'update', 'policy.json')), 'policy laid at start');
 
-    writeStatusFile(statusDir, { state: 'idle', available: '1.1', installedVersion: '1.0' });
+    assert.strictEqual(s.host, null, 'no updater → no host');
+    writeStatusFile(statusDir, { state: 'idle', available: '1.1', installedVersion: '1.0', host: { system: 'Debian 12', auto: true, securityPending: 0, securitySince: null, lastUpdateAt: null, reboot: false, listsAt: null, at: null } });
+    assert.strictEqual((await settings()).host.system, 'Debian 12', '5352: host on /nest/settings');
     const put = await fetch(`${base}/nest/settings`, { method: 'PUT', headers: auth, body: seal({ update: { mode: 'geplant', every: 'week', day: 3, time: '04:30' } }) });
     assert.strictEqual(put.status, 200);
     s = await put.json();

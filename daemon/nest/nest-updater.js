@@ -34,9 +34,12 @@
 //   { installedVersion, installedSha, available, availableSha, state, checkedAt,
 //     lastAttemptAt, lastUpdateAt, lastFailedAt, lastError }
 // `state`: idle | updating | failed. The Nest shows it in the app.
+//   (5352) plus `host`: what the machine under the Nest says of itself —
+//   system, security updates, reboot (`gatherHost`, nest-update.js „The host").
+//   Gathered first on every run, also when the manifest is out of reach.
 
 import { createHash, createPublicKey, verify as cryptoVerify } from 'crypto';
-import { chmodSync, chownSync, createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync, renameSync } from 'fs';
+import { chmodSync, chownSync, createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync, renameSync } from 'fs';
 import { dirname, join } from 'path';
 import { tmpdir } from 'os';
 import { execFileSync } from 'child_process';
@@ -44,6 +47,7 @@ import { fileURLToPath } from 'url';
 import {
   DEFAULT_UPDATE_STATUS_DIR, clearUpdateRequest, readPolicyFile, readStatusFile,
   shouldUpdate, updateRequested, writeStatusFile,
+  HOST_LISTS_REFRESH_MS, aptAutoOn, countAptSecurity, countDnfSecurity, nextHostState, systemOfOsRelease,
 } from './nest-update.js';
 
 export const DEFAULT_MANIFEST_URL = 'https://aregoland.eu/nest/nest-version.json';
@@ -208,15 +212,23 @@ export async function checkSignedBundle({ sha, sumsUrl, fetchText, keys = TRUSTE
 export async function runUpdater({
   dataDir, appDir, statusDir = DEFAULT_UPDATE_STATUS_DIR, libDir = null, unitDir = '/etc/systemd/system',
   manifestUrl = DEFAULT_MANIFEST_URL, bundleUrl = DEFAULT_BUNDLE_URL, sumsUrl = DEFAULT_SUMS_URL,
-  keys = TRUSTED_KEYS, fetchJson, fetchText, download, unpack, npmInstall, service, secureEnv = () => {}, now = () => new Date(), log = () => {},
+  keys = TRUSTED_KEYS, fetchJson, fetchText, download, unpack, npmInstall, service, secureEnv = () => {}, gatherHost = null,
+  now = () => new Date(), log = () => {},
 }) {
   // 5127: before anything else, also on a run that brings nothing.
   try { secureEnv(); } catch (err) { log(`[nest-update] env file: ${err?.message ?? err}`); }
   const at = () => now().toISOString();
   const prev = readStatusFile(statusDir) || {};
   const installed = readInstalled(appDir);
+  // 5352: the host's own state — a failing look keeps what was known.
+  let host = prev.host ?? null;
+  if (gatherHost) {
+    try { host = nextHostState(prev.host, await gatherHost({ prev: prev.host ?? null, now: now() }), at()); }
+    catch (err) { log(`[nest-update] host: ${err?.message ?? err}`); }
+  }
   const base = {
     ...prev,
+    host,
     installedVersion: installed.version,
     installedSha: installed.sha,
     checkedAt: at(),
@@ -340,6 +352,67 @@ export async function runUpdater({
   return { applied: true, version: after.version };
 }
 
+// ── The host (5352) ───────────────────────────────────────────────────────────
+
+/** Runs a tool; `null` when it is missing or fails (its exit code in `code`). */
+function tool(cmd, args, timeoutMs = 120_000) {
+  try {
+    return { out: execFileSync(cmd, args, { encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LANG: 'C', LC_ALL: 'C' } }), code: 0 };
+  } catch (err) {
+    return { out: typeof err?.stdout === 'string' ? err.stdout : null, code: typeof err?.status === 'number' ? err.status : null };
+  }
+}
+
+function mtimeIso(paths) {
+  for (const p of paths) {
+    try { return statSync(p).mtime.toISOString(); } catch { /* next */ }
+  }
+  return null;
+}
+
+/**
+ * What the machine says of itself, as root. Debian/Ubuntu (apt) and
+ * Fedora/RHEL (dnf); elsewhere only the system's name (5148p §1: Arch has no
+ * security-only channel). The package lists are refreshed here at most every
+ * HOST_LISTS_REFRESH_MS, so a host with auto updates off still learns of new
+ * security updates; between two refreshes dnf's count is carried over.
+ */
+export function gatherHostReal({ prev, now }) {
+  let osText = null;
+  for (const f of ['/etc/os-release', '/usr/lib/os-release']) {
+    try { osText = readFileSync(f, 'utf8'); break; } catch { /* next */ }
+  }
+  const found = { system: systemOfOsRelease(osText) };
+  const listsDue = !prev?.listsAt || now.getTime() - Date.parse(prev.listsAt) >= HOST_LISTS_REFRESH_MS;
+  if (existsSync('/usr/bin/apt-get')) {
+    if (listsDue) {
+      const r = tool('apt-get', ['update', '-qq'], 300_000);
+      if (r.code === 0) found.listsAt = now.toISOString();
+    }
+    found.securityPending = countAptSecurity(tool('apt-get', ['-s', '-o', 'Debug::NoLocking=1', 'dist-upgrade']).out);
+    found.auto = existsSync('/usr/bin/unattended-upgrade') ? aptAutoOn(tool('apt-config', ['dump']).out) : false;
+    found.reboot = existsSync('/run/reboot-required');
+    found.lastUpdateAt = mtimeIso(['/var/lib/dpkg/status']);
+  } else if (existsSync('/usr/bin/dnf')) {
+    if (listsDue) {
+      const r = tool('dnf', ['-q', 'updateinfo', 'list', '--security'], 300_000);
+      if (r.code === 0) { found.securityPending = countDnfSecurity(r.out); found.listsAt = now.toISOString(); }
+    }
+    found.auto = ['dnf-automatic-install.timer', 'dnf-automatic.timer', 'dnf5-automatic.timer']
+      .some((u) => tool('systemctl', ['is-enabled', u]).out?.trim() === 'enabled');
+    let r = tool('needs-restarting', ['-r']);
+    if (r.code !== 0 && r.code !== 1) r = tool('dnf', ['needs-restarting', '-r']);
+    found.reboot = r.code === 1 ? true : r.code === 0 ? false : null;
+    found.lastUpdateAt = mtimeIso(['/usr/lib/sysimage/rpm/rpmdb.sqlite', '/var/lib/rpm/rpmdb.sqlite', '/var/lib/rpm/Packages']);
+  } else {
+    found.securityPending = null;
+    found.auto = null;
+    found.reboot = existsSync('/run/reboot-required') ? true : null;
+    found.lastUpdateAt = null;
+  }
+  return found;
+}
+
 // ── As a program (systemd) ────────────────────────────────────────────────────
 
 const SERVICE = 'aregoland-nest';
@@ -375,6 +448,7 @@ function realDeps(log) {
         execFileSync('chown', ['-R', 'root:root', dir]);
       }
     },
+    gatherHost: (args) => gatherHostReal(args),
     secureEnv: () => {
       if (!existsSync(ENV_FILE)) return;
       const gid = Number(execFileSync('id', ['-g', NEST_USER], { encoding: 'utf8' }).trim());
