@@ -7,7 +7,7 @@ import {
   loadAutoFetchLimit,
   saveAutoFetchLimit,
   subscribeAutoFetchLimit,
-  AUTO_FETCH_DEFAULT_BYTES,
+  autoFetchDefaultBytes,
   AUTO_FETCH_UNLIMITED,
   AUTO_FETCH_NONE,
   type AutoFetchLimit,
@@ -41,7 +41,7 @@ export function AutoFetchRows() {
   // sonst müsste der Nutzer sie neu eingeben, nur weil er kurz umgeschaltet hat.
   const [lastBytes, setLastBytes] = useState<number>(() => {
     const start = loadAutoFetchLimit();
-    return Number.isFinite(start) && start > 0 ? start : AUTO_FETCH_DEFAULT_BYTES;
+    return Number.isFinite(start) && start > 0 ? start : autoFetchDefaultBytes();
   });
 
   const reload = useCallback(() => setLimit(loadAutoFetchLimit()), []);

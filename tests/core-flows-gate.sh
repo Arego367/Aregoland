@@ -2644,7 +2644,11 @@ fi
   #   src/app/lib/auto-upload-policy.ts: shouldDeferAutoUpload(): `return
   #   false;` prepended before `return isOnCellular() &&
   #   !isCellularAutoUploadAllowed();` (line 47) -> 9 red (switch checks in
-  #   section 1, nest auto-intake 3a/3d). (2373c, measured 2026-09-25): red
+  #   section 1, nest auto-intake 3a/3d); since 4933b the rule is the core's
+  #   (`core/src/cards/app/auto_policy.rs` `defer_upload`) and the adapter
+  #   asks it — the same `return false;` before the adapter's `return
+  #   uploadAsk(…)` is the same mutant (measured 2026-11-29: 12 red).
+  #   (2373c, measured 2026-09-25): red
   #   when src/app/lib/cloud-backup-engine.ts defaultCloudBackupDeps:
   #   `deferUpload: () => false,` added after `deferUpload: () =>
   #   shouldDeferAutoUpload(),` -> 'real port, cellular, switch off: the

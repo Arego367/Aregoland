@@ -11,7 +11,7 @@
  * device hold nothing until the person said yes. The sender keeps no limit
  * (1490l).
  */
-import { loadAutoFetchLimit, AUTO_FETCH_DEFAULT_BYTES, AUTO_FETCH_UNLIMITED, type AutoFetchLimit } from "@/app/lib/auto-fetch-limit";
+import { loadAutoFetchLimit, autoFetchDefaultBytes, AUTO_FETCH_UNLIMITED, type AutoFetchLimit } from "@/app/lib/auto-fetch-limit";
 import { isOnCellular } from "@/app/lib/network-type";
 import { localKey } from "@/app/lib/local-store";
 import { cardsReady } from "@/app/lib/core/app-core";
@@ -72,7 +72,7 @@ export function decideMomentMediaReceive(
 ): "take" | MomentMediaHoldCause {
   if (head.asked) return "take";
   const limit = opts.limit ?? loadAutoFetchLimit();
-  const bound = head.kind === "photo" && limit <= 0 ? AUTO_FETCH_DEFAULT_BYTES : limit;
+  const bound = head.kind === "photo" && limit <= 0 ? autoFetchDefaultBytes() : limit;
   if (bound <= 0 || head.bytes > bound) return "size";
   if (head.kind === "video" && limit !== AUTO_FETCH_UNLIMITED && !(opts.videoOnCellular ?? loadVideoOnCellular()) && (opts.cellular ?? isOnCellular())) return "cellular";
   return "take";

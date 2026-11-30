@@ -26,12 +26,20 @@
 
 import { loadIdentity } from "@/app/auth/identity";
 import { writeLocal, readLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
 const KEY_PREFIX = "aregoland.autofetch.limit.v1.";
 
-/** Gespeicherte Sonderfälle — alles andere ist eine Byte-Zahl. */
-const NEVER_ASK = "unlimited";
-const ALWAYS_ASK = "none";
+/*
+ * 4933b: the rules are the core's (card App part `autopolicy`,
+ * `core/src/cards/app/auto_policy.rs`, card 0 0.134.8): the default, how the
+ * stored text reads back and is written, and which size may come unasked.
+ * Numbers cross as `String(n)` (`Infinity` is „never ask"). The device's
+ * store, its key and the change event stay here.
+ */
+function ask<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { autopolicy: { q, a: JSON.stringify(a) } });
+}
 
 export const AUTO_FETCH_LIMIT_CHANGED_EVENT = "aregoland-auto-fetch-limit-changed";
 
@@ -42,7 +50,9 @@ export const AUTO_FETCH_LIMIT_CHANGED_EVENT = "aregoland-auto-fetch-limit-change
  * klein genug, dass niemandem ungefragt Gigabyte über sein Mobilfunk-Netz auf
  * ein Handy gezogen werden, das den Platz vielleicht gar nicht hat.
  */
-export const AUTO_FETCH_DEFAULT_BYTES = 200 * 1024 * 1024;
+export function autoFetchDefaultBytes(): number {
+  return ask<number>("defaultBytes", {});
+}
 
 /**
  * Die Schwelle in Bytes. Zwei Sonderwerte, die dieselbe Vergleichs-Zeile
@@ -77,32 +87,22 @@ function limitKey(): LocalKey | null {
  */
 export function loadAutoFetchLimit(): AutoFetchLimit {
   const key = limitKey();
-  if (!key) return AUTO_FETCH_DEFAULT_BYTES;
+  let raw: string | null = null;
   try {
     // 2941f: durch die Tür — ein vom Speicher abgelehnter, vom Nachhol-Brett
     // aufgefangener Stand ist die Wahl, die gilt (wie `transfer-gate.ts`).
-    const raw = readLocal(key);
-    if (raw === null) return AUTO_FETCH_DEFAULT_BYTES;
-    if (raw === NEVER_ASK) return AUTO_FETCH_UNLIMITED;
-    if (raw === ALWAYS_ASK) return AUTO_FETCH_NONE;
-    const n = Number(raw);
-    return Number.isFinite(n) && n > 0 ? n : AUTO_FETCH_DEFAULT_BYTES;
+    raw = key ? readLocal(key) : null;
   } catch {
-    return AUTO_FETCH_DEFAULT_BYTES;
+    raw = null;
   }
+  return Number(ask<string>("limitOf", { raw }));
 }
 
 /** Schwelle setzen und Änderungs-Ereignis feuern. */
 export function saveAutoFetchLimit(limit: AutoFetchLimit): void {
   const key = limitKey();
   if (!key) return;
-  const raw =
-    limit === AUTO_FETCH_UNLIMITED
-      ? NEVER_ASK
-      : limit <= 0
-        ? ALWAYS_ASK
-        : String(Math.floor(limit));
-  writeLocal(key, raw);
+  writeLocal(key, ask<string>("rawOf", { limit: String(limit) }));
   try {
     window.dispatchEvent(new CustomEvent(AUTO_FETCH_LIMIT_CHANGED_EVENT));
   } catch {
@@ -125,6 +125,5 @@ export function subscribeAutoFetchLimit(fn: () => void): () => void {
  * passt), sonst entscheidet der Vergleich.
  */
 export function mayAutoFetch(sizeBytes: number, limit: AutoFetchLimit = loadAutoFetchLimit()): boolean {
-  if (limit <= 0) return false;
-  return sizeBytes <= limit;
+  return ask<boolean>("may", { size: String(sizeBytes), limit: String(limit) });
 }

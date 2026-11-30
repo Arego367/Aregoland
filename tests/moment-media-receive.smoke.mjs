@@ -55,7 +55,7 @@ const MB = 1024 * 1024;
 
 // ── decision ────────────────────────────────────────────────────────────────
 const d = (head, opts) => R.decideMomentMediaReceive(head, opts);
-ok(F.AUTO_FETCH_DEFAULT_BYTES === 200 * MB, "the default value is 200 MB");
+ok(F.autoFetchDefaultBytes() === 200 * MB, "the default value is 200 MB (the core's, 4933b)");
 ok(d({ kind: "video", bytes: 150 * MB }, { cellular: false }) === "take", "a video below the default is taken on Wi-Fi");
 ok(d({ kind: "video", bytes: 201 * MB }, { cellular: false }) === "size", "a video above the default waits (size)");
 ok(d({ kind: "video", bytes: 5 * MB }, { cellular: true }) === "cellular", "a small video on mobile data waits (cellular)");

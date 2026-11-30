@@ -22,6 +22,17 @@
 
 import { isOnCellular, subscribeNetworkType } from '@/app/lib/network-type';
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+
+/*
+ * 4933b: the rules are the core's (card App part `autopolicy`,
+ * `core/src/cards/app/auto_policy.rs`, card 0 0.134.8): the switch's stored
+ * text and when an automatic upload waits. The network reading, the store
+ * and the change events stay here.
+ */
+function uploadAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { autopolicy: { q, a: JSON.stringify(a) } });
+}
 
 const STORAGE_KEY = localKey("aregoland_auto_upload_cellular", {
   stays: "device",
@@ -31,11 +42,13 @@ const CHANGED_EVENT = 'aregoland-auto-upload-cellular-changed';
 
 /** Darf die App auch im Mobilfunk von selbst hochladen? Standard: nein. */
 export function isCellularAutoUploadAllowed(): boolean {
-  try { return localStorage.getItem(STORAGE_KEY) === 'true'; } catch { return false; }
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(STORAGE_KEY); } catch { raw = null; }
+  return uploadAsk<boolean>('uploadAllowed', { raw });
 }
 
 export function setCellularAutoUploadAllowed(allowed: boolean): void {
-  writeLocal(STORAGE_KEY, allowed ? 'true' : 'false');
+  writeLocal(STORAGE_KEY, uploadAsk<string>('uploadRaw', { allowed: !!allowed }));
   try { window.dispatchEvent(new Event(CHANGED_EVENT)); } catch { /* SSR/Test */ }
 }
 
@@ -44,7 +57,7 @@ export function setCellularAutoUploadAllowed(allowed: boolean): void {
  * Mobilfunk — unbekanntes Netz lädt normal hoch (siehe `network-type.ts`).
  */
 export function shouldDeferAutoUpload(): boolean {
-  return isOnCellular() && !isCellularAutoUploadAllowed();
+  return uploadAsk<boolean>('deferUpload', { cellular: !!isOnCellular(), allowed: isCellularAutoUploadAllowed() });
 }
 
 /**

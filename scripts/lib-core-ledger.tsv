@@ -12,8 +12,6 @@ src/app/lib/app-state.ts	VIEW	0	screens: app state label
 src/app/lib/app-toast.ts	VIEW	0	screens: toast store/stacking
 src/app/lib/apple-app.ts	GLUE	0	platform: origin check
 src/app/lib/audience-summary.ts	VIEW	0	screens: audience summary words
-src/app/lib/auto-fetch-limit.ts	MIXED	25	to move: auto-fetch size threshold default and mayAutoFetch
-src/app/lib/auto-upload-policy.ts	MIXED	8	to move: defer auto-upload on cellular unless allowed
 src/app/lib/background.ts	GLUE	0	platform: IDB image + DOM apply
 src/app/lib/banner-row-inset.ts	VIEW	0	screens: CSS var for banner row
 src/app/lib/barcode-decode.ts	GLUE	0	platform: own EAN/Code128 decoder algorithm, no app rules (class unsure)
