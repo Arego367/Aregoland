@@ -94,3 +94,24 @@ fn new_live_releases_do_not_restart_the_clock() {
     now.store(NOW + 86_400_000, Ordering::SeqCst);
     assert_eq!(drift_to(&mut m, &"f".repeat(40), Value::Null)["state"], "hard");
 }
+
+/// 5317 (from 5294f): a Mac on a build landed after live read „Web-Teil
+/// VERALTET" — the line compared only „not equal". A running commit newer than
+/// live's (or as old) keeps the shell line; an older one still warns; a missing,
+/// zero or broken time on either side falls back to the warning as before.
+#[test]
+fn a_build_ahead_of_live_is_not_called_behind() {
+    let (m, _, _) = rig();
+    let shell = "App-Stand: Web-App (aktualisiert sich selbst)";
+    let web = |at: Value, live_at: Value| m.query(Card::App, json!({ "version": { "q": "webPart", "shellLine": shell, "local": A, "server": B, "ready": false, "localAt": at, "serverAt": live_at } })).unwrap();
+    assert_eq!(web(json!(NOW + 1), json!(NOW)), json!(shell), "ahead");
+    assert_eq!(web(json!(NOW), json!(NOW)), json!(shell), "same time");
+    let behind = web(json!(NOW - 1), json!(NOW));
+    assert!(behind.as_str().unwrap().starts_with("⚠ Web-Teil VERALTET"), "behind: {behind}");
+    for (at, live_at) in [(Value::Null, json!(NOW)), (json!(NOW + 1), Value::Null), (json!(0), json!(-5)), (json!(NOW + 1), json!(0)), (json!("x"), json!(NOW))] {
+        let l = web(at.clone(), live_at.clone());
+        assert!(l.as_str().unwrap().starts_with("⚠ Web-Teil VERALTET"), "{at} {live_at}: {l}");
+    }
+    let line = m.query(Card::App, json!({ "version": { "q": "line", "shell": null, "pc": null, "apple": false, "latest": null, "local": A, "server": B, "ready": false, "localAt": NOW + 1, "serverAt": NOW } })).unwrap();
+    assert_eq!(line, json!(shell), "line ahead");
+}

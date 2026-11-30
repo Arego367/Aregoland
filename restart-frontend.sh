@@ -285,9 +285,13 @@ build_target() {
   # zusätzlich das OTA-Bundle dazu (Aufgabe 1047, nur Native-Pfad). Der Bundle-
   # Hash ist die sha256 des reproduzierbaren tar.gz; auf dev verwerfen wir das
   # Archiv nach der Hash-Berechnung wieder, weil dev. keine OTA-Distribution hat.
-  local build_timestamp build_commit
+  local build_timestamp build_commit build_commit_ms
   build_timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   build_commit="$(cat "$out_dir/build-commit.txt")"
+  # 5317: the commit's own time (ms) — the app compares it with its own to
+  # warn only when it runs BEHIND live, not when it runs a newer build.
+  build_commit_ms="$(git log -1 --format=%ct "$build_commit" 2>/dev/null || true)"
+  if [[ "$build_commit_ms" =~ ^[0-9]+$ ]]; then build_commit_ms="$((build_commit_ms * 1000))"; else build_commit_ms=null; fi
 
   local tmp_tar bundle_hash
   tmp_tar="$(mktemp)"
@@ -345,6 +349,7 @@ build_target() {
 {
   "hash": "${bundle_hash}",
   "buildTimestamp": "${build_timestamp}",
+  "buildCommitMs": ${build_commit_ms},
   "bundleUrl": "/bundles/${bundle_name}",
   "bundleSize": ${bundle_size},
   "buildCommit": "${build_commit}"${shell_fields}
@@ -364,6 +369,7 @@ JSON
 {
   "hash": "${bundle_hash}",
   "buildTimestamp": "${build_timestamp}",
+  "buildCommitMs": ${build_commit_ms},
   "buildCommit": "${build_commit}"
 }
 JSON

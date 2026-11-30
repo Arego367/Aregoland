@@ -17125,6 +17125,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       channel: VERSION_CHANNEL,
       bundleHash: manifest?.hash ?? null,
       buildTime: manifest?.buildTimestamp ?? null,
+      // 5317: live commit's own time (ms) — „behind" vs „ahead" in the app.
+      buildCommitMs: typeof manifest?.buildCommitMs === 'number' ? manifest.buildCommitMs : null,
       buildCommit: manifest?.buildCommit ?? null,
       bundleUrl: manifest?.bundleUrl ?? null,
       bundleSize: manifest?.bundleSize ?? null,

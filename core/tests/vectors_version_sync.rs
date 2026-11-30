@@ -102,6 +102,8 @@ fn every_step_as_the_web_answered_it() {
                     info = json!({
                         "state": d["state"], "localCommit": LOCAL, "serverCommit": server,
                         "channel": ans.get("channel").cloned().unwrap_or(Value::Null), "buildTime": ans.get("buildTime").cloned().unwrap_or(Value::Null),
+                        // 5317: live commit's time as the web keeps it (a number, else null).
+                        "serverCommitMs": ans.get("buildCommitMs").filter(|v| v.is_number()).cloned().unwrap_or(Value::Null),
                         "driftSince": d["driftSince"], "hardAfterMs": d["hardAfterMs"], "hardRemainingMs": d["hardRemainingMs"],
                         "nativeState": native["state"], "nativeLocalCode": native["localCode"], "nativeLatestCode": latest, "nativeHardRequiredAfter": after,
                     });

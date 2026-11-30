@@ -17,7 +17,8 @@
 //!   latest build soft; hard once the deadline has passed and the build is
 //!   below the deadline's build (an older server without it: the latest);
 //! * **the freshness line** (`line`, `webPart`) of the diagnostics and the
-//!   status block.
+//!   status block — the web part warns only when it runs behind live: by the
+//!   commits' own times when both are known (5317), else on any other commit.
 //!
 //! What stays on the web: the fetch of `/version`, `Date.parse` of the
 //! deadline, the service worker, the shell's update, the polling, the hook,
@@ -134,10 +135,20 @@ fn short(c: &str) -> String {
 }
 
 /// `withWebPartFreshness`: the web part's half before the shell's, when it runs behind.
-pub fn web_part(shell_line: &str, local: &str, server: Option<&str>, ready: bool) -> String {
+///
+/// 5317: another commit alone is not „behind" — a Mac on a build landed after
+/// live read „VERALTET" although it ran newer. With both commits' own times
+/// known (`localAt`/`serverAt`, ms), a running commit as old as live or newer
+/// keeps the shell line; either time unknown — as before, any other commit warns.
+pub fn web_part(shell_line: &str, local: &str, server: Option<&str>, ready: bool, local_at: Option<f64>, server_at: Option<f64>) -> String {
     let Some(server) = server.filter(|s| !s.is_empty()) else { return shell_line.into() };
     if local == "unknown" || server == local {
         return shell_line.into();
+    }
+    if let (Some(l), Some(s)) = (local_at.filter(|n| n.is_finite() && *n > 0.0), server_at.filter(|n| n.is_finite() && *n > 0.0)) {
+        if l >= s {
+            return shell_line.into();
+        }
     }
     let state = if ready { "neue Version liegt bereit, wirkt erst nach Neustart der App" } else { "neue Version noch nicht bereitgelegt" };
     let web = format!("⚠ Web-Teil VERALTET: läuft {}, live ist {} — {state}", short(local), short(server));
@@ -181,14 +192,18 @@ pub fn query(cx: &Context, v: &Value) -> Result<Value, CoreError> {
             let local = m.string("local").map_err(bad)?;
             let server = m.opt_string("server").map_err(bad)?;
             let ready = m.bool("ready").map_err(bad)?;
-            json!(web_part(&shell_line(shell.as_ref(), pc.as_deref(), apple, latest), &local, server.as_deref(), ready))
+            let local_at = opt_num(m.opt_value("localAt").map_err(bad)?.as_ref());
+            let server_at = opt_num(m.opt_value("serverAt").map_err(bad)?.as_ref());
+            json!(web_part(&shell_line(shell.as_ref(), pc.as_deref(), apple, latest), &local, server.as_deref(), ready, local_at, server_at))
         }
         "webPart" => {
             let line = m.string("shellLine").map_err(bad)?;
             let local = m.string("local").map_err(bad)?;
             let server = m.opt_string("server").map_err(bad)?;
             let ready = m.bool("ready").map_err(bad)?;
-            json!(web_part(&line, &local, server.as_deref(), ready))
+            let local_at = opt_num(m.opt_value("localAt").map_err(bad)?.as_ref());
+            let server_at = opt_num(m.opt_value("serverAt").map_err(bad)?.as_ref());
+            json!(web_part(&line, &local, server.as_deref(), ready, local_at, server_at))
         }
         other => return Err(bad(format!("unknown question `{other}`"))),
     };

@@ -250,7 +250,9 @@ const gitHashFull = (() => {
 //
 // Der Wert bleibt im Über-Bildschirm und in der Diagnose sichtbar; er sagt
 // jetzt „Stand des Codes" statt „wann kompiliert".
-const buildEpochMs = (() => {
+// 5317: the commit's time alone (null when only the system clock is left) —
+// the version sync compares it with live's to tell „behind" from „ahead".
+const buildCommitMs = ((): number | null => {
   const fromEnv = (process.env.SOURCE_DATE_EPOCH ?? '').trim();
   if (/^\d+$/.test(fromEnv)) return Number(fromEnv) * 1000;
   try {
@@ -260,8 +262,9 @@ const buildEpochMs = (() => {
     // kein Git-Checkout — Fallback unten
   }
   if (buildStamp?.epoch) return buildStamp.epoch * 1000;
-  return Date.now();
+  return null;
 })();
+const buildEpochMs = buildCommitMs ?? Date.now();
 
 // Feste Zeitzone, festes Format: der Text darf nur vom Zeitstempel oben
 // abhängen, nicht von der Zeitzone oder Spracheinstellung des Bau-Rechners.
@@ -1662,6 +1665,7 @@ export default defineConfig(({ command }) => ({
     __GIT_HASH__: JSON.stringify(gitHash),
     __BUILD_COMMIT__: JSON.stringify(gitHashFull),
     __BUILD_DATE__: JSON.stringify(buildDate),
+    __BUILD_COMMIT_MS__: JSON.stringify(buildCommitMs),
   },
   esbuild: {
     // Nur der Produktions-Build wirft console.*- und debugger-Aufrufe weg, darum

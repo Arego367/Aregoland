@@ -40,6 +40,8 @@ import { localKeyFamily } from "@/app/lib/local-store";
 import { CoreCard, actCard, queryCard } from "@/app/lib/core/app-core";
 
 declare const __BUILD_COMMIT__: string;
+/** 5317: the own commit's time (ms), null when the build only had the clock. */
+declare const __BUILD_COMMIT_MS__: number | null;
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000;
 const DEFAULT_HARD_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -57,6 +59,8 @@ export interface VersionInfo {
   channel: string | null;
   /** ISO-Zeitstempel des Server-Builds. */
   buildTime: string | null;
+  /** 5317: time (ms) of live's commit, for „behind" vs „ahead"; null if the server does not say. */
+  serverCommitMs?: number | null;
   /** Zeitstempel der ersten erkannten Drift in dieser Sitzung — Basis für die Frist. */
   driftSince: number | null;
   /** Konfigurierte Frist bis Hard-Block (ms). */
@@ -84,6 +88,8 @@ interface VersionEndpointResponse {
   channel?: string;
   bundleHash?: string | null;
   buildTime?: string | null;
+  /** 5317: live commit's own time (ms). */
+  buildCommitMs?: number | null;
   buildCommit?: string | null;
   nativeLatest?: number | null;
   nativeHardRequiredAfter?: string | null;
@@ -247,6 +253,7 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
     serverCommit,
     channel,
     buildTime,
+    serverCommitMs: typeof serverData?.buildCommitMs === "number" ? serverData.buildCommitMs : null,
     driftSince: drift.driftSince,
     hardAfterMs: drift.hardAfterMs,
     hardRemainingMs: drift.hardRemainingMs,
@@ -680,7 +687,14 @@ export function nativeFreshnessLine(): string {
     local: localCommit,
     server: storeInfo.serverCommit ? String(storeInfo.serverCommit) : null,
     ready: isUpdateReady(),
+    localAt: ownCommitMs(),
+    serverAt: typeof storeInfo.serverCommitMs === "number" ? storeInfo.serverCommitMs : null,
   });
+}
+
+/** 5317: the running build's commit time (ms), or null. */
+function ownCommitMs(): number | null {
+  return typeof __BUILD_COMMIT_MS__ === "number" ? __BUILD_COMMIT_MS__ : null;
 }
 
 /** The shell half of {@link nativeFreshnessLine} — what it said before 5216. */
@@ -693,16 +707,20 @@ export function nativeFreshnessLine(): string {
  * keeps the web part it started with. When the running web part is not live's,
  * the line says so, and whether the new one already lies ready (then only a
  * new start of the app is missing) or has not arrived yet. Live unknown (no
- * answer from `/version` yet) or the same → the shell line as before. Pure, for
- * the check run.
+ * answer from `/version` yet) or the same → the shell line as before. 5317: with
+ * both commits' own times known, only a running commit OLDER than live's warns —
+ * a Mac on a build landed after live read „VERALTET" although it ran newer.
+ * Pure, for the check run.
  */
 export function withWebPartFreshness(
   shellLine: string,
   localCommit: string,
   serverCommit: string | null,
   ready: boolean,
+  localAt: number | null = null,
+  serverAt: number | null = null,
 ): string {
-  return versionAsk<string>({ q: "webPart", shellLine, local: localCommit, server: serverCommit || null, ready });
+  return versionAsk<string>({ q: "webPart", shellLine, local: localCommit, server: serverCommit || null, ready, localAt, serverAt });
 }
 
 /**
