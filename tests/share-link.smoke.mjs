@@ -6,7 +6,7 @@
 //
 //   L1  `shareLinkUrl` for each kind: host app.aregoland.eu, path `/`, exactly
 //       that one parameter, the value round-trips (also with `+ / =` of base64)
-//   L2  the three share sites build through it: contact card (QRCodeScreen),
+//   L2  the three share sites build through it: contact card (OwnQrCodeCard),
 //       house invitation (SpacesScreen), theme (`buildThemeShareUrl`, driven);
 //       no code line in src builds `aregoland.de/?` any more
 //   L3  a shared invitation link goes into the website block as it is
@@ -48,7 +48,8 @@ for (const kind of ["qr", "invite", "theme"]) {
 }
 
 // ── L2 ─────────────────────────────────────────────────────────────────────
-const qr = readFileSync("src/app/components/QRCodeScreen.tsx", "utf8");
+// 5181: the share moved with the own-code card into OwnQrCodeCard.tsx.
+const qr = readFileSync("src/app/components/OwnQrCodeCard.tsx", "utf8");
 ok(/const shareUrl = shareLinkUrl\("qr", shareEncoded\);/.test(qr), "L2 the contact card is shared through shareLinkUrl");
 const spaces = readFileSync("src/app/components/SpacesScreen.tsx", "utf8");
 // 3397f: the link is built once and used for both the share sheet and the clipboard fallback.

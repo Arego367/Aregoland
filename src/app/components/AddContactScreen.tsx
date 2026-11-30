@@ -20,13 +20,18 @@ import TextField from './TextField';
 import Tabs from './Tabs';
 import { redeemShortCode, ContactSharePayload } from '@/app/auth/share';
 import { resolveContactRequestName } from "@/app/lib/app-helpers";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
+import OwnQrCodeCard, { useOwnContactCode } from './OwnQrCodeCard';
 
 interface AddContactScreenProps {
   open: boolean;
   onClose: () => void;
   identity: UserIdentity | null;
   onContactAdded: (contact: StoredContact) => void;
-  /** 358c: Sektion, die beim Öffnen aufgeklappt ist — 'add' (+ Kontakt). Default 'add'. */
+  /**
+   * 358c: Sektion, die beim Öffnen aufgeklappt ist. Ohne Angabe (5181) die
+   * eigene Code-Karte — und wo es sie nicht gibt, „+ Kontakt".
+   */
   initialView?: MainTab;
   // Account-Menü im AppHeader (durchgereicht von MenschenScreen).
   onOpenProfile: () => void;
@@ -41,7 +46,7 @@ interface AddContactScreenProps {
   onScanQRCode?: () => void;
 }
 
-type MainTab = 'add';
+type MainTab = 'code' | 'add';
 type AddTab = 'shortcode' | 'qr';
 
 // ── Hilfsfunktionen ──────────────────────────────────────────────────────────
@@ -315,28 +320,45 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
   );
 }
 
-// ── Sektions-Kachel ──────────────────────────────────────────────────────────
+// ── Eigener Code ─────────────────────────────────────────────────────────────
+// 5181: Die Karte „QR-Code zum Scannen" — DIESELBE wie auf der QR-Code-Seite
+// (OwnQrCodeCard, 2.2.1–2.2.4). Eigene Komponente, damit der Kurzcode erst
+// registriert wird, wenn die Karte wirklich dasteht (nicht bei geschlossener
+// Seite und nie unter der Altersstufe).
+function OwnCodeSection({ isOpen, onToggle, onOpenProfile }: { isOpen: boolean; onToggle: () => void; onOpenProfile: () => void }) {
+  const code = useOwnContactCode(true);
+  return <OwnQrCodeCard code={code} isOpen={isOpen} onToggle={onToggle} onOpenProfile={onOpenProfile} />;
+}
+
 // ── Haupt-Screen ─────────────────────────────────────────────────────────────
 // 358c: Der Plus-Knopf öffnet keine Dropdown-Liste und kein Bottom-Sheet mehr,
 // sondern diese ganz normale Seite mit AppHeader und aufklappbaren Karten (wie die
 // Einstellungen): „+ Kontakt". Die Karte „Öffentliche Kontakte" (Verzeichnis-Suche)
-// ist mit dem öffentlichen Verzeichnis entfallen. 599d: „Mein Code" ist nach „Mein Konto →
-// QR-Code" gewandert (der eine zentrale QR-Platz), darum hier raus.
+// ist mit dem öffentlichen Verzeichnis entfallen. 599d: „Mein Code" war nach „Mein Konto →
+// QR-Code" gewandert. 5181 (Aras, 5117j): Er steht wieder ganz oben — wer jemanden
+// hinzufügt, braucht oft zuerst den EIGENEN Code für das Gegenüber. Dieselbe Karte
+// wie dort (OwnQrCodeCard), keine Kopie. Immer nur eine Karte offen.
 
 export function AddContactScreen({
-  open, onClose, identity, onContactAdded, initialView = 'add',
+  open, onClose, identity, onContactAdded, initialView,
   onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onScanQRCode,
 }: AddContactScreenProps) {
   const { t } = useTranslation();
-  const [openSection, setOpenSection] = useState<MainTab | null>(initialView);
+  // 5181: Wer den eigenen Code nicht zeigen darf (`contact:qr-show`, wie
+  // `myCodeBlocked` auf der QR-Code-Seite), hat die Karte nicht — dann öffnet
+  // „+ Kontakt" wie bisher (Katalog-Regel 1: ausgeblendet, nicht gesperrt).
+  const showOwnCode = hasFskFor('contact:qr-show');
+  const startSection: MainTab = initialView ?? (showOwnCode ? 'code' : 'add');
+  const [openSection, setOpenSection] = useState<MainTab | null>(startSection);
   const childLocked = isChildLocked();
   // Beim Öffnen die gewünschte Sektion aufklappen.
   useEffect(() => {
-    if (open) setOpenSection(initialView);
-  }, [open, initialView]);
+    if (open) setOpenSection(startSection);
+  }, [open, startSection]);
 
   if (!open) return null;
 
+  // Immer nur eine Karte offen: das Öffnen der einen klappt die andere zu.
   const toggle = (section: MainTab) =>
     setOpenSection((cur) => (cur === section ? null : section));
 
@@ -379,6 +401,15 @@ export function AddContactScreen({
                 wirkungslos — der Hinweis sagt in einem Satz, was fehlt, und nennt
                 die Kennung. Er rendert sich selbst weg, sobald eine Stufe da ist. */}
             <VerifyWallNotice />
+
+            {/* 5181: eigener Code zuerst — das Gegenüber scannt ihn. */}
+            {showOwnCode && (
+              <OwnCodeSection
+                isOpen={openSection === 'code'}
+                onToggle={() => toggle('code')}
+                onOpenProfile={onOpenProfile}
+              />
+            )}
 
             {/* + Kontakt — Code/QR von jemandem einlesen */}
             <CollapsibleSection

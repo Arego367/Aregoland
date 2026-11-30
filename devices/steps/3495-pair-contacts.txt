@@ -27,6 +27,9 @@ reach Menschen|People
 tap Menschen|People
 tap-end @ Menschen|People
 tap Kontakt hinzufügen|Add contact
+# the page opens with the own-code card on top; „+ Kontakt" lies collapsed
+# below it and opens on tap (5181)
+tap + Kontakt|+ Contact
 # six boxes under a transparent input: focus it by its label, then type
 tap-field Kurzcode|Short Code
 type {short}

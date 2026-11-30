@@ -451,7 +451,6 @@ export default tseslint.config(
       "src/app/components/IcsExportModal.tsx",
       "src/app/components/MenschenTabEditor.tsx",
       "src/app/components/ProfileScreen.tsx",
-      "src/app/components/QRCodeScreen.tsx",
       "src/app/components/SpacesScreen.tsx",
       "src/app/components/settings/CalendarSettingsTab.tsx",
       "src/app/components/settings/CloudSettingsTab.tsx",
@@ -703,7 +702,7 @@ export default tseslint.config(
       "src/app/auth/security-lock.ts", // `/version`
       "src/app/auth/share.ts", // `/code` (pairing code)
       "src/app/components/ProfileScreen.tsx", // `/whoami`
-      "src/app/components/QRCodeScreen.tsx", // `/whoami`
+      "src/app/components/OwnQrCodeCard.tsx", // `/whoami` (own AL-ID under the own code)
       "src/app/components/settings/ShowThisDeviceCodePanel.tsx", // `/identity/unlink`
       "src/app/lib/account-existence.ts", // `/whoami/<id>`
       "src/app/lib/account-truth.ts", // `/whoami/<id>`

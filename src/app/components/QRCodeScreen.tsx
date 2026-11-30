@@ -1,27 +1,22 @@
 import { wireName } from "@/app/lib/shareable-name";
-import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw, Pencil, Hourglass, AlertCircle, Palette, Landmark } from "lucide-react";
+import { Clock, Camera, UserPlus, Baby, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, Hash, Copy, RefreshCw, Hourglass, AlertCircle, Palette, Landmark } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
 import SettingsCard from "./SettingsCard";
-import QrCodeTile from "./QrCodeTile";
 import CollapsibleSection from "./CollapsibleSection";
+import OwnQrCodeCard, { useOwnContactCode, formatCodeTime } from "./OwnQrCodeCard";
 import SectionTile from "./SectionTile";
-import { downloadQrTilePng } from "@/app/lib/qr-image";
-import { shareLinkUrl } from "@/app/lib/share-link";
-import { stampAregoCode } from "@/app/lib/arego-code";
 import { sendAccountAnchorToNewDevice, waitForAccountAnchorAck } from "@/app/lib/device-pairing";
 import { DeviceHeldError, accountGuardianNames, joinGuardianNames } from "@/app/lib/device-hold";
 import { PAIR_ACK_TIMEOUT_MS } from "@/app/lib/pairing-code-gate";
 import CodeReadout from "./CodeReadout";
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { loadIdentity, loadAlId, saveAlId, buildWhoamiUrl, getVerwalter, normalizeAlId } from "@/app/auth/identity";
+import { loadIdentity, getVerwalter, normalizeAlId } from "@/app/auth/identity";
 import { guardianName } from "@/app/lib/guardian-name";
-import { isDeviceId } from "@/app/auth/crypto";
-import { ownDisplayName, resolveContactRequestName } from "@/app/lib/app-helpers";
-import { createSharePayload, encodePayload, registerShortCode, ShortCodeRegisterError, contactQrBody, type ContactSharePayload } from "@/app/auth/share";
+import { resolveContactRequestName } from "@/app/lib/app-helpers";
 import { isNonceUsed, markNonceUsed } from "@/app/auth/contacts";
 import { acceptContactPayload } from "@/app/lib/contact-accept";
 import { loadFsk } from "@/app/auth/fsk";
@@ -81,31 +76,6 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   const isRisky = useLinkSafetyCheck();
   const [qrWarnOpen, setQrWarnOpen] = useState(false);
   const identity = useMemo(() => loadIdentity(), []);
-  // Aufgabe 359: öffentliche AL-ID unter dem Code zeigen statt des Krypto-
-  // Fingerabdrucks. Aufgabe 425: KEIN Fallback mehr auf die Geräte-ID — liegt die
-  // AL-ID noch nicht lokal vor, holt sie der /whoami-Aufruf nach (Server vergibt
-  // lazy) und bis dahin zeigt die Anzeige den Platzhalter statt der Geräte-ID.
-  const [alId, setAlId] = useState<string | null>(loadAlId);
-  useEffect(() => {
-    const onUpdate = (e: Event) => setAlId((e as CustomEvent).detail?.alId ?? loadAlId());
-    window.addEventListener('aregoland-al-id-updated', onUpdate);
-    return () => window.removeEventListener('aregoland-al-id-updated', onUpdate);
-  }, []);
-  // 1245: mit Eigentümer-Nachweis (buildWhoamiUrl) — die eigene AL-ID gibt der
-  // Server nur noch gegen Signatur heraus.
-  //
-  // 2941i: nur, wenn die AL-ID hier noch fehlt (Karte 2.2.3). Vorher bei jedem
-  // Öffnen des Schirms — eine Signatur und ein Server-Aufruf für einen Wert,
-  // der schon lokal lag; ein Wechsel kommt über `aregoland-al-id-updated`.
-  useEffect(() => {
-    if (!identity || loadAlId()) return;
-    buildWhoamiUrl(identity)
-      .then(url => fetch(url))
-      .then(r => r.ok ? r.json() : null)
-      .then(data => { if (data) saveAlId(data.al_id); })
-      .catch(() => {});
-  }, [identity]);
-  const displayId = alId ?? "";
   // FSK-Gate für „Mein Code" (Aufgabe 328c): Der eigene Kontakt-Code/QR ist erst
   // ab FSK 12 zum Anzeigen/Teilen freigegeben. Bewusst über die Stufe (nicht
   // isChildLocked — das sperrte auch FSK-12-Kinder, die hier erlaubt sind).
@@ -142,151 +112,11 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // Immer nur eine Box offen.
   const [openBox, setOpenBox] = useState<"qr" | "shortcode" | null>("qr");
 
-  // ── Volles Kontakt-Payload (599f: nur noch für den Teilen-Link `?qr=…`) ──
-  // Der per Messenger geteilte Link trägt das selbst-enthaltende Voll-Payload
-  // (kein Scan nötig → keine Dichte-Grenze). Der QR im Bild dagegen trägt nur den
-  // kurzen Code (siehe unten), damit er scannbar bleibt. qrRef zeigt auf die
-  // Kurzcode-Kachel (für den Download als PNG).
-  const [payload, setPayload] = useState<ContactSharePayload | null>(null);
-  const [encoded, setEncoded] = useState("");
-  const [timeLeft, setTimeLeft] = useState(0);
-  const qrRef = useRef<HTMLDivElement>(null);
-
-  const generate = useCallback(() => {
-    if (!identity) return;
-    const p = createSharePayload(identity, 5 * 60 * 1000); // 5 Min (Aras 582n)
-    setPayload(p);
-    setEncoded(encodePayload(p));
-    setTimeLeft(300);
-  }, [identity]);
-
-  useEffect(() => { generate(); }, [generate]);
-
-  useEffect(() => {
-    if (timeLeft <= 0) return;
-    const t = setInterval(() => setTimeLeft(s => Math.max(0, s - 1)), 1000);
-    return () => clearInterval(t);
-  }, [timeLeft > 0]);
-
-  const isExpired = timeLeft <= 0 && payload !== null;
-  const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
-
-  // ── Kurzcode zum Durchsagen (599d) ── Server-hinterlegter 6-Zeichen-Einmal-Code
-  // (registerShortCode, 5 Min). Eigene Frist/eigener Nonce, unabhängig vom QR —
-  // beide sind getrennte Wege zum selben Kontakt (kein gemeinsamer Nonce, damit
-  // das Einlösen des einen den anderen nicht verbraucht).
-  const [shortCode, setShortCode] = useState("");
-  /** 1349e: Der Anwesenheits-Nachweis zu {@link shortCode} — nur fürs QR-Bild. */
-  const [shortCodePresence, setShortCodePresence] = useState<string | null>(null);
-  const [shortCodeMs, setShortCodeMs] = useState(0);
-  const [shortCodeLoading, setShortCodeLoading] = useState(false);
-  const [shortCodeError, setShortCodeError] = useState("");
-  // In-Flight-Sperre gegen doppeltes Registrieren (Auto-Effect + manueller Knopf):
-  // `shortCodeLoading` allein reicht nicht (Closure-/Render-Verzug), sonst können
-  // zwei `POST /code` rausgehen und ein verwaister Code 5 Min lang live bleiben.
-  const shortCodeBusyRef = useRef(false);
-
-  const generateShortCode = useCallback(async () => {
-    if (!identity || shortCodeBusyRef.current) return;
-    shortCodeBusyRef.current = true;
-    setShortCodeLoading(true);
-    setShortCodeError("");
-    setShortCode("");
-    setShortCodePresence(null);
-    try {
-      const p = createSharePayload(identity, 5 * 60 * 1000); // 5 Min
-      const c = await registerShortCode(p);
-      setShortCode(c.code);
-      // 1349e: Der Nachweis gehört zu GENAU diesem Code. Er wird zusammen mit
-      // ihm gesetzt und zusammen mit ihm ungültig — ein Nachweis, der einen
-      // Code überlebt, wäre ein Schlüssel zu einer Tür, die es nicht mehr gibt.
-      setShortCodePresence(c.presence);
-      setShortCodeMs(5 * 60 * 1000);
-    } catch (err) {
-      // 2941i: „nicht erreichbar" nur, wenn er es wirklich nicht war.
-      setShortCodeError(t(err instanceof ShortCodeRegisterError && err.reason === 'retry-later'
-        ? 'addContact.serverRetryLater' : 'addContact.serverUnreachable'));
-    } finally {
-      shortCodeBusyRef.current = false;
-      setShortCodeLoading(false);
-    }
-  }, [identity, t]);
-
-  // Kurzcode erst beim Anzeigen der Display-Ansicht registrieren (nicht im Scan-Modus).
-  // Bewusst NUR an mode/myCodeBlocked/generateShortCode gebunden — NICHT an
-  // shortCode/shortCodeLoading: sonst triggert ein Server-Fehler (loading false,
-  // code leer) den Effect endlos neu. Beim Tab-Wechsel scan→display wird der Effect
-  // ohnehin neu erstellt und liest den aktuellen shortCode (kein Doppel-Register).
-  useEffect(() => {
-    if (mode === "display" && !myCodeBlocked && !shortCode && !shortCodeLoading) generateShortCode();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, myCodeBlocked, generateShortCode]);
-
-  useEffect(() => {
-    if (shortCodeMs <= 0) return;
-    const id = setInterval(() => setShortCodeMs(ms => Math.max(0, ms - 1000)), 1000);
-    return () => clearInterval(id);
-  }, [shortCodeMs > 0]);
-
-  const shortCodeExpired = shortCodeMs <= 0 && shortCode !== "";
-
-  // 599f: Bei Ablauf beides frisch ziehen — den Kurzcode (QR + Durchsage) und das
-  // volle Teilen-Payload hinter dem Teilen-Knopf, damit sie im Gleichschritt bleiben.
-  const regenerate = useCallback(() => {
-    generate();
-    generateShortCode();
-  }, [generate, generateShortCode]);
-
-  // Der ECHTE Name dieses Menschen — leer, wenn er keinen gesetzt hat. 961: die
-  // Geräte-Kennung kommt hier nie mehr rein; `isDeviceId` fängt zusätzlich einen
-  // Bestands-Wert ab, der noch nicht durch die Heilung in `loadIdentity` lief.
-  const displayName = useMemo(() => {
-    const own = (raw?: string) => (raw && !isDeviceId(raw) ? raw : "");
-    try {
-      const p = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
-      return [p.firstName, p.lastName].filter(Boolean).join(" ") || own(identity?.displayName);
-    } catch { return own(identity?.displayName); }
-  }, [identity]);
-
-  const handleShare = async () => {
-    if (!identity) return;
-    // 2943: Die Frist des Voll-Payloads läuft ab dem Öffnen der Ansicht, der Knopf
-    // war aber nur am Kurzcode gesperrt — nach 5 Minuten tat „Teilen" still
-    // nichts. Darum beim Teilen frisch ziehen, wenn die Frist (fast) um ist.
-    let shareEncoded = encoded;
-    if (isExpired || !shareEncoded || !payload || payload.exp - Date.now() < 30_000) {
-      const fresh = createSharePayload(identity, 5 * 60 * 1000);
-      shareEncoded = encodePayload(fresh);
-      setPayload(fresh);
-      setEncoded(shareEncoded);
-      setTimeLeft(300);
-    }
-    const shareUrl = shareLinkUrl("qr", shareEncoded);
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: "Aregoland",
-          // 961: „{{name}} auf Aregoland hinzufügen" darf nicht mit einem leeren
-          // Namen rausgehen — ohne echten Namen die lesbare AL-ID nehmen.
-          text: t('qrScreen.shareText', { name: displayName || ownDisplayName() }),
-          url: shareUrl,
-        });
-      } catch { /* user cancelled */ }
-    } else {
-      // 585g: Fallback ohne Web Share API (Desktop) kopiert denselben teilbaren
-      // Link, nicht den rohen Base64-Payload — sonst landet unlesbares Kauderwelsch
-      // in der Zwischenablage.
-      // 2941i: Zwischenablage gesperrt (unsicherer Kontext, verweigerte Erlaubnis)
-      // war eine unbehandelte Ablehnung — wie in CodeReadout still abgefangen.
-      try { await navigator.clipboard.writeText(shareUrl); } catch { /* gesperrt */ }
-    }
-  };
-
-  const handleDownload = () => {
-    if (shortCodeExpired) return;
-    // 582c: gemeinsame Download-Mechanik (qr-image.ts) statt eigener SVG→PNG-Code.
-    downloadQrTilePng(qrRef.current, `Aregoland-QR-${displayId || "code"}.png`);
-  };
+  // 5181: Der eigene Code (Teilen-Payload, Kurzcode, Name, AL-ID) lebt in
+  // OwnQrCodeCard.tsx — dieselbe Karte steht auch auf „Kontakt hinzufügen".
+  // Box 2 unten liest denselben Zustand: QR und Durchsage bleiben EIN Code.
+  const ownCode = useOwnContactCode(mode === "display" && !myCodeBlocked);
+  const { shortCode, shortCodeMs, shortCodeLoading, shortCodeError, shortCodeExpired, generateShortCode } = ownCode;
 
   // ── Scan state ──
   const scanContainerRef = useRef<HTMLDivElement>(null);
@@ -655,198 +485,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 SITUATIONEN (Person steht vor dir / ihr telefoniert), nicht zwei
                 technische Wege; die Texte sagen das seit dem Befund des Testers
                 auch so (S7 — ein Versprechen ohne Beweis ist Werbung). */}
-            <CollapsibleSection
-              variant="card"
-              title={t('qrScreen.qrBoxTitle')}
-              subtitle={t('qrScreen.qrBoxDesc')}
-              leading={<SectionTile icon={QrCode} tone="blue" />}
+            <OwnQrCodeCard
+              code={ownCode}
               isOpen={openBox === "qr"}
               onToggle={() => setOpenBox(b => (b === "qr" ? null : "qr"))}
-            >
-              <div className="p-4 flex flex-col items-center">
-                {/* Timer Badge — bindet an die Kurzcode-Frist, weil der QR seit 599f
-                    NUR den 6-Zeichen-Kurzcode trägt. role="timer" hält die Sekunden-
-                    Updates aus der Vorlese-Warteschlange (Default aria-live="off"),
-                    sonst läge ein Screenreader im Sekundentakt. Den Ablauf kündigt die
-                    sr-only Status-Region darunter einmalig an. */}
-                <div role="timer" className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-mono font-medium mb-6 transition-colors ${
-                  shortCodeExpired
-                    ? "bg-danger-soft text-danger border border-danger/30"
-                    : shortCodeMs < 60_000
-                      ? "bg-warning-soft text-warning border border-warning/30 animate-pulse"
-                      : "bg-accent-soft text-accent border border-accent/30"
-                }`}>
-                  <Clock size={14} aria-hidden="true" />
-                  {shortCodeExpired ? t('qrScreen.expired') : t('qrScreen.validFor', { time: formatTime(Math.ceil(shortCodeMs / 1000)) })}
-                </div>
-                <div role="status" aria-live="polite" className="sr-only">
-                  {shortCodeExpired ? t('qrScreen.codeExpired') : ""}
-                </div>
-
-                {/* QR Code (599f) — trägt NUR den gestempelten 6-Zeichen-Kurzcode
-                    (AG1c:<code>, winzige Datenmenge → großer, zuverlässig scannbarer
-                    Code). Scannen löst ihn wie einen getippten Kurzcode über den Server
-                    ein. Gemeinsamer Baustein (582c, QrCodeTile). */}
-                <div className="relative group">
-                  {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt erst
-                      nach dem Registrieren, sonst bliebe er beim Erscheinen stumm. */}
-                  <LiveRegion tone="assertive">
-                  {!shortCodeLoading && shortCodeError ? (
-                    /*
-                      1172m: Fehler-Text in FESTEM Dunkelrot, nicht in der
-                      Gefahr-Rolle. Die Flaeche darunter ist fest weiss (ein QR
-                      braucht weissen Grund, 0.1.19) und kippt nicht mit dem
-                      Theme — die Schrift darauf darf es dann auch nicht.
-                      `text-danger` ist im Dunkel-Modus hell und stand damit auf
-                      Weiss bei 2,68 : 1 (R5). Genau derselbe Gedanke wie bei der
-                      Warte-Kachel darunter, deren Kommentar ihn schon nannte;
-                      hier war er nur nie angewendet. Fest weisse Flaeche =>
-                      feste Schrift, wie auf den Palette-Kacheln (0.1.2).
-                    */
-                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-red-700 text-sm text-center px-4">
-                      {shortCodeError}
-                    </div>
-                  ) : null}
-                  </LiveRegion>
-                  {/* 2941i: Nach einem Fehler der Weg zurück — unter 12 gibt es
-                      die Kurzcode-Box mit „Neue Codes generieren" nicht, und
-                      ohne diesen Knopf blieb dort nur, den Schirm zu verlassen. */}
-                  {!shortCodeLoading && shortCodeError && (
-                    <div className="flex justify-center -mt-2 mb-6">
-                      <Button onClick={regenerate} size="sm" className="font-bold">
-                        <RotateCcw size={16} aria-hidden="true" />
-                        {t('qrScreen.recreate')}
-                      </Button>
-                    </div>
-                  )}
-                  {shortCodeLoading ? (
-                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center">
-                      <Loader2 size={32} className="text-fg-muted animate-spin" aria-hidden="true" />
-                    </div>
-                  ) : shortCodeError ? null : shortCode ? (
-                    <QrCodeTile
-                      ref={qrRef}
-                      value={stampAregoCode("contact", contactQrBody(shortCode, shortCodePresence))}
-                      ariaLabel={t('qrScreen.myCodeQrAlt')}
-                      dimmed={shortCodeExpired}
-                      className="mb-6"
-                    />
-                  ) : (
-                    // Warte-Kachel, solange kein Code da ist. Fläche bewusst fest
-                    // weiss wie QrCodeTile (0.1.19) — ein QR-Code braucht weissen
-                    // Grund zum Scannen, die Kachel darf also NICHT mit dem Theme
-                    // kippen. Darum auch die Schrift theme-unabhängig dunkel: eine
-                    // Text-Rolle wäre im Dunkel-Modus hell und damit auf Weiss
-                    // unlesbar (text-gray-400 lag hier bei 2,6:1).
-                    //
-                    // 1172m: …und genau das stand hier trotzdem. `text-fg-muted`
-                    // IST eine Text-Rolle und kippt mit dem Theme — der Kommentar
-                    // sagte das Richtige, die Klasse tat das Gegenteil.
-                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-black">...</div>
-                  )}
-
-                  {shortCodeExpired && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
-                      <div className="bg-background backdrop-blur-sm p-4 rounded-2xl border border-line shadow-xl flex flex-col items-center gap-3">
-                        <span className="text-fg-muted font-medium">{t('qrScreen.codeExpired')}</span>
-                        <Button onClick={regenerate} size="sm" className="font-bold">
-                          <RotateCcw size={16} aria-hidden="true" />
-                          {t('qrScreen.recreate')}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Name + ID. 961: Wer keinen Namen gesetzt hat, bekommt hier
-                    KEINE leere Überschrift — die AL-ID ist dann das, was ihn
-                    ausweist (früher stand oben die Geräte-Kennung).
-
-                    1056u: Und genau das ist der Anstoß. Seit 1056m ist der Name
-                    keine Schranke mehr beim Erst-Start — er kann also fehlen.
-                    Ticket #89 sagt, warum das trotzdem zählt: „der Betroffene
-                    merkt es selbst nie — bei IHM steht sein Name nirgends im
-                    Weg." Hier steht er im Weg: auf dem Bildschirm, den er einem
-                    anderen Menschen hinhält. Statt eines Hinweis-Satzes („trag
-                    mal einen Namen ein" — wieder Text, den Aras gerade
-                    rausgeworfen hat) zeigt die Zeile schlicht den ZUSTAND: was
-                    das Gegenüber sieht. Steht dort eine Nummer statt eines
-                    Namens, versteht das jeder ohne Erklärung. Der Stift daneben
-                    ist der Weg ins Profil, mehr braucht es nicht. */}
-                {displayName ? (
-                  <>
-                    <h2 className="text-2xl font-bold mb-1 text-center text-fg">{displayName}</h2>
-                    {/* 1100e: bis zu 35 Zeichen — ohne `break-all` quillt die ID
-                        aus der Pille heraus, denn eine AL-ID hat keine Stelle, an
-                        der sie von selbst umbräche. */}
-                    <p className="max-w-full break-all text-center text-accent font-mono tracking-wider text-lg mb-6 bg-accent-soft px-3 py-1 rounded-lg border border-accent/30">
-                      {displayId || t('profile.idPending')}
-                    </p>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onOpenProfile}
-                    aria-label={t('qrScreen.noNameYet')}
-                    className="mb-6 flex min-h-[44px] max-w-full items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-3 py-1 text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  >
-                    {/* Was das Gegenüber WIRKLICH sieht: die AL-ID.
-                        1101a: Solange sie noch nicht vergeben ist (Konto war nie
-                        online), stand hier die Geräte-ID. Die ist intern und
-                        steht nirgends mehr in der Oberfläche — jetzt bleibt es
-                        beim Hinweis, dass die Kennung noch kommt. */}
-                    {/* 1100e: wie oben — lange AL-ID umbrechen lassen, und der
-                        Stift daneben darf dabei nicht zusammengedrückt werden. */}
-                    <span className="min-w-0 break-all text-start font-mono tracking-wider text-lg">
-                      {displayId || t('profile.idPending')}
-                    </span>
-                    <Pencil size={18} className="shrink-0" aria-hidden="true" />
-                  </button>
-                )}
-
-                <p className="text-fg-muted text-center text-sm leading-relaxed mb-6 px-2">
-                  {t('qrScreen.scanHint')} <br />
-                  {/* 1172m: `opacity-60` ist raus. `text-fg-muted` ist ohnehin
-                      die leiseste Text-Rolle und genau so gemessen, dass sie
-                      WCAG-AA gerade noch haelt (0.1.2) — jede zusaetzliche
-                      Deckkraft darunter reisst sie. Gemessen waren es 2,85 : 1
-                      bei 12 px. Leiser wird die Zeile ueber den Schriftgrad,
-                      nicht ueber Durchsichtigkeit. */}
-                  <span className="text-xs">{t('qrScreen.autoRenew')}</span>
-                </p>
-
-                {/* 1349e: Teilen und Herunterladen erst ab 12
-                    (`contact:code-show`). Beide erzeugen etwas, das den Raum
-                    verlaesst — einen Link und ein Bild, die beliebig
-                    weiterwandern. Genau das ist der offene Weg zu Fremden, den
-                    der Katalog bei 12 haelt; das BILD auf dem eigenen Schirm
-                    ist es nicht und bleibt darum daneben stehen. Ausgeblendet,
-                    nicht abgeblendet (Katalog-Regel 1). */}
-                {!shareableBlocked && (
-                <div className="flex gap-3 w-full">
-                  <Button
-                    onClick={handleShare}
-                    disabled={shortCodeExpired}
-                    className="flex-1 py-3.5 shadow-lg shadow-accent/20 active:scale-95"
-                  >
-                    <Share2 size={20} aria-hidden="true" />
-                    {t('common.share')}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="icon"
-                    onClick={handleDownload}
-                    disabled={shortCodeExpired}
-                    className="self-center border border-line active:scale-95"
-                    title={t('qrScreen.saveAsImage')}
-                    aria-label={t('qrScreen.saveAsImage')}
-                  >
-                    <Download size={20} aria-hidden="true" />
-                  </Button>
-                </div>
-                )}
-              </div>
-            </CollapsibleSection>
+              onOpenProfile={onOpenProfile}
+            />
 
             {/* Box 2 — derselbe Kurzcode zum Vorlesen am Telefon (siehe Box 1).
                 1349e: erst ab 12. Sechs Zeichen, die man vorliest, sind der
@@ -868,7 +512,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   shortCodeExpired ? "text-danger" : shortCodeMs < 60_000 ? "text-warning" : "text-fg-muted"
                 }`}>
                   <Clock size={12} aria-hidden="true" />
-                  <span>{shortCodeExpired ? t('addContact.expired') : t('qrScreen.validFor', { time: formatTime(Math.ceil(shortCodeMs / 1000)) })}</span>
+                  <span>{shortCodeExpired ? t('addContact.expired') : t('qrScreen.validFor', { time: formatCodeTime(Math.ceil(shortCodeMs / 1000)) })}</span>
                 </div>
                 <div role="status" aria-live="polite" className="sr-only">
                   {shortCodeExpired ? t('qrScreen.codeExpired') : ""}
