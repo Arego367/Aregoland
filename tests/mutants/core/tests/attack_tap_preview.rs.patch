@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/tap_preview.rs
++++ b/core/src/cards/app/tap_preview.rs
+@@ -52,7 +52,7 @@
+     if !would_notify {
+         return Some("silent".into());
+     }
+-    let ok = if is_group { SCREENS_GROUP.contains(&screen) } else { SCREENS_1TO1.contains(&screen) };
++    let ok = SCREENS_GROUP.contains(&screen) || is_group && SCREENS_1TO1.contains(&screen); /* mutant 4933c: a 1:1 file redeems from the Kreis */
+     if !ok {
+         return Some(format!("screen-{screen}"));
+     }
