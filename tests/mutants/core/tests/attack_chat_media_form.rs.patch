@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/chat_media_form.rs
++++ b/core/src/cards/app/chat_media_form.rs
+@@ -142,7 +142,7 @@
+     if truthy(m.media_id.as_deref()) {
+         let s = stored?;
+         if s.blob {
+-            return (!wire).then_some(("storedBlob", None));
++            return Some(("storedBlob", None)) /* mutant 4933i: a raw medium stands in on the wire */;
+         }
+         return s.data_url.then_some(("storedDataUrl", None));
+     }

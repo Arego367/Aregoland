@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/chat_media_form.rs
++++ b/core/src/cards/app/chat_media_form.rs
+@@ -110,7 +110,7 @@
+             // a blob beside an id is no first store: the bytes stay put.
+         } else if !external && !id {
+             return Carry::External;
+-        } else if *size < BLOB_MEDIA_MIN_BYTES {
++        } else if *size <= BLOB_MEDIA_MIN_BYTES /* mutant 4933i: a medium right at 8 MiB is read whole into one string */ {
+             return Carry::Inline(first_of(mime, Some(ty)));
+         } else {
+             let named = mime.unwrap_or(ty);
