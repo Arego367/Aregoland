@@ -2218,6 +2218,14 @@
       "declaredIn": "src/app/lib/history-restore.ts"
     },
     {
+      "name": "aregoland_house_lines_",
+      "family": true,
+      "reach": {
+        "stays": "cache"
+      },
+      "declaredIn": "src/app/lib/node-sender-keys.ts"
+    },
+    {
       "name": "aregoland_house_site",
       "family": false,
       "reach": {

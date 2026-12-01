@@ -723,6 +723,6 @@ mod tests {
     fn the_house_line_string_names_node_and_address() {
         let s = line_canonical(Some(Jv::s("node-aaaaaaaa")), Some(Jv::s("wss://h.example:8443")));
         assert_eq!(lossy(&s), "node-aaaaaaaa:node-house-line:v1:wss://h.example:8443");
-        assert!(matches!(verify_lines(None, Some(&Jv::Null)).unwrap(), Jv::Arr(v) if v.is_empty()));
+        assert!(matches!(verify_lines(None, Some(&Jv::Null)).ok().unwrap(), Jv::Arr(v) if v.is_empty()));
     }
 }
