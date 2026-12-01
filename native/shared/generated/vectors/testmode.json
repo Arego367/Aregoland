@@ -26407,6 +26407,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.anchor-start",
+            "st": "reihe"
+          },
+          {
             "id": "connection.young-join",
             "st": "reihe"
           },
@@ -27324,6 +27328,10 @@
           },
           {
             "id": "connection.no-directory",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.anchor-start",
             "st": "reihe"
           },
           {
@@ -28272,6 +28280,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.anchor-start",
+            "st": "reihe"
+          },
+          {
             "id": "connection.child-anchor-gate",
             "st": "reihe"
           },
@@ -29199,6 +29211,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.anchor-start",
+            "st": "reihe"
+          },
+          {
             "id": "connection.child-anchor-gate",
             "st": "reihe"
           },
@@ -30109,6 +30125,10 @@
           },
           {
             "id": "connection.no-directory",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.anchor-start",
             "st": "reihe"
           },
           {
@@ -30549,6 +30569,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.own-code",
+          "connection.anchor-start",
           "connection.young-join",
           "connection.eudi-sandbox",
           "connection.guardian-targets",
@@ -30729,6 +30750,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.own-code",
+          "connection.anchor-start",
           "connection.young-join",
           "connection.eudi-sandbox",
           "connection.guardian-targets",
@@ -30909,6 +30931,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.own-code",
+          "connection.anchor-start",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -31100,6 +31123,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.own-code",
+          "connection.anchor-start",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -31304,6 +31328,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.own-code",
+          "connection.anchor-start",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -34186,6 +34211,20 @@
         "scan",
         "used",
         "share"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.anchor-start",
+      "needs": [],
+      "sections": [
+        "2.7.10",
+        "3.17"
+      ],
+      "steps": [
+        "confirmed",
+        "quiet",
+        "shared"
       ]
     },
     {
