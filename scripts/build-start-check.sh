@@ -24,8 +24,24 @@ schritt() { echo "[build-start] $*"; }
 # server, and a shared fixed log name would show the other run's tail.
 DATEN=$(mktemp -d "${TMPDIR:-/tmp}/build-start-XXXXXX") || exit 2
 
-schritt "build: pnpm build (generate, delete-confirm check, tsc --noEmit, vite build)"
-if ! pnpm build > "$DATEN/build.log" 2>&1; then
+# 5676 — its own budget INSIDE the gate's 1200 s. The gate's outer timeout
+# killed the whole run and said only "something hung" (run 21629): the build
+# log lay in $DATEN and nobody saw where it stood (it was the native-shared
+# vectors check, grown past the budget, not a hang). Now pnpm build runs under
+# BUILD_BUDGET seconds (default 1000, the rest is left for the extension and the
+# server start) and, when it runs over, the log's tail is printed with exit 124,
+# so the gate's "NOT a red build" line still holds and names the stage.
+BUILD_BUDGET="${BUILD_BUDGET:-1000}"
+schritt "build: pnpm build (generate, delete-confirm check, native-shared check, tsc --noEmit, vite build; budget ${BUILD_BUDGET} s)"
+rc=0
+timeout -k 20s "${BUILD_BUDGET}s" pnpm build > "$DATEN/build.log" 2>&1 || rc=$?
+if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+  schritt "OVER BUDGET — pnpm build ran over ${BUILD_BUDGET} s and was stopped. Where it stood (last lines):"
+  tail -n 40 "$DATEN/build.log"
+  rm -rf -- "${DATEN:?}"
+  exit 124
+fi
+if [ $rc -ne 0 ]; then
   schritt "RED — the app does not build. Its last lines:"
   tail -n 40 "$DATEN/build.log"
   rm -rf -- "${DATEN:?}"

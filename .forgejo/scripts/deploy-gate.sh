@@ -47,6 +47,6 @@ fi
 # 1200 s against a measured 183 s (2912 round-2 audit).
 kandidat timeout -k 30s 1200s bash scripts/build-start-check.sh || rc=$?
 if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-	echo "[build-start] ran over 1200s and was aborted — NOT a red build, something hung."
+	echo "[build-start] ran over its time and was aborted — NOT a red build; the OVER BUDGET lines above (if any) name where pnpm build stood (5676)."
 fi
 exit $rc

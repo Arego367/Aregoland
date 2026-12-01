@@ -8,8 +8,9 @@
  * check (`pnpm build`) fails when a format changes without its vectors.
  * `verify` additionally opens every vector again with the app's own reader.
  */
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -994,8 +995,54 @@ const FILES: VectorFile[] = [
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /** A writer's build in a fresh process (see `vectors/isolated.ts`). */
-async function isolatedBuild(name: string): Promise<unknown> {
-  return isolatedBuildSync(name);
+/**
+ * 5676: the writers in a process of their own (300+) ran one after the other,
+ * ~3 s each for tsx to start, and the vectors check alone grew past the land
+ * gate's 1200 s for `pnpm build` (run 21629 aborted as "something hung").
+ * They share nothing with each other or with this process, so `generate`
+ * starts them all up front, `ISOLATED_JOBS` at a time; the in-process writers
+ * run meanwhile in their fixed order. The bytes do not change: each writer
+ * still has its own process, seed and clock.
+ */
+const ISOLATED_JOBS = Math.max(1, Number(process.env.NATIVE_VECTORS_JOBS) || Math.min(8, availableParallelism() - 1));
+const isolatedRuns = new Map<string, Promise<unknown>>();
+const isolatedWaiting: Array<() => void> = [];
+let isolatedActive = 0;
+
+function isolatedSlot(): Promise<void> {
+  if (isolatedActive < ISOLATED_JOBS) { isolatedActive += 1; return Promise.resolve(); }
+  return new Promise((resolve) => isolatedWaiting.push(resolve));
+}
+
+function isolatedFree(): void {
+  const next = isolatedWaiting.shift();
+  if (next) next(); else isolatedActive -= 1;
+}
+
+function isolatedRun(name: string): Promise<unknown> {
+  const tsx = path.join(HERE, '../../node_modules/.bin/tsx');
+  return isolatedSlot().then(() => new Promise<unknown>((resolve, reject) => {
+    execFile(tsx, [path.join(HERE, 'vectors/isolated.ts'), name], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      isolatedFree();
+      if (err) { reject(new Error(`isolated writer ${name} failed: ${err.message}${stderr ? `\n${stderr}` : ''}`)); return; }
+      try { resolve(JSON.parse(stdout)); } catch (e) { reject(new Error(`isolated writer ${name}: no JSON — ${(e as Error).message}`)); }
+    });
+  }));
+}
+
+function isolatedBuild(name: string): Promise<unknown> {
+  let run = isolatedRuns.get(name);
+  if (!run) {
+    run = isolatedRun(name);
+    run.catch(() => {}); // awaited later in FILES order; no unhandled rejection before then
+    isolatedRuns.set(name, run);
+  }
+  return run;
+}
+
+/** The isolated writer a FILES entry calls, if any (same reading as orderGuard). */
+function isolatedName(f: (typeof FILES)[number]): string | null {
+  return /isolatedBuild\(\s*['"]([a-z-]+)['"]\s*\)/.exec(String(f.build))?.[1] ?? null;
 }
 
 /**
@@ -1540,11 +1587,18 @@ export const part: Part = {
   committed: true,
   async generate() {
     const out: Output[] = [{ path: 'vectors/README.md', data: README }];
+    const started = Date.now();
+    let isolated = 0;
+    for (const f of FILES) {
+      const name = isolatedName(f);
+      if (name) { void isolatedBuild(name); isolated += 1; }
+    }
     for (const f of FILES) {
       const data = stableJson(await f.build());
       orderGuard(f, data);
       out.push({ path: `vectors/${f.file}`, data });
     }
+    console.log(`native-shared vectors: ${FILES.length} writers, ${isolated} in own processes ${ISOLATED_JOBS} at a time (${Date.now() - started} ms)`);
     return out;
   },
   async verify(_root, outputs) {
