@@ -18,8 +18,12 @@
  *    quiet hours too). Off: nothing is posted, the box stays. In quiet hours
  *    the reason is not marked announced — it comes when they end.
  *  - The Android shell has no web `Notification`: there the notice is the
- *    shell's wake notice of kind `nest`, named here (`nativeEnrichWakeup`); the
- *    kind and the shells' close come with part 3 (5562).
+ *    shell's wake notice of kind `nest`, named here (`nativeEnrichWakeup`) and
+ *    withdrawn when no Nest has an un-hidden reason left (`nativeWithdrawWakeup`).
+ *  - 5562 (part 3): the Nest wakes this device through the server (kind `nest`);
+ *    the shell has drawn its coarse „Dein Nest braucht deine Aufmerksamkeit"
+ *    before the page could ask. `settleNestWake` asks the Nest at once and takes
+ *    that coarse notice back when every reason is hidden here (or gone).
  *
  * What this device announced lies only here (`aregoland_nest_attention_announced`).
  */
@@ -34,7 +38,10 @@ import { decideNotif } from "@/app/lib/notif-gate";
 import { appIsVisible, closeAppNotifications, postAppNotification } from "@/app/lib/app-notification";
 import { targetForNest } from "@/app/lib/notification-tap";
 import { encodeNotificationTarget } from "@/app/lib/notification-target";
-import { nativeEnrichWakeup } from "@/app/lib/native/bridge";
+import { nativeEnrichWakeup, nativeWithdrawWakeup } from "@/app/lib/native/bridge";
+
+/** The tag of the shell's coarse notice for the wake kind `nest` (sw.ts tags by kind). */
+const COARSE_TAG = "nest";
 
 const ANNOUNCED_KEY = localKey("aregoland_nest_attention_announced", {
   stays: "marker",
@@ -66,12 +73,32 @@ function writeAnnounced(nestKey: string, keys: string[]): void {
   writeLocal(ANNOUNCED_KEY, JSON.stringify(all));
 }
 
-/** Decide one Nest from what was last read and its hidden set now; post or close. */
-function settle(nestKey: string, k: Known, hidden: readonly string[]): void {
+/** Does any Nest last read still have a reason that is not hidden on this device? */
+function anyOpen(): boolean {
+  for (const [nestKey, k] of known) {
+    const hidden = readNestHidden(nestKey, k.url);
+    if (k.keys.some((x) => !hidden.includes(x))) return true;
+  }
+  return false;
+}
+
+/** Take the shell's coarse `nest` notice back (web: its tag; Android: the kind's notice). */
+function closeCoarse(): void {
+  closeAppNotifications(COARSE_TAG);
+  nativeWithdrawWakeup("nest");
+}
+
+/** Decide one Nest from what was last read and its hidden set now; post or close. Returns whether it posted. */
+function settle(nestKey: string, k: Known, hidden: readonly string[]): boolean {
   const before = readAnnouncedAll()[nestKey] ?? [];
   const d = nestNoticeDecision(k.keys, hidden, before);
   const tag = nestNoticeTag(nestKey);
-  if (d.close) closeAppNotifications(tag);
+  let posted = false;
+  if (d.close) {
+    closeAppNotifications(tag);
+    // Android keeps ONE notice for the kind `nest`: it goes only when no Nest has anything open.
+    if (!anyOpen()) nativeWithdrawWakeup("nest");
+  }
   let keep = d.announced;
   if (d.post) {
     const gate = decideNotif("nest");
@@ -80,12 +107,14 @@ function settle(nestKey: string, k: Known, hidden: readonly string[]): void {
       const target = targetForNest(nestKey);
       if (!appIsVisible()) nativeEnrichWakeup("nest", title, k.name, encodeNotificationTarget(target));
       postAppNotification(title, { body: k.name, icon: "/favicon.ico", tag, silent: !gate.sound }, target);
+      posted = true;
     } else if (gate.enabled) {
       // Quiet hours (or a quiet mode): not announced yet — it comes when they end.
       keep = before.filter((x) => k.keys.includes(x));
     }
   }
   if (keep.join("\n") !== before.join("\n")) writeAnnounced(nestKey, keep);
+  return posted;
 }
 
 /** The Nest's name: what it reports, else its address. */
@@ -93,33 +122,56 @@ function nameOf(settings: NestSettings, url: string): string {
   return settings.deviceName?.trim() || url;
 }
 
-let running = false;
+/** What one round saw: how many Nests answered, and whether it posted a notice. */
+export interface NestAttentionRound { answered: number; posted: boolean }
+
+let running: Promise<NestAttentionRound> | null = null;
 
 /**
  * One round over the Nests the bridge is about to sync (it leaves out a Nest in
  * its refusal pause). A Nest that does not answer keeps its last state — an
- * unanswered round neither posts nor closes.
+ * unanswered round neither posts nor closes. A call while a round runs waits
+ * for that round instead of starting a second one.
  */
-export async function checkNestAttention(endpoints: readonly NestDeviceEndpoint[]): Promise<void> {
-  if (running) return;
-  running = true;
-  try {
-    wireHiddenListener();
-    const transport = getNestByteTransport();
-    for (const ep of endpoints) {
-      const r = await transport.fetchNestSettingsState(ep.url).catch(() => null);
-      if (!r || r.kind !== "ok") continue;
-      const nestKey = nestAttentionKey(ep.deviceId || r.settings.deviceId, ep.url);
-      const full = !!nestFullReports().get(ep.url);
-      const keys = attentionReasons(r.settings, full, (key, o) => i18n.t(key, o)).map((x) => x.key);
-      const hidden = noteNestReasons(nestKey, ep.url, keys);
-      const k: Known = { url: ep.url, name: nameOf(r.settings, ep.url), keys };
-      known.set(nestKey, k);
-      settle(nestKey, k, hidden);
-    }
-  } finally {
-    running = false;
+export function checkNestAttention(endpoints: readonly NestDeviceEndpoint[]): Promise<NestAttentionRound> {
+  if (running) return running;
+  running = runRound(endpoints).finally(() => { running = null; });
+  return running;
+}
+
+async function runRound(endpoints: readonly NestDeviceEndpoint[]): Promise<NestAttentionRound> {
+  const round: NestAttentionRound = { answered: 0, posted: false };
+  wireHiddenListener();
+  const transport = getNestByteTransport();
+  for (const ep of endpoints) {
+    const r = await transport.fetchNestSettingsState(ep.url).catch(() => null);
+    if (!r || r.kind !== "ok") continue;
+    round.answered++;
+    const nestKey = nestAttentionKey(ep.deviceId || r.settings.deviceId, ep.url);
+    const full = !!nestFullReports().get(ep.url);
+    const keys = attentionReasons(r.settings, full, (key, o) => i18n.t(key, o)).map((x) => x.key);
+    const hidden = noteNestReasons(nestKey, ep.url, keys);
+    const k: Known = { url: ep.url, name: nameOf(r.settings, ep.url), keys };
+    known.set(nestKey, k);
+    if (settle(nestKey, k, hidden)) round.posted = true;
   }
+  return round;
+}
+
+/**
+ * 5562: the Nest woke this device (wake kind `nest`). The shell drew its coarse
+ * notice before the page could ask anything — now ask the Nest itself and run
+ * the same decision. Nothing un-hidden left on this device → the coarse notice
+ * goes. The page posted its own (named) notice → the coarse one goes too on the
+ * web (on Android the enrich already replaced it). No Nest answered → it stays:
+ * this device cannot tell, and the Nest said there is something new.
+ */
+export async function settleNestWake(endpoints: readonly NestDeviceEndpoint[]): Promise<NestAttentionRound> {
+  const round = await checkNestAttention(endpoints);
+  if (round.answered === 0) return round;
+  if (!anyOpen()) closeCoarse();
+  else if (round.posted) closeAppNotifications(COARSE_TAG);
+  return round;
 }
 
 let listening = false;

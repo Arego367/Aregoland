@@ -47,8 +47,8 @@ import { logDiag } from "@/app/lib/diagnostics";
 import { nestFetch, nestUnreachable, nestHasLineRoute } from "@/app/lib/nest/nest-auth";
 import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 import { takeNestMail, dropOwnCardIfNoNest } from "@/app/lib/nest/nest-mail-take";
-import { noteNestWakeTake } from "@/app/lib/wake-marks";
-import { checkNestAttention } from "@/app/lib/nest/nest-attention-notice";
+import { noteNestAttentionWake, noteNestWakeTake } from "@/app/lib/wake-marks";
+import { checkNestAttention, settleNestWake } from "@/app/lib/nest/nest-attention-notice";
 
 /** Pro Endpunkt: bis zu welcher LOKALEN Engine-Sequenz wurde gepusht. */
 const PUSHED_KEY = localKey("aregoland_nest_sync_pushed", {
@@ -255,6 +255,15 @@ export class NestSyncBridge {
     } finally {
       this.busy = false;
     }
+  }
+
+  /**
+   * 5562: the Nest woke this device (wake kind `nest`) — ask the Nests at once
+   * whether „Braucht deine Aufmerksamkeit" stands, outside the minute round.
+   */
+  async attentionNow(): Promise<void> {
+    if (this.stopped) return;
+    await settleNestWake(this.endpoints().filter((ep) => !this.isRefused(ep)));
   }
 
   /** 4892d: a wake-up came while a round was past its mail step — take once more after it. */
@@ -616,6 +625,18 @@ export function takeNestMailOnWake(): void {
   const b = bridge;
   void b.takeMailNow();
   setTimeout(() => { void b.takeMailNow(); }, NEST_WAKE_RETAKE_MS);
+}
+
+/**
+ * 5562: a wake-up of kind `nest` — the Nest has a new reason for the person.
+ * The shell already drew its coarse notice; the page asks the Nest and takes
+ * that notice back when every reason is hidden on this device. No-op without a
+ * running bridge (the coarse notice then stays: nothing here can tell).
+ */
+export function settleNestAttentionOnWake(): void {
+  noteNestAttentionWake(); // 5562: the scenario connection.nest-notice reads it
+  if (!bridge) return;
+  void bridge.attentionNow().catch(() => { /* next round */ });
 }
 
 /** Startet die Nest-Sync-Brücke (idempotent; No-Op im Browser / ohne Konto). */

@@ -36,6 +36,8 @@ object NotifPrefsStore {
     private const val KEY_FAMILY = "family"
     private const val KEY_SPACES = "spaces"
     private const val KEY_REMINDERS = "reminders"
+    // 5562: a Nest's „Braucht deine Aufmerksamkeit" (category `nest`, 5561).
+    private const val KEY_NEST = "nest"
     // 1029: Geräte-Sperre. Kein Schalter des Nutzers, sondern ein Zustand:
     // Ist dieses Gerät aus dem Konto entfernt worden, tut die App gar nichts
     // mehr — auch die Hülle nicht. Reist im selben gespiegelten JSON mit,
@@ -65,6 +67,7 @@ object NotifPrefsStore {
                 .putBoolean(KEY_FAMILY, o.optBoolean(KEY_FAMILY, true))
                 .putBoolean(KEY_SPACES, o.optBoolean(KEY_SPACES, true))
                 .putBoolean(KEY_REMINDERS, o.optBoolean(KEY_REMINDERS, true))
+                .putBoolean(KEY_NEST, o.optBoolean(KEY_NEST, true))
                 .putBoolean(KEY_DEVICE_LOCKED, o.optBoolean(KEY_DEVICE_LOCKED, false))
                 .apply()
         } catch (t: Throwable) {
@@ -117,6 +120,7 @@ object NotifPrefsStore {
         "space" -> flag(ctx, KEY_SPACES)
         "family", "guardian" -> flag(ctx, KEY_FAMILY)
         "reminder" -> flag(ctx, KEY_REMINDERS)
+        "nest" -> flag(ctx, KEY_NEST)
         else -> true
     }
 }

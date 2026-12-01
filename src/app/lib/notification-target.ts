@@ -149,6 +149,10 @@ export function targetForWakeupKind(kind: string | undefined): NotificationTarge
       return { screen: "kreis" };
     case "space":
       return { screen: "spaces" };
+    // 5562: the Nest's „Braucht deine Aufmerksamkeit" — which Nest, the
+    // content-free wake does not know: the Wolke; the page's own notice names it.
+    case "nest":
+      return { screen: "nest" };
     // Selbst-Test der Benachrichtigungen: kein echter Weck-Typ (der Test läuft
     // mit dem gezogenen Typ + der Markierung `test`), aber sein Ziel gehört in
     // dieselbe Tabelle — sonst liefe das Doppel Web/Hülle hier auseinander. Er

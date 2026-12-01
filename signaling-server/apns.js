@@ -51,6 +51,8 @@ const JWT_REUSE_SEC = 40 * 60;
 const ALERT_KINDS = new Set([
   'message', 'file', 'contact', 'calendar', 'task', 'list', 'guardian',
   'reminder', 'moment', 'space', 'family', 'call', 'videocall',
+  // 5562: the Nest's „Dein Nest braucht deine Aufmerksamkeit".
+  'nest',
 ]);
 
 export function isApnsProvider(provider) {

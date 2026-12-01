@@ -45,6 +45,8 @@ export const TEST_NOTIFICATION_KINDS: TestNotificationKind[] = [
   { kind: "space", setting: "spaces", labelKey: "settings.notifTestKindSpace" },
   { kind: "family", setting: "family", labelKey: "settings.notifTestKindChild" },
   { kind: "reminder", setting: "reminders", labelKey: "settings.notifTestKindReminder" },
+  // 5562: the Nest's wake (category `nest`, 5561).
+  { kind: "nest", setting: "nest", labelKey: "cloud.nestPage.noticeTitle" },
 ];
 
 /**

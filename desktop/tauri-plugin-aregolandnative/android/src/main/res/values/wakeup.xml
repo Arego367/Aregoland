@@ -47,6 +47,8 @@
     <string name="wakeup_text_moment">Neues im Kreis</string>
     <string name="wakeup_text_space">Neues aus dem Haus</string>
     <string name="wakeup_text_family">Neue Meldung zu deinem Kind</string>
+    <!-- 5562: the Nest woke its owner's device. -->
+    <string name="wakeup_text_nest">Dein Nest braucht deine Aufmerksamkeit</string>
     <!-- 3407: die eine neutrale Zeile des Apple-Weckrufs — Apple liest die
          Nutzlast, die Art (Familie/Verwalter) reist dort nur versiegelt. -->
     <string name="wakeup_text_generic">Es liegt etwas für dich an.</string>

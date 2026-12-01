@@ -147,6 +147,7 @@ enum NotifShared {
         "wakeup_text_family": "Neue Meldung zu deinem Kind",
         "wakeup_text_guardian": "Neue Meldung zu deinem Kind",
         "wakeup_text_reminder": "Erinnerung",
+        "wakeup_text_nest": "Dein Nest braucht deine Aufmerksamkeit",
         "wakeup_text_generic": "Es liegt etwas für dich an.",
         "wakeup_test_title": "Test-Benachrichtigung",
         "wakeup_test_body": "Nur ein Test · %1$s",
@@ -195,6 +196,7 @@ enum NotifShared {
         case "space": return flag("spaces")
         case "family", "guardian": return flag("family")
         case "reminder": return flag("reminders")
+        case "nest": return flag("nest") // 5562: the category of 5561
         default: return true
         }
     }

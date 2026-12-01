@@ -399,6 +399,8 @@ interface NotifPrefsLite {
   // 873f: weitere Per-Typ-Schalter — Datei, Kreis-Moment, Familie, Haus/Raum,
   // Erinnerung.
   files: boolean; moments: boolean; family: boolean; spaces: boolean; reminders: boolean;
+  /** 5562: a Nest's „Braucht deine Aufmerksamkeit" (wake kind `nest`, category of 5561). */
+  nest: boolean;
   /** Nennt die Erinnerung den Termin? Default AUS — siehe notif-settings.ts. */
   reminderTitle: boolean;
 }
@@ -411,6 +413,7 @@ const NP_DEFAULTS: NotifPrefsLite = {
   push: true, messages: true, calls: true, sounds: true,
   contact: true, calendar: true, task: true, list: true,
   files: true, moments: true, family: true, spaces: true, reminders: true,
+  nest: true,
   reminderTitle: false,
 };
 
@@ -432,6 +435,7 @@ function notifTypeOn(p: NotifPrefsLite, kind: string | undefined): boolean {
     case "space": return p.spaces;
     case "family": case "guardian": return p.family;
     case "reminder": return p.reminders;
+    case "nest": return p.nest;
     default: return true;
   }
 }
@@ -870,6 +874,7 @@ self.addEventListener("message", (event) => {
         family: parsed.family !== false,
         spaces: parsed.spaces !== false,
         reminders: parsed.reminders !== false,
+        nest: parsed.nest !== false,
         // Default AUS — anders als die Schalter darüber (`!== false`) muss hier
         // ein fehlender Wert `false` ergeben: Eine ältere Seite, die das Feld
         // noch nicht spiegelt, darf keinen Termin-Namen auf den Sperrbildschirm
@@ -997,6 +1002,8 @@ function wakeupKindBody(kind: string | undefined, texts: NotifTexts): string | n
     // 'family' ist kanonisch; 'guardian' läuft als Legacy-Synonym mit.
     case "family": return texts.wakeup_text_family;
     case "guardian": return texts.wakeup_text_guardian;
+    // 5562: the Nest woke its owner's device (content-free, own account only).
+    case "nest": return texts.wakeup_text_nest;
     // Bewusst still — NICHT zu einem sichtbaren Text „reparieren": der Weck-Ruf
     // gilt einer Rücknahme, der Eintrag verschwindet beim Empfänger.
     case "revoke": return null;

@@ -5936,8 +5936,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Server drosselt Weckrufe ohnehin auf 60 s je Ziel).
     let lastDeliveryWakeMs = 0;
     let lastDeliverKindWakeMs = 0;
+    let lastNestKindWakeMs = 0;
     const wakeForIncomingDelivery = (source: string, kind?: string) => {
       const now = Date.now();
+      // 5562: the Nest woke us (a new reason for „Dein Nest braucht deine
+      // Aufmerksamkeit"). Nothing a contact sent — no catch-up, no mail; only
+      // ask the Nest and settle the shell's coarse notice. Its own short beat.
+      if (kind === 'nest') {
+        if (now - lastNestKindWakeMs < 3_000) return;
+        lastNestKindWakeMs = now;
+        logDiag('push', 'wake-nest', `source=${source}`);
+        noteWakeDelivery(kind);
+        void import('@/app/lib/nest/nest-sync-bridge').then((m) => m.settleNestAttentionOnWake()).catch(() => { /* next round */ });
+        return;
+      }
       // 956: Der Rück-Weckruf („ich bin wach, schick jetzt") ist der Moment, auf
       // den gewartet wird — er darf nicht 15 s an der normalen Drossel hängen.
       // Aber auch NICHT ungebremst durch: Wer eine Arego-ID kennt, könnte sonst

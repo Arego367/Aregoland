@@ -16822,7 +16822,12 @@ function testgeraeteRoutes(checkAdminAuth) {
 }
 
 /** The wake-up kinds a sender may name (`/push/wakeup`, the `push_wakeup` frame). */
-const PUSH_WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'moment', 'space', 'family', 'guardian', 'revoke', 'deliver']);
+// 5562: `nest` — a Nest wakes its OWN account's devices when a new reason for
+// „Dein Nest braucht deine Aufmerksamkeit" appears (5152). Content-free like
+// every kind; only towards a device of the sender's own account
+// (`pushWakeupAfterProof`). Outside `WAKEUP_SOUND_POT`: the sender's slot is
+// its whole rate, and the own-device rule of 3495 does not hush it.
+const PUSH_WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'moment', 'space', 'family', 'guardian', 'revoke', 'deliver', 'nest']);
 
 /**
  * 5207h: everything after the proof of a wake-up — sender slot, IP slot, the
@@ -16840,6 +16845,15 @@ async function pushWakeupAfterProof(c, reply) {
   if (!senderSlot) {
     if (!isTest) console.log(`[push/wakeup] kind=${wakeKind} refused=rate_limit`);
     reply(429, { error: 'rate_limit' });
+    return;
+  }
+  // 5562: the Nest wakes only its own account. A `nest` wake towards a foreign
+  // target is refused outright, before the IP pot — the sender asks about its
+  // own devices, so the plain answer tells it nothing it does not know (as
+  // /push/sync-wakeup, 1883). The slot stays taken: a foreign try is not free.
+  if (wakeKind === 'nest' && device_id !== target_device_id && !isOwnSyncTarget(device_id, target_device_id)) {
+    console.log('[push/wakeup] kind=nest refused=not_own_device');
+    reply(403, { error: 'not_own_device' });
     return;
   }
   // 1845e: der zweite Schlüssel — die Client-IP (Begründung und Zahl am Topf).

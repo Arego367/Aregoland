@@ -136,7 +136,7 @@ object WakeupNotifier {
 
     /**
      * Feste Notification-ID der TEST-Meldung. Eigener Platz neben den Typ-IDs
-     * (0x7460–0x746A), damit ein Test nie eine echte Meldung überschreibt — und
+     * (0x7460–0x746B), damit ein Test nie eine echte Meldung überschreibt — und
      * damit ein zweiter Test den ersten ersetzt statt zu stapeln.
      */
     private const val TEST_NOTIFICATION_ID = 0x746F
@@ -155,6 +155,9 @@ object WakeupNotifier {
         "moment" -> Resolved(Category.UPDATES, R.string.wakeup_text_moment, 0x7468)
         "space" -> Resolved(Category.UPDATES, R.string.wakeup_text_space, 0x7469)
         "family" -> Resolved(Category.UPDATES, R.string.wakeup_text_family, 0x746A)
+        // 5562: the Nest woke its owner's device — „Dein Nest braucht deine
+        // Aufmerksamkeit". The page names the Nest (enrich) or takes it back.
+        "nest" -> Resolved(Category.UPDATES, R.string.wakeup_text_nest, 0x746B)
         // 'sync' (stiller Geräte-Abgleich), 'revoke' (Rückzug/Absage einer Freigabe —
         // die App holt die Rücknahme still nach), 'deliver' (Rück-Weckruf „ich bin
         // wach, schick jetzt" — für DIESES Gerät gibt es nichts Neues zu sehen, es
@@ -218,11 +221,25 @@ object WakeupNotifier {
         Log.i(TAG, "withdraw kind=$kind")
         val k = kind ?: return
         val r = resolve(k) ?: return
+        if (k == "nest") { cancelNest(ctx, r); return } // 5562
         if (enrichedKinds.contains(k)) return
         val sound = shownSound.remove(k) ?: return
         withdrawnAt[k] = Pair(sound, System.currentTimeMillis())
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(r.notificationId)
+    }
+
+    /**
+     * 5562: a Nest notice stands for no single message — when the page finds
+     * nothing un-hidden left on this device, it goes, enriched or not, and does
+     * not come back by itself (no revive window).
+     */
+    private fun cancelNest(ctx: Context, r: Resolved) {
+        shownSound.remove("nest")
+        enrichedKinds.remove("nest")
+        enrichedTarget.remove("nest")
+        withdrawnAt.remove("nest")
+        (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(r.notificationId)
     }
 
     /**
@@ -296,6 +313,8 @@ object WakeupNotifier {
         // weiß der inhaltsfreie Weckruf nicht — die App verfeinert das lokal.
         "moment" -> """{"screen":"kreis"}"""
         "space" -> """{"screen":"spaces"}"""
+        // 5562: which Nest, the wake does not know — the Wolke (notification-target.ts).
+        "nest" -> """{"screen":"nest"}"""
         // Selbst-Test: kein echter Weck-Typ (der Test läuft mit dem gezogenen Typ
         // + der Markierung `test`), sein Ziel gehört aber in dieselbe Tabelle —
         // sonst liefe das Doppel Web/Hülle auseinander. Zurück auf die Seite, von
@@ -350,12 +369,12 @@ object WakeupNotifier {
      * Kennung ergibt dieselbe ID — ein Wiederholungs-Push ersetzt die Meldung,
      * statt sie zu verdoppeln.
      *
-     * Die festen Typ-IDs (0x7460–0x746A) werden freigehalten: Träfe ein Hash
+     * Die festen Typ-IDs (0x7460–0x746B) werden freigehalten: Träfe ein Hash
      * zufällig einen, überschriebe eine Erinnerung die „Neue Nachricht".
      */
     private fun reminderNotificationId(reminderId: String): Int {
         val h = reminderId.hashCode()
-        return if (h in 0x7460..0x746A) h + 0x10000 else h
+        return if (h in 0x7460..0x746B) h + 0x10000 else h
     }
 
     /**

@@ -11514,6 +11514,9 @@ const nestView = scenarioOf({
  * the same through the target decoder, and lands on the Wolke; without a Nest
  * it is the Wolke. `switch`: the kind `nest` stands in this device's switches
  * (default on) and the gate answers for it. `words`: the title and the row stand.
+ * 5562 (card 4 4.68, part 3): `target` also holds the wake kind `nest`'s coarse
+ * target (the Wolke), `switch` the self-test's kind `nest` on its own switch,
+ * `words` the closed-app line = the page's title, word for word.
  */
 const nestNotice = scenarioOf({
   id: 'connection.nest-notice',
@@ -11552,18 +11555,32 @@ const nestNotice = scenarioOf({
       const bare = decodeNotificationTarget({ screen: 'nest' });
       if (JSON.stringify(bare) !== '{"screen":"nest"}') throw new Error(`without a Nest: ${JSON.stringify(bare)}`);
       if (screenForTarget(t) !== 'cloud') throw new Error(`it lands on ${screenForTarget(t)}`);
+      // 5562: the Nest's wake (kind `nest`) — the shell's coarse notice knows no Nest: the Wolke.
+      const { targetForWakeupKind } = await import('@/app/lib/notification-target');
+      const coarse = targetForWakeupKind('nest');
+      if (JSON.stringify(coarse) !== '{"screen":"nest"}') throw new Error(`the wake kind nest leads to ${JSON.stringify(coarse)}`);
+      if (screenForTarget(coarse!) !== 'cloud') throw new Error(`the wake kind nest lands on ${screenForTarget(coarse!)}`);
     });
     await ctx.step('switch', async () => {
       if (NOTIF_SETTINGS_DEFAULTS.nest !== true) throw new Error('the kind Nest is not on by default');
       if (typeof loadNotifSettings().nest !== 'boolean') throw new Error('the kind Nest is missing from this device\'s switches');
       const d = decideNotif('nest');
       if (typeof d.enabled !== 'boolean' || typeof d.show !== 'boolean') throw new Error('the gate does not answer for Nest');
+      // 5562: the self-test can draw the kind `nest` on its own switch.
+      const { TEST_NOTIFICATION_KINDS } = await import('@/app/lib/test-notification-kinds');
+      const testKind = TEST_NOTIFICATION_KINDS.find((k) => k.kind === 'nest');
+      if (!testKind || testKind.setting !== 'nest') throw new Error('the self-test does not know the kind nest');
     });
     await ctx.step('words', async () => {
       for (const key of ['cloud.nestPage.noticeTitle', 'settings.notifTypeNest']) {
         const text = i18n.t(key);
         if (!text || text === key) throw new Error(`no text for ${key}`);
       }
+      // 5562: the closed-app line of the wake kind `nest` is the page's own title, word for word.
+      const { NOTIF_TEXT_TABLE } = await import('@/app/lib/notif-text-table');
+      const line = NOTIF_TEXT_TABLE.wakeup_text_nest;
+      if (line.i18n !== 'cloud.nestPage.noticeTitle') throw new Error(`the wake line reads ${line.i18n}`);
+      if (i18n.t(line.i18n, { lng: 'de' }) !== line.de) throw new Error('the wake line\'s German differs from the page\'s');
     });
   },
 });

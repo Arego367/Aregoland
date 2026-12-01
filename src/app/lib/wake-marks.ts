@@ -12,6 +12,7 @@ export interface WakeMark {
 
 let delivery: WakeMark | null = null;
 let nestTake: WakeMark | null = null;
+let nestAttention: WakeMark | null = null;
 
 /** `wakeForIncomingDelivery` (use-p2p-handlers) ran for a wake-up of this kind. */
 export function noteWakeDelivery(kind: string | undefined): void {
@@ -21,6 +22,15 @@ export function noteWakeDelivery(kind: string | undefined): void {
 /** `takeNestMailOnWake` (nest-sync-bridge) was asked — with or without a running bridge. */
 export function noteNestWakeTake(): void {
   nestTake = { kind: 'nest', at: Date.now() };
+}
+
+/** 5562: `settleNestAttentionOnWake` (nest-sync-bridge) ran for a wake-up of kind `nest`. */
+export function noteNestAttentionWake(): void {
+  nestAttention = { kind: 'nest', at: Date.now() };
+}
+
+export function lastNestAttentionWake(): WakeMark | null {
+  return nestAttention;
 }
 
 export function lastWakeDelivery(): WakeMark | null {

@@ -45,6 +45,8 @@ export const NOTIF_TEXT_TABLE = {
   wakeup_text_family: { i18n: "settings.notifTestKindChild", de: "Neue Meldung zu deinem Kind" },
   wakeup_text_guardian: { i18n: "settings.notifTestKindChild", de: "Neue Meldung zu deinem Kind" },
   wakeup_text_reminder: { i18n: "settings.notifTestKindReminder", de: "Erinnerung" },
+  // 5562: the Nest woke its owner's device — the same line as the page's own notice.
+  wakeup_text_nest: { i18n: "cloud.nestPage.noticeTitle", de: "Dein Nest braucht deine Aufmerksamkeit" },
   // 3407: the one neutral line of the Apple wake-up (the kind travels sealed).
   wakeup_text_generic: { i18n: "notifBackground.quietBody", de: "Es liegt etwas für dich an." },
   wakeup_test_title: { i18n: "notifBackground.testTitle", de: "Test-Benachrichtigung" },

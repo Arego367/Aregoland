@@ -18,10 +18,15 @@
 //   4. A stranger → the phone, kind `message` → the push goes out.
 //   5. The answer to the PC is byte-equal to the stranger's (nothing to measure).
 //   6. The self-test (`test: true`, device == target) still reaches the phone.
+//   7. 5562: the account's Nest (role `storage`) → own phone, kind `nest` → the
+//      push goes out (the Nest wakes its owner; not hushed like a visible kind).
+//   8. 5562: a stranger → the phone, kind `nest` → refused 403
+//      `not_own_device`, no push (a Nest wakes only its own account).
 //
 // CROSS-CHECKED: with `ownDeviceWake` taken out of the token lookup, 1 and 2 go
 // red with pushes=1 (and 4+5 with them, it compares against 1's answer); 3 and 6
-// stay green.
+// stay green. 5562: with the `nest` refusal in pushWakeupAfterProof taken out,
+// 8 goes red (200, pushes=1); 7 stays green.
 //
 // Run: node signaling-server/own-device-wake-silent.smoke.mjs
 
@@ -130,10 +135,12 @@ async function run() {
     const phone = await makeIdentityWide();    // the person's entry in the group
     const pc = await makeIdentityWide();       // the Windows app of the same person
     const stranger = await makeIdentityWide(); // another member of the group
+    const nest = await makeIdentityWide();     // 5562: the person's Nest
 
     await check('phone and PC linked under one account', async () => {
       assertEq((await post('/identity/link', await signIdentityLink(phone, HASH, { device_name: 'Handy' }))).status, 200, 'phone');
       assertEq((await post('/identity/link', await signIdentityLink(pc, HASH, { device_name: 'PC' }))).status, 200, 'pc');
+      assertEq((await post('/identity/link', await signIdentityLink(nest, HASH, { device_name: 'Nest', role: 'storage' }))).status, 200, 'nest');
     });
     await check('phone registered for wakes', async () => {
       const { status, data } = await registerPush(phone);
@@ -169,6 +176,17 @@ async function run() {
       assertEq(status, 200, 'status');
       assertEq(data.reason, undefined, 'reason');
       assertEq(pushes, 1, 'pushes');
+    });
+    await check('7 own Nest → own phone, nest: the push goes out', async () => {
+      const { status, pushes } = await pushesWithin(() => wakeup(nest, phone.id, 'nest'));
+      assertEq(status, 200, 'status');
+      assertEq(pushes, 1, 'pushes');
+    });
+    await check('8 stranger → phone, nest: refused, no push', async () => {
+      const { status, data, pushes } = await pushesWithin(() => wakeup(stranger, phone.id, 'nest'));
+      assertEq(status, 403, 'status');
+      assertEq(data.error, 'not_own_device', 'error');
+      assertEq(pushes, 0, 'pushes');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

@@ -65,5 +65,8 @@ export function legacyWakeKind(kind) {
   // 3495j: an app from before 3407 knows no `seen` — for it this is the plain
   // silent own-device wake it always got.
   if (kind === 'seen') return 'sync';
+  // 5562: an app from before 5562 knows no `nest` — it would read „Neue
+  // Nachricht". For it the Nest's wake stays a silent catch-up.
+  if (kind === 'nest') return 'sync';
   return kind;
 }
