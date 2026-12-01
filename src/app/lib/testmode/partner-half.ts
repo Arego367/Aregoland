@@ -174,7 +174,9 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
   // and behind five notes it was cut off (the Mac line, 3985: whether the Mac
   // had TURN and the caller's candidates was the half missing).
   const ice = iceTallySince(stepsSince, callEnd), key = callKeyLinesSince(stepsSince);
-  return [...(lead ? [lead.text] : []), ...(ice ? [`ICE: ${ice}`] : []), ...notes, ...(key ? [`Kern: ${key}`] : []), state, steps].join(' › ');
+  // 5663: a group call still watched here says first what its watch sees — the caller still in it, or the watch standing still.
+  const watch = groupWatchText(now, peer);
+  return [...(watch ? [watch] : []), ...(lead ? [lead.text] : []), ...(ice ? [`ICE: ${ice}`] : []), ...notes, ...(key ? [`Kern: ${key}`] : []), state, steps].join(' › ');
 }
 
 /**
@@ -427,6 +429,24 @@ export function sentText(first: number | null | undefined, second: number | null
   return second > first ? `; sendet ${first}→${second} B` : `; sendet nichts (${second} B)`;
 }
 
+/**
+ * 5663: what `serveGroupCall`'s watch saw at its last tick — kept while it runs,
+ * gone with its `finish`. Third „kind2 meldete das Ende seines Anrufs nicht"
+ * (5304, 5518, 5663): kind2 still served the call 60 s after the caller left,
+ * and the reason (the caller still in its call — no leave arrived — or the
+ * watch's tick standing still) was cut off behind the notes.
+ */
+let groupWatch: { at: number; caller: string; state: string; there: boolean; callerGone: number | null; selfLeft: boolean } | null = null;
+
+/** 5663: the watch's line for the callee report, null when no group call is watched or it is another caller's. */
+export function groupWatchText(now = Date.now(), peer?: string, w = groupWatch): string | null {
+  if (!w || (peer && short(peer) !== w.caller)) return null;
+  const who = w.there
+    ? 'Anrufer noch drin'
+    : w.callerGone !== null ? `Anrufer weg seit ${Math.round((now - w.callerGone) / 1000)} s${w.selfLeft ? ', selbst aufgelegt' : ''}` : 'Anrufer nie gesehen';
+  return `Wache: ${w.state}, ${who}, letzter Blick vor ${Math.round((now - w.at) / 1000)} s`;
+}
+
 /** 5021: a group call's report starts with this when it ended and let go of the ongoing-call service. */
 export const GROUP_CALL_RELEASED = 'frei';
 /** 5021: how long the partner half watches a group call it took. */
@@ -467,6 +487,7 @@ export function serveGroupCall(
   const started = Date.now();
   let seen = false, joined = false, selfLeft = false;
   let callerGone: number | null = null;
+  const caller6 = short(caller);
   // 5021d: the media check runs beside the tick, one at a time, until it heard the caller.
   let heard = false, checking = false, lastDeaf = '';
   const checkMedia = () => {
@@ -481,6 +502,7 @@ export function serveGroupCall(
   };
   const finish = (how: string) => {
     clearInterval(tick);
+    groupWatch = null;
     const h = held();
     const service = !h.shell ? 'ohne Hülle' : h.held ? 'Anruf-läuft-Dienst noch gehalten' : 'Anruf-läuft-Dienst frei';
     const sound = heard ? 'Ton kam an' : `kein Ton${lastDeaf ? ` (${lastDeaf})` : ''}`;
@@ -497,6 +519,7 @@ export function serveGroupCall(
       if (joined && there) checkMedia();
       if (joined && !there) callerGone ??= now;
       if (callerGone !== null && !selfLeft && now - callerGone >= aloneMs) { selfLeft = true; group.leave(); }
+      groupWatch = { at: now, caller: caller6, state: g.state, there, callerGone, selfLeft };
     } else if (seen) {
       if (!joined) return finish('nie mit dem Anrufer im Anruf');
       if (callerGone === null) return finish('Anruf endete, der Anrufer war noch drin');
@@ -504,6 +527,7 @@ export function serveGroupCall(
         ? `nach dem Auflegen des Anrufers ${Math.round(aloneMs / 1000)} s allein weiter, selbst aufgelegt`
         : `endete ${Math.round((now - callerGone) / 1000)} s nach dem Auflegen des Anrufers`);
     }
+    if (!g) groupWatch = { at: now, caller: caller6, state: 'kein Anruf', there: false, callerGone, selfLeft };
     if (now - started > watchMs) {
       if (g) group.leave();
       finish(seen ? `Wache nach ${Math.round(watchMs / 1000)} s zu Ende, aufgelegt` : 'kein Gruppen-Anruf kam zustande');

@@ -11,6 +11,9 @@
 // 5519: no audio names what the line itself received and its route; the
 // check hands its sending part on its own for the caller's red.
 //
+// 5663: a group call still watched says what its watch saw last — the caller
+// still in it, gone since when, and how old that look is.
+//
 // Runs as:  npx tsx tests/testmode-group-media.smoke.mjs
 
 const store = new Map();
@@ -31,7 +34,7 @@ try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node
 globalThis.location = { href: 'https://dev.aregoland.eu/', origin: 'https://dev.aregoland.eu', hostname: 'dev.aregoland.eu', host: 'dev.aregoland.eu', protocol: 'https:' };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { groupMediaCheck, sendStands, deafKey, sendReport, lineInText } = await import('../src/app/lib/testmode/partner-half.ts');
+const { groupMediaCheck, sendStands, deafKey, sendReport, lineInText, groupWatchText, serveGroupCall } = await import('../src/app/lib/testmode/partner-half.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -117,6 +120,28 @@ ok(deafKey('sendet nichts (5 B); Audio-Bytes stehen (10)') !== deafKey('Audio-By
     { line: true, track: true, bytes: 5, sent: 9, sendState: state },
   ]), 'p', noWait);
   ok(h.ok && h.sending === `sendet nichts (9 B) [${state}]`, `standing send as its own part: ${h.sending}`);
+}
+
+// 5663: the watch line.
+{
+  const t = 1_000_000;
+  const w = { at: t - 2_000, caller: 'grosse', state: 'active', there: true, callerGone: null, selfLeft: false };
+  ok(groupWatchText(t, 'grosse123', w) === 'Wache: active, Anrufer noch drin, letzter Blick vor 2 s', `caller still in: ${groupWatchText(t, 'grosse123', w)}`);
+  ok(groupWatchText(t, 'other1', w) === null, 'another caller: no watch line');
+  ok(groupWatchText(t, 'grosse', null) === null, 'no watch: no line');
+  const gone = { ...w, there: false, callerGone: t - 20_000, selfLeft: true, at: t - 65_000 };
+  ok(groupWatchText(t, 'grosse', gone) === 'Wache: active, Anrufer weg seit 20 s, selbst aufgelegt, letzter Blick vor 65 s', `caller gone, watch stood: ${groupWatchText(t, 'grosse', gone)}`);
+  // The real watch: kept while it runs, gone with its finish.
+  let now = { state: 'active', participants: ['grosse123'] };
+  let ended = null;
+  serveGroupCall({ now: () => now, leave: () => { now = null; }, media: async () => null }, 'grosse123', {
+    joined() {}, hears() {}, deaf() {}, ended: (x) => { ended = x; }, held: () => ({ shell: false, held: false }), tickMs: 5, aloneMs: 10, watchMs: 5_000,
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  ok(/^Wache: active, Anrufer noch drin/.test(groupWatchText(Date.now(), 'grosse123') ?? ''), `running watch is read: ${groupWatchText(Date.now(), 'grosse123')}`);
+  now = { state: 'active', participants: [] };
+  await new Promise((r) => setTimeout(r, 80));
+  ok(ended !== null && ended.startsWith('frei;') && groupWatchText(Date.now(), 'grosse123') === null, `finished watch leaves no line: ${ended}`);
 }
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
