@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/file_chunk_store.rs
++++ b/core/src/cards/app/file_chunk_store.rs
+@@ -121,7 +121,7 @@
+ pub fn room(size: f64, room: Option<bool>) -> bool {
+     match room {
+         Some(r) => r,
+-        None => size <= NO_ESTIMATE_MAX_BYTES,
++        None => true, /* mutant 4933f: an engine that cannot say is trusted for any size */
+     }
+ }
+ 

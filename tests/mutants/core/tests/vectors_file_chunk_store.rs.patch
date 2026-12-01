@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/file_chunk_store.rs
++++ b/core/src/cards/app/file_chunk_store.rs
+@@ -139,7 +139,7 @@
+         return "dup";
+     }
+     if idx > next {
+-        return if waiting >= REORDER_WINDOW { "broken" } else { "wait" };
++        return if waiting > REORDER_WINDOW { "broken" } else { "wait" }; /* mutant 4933f: one chunk more may wait than the window holds */
+     }
+     "take"
+ }
