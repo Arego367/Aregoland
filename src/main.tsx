@@ -75,7 +75,13 @@ async function runBoot(): Promise<void> {
   // mit „Hier verwenden", und die App startet erst, wenn dieses Fenster dran
   // ist (`app-instance.ts`). Zwei laufende Fenster überschrieben einander den
   // Speicher (gemessen: eine geschriebene Nachricht verschwand, L6).
-  await claimAppInstance();
+  // 5681: the claim itself can stay silent too — a lock request whose callback
+  // never runs (measured 5678: an aged Firefox stood 80 min on the spinner, no
+  // notice). The same deadline covers it; the claim clears it as soon as the
+  // lock answers, either way — the stand-back notice stays a wait for the person.
+  const claimDeadline = setTimeout(sayBootStuck, BOOT_DEADLINE_MS);
+  await claimAppInstance(() => clearTimeout(claimDeadline));
+  clearTimeout(claimDeadline);
   // 3204 (P1-5): from here on nothing waits for the person — only for this
   // device (native restore, the vault's IndexedDB and Web Lock, the piece of
   // main-app). Any of them can stay silent for good (an `indexedDB.open` that

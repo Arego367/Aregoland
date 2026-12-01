@@ -66,6 +66,9 @@
            Kopf-Skript ohne defer/module laeuft synchron vor dem Paint (kein
            Theme-Blitz). -->
       <script src="/boot-theme.js"></script>
+      <!-- 5681: test world only — reloads a page whose start hung on the
+           splash, without needing the main module (public/boot-watchdog.js). -->
+      <script src="/boot-watchdog.js"></script>
       <style>
         /* Statischer Boot-Splash: paint sofort beim HTML-Parsen, ohne auf das
            Bundle zu warten. main.tsx blendet ihn nach dem ersten Render sanft

@@ -13,6 +13,7 @@
   import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
   import { startSilentAutoUpdate } from "./app/lib/version-sync";
   import { hideBootSplash } from "./app/lib/boot-splash";
+  import { takeBootWatchdogReload } from "./app/lib/chunk-reload-guard";
   import { finishBoot } from "./app/lib/load-times";
   import { initNativeBridge, drainNativeColdStartCalls, nativeAckNotificationTarget } from "./app/lib/native/bridge";
   import { initBootCallInbox, peekBootAcceptedCall } from "./app/lib/boot-call";
@@ -290,6 +291,9 @@ import { initNotificationTargetInbox, peekPendingNotificationTarget } from "./ap
       hideBootSplash();
       // 4433g (0.136): the first screen stands — the start's load times go into the probe.
       finishBoot((ev, detail) => logDiag("speed", ev, detail));
+      // 5681: this start came from the test world's boot watchdog (public/boot-watchdog.js).
+      const watchdogAt = takeBootWatchdogReload();
+      if (watchdogAt !== null) logDiag("speed", "boot_watchdog_reload", new Date(watchdogAt).toISOString());
     }));
 
     // Aufgabe 38: stilles Auto-Update — neue Web-Version im Hintergrund

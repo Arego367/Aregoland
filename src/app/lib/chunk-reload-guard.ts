@@ -58,3 +58,22 @@ export function mayReloadForStalledChunk(now: number = Date.now()): boolean {
     return false;
   }
 }
+
+/** 5681: the stamp the test world's boot watchdog (public/boot-watchdog.js) leaves at its reload. */
+const BOOT_WATCHDOG_MARKER = 'aregoland_boot_watchdog';
+
+/**
+ * 5681: did the boot watchdog reload into this start? Answers its time (ms)
+ * once and keeps the stamp — it is the watchdog's brake — marked as seen.
+ */
+export function takeBootWatchdogReload(): number | null {
+  try {
+    const mark = sessionStorage.getItem(BOOT_WATCHDOG_MARKER) ?? '';
+    if (!mark.endsWith(' fired')) return null;
+    const at = Number(mark.split(' ')[0]);
+    sessionStorage.setItem(BOOT_WATCHDOG_MARKER, `${at} seen`);
+    return Number.isFinite(at) ? at : null;
+  } catch {
+    return null;
+  }
+}

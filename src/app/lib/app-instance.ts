@@ -64,6 +64,9 @@ export const STAND_BACK_TEXT = {
 
 let channel: BroadcastChannel | null = null;
 
+/** 5681: set while the stand-back notice waits; read by public/boot-watchdog.js. */
+const STAND_BACK_MARK = "data-boot-stand-back";
+
 /** Die Sperre halten, solange diese Seite lebt, und auf die Bitte hören. */
 function hold(): Promise<void> {
   channel?.addEventListener("message", (e: MessageEvent) => {
@@ -74,6 +77,7 @@ function hold(): Promise<void> {
 
 /** Der Startbildschirm war der Grund — jetzt startet die App hier. */
 function clearStandBack(): void {
+  document.documentElement.removeAttribute(STAND_BACK_MARK);
   document.getElementById("boot-alert")?.replaceChildren();
   document.getElementById("boot-act")?.replaceChildren();
 }
@@ -83,15 +87,17 @@ function clearStandBack(): void {
  * die Sperre hält — sofort, wenn sie frei ist; sonst steht bis dahin der
  * Hinweis da.
  */
-export function claimAppInstance(): Promise<void> {
+export function claimAppInstance(answered: () => void = () => {}): Promise<void> {
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
-  if (!locks) return Promise.resolve();
+  if (!locks) { answered(); return Promise.resolve(); }
   channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(CHANNEL) : null;
   // Verliert dieses Fenster die Sperre (gestohlen), läuft hier nichts weiter.
   const lost = () => window.location.reload();
 
   return new Promise<void>((start) => {
     locks.request(APP_INSTANCE_LOCK, { ifAvailable: true }, (lock) => {
+      // 5681: the lock answered — main.tsx's start deadline over the claim ends here.
+      answered();
       if (lock) {
         start();
         return hold();
@@ -115,6 +121,9 @@ function standBack(locks: LockManager, start: () => void, lost: () => void): voi
   locks.request(APP_INSTANCE_LOCK, { signal: queue.signal }, take).catch(() => {
     if (!queue.signal.aborted) lost();
   });
+  // 5681: the test world's boot watchdog (public/boot-watchdog.js) leaves a
+  // page that waits for the other window alone.
+  document.documentElement.setAttribute(STAND_BACK_MARK, "");
   showBootReason({
     title: STAND_BACK_TEXT.title,
     body: STAND_BACK_TEXT.body,
