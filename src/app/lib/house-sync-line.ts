@@ -21,6 +21,12 @@
  *    ({@link houseSyncPasses}, a fingerprint of the envelope kept two minutes,
  *    as for the rooms) — opening an Olm message twice fails the second time.
  *
+ * 5644a: the same for a channel's sender key ({@link copyKeyShareToHouseLine},
+ * from sender-key-distribution.ts) and a member's ask for the house state
+ * (`/space-sync-request` through {@link withHouseLineCopy}); both arrive over
+ * the node as the server's frames do and are deduplicated alike
+ * (`houseSyncPasses` with the key envelope, or the asker and house).
+ *
  * THE OLD WAY STAYS until the cut: nothing here replaces `/space-sync`; it is
  * sent first and its answer is the one the caller reads. A house without a
  * node line simply has the server way alone.
@@ -54,12 +60,23 @@ interface SyncBody {
 export function copySyncToHouseLine(requestText: string): boolean {
   let req: CoreRequest;
   let body: SyncBody;
+  let path: string;
   try {
     req = JSON.parse(requestText) as CoreRequest;
-    if (typeof req.path !== 'string' || req.path.split('?')[0] !== '/space-sync' || typeof req.body !== 'string') return false;
+    if (typeof req.path !== 'string' || typeof req.body !== 'string') return false;
+    path = req.path.split('?')[0];
+    if (path !== '/space-sync' && path !== '/space-sync-request') return false;
     body = JSON.parse(req.body) as SyncBody;
   } catch {
     return false;
+  }
+  // 5644a: the ask for the house state goes to the founder's lines over the
+  // node (daemon/house-keys-line.js) — the asker is the line itself, the
+  // frame names only the house.
+  if (path === '/space-sync-request') {
+    const askSpace = body.space_id;
+    if (typeof askSpace !== 'string' || !askSpace) return false;
+    return sendOnHouseLine(askSpace, { type: 'space_sync_request', space_id: askSpace });
   }
   const { target_user_id: target, space_id: spaceId, enc } = body;
   if (typeof spaceId !== 'string' || !spaceId || typeof target !== 'string' || !target || !enc || typeof enc !== 'object') return false;
@@ -67,6 +84,16 @@ export function copySyncToHouseLine(requestText: string): boolean {
   if (body.notice === true) frame.notice = true;
   if (body.report === true) frame.report = true;
   return sendOnHouseLine(spaceId, frame);
+}
+
+/**
+ * 5644a: a channel's sender key, Olm-sealed to `target`, on the house line too
+ * (after `POST /space-sender-key-share`; daemon/house-keys-line.js hands it to
+ * the target's lines under the server's gates). True when it went.
+ */
+export function copyKeyShareToHouseLine(spaceId: string, target: string, payload: object): boolean {
+  if (!spaceId || !target || !payload) return false;
+  return sendOnHouseLine(spaceId, { type: 'space_sender_key_share', space_id: spaceId, target, payload });
 }
 
 /** A request as the web's `fetch` rule answers it (`serverRules` in spaces-api.ts). */
@@ -119,6 +146,24 @@ function wire(): void {
   if (wired) return;
   wired = true;
   onHouseLineFrame((spaceId, frame) => {
+    // 5644a: a channel key and a member's ask for the house reach the same inbox
+    // branch as the server's frames — with no more trust than those (the key
+    // opens only with its Olm session, the answer to an ask goes sealed to the
+    // asker through the one outgoing filter).
+    if (frame.type === 'space_sender_key_share' || frame.type === 'space_sync_request') {
+      const me = hausIdentity(spaceId)?.deviceId;
+      const receive = me ? receivers.get(me) : undefined;
+      if (!receive) return;
+      if (frame.type === 'space_sender_key_share') {
+        const payload = frame.payload as { space_id?: unknown } | null | undefined;
+        if (!payload || typeof payload !== 'object' || payload.space_id !== spaceId) return;
+        receive(JSON.stringify({ type: 'space_sender_key_share', payload }));
+      } else {
+        if (frame.space_id !== spaceId || typeof frame.requester_id !== 'string' || !frame.requester_id) return;
+        receive(JSON.stringify({ type: 'space_sync_request', requester_id: frame.requester_id, space_id: spaceId }));
+      }
+      return;
+    }
     if (frame.type !== 'space_sync_enc' || frame.space_id !== spaceId || !frame.enc || typeof frame.enc !== 'object') return;
     const me = hausIdentity(spaceId)?.deviceId;
     const receive = me ? receivers.get(me) : undefined;

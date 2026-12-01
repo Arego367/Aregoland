@@ -1417,12 +1417,16 @@ export async function sendSpaceSync<T extends { space_id: string }>(
 export async function requestSpaceSyncFromFounder(spaceId: string, founderId: string): Promise<boolean> {
   // 4009c: the request and its bars on the core (`traffic.rs`).
   try {
+    // 5644a: the ask also goes over the house's node to the founder's lines
+    // (house-sync-line.ts) — after the server took it, or alone when it is out of reach.
+    const rules = serverRules();
+    rules.fetch = withHouseLineCopy(rules.fetch as (t: string) => Promise<{ status: number; text: string } | null>);
     return await houseServer<boolean>('requestSpaceSyncFromFounder', {
       ...serverArgs(undefined, hausSessionToken(spaceId)), // 3301 (H1)
       spaceId: houseText(spaceId),
       founderId: houseText(founderId),
       requesterId: houseText(hausIdentity(spaceId)?.deviceId ?? ''),
-    }, serverRules());
+    }, rules);
   } catch {
     return false;
   }

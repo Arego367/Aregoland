@@ -55,6 +55,7 @@ import {
 } from './sender-keys';
 import { houseNodeReadersOf, shareSenderKeyToNode } from './node-sender-keys';
 import { CoreCard, queryCard } from './core/app-core';
+import { copyKeyShareToHouseLine } from './house-sync-line';
 
 /*
  * 4930h: who reads a channel, a channel's reader devices, a distribution's
@@ -254,11 +255,21 @@ export async function distributeOwnSenderKey(args: {
       const shareHeaders: Record<string, string> = { ...JSON_HEADERS };
       const shareToken = hausSessionToken(args.spaceId);
       if (shareToken) shareHeaders['x-session-token'] = shareToken;
-      const res = await fetch(`${SIGNALING_BASE_URL}/space-sender-key-share`, {
-        method: 'POST',
-        headers: shareHeaders,
-        body: JSON.stringify({ target_user_id: target, payload: envelope, ...shareProof }),
-      });
+      // 5644a: the house's node carries the key too (house-sync-line.ts):
+      // after the server took it, or alone when our server is out of reach —
+      // a refusal of the server (its gates) holds for both ways.
+      let res: Response;
+      try {
+        res = await fetch(`${SIGNALING_BASE_URL}/space-sender-key-share`, {
+          method: 'POST',
+          headers: shareHeaders,
+          body: JSON.stringify({ target_user_id: target, payload: envelope, ...shareProof }),
+        });
+      } catch (err) {
+        if (copyKeyShareToHouseLine(args.spaceId, target, envelope)) { result.delivered.push(target); continue; }
+        throw err;
+      }
+      if (res.ok) copyKeyShareToHouseLine(args.spaceId, target, envelope);
       if (res.ok) result.delivered.push(target);
       else {
         // 1273 Schritt C: Seit der Endpunkt einen Absender-Nachweis verlangt,

@@ -37,7 +37,7 @@ import { createNodeOlm } from './node-olm.js';
 import { createNodeSenderKeys } from './node-sender-keys.js';
 import { createLineage } from './house-keys.js';
 import { createHouseState } from './house-state.js';
-import { createNodeMls, createWelcomeTaker } from './node-mls.js';
+import { createNodeMls, createWelcomeTaker, founderSideOf } from './node-mls.js';
 import { createMemberLine } from './node-member-line.js';
 import { createHouseLists } from './house-lists.js';
 import { createHouseStore } from './house-store.js';
@@ -53,8 +53,9 @@ import { createForwardProcess } from './forward-process.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 import { createDiag } from './diag.js';
 import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
-import { createHouseRooms } from './house-rooms.js';
+import { createHouseRooms, restrictedReaders } from './house-rooms.js';
 import { createHouseSyncLine } from './house-sync-line.js';
+import { createHouseKeysLine } from './house-keys-line.js';
 import { computeRestrictedChannelAcls } from './house-lists.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -325,6 +326,7 @@ async function main() {
     houseRooms.setHouseState(heldHouseState);
     // 5643a: … and the house sync's envelopes, handed to the lines they are sealed for.
     let houseSyncLine = null;
+    let houseKeysLine = null;
     houseLine = startHouseLineServer({
       port: cfg.houseLine.port, host: cfg.houseLine.host, tls: cfg.houseLine.tls,
       spaceId: pairing.space_id, nodeId: pairing.node_id,
@@ -332,6 +334,8 @@ async function main() {
       onFrame: (deviceId, msg, line, text) => {
         // 5643a: a sealed house sync goes to its target's lines; everything else is a room frame.
         if (houseSyncLine?.onFrame(deviceId, msg, line, text)) return;
+        // 5644a: a channel key to its reader's lines, a sync ask to the founder's.
+        if (houseKeysLine?.onFrame(deviceId, msg, line, text)) return;
         houseRooms.onFrame(deviceId, msg, line, text);
       },
       onClose: (line) => houseRooms.onClose(line),
@@ -339,6 +343,18 @@ async function main() {
       log,
     });
     houseSyncLine = createHouseSyncLine({ spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), log });
+    // 5644a: … the house's channel keys and sync asks, under the server's gates (house-keys-line.js).
+    houseKeysLine = createHouseKeysLine({
+      spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), log,
+      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id),
+      mayRead: (channelId, id) => {
+        const list = restrictedReaders(heldHouseState, computeRestrictedChannelAcls).get(channelId);
+        return !list || list.has(String(id).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase());
+      },
+      founderSide: () => founderSideOf(heldHouseState),
+      // No founder line open: the node answers with the asker's view, as for the server's node_sync_request.
+      answerSelf: (id) => houseSync ? houseSync.answer({ requester_id: id, space_id: pairing.space_id }) : Promise.resolve({ sent: false }),
+    });
     houseLine.server.on('listening', () => log(`[line] Haus-Leitung offen (Port ${houseLine.server.address().port}${cfg.houseLine.tls ? ', TLS' : ', ohne TLS'})`));
     houseLine.server.on('error', (err) => log(`[line] Haus-Leitung nicht offen: ${err.code ?? err.message}`));
   } else if (cfg.houseLine) {

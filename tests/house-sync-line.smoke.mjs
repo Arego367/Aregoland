@@ -130,7 +130,7 @@ ok(a === null && await until(() => bGot().length === 1), "2 the server unreachab
 b.raw.length = 0;
 
 console.log("3. not a /space-sync, or no line");
-ok(!sync.copySyncToHouseLine(request(B.id, myEnc("3a"), {}, "/space-sync-request")), "3 another path is not copied");
+ok(!sync.copySyncToHouseLine(request(B.id, myEnc("3a"), {}, "/space-sync-x")), "3 another path is not copied");
 ok(!sync.copySyncToHouseLine("not json"), "3 a broken request is not copied");
 ok(!sync.copySyncToHouseLine(JSON.stringify({ path: "/space-sync", body: JSON.stringify({ target_user_id: B.id, space_id: SPACE }) })), "3 a body without an envelope is not copied");
 ok(!sync.copySyncToHouseLine(JSON.stringify({ path: "/space-sync", body: JSON.stringify({ target_user_id: B.id, space_id: "no-line-house", enc: myEnc("3d") }) })), "3 a house without a line: false, the server way alone");

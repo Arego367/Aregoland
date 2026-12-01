@@ -1,0 +1,11 @@
+--- a/daemon/house-keys-line.js
++++ b/daemon/house-keys-line.js
+@@ -106,7 +106,7 @@
+     const payload = msg.payload;
+     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return 0;
+     if (payload.space_id !== spaceId) return 0;
+-    if (typeof payload.sender_device_id !== 'string' || idHex(payload.sender_device_id) !== idHex(deviceId)) return 0;
++    if (false) return 0; // mutant 5644a: a key may name any device as its sender
+     if (idHex(target) === idHex(deviceId)) return 0;
+     if (!isMember(target)) return 0;
+     if (typeof payload.channel_id === 'string' && payload.channel_id && !mayRead(payload.channel_id, target)) return 0;

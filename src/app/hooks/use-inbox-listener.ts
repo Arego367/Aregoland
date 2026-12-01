@@ -1880,6 +1880,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Server hat den Envelope unverändert relayt — wir entschlüsseln mit
         // unserer 1:1-libsignal-Session und persistieren den AES-Sender-Key.
         if (msg.type === 'space_sender_key_share' && msg.payload && identity) {
+          // 5644a: the same key also comes over the house's node line
+          // (house-sync-line.ts); the copy of the other way is dropped before
+          // it is opened — an Olm message opens once.
+          if (!houseSyncPasses(isFromHouseLine(e) ? 'house' : 'server', msg.payload)) return;
           handleIncomingSenderKeyShare(msg.payload, identity.deviceId).catch(err => {
             console.warn('[sender-keys] incoming share handler failed', err);
           });
@@ -2633,6 +2637,8 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Space-Sync-Request von Mitglied — Founder antwortet mit vollständigen Daten
         if (msg.type === 'space_sync_request' && typeof msg.requester_id === 'string' && typeof msg.space_id === 'string') {
+          // 5644a: the ask also comes over the house's node line; answered once.
+          if (!houseSyncPasses(isFromHouseLine(e) ? 'house' : 'server', { space_sync_request: msg.requester_id, space_id: msg.space_id })) return;
           // 1097: Aus einem toten Haus wird nichts mehr herausgegeben. Der
           // Anfrager bekommt stattdessen die Todesnachricht — er kommt gerade
           // zurück und weiß es noch nicht. (Dieser Weg läuft NICHT über den
