@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/storage_limit.rs
++++ b/core/src/cards/app/storage_limit.rs
+@@ -156,7 +156,7 @@
+     if incoming < LARGE_MEDIA_BYTES {
+         return false;
+     }
+-    (usage + incoming) / limit >= STORAGE_NEAR_RATIO
++    (usage + incoming) / limit > STORAGE_NEAR_RATIO /* mutant 4933h: a copy right at 90 % slips in */
+ }
+ 
+ /// `isDeviceStorageTight`, with whether the key store refused a write as full.
