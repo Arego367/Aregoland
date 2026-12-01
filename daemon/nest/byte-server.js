@@ -154,6 +154,7 @@ import { restMetaOk } from './nest-uploads.js';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 import { mergePolicyPatch, normalizePolicy, readStatusFile, updateRequested, updateStateForApp, hostStateForApp, writePolicyFile, writeUpdateRequest } from './nest-update.js';
+import { mergeRelayPatch, normalizeRelay, relayStateForApp, writeRelayFile } from './nest-relay.js';
 
 /**
  * 4225v: this program's version (`version.json` next to it, from the bundle;
@@ -444,6 +445,16 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
     try { writePolicyFile(cfg.dataDir, updatePolicy()); }
     catch (err) { log(`[nest-byte] Update-Einstellung nicht ablegbar: ${err?.message ?? err}`); }
   }
+  // 5584: the call relay — the person's choice of ports, kept here and laid
+  // as relay.json for the root updater (at every start too, like the policy).
+  const relayChoice = () => {
+    try { return normalizeRelay(JSON.parse(store?.get('relay_choice') || 'null')); }
+    catch { return normalizeRelay(null); }
+  };
+  if (cfg.dataDir) {
+    try { writeRelayFile(cfg.dataDir, relayChoice()); }
+    catch (err) { log(`[nest-byte] Relais-Wahl nicht ablegbar: ${err?.message ?? err}`); }
+  }
   const updateState = () => updateStateForApp({
     policy: updatePolicy(),
     status: cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null,
@@ -469,6 +480,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       update: updateState(),
       // 5352: what the machine under the Nest says of itself (root updater's status.json).
       host: hostStateForApp(cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null),
+      // 5584: „Anrufe laufen über dein Nest" — the choice and what really runs.
+      relay: relayStateForApp({ choice: relayChoice(), status: cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null }),
       areas,
       // 4307h: the sealed objects — count and sealed bytes only; per area the
       // app counts itself from the sealed metas it opens.
@@ -768,6 +781,15 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
             if (store) store.set('update_policy', JSON.stringify(next));
             if (cfg.dataDir) writePolicyFile(cfg.dataDir, next);
             log(`[nest-byte] Updates aus der App: ${next.mode}${next.mode === 'geplant' ? ` (${next.every === 'day' ? 'jeden Tag' : `Tag ${next.day}`} ${next.time})` : ''}.`);
+          }
+          // Call relay (5584, optional): { choice, port, tlsPort, minPort, maxPort, defaults }
+          // — strict like the update policy; the person's choice, never ours.
+          if (patch.relay !== undefined) {
+            const next = mergeRelayPatch(relayChoice(), patch.relay);
+            if (!next) { sendJson(res, 400, { ok: false, error: 'bad_relay' }); return; }
+            if (store) store.set('relay_choice', JSON.stringify(next));
+            if (cfg.dataDir) writeRelayFile(cfg.dataDir, next);
+            log(`[nest-byte] Anruf-Relais aus der App: ${next.choice} (${next.port}, ${next.tlsPort}, ${next.minPort}-${next.maxPort}).`);
           }
           sendJson(res, 200, await settingsState());
           return;

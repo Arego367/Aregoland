@@ -41,7 +41,8 @@
 //   owner's switch (`hostUpdates` in policy.json, `setHostUpdates`), and
 //   `host.auto` is what the host then really does.
 
-import { createHash, createPublicKey, verify as cryptoVerify } from 'crypto';
+import { createHash, createPublicKey, randomBytes, verify as cryptoVerify } from 'crypto';
+import { createSocket } from 'dgram';
 import { chmodSync, chownSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync, renameSync } from 'fs';
 import { dirname, join } from 'path';
 import { tmpdir } from 'os';
@@ -101,7 +102,7 @@ export function npmCiCommand(home, user = NEST_USER) {
 }
 
 /** Files of the new bundle that replace the updater's own copies. */
-export const SELF_FILES = ['nest-updater.js', 'nest-update.js'];
+export const SELF_FILES = ['nest-updater.js', 'nest-update.js', 'nest-relay.js'];
 /** Unit files of the new bundle that replace the installed ones. */
 export const UNIT_FILES = ['aregoland-nest-update.service', 'aregoland-nest-update.timer', 'aregoland-nest-update.path'];
 
@@ -217,7 +218,7 @@ export async function runUpdater({
   dataDir, appDir, statusDir = DEFAULT_UPDATE_STATUS_DIR, libDir = null, unitDir = '/etc/systemd/system',
   manifestUrl = DEFAULT_MANIFEST_URL, bundleUrl = DEFAULT_BUNDLE_URL, sumsUrl = DEFAULT_SUMS_URL,
   keys = TRUSTED_KEYS, fetchJson, fetchText, download, unpack, npmInstall, service, secureEnv = () => {}, gatherHost = null,
-  setHostUpdates = null, now = () => new Date(), log = () => {},
+  setHostUpdates = null, applyRelay = null, now = () => new Date(), log = () => {},
 }) {
   // 5127: before anything else, also on a run that brings nothing.
   try { secureEnv(); } catch (err) { log(`[nest-update] env file: ${err?.message ?? err}`); }
@@ -245,9 +246,17 @@ export async function runUpdater({
       host = nextHostState(prev.host, found, at());
     } catch (err) { log(`[nest-update] host: ${err?.message ?? err}`); }
   }
+  // 5584: the call relay to the person's choice on the Nest page — every run,
+  // so a hand-made change or a new public address is put right within 15 min.
+  let relay = prev.relay ?? null;
+  if (applyRelay) {
+    try { relay = await applyRelay({ dataDir, appDir, libDir, at: at() }); }
+    catch (err) { log(`[nest-update] relay: ${err?.message ?? err}`); }
+  }
   const base = {
     ...prev,
     host,
+    relay,
     installedVersion: installed.version,
     installedSha: installed.sha,
     checkedAt: at(),
@@ -501,6 +510,150 @@ export function setHostUpdatesReal({ on }) {
   throw new Error('no supported package tool');
 }
 
+// ── The call relay (5584, card 10 „Nest — call relay") ──────────────────────
+
+/**
+ * The relay rules, loaded at run time: an updater from before 5584 copies only
+ * its two own files into its folder, so on the first run after such an update
+ * `nest-relay.js` lies only in the installed program. A static import would
+ * stop the updater for good; this way the relay just waits one run.
+ */
+async function loadRelayRules({ libDir, appDir }) {
+  for (const dir of [libDir, appDir && join(appDir, 'nest')].filter(Boolean)) {
+    const f = join(dir, 'nest-relay.js');
+    if (existsSync(f)) return import(f);
+  }
+  return null;
+}
+
+const TURNSERVER_PATHS = ['/usr/bin/turnserver', '/usr/sbin/turnserver', '/usr/local/bin/turnserver'];
+
+/** Our STUN ask, as root, over UDP — 3 tries of 2 s each. */
+function stunAsk(rules, host, port) {
+  return new Promise((resolve) => {
+    const sock = createSocket('udp4');
+    const tx = randomBytes(12);
+    let tries = 0;
+    let timer = null;
+    let over = false;
+    const done = (ip) => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      try { sock.close(); } catch { /* closed */ }
+      resolve(ip);
+    };
+    const send = () => {
+      if (tries++ >= 3) { done(null); return; }
+      sock.send(rules.stunBindingRequest(tx), port, host, (err) => { if (err) done(null); });
+      timer = setTimeout(send, 2000);
+    };
+    sock.on('message', (msg) => { const ip = rules.stunMappedAddress(msg, tx); if (ip) done(ip); });
+    sock.on('error', () => done(null));
+    send();
+  });
+}
+
+/** The machine's own source address towards the STUN host (connect sends no packet). */
+function localIpToward(host, port) {
+  return new Promise((resolve) => {
+    const sock = createSocket('udp4');
+    sock.on('error', () => { try { sock.close(); } catch { /* closed */ } resolve(null); });
+    sock.connect(port, host, () => {
+      let ip = null;
+      try { ip = sock.address().address; } catch { ip = null; }
+      try { sock.close(); } catch { /* closed */ }
+      resolve(ip);
+    });
+  });
+}
+
+/** Writes a root-only file (0600) when its text differs; true = it changed. */
+function writePrivateIfChanged(path, text) {
+  let before = null;
+  try { before = readFileSync(path, 'utf8'); } catch { /* new */ }
+  if (before === text) return false;
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const tmp = `${path}.aregoland-${process.pid}.tmp`;
+  writeFileSync(tmp, text, { mode: 0o600 });
+  renameSync(tmp, path);
+  return true;
+}
+
+function relayDepsReal(rules) {
+  const unitPath = join('/etc/systemd/system', rules.TURN_UNIT);
+  const stunHost = process.env.NEST_STUN_HOST || rules.DEFAULT_STUN_HOST;
+  return {
+    turnserver: () => TURNSERVER_PATHS.find((p) => existsSync(p)) ?? null,
+    installPackage: () => {
+      if (existsSync('/usr/bin/apt-get')) { run('apt-get', ['update', '-qq']); run('apt-get', ['install', '-y', '-qq', 'coturn', 'openssl']); return; }
+      if (existsSync('/usr/bin/dnf')) { run('dnf', ['install', '-y', '-q', 'coturn', 'openssl']); return; }
+      if (existsSync('/usr/bin/pacman')) { run('pacman', ['-Sy', '--noconfirm', 'coturn', 'openssl']); return; }
+      if (existsSync('/usr/bin/zypper')) { run('zypper', ['--non-interactive', 'install', 'coturn', 'openssl']); return; }
+      throw new Error('no supported package tool for coturn');
+    },
+    // The distro's own unit would run with its default config — nobody chose that.
+    distroCoturnOff: () => {
+      for (const u of ['coturn.service', 'turnserver.service']) {
+        const st = tool('systemctl', ['is-enabled', u]).out?.trim();
+        const on = tool('systemctl', ['is-active', u]).out?.trim() === 'active';
+        if (st === 'enabled' || on) run('systemctl', ['disable', '--now', u], 60_000);
+      }
+    },
+    ensureSecret: () => {
+      let s = null;
+      try { s = readFileSync(rules.TURN_SECRET_FILE, 'utf8').trim(); } catch { /* none yet */ }
+      if (!rules.isSecret(s)) {
+        s = randomBytes(32).toString('hex');
+        writeFileSync(rules.TURN_SECRET_FILE, s + '\n', { mode: 0o640 });
+      }
+      // root's, the Nest may read it (Part 2 mints its devices' credentials from it).
+      try {
+        const gid = Number(execFileSync('id', ['-g', NEST_USER], { encoding: 'utf8' }).trim());
+        if (Number.isInteger(gid)) chownSync(rules.TURN_SECRET_FILE, 0, gid);
+        chmodSync(rules.TURN_SECRET_FILE, 0o640);
+      } catch { /* no service user — the relay still runs */ }
+      return s;
+    },
+    ensureCert: () => {
+      const cert = join(rules.TURN_CONF_DIR, 'cert.pem');
+      const key = join(rules.TURN_CONF_DIR, 'key.pem');
+      if (existsSync(cert) && existsSync(key)) return;
+      mkdirSync(rules.TURN_CONF_DIR, { recursive: true, mode: 0o700 });
+      // Self-signed: the Nest has no name of its own. TURN over TLS hides the
+      // relay talk from the network; the media is E2E (DTLS-SRTP) either way.
+      run('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-days', '3650',
+        '-subj', '/CN=aregoland-nest', '-keyout', key, '-out', cert], 60_000);
+      chmodSync(cert, 0o600);
+      chmodSync(key, 0o600);
+    },
+    stun: () => stunAsk(rules, stunHost, rules.DEFAULT_STUN_PORT),
+    localIp: () => localIpToward(stunHost, rules.DEFAULT_STUN_PORT),
+    writeConf: (text) => writePrivateIfChanged(join(rules.TURN_CONF_DIR, 'turnserver.conf'), text),
+    writeUnit: (text) => writeIfChanged(unitPath, text),
+    unitThere: () => existsSync(unitPath),
+    daemonReload: () => run('systemctl', ['daemon-reload'], 60_000),
+    restart: () => { run('systemctl', ['enable', rules.TURN_UNIT], 60_000); run('systemctl', ['restart', rules.TURN_UNIT], 60_000); },
+    stop: () => {
+      const st = tool('systemctl', ['is-enabled', rules.TURN_UNIT]).out?.trim();
+      const on = tool('systemctl', ['is-active', rules.TURN_UNIT]).out?.trim() === 'active';
+      if (st === 'enabled' || on) run('systemctl', ['disable', '--now', rules.TURN_UNIT], 60_000);
+    },
+    isActive: async () => {
+      // Restart=on-failure would hide a crash loop from one look right after a start.
+      await new Promise((r) => setTimeout(r, 3000));
+      return tool('systemctl', ['is-active', rules.TURN_UNIT]).out?.trim() === 'active';
+    },
+  };
+}
+
+/** 5584: one relay apply as root — the choice from the Nest's folder, the effects real. */
+export async function applyRelayReal({ dataDir, appDir, libDir, at }) {
+  const rules = await loadRelayRules({ libDir, appDir });
+  if (!rules) return null;
+  return rules.runRelay({ choice: rules.readRelayFile(dataDir), deps: relayDepsReal(rules), at });
+}
+
 // ── As a program (systemd) ────────────────────────────────────────────────────
 
 const SERVICE = 'aregoland-nest';
@@ -538,6 +691,7 @@ function realDeps(log) {
     },
     gatherHost: (args) => gatherHostReal(args),
     setHostUpdates: (args) => setHostUpdatesReal(args),
+    applyRelay: (args) => applyRelayReal(args),
     secureEnv: () => {
       if (!existsSync(ENV_FILE)) return;
       const gid = Number(execFileSync('id', ['-g', NEST_USER], { encoding: 'utf8' }).trim());

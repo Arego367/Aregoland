@@ -270,6 +270,19 @@ fi
 chown root:"$NEST_USER" "$ENV_FILE"
 chmod 640 "$ENV_FILE"
 
+# ── 6b. Anruf-Relais: nur das Geheimnis (5584) ──────────────────────────────
+# Das Nest kann Anrufe seiner Person weiterleiten (coturn). Hier entsteht NUR
+# das eigene static-auth-secret — der Installer öffnet KEINEN Port, fasst keine
+# Firewall und keinen Router an und startet kein coturn. Welche Ports für
+# Anrufe genutzt werden, entscheidet die Person auf der Nest-Seite der App;
+# erst dann richtet der Updater coturn ein (nest/nest-relay.js).
+TURN_SECRET_FILE="/etc/aregoland-nest-turn.secret"
+if [[ ! -s "$TURN_SECRET_FILE" ]]; then
+  ( umask 077; node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex")+"\n")' > "$TURN_SECRET_FILE" )
+fi
+chown root:"$NEST_USER" "$TURN_SECRET_FILE"
+chmod 640 "$TURN_SECRET_FILE"
+
 # ── 7. systemd-Dienst installieren (noch NICHT starten) ──────────────────────
 sed -e "s#__APPDIR__#$APPDIR#g" -e "s#__DATADIR__#$DATADIR#g" \
   "$APPDIR/nest/aregoland-nest.service" > "/etc/systemd/system/$SERVICE_NAME.service"
@@ -310,7 +323,7 @@ chmod 755 /usr/local/bin/aregoland-nest-pair
 # das Nest nur liest.
 mkdir -p "$UPDATE_LIBDIR" "$UPDATE_STATUS_DIR" "$DATADIR/update"
 chmod 755 "$UPDATE_LIBDIR" "$UPDATE_STATUS_DIR"
-cp "$APPDIR/nest/nest-updater.js" "$APPDIR/nest/nest-update.js" "$UPDATE_LIBDIR/"
+cp "$APPDIR/nest/nest-updater.js" "$APPDIR/nest/nest-update.js" "$APPDIR/nest/nest-relay.js" "$UPDATE_LIBDIR/"
 # Der Updater ist ein ES-Modul: ohne package.json mit "type":"module" läse Node
 # seine import-Zeilen nicht.
 printf '{"type":"module"}\n' > "$UPDATE_LIBDIR/package.json"

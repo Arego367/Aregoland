@@ -8,6 +8,9 @@ PathExists=__DATADIR__/update/now
 # 5353: der Schalter „Sicherheitsupdates des Servers" — eine neue policy.json
 # setzt den Server gleich um, nicht erst beim nächsten Timer-Lauf.
 PathChanged=__DATADIR__/update/policy.json
+# 5584: the call relay's choice from the Nest page (ports used / not used /
+# other ports) is set up at once, not only on the next timer run.
+PathChanged=__DATADIR__/update/relay.json
 Unit=aregoland-nest-update.service
 
 [Install]

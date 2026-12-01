@@ -1,0 +1,11 @@
+--- a/daemon/nest/nest-relay.js
++++ b/daemon/nest/nest-relay.js
+@@ -325,7 +325,7 @@
+   const c = normalizeRelay(choice);
+   const block = { want: c.choice, port: c.port, tlsPort: c.tlsPort, minPort: c.minPort, maxPort: c.maxPort, active: false, publicIp: null, error: null, at };
+   try {
+-    if (c.choice !== 'use') {
++    if (c.choice === 'off') {
+       if (!(await deps.unitThere())) return block;
+       await deps.stop();
+       block.active = await deps.isActive();

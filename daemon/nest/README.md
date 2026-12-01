@@ -313,3 +313,14 @@ npx tsx tests/nest-code-s-binding.smoke.mjs # Code S an den Nest-Schlüssel gebu
 
 Die Smokes für die Limit-Mathematik und das Ablegen/Holen/Dopplung/Limit hat
 der Schnitt 2870a69d gelöscht.
+
+## Anruf-Relais (5584)
+
+Das Nest kann den Start der Anrufe seiner Person weiterleiten (coturn, TURN).
+Die Gespräche bleiben Ende-zu-Ende verschlüsselt; coturn schreibt kein Protokoll
+und behält nichts. **Der Installer öffnet keinen Port** und fasst weder Firewall
+noch Router an — er legt nur das eigene Geheimnis `/etc/aregoland-nest-turn.secret`
+an. Welche Ports für Anrufe genutzt werden (Vorgabe 3478 UDP/TCP, 5349 TCP,
+49152–49251 UDP), entscheidet die Person auf der Nest-Seite der App: nutzen,
+nicht nutzen oder andere Ports. Erst dann richtet der Updater (root) coturn als
+`aregoland-nest-turn.service` ein. Regeln: `nest/nest-relay.js`, Karte 10.74.
