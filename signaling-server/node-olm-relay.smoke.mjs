@@ -56,7 +56,7 @@ import { createWsClient } from '../daemon/ws-client.js';
 import { createNodeOlm } from '../daemon/node-olm.js';
 import { wipeNodeKeys, revokedMark } from '../daemon/revocation.js';
 import { loadOlmCore } from '../daemon/olm-core.js';
-import { canonicalBundleString, canonicalOlmBundleString } from '../daemon/member-bundle.js';
+import { canonicalBundleString } from '../daemon/member-bundle.js';
 import { canonicalNodeMlsKeyPackagesString } from '../daemon/node-mls.js';
 import { signWithKey } from '../daemon/identity.js';
 
@@ -212,10 +212,9 @@ const core = await loadOlmCore();
 async function olmSeite(who) {
   const account = new core.OlmAccount();
   account.generateFallbackKey();
-  const unsigned = { v: 1, deviceId: who.id, signalIdentityKey: 'sigid', registrationId: 7, signedPreKeyId: 1, signedPreKey: 'spk', signedPreKeySignature: 'spks' };
   const olm = { identityKey: account.curve25519Key(), fallbackKey: account.fallbackKey() };
-  const bundle = { ...unsigned, accountSig: await sign(who.priv, canonicalBundleString(unsigned)),
-    olm: { ...olm, sig: await sign(who.priv, canonicalOlmBundleString(unsigned, olm)) } };
+  const unsigned = { v: 2, deviceId: who.id, registrationId: 7, olm };
+  const bundle = { ...unsigned, accountSig: await sign(who.priv, canonicalBundleString(unsigned)) };
   return { account, bundle, session: null };
 }
 async function senden(who, seite, nodeId, keys, payload, { badSignature = false, token = null } = {}) {
