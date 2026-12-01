@@ -9,6 +9,7 @@
  * `verify` additionally opens every vector again with the app's own reader.
  */
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -440,7 +441,8 @@ const FILES: VectorFile[] = [
   { file: 'nest.json', ...nest },
   { file: 'sealed-store.json', ...sealed },
   { file: 'cloud.json', ...cloud },
-  { file: 'space.json', ...space },
+  // 5580: own process — background house sync left by earlier writers drew from this writer's random stream (flaky space.json).
+  { file: 'space.json', build: () => isolatedBuild('space'), check: space.check },
   { file: 'guardian.json', ...guardian },
   { file: 'delivery-rules.json', ...delivery },
   { file: 'olm.json', ...olm },
@@ -993,6 +995,30 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /** A writer's build in a fresh process (see `vectors/isolated.ts`). */
 async function isolatedBuild(name: string): Promise<unknown> {
+  return isolatedBuildSync(name);
+}
+
+/**
+ * 5580: a writer run in this process can be disturbed by work earlier writers
+ * left running (timers, background sync) — it draws from the random stream
+ * installed for the next writer, and the file differs only now and then. When an
+ * in-process writer's bytes differ from the committed file, it is built once
+ * more in a process of its own; if that matches, the cause is named so the
+ * writer gets `isolatedBuild` instead of a mystery red. The red stays.
+ */
+function orderGuard(f: (typeof FILES)[number], data: string): void {
+  const name = f.file.replace(/\.json$/, '');
+  if (String(f.build).includes('isolatedBuild') || !existsSync(path.join(HERE, 'vectors', `${name}.ts`))) return;
+  const committed = path.join(HERE, '../../native/shared/generated/vectors', f.file);
+  if (!existsSync(committed) || readFileSync(committed, 'utf-8') === data) return;
+  let alone: string;
+  try { alone = stableJson(isolatedBuildSync(name)); } catch { return; }
+  if (alone !== readFileSync(committed, 'utf-8')) return;
+  console.error(`vectors: ${f.file} differs only when its writer runs after the others in this process — built alone it matches. `
+    + `Give it its own process: { file: '${f.file}', build: () => isolatedBuild('${name}'), check: … } (5580).`);
+}
+
+function isolatedBuildSync(name: string): unknown {
   const tsx = path.join(HERE, '../../node_modules/.bin/tsx');
   return JSON.parse(execFileSync(tsx, [path.join(HERE, 'vectors/isolated.ts'), name], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 }));
 }
@@ -1514,7 +1540,11 @@ export const part: Part = {
   committed: true,
   async generate() {
     const out: Output[] = [{ path: 'vectors/README.md', data: README }];
-    for (const f of FILES) out.push({ path: `vectors/${f.file}`, data: stableJson(await f.build()) });
+    for (const f of FILES) {
+      const data = stableJson(await f.build());
+      orderGuard(f, data);
+      out.push({ path: `vectors/${f.file}`, data });
+    }
     return out;
   },
   async verify(_root, outputs) {
