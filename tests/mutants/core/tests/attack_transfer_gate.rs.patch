@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/transfer_gate.rs
++++ b/core/src/cards/app/transfer_gate.rs
+@@ -115,7 +115,7 @@
+ 
+ /// Has a more important class than `rank` something to do?
+ pub fn higher_busy(rank: usize, active: &[f64; 3]) -> bool {
+-    active.iter().take(rank).any(|n| *n > 0.0)
++    active.iter().take(rank + 1).any(|n| *n > 0.0) /* mutant 4933g: a class steps back for its own rank */
+ }
+ 
+ /// How long to nap before the next look, `None` when the piece may go.
