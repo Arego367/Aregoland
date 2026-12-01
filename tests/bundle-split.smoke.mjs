@@ -140,8 +140,7 @@ const statischeImporte = (inhalt) =>
     "LockScreen",             // App-Sperre, synchron beim ersten Frame
     "SecurityGateScreen",     // Sicherheits-Gate, direkt nach dem ersten Frame
     "OnboardingScreen",       // Erst-Einrichtung
-    "UpdateRequiredScreen",   // Update-Zwang, immer gemountet
-    "NativeUpdateRequiredScreen",
+    "NativeUpdateRequiredScreen", // Update-Zwang der Hülle, immer gemountet
     "AccountEndedScreen",     // Konto beendet (2099d): ersetzt beim Start die App und traegt
                               // die Notfallhilfe (R3) samt Rettung (S15) — beides muss ohne
                               // Netz stehen, ein fehlendes Stueck darf es nicht verschlucken

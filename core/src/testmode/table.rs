@@ -81,6 +81,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.dialog-centre", "connection", &[], &["0.1", "0.1.8"], &["sheet", "card", "rows"], None),
     // 4193p: „Neue Version bereit" in the banner row (0.1.79), a stand-in restart — nothing restarts.
     row("connection.update-ready", "connection", &[], &["0.1.79"], &["entry", "restart", "dismiss", "reopen"], None),
+    // 5548: the silent restart after 10 min in the background, every platform (2.9.2).
+    row("connection.silent-restart", "connection", &[], &["2.9.2"], &["rule", "typed"], None),
     // 3202br: what cover 3202 changed, on every test device — the notification
     // texts the page hands the closed-app paths (2.4.53), the seal key a short
     // code carries (4.17), the receive latch (0.35), the PC cloud folder (10.4).

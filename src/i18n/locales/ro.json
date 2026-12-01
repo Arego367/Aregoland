@@ -4623,10 +4623,7 @@
   "version": {
     "updateApplying": "Se actualizează …",
     "updateApplyAria": "Actualizează aplicația acum la noua versiune",
-    "updateRequiredTitle": "Actualizare necesară",
-    "updateRequiredDesc": "Această versiune este prea veche. Te rugăm să actualizezi acum ca să poți continua să folosești Aregoland.",
     "updateRequiredCta": "Actualizează acum",
-    "updateRequiredServerInfo": "Versiunea curentă a serverului: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Versiune nouă a aplicației în Play Store",
     "nativeUpdateAvailableDesc": "Te rugăm să actualizezi aplicația Aregoland din Play Store.",
     "nativeUpdateOpen": "Deschide în Play Store",

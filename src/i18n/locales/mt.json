@@ -4055,10 +4055,7 @@
   "version": {
     "updateApplying": "Qed jiġi aġġornat …",
     "updateApplyAria": "Aġġorna l-app issa għall-verżjoni l-ġdida",
-    "updateRequiredTitle": "Meħtieġ aġġornament",
-    "updateRequiredDesc": "Din il-verżjoni hija antika wisq. Jekk jogħġbok aġġorna issa biex tkompli tuża Aregoland.",
     "updateRequiredCta": "Aġġorna issa",
-    "updateRequiredServerInfo": "Verżjoni attwali tas-server: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Verżjoni ġdida tal-app fil-Play Store",
     "nativeUpdateAvailableDesc": "Jekk jogħġbok aġġorna l-app Aregoland fil-Play Store.",
     "nativeUpdateOpen": "Iftaħ fil-Play Store",

@@ -4050,10 +4050,7 @@
   "version": {
     "updateApplying": "Oppdaterer …",
     "updateApplyAria": "Oppdater appen til ny versjon nå",
-    "updateRequiredTitle": "Oppdatering nødvendig",
-    "updateRequiredDesc": "Denne versjonen er for gammel. Oppdater nå for å fortsette å bruke Aregoland.",
     "updateRequiredCta": "Oppdater nå",
-    "updateRequiredServerInfo": "Nåværende serverversjon: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Ny app-versjon i Play Store",
     "nativeUpdateAvailableDesc": "Oppdater Aregoland-appen i Play Store.",
     "nativeUpdateOpen": "Åpne i Play Store",

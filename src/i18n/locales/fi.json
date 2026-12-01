@@ -4055,10 +4055,7 @@
   "version": {
     "updateApplying": "Päivitetään …",
     "updateApplyAria": "Päivitä sovellus nyt uuteen versioon",
-    "updateRequiredTitle": "Päivitys vaaditaan",
-    "updateRequiredDesc": "Tämä versio on liian vanha. Päivitä nyt, jotta voit jatkaa Aregolandin käyttöä.",
     "updateRequiredCta": "Päivitä nyt",
-    "updateRequiredServerInfo": "Nykyinen palvelinversio: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Uusi sovellusversio Play Storessa",
     "nativeUpdateAvailableDesc": "Päivitä Aregoland-sovellus Play Storessa.",
     "nativeUpdateOpen": "Avaa Play Storessa",

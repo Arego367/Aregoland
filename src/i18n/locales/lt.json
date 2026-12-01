@@ -4053,10 +4053,7 @@
   "version": {
     "updateApplying": "Atnaujinama…",
     "updateApplyAria": "Atnaujinti programėlę į naują versiją dabar",
-    "updateRequiredTitle": "Reikalingas atnaujinimas",
-    "updateRequiredDesc": "Ši versija per sena. Atnaujinkite dabar, kad galėtumėte toliau naudotis Aregoland.",
     "updateRequiredCta": "Atnaujinti dabar",
-    "updateRequiredServerInfo": "Dabartinė serverio versija: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Nauja programėlės versija Play Store",
     "nativeUpdateAvailableDesc": "Atnaujinkite Aregoland programėlę Play Store.",
     "nativeUpdateOpen": "Atidaryti Play Store",

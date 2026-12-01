@@ -4051,10 +4051,7 @@
   "version": {
     "updateApplying": "Aktualizuje se …",
     "updateApplyAria": "Aktualizovat aplikaci na novou verzi",
-    "updateRequiredTitle": "Vyžadována aktualizace",
-    "updateRequiredDesc": "Tato verze je příliš stará. Aktualizuj prosím teď, abys mohl/a dál používat Aregoland.",
     "updateRequiredCta": "Aktualizovat teď",
-    "updateRequiredServerInfo": "Aktuální verze serveru: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Nová verze aplikace v Play Store",
     "nativeUpdateAvailableDesc": "Aktualizuj prosím aplikaci Aregoland v Play Store.",
     "nativeUpdateOpen": "Otevřít v Play Store",

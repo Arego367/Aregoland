@@ -4055,10 +4055,7 @@
   "version": {
     "updateApplying": "Frissítés folyamatban …",
     "updateApplyAria": "Az alkalmazás frissítése most az új verzióra",
-    "updateRequiredTitle": "Frissítés szükséges",
-    "updateRequiredDesc": "Ez a verzió túl régi. Kérjük, frissíts most, hogy tovább használhasd az Aregoland-ot.",
     "updateRequiredCta": "Frissítés most",
-    "updateRequiredServerInfo": "Aktuális szerververzió: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Új alkalmazásverzió a Play Store-ban",
     "nativeUpdateAvailableDesc": "Kérjük, frissítsd az Aregoland alkalmazást a Play Store-ban.",
     "nativeUpdateOpen": "Megnyitás a Play Store-ban",

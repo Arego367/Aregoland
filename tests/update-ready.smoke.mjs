@@ -7,6 +7,8 @@
 // version as staged (nothing new yet → no row), then the newer one (→ row,
 // its subscribers told once). Nothing may restart or reload by itself.
 //
+// 5548: the row (isUpdateNoticeDue) only after 24 h behind live.
+//
 // Runs as:  npx tsx tests/update-ready.smoke.mjs
 
 const LOCAL = 'a'.repeat(40);
@@ -72,6 +74,22 @@ await vs.checkForNewerVersionNow();
 await settle();
 expect('a later poll tells nobody again', told, 1);
 expect('nothing restarted or reloaded by itself', { reloads, restart: calls.includes('plugin:process|restart') }, { reloads: 0, restart: false });
+
+// 5548 (Aras 5548p): the row itself waits until the running version has been
+// behind live for 24 h — before that the silent restart is meant to do it.
+let noticeTold = 0;
+vs.subscribeUpdateNotice(() => { noticeTold++; });
+expect('5548: ready, but behind for less than 24 h → no notice yet', vs.isUpdateNoticeDue(), false);
+const realNow = Date.now;
+Date.now = () => realNow() + 25 * 60 * 60 * 1000;
+try {
+  await vs.checkForNewerVersionNow();
+  await settle();
+} finally {
+  Date.now = realNow;
+}
+expect('5548: ready and behind for 25 h → the notice is due', vs.isUpdateNoticeDue(), true);
+expect('5548: …and its subscriber was told', noticeTold > 0, true);
 
 if (failed) process.exit(1);
 console.log('update-ready: all green');

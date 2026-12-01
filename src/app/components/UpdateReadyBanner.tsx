@@ -4,7 +4,7 @@ import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import LiveRegion from "./LiveRegion";
 import { BannerEntry } from "./BannerRow";
-import { applyVersionUpdate, isUpdateReady, subscribeUpdateReady } from "@/app/lib/version-sync";
+import { applyVersionUpdate, isUpdateNoticeDue, subscribeUpdateNotice } from "@/app/lib/version-sync";
 import { isEmbeddedShell } from "@/app/lib/server-base";
 import { getShellInfo } from "@/app/lib/native/bridge";
 
@@ -13,7 +13,9 @@ import { getShellInfo } from "@/app/lib/native/bridge";
  * Aras 4193o, sheet `Neustart-Hinweis-4193.html`).
  *
  * The new content has been fetched in the background and lies ready, but this
- * session still shows the old one ({@link isUpdateReady}). Without the row a
+ * session still shows the old one. Since 5548 (Aras 5548p) the row waits until
+ * that has lasted 24 h ({@link isUpdateNoticeDue}); before, the silent restart
+ * after 10 minutes in the background takes the new version unseen. Without the row a
  * finished change stayed invisible until a second real start, and on Windows
  * the X only hides the app (4193k).
  *
@@ -124,7 +126,7 @@ export function UpdateReadyGate({ ready, screen, children }: { ready: boolean; s
 }
 
 export default function UpdateReadyBanner({ screen }: { screen: string }) {
-  const ready = useSyncExternalStore(subscribeUpdateReady, isUpdateReady, () => false);
+  const ready = useSyncExternalStore(subscribeUpdateNotice, isUpdateNoticeDue, () => false);
   // The announcement area stands always (0.1.64) — empty instead of gone, or
   // the row would arrive silent mid-session (same build as its neighbours).
   return (

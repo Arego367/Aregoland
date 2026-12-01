@@ -4050,10 +4050,7 @@
   "version": {
     "updateApplying": "Актуализира се …",
     "updateApplyAria": "Актуализиране на приложението до новата версия сега",
-    "updateRequiredTitle": "Необходима е актуализация",
-    "updateRequiredDesc": "Тази версия е твърде стара. Моля, актуализирай сега, за да продължиш да използваш Aregoland.",
     "updateRequiredCta": "Актуализация сега",
-    "updateRequiredServerInfo": "Актуална версия на сървъра: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Нова версия на приложението в Play Store",
     "nativeUpdateAvailableDesc": "Моля, актуализирай приложението Aregoland в Play Store.",
     "nativeUpdateOpen": "Отваряне в Play Store",

@@ -4050,10 +4050,7 @@
   "version": {
     "updateApplying": "Wordt bijgewerkt …",
     "updateApplyAria": "App nu bijwerken naar nieuwe versie",
-    "updateRequiredTitle": "Bijwerken vereist",
-    "updateRequiredDesc": "Deze versie is te oud. Werk nu bij om Aregoland te blijven gebruiken.",
     "updateRequiredCta": "Nu bijwerken",
-    "updateRequiredServerInfo": "Huidige serverversie: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Nieuwe app-versie in de Play Store",
     "nativeUpdateAvailableDesc": "Werk de Aregoland-app bij in de Play Store.",
     "nativeUpdateOpen": "Openen in Play Store",

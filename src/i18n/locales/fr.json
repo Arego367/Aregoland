@@ -4055,10 +4055,7 @@
   "version": {
     "updateApplying": "Mise à jour …",
     "updateApplyAria": "Mettre l'application à jour vers la nouvelle version maintenant",
-    "updateRequiredTitle": "Mise à jour requise",
-    "updateRequiredDesc": "Cette version est trop ancienne. Mets à jour maintenant pour continuer à utiliser Aregoland.",
     "updateRequiredCta": "Mettre à jour maintenant",
-    "updateRequiredServerInfo": "Version actuelle du serveur : {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Nouvelle version de l'application sur le Play Store",
     "nativeUpdateAvailableDesc": "Mets à jour l'application Aregoland sur le Play Store.",
     "nativeUpdateOpen": "Ouvrir dans le Play Store",

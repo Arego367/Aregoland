@@ -4051,10 +4051,7 @@
   "version": {
     "updateApplying": "Tiek atjaunināts …",
     "updateApplyAria": "Atjaunināt lietotni tagad uz jauno versiju",
-    "updateRequiredTitle": "Nepieciešams atjauninājums",
-    "updateRequiredDesc": "Šī versija ir novecojusi. Lūdzu, atjaunini tagad, lai turpinātu lietot Aregoland.",
     "updateRequiredCta": "Atjaunināt tagad",
-    "updateRequiredServerInfo": "Pašreizējā servera versija: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Jauna lietotnes versija Play Store",
     "nativeUpdateAvailableDesc": "Lūdzu, atjaunini Aregoland lietotni Play Store.",
     "nativeUpdateOpen": "Atvērt Play Store",

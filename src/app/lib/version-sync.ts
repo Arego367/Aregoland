@@ -8,7 +8,8 @@
  *                                Version im Hintergrund bereit. Sie wird erst
  *                                beim nächsten ECHTEN Kaltstart aktiv — die
  *                                laufende Sitzung wird nie unterbrochen.
- *   * Phase 2 (hard, > 24 h)   → UpdateRequiredScreen blockiert die App.
+ *   * Phase 2 (hard, > 24 h)   → der Hinweis „Neue Version bereit" darf
+ *                                erscheinen (5548; der Vollbild-Zwang ist weg).
  *
  * Die Frist wird in localStorage als „seit-wann-veraltet"-Zeitstempel pro
  * Server-Commit gespeichert. Beim Wechsel des lokalen Bundles wird der
@@ -377,12 +378,13 @@ export async function applyVersionUpdateIf(stillGo: () => boolean, wait: StageWa
  * beides; darum passiert er nicht mehr von selbst — mit einer Ausnahme seit
  * 5216f (Aras 5216d): eingebettet, nach mindestens einer Stunde im Hintergrund,
  * mit bereitliegender neuer Version, ohne Anruf und ohne getippten Text
- * ({@link silentRestartDue}).
+ * ({@link silentRestartDue}). Seit 5548 (Aras 5548n/5548t): nach 10 Minuten
+ * im Hintergrund, und im Browser genauso.
  *
- * Der Hard-Block (`UpdateRequiredScreen`) bleibt als optionaler „Pflicht-Update-
- * sofort“-Kanal für Breaking-Changes erhalten und ist hier bewusst nicht
- * angefasst — dort lädt der Nutzer mit Ansage und auf eigenen Knopfdruck.
- * Native-APK-Updates laufen weiterhin über den Play Store
+ * Den Vollbild-Zwang „Aktualisieren erforderlich" gibt es seit 5548 (Aras
+ * 5548r) nicht mehr: still neu gestartet wird nach 10 Minuten im Hintergrund,
+ * und wer nie im Hintergrund war, sieht nach 24 Stunden den Hinweis oben
+ * ({@link isUpdateNoticeDue}). Native-APK-Updates laufen weiterhin über den Play Store
  * (`NativeUpdateBanner`) — ein Reload kann die nicht aktualisieren.
  *
  * Läuft als globaler Singleton, einmal aus main.tsx gestartet.
@@ -415,6 +417,25 @@ export function isUpdateReady(): boolean {
 export function subscribeUpdateReady(listener: () => void): () => void {
   updateReadyListeners.add(listener);
   return () => { updateReadyListeners.delete(listener); };
+}
+
+/**
+ * 5548 (Aras 5548p) — the notice „Neue Version bereit" is due only once the
+ * new version lies ready AND the running one has been behind live for the
+ * hard-after time (24 h, the core's drift `hard`, counted per own bundle).
+ * Before that the silent restart (10 min in the background) is meant to do it
+ * unseen; a release several times a day no longer shows a row each time.
+ */
+export function isUpdateNoticeDue(): boolean {
+  return updateReadyNow && storeInfo.state === "hard";
+}
+
+/** `useSyncExternalStore`-shaped subscription to {@link isUpdateNoticeDue}. */
+export function subscribeUpdateNotice(listener: () => void): () => void {
+  const onInfo: VersionListener = () => listener();
+  updateReadyListeners.add(listener);
+  const off = subscribeVersion(onInfo);
+  return () => { updateReadyListeners.delete(listener); off(); };
 }
 
 const INITIAL_STATE: VersionInfo = {
@@ -531,9 +552,14 @@ async function warmServiceWorker(): Promise<boolean> {
  * in the background, the new version already lies ready, no call runs or
  * rings and nothing typed stands unsent on the page, it restarts onto the new
  * version; the person sees the loading screen briefly. Otherwise nothing
- * happens, and the 24-h block (5216e) stays the way of last resort.
+ * happens, and after 24 h the notice with its button stays the way of last
+ * resort (the full-screen block is gone, 5548r).
+ *
+ * 5548 (Aras 5548n): 10 minutes instead of an hour — releases come several
+ * times a day, and nobody should notice them. Since 5548t also in the browser:
+ * there the tab reloads onto the warmed service worker.
  */
-export const SILENT_RESTART_HIDDEN_MS = 60 * 60 * 1000;
+export const SILENT_RESTART_HIDDEN_MS = 10 * 60 * 1000;
 /** Calls that arrive with the wake (a tapped ring) are given this long to show. */
 export const SILENT_RESTART_SETTLE_MS = 3000;
 
@@ -630,9 +656,10 @@ export function startSilentAutoUpdate(): void {
   subscribeVersion(onInfo);
   onInfo(storeInfo);
 
-  // 5216f: back after an hour or more with the new version ready — restart
+  // 5216f: back after the hidden time with the new version ready — restart
   // onto it, unless a call runs or rings or typed text stands on the page.
-  if (embedded) {
+  // 5548t: the browser too (reload onto the warmed service worker).
+  {
     let hiddenAt: number | null = document.visibilityState === "hidden" ? Date.now() : null;
     let restarting = false;
     document.addEventListener("visibilitychange", () => {
@@ -648,7 +675,12 @@ export function startSilentAutoUpdate(): void {
         const busy = silentRestartBusy?.() ?? true;
         if (!silentRestartDue({ hiddenMs, ready: updateReady, busy, typed: pageHoldsTypedText() })) return;
         restarting = true;
-        void otaRestartShell().then((ok) => { if (!ok) restarting = false; }, () => { restarting = false; });
+        const still = () => document.visibilityState === "visible"
+          && !(silentRestartBusy?.() ?? true) && !pageHoldsTypedText();
+        const went = embedded
+          ? otaRestartShell()
+          : applyVersionUpdateIf(still);
+        void went.then((ok) => { if (!ok) restarting = false; }, () => { restarting = false; });
       }, SILENT_RESTART_SETTLE_MS);
     });
   }

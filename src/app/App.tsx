@@ -87,7 +87,6 @@ const CookingScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.cooking));
 const ChatScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.chatConversation, "chatConversation"));
 const CloudScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.cloud));
 const CalendarScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.calendar));
-import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import { useVersionSync, setSilentRestartBusy } from "@/app/lib/version-sync";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
@@ -4946,14 +4945,15 @@ export default function App() {
     || bootProblem !== null;
   answerLockedRef.current = lockOverlayCoversScreen;
 
-  // 2941j: Steht einer der zwei Update-Zwänge (z-[80]/z-[81]), ist alles UNTER
+  // 2941j: Steht der Update-Zwang der Hülle (z-[81]), ist alles UNTER
   // ihm still — die App und die Sperren darunter. Vorher deckte der Zwang nur
   // optisch: ein Tab führte vom einzigen Knopf direkt in die App dahinter.
   // Nicht in `lockOverlayCoversScreen`: der Zwang verrät nichts über einen
   // Menschen, der Beglaubigungs-Hinweis hängt nicht an ihm. Die Geräte-Sperre
   // (z-[90]) liegt darüber und bleibt bedienbar.
   const versionSync = useVersionSync();
-  const updateBlocksScreen = versionSync.state === "hard" || versionSync.nativeState === "hard";
+  // 5548r: der Zwang des Web-Teils ist gestrichen; es bleibt der der Hülle.
+  const updateBlocksScreen = versionSync.nativeState === "hard";
 
   // 1703ay: Was den ganzen Schirm ÜBERDECKT — nicht, was darunter liegt.
   //
@@ -6151,9 +6151,6 @@ export default function App() {
         Dass ein gesperrtes Gerät einen Anruf zeigt und annehmen lässt, bleibt
         so — Aras, 1605g. Was dabei ZU SEHEN ist, entscheidet der Nutzer über
         „Anruf: wer anruft"; darum bekommt der Anruf-Streifen `locked` mit. */}
-    {/* 1261b/38: Versions-Drift — Hard-Block nach Frist. Zeigt Fassungsstand
-        und Bauzeit, nichts über einen Menschen. */}
-    <UpdateRequiredScreen covered={deviceLocked} />
     {/* 1261c: Native-APK-Update via Play Store + Grace-Period (nur Android). */}
     <NativeUpdateRequiredScreen covered={deviceLocked} />
 

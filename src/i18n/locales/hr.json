@@ -4051,10 +4051,7 @@
   "version": {
     "updateApplying": "Ažurira se …",
     "updateApplyAria": "Ažuriraj App sada na novu verziju",
-    "updateRequiredTitle": "Potrebno je ažuriranje",
-    "updateRequiredDesc": "Ova verzija je prestara. Ažuriraj sada kako bi mogao/la nastaviti koristiti Aregoland.",
     "updateRequiredCta": "Ažuriraj sada",
-    "updateRequiredServerInfo": "Trenutna verzija poslužitelja: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Nova App verzija u Play Storeu",
     "nativeUpdateAvailableDesc": "Ažuriraj Aregoland-App u Play Storeu.",
     "nativeUpdateOpen": "Otvori u Play Storeu",

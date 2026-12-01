@@ -29,7 +29,7 @@ const expect = (label, actual, expected) => {
 
 const H = SILENT_RESTART_HIDDEN_MS;
 const base = { hiddenMs: H, ready: true, busy: false, typed: false };
-expect('one hour is 3 600 000 ms', H, 3_600_000);
+expect('ten minutes are 600 000 ms (5548n)', H, 600_000);
 expect('an hour away, ready, quiet → restart', silentRestartDue(base), true);
 expect('longer away → restart', silentRestartDue({ ...base, hiddenMs: 3 * 86_400_000 }), true);
 expect('59 minutes away → no restart', silentRestartDue({ ...base, hiddenMs: H - 60_000 }), false);

@@ -4052,10 +4052,7 @@
   "version": {
     "updateApplying": "Se posodablja …",
     "updateApplyAria": "Posodobi aplikacijo na novo različico zdaj",
-    "updateRequiredTitle": "Potrebna posodobitev",
-    "updateRequiredDesc": "Ta različica je prestara. Posodobi zdaj, da lahko še naprej uporabljaš Aregoland.",
     "updateRequiredCta": "Posodobi zdaj",
-    "updateRequiredServerInfo": "Trenutna različica strežnika: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Nova različica aplikacije v Play Store",
     "nativeUpdateAvailableDesc": "Posodobi aplikacijo Aregoland v Play Store.",
     "nativeUpdateOpen": "Odpri v Play Store",

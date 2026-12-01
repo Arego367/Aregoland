@@ -4054,10 +4054,7 @@
   "version": {
     "updateApplying": "Uuendatakse …",
     "updateApplyAria": "Uuenda rakendus kohe uuele versioonile",
-    "updateRequiredTitle": "Vajalik uuendus",
-    "updateRequiredDesc": "See versioon on liiga vana. Palun uuenda kohe, et Aregolandi kasutamist jätkata.",
     "updateRequiredCta": "Uuenda kohe",
-    "updateRequiredServerInfo": "Praegune serveri versioon: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Uus rakenduse versioon Play Store'is",
     "nativeUpdateAvailableDesc": "Palun uuenda Aregolandi rakendust Play Store'is.",
     "nativeUpdateOpen": "Ava Play Store'is",

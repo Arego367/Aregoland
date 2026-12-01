@@ -4055,10 +4055,7 @@
   "version": {
     "updateApplying": "Γίνεται ενημέρωση…",
     "updateApplyAria": "Ενημέρωση της εφαρμογής τώρα στη νέα έκδοση",
-    "updateRequiredTitle": "Απαιτείται ενημέρωση",
-    "updateRequiredDesc": "Αυτή η έκδοση είναι πολύ παλιά. Κάνε τώρα ενημέρωση για να συνεχίσεις να χρησιμοποιείς το Aregoland.",
     "updateRequiredCta": "Ενημέρωση τώρα",
-    "updateRequiredServerInfo": "Τρέχουσα έκδοση διακομιστή: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Νέα έκδοση της εφαρμογής στο Play Store",
     "nativeUpdateAvailableDesc": "Ενημέρωσε την εφαρμογή Aregoland στο Play Store.",
     "nativeUpdateOpen": "Άνοιγμα στο Play Store",

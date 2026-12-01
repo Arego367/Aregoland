@@ -26235,6 +26235,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.silent-restart",
+            "st": "reihe"
+          },
+          {
             "id": "connection.notif-texts",
             "st": "reihe"
           },
@@ -27148,6 +27152,10 @@
           },
           {
             "id": "connection.update-ready",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.silent-restart",
             "st": "reihe"
           },
           {
@@ -28092,6 +28100,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.silent-restart",
+            "st": "reihe"
+          },
+          {
             "id": "connection.notif-texts",
             "st": "reihe"
           },
@@ -29015,6 +29027,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.silent-restart",
+            "st": "reihe"
+          },
+          {
             "id": "connection.notif-texts",
             "st": "reihe"
           },
@@ -29921,6 +29937,10 @@
           },
           {
             "id": "connection.update-ready",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.silent-restart",
             "st": "reihe"
           },
           {
@@ -30478,6 +30498,7 @@
           "connection.select-touch",
           "connection.dialog-centre",
           "connection.update-ready",
+          "connection.silent-restart",
           "connection.notif-texts",
           "connection.seal-cert",
           "connection.listen-latch",
@@ -30657,6 +30678,7 @@
           "connection.select-touch",
           "connection.dialog-centre",
           "connection.update-ready",
+          "connection.silent-restart",
           "connection.notif-texts",
           "connection.seal-cert",
           "connection.listen-latch",
@@ -30836,6 +30858,7 @@
           "connection.select-touch",
           "connection.dialog-centre",
           "connection.update-ready",
+          "connection.silent-restart",
           "connection.notif-texts",
           "connection.seal-cert",
           "connection.listen-latch",
@@ -31026,6 +31049,7 @@
           "connection.select-touch",
           "connection.dialog-centre",
           "connection.update-ready",
+          "connection.silent-restart",
           "connection.notif-texts",
           "connection.seal-cert",
           "connection.listen-latch",
@@ -31229,6 +31253,7 @@
           "connection.select-touch",
           "connection.dialog-centre",
           "connection.update-ready",
+          "connection.silent-restart",
           "connection.notif-texts",
           "connection.seal-cert",
           "connection.listen-latch",
@@ -33144,6 +33169,18 @@
         "restart",
         "dismiss",
         "reopen"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.silent-restart",
+      "needs": [],
+      "sections": [
+        "2.9.2"
+      ],
+      "steps": [
+        "rule",
+        "typed"
       ]
     },
     {
