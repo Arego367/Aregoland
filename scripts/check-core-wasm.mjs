@@ -181,7 +181,12 @@ export function coreSourcesHash(root = repo) {
 // — the one view merges every put-away stand at the start (`one-view.ts`
 // from App.tsx), so its classes, union and plan are asked from the start.
 // Stated on card 0.134.5.
-export const CORE_START_MODULE_MEASURED = 8_419_574; // the profiles (5460, cover 4455 piece j, card 2 part `profiles`, `account/profiles.rs`: the list as read, the start, the registry and key store following a separated profile, the stands and orphans, a switch's moves, a profile joined, created, followed, hidden, forgotten, deleted) — before it 8_359_381 for the profile merge (5459, cover 4455 piece i, card 2 part `profileMerge`, `account/profile_merge.rs`: the key classes of a put-away stand, the structural union, the kept map, the plan of a stand, its relations and shared items converted) — before it 8_301_398 for the identity join (5458)
+// The files on their way into a chat (5511, cover 4933 piece d): + 8,999
+// bytes (8,451,154 → 8,460,153, main 0c2cd20ef) for
+// `core/src/cards/app/incoming_transfers.rs` — the live line's receive
+// handler asks it at every file head and piece, from the start. Past the
+// margin as the sum with 5484 and 5510 since 8,419,574. Stated on card 0.134.5.
+export const CORE_START_MODULE_MEASURED = 8_460_153; // the files on their way into a chat (5511, cover 4933 piece d, card 0 part `incoming`, `app/incoming_transfers.rs`: the kind a file head announces, the 20-s stall, bytes and percent arrived, a piece never running back, a second head keeping the furthest point, the bar's text) — past the margin as the sum with the auto policy (5484, +5,033) and the tap and preview (5510, +5,672) that rode inside it since 8,419,574 — before it 8_419_574 for the profiles (5460, cover 4455 piece j, card 2 part `profiles`, `account/profiles.rs`: the list as read, the start, the registry and key store following a separated profile, the stands and orphans, a switch's moves, a profile joined, created, followed, hidden, forgotten, deleted) — before it 8_359_381 for the profile merge (5459, cover 4455 piece i, card 2 part `profileMerge`, `account/profile_merge.rs`: the key classes of a put-away stand, the structural union, the kept map, the plan of a stand, its relations and shared items converted) — before it 8_301_398 for the identity join (5458)
 export const CORE_START_MODULE_MARGIN = 32 * 1024;
 export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_MODULE_MARGIN;
 
