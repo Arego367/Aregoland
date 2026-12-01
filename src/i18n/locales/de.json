@@ -10041,6 +10041,16 @@
             "route": "Weg zum Nest und Heimnetz",
             "words": "Texte der Seiten"
           }
+        },
+        "nest-notice": {
+          "title": "Meldung „Dein Nest braucht deine Aufmerksamkeit“",
+          "steps": {
+            "decision": "Melden nur bei neuem, nicht ausgeblendetem Grund",
+            "tag": "Eine Meldung je Nest",
+            "target": "Antippen führt zur Nest-Seite",
+            "switch": "Schalter „Nest“ steht und ist an",
+            "words": "Texte der Meldung"
+          }
         }
       },
       "chat": {

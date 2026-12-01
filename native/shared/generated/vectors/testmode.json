@@ -26087,6 +26087,12 @@
             "t": 900
           },
           {
+            "id": "connection.nest-notice",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "chat.background-fetch",
             "s": "4.*",
             "st": "vorn",
@@ -26420,10 +26426,6 @@
           },
           {
             "id": "connection.nest-view",
-            "st": "reihe"
-          },
-          {
-            "id": "connection.nest-notice",
             "st": "reihe"
           },
           {
@@ -26995,6 +26997,12 @@
             "t": 900
           },
           {
+            "id": "connection.nest-notice",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "chat.background-fetch",
             "s": "4.*",
             "st": "vorn",
@@ -27328,10 +27336,6 @@
           },
           {
             "id": "connection.nest-view",
-            "st": "reihe"
-          },
-          {
-            "id": "connection.nest-notice",
             "st": "reihe"
           },
           {
@@ -27904,6 +27908,12 @@
             "t": 900
           },
           {
+            "id": "connection.nest-notice",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "chat.text",
             "s": "4.*",
             "st": "vorn",
@@ -28265,10 +28275,6 @@
           },
           {
             "id": "connection.nest-view",
-            "st": "reihe"
-          },
-          {
-            "id": "connection.nest-notice",
             "st": "reihe"
           },
           {
@@ -28789,6 +28795,12 @@
             "t": 900
           },
           {
+            "id": "connection.nest-notice",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "chat.text",
             "s": "4.*",
             "st": "vorn",
@@ -29180,10 +29192,6 @@
           },
           {
             "id": "connection.nest-view",
-            "st": "reihe"
-          },
-          {
-            "id": "connection.nest-notice",
             "st": "reihe"
           },
           {
@@ -29678,6 +29686,12 @@
             "t": 900
           },
           {
+            "id": "connection.nest-notice",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "chat.text",
             "s": "4.*",
             "st": "vorn",
@@ -30081,10 +30095,6 @@
           },
           {
             "id": "connection.nest-view",
-            "st": "reihe"
-          },
-          {
-            "id": "connection.nest-notice",
             "st": "reihe"
           },
           {
@@ -35639,7 +35649,9 @@
       "needs": [],
       "sections": [
         "10.60",
-        "2.4.9"
+        "2.4.9",
+        "2.4.31",
+        "4.69"
       ],
       "steps": [
         "decision",
