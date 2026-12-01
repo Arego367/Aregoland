@@ -22,13 +22,17 @@
 //   6  4691c (#215): a knock that never reached the server (`Netzfehler`)
 //      does not spend one of the count — every second knock failed in ~30 ms
 //      and the count still climbed; the real knocks still stop at the cap.
+//   7  5579 (#331): a dead phone is not knocked once a minute — the first
+//      knock goes at once, the gaps after it grow (1, 2, 4, 8, 16 min) and
+//      stop at RESEND_BACKOFF_MAX_MS, even when the curve itself would let
+//      every minute through; an app start in between does not shorten a gap.
 //
 // Runs as:  npx tsx tests/resend-wake-cap.smoke.mjs
 
 import assert from "node:assert/strict";
-import { createResendWaker, RESEND_COUNT_KEEP_MS, RESEND_KNOCKS_PER_ABSENCE, RESEND_SWEEP_MS } from "../src/app/lib/resend-wake.ts";
+import { createResendWaker, RESEND_BACKOFF_MAX_MS, RESEND_COUNT_KEEP_MS, RESEND_KNOCKS_PER_ABSENCE, RESEND_SWEEP_MS } from "../src/app/lib/resend-wake.ts";
 
-function world({ live = true, store, state: carried, start = 1_000_000 } = {}) {
+function world({ live = true, store, state: carried, start = 1_000_000, flatCurve = false } = {}) {
   let now = start;
   let timers = [];
   let seq = 0;
@@ -40,11 +44,12 @@ function world({ live = true, store, state: carried, start = 1_000_000 } = {}) {
     targetOfRoom: () => "child-device",
     hasLiveItem: async () => live,
     // The curve at its cap: a five-minute pause after every knock.
-    nextWakeDueAt: (_t, at) => (state.lastKnock ? Math.max(at, state.lastKnock + 5 * 60_000) : at),
+    // 5579: `flatCurve` — the curve lets every knock through (its first five minutes).
+    nextWakeDueAt: (_t, at) => (state.lastKnock && !flatCurve ? Math.max(at, state.lastKnock + 5 * 60_000) : at),
     knock: async () => {
       state.tries = (state.tries ?? 0) + 1;
       if (state.failEvery && state.tries % state.failEvery === 0) return "Netzfehler";
-      state.knocks += 1; state.lastKnock = now; return "200";
+      state.knocks += 1; state.lastKnock = now; (state.at ??= []).push(now); return "200";
     },
     minGapMs: 20_000,
     firstLookMs: 5_000,
@@ -162,4 +167,30 @@ function world({ live = true, store, state: carried, start = 1_000_000 } = {}) {
   assert.ok(state.tries >= 2 * RESEND_KNOCKS_PER_ABSENCE - 1, `the unsent ones were tried again (${state.tries} tries)`);
   console.log("ok 6 — a knock that never reached the server spends nothing");
   waker.stop();
+}
+
+// 7 — the gaps grow, the first knock is immediate, a start keeps the gap.
+{
+  let kept = {};
+  const store = { load: () => structuredClone(kept), save: (s) => { kept = structuredClone(s); } };
+  let w = world({ store, flatCurve: true });
+  w.waker.consider(["room:child"]);
+  await w.run(5_000);
+  assert.equal(w.state.knocks, 1, "the first knock goes at the first look");
+  await w.run(14 * 60_000);
+  assert.equal(w.state.knocks, 4, `14 min after the first knock: ${w.state.knocks} knocks, not one a minute`);
+  // an app start between two knocks: the next still waits for its gap (8 min after the 4th)
+  w.waker.stop();
+  const at4 = w.state.at[3];
+  w = world({ store, state: w.state, start: w.now(), flatCurve: true });
+  w.waker.consider(["room:child"]);
+  await w.run(at4 + 8 * 60_000 - w.now() - 1);
+  assert.equal(w.state.knocks, 4, "a start does not shorten the gap");
+  await w.run(24 * 3600_000);
+  assert.equal(w.state.knocks, RESEND_KNOCKS_PER_ABSENCE);
+  const gaps = w.state.at.slice(1).map((t, i) => t - w.state.at[i]);
+  assert.deepEqual(gaps.slice(0, 5), [1, 2, 4, 8, 16].map((m) => m * 60_000), `gaps ${gaps}`);
+  assert.ok(gaps.slice(5).every((g) => g === RESEND_BACKOFF_MAX_MS), `capped gaps ${gaps}`);
+  console.log(`ok 7 — gaps ${gaps.map((g) => g / 60_000).join(", ")} min`);
+  w.waker.stop();
 }

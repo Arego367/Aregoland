@@ -1,7 +1,7 @@
 //! Attacks on the resend wake (4454ax, card 0's part `delivery`): answers
 //! that only look like a knock that was not sent, a second look at the same
 //! target while the first knock is still out, more knocks than the minute or
-//! the absence allows, stored counts that are broken, old or forged, a waker
+//! the absence allows, knocks before their grown gap (5579), stored counts that are broken, old or forged, a waker
 //! that was dropped, shapes the face does not know.
 
 use std::sync::Arc;
@@ -86,15 +86,60 @@ fn the_minute_and_the_absence_hold() {
     let b = look(&mut m, id, "b", T0 + 1000);
     assert_eq!(b["do"], "again");
     assert_eq!(b["ms"], MIN - 1000);
+    // 5579: each further knock on its grown gap
+    let mut at = T0;
     for i in 1..12 {
-        assert_eq!(look(&mut m, id, "a", T0 + i * MIN)["do"], "knock");
+        at += gap_after(i);
+        assert_eq!(look(&mut m, id, "a", at)["do"], "knock", "knock {}", i + 1);
     }
-    assert_eq!(look(&mut m, id, "a", T0 + 12 * MIN)["do"], "stop", "thirteenth knock");
+    assert_eq!(look(&mut m, id, "a", at + 24 * 60 * MIN)["do"], "stop", "thirteenth knock");
     let rows = json!([{ "room": "me:a", "target": "a", "busy": false, "absent": true }, { "room": "me:a2", "target": "a", "busy": false, "absent": false }, { "room": "x", "target": null, "busy": false, "absent": true }, { "room": "y", "target": "", "busy": false, "absent": true }]);
     assert_eq!(act(&mut m, json!({ "op": "rwConsider", "id": id, "rooms": rows })).unwrap(), json!([["a", "me:a2"]]));
     // the line came back: the count starts over
-    act(&mut m, json!({ "op": "rwTick", "id": id, "target": "a", "now": T0 + 13 * MIN, "connected": true, "absent": false })).unwrap();
-    assert_eq!(look(&mut m, id, "a", T0 + 14 * MIN)["nth"], 1);
+    act(&mut m, json!({ "op": "rwTick", "id": id, "target": "a", "now": at + 25 * 60 * MIN, "connected": true, "absent": false })).unwrap();
+    assert_eq!(look(&mut m, id, "a", at + 25 * 60 * MIN + MIN)["nth"], 1);
+}
+
+/// 5579: the gap after the `n`-th knock — 1, 2, 4, 8, 16 minutes, then half an hour.
+fn gap_after(n: i64) -> i64 {
+    (MIN << (n - 1).min(16)).min(30 * MIN)
+}
+
+/// 5579: a dead phone is not knocked once a minute — the first knock goes at
+/// once, every further one only after its grown gap; a page started anew
+/// keeps the gap (the last knock is stored), a stored count without it counts
+/// from `since`; the line back starts over with an immediate knock.
+#[test]
+fn the_gap_grows_and_survives_a_start() {
+    let mut m = model();
+    let id = waker(&mut m, None, T0);
+    assert_eq!(look(&mut m, id, "a", T0)["nth"], 1, "the first knock is immediate");
+    let mut at = T0;
+    for n in 1..8 {
+        let early = look(&mut m, id, "a", at + gap_after(n) - 1000);
+        assert_eq!(early["do"], "again", "knock {} a second early", n + 1);
+        assert_eq!(early["ms"], 1000);
+        at += gap_after(n);
+        assert_eq!(look(&mut m, id, "a", at)["nth"], n + 1);
+    }
+    assert_eq!(gap_after(7), 30 * MIN, "the gap stops at half an hour");
+    // the knock's answer names the gap as the next look
+    let next = knocked(&mut m, id, "a", 8, "200", at + 10);
+    assert_eq!(next["ms"], 30 * MIN - 10);
+    let kept = last_save(&look(&mut m, id, "a", at + 30 * MIN));
+    assert_eq!(kept["a"]["last"], at + 30 * MIN);
+    // a new page with the stored count: no knock before the gap ran out
+    let id2 = waker(&mut m, Some(&kept.to_string()), at + 31 * MIN);
+    assert_eq!(look(&mut m, id2, "a", at + 31 * MIN)["do"], "again", "a restart is no reason to knock");
+    assert_eq!(look(&mut m, id2, "a", at + 60 * MIN)["nth"], 10);
+    // a count stored before 5579 (no `last`) counts from `since`
+    let old = json!({ "b": { "roomId": "me:b", "count": 3, "since": T0 } }).to_string();
+    let id3 = waker(&mut m, Some(&old), T0 + MIN);
+    assert_eq!(look(&mut m, id3, "b", T0 + 3 * MIN)["do"], "again");
+    assert_eq!(look(&mut m, id3, "b", T0 + 4 * MIN)["nth"], 4);
+    // the line back: the next absence starts with an immediate knock
+    act(&mut m, json!({ "op": "rwTick", "id": id3, "target": "b", "now": T0 + 5 * MIN, "connected": true, "absent": false })).unwrap();
+    assert_eq!(look(&mut m, id3, "b", T0 + 6 * MIN)["nth"], 1);
 }
 
 /// Broken, zero, old and forged stored counts are not taken; a capped one is.

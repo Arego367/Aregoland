@@ -10,6 +10,8 @@
  *     wake-up is due;
  *   * a knock that was not sent („Netzfehler") gives its count back; the next
  *     look comes after the gap or the target's next due wake-up;
+ *   * 5579: a target's knocks of one absence spread out — the first at once,
+ *     then 1, 2, 4, 8, 16, 30 … minutes after the last (kept with the count);
  *   * the counts kept across a restart for seven days, dropped when the line
  *     came back (the sweep every minute) or a stored count is broken.
  *
@@ -57,6 +59,8 @@ const STEPS: Step[] = [
   { op: 'advance', by: 61_000 },
   { op: 'set', connected: { [room('d')]: false } },
   { op: 'advance', by: 30 * M },
+  // 5579: the gaps grow to half an hour — four hours more reach the cap of twelve
+  { op: 'advance', by: 4 * 60 * M },
   { op: 'stop' },
   { op: 'consider', rooms: [room('e')] },
   { op: 'advance', by: 2 * M },
@@ -140,6 +144,7 @@ export async function build() {
     return {
       about: 'the resend wake (4454ax, card 0 part `delivery`)',
       perMinute: rw.RESEND_WAKE_PER_MINUTE, perAbsence: rw.RESEND_KNOCKS_PER_ABSENCE, keepMs: rw.RESEND_COUNT_KEEP_MS, sweepMs: rw.RESEND_SWEEP_MS,
+      backoffFirstMs: rw.RESEND_BACKOFF_FIRST_MS, backoffMaxMs: rw.RESEND_BACKOFF_MAX_MS,
       steps,
     };
   } finally {

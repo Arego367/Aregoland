@@ -65,6 +65,19 @@
  * several waiting targets this spreads the knocks out; the curve's times are
  * maxima, not a schedule.
  *
+ * THE GAP PER TARGET (5579). Within one absence a target's knocks spread out:
+ * the first goes at once, each further one waits {@link RESEND_BACKOFF_FIRST_MS}
+ * after the last, doubling, up to {@link RESEND_BACKOFF_MAX_MS} (1, 2, 4, 8, 16,
+ * 30, 30 … minutes; twelve knocks span about three and a half hours). Before,
+ * the curve's flat first five minutes and the minute's budget knocked a dead
+ * phone once a minute (#331: 13 pushes in 14 minutes to a phone whose app
+ * process had ended, 4.132 „honest limit"): high-priority pushes that open no
+ * window, which FCM may answer by lowering the priority. The time of the last
+ * knock is kept with the count, so an app start does not shorten a gap; the
+ * line back ends the absence and the next one starts immediate again. A new
+ * SEND still wakes at once (`sendWakeup` at the send), and what the phone gets
+ * on opening stays as it was (`PendingWakeStore`, the wave).
+ *
  * NOT covered: the queues that have no deadline row (the ones that are not
  * delivery orders, pending files or circle queues). They have no deadline the
  * waking could end with (bound 3), so they do not drive it.
@@ -86,11 +99,18 @@ export const RESEND_KNOCKS_PER_ABSENCE = 12;
  */
 export const RESEND_COUNT_KEEP_MS = 7 * 24 * 60 * 60_000;
 
-/** 3536c: one kept count — the room it was spent at, how many knocks, since when. */
+/** 5579: the gap after a target's first knock of an absence; it doubles per knock — the core's number. */
+export const RESEND_BACKOFF_FIRST_MS = 60_000;
+/** 5579: the longest gap between two knocks at one target — the core's number. */
+export const RESEND_BACKOFF_MAX_MS = 30 * 60_000;
+
+/** 3536c: one kept count — the room it was spent at, how many knocks, since when; 5579: when the last one went. */
 export interface ResendSpent {
   roomId: string;
   count: number;
   since: number;
+  /** 5579: the last knock's time (a count kept before 5579 has none — it counts from `since`). */
+  last?: number;
 }
 const MINUTE_MS = 60_000;
 

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use aregoland_core::store::MemoryStore;
 use aregoland_core::transport::delivery::json::{js, Json};
-use aregoland_core::transport::delivery::resend_wake::{RESEND_COUNT_KEEP_MS, RESEND_KNOCKS_PER_ABSENCE, RESEND_SWEEP_MS, RESEND_WAKE_PER_MINUTE};
+use aregoland_core::transport::delivery::resend_wake::{RESEND_BACKOFF_FIRST_MS, RESEND_BACKOFF_MAX_MS, RESEND_COUNT_KEEP_MS, RESEND_KNOCKS_PER_ABSENCE, RESEND_SWEEP_MS, RESEND_WAKE_PER_MINUTE};
 use aregoland_core::viewmodel::{AppModel, Card, Changes, Clock, Context};
 use aregoland_core::world::World;
 use serde_json::{json, Value};
@@ -218,6 +218,8 @@ impl Page {
 fn the_numbers_are_the_webs() {
     let v = vectors();
     assert_eq!((json!(RESEND_WAKE_PER_MINUTE), n(RESEND_KNOCKS_PER_ABSENCE), n(RESEND_COUNT_KEEP_MS), n(RESEND_SWEEP_MS)), (v["perMinute"].clone(), v["perAbsence"].clone(), v["keepMs"].clone(), v["sweepMs"].clone()));
+    // 5579: the gaps between a target's knocks
+    assert_eq!((n(RESEND_BACKOFF_FIRST_MS), n(RESEND_BACKOFF_MAX_MS)), (v["backoffFirstMs"].clone(), v["backoffMaxMs"].clone()));
 }
 
 #[test]

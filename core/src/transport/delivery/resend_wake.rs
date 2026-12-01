@@ -10,7 +10,12 @@
 //! * a look: a connected room forgets the target's count; only an absent peer
 //!   with a live item is knocked, not before its own next wake-up is due and
 //!   at most [`RESEND_WAKE_PER_MINUTE`] knock a minute across all targets;
-//! * a knock that was not sent („Netzfehler") gives its count back; the next
+//! * 5579: a target's knocks within one absence spread out — the first is
+//!   immediate, each further one waits [`resend_backoff_ms`] after the last
+//!   (1, 2, 4, 8, 16 minutes, then [`RESEND_BACKOFF_MAX_MS`]). A phone whose
+//!   app process ended answers no knock (4.132 „honest limit“); knocking it
+//!   once a minute only stacks high-priority pushes without a visible result;
+////! * a knock that was not sent („Netzfehler") gives its count back; the next
 //!   look comes after the platform's gap or the target's next due wake-up;
 //! * the counts are kept across a restart for [`RESEND_COUNT_KEEP_MS`] and
 //!   dropped when the line came back (the sweep every [`RESEND_SWEEP_MS`]).
@@ -18,7 +23,9 @@
 //! Each `createResendWaker` is one [`ResendWaker`]; the platform keeps its
 //! timers, its stop, the readings (presence, connection, live items, the next
 //! wake-up) and the knock itself. Every stored count is the text
-//! `JSON.stringify` writes of `{target: {roomId, count, since}}` in Map order.
+//! `JSON.stringify` writes of `{target: {roomId, count, since, last}}` in Map
+//! order (`last`, the last knock's time, since 5579; a kept count without it
+//! counts from `since`).
 
 use super::json::Json;
 use crate::js::{js_num, js_str};
@@ -28,6 +35,18 @@ pub const RESEND_KNOCKS_PER_ABSENCE: f64 = 12.0;
 pub const RESEND_COUNT_KEEP_MS: f64 = 7.0 * 24.0 * 60.0 * 60_000.0;
 const MINUTE_MS: f64 = 60_000.0;
 pub const RESEND_SWEEP_MS: f64 = MINUTE_MS / RESEND_WAKE_PER_MINUTE as f64;
+/// 5579: the gap after a target's first knock of an absence; it doubles per knock.
+pub const RESEND_BACKOFF_FIRST_MS: f64 = MINUTE_MS;
+/// 5579: the gap never grows past half an hour — a device that comes back waits at most that for its knock.
+pub const RESEND_BACKOFF_MAX_MS: f64 = 30.0 * MINUTE_MS;
+
+/// 5579: how long after the `count`-th knock of an absence the next may go.
+pub fn resend_backoff_ms(count: f64) -> f64 {
+    if !(count >= 1.0) {
+        return 0.0;
+    }
+    (RESEND_BACKOFF_FIRST_MS * 2f64.powf((count - 1.0).min(16.0))).min(RESEND_BACKOFF_MAX_MS)
+}
 /// The answer of a knock that never went out.
 const NOT_SENT: &str = "Netzfehler";
 
@@ -36,6 +55,8 @@ struct Spent {
     room: String,
     count: f64,
     since: f64,
+    /// 5579: when the last knock went out.
+    last: f64,
 }
 
 #[derive(Debug, Default)]
@@ -69,7 +90,8 @@ impl ResendWaker {
                 if !(count > 0.0) || !(now - since < RESEND_COUNT_KEEP_MS) {
                     continue;
                 }
-                w.put(target, Spent { room: room.to_string(), count, since });
+                let last = s.field("last").and_then(Json::num).filter(|l| l.is_finite()).unwrap_or(since);
+                w.put(target, Spent { room: room.to_string(), count, since, last });
             }
         }
         w
@@ -98,7 +120,7 @@ impl ResendWaker {
         let members: Vec<String> = self
             .spent
             .iter()
-            .map(|(t, s)| format!("{}:{{\"roomId\":{},\"count\":{},\"since\":{}}}", js_str(t), js_str(&s.room), js_num(s.count), js_num(s.since)))
+            .map(|(t, s)| format!("{}:{{\"roomId\":{},\"count\":{},\"since\":{},\"last\":{}}}", js_str(t), js_str(&s.room), js_num(s.count), js_num(s.since), js_num(s.last)))
             .collect();
         format!("{{{}}}", members.join(","))
     }
@@ -107,6 +129,11 @@ impl ResendWaker {
         let n = self.spent.len();
         self.spent.retain(|(_, s)| !(now - s.since >= RESEND_COUNT_KEEP_MS));
         self.spent.len() != n
+    }
+
+    /// 5579: when the target's next knock of this absence may go (the first: at once).
+    fn backoff_due(&self, target: &str) -> f64 {
+        self.get(target).map_or(0.0, |s| s.last + resend_backoff_ms(s.count))
     }
 
     fn capped(&self, target: &str) -> bool {
@@ -160,7 +187,7 @@ impl ResendWaker {
         if !live {
             return Look::Stop;
         }
-        let due = next_due.max(self.budget_free_at(now));
+        let due = next_due.max(self.backoff_due(target)).max(self.budget_free_at(now));
         if due > now {
             return Look::Again(due - now);
         }
@@ -168,7 +195,7 @@ impl ResendWaker {
         let before = self.get(target).cloned();
         let nth = before.as_ref().map_or(0.0, |s| s.count) + 1.0;
         let since = before.as_ref().map_or(now, |s| s.since);
-        self.put(target, Spent { room: room.to_string(), count: nth, since });
+        self.put(target, Spent { room: room.to_string(), count: nth, since, last: now });
         saves.push(self.stored());
         self.before.push((target.to_string(), nth, before));
         Look::Knock(nth)
@@ -188,7 +215,7 @@ impl ResendWaker {
             }
             saves.push(self.stored());
         }
-        gap.max(next_due - after).max(0.0)
+        gap.max(next_due - after).max(self.backoff_due(target) - after).max(0.0)
     }
 
     /// The sweep, first half (`forgetReturned`): expired counts leave; the
