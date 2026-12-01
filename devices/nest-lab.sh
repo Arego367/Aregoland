@@ -31,8 +31,8 @@
 #   kz-device nest start <folder> nest-lab versions
 #       which daemon each unit runs, and the laid ones.
 #
-# The Galaxy reaches aregoland-nest2 through the laptop (devices/nest-galaxy.ps1,
-# relay to 8766). Runs as the VM's job user `test`, which has sudo (4237o).
+# The Galaxy reaches aregoland-nest through the laptop (devices/nest-galaxy.ps1,
+# relay to 8765; `on second` = aregoland-nest2 on 8766, 5665). Runs as the VM's job user `test`, which has sudo (4237o).
 # A test tool, never shipped (3273c).
 set -euo pipefail
 S="sudo -n"

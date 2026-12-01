@@ -17,7 +17,9 @@
 #
 # In the app: Wolke → Menü → „Nest hinzufügen“ → „Code eingeben“ → Code S →
 # „Annehmen“ → Code A. The Galaxy reaches this Nest through the laptop
-# (devices/nest-galaxy.ps1: relay to port 8766 + adb reverse) as http://127.0.0.1:8765.
+# (devices/nest-galaxy.ps1 `on second`: relay to port 8766 + adb reverse) as
+# http://127.0.0.1:8765. Since 5665 the Galaxy's app is a device of the FIRST
+# Nest's account instead (devices/README.md „The Galaxy on the first Nest“).
 # Runs as the VM's job user `test`, which has sudo (4237o). A test tool, never shipped (3273c).
 set -euo pipefail
 APPDIR=/opt/aregoland-nest

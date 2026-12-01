@@ -1,0 +1,28 @@
+# 5665, part 2 of 2: the 6-character code the Linux app showed after
+# "Geraet verbinden" goes into the Galaxy (part 1 left it on that screen).
+#   adb-steps devices/steps/nest-first-galaxy-2.txt a=RZGL618P50X apkg=eu.aregoland.app pair=<6 characters>
+# Afterwards the Galaxy is a device of the live account: the Nest's address
+# (http://127.0.0.1:8765, set on the Linux app) comes to it by itself, and the
+# laptop's relay (nest-galaxy on) carries it to the first Nest.
+pkg {apkg}
+on {a}
+tap-field~ Code vom anderen Gerät
+type {pair}
+back
+sleep 1
+tap Verbinden|Connect
+# "Neues Geraet - was soll zurueckkommen?": everything comes back (3495as)
+tap? Zurückholen
+wait~ Menschen|People 90
+# confirmed once, the device counts as the account's in shared groups (3495as)
+tap? Gerät bestätigen|Confirm device
+# P240 needs the closed-app notice: the system question is answered here
+grant POST_NOTIFICATIONS
+sleep 5
+shot galaxy-linked
+# the Nest's address travelled from the Linux app: Wolke shows the Nest
+reach Wolke|Cloud
+tap Wolke|Cloud
+sleep 20
+screen
+shot galaxy-wolke

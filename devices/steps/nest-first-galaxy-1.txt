@@ -1,0 +1,29 @@
+# 5665, part 1 of 2: the Galaxy's REAL app (eu.aregoland.app) as a further
+# device of the live account that the Nest-Test VM's FIRST Nest is paired to
+# (the Linux VM's app, 4237) - for card 10 P240 and every Nest point on the
+# phone. Again after every replace-install (store check) wiped the phone.
+# The whole order (relays, Linux side, part 2): devices/README.md
+# "The Galaxy on the first Nest (5665)".
+# WIPES the app on the Galaxy first (its own account there is gone) - only
+# with wipe=yes on the command line, so nobody runs it by accident:
+#   adb-steps devices/steps/nest-first-galaxy-1.txt a=RZGL618P50X apkg=eu.aregoland.app wipe=yes
+# Ends on the screen that waits for the 6-character code; the log line
+# `{devcode} = AG1d:...` is this device's code - paste it into the Linux app
+# (Wolke -> Geraete -> "Geraet verbinden" -> "Code einfuegen statt scannen").
+pkg {apkg}
+on {a}
+require wipe yes
+wipe-app
+launch
+# a wiped app takes its time for the first screen (3495al)
+sleep 15
+# battery optimisation question, language, privacy consent (each only if it shows)
+tap? OK
+tap? Deutsch
+tap? Weiter|Continue
+tap? Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten wie dort beschrieben zu.|I have read the privacy policy and agree to my data being processed as described there.
+tap? Weiter|Continue
+tap? Erlauben|Allow
+tap~ Vorhandenes Konto hinzufügen|Assign this device to an account
+read (AG1d:[A-Za-z0-9:_-]{20,}) into devcode
+shot galaxy-devcode

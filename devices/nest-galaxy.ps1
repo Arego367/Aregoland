@@ -1,24 +1,35 @@
-# The test Nest for the Galaxy (cover sheet 4239y) - card 10 P62 (folder sync
-# on Android) and every Nest point walked on the phone.
+# The test Nest for the Galaxy (cover sheet 4239y, 5665) - card 10 P62 (folder
+# sync on Android), P240 (the Nest wakes a closed app) and every Nest point
+# walked on the phone.
 #
-# The Nest-Test VM (nest-test.mshome.net; its second Nest on 8766 is paired to
-# the Galaxy's account, devices/nest-second.sh)
-# sits on the laptop's Hyper-V network: the laptop reaches it, the Galaxy on
-# Wi-Fi does not. The Galaxy hangs on the laptop's USB, so:
+# The Nest-Test VM (nest-test.mshome.net) carries two Nests: the FIRST on 8765
+# (paired to the live account of the Linux VM's app, 4237; the one nest-reason
+# acts on) and a SECOND on 8766 (devices/nest-second.sh, once the Galaxy's own
+# account). Since 5665 the relay goes to the FIRST Nest by default; `second`
+# as the second word picks the other one.
+# The VM sits on the laptop's Hyper-V network: the laptop reaches it, the Galaxy
+# on Wi-Fi does not. The Galaxy hangs on the laptop's USB, so:
 #   * `adb reverse tcp:8765 tcp:8765` - the phone's 127.0.0.1:8765 is the
 #     laptop's 127.0.0.1:8765;
 #   * a small relay on the laptop's loopback 127.0.0.1:8765 passes every
-#     connection on to nest-test.mshome.net:8766 (C:\kz\nest-relay.ps1, started
-#     apart from the job, as the job's user - loopback needs no admin).
+#     connection on to nest-test.mshome.net:8765 (or :8766 with `second`;
+#     C:\kz\nest-relay.ps1, started apart from the job, as the job's user -
+#     loopback needs no admin). The Windows app on the laptop reaches the same
+#     Nest through it as http://127.0.0.1:8765 too.
 # In the app on the Galaxy the Nest's address is then http://127.0.0.1:8765
-# (Wolke -> Menue -> "Nest hinzufuegen" -> card "Adresse des Nests"). The Android
-# app's page is its bundle (http://tauri.localhost), so a plain-http Nest is no
-# mixed content; the plugin's network_security_config.xml allows cleartext for all
-# but app.aregoland.eu (4239ad) - before, Android blocked every http call of the app.
+# (Wolke -> Menue -> "Nest hinzufuegen" -> card "Adresse des Nests"). The
+# address list travels between an account's devices (4237t, value pot
+# nest_endpoints): every device of the first Nest's account uses this ONE
+# address - the Linux VM through its own relay (devices/nest-linux-relay.sh).
+# The Android app's page is its bundle (http://tauri.localhost), so a plain-http
+# Nest is no mixed content; the plugin's network_security_config.xml allows
+# cleartext for all but app.aregoland.eu (4239ad).
+# Pairing the Galaxy to the first Nest's account: devices/README.md
+# "The Galaxy on the first Nest (5665)".
 #
-#   kz-device laptop start <jobs folder> nest-galaxy on       relay up + adb reverse
-#   kz-device laptop start <jobs folder> nest-galaxy status   relay, reverse, /nest/health through it
-#   kz-device laptop start <jobs folder> nest-galaxy off      both away again
+#   kz-device laptop start <jobs folder> nest-galaxy on [second]     relay up + adb reverse
+#   kz-device laptop start <jobs folder> nest-galaxy status [second] relay, reverse, /nest/health through it
+#   kz-device laptop start <jobs folder> nest-galaxy off             both away again
 #   kz-device laptop start <jobs folder> nest-galaxy ls       what P62test holds on the phone now
 #   kz-device laptop start <jobs folder> nest-galaxy logcat   the phone's last lines about the way to the Nest
 #   kz-device laptop start <jobs folder> nest-galaxy folder [n]
@@ -26,6 +37,7 @@
 #       a.txt, b.txt, sub/c.txt, and with n > 0 also photos/IMG_0001.jpg ... n files
 #       of 1 MB each (random bytes - for timing one round, not for viewing).
 #       Again = laid anew (the old P62test goes first).
+#   `on` with the relay running towards the other Nest ends it and starts it anew.
 #
 # SENDING (4239ad): `kz-build-fetch --jobs` lays ~200 KB (every step file); a
 # folder that big hung in `kz-device laptop start` for 10+ min twice. Send a folder
@@ -34,14 +46,16 @@
 # nest-galaxy <action>` for each action.
 # `adb reverse` ends when the cable or adb restarts: then `on` again. The relay
 # outlives the job (it is meant to); `off` ends it. A test tool, never shipped (3273c).
-param([string]$Action = 'status', [int]$Count = 0)
+param([string]$Action = 'status', [string]$Arg = '')
 $ErrorActionPreference = 'Stop'
 $Serial = 'RZGL618P50X'
 $Port = 8765
 $Target = 'nest-test.mshome.net'
-# The SECOND Nest on the VM (devices/nest-second.sh, 4239ad), paired to the
-# Galaxy's own account; the first one (8765) stays the Linux account's.
-$TargetPort = 8766
+# 5665: the FIRST Nest (8765) by default - the live account's, which nest-reason
+# acts on; `second` = the second Nest (8766, devices/nest-second.sh).
+$TargetPort = if ($Arg -eq 'second') { 8766 } else { 8765 }
+$Count = 0
+if ($Action -eq 'folder' -and $Arg) { $Count = [int]$Arg }
 $Relay = 'C:\kz\nest-relay.ps1'
 
 $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
@@ -79,6 +93,13 @@ function Get-RelayProcess {
     Where-Object { $_.CommandLine -like "*nest-relay.ps1*" })
 }
 
+# The port the running relay passes on to (its file says it), or 0.
+function Get-RelayTargetPort {
+  if (-not (Test-Path $Relay)) { return 0 }
+  $m = Select-String -Path $Relay -Pattern '\$tport = (\d+)' | Select-Object -First 1
+  if ($m) { [int]$m.Matches[0].Groups[1].Value } else { 0 }
+}
+
 function Test-Health {
   try {
     $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://127.0.0.1:$Port/nest/health"
@@ -88,6 +109,11 @@ function Test-Health {
 
 switch ($Action) {
   'on' {
+    $running = Get-RelayProcess
+    if ($running -and (Get-RelayTargetPort) -ne $TargetPort) {
+      foreach ($p in $running) { Stop-Process -Id $p.ProcessId -Force; "relay to port $(Get-RelayTargetPort) ended (pid $($p.ProcessId))" }
+      Start-Sleep -Seconds 1
+    }
     if (-not (Get-RelayProcess)) {
       New-Item -ItemType Directory -Force -Path (Split-Path $Relay) | Out-Null
       Set-Content -Path $Relay -Value $relaySource -Encoding UTF8
@@ -109,7 +135,7 @@ switch ($Action) {
   }
   'status' {
     $p = Get-RelayProcess
-    if ($p) { "relay runs (pid $($p[0].ProcessId))" } else { 'relay does not run' }
+    if ($p) { "relay runs (pid $($p[0].ProcessId)) -> ${Target}:$(Get-RelayTargetPort)" } else { 'relay does not run' }
     'adb reverse list:'; & $adb -s $Serial reverse --list
     try { $d = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://${Target}:$TargetPort/nest/health"; "Nest VM direct: $($d.StatusCode) $($d.Content)" } catch { "Nest VM direct: FAILED ($($_.Exception.Message))" }
     Test-Health
@@ -135,5 +161,5 @@ switch ($Action) {
     & $adb -s $Serial logcat -d -t 4000 | Select-String -Pattern 'cleartext|127\.0\.0\.1|CORS|ERR_|chromium|Console|nest' | Select-Object -Last 40 | ForEach-Object { $_.Line }
     'relay connections:'; netstat -an | Select-String ":$Port\s|:$TargetPort\s" | Select-Object -First 15 | ForEach-Object { $_.Line }
   }
-  default { "unknown action '$Action' (on | status | off | folder [n] | ls | logcat)"; exit 2 }
+  default { "unknown action '$Action' (on [second] | status [second] | off | folder [n] | ls | logcat)"; exit 2 }
 }
