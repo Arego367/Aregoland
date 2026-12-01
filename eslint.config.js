@@ -666,6 +666,8 @@ export default tseslint.config(
       "src/app/components/SpacesScreen.tsx",
       // The line into a house room for MLS commits.
       "src/app/lib/mls/commit-broadcast.ts",
+      // 5524a: the line to a house's own node (card 6.73) — the house kinds move onto it from our server.
+      "src/app/lib/house-line.ts",
       // The house call's signaling line.
       "src/app/lib/space-call-manager.ts",
       // The house helper's subscribe line.

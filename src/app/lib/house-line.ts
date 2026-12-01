@@ -1,0 +1,286 @@
+/**
+ * 5524a — THE APP'S LINE TO ITS HOUSE'S NODE (card 6.73, plan 4724p/x piece 2).
+ *
+ * Nothing of a house is to pass our server (Aras 4724w). The node opened a
+ * line of its own for the house's members (5523a, daemon/house-line-server.js),
+ * the installer gave it a name and a certificate (5566a), and its address
+ * stands signed in the house record (5567a, {@link houseLinesOf}). Here the app
+ * dials it: one line per house this device is a member of whose current grant
+ * names a node with an address.
+ *
+ *  - THE LOGIN is the same line-bound proof the app makes at our server
+ *    (`auth_v 3`, {@link getLineProof}, purpose `auth`), as the identity the
+ *    house knows this person as ({@link hausIdentity}). The node answers
+ *    `auth_ok` naming its house; a line that names another house is closed
+ *    (a wrong address is never talked to). `not_member` stops the line until
+ *    the house changes or half an hour has passed — knocking again at once
+ *    would only be refused again.
+ *  - KEPT like the server line: an own `ping` every 25 s; no `pong` within
+ *    10 s closes it, and every close dials again after the core's reconnect
+ *    wait (`muxReconnect`, card 0 0.134.8 — the same ladder and jitter as the
+ *    signaling line).
+ *  - WHAT TRAVELS is not decided here: the house kinds hang on
+ *    {@link onHouseLineFrame} / {@link sendOnHouseLine} piece by piece (rooms
+ *    5642, sync 5643, keys 5644, node frames 5645). Until the cut the old
+ *    server path stays beside it, so `sendOnHouseLine` answering false is
+ *    never a lost message — the caller still has its server way.
+ *
+ * What it keeps: the open lines in memory, nothing on disk. It reads the
+ * addresses the node list already kept; a house without one asks the node
+ * list once per ten minutes (the list's own cache).
+ */
+import { requiresTouchToSign } from '@/app/auth/identity';
+import { getLineProof } from '@/app/auth/ownership-proof';
+import { lineAsk } from '@/app/lib/core/line-core';
+import { logDiag, shortId } from '@/app/lib/diagnostics';
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { houseLinesOf, houseNodeReaders, nodeListFor } from '@/app/lib/node-sender-keys';
+import { loadSpaces } from '@/app/lib/spaces-domain';
+import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
+
+/** Own heartbeat; the node pings too, but a dead line must be noticed here. */
+export const HOUSE_LINE_PING_MS = 25_000;
+/** No `pong` by then: the line is gone. */
+export const HOUSE_LINE_PONG_WAIT_MS = 10_000;
+/** A line not logged in by then is closed and dialled again (the node allows 30 s). */
+export const HOUSE_LINE_LOGIN_WAIT_MS = 20_000;
+/** After `not_member`, the next try at the latest (sooner when the house changes). */
+export const HOUSE_LINE_REFUSED_WAIT_MS = 30 * 60_000;
+/** A house without a known address asks the node list again after this. */
+export const HOUSE_LINE_ASK_EVERY_MS = 10 * 60_000;
+
+export type HouseLineState = 'connecting' | 'proving' | 'open' | 'refused' | 'waiting';
+
+export type HouseLineFrame = { type?: unknown; [key: string]: unknown };
+export type HouseLineHandler = (spaceId: string, frame: HouseLineFrame) => void;
+
+interface Line {
+  spaceId: string;
+  nodeId: string;
+  url: string;
+  ws: WebSocket | null;
+  state: HouseLineState;
+  attempts: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  ping: ReturnType<typeof setInterval> | null;
+  pongTimer: ReturnType<typeof setTimeout> | null;
+  ended: boolean;
+}
+
+const lines = new Map<string, Line>();
+const handlers = new Set<HouseLineHandler>();
+const asked = new Map<string, number>();
+let started = false;
+
+function clearTimers(line: Line): void {
+  if (line.timer) clearTimeout(line.timer);
+  if (line.ping) clearInterval(line.ping);
+  if (line.pongTimer) clearTimeout(line.pongTimer);
+  line.timer = null;
+  line.ping = null;
+  line.pongTimer = null;
+}
+
+function drop(ws: WebSocket | null): void {
+  if (!ws) return;
+  ws.onopen = null;
+  ws.onmessage = null;
+  ws.onclose = null;
+  ws.onerror = null;
+  try { ws.close(); } catch { /* gone */ }
+}
+
+function plan(line: Line, waitMs?: number): void {
+  if (line.ended) return;
+  clearTimers(line);
+  drop(line.ws);
+  line.ws = null;
+  let wait = waitMs;
+  if (wait === undefined) {
+    const next = lineAsk<{ attempts: number; delayMs: number }>({ q: 'muxReconnect', attempts: line.attempts, random: Math.random() });
+    line.attempts = next.attempts;
+    wait = next.delayMs;
+    line.state = 'waiting';
+  }
+  line.timer = setTimeout(() => { line.timer = null; dial(line); }, wait);
+}
+
+function dial(line: Line): void {
+  if (line.ended) return;
+  const identity = hausIdentity(line.spaceId);
+  // A key that asks for a touch never signs in the background (as nodeListFor).
+  if (!identity?.deviceId || requiresTouchToSign(identity)) { plan(line); return; }
+  let ws: WebSocket;
+  try { ws = new WebSocket(line.url); } catch { plan(line); return; }
+  line.ws = ws;
+  line.state = 'connecting';
+  line.timer = setTimeout(() => {
+    logDiag('connection', 'house-line:login-timeout', shortId(line.spaceId));
+    plan(line);
+  }, HOUSE_LINE_LOGIN_WAIT_MS);
+
+  ws.onopen = () => {
+    line.state = 'proving';
+    void getLineProof(ws, identity, 'auth').then((proof) => {
+      if (line.ws !== ws) return;
+      if (!proof) { plan(line); return; }
+      try { ws.send(JSON.stringify({ type: 'auth', ...proof })); } catch { plan(line); }
+    });
+  };
+  ws.onmessage = (e: MessageEvent) => {
+    if (line.ws !== ws || typeof e.data !== 'string') return;
+    let msg: HouseLineFrame;
+    try { msg = JSON.parse(e.data) as HouseLineFrame; } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
+    switch (msg.type) {
+      case 'auth_challenge': return; // the proof's own listener reads it
+      case 'auth_ok':
+        if (msg.space_id !== line.spaceId) {
+          // Another house's node behind this address: never talk to it.
+          logDiag('connection', 'house-line:wrong-house', shortId(line.spaceId));
+          plan(line, HOUSE_LINE_REFUSED_WAIT_MS);
+          line.state = 'refused';
+          return;
+        }
+        if (line.timer) { clearTimeout(line.timer); line.timer = null; }
+        line.state = 'open';
+        line.attempts = 0;
+        logDiag('connection', 'house-line:open', shortId(line.spaceId));
+        line.ping = setInterval(() => {
+          try { ws.send(JSON.stringify({ type: 'ping' })); } catch { return; }
+          if (!line.pongTimer) line.pongTimer = setTimeout(() => {
+            logDiag('connection', 'house-line:no-pong', shortId(line.spaceId));
+            plan(line);
+          }, HOUSE_LINE_PONG_WAIT_MS);
+        }, HOUSE_LINE_PING_MS);
+        return;
+      case 'auth_error':
+        if (msg.error === 'not_member') {
+          logDiag('connection', 'house-line:refused', shortId(line.spaceId));
+          plan(line, HOUSE_LINE_REFUSED_WAIT_MS);
+          line.state = 'refused';
+        }
+        return;
+      case 'pong':
+        if (line.pongTimer) { clearTimeout(line.pongTimer); line.pongTimer = null; }
+        return;
+      default:
+        if (line.state !== 'open') return;
+        for (const h of handlers) {
+          try { h(line.spaceId, msg); } catch (err) { console.warn('[house-line] handler failed', err); }
+        }
+    }
+  };
+  ws.onerror = () => { /* the close follows */ };
+  ws.onclose = () => {
+    if (line.ws !== ws) return;
+    if (line.state === 'open') logDiag('connection', 'house-line:closed', shortId(line.spaceId));
+    if (line.state !== 'refused') plan(line);
+  };
+}
+
+function endLine(spaceId: string): void {
+  const line = lines.get(spaceId);
+  if (!line) return;
+  line.ended = true;
+  clearTimers(line);
+  drop(line.ws);
+  line.ws = null;
+  lines.delete(spaceId);
+}
+
+/**
+ * Which house dials which address now: every house this device holds whose
+ * current grant names a node, at the first address kept for such a node.
+ */
+export function wantedHouseLines(
+  spaces: readonly { id: string }[],
+  readers: (space: { id: string }) => readonly string[],
+  linesOf: (spaceId: string) => readonly { nodeId: string; url: string }[],
+): Map<string, { nodeId: string; url: string }> {
+  const out = new Map<string, { nodeId: string; url: string }>();
+  for (const space of spaces) {
+    const nodes = readers(space);
+    if (!nodes.length) continue;
+    const hit = linesOf(space.id).find((l) => nodes.includes(l.nodeId));
+    if (hit) out.set(space.id, { nodeId: hit.nodeId, url: hit.url });
+  }
+  return out;
+}
+
+/** Opens the lines that are wanted, ends the ones that are not, re-dials a refused one at a house change. */
+export async function reconcileHouseLines(refusedToo = false): Promise<void> {
+  const spaces = loadSpaces();
+  // A house with a node but no address yet asks the node list (it keeps the addresses).
+  for (const space of spaces) {
+    if (!houseNodeReaders(space).length || houseLinesOf(space.id).length) continue;
+    const last = asked.get(space.id) ?? 0;
+    if (Date.now() - last < HOUSE_LINE_ASK_EVERY_MS) continue;
+    asked.set(space.id, Date.now());
+    const me = hausIdentity(space.id)?.deviceId;
+    if (me) { try { await nodeListFor(space.id, me, false); } catch { /* next round */ } }
+  }
+  const wanted = wantedHouseLines(loadSpaces(), houseNodeReaders, houseLinesOf);
+  for (const spaceId of [...lines.keys()]) {
+    const want = wanted.get(spaceId);
+    const line = lines.get(spaceId)!;
+    if (!want || want.url !== line.url) endLine(spaceId);
+  }
+  for (const [spaceId, want] of wanted) {
+    const line = lines.get(spaceId);
+    if (line) {
+      if (refusedToo && line.state === 'refused') { line.attempts = 0; plan(line, 0); }
+      continue;
+    }
+    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, ws: null, state: 'waiting', attempts: 0, timer: null, ping: null, pongTimer: null, ended: false };
+    lines.set(spaceId, fresh);
+    dial(fresh);
+  }
+}
+
+/** Starts the house lines once; they follow the houses, the network and the foreground. */
+export function startHouseLines(): void {
+  if (started || typeof window === 'undefined' || typeof WebSocket === 'undefined') return;
+  started = true;
+  const again = (refusedToo: boolean) => () => { void reconcileHouseLines(refusedToo); };
+  window.addEventListener(SPACES_CHANGED_EVENT, again(true));
+  window.addEventListener('online', () => {
+    // Back on the network: a waiting line dials now instead of at the end of its wait.
+    for (const line of lines.values()) if (line.state === 'waiting') { line.attempts = 0; plan(line, 0); }
+    void reconcileHouseLines(false);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void reconcileHouseLines(false);
+  });
+  void reconcileHouseLines(false);
+}
+
+/** Hears every house frame that is not the line's own (login, ping). Returns the unsubscribe. */
+export function onHouseLineFrame(handler: HouseLineHandler): () => void {
+  handlers.add(handler);
+  return () => { handlers.delete(handler); };
+}
+
+/** Sends `frame` on the house's line; false when it is not open (the caller keeps its server way). */
+export function sendOnHouseLine(spaceId: string, frame: HouseLineFrame): boolean {
+  const line = lines.get(spaceId);
+  if (!line || line.state !== 'open' || !line.ws || line.ws.readyState !== WebSocket.OPEN) return false;
+  try { line.ws.send(JSON.stringify(frame)); return true; } catch { return false; }
+}
+
+/** Is the house's line open now? */
+export function houseLineOpen(spaceId: string): boolean {
+  return lines.get(spaceId)?.state === 'open';
+}
+
+/** The lines as they stand, for the diagnosis (short house id, node, state). */
+export function houseLineStates(): { space: string; node: string; state: HouseLineState }[] {
+  return [...lines.values()].map((l) => ({ space: shortId(l.spaceId), node: shortId(l.nodeId), state: l.state }));
+}
+
+/** Test seam: end every line and forget the start. */
+export function stopHouseLines(): void {
+  for (const id of [...lines.keys()]) endLine(id);
+  asked.clear();
+  started = false;
+}
