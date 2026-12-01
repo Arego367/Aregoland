@@ -202,6 +202,7 @@
             "store": {}
           },
           "events": [
+            "aregoland-nest-seen {\"nestId\":null}",
             "aregoland-main-device-changed"
           ],
           "now": 1792584360000,
@@ -295,7 +296,9 @@
             "shelf": {},
             "store": {}
           },
-          "events": [],
+          "events": [
+            "aregoland-nest-seen {\"nestId\":null}"
+          ],
           "now": 1792584060000,
           "op": "noMailbox",
           "ret": "{\"out\":[{\"taken\":0,\"left\":0},{\"taken\":0,\"left\":0}],\"asked\":4}",

@@ -552,7 +552,9 @@
             "store": {}
           },
           "dev": "\"A\"",
-          "events": [],
+          "events": [
+            "aregoland-nest-seen {\"nestId\":null}"
+          ],
           "nest": "\"n1\"",
           "now": 1792584000000,
           "op": "rest",
@@ -735,7 +737,9 @@
             "store": {}
           },
           "dev": "\"A\"",
-          "events": [],
+          "events": [
+            "aregoland-nest-seen {\"nestId\":null}"
+          ],
           "nest": "\"race\"",
           "now": 1792584000000,
           "op": "rest",
@@ -749,7 +753,9 @@
             "store": {}
           },
           "dev": "\"A\"",
-          "events": [],
+          "events": [
+            "aregoland-nest-seen {\"nestId\":null}"
+          ],
           "nest": "\"down\"",
           "now": 1792584060000,
           "op": "rest",
@@ -763,7 +769,9 @@
             "store": {}
           },
           "dev": "\"A\"",
-          "events": [],
+          "events": [
+            "aregoland-nest-seen {\"nestId\":null}"
+          ],
           "nest": "\"notList\"",
           "now": 1792584120000,
           "op": "rest",
@@ -777,7 +785,9 @@
             "store": {}
           },
           "dev": "\"A\"",
-          "events": [],
+          "events": [
+            "aregoland-nest-seen {\"nestId\":null}"
+          ],
           "nest": "\"sealedWrong\"",
           "now": 1792584180000,
           "op": "rest",
@@ -791,7 +801,9 @@
             "store": {}
           },
           "dev": "\"A\"",
-          "events": [],
+          "events": [
+            "aregoland-nest-seen {\"nestId\":null}"
+          ],
           "nest": "\"badForm\"",
           "now": 1792584240000,
           "op": "rest",
@@ -805,7 +817,9 @@
             "store": {}
           },
           "dev": "\"A\"",
-          "events": [],
+          "events": [
+            "aregoland-nest-seen {\"nestId\":null}"
+          ],
           "nest": "\"refuse\"",
           "now": 1792584300000,
           "op": "rest",
@@ -819,7 +833,9 @@
             "store": {}
           },
           "dev": "\"A\"",
-          "events": [],
+          "events": [
+            "aregoland-nest-seen {\"nestId\":null}"
+          ],
           "nest": "\"rewrapRefused\"",
           "now": 1792584360000,
           "op": "rest",
@@ -863,7 +879,9 @@
           },
           "cache": "\"fixed\"",
           "dev": "\"H\"",
-          "events": [],
+          "events": [
+            "aregoland-nest-seen {\"nestId\":null}"
+          ],
           "nest": "\"objectsDown\"",
           "now": 1792584540000,
           "objectsStatus": "500",

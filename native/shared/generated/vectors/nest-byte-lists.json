@@ -171,6 +171,7 @@
           "answer": "{\"status\":200,\"body\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"sealed\":{\"count\":0},\"legacyLeft\":{\"rows\":0,\"files\":0,\"folders\":0}}}",
           "events": [
             "aregoland-nest-endpoints-changed",
+            "aregoland-nest-seen {\"nestId\":null}",
             "aregoland-nest-endpoints-changed"
           ],
           "now": 1792584000000,
@@ -406,7 +407,8 @@
             "store": {}
           },
           "events": [
-            "aregoland-nest-endpoints-changed"
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-seen {\"nestId\":null}"
           ],
           "n1": "[1,2,\"plain:3\"]",
           "n2": "[]",
