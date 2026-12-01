@@ -54,6 +54,7 @@ import { revokedMark, wipeNodeKeys } from './revocation.js';
 import { createDiag } from './diag.js';
 import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
 import { createHouseRooms } from './house-rooms.js';
+import { createHouseSyncLine } from './house-sync-line.js';
 import { computeRestrictedChannelAcls } from './house-lists.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -322,15 +323,22 @@ async function main() {
       isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id), log,
     });
     houseRooms.setHouseState(heldHouseState);
+    // 5643a: … and the house sync's envelopes, handed to the lines they are sealed for.
+    let houseSyncLine = null;
     houseLine = startHouseLineServer({
       port: cfg.houseLine.port, host: cfg.houseLine.host, tls: cfg.houseLine.tls,
       spaceId: pairing.space_id, nodeId: pairing.node_id,
       houseState: () => houseState.current(), anchor: () => houseAnchor,
-      onFrame: (deviceId, msg, line, text) => { houseRooms.onFrame(deviceId, msg, line, text); },
+      onFrame: (deviceId, msg, line, text) => {
+        // 5643a: a sealed house sync goes to its target's lines; everything else is a room frame.
+        if (houseSyncLine?.onFrame(deviceId, msg, line, text)) return;
+        houseRooms.onFrame(deviceId, msg, line, text);
+      },
       onClose: (line) => houseRooms.onClose(line),
       onLines: diag ? (c) => diag.setState('house_lines', String(c.lines)) : () => {},
       log,
     });
+    houseSyncLine = createHouseSyncLine({ spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), log });
     houseLine.server.on('listening', () => log(`[line] Haus-Leitung offen (Port ${houseLine.server.address().port}${cfg.houseLine.tls ? ', TLS' : ', ohne TLS'})`));
     houseLine.server.on('error', (err) => log(`[line] Haus-Leitung nicht offen: ${err.code ?? err.message}`));
   } else if (cfg.houseLine) {

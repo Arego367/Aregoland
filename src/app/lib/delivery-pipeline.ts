@@ -1593,7 +1593,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    */
   space: {
     targets: {
-      why: "Ein Haus-Beitrag geht EINMAL in den Relay-Raum, der Server fächert auf. Bei drei Eingeladenen wäre ein Geräte-Fan-out richtig, bei einer Million ist er am Telefon des Absenders unmöglich — zwei Transporte sind hier die Lösung, nicht der Mangel. Ob der Relay die Fan-out-Stelle bleiben darf, liegt bei Aras (1641v). 5642a (card 6.73): where the house has a node with an address, the same room frame goes a second time over the house's line to its node, which fans it out to the members joined to the room (`house-rooms.ts`, `daemon/house-rooms.js`); the server room stays beside it until the cut, and a receiver takes each frame once, whichever way brought it first.",
+      why: "Ein Haus-Beitrag geht EINMAL in den Relay-Raum, der Server fächert auf. Bei drei Eingeladenen wäre ein Geräte-Fan-out richtig, bei einer Million ist er am Telefon des Absenders unmöglich — zwei Transporte sind hier die Lösung, nicht der Mangel. Ob der Relay die Fan-out-Stelle bleiben darf, liegt bei Aras (1641v). 5642a (card 6.73): where the house has a node with an address, the same room frame goes a second time over the house's line to its node, which fans it out to the members joined to the room (`house-rooms.ts`, `daemon/house-rooms.js`); the server room stays beside it until the cut, and a receiver takes each frame once, whichever way brought it first. 5643a (card 6.73): where the house has a node with an address, every sealed envelope of `/space-sync` (the house state, keys, rights, notices, reports, leaves) also goes over the house's line to its node, which hands it to the lines of the device it is sealed for (`house-sync-line.ts`, `daemon/house-sync-line.js`) — only when our server did not refuse it; `/space-sync` stays beside it until the cut, and the receiver opens each envelope once.",
     },
     durability: {
       why: "Der Server puffert nicht (**S2**). Verpasstes holt der Knoten von den MITGLIEDERN, nicht vom Server. Und beim Absender wird nichts vorgemerkt: steht seine Kanal-Leitung nicht, nimmt der Sende-Weg die Nachricht gar nicht erst an — sie steht weder im Verlauf noch weckt sie jemanden, der Text bleibt im Eingabefeld und der Grund darunter (1686).",
@@ -1637,7 +1637,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    */
   "space-file-copy": {
     targets: {
-      why: "One device: the member the copy is for (`recipientDeviceId`), over `/space-sync` (one sealed envelope, `noFanout`). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-file-copy\")` throws; the sending stays in `cross-owner-delivery.ts`.",
+      why: "One device: the member the copy is for (`recipientDeviceId`), over `/space-sync` (one sealed envelope, `noFanout`). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-file-copy\")` throws; the sending stays in `cross-owner-delivery.ts`. 5643a: where the house has a node line, the envelope also goes over it (`house-sync-line.ts`).",
     },
     // The server wakes a target that took no frame (`wakeupTargetDevices` at `/space-sync`).
     // (`wake`: the core's row, `transport::delivery::rule`)
@@ -1787,7 +1787,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    */
   "space-leave": {
     targets: {
-      why: "The leave travels like every house packet over `/space-sync` (one sealed envelope per named device: the founder and the admins of the member's own roster, each with its devices). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-leave\")` throws; the sending stays in `space-leave-sync.ts`. It carries the report mark (`report: true`, 4015ah): a member the house soft-blocked may no longer post, but may still leave — unmarked, the server refused the leave with 403 and the member stayed in every roster.",
+      why: "The leave travels like every house packet over `/space-sync` (one sealed envelope per named device: the founder and the admins of the member's own roster, each with its devices). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-leave\")` throws; the sending stays in `space-leave-sync.ts`. It carries the report mark (`report: true`, 4015ah): a member the house soft-blocked may no longer post, but may still leave — unmarked, the server refused the leave with 403 and the member stayed in every roster. 5643a: where the house has a node line, the envelope also goes over it (`house-sync-line.ts`), mark included — only after the server took it.",
     },
     // The server wakes a target that took no frame (`wakeupTargetDevices` at `/space-sync`).
     // (`wake`: the core's row, `transport::delivery::rule`)

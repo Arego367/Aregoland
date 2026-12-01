@@ -16,6 +16,7 @@ import type { SpaceBanNotice } from '@/app/lib/space-bans';
 import { loadAlId } from '@/app/auth/identity';
 import { ownAlIdAs } from '@/app/lib/app-helpers';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
+import { withHouseLineCopy } from '@/app/lib/house-sync-line';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey, learnIdentityKeyFromPresence, learnSealCert } from '@/app/lib/learned-identity-keys';
 import { getOwnSealCert } from '@/app/lib/device-seal-key';
@@ -1366,6 +1367,12 @@ export async function sendSpaceSync<T extends { space_id: string }>(
   try {
     const myId = hausIdentity(payload.space_id)?.deviceId ?? '';
     const rules = serverRules();
+    // 5643a: every envelope also over the house's node line (house-sync-line.ts),
+    // the addressed device's and each further device's — but only when our
+    // server did not refuse it: its ban, block and pause answers (1208, 1176,
+    // 1168c) hold for both ways while it stands. Unreachable (no answer), the
+    // node's way alone carries the house.
+    rules.fetch = withHouseLineCopy(rules.fetch as (t: string) => Promise<{ status: number; text: string } | null>);
     const result = await houseServer<SpaceSyncResult>('sendSpaceSync', {
       ...serverArgs(undefined, hausSessionToken(payload.space_id)),
       spaceId: houseText(payload.space_id),

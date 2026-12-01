@@ -158,6 +158,7 @@ import { houseNodeReaders } from "@/app/lib/node-sender-keys";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
 import { answerPairKnock } from "@/app/lib/pair-knock";
 import { registerOwnHouseApplier, type OwnHouseApplier } from "@/app/lib/own-house-mirror";
+import { houseSyncPasses, isFromHouseLine, markFromHouseLine, registerHouseSyncReceiver } from "@/app/lib/house-sync-line";
 import { IDENTITY_INBOX_TYPES, proveIdentitiesOnLine, proveMissingIdentitiesOnLine, registerIdentityInbox, routeIdentityFrame } from "@/app/lib/identities/inbox-identities";
 import { IDENTITIES_CHANGED_EVENT, updateIdentity } from "@/app/lib/identities/registry";
 import { listIdentityKeyIds, readIdentityKeys } from "@/app/lib/identities/keys";
@@ -2700,6 +2701,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         // durch denselben Handler schicken (gleiche Merge-/Filter-/Notify-Logik).
         // 3404: no child status is asked of the server afterwards any more.
         if (msg.type === 'space_sync_enc' && typeof msg.space_id === 'string' && msg.enc) {
+          // 5643a: the same envelope also comes over the house's node line
+          // (house-sync-line.ts); the copy over the other way is dropped here,
+          // before it is opened — an Olm message opens once.
+          if (!houseSyncPasses(isFromHouseLine(e) ? 'house' : 'server', msg.enc)) return;
           const id = identity;
           if (!id?.deviceId) return;
           const myId = id.deviceId;
@@ -4751,7 +4756,14 @@ export function useInboxListener(args: InboxListenerArgs) {
         { data: JSON.stringify({ ...payload, type: 'space_sync', space_id: spaceId }) } as MessageEvent,
         { senderDeviceId },
       );
-    const ownHouseAppliers: Array<() => void> = [registerOwnHouseApplier(identity.deviceId, ownHouseApplier(pageInbox))];
+    // 5643a: a house sync over a house's node line runs the same inbox branch
+    // as the server's copy, marked so the duplicate of the other way is dropped.
+    const houseLineSync = (inbox: { handleMessage: typeof handleMessage }) =>
+      (text: string) => inbox.handleMessage(currentWs as WebSocket, markFromHouseLine({ data: text } as MessageEvent));
+    const ownHouseAppliers: Array<() => void> = [
+      registerOwnHouseApplier(identity.deviceId, ownHouseApplier(pageInbox)),
+      registerHouseSyncReceiver(identity.deviceId, houseLineSync(pageInbox)),
+    ];
 
     // 3301 (H3): the further identities of this device, each with its own
     // instance, registered for its tagged frames. A proven identity pulls its
@@ -4776,7 +4788,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           () => inbox.pullJoinResponses(),
         );
         const unregisterOwnHouse = registerOwnHouseApplier(me.deviceId, ownHouseApplier(inbox));
-        identityInboxes.set(id, () => { unregisterInbox(); unregisterOwnHouse(); });
+        const unregisterHouseSync = registerHouseSyncReceiver(me.deviceId, houseLineSync(inbox));
+        identityInboxes.set(id, () => { unregisterInbox(); unregisterOwnHouse(); unregisterHouseSync(); });
       }
     };
     registerFurtherIdentities();

@@ -268,6 +268,19 @@ export function startHouseLineServer({
       for (const ws of set) if (ws.readyState === OPEN) { ws.send(text); n++; }
       return n;
     },
+    /**
+     * 5643a: the lines of `deviceId` (as the house state or an envelope names
+     * it, `AC-…` or bare hex alike), for the house sync's hand-over.
+     */
+    linesOf(deviceId) {
+      const direct = lines.get(deviceId);
+      if (direct) return [...direct];
+      const hex = (id) => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
+      const want = hex(deviceId);
+      if (!want) return [];
+      for (const [id, set] of lines) if (hex(id) === want) return [...set];
+      return [];
+    },
     /** The devices with at least one open line. */
     devices: () => [...lines.keys()],
     count: () => ({ devices: lines.size, lines: lineCount }),
