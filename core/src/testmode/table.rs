@@ -213,6 +213,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.people-list", "connection", &[], &["4.3", "4.4", "4.5", "4.16", "2.4"], &["tabs", "sort", "search", "add", "visibility"], None),
     // 5181d: 2.2 — one's own contact code (the card on „QR-Code" and on „Kontakt hinzufügen", 4.16).
     row("connection.own-code", "connection", &[], &["2.2", "2.2.1", "2.2.1a", "2.2.1b", "2.2.1c", "4.16"], &["register", "scan", "used", "share"], None),
+    // 5600: a run of starts asks /eudi/recover no more once the server confirmed the anchor.
+    row("connection.anchor-start", "connection", &[], &["2.7.10", "3.17"], &["confirmed", "quiet", "shared"], None),
     row("connection.child-anchor-gate", "connection", &["partner"], &["2.5.20"], &["partners", "refused"], None),
     row("connection.young-join", "connection", &[], &["6.91"], &["level", "refused"], None),
     row("connection.eudi-sandbox", "connection", &[], &["2.4.13c"], &["info", "csr"], None),

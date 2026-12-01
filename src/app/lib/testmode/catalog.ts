@@ -120,7 +120,7 @@ import { linkVaultDevice, unlinkVaultDevice } from '@/app/lib/passwords/vault-de
 import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { nestKeyHalf } from '@/app/lib/nest-pairing';
 import { redeemNodePairCode } from '@/app/lib/node-pairing';
-import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadIdentity, ownDeviceOrder, requiresTouchToSign, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
+import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadIdentity, ownDeviceOrder, requiresTouchToSign, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
 import { checkChildNotice, signChildNotice } from '@/app/lib/child-notice-signing';
 import { getAccountPublicKeyJwk } from '@/app/lib/account-key';
@@ -6480,6 +6480,63 @@ const ownCode = scenarioOf({
 });
 
 /**
+ * 5600 (cards 2.7.10, 3.17): the start check of the account anchor. Once the
+ * server confirmed this device's anchor, a run of app starts asks
+ * `/eudi/recover` no more (diagnose #333: 13 starts in two minutes ran into the
+ * per-anchor brake), and checks that overlap share one request. The requests
+ * are counted from the page's own resource timing; nothing is written but the
+ * device's own confirmation time.
+ */
+const anchorStart = scenarioOf({
+  id: 'connection.anchor-start',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const hash = getEudiHash();
+    if (!hash) {
+      for (const s of ['confirmed', 'quiet', 'shared']) ctx.skip(s, 'dieses Gerät hat keinen Konto-Anker');
+      return;
+    }
+    const countRecover = async (fn: () => Promise<unknown>): Promise<number | null> => {
+      if (typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('resource')) return null;
+      let seen = 0;
+      const obs = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) if (e.name.includes('/eudi/recover')) seen++;
+      });
+      obs.observe({ type: 'resource', buffered: false });
+      try {
+        await fn();
+        await new Promise((r) => setTimeout(r, 800));
+        for (const e of obs.takeRecords()) if (e.name.includes('/eudi/recover')) seen++;
+      } finally { obs.disconnect(); }
+      return seen;
+    };
+    const measured = await ctx.step('confirmed', async () => {
+      const asked = await countRecover(() => ensureEudiHashRegistered());
+      const raw = readLocal(EUDI_ANCHOR_CONFIRMED_KEY) ?? '';
+      const cut = raw.lastIndexOf('|');
+      if (cut < 0 || raw.slice(0, cut) !== hash) throw new Error('der Server hat den Konto-Anker nicht bestätigt (keine Bestätigung zu diesem Anker gespeichert)');
+      const age = Date.now() - Number(raw.slice(cut + 1));
+      if (!(age >= 0 && age < 60_000)) throw new Error(`die gespeicherte Bestätigung ist nicht frisch (${Math.round(age / 1000)} s alt)`);
+      return asked;
+    });
+    if (measured === null) {
+      for (const s of ['quiet', 'shared']) ctx.skip(s, 'die Anfragen lassen sich auf diesem Gerät nicht zählen');
+      return;
+    }
+    await ctx.step('quiet', async () => {
+      const asked = await countRecover(async () => {
+        for (let i = 0; i < 13; i++) await ensureEudiHashRegistered({ reuseRecent: true });
+      });
+      if (asked !== 0) throw new Error(`13 Starts nach der Bestätigung fragten den Server ${asked}× nach dem Anker`);
+    });
+    await ctx.step('shared', async () => {
+      const asked = await countRecover(() => Promise.all([1, 2, 3].map(() => ensureEudiHashRegistered())));
+      if (asked !== 1) throw new Error(`drei gleichzeitige Prüfungen schickten ${asked} Anfragen statt einer`);
+    });
+  },
+});
+
+/**
  * 2952mz (card 2.5.20): the child's account anchor — the key to replacing a
  * child's phone — opens only for its guardian. Asked for every partner that is
  * not this account's child, the server refuses; a partner that is this
@@ -12430,6 +12487,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   swCallGate,
   peopleList,
   ownCode,
+  anchorStart,
   childAnchorGate,
   youngJoin,
   eudiSandbox,

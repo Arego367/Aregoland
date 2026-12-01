@@ -9642,6 +9642,14 @@
             "gate": "Server prüft die Stufe"
           }
         },
+        "anchor-start": {
+          "title": "Konto-Anker beim Start nicht bei jedem Start abfragen",
+          "steps": {
+            "confirmed": "Server bestätigt den Anker",
+            "quiet": "Weitere Starts fragen nicht nach",
+            "shared": "Gleichzeitige Prüfungen teilen eine Anfrage"
+          }
+        },
         "child-anchor-gate": {
           "title": "Kontoschlüssel eines Kindes nur für Verwalter",
           "steps": {
