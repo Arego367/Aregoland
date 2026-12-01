@@ -266,7 +266,7 @@ export async function requestGuardianLink(
  * Idempotent + selbst-gesichert: kein Kind oder Anker schon da (z.B. Kind kam
  * über Tür A) → passiert nichts.
  */
-export async function ensureChildAccountAnchor(): Promise<void> {
+export async function ensureChildAccountAnchor(opts?: { reuseRecent?: boolean }): Promise<void> {
   // Nur FSK 0/6 (kein EUDI). Ab FSK 12 ist EUDI Pflicht — so ein Kind holt sich
   // den Anker über die echte EUDI-Hochstufung (Tür A/FskTab), NIE als Mock hier.
   const child = isChildAccount();
@@ -277,7 +277,7 @@ export async function ensureChildAccountAnchor(): Promise<void> {
     // meldet den Hash nur EINMALIG best-effort — schlug der Server-Teil damals
     // fehl, kannte /eudi/recover das Konto nie und das Koppeln eines zweiten
     // Kind-Geräts lief ins Leere. Server-Kenntnis prüfen und nachmelden.
-    await ensureEudiHashRegistered();
+    await ensureEudiHashRegistered(opts);
     return;
   }
   ensureAccountSecret();

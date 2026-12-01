@@ -1389,7 +1389,7 @@ export default function App() {
   // schon da → No-op). Details: lib/fsk-actions.
   useEffect(() => {
     if (!identity?.deviceId) return;
-    void ensureChildAccountAnchor();
+    void ensureChildAccountAnchor({ reuseRecent: true });
     // 1989m (Support #88, eine Tuer weiter): DASSELBE fuer JEDES Konto, nicht
     // nur fuer Kinder. `registerEudiHash` meldet den Anker genau einmal
     // best-effort; schlug das fehl, blieb er rein lokal, und nichts holte es je
@@ -1400,7 +1400,8 @@ export default function App() {
     // die Warteschlange seines Kindes wird nie wieder leer. Idempotent und
     // offline ein No-op; fuer ein Kind-Konto mit Anker ist es dieselbe Pruefung,
     // die eine Zeile hoeher schon laeuft.
-    void ensureEudiHashRegistered();
+    // 5600: at start a recent server confirmation stands (no /eudi/recover per start).
+    void ensureEudiHashRegistered({ reuseRecent: true });
   }, [identity?.deviceId]);
 
 

@@ -139,8 +139,11 @@ let luegner = null;
 // Portal oder ein Proxy, der die API verschluckt — das Geraet ist ONLINE, und
 // die Antwort ist trotzdem keine.
 let ohneJson = null;
+// 5600: how often /eudi/recover went out (Fall 11g).
+let recoverCalls = 0;
 globalThis.fetch = async (input, init) => {
   const url = String(input);
+  if (url.includes("/eudi/recover")) recoverCalls++;
   if (url.includes("/push/wakeup")) {
     try { wakes.push(JSON.parse(init.body).target_device_id); } catch { /* egal */ }
     return { ok: true, status: 200, json: async () => ({}) };
@@ -333,8 +336,8 @@ class GuardianDevice {
    * Stand des Kindes da.
    */
   /** Den eigenen Konto-Anker beim Server nachmelden — auf DIESEM Geräte-Stand. */
-  async ankerNachmelden() {
-    return this.aufDiesemGeraet(() => ensureEudiHashRegistered());
+  async ankerNachmelden(opts) {
+    return this.aufDiesemGeraet(() => ensureEudiHashRegistered(opts));
   }
   async buildAck(childId, relayId) {
     return this.aufDiesemGeraet(() => relay.buildGuardianRelayAck(this.keys.identity, childId, relayId));
@@ -989,6 +992,32 @@ try {
     ok(a.lastAck?.devices === 1,
        `Fall 11f: der Anker wurde trotz der Fehlerseite nachgemeldet, die Quittung nennt die Zahl (genannt: ${a.lastAck?.devices})`);
     ok(await until(() => child.queue().length === 0), "Fall 11f: … und die Meldung ist erledigt");
+    await closeAll();
+  }
+  // ── Fall 11g (5600): a quick run of app starts must not hammer /eudi/recover ──
+  // Diagnose #333: 13 starts in two minutes each asked /eudi/recover and ran
+  // into the per-anchor brake (429). The start path passes `reuseRecent`: a
+  // server confirmation of this anchor stands for hours, overlapping calls
+  // share one request; pairing (no option) still asks the server every time.
+  {
+    const a = new GuardianDevice(await makeKeys(), "G1");
+    const hash = `eudi-hash-5600-${++eudiCounter}`;
+    a.eudi = hash;
+    a.account = [a];
+    await a.up();
+    recoverCalls = 0;
+    await a.ankerNachmelden({ reuseRecent: true });              // first start: asks, registers
+    await a.ankerNachmelden({ reuseRecent: true });              // second start: server now confirms
+    ok(recoverCalls === 2, `Fall 11g: the first two starts ask the server (asked: ${recoverCalls})`);
+    recoverCalls = 0;
+    for (let i = 0; i < 13; i++) await a.ankerNachmelden({ reuseRecent: true });
+    ok(recoverCalls === 0, `Fall 11g: 13 further starts after the confirmation ask nothing (asked: ${recoverCalls})`);
+    recoverCalls = 0;
+    await a.aufDiesemGeraet(() => Promise.all([1, 2, 3].map(() => ensureEudiHashRegistered())));
+    ok(recoverCalls === 1, `Fall 11g: overlapping fresh checks share one request (asked: ${recoverCalls})`);
+    recoverCalls = 0;
+    await a.ankerNachmelden();
+    ok(recoverCalls === 1, `Fall 11g: pairing (no option) still asks the server (asked: ${recoverCalls})`);
     await closeAll();
   }
 } catch (err) {

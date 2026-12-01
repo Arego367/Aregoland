@@ -1784,6 +1784,14 @@
       "declaredIn": "src/app/auth/identity.ts"
     },
     {
+      "name": "aregoland_eudi_anchor_confirmed",
+      "family": false,
+      "reach": {
+        "stays": "cache"
+      },
+      "declaredIn": "src/app/auth/identity.ts"
+    },
+    {
       "name": "aregoland_eudi_hash",
       "family": false,
       "reach": {

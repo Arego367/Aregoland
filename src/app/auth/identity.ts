@@ -1328,9 +1328,43 @@ export function getEudiHash(): string | null {
  * Nachmeldung. Offline kostet das einen Aufruf, der ohnehin scheitert — billiger
  * als ein Konto, das der Server nie erfährt.
  */
-export async function ensureEudiHashRegistered(): Promise<void> {
+export async function ensureEudiHashRegistered(opts?: { reuseRecent?: boolean }): Promise<void> {
   const local = getEudiHash();
   if (!local) return;
+  // 5600: a quick run of app starts (13 in two minutes, diagnose #333) asked
+  // /eudi/recover at each one and ran into the per-anchor brake (10/min, shared
+  // by all devices of the account). The start path passes `reuseRecent`: a
+  // server confirmation of THIS anchor from the last hours stands, and calls
+  // that overlap share one request. Pairing asks fresh (no option).
+  if (opts?.reuseRecent && anchorRecentlyConfirmed(local)) return;
+  if (anchorCheckInFlight) return anchorCheckInFlight;
+  anchorCheckInFlight = checkAnchorOnServer(local).finally(() => { anchorCheckInFlight = null; });
+  return anchorCheckInFlight;
+}
+
+/**
+ * 5600: when the server last said it knows this device's anchor. Stays here: a
+ * cache of the server's own answer, re-asked after {@link ANCHOR_CONFIRMED_TTL_MS}.
+ */
+export const EUDI_ANCHOR_CONFIRMED_KEY = localKey("aregoland_eudi_anchor_confirmed", {
+  stays: "cache",
+  why: "When the server last confirmed this device's account anchor; the server's own answer, asked again after some hours.",
+});
+/** How long a server confirmation of the anchor spares the start its /eudi/recover. */
+const ANCHOR_CONFIRMED_TTL_MS = 12 * 60 * 60_000;
+let anchorCheckInFlight: Promise<void> | null = null;
+
+function anchorRecentlyConfirmed(hash: string): boolean {
+  const raw = readLocal(EUDI_ANCHOR_CONFIRMED_KEY);
+  if (!raw) return false;
+  const cut = raw.lastIndexOf('|');
+  if (cut < 0 || raw.slice(0, cut) !== hash) return false;
+  const at = Number(raw.slice(cut + 1));
+  const age = Date.now() - at;
+  return Number.isFinite(at) && age >= 0 && age < ANCHOR_CONFIRMED_TTL_MS;
+}
+
+async function checkAnchorOnServer(local: string): Promise<void> {
   // Two cases that look alike and are not (2942aj, 1989s, settled in 2942ar):
   // * the server ANSWERED with a non-2xx (429 brake, 5xx — recoverByEudiHash
   //   throws): it is there and says "not now" — registering would only add
@@ -1342,7 +1376,11 @@ export async function ensureEudiHashRegistered(): Promise<void> {
   //   left a device behind an error page unregistered for good (1989s).
   const known = await recoverByEudiHash(local).catch(() => null);
   if (known === null) return;
-  if (!(known.found && known.source === 'server')) await registerEudiHash(local);
+  if (known.found && known.source === 'server') {
+    writeLocal(EUDI_ANCHOR_CONFIRMED_KEY, `${local}|${Date.now()}`);
+    return;
+  }
+  await registerEudiHash(local);
 }
 
 // ── Multi-Device-Mapping (Aufgabe 1070, Sub b) ──────────────────────────────
