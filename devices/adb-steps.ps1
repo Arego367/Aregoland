@@ -39,6 +39,10 @@
 #                          by the run itself when it ends without its own `tap Weiter`
 #                          on that device - a failed run left the loop paused and
 #                          the role silent (3637)
+#                          Likewise a seat test app (*.test) that stood in front when
+#                          the run chose the device is launched again at the end if
+#                          another app was left there - the store check left the
+#                          store app in front and the role silent (5666)
 #   tap-end @ <a>          the rightmost clickable element in the row of text <a>
 #                          (the header avatar beside a title, when its name is missing)
 #   tap-start @ <a>        the leftmost one (a nameless "+" left of the voice button)
@@ -635,6 +639,11 @@ $script:recOf = @{}
 $script:seedsOf = @{}
 # 3637: test loops this run paused (serial -> package) - resumed by Restore-All.
 $script:pausedLoops = @{}
+# 5666: the seat test app (eu.aregoland.app*.test) in front when a run first
+# chose the device - its test loop is the role's scenario loop. A run that left
+# another app in front (the store check opens the store app) left the role
+# silent with its loop alive in the background; Restore-All brings it back.
+$script:frontAtStart = @{}
 
 # Stop a device's recording and fetch it. Android finalises the file on SIGINT
 # (kill -2); a recording that already hit its 180 s is fetched as it is.
@@ -818,6 +827,27 @@ function Loop-Resume([string]$serial, [string]$package) {
 	Shot 'resume-failed'
 }
 
+# 5666: put the seat test app back in front when the run left another app
+# there. Never Fail (it runs inside Fail's own clean-up); an app already in
+# front is not launched again (that would reload its page, 3637j).
+function Front-Back([string]$serial, [string]$package) {
+	if (-not $package) { return }
+	$script:dev = $serial; $script:pkg = $package
+	for ($i = 1; $i -le 4; $i++) {
+		$front = Front-Pkg
+		if ($front -eq $package) {
+			if ($i -gt 1) { Say "  $package in front again on $serial" }
+			return
+		}
+		if ($i -eq 4) { break }
+		Say "  $package was in front on $serial at the start, now $(if ($front) { $front } else { 'no Aregoland app' }) - launching $package"
+		Adb shell monkey -p $package -c android.intent.category.LAUNCHER 1 | Out-Null
+		Start-Sleep -Seconds 6
+	}
+	Say "  $package could NOT be brought back to the front on $serial - its role stays silent until it is"
+	Shot 'front-back-failed'
+}
+
 # 3522am: the Arego lines of a device's log since `logcat-start`, into the
 # result. Every wake line is said (the sender's 'wakeup gesendet typ=..
 # ergebnis=..', the receiver's 'wake kind=.. world=..'), then the last few.
@@ -929,6 +959,8 @@ function Restore-All {
 	$script:fakeLocOf = @{}
 	foreach ($serial in @($script:pausedLoops.Keys)) { Loop-Resume $serial $script:pausedLoops[$serial] }
 	$script:pausedLoops = @{}
+	foreach ($serial in @($script:frontAtStart.Keys)) { Front-Back $serial $script:frontAtStart[$serial] }
+	$script:frontAtStart = @{}
 	foreach ($serial in @($script:seedsOf.Keys)) {
 		foreach ($r in $script:seedsOf[$serial]) {
 			& $adb -s $serial shell rm -f $r 2>&1 | Out-Null
@@ -1001,6 +1033,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if (-not $script:pkg) { Fail "no Aregoland app on $rest" }
 			$front = Front-Pkg
 			if ($front -and -not $script:pkgFixed) { $script:pkg = $front }
+			if (-not $script:frontAtStart.ContainsKey($rest)) { $script:frontAtStart[$rest] = $(if ($front -match '\.test$') { $front } else { $null }) }
 			$all = ((Adb shell pm list packages aregoland) -split "`r?`n" | ForEach-Object { $_ -replace '^package:', '' } | Where-Object { $_ }) -join ', '
 			Say "  app $($script:pkg) (installed: $all)"
 			$script:pkgOf[$rest] = $script:pkg
