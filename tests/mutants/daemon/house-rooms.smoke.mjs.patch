@@ -1,0 +1,11 @@
+--- a/daemon/house-rooms.js
++++ b/daemon/house-rooms.js
+@@ -140,7 +140,7 @@
+     if (parsed.kind === 'meta') {
+       const claimed = typeof msg.requesterId === 'string' ? msg.requesterId
+         : typeof msg.responderId === 'string' ? msg.responderId : null;
+-      if (claimed !== null && idHex(claimed) !== idHex(deviceId)) return 0;
++      if (false) return 0; // mutant 5642a: a meta frame may name any device as its sender
+     }
+     const target = parsed.kind === 'mls' && msg.kind === 'resync-tree'
+       ? (typeof msg.targetDeviceId === 'string' ? idHex(msg.targetDeviceId) : null)

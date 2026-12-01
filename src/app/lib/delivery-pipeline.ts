@@ -1593,7 +1593,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    */
   space: {
     targets: {
-      why: "Ein Haus-Beitrag geht EINMAL in den Relay-Raum, der Server fächert auf. Bei drei Eingeladenen wäre ein Geräte-Fan-out richtig, bei einer Million ist er am Telefon des Absenders unmöglich — zwei Transporte sind hier die Lösung, nicht der Mangel. Ob der Relay die Fan-out-Stelle bleiben darf, liegt bei Aras (1641v).",
+      why: "Ein Haus-Beitrag geht EINMAL in den Relay-Raum, der Server fächert auf. Bei drei Eingeladenen wäre ein Geräte-Fan-out richtig, bei einer Million ist er am Telefon des Absenders unmöglich — zwei Transporte sind hier die Lösung, nicht der Mangel. Ob der Relay die Fan-out-Stelle bleiben darf, liegt bei Aras (1641v). 5642a (card 6.73): where the house has a node with an address, the same room frame goes a second time over the house's line to its node, which fans it out to the members joined to the room (`house-rooms.ts`, `daemon/house-rooms.js`); the server room stays beside it until the cut, and a receiver takes each frame once, whichever way brought it first.",
     },
     durability: {
       why: "Der Server puffert nicht (**S2**). Verpasstes holt der Knoten von den MITGLIEDERN, nicht vom Server. Und beim Absender wird nichts vorgemerkt: steht seine Kanal-Leitung nicht, nimmt der Sende-Weg die Nachricht gar nicht erst an — sie steht weder im Verlauf noch weckt sie jemanden, der Text bleibt im Eingabefeld und der Grund darunter (1686).",

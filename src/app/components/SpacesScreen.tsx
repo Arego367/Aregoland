@@ -400,6 +400,7 @@ import { ClosingSpaceRow } from "./ClosingSpaceRow";
 import { flushSpacePurges } from "@/app/lib/space-death-sync";
 import { createSpaceRemoval } from "@/app/lib/space-removal";
 import { attachSpaceSocketAuth } from "@/app/lib/space-socket-auth";
+import { tapHouseRoom } from "@/app/lib/house-rooms";
 import { keepSocketOpen, type PersistentSocket } from "@/app/lib/persistent-socket";
 import { erzeugeWiederverbindePlan } from "@/app/lib/reconnect-plan";
 import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
@@ -7227,6 +7228,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           if (wsRef.current === ws) wsRef.current = null;
           if (channelJoinedRef.current === ws) channelJoinedRef.current = null;
         };
+        // 5642a: the channel also over the house's node line (card 6.73) —
+        // every post goes both ways, each arrives once.
+        tapHouseRoom(ws, channel.spaceId, roomId);
         wsRef.current = ws;
         return ws;
       },
@@ -7710,6 +7714,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // `readyState`, aber ein Ref, der auf Müll zeigt, ist die nächste
         // Fehlersuche.
         ws.addEventListener("close", () => { if (metaWsRef.current === ws) metaWsRef.current = null; });
+        // 5642a: the meta room also over the house's node line (card 6.73).
+        tapHouseRoom(ws, spaceId, roomId);
         metaWsRef.current = ws;
         return ws;
       },

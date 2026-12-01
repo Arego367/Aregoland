@@ -116,13 +116,14 @@ export function isHouseDevice(state, anchor, deviceId) {
  * installer's Let's Encrypt certificate, 5566); without it the door speaks
  * plain HTTP — for a TLS front on the same machine and for tests only.
  * `houseState()` gives the node's checked state (or null), `anchor()` the
- * founder named at login. `onFrame(deviceId, msg, line)` gets every frame of a
- * proven line (5524 hangs the house kinds there).
+ * founder named at login. `onFrame(deviceId, msg, line, text)` gets every
+ * frame of a proven line with its text as it came (5642a hangs the house's
+ * rooms there, house-rooms.js); `onClose(line)` hears a proven line go.
  */
 export function startHouseLineServer({
   port, host = '0.0.0.0', tls = null, spaceId, nodeId,
   houseState = () => null, anchor = () => null,
-  onFrame = () => {}, onLines = () => {},
+  onFrame = () => {}, onClose = () => {}, onLines = () => {},
   now = () => Date.now(), log = () => {},
   pingEveryMs = PING_EVERY_MS, loginWindowMs = LOGIN_WINDOW_MS,
 }) {
@@ -173,6 +174,7 @@ export function startHouseLineServer({
   function forget(ws) {
     const id = ws._houseDevice;
     if (!id) return;
+    try { onClose(ws); } catch { /* a listener only */ }
     ws._houseDevice = null;
     const set = lines.get(id);
     if (set?.delete(ws)) {
@@ -197,7 +199,8 @@ export function startHouseLineServer({
     ws.on('close', () => { clearTimeout(loginTimer); forget(ws); });
     ws.on('message', async (data) => {
       let msg;
-      try { msg = JSON.parse(typeof data === 'string' ? data : data.toString('utf8')); } catch { return; }
+      const text = typeof data === 'string' ? data : data.toString('utf8');
+      try { msg = JSON.parse(text); } catch { return; }
       if (!msg || typeof msg !== 'object') return;
 
       if (msg.type === 'auth_challenge_request') {
@@ -237,7 +240,7 @@ export function startHouseLineServer({
         return;
       }
       if (msg.type === 'ping') { send({ type: 'pong' }); return; }
-      try { await onFrame(ws._houseDevice, msg, ws); } catch (err) { log(`[line] Rahmen nicht verarbeitet: ${err.message}`); }
+      try { await onFrame(ws._houseDevice, msg, ws, text); } catch (err) { log(`[line] Rahmen nicht verarbeitet: ${err.message}`); }
     });
   });
 

@@ -52,7 +52,9 @@ import { createCallNet } from './call-net.js';
 import { createForwardProcess } from './forward-process.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 import { createDiag } from './diag.js';
-import { startHouseLineServer } from './house-line-server.js';
+import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
+import { createHouseRooms } from './house-rooms.js';
+import { computeRestrictedChannelAcls } from './house-lists.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
 function envUpkeepMs() {
@@ -216,6 +218,9 @@ async function main() {
   let houseAnchor = null;
   // 5523a: the house line (started further down, once the house state stands).
   let houseLine = null;
+  // 5642a: … and the house's rooms on it (house-rooms.js), with the state they ask.
+  let houseRooms = null;
+  let heldHouseState = null;
   // 3510cq: … and it is a leaf of the house's MLS group (node-mls.js); the
   // Welcome is taken only from the founder's side of that house state.
   const nodeMls = nodeOlm
@@ -239,6 +244,8 @@ async function main() {
           publicPage?.setHouseState(state); // 3510da
           houseLists?.setHouseState(state); // 3510db
           houseLine?.setHouseState(state); // 5523a: a member gone loses the line
+          heldHouseState = state;
+          houseRooms?.setHouseState(state); // 5642a: … and a reader gone loses the channel
           await welcomes?.retry();
           void mlsCommitter?.reconcile(); // 3510dd
         },
@@ -299,7 +306,7 @@ async function main() {
   // house state the node already holds.
   if (houseState && (wishes || publicPage)) {
     const held = await houseState.current();
-    if (held) { wishes?.setHouseState(held); publicPage?.setHouseState(held); houseLists?.setHouseState(held); }
+    if (held) { wishes?.setHouseState(held); publicPage?.setHouseState(held); houseLists?.setHouseState(held); heldHouseState = held; }
   }
 
   // 5566: the installer's certificate hook sends SIGHUP after a renewal. Taken
@@ -310,10 +317,17 @@ async function main() {
   // 5523a: the node's own door for the house's members — a main node for the
   // whole house only (it holds the house state that says who is a member).
   if (cfg.houseLine && houseState) {
+    houseRooms = createHouseRooms({
+      spaceId: pairing.space_id, computeRestrictedChannelAcls,
+      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id), log,
+    });
+    houseRooms.setHouseState(heldHouseState);
     houseLine = startHouseLineServer({
       port: cfg.houseLine.port, host: cfg.houseLine.host, tls: cfg.houseLine.tls,
       spaceId: pairing.space_id, nodeId: pairing.node_id,
       houseState: () => houseState.current(), anchor: () => houseAnchor,
+      onFrame: (deviceId, msg, line, text) => { houseRooms.onFrame(deviceId, msg, line, text); },
+      onClose: (line) => houseRooms.onClose(line),
       onLines: diag ? (c) => diag.setState('house_lines', String(c.lines)) : () => {},
       log,
     });

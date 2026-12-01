@@ -94,6 +94,7 @@ src/app/lib/guardian-name.ts	VIEW	0	screens: name display
 src/app/lib/header-appearance.ts	VIEW	0	screens: header look settings
 src/app/lib/held-page-timer.ts	GLUE	0	platform: hold-aware timer
 src/app/lib/help-target.ts	GLUE	0	platform: pending nav target
+src/app/lib/house-rooms.ts	GLUE	0	platform: mirrors a house room socket onto the node's house line, drops the copy arriving over the other way (5642a)
 src/app/lib/identities/identity-al-id.ts	GLUE	0	platform: fetch AL-ID
 src/app/lib/identities/identity-signal.ts	GLUE	0	platform: key prep
 src/app/lib/identities/inbox-identities.ts	GLUE	0	platform: identity proofs on WS line, token expiry (class unsure)

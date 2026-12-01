@@ -1,0 +1,12 @@
+--- a/src/app/lib/house-rooms.ts
++++ b/src/app/lib/house-rooms.ts
+@@ -98,8 +98,7 @@
+     const key = frameFingerprint(text);
+     const at = other.get(key);
+     if (at !== undefined && t - at <= HOUSE_ROOM_SEEN_MS) {
+-      other.delete(key);
+-      return false;
++      other.delete(key); // mutant 5642a: the copy over the other way passes too
+     }
+     const mine = this.seen[way];
+     mine.delete(key);

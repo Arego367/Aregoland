@@ -20,6 +20,7 @@
  *    wait (`muxReconnect`, card 0 0.134.8 — the same ladder and jitter as the
  *    signaling line).
  *  - WHAT TRAVELS is not decided here: the house kinds hang on
+ *    {@link onHouseLineOpen} and
  *    {@link onHouseLineFrame} / {@link sendOnHouseLine} piece by piece (rooms
  *    5642, sync 5643, keys 5644, node frames 5645). Until the cut the old
  *    server path stays beside it, so `sendOnHouseLine` answering false is
@@ -69,6 +70,7 @@ interface Line {
 
 const lines = new Map<string, Line>();
 const handlers = new Set<HouseLineHandler>();
+const openHandlers = new Set<(spaceId: string) => void>();
 const asked = new Map<string, number>();
 let started = false;
 
@@ -146,6 +148,10 @@ function dial(line: Line): void {
         line.state = 'open';
         line.attempts = 0;
         logDiag('connection', 'house-line:open', shortId(line.spaceId));
+        // 5642a: whoever sits in a room of this house joins it again on the fresh line.
+        for (const h of openHandlers) {
+          try { h(line.spaceId); } catch (err) { console.warn('[house-line] open handler failed', err); }
+        }
         line.ping = setInterval(() => {
           try { ws.send(JSON.stringify({ type: 'ping' })); } catch { return; }
           if (!line.pongTimer) line.pongTimer = setTimeout(() => {
@@ -261,11 +267,22 @@ export function onHouseLineFrame(handler: HouseLineHandler): () => void {
   return () => { handlers.delete(handler); };
 }
 
+/** Hears the house's line come open (after every login). Returns the unsubscribe. */
+export function onHouseLineOpen(handler: (spaceId: string) => void): () => void {
+  openHandlers.add(handler);
+  return () => { openHandlers.delete(handler); };
+}
+
 /** Sends `frame` on the house's line; false when it is not open (the caller keeps its server way). */
 export function sendOnHouseLine(spaceId: string, frame: HouseLineFrame): boolean {
+  return sendTextOnHouseLine(spaceId, JSON.stringify(frame));
+}
+
+/** The same with a frame already written as text (5642a: a room frame goes on as the sender wrote it). */
+export function sendTextOnHouseLine(spaceId: string, text: string): boolean {
   const line = lines.get(spaceId);
   if (!line || line.state !== 'open' || !line.ws || line.ws.readyState !== WebSocket.OPEN) return false;
-  try { line.ws.send(JSON.stringify(frame)); return true; } catch { return false; }
+  try { line.ws.send(text); return true; } catch { return false; }
 }
 
 /** Is the house's line open now? */

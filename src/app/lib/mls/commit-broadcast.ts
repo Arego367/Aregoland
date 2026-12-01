@@ -52,6 +52,7 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { bytesToBase64 } from './group-store';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { attachSpaceSocketAuth } from '@/app/lib/space-socket-auth';
+import { sendToHouseRoom, tapHouseRoom } from '@/app/lib/house-rooms';
 import { type WiederverbindePlan } from '@/app/lib/reconnect-plan';
 import { keepSocketOpen } from '@/app/lib/persistent-socket';
 import { markMlsLineFull, clearMlsLineFull } from './line-refusal';
@@ -173,6 +174,8 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
     }
   };
   ws.onerror = (err) => opts.onError?.(err);
+  // 5642a: the MLS room also over the house's node line (card 6.73).
+  tapHouseRoom(ws, opts.spaceId, roomId(opts.spaceId));
   return {
     ws,
     spaceId: opts.spaceId,
@@ -338,7 +341,11 @@ export async function publishMlsBroadcast(args: {
     const authPruefer = attachSpaceSocketAuth(ws, hausIdentity(args.spaceId), () => {
       try {
         ws.send(JSON.stringify({ type: 'join', roomId: roomId(args.spaceId) }));
-        ws.send(JSON.stringify({ ...args.message, ack }));
+        const text = JSON.stringify({ ...args.message, ack });
+        ws.send(text);
+        // 5642a: … and over the house's node line, where it stands (card 6.73).
+        // The answer that counts is still the server's.
+        sendToHouseRoom(args.spaceId, roomId(args.spaceId), text);
         frist = setTimeout(
           () => beenden(new Error('mls-broadcast: no answer from the server — not sent')),
           args.answerMs ?? MLS_PUBLISH_ANSWER_MS,
