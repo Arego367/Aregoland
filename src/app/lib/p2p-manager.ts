@@ -55,7 +55,7 @@ import type {
 import { isBlocked } from '@/app/auth/contacts';
 import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
 import { logCallDiag, pairTallyText } from '@/app/lib/call-diagnostics';
-import { noteDeliveryReceipts, noteReceiptWithheld, registerDeliveryLineLookup } from '@/app/lib/delivery-diag';
+import { noteDeliveryReceipts, noteFrameDropped, noteReceiptWithheld, registerDeliveryLineLookup } from '@/app/lib/delivery-diag';
 import type { PeerPresence } from '@/app/lib/delivery-diag';
 import {
   answerHaveItems,
@@ -7422,7 +7422,10 @@ export class P2PManager {
       const handler = (this as unknown as Record<string, ((roomId: string, packet: unknown) => ReceiptResult | void) | null | undefined>)[p.handler];
       const filed = handler?.call(this, c.roomId, packet);
       if (p.ob !== null) this.ackWhenFiled(c.roomId, [JSON.parse(p.ob) as string], filed as ReceiptResult, 'door-ack');
-    } catch { /* ignorieren */ }
+    } catch (err) {
+      // Ohne Quittung kommt es wieder; 5599: und der Empfänger sagt es.
+      noteFrameDropped(c.roomId, `Paket ${p.handler}`, err);
+    }
   }
 
   private async handleFrame(c: Conn, data: any, opened?: OpenedLineFrame): Promise<void> {
@@ -7783,7 +7786,11 @@ export class P2PManager {
             this.ackWhenFiled(c.roomId, [parsed.id], handled, 'message-ack');
           }
         }
-      } catch { /* Entschlüsselungsfehler → verwerfen */ }
+      } catch (err) {
+        // Entschlüsselungsfehler → verwerfen. 5599: one line on this device's
+        // probe — the sender only sees „Quittung fehlt".
+        noteFrameDropped(c.roomId, 'Öffnen oder Verarbeiten', err);
+      }
   }
 
   /**

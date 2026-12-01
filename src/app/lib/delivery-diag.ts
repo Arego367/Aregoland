@@ -127,6 +127,9 @@ export const PROBE_TEXT = { // test seam (2943l)
   // Der Empfänger hält seine Quittung zurück (2042).
   receiptWithheld: "Quittung zurückgehalten",
   receiptWithheldNote: "nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter",
+  // 5599: ein Paket, das vor jedem Urteil verworfen wurde — ohne Quittung, ohne Grund vom Handler.
+  frameDropped: "Paket verworfen",
+  frameDroppedNote: "nicht geöffnet oder nicht verarbeitet — keine Quittung an den Absender, er sendet weiter",
   // Nachsenden aus einer Warteschlange (1825d).
   resend: "Nachsenden",
   resendAttempt: "Versuch",
@@ -684,6 +687,34 @@ export function noteReceiptWithheld(roomId: string, ids: readonly string[], why:
   );
 }
 
+/**
+ * 5599: THIS device threw a packet away before any handler gave a verdict —
+ * it did not open (decryption), or a step of the receive path threw. No
+ * receipt goes out, and until 5599 nothing said so either: the sender saw
+ * „Quittung fehlt" and the receiver's probe stayed empty (Support #334).
+ * One line on the RECEIVER per room and stage within a minute, like
+ * {@link noteReceiptWithheld}; it carries the stage and the error's class
+ * name only — never its message, which can quote the packet (**P9**).
+ */
+export function noteFrameDropped(roomId: string, stage: string, err: unknown): void {
+  if (!isProbeEnabled(PROBE)) return;
+  const now = Date.now();
+  const key = `${roomId}\n#drop ${stage}`;
+  const last = withheldAt.get(key);
+  if (last !== undefined && now - last < WITHHELD_REPEAT_MS) return;
+  withheldAt.set(key, now);
+  if (withheldAt.size > MAX_AWAITING) {
+    const oldest = withheldAt.keys().next().value;
+    if (oldest !== undefined) withheldAt.delete(oldest);
+  }
+  const kind = err instanceof Error ? err.name : typeof err;
+  logDiag(
+    PROBE,
+    T.frameDropped,
+    `device=${shortId(peerOfRoom(roomId))} · ${T.frameDroppedNote} · Stelle: ${stage} · Fehlerart: ${kind}`,
+  );
+}
+
 function expectReceipt(key: string, entry: Awaiting): void {
   dropAwaiting(key);
   awaiting.set(key, entry);
@@ -705,7 +736,7 @@ function armMissingReceipt(key: string, entry: Awaiting): void {
       logDiag(
         PROBE,
         `${entry.prefix} Quittung fehlt`,
-        `${fmtMs(RECEIPT_MISSING_MS)} nach dem letzten Senden noch keine Quittung — die Leitung hat angenommen, das Gerät hat nichts bestätigt`,
+        `${fmtMs(RECEIPT_MISSING_MS)} nach dem letzten Senden noch keine Quittung — die Leitung hat angenommen, das Gerät hat nichts bestätigt · warum, steht nur im Bericht des Empfängers („${T.receiptWithheld}" oder „${T.frameDropped}")`,
       ),
     );
   }, RECEIPT_MISSING_MS);

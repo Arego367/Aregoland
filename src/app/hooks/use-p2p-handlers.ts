@@ -161,7 +161,7 @@ import {
   removeRoomTasksByAckIds,
 } from "@/app/lib/room-task-pending";
 import { FAMILY_ROUND_MALFORMED_WHY, FAMILY_ROUND_NOT_CHILD_WHY, FAMILY_ROUND_NOT_MY_CHILD_WHY } from "@/app/lib/receipt-verdict";
-import { POCKET_MONEY_MALFORMED_WHY, POCKET_MONEY_NOT_GUARDIAN_WHY, POCKET_MONEY_SENDER_UNKNOWN_WHY } from "@/app/lib/receipt-verdict";
+import { POCKET_MONEY_CHILD_NOT_MINE_WHY, POCKET_MONEY_LINE_UNBOUND_WHY, POCKET_MONEY_MALFORMED_WHY, POCKET_MONEY_NO_GUARDIANS_WHY, POCKET_MONEY_NO_IDENTITY_WHY, POCKET_MONEY_NOT_GUARDIAN_WHY, POCKET_MONEY_NOT_IN_ROUND_WHY } from "@/app/lib/receipt-verdict";
 import { ROOM_TASK_REFUSED_WHY, SHOPPING_DROPPED_WHY, SHOPPING_MALFORMED_WHY, SHOPPING_NOT_MEMBER_WHY } from "@/app/lib/receipt-verdict";
 import { handleBookingRelay, bookingRelayActor, bookingRelayFromPeer } from "@/app/lib/booking-sync";
 import { flushBookingPendingQueue } from "@/app/lib/booking-pending";
@@ -3449,27 +3449,34 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
       return false;
     };
-    const pocketMoneySenderRole = (roomId: string, senderDeviceId: string, childId: string): 'child' | 'guardian' | null => {
+    // 5599: a refusal names the check that held it (`why`, a fixed text) —
+    // it becomes the receiver's „Quittung zurückgehalten" line. Until 5599
+    // one sentence stood for all four checks, and a receipt withheld run
+    // after run (Support #334) could not say which one held it.
+    type PocketMoneyRole = { role: 'child' | 'guardian' } | { role: null; why: string };
+    const pocketMoneySenderRole = (roomId: string, senderDeviceId: string, childId: string): PocketMoneyRole => {
       const me = ownIdentityForRoom(roomId);
-      if (!me) return null;
+      if (!me) return { role: null, why: POCKET_MONEY_NO_IDENTITY_WHY };
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(senderDeviceId, peerId)) return null;
+      if (!peerId || !isSenderAccountProven(senderDeviceId, peerId)) return { role: null, why: POCKET_MONEY_LINE_UNBOUND_WHY };
       // The child must be one this device answers for: myself (I am the
       // child) or a child linked to me as guardian. Without this, any contact
       // could write ledger/request rows for itself "as the child".
-      if (!pocketMoneyChildIsMine(childId, me.deviceId)) return null;
-      if (senderDeviceId === childId || isSenderAccountProven(childId, senderDeviceId)) return 'child';
+      if (!pocketMoneyChildIsMine(childId, me.deviceId)) return { role: null, why: POCKET_MONEY_CHILD_NOT_MINE_WHY };
+      if (senderDeviceId === childId || isSenderAccountProven(childId, senderDeviceId)) return { role: 'child' };
       const guardianIds = isChildAccount() && childId === me.deviceId
         ? getVerwalter()
         : (getFamilyRound(childId)?.guardianIds ?? []);
-      if (guardianIds.some((g) => g === senderDeviceId || isSenderAccountProven(g, senderDeviceId))) return 'guardian';
-      return null;
+      if (guardianIds.length === 0) return { role: null, why: POCKET_MONEY_NO_GUARDIANS_WHY };
+      if (guardianIds.some((g) => g === senderDeviceId || isSenderAccountProven(g, senderDeviceId))) return { role: 'guardian' };
+      return { role: null, why: POCKET_MONEY_NOT_IN_ROUND_WHY };
     };
     // 4350d: the verdict is the sender's receipt (`_ob`).
     manager.onPocketMoneyConfig(async (roomId, msg) => {
       if (!msg?.config) return neverFiled(POCKET_MONEY_MALFORMED_WHY);
-      const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.config.childId);
-      if (!role) return notYetFiled(POCKET_MONEY_SENDER_UNKNOWN_WHY);
+      const placed = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.config.childId);
+      if (placed.role === null) return notYetFiled(placed.why);
+      const role = placed.role;
       if (role !== 'guardian') return neverFiled(POCKET_MONEY_NOT_GUARDIAN_WHY); // das Kind setzt die Einstellung nie
       // 4456h: the rules are card 11's in the cards module.
       if (!cardsReady()) await whenCards();
@@ -3482,8 +3489,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 4350d: the verdict is the sender's receipt (`_ob`).
     manager.onPocketMoneyEntry(async (roomId, msg) => {
       if (!msg?.entry) return neverFiled(POCKET_MONEY_MALFORMED_WHY);
-      const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.entry.childId);
-      if (!role) return notYetFiled(POCKET_MONEY_SENDER_UNKNOWN_WHY);
+      const placed = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.entry.childId);
+      if (placed.role === null) return notYetFiled(placed.why);
+      const role = placed.role;
       // 4456h: the rules are card 11's in the cards module.
       if (!cardsReady()) await whenCards();
       // 3454: what changed stands in the children window — its „Neu".
@@ -3495,8 +3503,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 4350d: the verdict is the sender's receipt (`_ob`).
     manager.onPocketMoneyRequest(async (roomId, msg) => {
       if (!msg?.request) return neverFiled(POCKET_MONEY_MALFORMED_WHY);
-      const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.request.childId);
-      if (!role) return notYetFiled(POCKET_MONEY_SENDER_UNKNOWN_WHY);
+      const placed = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.request.childId);
+      if (placed.role === null) return notYetFiled(placed.why);
+      const role = placed.role;
       // 4456h: the rules are card 11's in the cards module.
       if (!cardsReady()) await whenCards();
       // 3454: what changed stands in the children window — its „Neu".
@@ -3512,12 +3521,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // So kann ein Kind sich keine Punkte selbst prägen (Aras' Vertrauens-Sorge).
     manager.onFamilyReward((roomId, msg) => {
       if (!msg?.award) return neverFiled(REWARD_MALFORMED_WHY);
-      const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.award.childDeviceId);
+      const placed = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.award.childDeviceId);
+      const role = placed.role;
       // 1975: `not-yet`, nicht `never` — wer hier Verwalter dieses Kindes ist,
       // liest dieses Gerät aus seinen eigenen Daten, und die können noch
       // ankommen (die belegte Geräte-Liste, die Verknüpfung des Kindes). Im
       // Zweifel bleibt die Sendung beim Absender liegen (**P16**).
-      if (role !== 'guardian') return notYetFiled(REWARD_NOT_GUARDIAN_WHY);
+      if (role !== 'guardian') return notYetFiled(placed.role === null ? placed.why : REWARD_NOT_GUARDIAN_WHY);
       if (!isSenderAccountProven(msg.award.awardedBy, msg.senderDeviceId)) {
         return notYetFiled(SENDER_UNPROVEN_WHY);
       }

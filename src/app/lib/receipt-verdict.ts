@@ -441,9 +441,29 @@ export const POCKET_MONEY_MALFORMED_WHY =
 /** 4350d: a setting from someone who is not the child's guardian — only a guardian sets it. */
 export const POCKET_MONEY_NOT_GUARDIAN_WHY =
   "Die Taschengeld-Einstellung setzt nur ein Verwalter des Kindes; dieser Absender ist hier keiner (das Kind selbst, oder er gehört zu keinem Kind dieses Geräts). Dasselbe Paket noch einmal fiele genauso aus.";
-/** 4350d: the sender is not (yet) placeable as the child or one of its guardians. */
-export const POCKET_MONEY_SENDER_UNKNOWN_WHY =
-  "Der Absender ist auf diesem Gerät (noch) weder das Kind noch einer seiner Verwalter (`pocketMoneySenderRole`) — die Verknüpfung oder die belegte Geräte-Liste kann ohne sein Zutun ankommen. Darum keine Quittung: das Paket soll wiederkommen.";
+/*
+ * 4350d / 5599: the sender is not (yet) placeable as the child or one of its
+ * guardians (`pocketMoneySenderRole`). Until 5599 one sentence stood for all
+ * of its checks, and a receipt withheld for weeks (Support #334: a guardian's
+ * own second device, „Quittung fehlt" run after run) could not say which
+ * check held it. Each is `not-yet`: its answer can change without the same
+ * bytes changing. Fixed texts, no identifier (**P9**).
+ */
+/** No own identity for this line. */
+export const POCKET_MONEY_NO_IDENTITY_WHY =
+  "Taschengeld: dieses Gerät hat für diese Leitung (noch) keine eigene Kennung (`ownIdentityForRoom`). Darum keine Quittung: das Paket soll wiederkommen.";
+/** The claimed sender is not bound to the line's account. */
+export const POCKET_MONEY_LINE_UNBOUND_WHY =
+  "Taschengeld: der behauptete Absender ist an dieser Leitung (noch) keinem Konto zuzuordnen (`isSenderAccountProven`) — die belegte Geräte-Liste kann ohne sein Zutun ankommen. Darum keine Quittung: das Paket soll wiederkommen.";
+/** The named child is neither this device nor a child linked to it. */
+export const POCKET_MONEY_CHILD_NOT_MINE_WHY =
+  "Taschengeld: das genannte Kind ist auf diesem Gerät (noch) weder dieses Gerät selbst noch ein hier verknüpftes Kind (`pocketMoneyChildIsMine`) — die Verknüpfung kann ohne sein Zutun ankommen. Darum keine Quittung: das Paket soll wiederkommen.";
+/** No guardian list for the child here: no family round (or, on the child, no guardians). */
+export const POCKET_MONEY_NO_GUARDIANS_WHY =
+  "Taschengeld: für das genannte Kind liegt hier (noch) keine Verwalter-Liste — keine Familien-Runde des Kindes, oder sie nennt keinen Verwalter. Die Runde kommt vom Kind ohne Zutun des Absenders. Darum keine Quittung: das Paket soll wiederkommen.";
+/** The sender is in no guardian entry of the child's list, not even as another device of one. */
+export const POCKET_MONEY_NOT_IN_ROUND_WHY =
+  "Taschengeld: der Absender steht (noch) nicht in der Verwalter-Liste des Kindes und ist an keinen ihrer Einträge konto-gebunden (`isSenderAccountProven`) — eine neuere Runde des Kindes oder die belegte Geräte-Liste kann ohne sein Zutun ankommen. Darum keine Quittung: das Paket soll wiederkommen.";
 
 /** 4350e: a family round packet without its round. */
 export const FAMILY_ROUND_MALFORMED_WHY =
