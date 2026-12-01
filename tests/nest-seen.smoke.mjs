@@ -60,6 +60,10 @@ await call('https://someone-else.test/nest/settings');
 ok(seen.nestLastSeen('AC-OTHER').lastSeen === null, '[core] an address without a Nest of mine stamps nothing');
 ok(seen.nestLastRoute(`${BASE}/x`) === 'address', '[core] 5121: an answer at the address is kept as the way it came');
 ok(seen.nestLastRoute('https://someone-else.test/') === 'address', '[core] 5121: …per address, also without a device id behind it');
+ok(events.some((e) => e.type === seen.NEST_SEEN_EVENT && e.detail?.nestId === null), '[core] 5571: …and its new way is announced without a Nest name (the page reads it at once, not after 30 s)');
+const before = events.length;
+await call('https://someone-else.test/nest/settings');
+ok(events.length === before, '[core] 5571: the same way again announces nothing');
 ok(seen.nestLastRoute('https://never-asked.test/') === null, '[core] 5121: an address that never answered has no way');
 
 console.log(failed ? `\n${failed} checks failed.` : '\nall checks passed.');

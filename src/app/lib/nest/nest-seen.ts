@@ -30,7 +30,7 @@ import { markDeviceSeen, getDeviceLastSeen } from "@/app/lib/device-last-seen";
 /** An answer within this time = the Nest runs (two rounds of the sync bridge). */
 export const NEST_RUNNING_MS = 150_000;
 
-/** Fired on `window` when a Nest's state may have changed. Detail: `{ nestId }`. */
+/** Fired on `window` when a Nest's state may have changed. Detail: `{ nestId }` — `null` when only the way of an address without a device id changed (listeners then read again). */
 export const NEST_SEEN_EVENT = "aregoland-nest-seen";
 
 export interface NestSeenState {
@@ -60,9 +60,14 @@ export function noteNestAnswer(url: string, now: number = Date.now(), route?: Ne
   const routeChanged = route !== undefined && lastRoute.get(origin) !== route;
   if (route) lastRoute.set(origin, route);
   const nestId = resolver?.(origin) ?? null;
-  // No device id behind it: the way is kept, but nothing is announced (the
-  // event names a Nest; the page reads the way again every 30 s anyway).
-  if (!nestId) return;
+  // No device id behind it (an address entered by hand, 5571): the way is
+  // kept, and a new way is announced without a Nest name — otherwise the page
+  // that read „no way yet" before the first answer showed no „Verbindung"
+  // line for up to 30 s.
+  if (!nestId) {
+    if (routeChanged) announce(null);
+    return;
+  }
   const before = answeredAt.get(nestId);
   answeredAt.set(nestId, now);
   markDeviceSeen(nestId, new Date(now).toISOString());
@@ -70,7 +75,7 @@ export function noteNestAnswer(url: string, now: number = Date.now(), route?: Ne
   if (!wasRunning || routeChanged) announce(nestId);
 }
 
-function announce(nestId: string): void {
+function announce(nestId: string | null): void {
   if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
     window.dispatchEvent(new CustomEvent(NEST_SEEN_EVENT, { detail: { nestId } }));
   }
