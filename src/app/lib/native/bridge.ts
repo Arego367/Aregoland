@@ -498,9 +498,16 @@ export function nativeEnrichWakeup(kind: string, title: string, body?: string, t
  */
 export function nativeWithdrawWakeup(kind: string): void {
   if (!kind) return;
-  if (!hasTauriAndroidShell()) return;
+  // 5662: the iPhone app takes back every delivered notice of the kind — it
+  // draws one per wake and never names them, so a withdraw for one muted chat
+  // would also take the notices of other, real messages. There only kinds
+  // whose withdraw means „nothing of this kind is open" (IOS_WITHDRAW_KINDS).
+  if (!hasTauriAndroidShell() && !(hasPhoneShell() && IOS_WITHDRAW_KINDS.has(kind))) return;
   void invokeNativePlugin<void>('withdraw_wakeup', { kind }).catch(() => {});
 }
+
+/** 5662: the kinds the iPhone app takes back — `nest`: withdrawn only when no Nest has an un-hidden reason. */
+const IOS_WITHDRAW_KINDS: ReadonlySet<string> = new Set(['nest']);
 
 /**
  * 3495bs: Eine Zeile ins Geräte-Log der Android-Hülle (logcat, Tag

@@ -20,6 +20,8 @@
 // CROSS-CHECKED: with `if (enrichedKinds.contains(k)) return` taken out of
 // WakeupNotifier.withdraw, 3 goes red.
 //
+// 5662 CROSS-CHECKED: with `&& IOS_WITHDRAW_KINDS.has(kind)` taken out of the bridge, 1 goes red.
+//
 // Run: npx tsx tests/wake-withdraw-muted.smoke.mjs
 
 import { readFileSync } from "node:fs";
@@ -30,8 +32,19 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL
 
 // 1
 const bridge = read("src/app/lib/native/bridge.ts");
-const fn = bridge.slice(bridge.indexOf("export function nativeWithdrawWakeup"), bridge.indexOf("export function nativeWithdrawWakeup") + 400);
-ok(fn.includes("hasTauriAndroidShell()") && fn.includes("'withdraw_wakeup', { kind }"), "1 bridge sends withdraw_wakeup with the kind in the Android shell only");
+const fn = bridge.slice(bridge.indexOf("export function nativeWithdrawWakeup"), bridge.indexOf("export function nativeWithdrawWakeup") + 900);
+ok(fn.includes("hasTauriAndroidShell()") && fn.includes("'withdraw_wakeup', { kind }"), "1 bridge sends withdraw_wakeup with the kind in the Android shell");
+// 5662: the iPhone takes back EVERY delivered notice of a kind (one per wake, never
+// named) — a muted chat's withdraw would take real messages' notices too. There only `nest`.
+ok(fn.includes("hasPhoneShell() && IOS_WITHDRAW_KINDS.has(kind)")
+  && /const IOS_WITHDRAW_KINDS: ReadonlySet<string> = new Set\(\['nest'\]\);/.test(bridge),
+  "1 on the iPhone the bridge withdraws only `nest`, never message/file");
+const ipc = read("native/ios/AregolandShell/IpcHandler.swift");
+const pushWake = read("native/ios/AregolandShell/PushWake.swift");
+ok(/case "plugin:aregolandnative\|withdraw_wakeup":\s*\n\s*let kind = try str\(args, "kind"\)\s*\n\s*let gone = await PushWake\.withdrawDelivered\(kind: kind\)/.test(ipc)
+  && /wakePayload\(note\.request\.content\.userInfo\)\?\["kind"\] as\? String == kind/.test(pushWake)
+  && /removeDeliveredNotifications\(withIdentifiers: ids\)/.test(pushWake),
+  "1 the iPhone shell answers withdraw_wakeup and removes the delivered notices whose sealed kind matches");
 
 // 2
 const hooks = read("src/app/hooks/use-p2p-handlers.ts");

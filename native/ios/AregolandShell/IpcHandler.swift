@@ -15,7 +15,8 @@ import WebKit
 /// `drain_pending_call_events`, `notify_call_ended`, `notify_call_screen_visible`,
 /// `cancel_incoming_call_notification`, `set_incoming_caller_name`, the screen
 /// share `screen_capture_start`/`screen_capture_frame`/`screen_capture_stop`
-/// (5060, ScreenCapture.swift); and on both
+/// (5060, ScreenCapture.swift), taking a wake notice back `withdraw_wakeup`
+/// (5662, PushWake.swift); and on both
 /// the mirror seal `mirror_seal`/`mirror_open` (N4, 3501); on the Mac only, the
 /// folder hands `folder_*` of the Windows/Linux shell (4238, FolderHands.swift) —
 /// desktop host commands, which a phone shell does not answer.
@@ -119,6 +120,13 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
         // as Android's logcat AregoPage — `apple-testworld bgwake` reads it.
         case "plugin:aregolandnative|log_line":
             if let line = args["line"] as? String, !line.isEmpty { print("AregoPage \(line.prefix(300))") }
+            return nil
+        // 5662: the page takes a wake notice of one kind back (only `nest` so far,
+        // bridge.ts) — the delivered notices whose sealed kind is that kind go.
+        case "plugin:aregolandnative|withdraw_wakeup":
+            let kind = try str(args, "kind")
+            let gone = await PushWake.withdrawDelivered(kind: kind)
+            if gone > 0 { print("push: withdrew \(gone) \(kind) notice(s)") }
             return nil
         // 3495cd: the muted chats — the extension stays silent for a wake-up naming only them.
         case "plugin:aregolandnative|set_muted_chats":

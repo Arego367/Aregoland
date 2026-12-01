@@ -90,6 +90,21 @@ enum PushWake {
         return payload
     }
 
+    /// 5662: `withdraw_wakeup` — takes back the delivered wake notices of one
+    /// kind (Android's WakeupNotifier.withdraw). Each notice is found by its own
+    /// sealed kind `s`, opened here with the same key as the extension — so a
+    /// notice an older extension drew goes too, and nothing new is stamped on it.
+    /// Returns how many went (for the device log only).
+    static func withdrawDelivered(kind: String) async -> Int {
+        guard !kind.isEmpty else { return 0 }
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.deliveredNotifications().compactMap { note -> String? in
+            wakePayload(note.request.content.userInfo)?["kind"] as? String == kind ? note.request.identifier : nil
+        }
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        return ids.count
+    }
+
     /// 4892d: how long a background wake-up keeps the app running before it
     /// tells iOS it is done — under the system's 30 s, long enough for the
     /// page to reconnect, wake the sender back and take the message (and so

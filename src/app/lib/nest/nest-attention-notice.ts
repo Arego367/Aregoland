@@ -20,6 +20,7 @@
  *  - The Android shell has no web `Notification`: there the notice is the
  *    shell's wake notice of kind `nest`, named here (`nativeEnrichWakeup`) and
  *    withdrawn when no Nest has an un-hidden reason left (`nativeWithdrawWakeup`).
+ *    The iPhone app takes its delivered `nest` notices back the same way (5662).
  *  - 5562 (part 3): the Nest wakes this device through the server (kind `nest`);
  *    the shell has drawn its coarse „Dein Nest braucht deine Aufmerksamkeit"
  *    before the page could ask. `settleNestWake` asks the Nest at once and takes
@@ -82,7 +83,7 @@ function anyOpen(): boolean {
   return false;
 }
 
-/** Take the shell's coarse `nest` notice back (web: its tag; Android: the kind's notice). */
+/** Take the shell's coarse `nest` notice back (web: its tag; Android: the kind's notice; iPhone: its delivered `nest` notices, 5662). */
 function closeCoarse(): void {
   closeAppNotifications(COARSE_TAG);
   nativeWithdrawWakeup("nest");
