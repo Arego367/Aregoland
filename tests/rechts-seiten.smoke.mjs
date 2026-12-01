@@ -151,6 +151,7 @@ for (const name of sprachen) {
     // 90 days and channel posts 7 days. 3400dt: reports from our own house's page
     // (aregoland.eu) lie on our server 90 days, read by people, never an AI.
     // 5607: the node installer's Let's Encrypt certificates (node's name and IP, ISRG, USA), asked by the node's operator.
+    // Aras 5607g: stay with Let's Encrypt and name it honestly — do not drop this sentence to avoid naming the USA.
     ['officialPrivacyS7Li3', ['IP', '90', '7', "Let's Encrypt", 'ISRG']],
     ['officialPrivacyS4P3', ['aregoland.eu', '90', 'Claude']],
     // 4387: the call relays (our coturn) see the IP during a connection and keep none.
