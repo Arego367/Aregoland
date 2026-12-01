@@ -93,6 +93,7 @@ final class Hand {
     init(test: HandTests) { self.test = test }
 
     func serve(idle: TimeInterval) {
+        let found = front().bundle
         var last = Date()
         while !stopped {
             if let job = queue.take() {
@@ -103,6 +104,23 @@ final class Hand {
             if idle > 0, Date().timeIntervalSince(last) > idle { break }
             _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.2))
         }
+        giveBackFront(found)
+    }
+
+    /// The test world's app (TestApp.swift): the test device's role lives in it.
+    static let testWorld = "eu.aregoland.app.test"
+
+    /// 5690: the hand leaves the test world's app in front as it found it. A
+    /// walk in the real app (5662e) left „Aregoland Test" — the role elternteil —
+    /// in the background for an hour: its page hidden, it answered no other
+    /// role and took no update. Only the test world's app is given back; any
+    /// other app in front at the start is the walker's own business.
+    private func giveBackFront(_ found: String) {
+        guard found == Hand.testWorld else { return }
+        let app = Hand.app(found)
+        guard app.state != .runningForeground, app.state != .notRunning else { return }
+        app.activate()
+        print("KZHAND gave the front back to \(found) (state \(app.state.rawValue))")
     }
 
     // MARK: commands
