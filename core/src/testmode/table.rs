@@ -72,6 +72,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.root-node-page", "connection", &[], &["6.73", "0.1.104"], &["page", "proof", "report"], None),
     row("connection.root-node-calendar", "connection", &[], &["6.54", "6.73"], &["node", "old-gone"], None),
     row("connection.node-pairing-code", "connection", &[], &["6.73"], &["register", "redeem", "foreign-key"], None),
+    // 5582: a node's house line address counts only as its granted key signed it.
+    row("connection.house-line-check", "connection", &[], &["6.73"], &["sign", "check", "forged"], None),
     row("connection.accent-painted", "connection", &[], &["0.1.2"], &["table", "paint", "contrast"], None),
     row("connection.button-names", "connection", &[], &["0.3", "0.1.33"], &["menu", "toggle", "screen"], None),
     row("connection.select-touch", "connection", &[], &["0.1.32", "0.1.33"], &["scroll", "tap", "mouse"], None),

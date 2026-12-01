@@ -26003,6 +26003,12 @@
             "t": 800
           },
           {
+            "id": "connection.house-line-check",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.founder-devices",
             "s": "6.73",
             "st": "vorn",
@@ -26908,6 +26914,12 @@
           },
           {
             "id": "connection.node-pairing-code",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "connection.house-line-check",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -27812,6 +27824,12 @@
             "t": 800
           },
           {
+            "id": "connection.house-line-check",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.founder-devices",
             "s": "6.73",
             "st": "vorn",
@@ -28699,6 +28717,12 @@
             "t": 800
           },
           {
+            "id": "connection.house-line-check",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.founder-devices",
             "s": "6.73",
             "st": "vorn",
@@ -29573,6 +29597,12 @@
           },
           {
             "id": "connection.node-pairing-code",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "connection.house-line-check",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -30442,6 +30472,7 @@
           "connection.root-node-page",
           "connection.root-node-calendar",
           "connection.node-pairing-code",
+          "connection.house-line-check",
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
@@ -30620,6 +30651,7 @@
           "connection.root-node-page",
           "connection.root-node-calendar",
           "connection.node-pairing-code",
+          "connection.house-line-check",
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
@@ -30798,6 +30830,7 @@
           "connection.root-node-page",
           "connection.root-node-calendar",
           "connection.node-pairing-code",
+          "connection.house-line-check",
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
@@ -30987,6 +31020,7 @@
           "connection.root-node-page",
           "connection.root-node-calendar",
           "connection.node-pairing-code",
+          "connection.house-line-check",
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
@@ -31189,6 +31223,7 @@
           "connection.root-node-page",
           "connection.root-node-calendar",
           "connection.node-pairing-code",
+          "connection.house-line-check",
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
@@ -33027,6 +33062,19 @@
         "register",
         "redeem",
         "foreign-key"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.house-line-check",
+      "needs": [],
+      "sections": [
+        "6.73"
+      ],
+      "steps": [
+        "sign",
+        "check",
+        "forged"
       ]
     },
     {
