@@ -7,16 +7,16 @@
 //      refused, the needed-ports list, coturn's config (no log, no TCP relay,
 //      private peers denied, external-ip only behind a router), the unit, the
 //      app block (pending until applied, „through" only when it runs), STUN.
-//   2. One apply run (`runRelay`): „ask"/„off" never install or start anything
+//   2. One apply run (`runRelay`): „off" never installs or starts anything
 //      and stop a running relay; „use" installs coturn when missing, keeps the
 //      distro's coturn off, writes config + unit and starts it; a second run
 //      with nothing changed restarts nothing; a failing step is the error.
 //      And the updater carries the block into status.json on every run.
-//   3. The byte server: `relay` on GET /nest/settings (default „ask"),
+//   3. The byte server: `relay` on GET /nest/settings (default „use", 5584n),
 //      PUT relay stored + laid as relay.json, a bad one 400 bad_relay.
 //
-// Mutant (tests/mutants/tests/nest-relay.smoke.mjs.patch): „ask" is treated
-// like „use" — coturn installed and started before the person chose; 2 goes red.
+// Mutant (tests/mutants/tests/nest-relay.smoke.mjs.patch): „off" is treated
+// like „use" — coturn installed and started against the person's choice; 2 goes red.
 //
 // Run:  npx tsx tests/nest-relay.smoke.mjs
 
@@ -50,9 +50,11 @@ const SECRET = 'ab'.repeat(32);
 const D = RELAY_DEFAULT_PORTS;
 
 // ── 1. The rules ──────────────────────────────────────────────────────────────
-await check('1 choice: default ask, unknown → ask, bad ports → default ports', () => {
-  assert.deepStrictEqual(normalizeRelay(null), { choice: 'ask', ...D });
-  assert.deepStrictEqual(normalizeRelay({ choice: 'ja', port: 3478 }), { choice: 'ask', ...D });
+await check('1 choice: default use (5584n), old ask → use, unknown → use, bad ports → default ports', () => {
+  assert.deepStrictEqual(normalizeRelay(null), { choice: 'use', ...D });
+  assert.deepStrictEqual(normalizeRelay({ choice: 'ask', ...D }), { choice: 'use', ...D }, 'a Nest still on ask switches on');
+  assert.deepStrictEqual(normalizeRelay({ choice: 'ja', port: 3478 }), { choice: 'use', ...D });
+  assert.strictEqual(mergeRelayPatch(null, { choice: 'ask' }), null, 'ask is no choice any more');
   assert.deepStrictEqual(normalizeRelay({ choice: 'use', port: 3478, tlsPort: 3478, minPort: 1, maxPort: 2 }), { choice: 'use', ...D });
   assert.deepStrictEqual(normalizeRelay({ choice: 'off', port: 3479, tlsPort: 5350, minPort: 50000, maxPort: 50100 }),
     { choice: 'off', port: 3479, tlsPort: 5350, minPort: 50000, maxPort: 50100 });
@@ -111,11 +113,14 @@ await check('1 unit: own unit, dynamic user, credentials, no distro config', () 
 
 await check('1 app block: pending until applied, through only when it runs with the current ports', () => {
   assert.strictEqual(relayStateForApp({ choice: null, status: null }).installed, false);
-  const ask = relayStateForApp({ choice: null, status: { state: 'idle' } });
-  assert.strictEqual(ask.choice, 'ask');
-  assert.strictEqual(ask.pending, true, 'updater has not looked yet');
-  assert.strictEqual(ask.through, false);
-  assert.strictEqual(ask.defaults, true);
+  const fresh = relayStateForApp({ choice: null, status: { state: 'idle' } });
+  assert.strictEqual(fresh.choice, 'use');
+  assert.strictEqual(fresh.pending, true, 'updater has not looked yet');
+  assert.strictEqual(fresh.through, false);
+  assert.strictEqual(fresh.defaults, true);
+  assert.strictEqual(fresh.reachable, null);
+  const oldAsk = relayStateForApp({ choice: null, status: { relay: { want: 'ask', ...D, active: false } } });
+  assert.strictEqual(oldAsk.pending, true, 'an updater block from ask is not the current choice');
   const use = { choice: 'use', ...D };
   const runBlock = { want: 'use', ...D, active: true, publicIp: '198.51.100.4', error: null, at: 't' };
   const on = relayStateForApp({ choice: use, status: { relay: runBlock } });
@@ -125,6 +130,13 @@ await check('1 app block: pending until applied, through only when it runs with 
   const moved = relayStateForApp({ choice: { ...use, port: 13478 }, status: { relay: runBlock } });
   assert.strictEqual(moved.pending, true, 'new ports not applied yet');
   assert.strictEqual(moved.through, false);
+  assert.strictEqual(on.reachable, null, 'not checked yet');
+  const closed = relayStateForApp({ choice: use, status: { relay: { ...runBlock, reachable: false, closedPort: 49152 } } });
+  assert.strictEqual(closed.through, false, '5679: a closed port → Nein');
+  assert.strictEqual(closed.closedPort, 49152);
+  const open = relayStateForApp({ choice: use, status: { relay: { ...runBlock, reachable: true, closedPort: 3478 } } });
+  assert.strictEqual(open.through, true);
+  assert.strictEqual(open.closedPort, null, 'no closed port when reachable');
   const down = relayStateForApp({ choice: use, status: { relay: { ...runBlock, active: false, error: 'relay did not start' } } });
   assert.strictEqual(down.through, false);
   assert.strictEqual(down.error, 'relay did not start');
@@ -152,7 +164,7 @@ await check('1 STUN: request shape, XOR-MAPPED answer, other transaction refused
 
 await check('1 file: relay.json written by the Nest, read by the updater', () => {
   const dir = temp('nest-relay-file-');
-  assert.deepStrictEqual(readRelayFile(dir), { choice: 'ask', ...D }, 'none → ask');
+  assert.deepStrictEqual(readRelayFile(dir), { choice: 'use', ...D }, 'none → use');
   writeRelayFile(dir, { choice: 'use', port: 3479, tlsPort: 5350, minPort: 50000, maxPort: 50010 });
   assert.deepStrictEqual(readRelayFile(dir), { choice: 'use', port: 3479, tlsPort: 5350, minPort: 50000, maxPort: 50010 });
 });
@@ -180,8 +192,8 @@ function fakeHost({ installed = false, installs = true, starts = true, unit = fa
   return { calls, st, deps };
 }
 
-await check('2 ask / off: nothing installed, nothing started', async () => {
-  for (const choice of ['ask', 'off']) {
+await check('2 off: nothing installed, nothing started', async () => {
+  for (const choice of ['off']) {
     const h = fakeHost();
     const b = await runRelay({ choice: { choice }, deps: h.deps, at: 't' });
     assert.deepStrictEqual(h.calls, [], `${choice}: no step at all`);
@@ -246,7 +258,7 @@ await check('2 updater: the relay block rides status.json on every run, nest-rel
 });
 
 // ── 3. The byte server ────────────────────────────────────────────────────────
-await check('3 relay on /nest/settings: default ask, PUT stored + laid, bad refused', async () => {
+await check('3 relay on /nest/settings: default use, PUT stored + laid, bad refused', async () => {
   const dir = temp('nest-relay-srv-');
   const dataDir = join(dir, 'data');
   const statusDir = join(dir, 'status');
@@ -269,7 +281,7 @@ await check('3 relay on /nest/settings: default ask, PUT stored + laid, bad refu
     };
     const settings = async () => (await fetch(`${base}/nest/settings`, { headers: auth })).json();
     let s = await settings();
-    assert.strictEqual(s.relay.choice, 'ask');
+    assert.strictEqual(s.relay.choice, 'use');
     assert.strictEqual(s.relay.installed, false, 'no updater status');
     assert.strictEqual(s.relay.through, false);
     assert.ok(existsSync(join(dataDir, 'update', 'relay.json')), 'relay.json laid at start');

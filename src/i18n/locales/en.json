@@ -2748,6 +2748,38 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "relayTitle": "Calls through your Nest",
+      "relayYes": "Yes",
+      "relayNo": "No",
+      "relayPending": "Setting up …",
+      "relayError": "Your Nest could not take over calls: {{reason}}. Your calls keep running as before.",
+      "relayErrorStart": "The call service does not start",
+      "relayErrorSetup": "The call service could not be set up",
+      "relayClosed": "During setup nothing from outside reached port {{port}}. Open the ports at your router or with your provider.",
+      "relayNoUpdater": "This Nest cannot apply your choice yet. Run the setup command on the Nest once as root: curl -fsSL https://aregoland.eu/nest/install | sudo bash — after that it works by itself.",
+      "relayPortsIntro": "Your Nest needs these ports for calls. Usually they are already open. If not, open them at your router or with your provider.",
+      "relayPortsLabel": "Ports for your router",
+      "relayPortCalls": "Calls",
+      "relayPortCallsTls": "Calls, encrypted",
+      "relayPortMedia": "Sound and picture",
+      "relayUse": "Use",
+      "relayOff": "Don't use",
+      "relayOther": "Other ports",
+      "relayUseHint": "Your Nest sets up your calls.",
+      "relayOffHint": "Your Nest takes no calls. They run as before.",
+      "relayOtherHint": "You opened other ports. Enter them here.",
+      "relayPortLabel": "Call port",
+      "relayTlsPortLabel": "Encrypted port",
+      "relayFromLabel": "Range from",
+      "relayToLabel": "Range to",
+      "relayApply": "Apply",
+      "relayDefaults": "Default ports",
+      "relayBadPorts": "These ports don't fit together. The two ports must differ and lie outside the range; the range spans at most 16383 ports.",
+      "relayAddress": "Whoever you call sees your Nest's address ({{ip}}) while the call is set up. If your Nest is at home, that is your home address.",
+      "relayAddressNoIp": "Whoever you call sees your Nest's address while the call is set up. If your Nest is at home, that is your home address.",
+      "relaySaveFailed": "Your choice did not reach the Nest. Try again in a moment."
     }
   },
   "spaceCloud": {

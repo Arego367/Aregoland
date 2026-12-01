@@ -293,6 +293,8 @@ export interface NestSettings {
   update?: NestUpdateState;
   /** 5352: what the machine under the Nest says of itself; null/missing without an updater or before its first look. */
   host?: NestHostState | null;
+  /** 5584: the call relay — the person's choice and what runs; missing on a Nest before 1.44. */
+  relay?: NestRelayState;
   /** 4225w: per byte area what lies here (count + bytes); `folders` = the synced folders' content (4225z/A). */
   areas?: Partial<Record<ByteArea | "folders", { count: number; bytes: number }>>;
   /** 4225w: the account's sync pots (Profil, Menschen, Alltag) together, in bytes. */
@@ -372,6 +374,44 @@ export interface NestHostState {
   autoError?: string | null;
   /** When the updater looked (ISO). */
   at: string | null;
+}
+
+/** 5584: one port line the Nest's call relay needs (daemon/nest/nest-relay.js `neededPorts`). */
+export interface NestRelayNeed { port: string; protocol: "udp+tcp" | "tcp" | "udp"; what: "turn" | "turns" | "media" }
+
+/** 5584: the `relay` block of GET /nest/settings (daemon/nest/nest-relay.js `relayStateForApp`, card 10.74). */
+export interface NestRelayState {
+  /** false = no updater on this Nest: nothing can apply the choice. */
+  installed: boolean;
+  choice: "use" | "off";
+  port: number;
+  tlsPort: number;
+  minPort: number;
+  maxPort: number;
+  /** The four ports are the default ones. */
+  defaults: boolean;
+  needs: NestRelayNeed[];
+  /** The updater has not applied the current choice yet. */
+  pending: boolean;
+  running: boolean;
+  /** „Anrufe über dein Nest: Ja". */
+  through: boolean;
+  /** 5679: the outside check — null = not checked. */
+  reachable?: boolean | null;
+  closedPort?: number | null;
+  publicIp: string | null;
+  error: string | null;
+  at: string | null;
+}
+
+/** 5584: what the Nest page sends for the call relay (strict on the Nest: `bad_relay`). */
+export interface NestRelayPatch {
+  choice?: "use" | "off";
+  port?: number;
+  tlsPort?: number;
+  minPort?: number;
+  maxPort?: number;
+  defaults?: boolean;
 }
 
 export interface NestUpdatePatch {
@@ -1706,6 +1746,33 @@ export class NestByteTransport {
       return s;
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * 5584: the call relay's choice — `PUT /nest/settings {relay}`. Unlike
+   * {@link pushNestSettings} it tells a refused port set (`bad_relay`, 400)
+   * apart from a Nest out of reach, so the page can say which it was.
+   */
+  async pushNestRelay(url: string, relay: NestRelayPatch): Promise<{ kind: "ok"; settings: NestSettings } | { kind: "bad" } | { kind: "failed" }> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return { kind: "failed" };
+    try {
+      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify({ relay })));
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: body as BodyInit,
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      if (res.status === 400) {
+        const e = await res.json().catch(() => null) as { error?: string } | null;
+        return e?.error === "bad_relay" ? { kind: "bad" } : { kind: "failed" };
+      }
+      if (!res.ok) return { kind: "failed" };
+      return { kind: "ok", settings: await res.json() as NestSettings };
+    } catch {
+      return { kind: "failed" };
     }
   }
 

@@ -10,9 +10,13 @@
 // The ports are the PERSON's decision, never ours (5349h/5349i):
 //   * the installer opens no port, touches no firewall and no router;
 //   * the Nest page shows which ports calls need and the person chooses:
-//     „use" (they released them), „off" (do not use), or other ports;
-//   * until they chose, coturn does not run at all (`ask`) — a Nest on a VPS
-//     without a firewall would otherwise be reachable on ports nobody released.
+//     „use", „off" (do not use), or other ports;
+//   * ON by default (Aras 5584h/5584m, designer order 5584n): a fresh Nest
+//     chooses „use" with the default ports, and a Nest whose stored choice is
+//     still the old „ask" (5584a) reads as „use" — it switches on at its next
+//     updater run. On a server without a firewall the relay is then reachable
+//     from outside; only who holds the Nest's secret can use it. „off" is one
+//     tap away on the Nest page.
 //   * A Nest at home may relay too (Aras: yes, the partner may see the home IP).
 //
 // Who does what — the same split as the update policy (nest-update.js):
@@ -35,7 +39,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { updateDirOf } from './nest-update.js';
 
-export const RELAY_CHOICES = ['ask', 'use', 'off'];
+/** `ask` (5584a) is gone: read as the default „use", refused in a patch. */
+export const RELAY_CHOICES = ['use', 'off'];
 
 /** The ports calls need by default — the same as our own relay (Operations/Server.md). */
 export const RELAY_DEFAULT_PORTS = Object.freeze({ port: 3478, tlsPort: 5349, minPort: 49152, maxPort: 49251 });
@@ -72,7 +77,7 @@ export const DENIED_PEER_RANGES = Object.freeze([
   'fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
 ]);
 
-const DEFAULT_CHOICE = Object.freeze({ choice: 'ask', ...RELAY_DEFAULT_PORTS });
+const DEFAULT_CHOICE = Object.freeze({ choice: 'use', ...RELAY_DEFAULT_PORTS });
 
 const isPort = (n) => Number.isInteger(n) && n >= 1 && n <= 65535;
 
@@ -85,7 +90,7 @@ export function portsValid({ port, tlsPort, minPort, maxPort }) {
   return true;
 }
 
-/** The person's choice, reduced to known values. Anything unreadable → „ask" with the default ports. */
+/** The person's choice, reduced to known values. Anything unreadable (and the old „ask") → „use" with the default ports. */
 export function normalizeRelay(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const choice = RELAY_CHOICES.includes(r.choice) ? r.choice : DEFAULT_CHOICE.choice;
@@ -222,19 +227,22 @@ export function turnUnit({ turnserver = '/usr/bin/turnserver' } = {}) {
 //
 // `relay` in status.json:
 //   { want, port, tlsPort, minPort, maxPort, active, publicIp, error, at }
-//   want     the choice the updater last applied („ask"/„use"/„off")
+//   want     the choice the updater last applied („use"/„off")
 //   active   coturn runs (systemctl is-active) — true/false
 //   publicIp the address STUN saw from outside, or null (not asked / no answer)
 //   error    why the last apply failed, or null
+//   reachable  (5679) the outside check: our server knocked back on the ports —
+//            true / false / null (not checked); closedPort the first port that
+//            did not answer, or null
 
 /**
  * The `relay` block the app gets on GET /nest/settings.
  *   installed  false = this Nest has no updater (before 4225v): nothing can apply the choice
  *   pending    the updater has not applied the current choice yet (it runs within seconds)
  *   running    coturn runs with the current choice
- *   through    „Anrufe laufen über dein Nest: ja/nein" — the person chose „use" and it runs.
- *              Whether the ports really reach it from outside, the devices find out
- *              when they try it (Part 3: the probe before a call); this is the Nest's side.
+ *   through    „Anrufe laufen über dein Nest: ja/nein" — „use", it runs, and the
+ *              outside check (5679) did not find a port closed.
+ *   reachable  true/false/null — the outside check; closedPort the port that did not answer.
  */
 export function relayStateForApp({ choice, status }) {
   const c = normalizeRelay(choice);
@@ -242,6 +250,9 @@ export function relayStateForApp({ choice, status }) {
   const applied = !!r && r.want === c.choice
     && (c.choice !== 'use' || (r.port === c.port && r.tlsPort === c.tlsPort && r.minPort === c.minPort && r.maxPort === c.maxPort));
   const running = applied && c.choice === 'use' && r.active === true;
+  // 5679: the outside check — only for the ports that run now.
+  const reachable = running && typeof r.reachable === 'boolean' ? r.reachable : null;
+  const closedPort = reachable === false && Number.isInteger(r.closedPort) && r.closedPort >= 1 && r.closedPort <= 65535 ? r.closedPort : null;
   return {
     installed: !!status,
     choice: c.choice,
@@ -254,7 +265,10 @@ export function relayStateForApp({ choice, status }) {
     needs: neededPorts(c),
     pending: !!status && !applied,
     running,
-    through: running,
+    // „Ja" only while it runs and the outside check did not find a port closed.
+    through: running && reachable !== false,
+    reachable,
+    closedPort,
     publicIp: applied && isIpv4(r.publicIp) ? r.publicIp : null,
     error: applied && typeof r.error === 'string' && r.error ? r.error.slice(0, 200) : null,
     at: typeof r?.at === 'string' ? r.at.slice(0, 64) : null,
@@ -319,7 +333,7 @@ export function stunMappedAddress(msg, txId) {
  *   writeConf(text)       → true when it changed;  writeUnit(text) → true when it changed
  *   daemonReload(), restart(), stop(), isActive() → boolean, unitThere() → boolean
  * Never throws: a failing step is the block's `error`, coturn stays as it was
- * (stopped for „ask"/„off").
+ * (stopped for „off").
  */
 export async function runRelay({ choice, deps, at }) {
   const c = normalizeRelay(choice);

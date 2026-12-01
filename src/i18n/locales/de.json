@@ -5637,7 +5637,37 @@
       "settingsSubtitle": "Updates, Server-Updates, Name, Speicher-Limit",
       "hostUpdates": "Sicherheitsupdates des Servers",
       "hostUpdatesOnHint": "An: Der Server spielt Sicherheitsupdates selbst ein und startet bei Bedarf nachts um 04:00 neu.",
-      "hostUpdatesOffHint": "Aus: Sicherheitsupdates spielst du auf dem Server selbst ein. Wartet eins länger als 3 Tage, sagt dir die Nest-Seite Bescheid."
+      "hostUpdatesOffHint": "Aus: Sicherheitsupdates spielst du auf dem Server selbst ein. Wartet eins länger als 3 Tage, sagt dir die Nest-Seite Bescheid.",
+      "relayTitle": "Anrufe über dein Nest",
+      "relayYes": "Ja",
+      "relayNo": "Nein",
+      "relayPending": "Wird eingerichtet …",
+      "relayError": "Dein Nest konnte die Anrufe nicht übernehmen: {{reason}}. Deine Anrufe laufen weiter wie bisher.",
+      "relayErrorStart": "Der Anruf-Dienst startet nicht",
+      "relayErrorSetup": "Der Anruf-Dienst ließ sich nicht einrichten",
+      "relayClosed": "Bei der Einrichtung kam von außen nichts an Port {{port}} an. Gib die Ports an deinem Router oder bei deinem Anbieter frei.",
+      "relayNoUpdater": "Dieses Nest kann deine Wahl noch nicht umsetzen. Führe auf dem Nest einmal als root den Einrichtungs-Befehl aus: curl -fsSL https://aregoland.eu/nest/install | sudo bash — danach geht es von selbst.",
+      "relayPortsIntro": "Diese Ports braucht dein Nest für Anrufe. Meist sind sie schon offen. Wenn nicht, gib sie an deinem Router oder bei deinem Anbieter frei.",
+      "relayPortsLabel": "Ports für deinen Router",
+      "relayPortCalls": "Anrufe",
+      "relayPortCallsTls": "Anrufe, verschlüsselt",
+      "relayPortMedia": "Ton und Bild",
+      "relayUse": "Nutzen",
+      "relayOff": "Nicht nutzen",
+      "relayOther": "Andere Ports",
+      "relayUseHint": "Dein Nest übernimmt den Aufbau deiner Anrufe.",
+      "relayOffHint": "Dein Nest übernimmt keine Anrufe. Sie laufen wie bisher.",
+      "relayOtherHint": "Du hast andere Ports freigegeben. Trag sie hier ein.",
+      "relayPortLabel": "Anruf-Port",
+      "relayTlsPortLabel": "Verschlüsselt-Port",
+      "relayFromLabel": "Bereich von",
+      "relayToLabel": "Bereich bis",
+      "relayApply": "Übernehmen",
+      "relayDefaults": "Standard-Ports",
+      "relayBadPorts": "Diese Ports passen nicht zusammen. Die zwei Ports müssen verschieden sein und dürfen nicht im Bereich liegen, der Bereich umfasst höchstens 16383 Ports.",
+      "relayAddress": "Wer mit dir telefoniert, sieht beim Aufbau des Anrufs die Adresse deines Nests ({{ip}}). Steht dein Nest zuhause, ist das deine Heim-Adresse.",
+      "relayAddressNoIp": "Wer mit dir telefoniert, sieht beim Aufbau des Anrufs die Adresse deines Nests. Steht dein Nest zuhause, ist das deine Heim-Adresse.",
+      "relaySaveFailed": "Deine Wahl kam nicht beim Nest an. Versuch es gleich noch einmal."
     },
     "nestArea": {
       "hintMedia": "Liegt im {{name}}. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.",
@@ -10062,6 +10092,14 @@
             "target": "Antippen führt zur Nest-Seite",
             "switch": "Schalter „Nest“ steht und ist an",
             "words": "Texte der Meldung"
+          }
+        },
+        "nest-relay": {
+          "title": "Karte „Anrufe über dein Nest“ lesen",
+          "steps": {
+            "view": "Ja, Nein und Wird eingerichtet, Wahl und Hinweise",
+            "ports": "Kasten „Ports für deinen Router“",
+            "words": "Texte der Karte"
           }
         }
       },

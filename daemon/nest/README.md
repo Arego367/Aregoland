@@ -316,11 +316,11 @@ der Schnitt 2870a69d gelöscht.
 
 ## Anruf-Relais (5584)
 
-Das Nest kann den Start der Anrufe seiner Person weiterleiten (coturn, TURN).
-Die Gespräche bleiben Ende-zu-Ende verschlüsselt; coturn schreibt kein Protokoll
-und behält nichts. **Der Installer öffnet keinen Port** und fasst weder Firewall
-noch Router an — er legt nur das eigene Geheimnis `/etc/aregoland-nest-turn.secret`
-an. Welche Ports für Anrufe genutzt werden (Vorgabe 3478 UDP/TCP, 5349 TCP,
-49152–49251 UDP), entscheidet die Person auf der Nest-Seite der App: nutzen,
-nicht nutzen oder andere Ports. Erst dann richtet der Updater (root) coturn als
-`aregoland-nest-turn.service` ein. Regeln: `nest/nest-relay.js`, Karte 10.74.
+Das Nest übernimmt den Aufbau der Anrufe seiner Person (coturn, TURN) — von
+Anfang an eingeschaltet (Aras 5584m). Die Gespräche bleiben Ende-zu-Ende
+verschlüsselt; coturn schreibt kein Protokoll und behält nichts. **Der Installer
+öffnet keinen Port** und fasst weder Firewall noch Router an — er legt das eigene
+Geheimnis `/etc/aregoland-nest-turn.secret` an, der Updater (root) richtet coturn
+als `aregoland-nest-turn.service` ein. Ports (Vorgabe 3478 UDP/TCP, 5349 TCP,
+49152–49251 UDP): auf der Nest-Seite der App „Nutzen", „Nicht nutzen" oder
+„Andere Ports". Regeln: `nest/nest-relay.js`, Karte 10.74.

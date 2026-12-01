@@ -5,7 +5,7 @@
  * address is one at home („Im Heimnetz"). The page and the test-device
  * scenario `connection.nest-view` use the same functions.
  */
-import type { NestHostState, NestSettings } from "@/app/lib/nest/nest-byte-transport";
+import type { NestHostState, NestRelayNeed, NestRelayState, NestSettings } from "@/app/lib/nest/nest-byte-transport";
 
 type TFn = (k: string, o?: Record<string, unknown>) => string;
 
@@ -48,6 +48,60 @@ export function hostSwitch(settings: NestSettings | null): { on: boolean; pendin
   const host = settings?.host;
   if (!up?.installed || !up.hostUpdates || typeof host?.auto !== "boolean") return null;
   return { on: host.auto, pending: up.hostUpdates !== host.autoWant && (up.hostUpdates === "on") !== host.auto };
+}
+
+/**
+ * 5584 (card 10 10.74, sheet Designer/In-Bau/Nest-Anrufe-Fassung2-5584.html):
+ * what the card „Anrufe über dein Nest" shows — the line under the title,
+ * which pill is chosen, which notice stands, whether the pills wait. null =
+ * a Nest before 1.44 (no `relay` block): the card is not shown.
+ *   state   „yes" only when `through`; „pending" while the updater has not
+ *           applied the choice; else „no" (off, error, closed port, no updater)
+ *   pill    „other" when „use" runs with ports that are not the default ones
+ *   error   „start" (the service did not start) / „setup" (anything else) — the
+ *           raw English reason never reaches a person
+ *   showAddress  the sentence who sees the Nest's address: only while it runs
+ */
+export interface NestRelayView {
+  state: "yes" | "no" | "pending";
+  pill: "use" | "off" | "other";
+  error: "start" | "setup" | null;
+  closedPort: number | null;
+  notInstalled: boolean;
+  locked: boolean;
+  showAddress: boolean;
+}
+
+export function relayView(settings: NestSettings | null): NestRelayView | null {
+  const r: NestRelayState | undefined = settings?.relay;
+  if (!r || typeof r !== "object") return null;
+  const error = r.choice === "use" && !r.pending && r.error ? (r.error === "relay did not start" ? "start" : "setup") : null;
+  const closedPort = r.reachable === false && typeof r.closedPort === "number" ? r.closedPort : null;
+  const pending = r.installed && r.pending;
+  return {
+    state: pending ? "pending" : r.through ? "yes" : "no",
+    pill: r.choice === "off" ? "off" : r.defaults ? "use" : "other",
+    error,
+    closedPort,
+    notInstalled: !r.installed,
+    locked: pending || !r.installed,
+    showAddress: r.through && !error && closedPort === null,
+  };
+}
+
+/**
+ * 5584: the box „Ports für deinen Router" — one line per port, columns padded
+ * so they stand under each other in the fixed-width box; a range with „–".
+ */
+export function relayPortLines(needs: readonly NestRelayNeed[], t: TFn): string {
+  const rows = needs.map((n) => [
+    n.port.replace("-", "–"),
+    n.protocol === "udp+tcp" ? "UDP/TCP" : n.protocol.toUpperCase(),
+    t(n.what === "turn" ? "cloud.nestPage.relayPortCalls" : n.what === "turns" ? "cloud.nestPage.relayPortCallsTls" : "cloud.nestPage.relayPortMedia"),
+  ]);
+  const w0 = Math.max(0, ...rows.map((r) => r[0].length));
+  const w1 = Math.max(0, ...rows.map((r) => r[1].length));
+  return rows.map((r) => `${r[0].padEnd(w0)}  ${r[1].padEnd(w1)}  ${r[2]}`).join("\n");
 }
 
 /** 5352: one row of the host part of „Zustand" (System, Sicherheitsupdates, Neustart). */

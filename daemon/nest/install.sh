@@ -270,12 +270,12 @@ fi
 chown root:"$NEST_USER" "$ENV_FILE"
 chmod 640 "$ENV_FILE"
 
-# ── 6b. Anruf-Relais: nur das Geheimnis (5584) ──────────────────────────────
-# Das Nest kann Anrufe seiner Person weiterleiten (coturn). Hier entsteht NUR
-# das eigene static-auth-secret — der Installer öffnet KEINEN Port, fasst keine
-# Firewall und keinen Router an und startet kein coturn. Welche Ports für
-# Anrufe genutzt werden, entscheidet die Person auf der Nest-Seite der App;
-# erst dann richtet der Updater coturn ein (nest/nest-relay.js).
+# ── 6b. Anruf-Relais: das Geheimnis (5584) ──────────────────────────────────
+# Das Nest übernimmt den Aufbau der Anrufe seiner Person (coturn), von Anfang
+# an eingeschaltet (Aras 5584m). Hier entsteht das eigene static-auth-secret;
+# coturn richtet danach der Updater ein (nest/nest-relay.js). Der Installer
+# öffnet KEINEN Port und fasst weder Firewall noch Router an. Andere Ports oder
+# „Nicht nutzen" wählt die Person auf der Nest-Seite der App.
 TURN_SECRET_FILE="/etc/aregoland-nest-turn.secret"
 if [[ ! -s "$TURN_SECRET_FILE" ]]; then
   ( umask 077; node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex")+"\n")' > "$TURN_SECRET_FILE" )

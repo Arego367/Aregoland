@@ -18,6 +18,10 @@
  *      Einmal pro Woche, Tag, Uhrzeit) · the switch „Sicherheitsupdates des
  *      Servers" (5353, {@link hostSwitch}) · Name and Speicher-Limit side by side
  *      (number + GB/TB, checked against the disk) · Speichern and Entfernen.
+ *   2b. Collapsible „Anrufe über dein Nest" (closed, 5584, card 10.74, sheet
+ *      Designer/In-Bau/Nest-Anrufe-Fassung2-5584.html): Ja / Nein / Wird
+ *      eingerichtet …, the ports to copy for the router, Nutzen / Nicht nutzen /
+ *      Andere Ports ({@link relayView}).
  *   3. Collapsible „Was im Nest liegt": what this Nest holds, as a list.
  *
  * Every state the old Nest card knew stays: no answer, refused by the browser
@@ -32,13 +36,13 @@
 import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { NEST_SEEN_EVENT, nestLastRoute, nestLastSeen, type NestAnswerRoute, type NestSeenState } from "@/app/lib/nest/nest-seen";
-import { attentionReasons, attentionShown, hostRows, hostSwitch, isHomeHost, prunedHidden } from "./nest-state";
+import { attentionReasons, attentionShown, hostRows, hostSwitch, isHomeHost, prunedHidden, relayPortLines, relayView } from "./nest-state";
 import {
   NEST_ATTENTION_HIDDEN_EVENT, nestAttentionKey, readNestHidden, readNestSeenReasons, writeNestHidden, writeNestSeenReasons,
 } from "@/app/lib/nest/nest-attention-sync";
 import { formatDeviceLastSeen } from "../settings/device-list-parts";
 import {
-  Activity, CircleCheck, Cpu, FolderOpen, Globe, HardDrive, History, House, Image as ImageIcon, KeyRound, Loader2, Package,
+  Activity, CircleCheck, Cpu, PhoneCall, FolderOpen, Globe, HardDrive, History, House, Image as ImageIcon, KeyRound, Loader2, Package,
   Power, RefreshCw, Server, ShieldAlert, ShieldCheck, SlidersHorizontal,
   TriangleAlert, User, Users, CalendarDays, Video, FileText, ChevronRight, Folder, Monitor,
   type LucideIcon, type LucideProps,
@@ -50,8 +54,10 @@ import ChoicePills from "../ChoicePills";
 import CollapsibleSection from "../CollapsibleSection";
 import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
+import NumberField from "../NumberField";
 import NoticeBox from "../NoticeBox";
 import ProgressBar from "../ProgressBar";
+import ReadoutField from "../ReadoutField";
 import SectionTile from "../SectionTile";
 import SelectField from "../SelectField";
 import StatusCard from "../StatusCard";
@@ -74,7 +80,7 @@ import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
 import { renameAccountDevice } from "@/app/lib/account-devices";
 import {
   getNestByteTransport, nestUrlBlockedByPage,
-  type NestDeviceEndpoint, type NestSettings, type NestUpdateEvery, type NestUpdateMode, type NestUpdatePatch,
+  type NestDeviceEndpoint, type NestRelayPatch, type NestSettings, type NestUpdateEvery, type NestUpdateMode, type NestUpdatePatch,
 } from "@/app/lib/nest/nest-byte-transport";
 import { documentsWithFolders, nestFileBytes } from "@/app/lib/nest/nest-areas";
 import { NEST_QUEUE_CHANGED_EVENT, nestFullReports, nestWaitingCount } from "@/app/lib/nest/nest-upload-queue";
@@ -437,6 +443,47 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
     const id = window.setTimeout(refresh, 5000);
     return () => window.clearTimeout(id);
   }, [hostSw?.pending, refresh, state]);
+
+  // 5584: „Anrufe über dein Nest" — the call relay (card 10.74). The choice
+  // goes to the Nest, its root updater sets coturn up; while that has not
+  // happened the card says „Wird eingerichtet …" and looks again (like 5353).
+  const relay = relayView(settings);
+  const [relayOpen, setRelayOpen] = useState(false);
+  const [relayBusy, setRelayBusy] = useState(false);
+  const [relayBad, setRelayBad] = useState(false);
+  const [relayFailed, setRelayFailed] = useState(false);
+  /** „Andere Ports" tapped but not yet applied — the fields stand open. */
+  const [relayOtherOpen, setRelayOtherOpen] = useState(false);
+  const [relayPorts, setRelayPorts] = useState<{ port: number | null; tlsPort: number | null; minPort: number | null; maxPort: number | null } | null>(null);
+  useEffect(() => {
+    if (!settings?.relay) return;
+    const r = settings.relay;
+    setRelayPorts((cur) => cur ?? { port: r.port, tlsPort: r.tlsPort, minPort: r.minPort, maxPort: r.maxPort });
+  }, [settings]);
+  useEffect(() => {
+    if (relay?.state !== "pending") return;
+    const id = window.setTimeout(refresh, 5000);
+    return () => window.clearTimeout(id);
+  }, [relay?.state, refresh, state]);
+  const relayPill = relayOtherOpen ? "other" : relay?.pill ?? "use";
+  const setRelay = async (patch: NestRelayPatch) => {
+    setRelayBusy(true);
+    setRelayBad(false);
+    setRelayFailed(false);
+    const r = await transport.pushNestRelay(endpoint.url, patch);
+    setRelayBusy(false);
+    if (r.kind === "bad") { setRelayBad(true); return; }
+    if (r.kind !== "ok") { setRelayFailed(true); return; }
+    setState({ kind: "ok", settings: r.settings });
+    const nr = r.settings.relay;
+    if (nr) setRelayPorts({ port: nr.port, tlsPort: nr.tlsPort, minPort: nr.minPort, maxPort: nr.maxPort });
+    setRelayOtherOpen(false);
+  };
+  const applyOtherPorts = () => {
+    const p = relayPorts;
+    if (!p || p.port == null || p.tlsPort == null || p.minPort == null || p.maxPort == null) { setRelayBad(true); return; }
+    void setRelay({ choice: "use", port: p.port, tlsPort: p.tlsPort, minPort: p.minPort, maxPort: p.maxPort });
+  };
 
   // ── The limit check (the sheet: number + GB/TB, against the disk) ──
   const limitBytes = limitDraft && limitDraft.value.trim() !== "" ? capacityToBytes(limitDraft.value, limitDraft.unit) : null;
@@ -833,6 +880,98 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
               </div>
             </div>
           </CollapsibleSection>
+
+          {/* ── 5584: Anrufe über dein Nest — collapsible, closed (card 10.74) ── */}
+          {settings?.relay && relay && (
+            <CollapsibleSection
+              variant="card"
+              title={t("cloud.nestPage.relayTitle")}
+              subtitle={relay.state === "pending" ? t("cloud.nestPage.relayPending") : relay.state === "yes" ? t("cloud.nestPage.relayYes") : t("cloud.nestPage.relayNo")}
+              leading={<SectionTile icon={PhoneCall} tone="green" />}
+              isOpen={relayOpen}
+              onToggle={() => setRelayOpen((o) => !o)}
+            >
+              <div className="p-3 space-y-3" data-nest-relay={relay.state}>
+                {relay.error && (
+                  <NoticeBox tone="warning">
+                    {t("cloud.nestPage.relayError", { reason: t(relay.error === "start" ? "cloud.nestPage.relayErrorStart" : "cloud.nestPage.relayErrorSetup") })}
+                  </NoticeBox>
+                )}
+                {relay.closedPort !== null && (
+                  <NoticeBox tone="warning">{t("cloud.nestPage.relayClosed", { port: relay.closedPort })}</NoticeBox>
+                )}
+                {relay.notInstalled && <NoticeBox tone="info">{t("cloud.nestPage.relayNoUpdater")}</NoticeBox>}
+                <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.relayPortsIntro")}</p>
+                <ReadoutField label={t("cloud.nestPage.relayPortsLabel")} rows={3} copy value={relayPortLines(settings.relay.needs, t)} />
+                <div>
+                  <ChoicePills<"use" | "off" | "other">
+                    ariaLabel={t("cloud.nestPage.relayTitle")}
+                    value={relayPill}
+                    onChange={(v) => {
+                      if (v === "other") { setRelayOtherOpen(true); setRelayBad(false); return; }
+                      setRelayOtherOpen(false);
+                      void setRelay(v === "use" ? { choice: "use", defaults: true } : { choice: "off" });
+                    }}
+                    disabled={relayBusy || relay.locked}
+                    options={[
+                      { value: "use", label: t("cloud.nestPage.relayUse") },
+                      { value: "off", label: t("cloud.nestPage.relayOff") },
+                      { value: "other", label: t("cloud.nestPage.relayOther") },
+                    ]}
+                  />
+                  <p className="text-xs text-fg-muted mt-1 px-1">
+                    {relayPill === "use" ? t("cloud.nestPage.relayUseHint")
+                      : relayPill === "off" ? t("cloud.nestPage.relayOffHint") : t("cloud.nestPage.relayOtherHint")}
+                  </p>
+                </div>
+                {relayPill === "other" && relayPorts && (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      {([
+                        ["port", "cloud.nestPage.relayPortLabel"],
+                        ["tlsPort", "cloud.nestPage.relayTlsPortLabel"],
+                        ["minPort", "cloud.nestPage.relayFromLabel"],
+                        ["maxPort", "cloud.nestPage.relayToLabel"],
+                      ] as const).map(([k, label]) => (
+                        <div key={k} className="space-y-1">
+                          <label htmlFor={`nest-relay-${k}-${endpoint.url}`} className="block text-xs text-fg-muted">{t(label)}</label>
+                          <NumberField
+                            id={`nest-relay-${k}-${endpoint.url}`}
+                            ariaLabel={t(label)}
+                            value={relayPorts[k]}
+                            onChange={(v) => { setRelayPorts((cur) => (cur ? { ...cur, [k]: v } : cur)); setRelayBad(false); }}
+                            min={1}
+                            max={65535}
+                            disabled={relayBusy || relay.locked}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <LiveRegion tone="assertive">
+                      <InlineError>{relayBad ? t("cloud.nestPage.relayBadPorts") : null}</InlineError>
+                    </LiveRegion>
+                    <div className="flex items-center gap-2">
+                      <Button variant="secondary" size="sm" onClick={applyOtherPorts} disabled={relayBusy || relay.locked}>
+                        {relayBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                        {t("cloud.nestPage.relayApply")}
+                      </Button>
+                      <Button variant="ghost" size="sm" className="ms-auto" onClick={() => void setRelay({ choice: "use", defaults: true })} disabled={relayBusy || relay.locked}>
+                        {t("cloud.nestPage.relayDefaults")}
+                      </Button>
+                    </div>
+                  </>
+                )}
+                {relayFailed && <InlineError>{t("cloud.nestPage.relaySaveFailed")}</InlineError>}
+                {relay.showAddress && (
+                  <p className="text-xs text-fg-muted px-1">
+                    {settings.relay.publicIp
+                      ? t("cloud.nestPage.relayAddress", { ip: settings.relay.publicIp })
+                      : t("cloud.nestPage.relayAddressNoIp")}
+                  </p>
+                )}
+              </div>
+            </CollapsibleSection>
+          )}
 
           {/* ── 3. Was im Nest liegt ── */}
           {settings && (
