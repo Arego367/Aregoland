@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/media_retrieval.rs
++++ b/core/src/cards/app/media_retrieval.rs
+@@ -74,7 +74,7 @@
+ 
+ /// `hasOtherAccountDevices`.
+ fn has_other_devices(f: &Facts) -> bool {
+-    f.roster.iter().any(|d| d.device_id != f.me)
++    !f.roster.is_empty() /* mutant 4933e: this device counts as another one */
+ }
+ 
+ /// `missingMediaState`, one fact at a time.
