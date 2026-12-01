@@ -36,6 +36,9 @@
 //   the 3630d `else if` branch after `if (resp.status !== 429) unsend();` removed
 //     -> '7e … and comes back as the catch-up once the minute is free'
 //
+//   5523ad: the `else if (kind !== 'deliver' && !CHAT_WAKE_KINDS.has(kind))` catch-up removed
+//     -> '9c … and knocks once as the catch-up when the rhythm opens'
+//
 // Runs as:  npx tsx tests/wake-backoff.smoke.mjs
 
 const store = new Map();
@@ -328,6 +331,39 @@ async function dense(target, T0) {
   ok(/nach den ersten fünf Minuten/.test(late) && !/in den ersten fünf Minuten/.test(late), `8d a series a day old is not "in the first five minutes": "${late}"`);
   const early = wakeSeriesText({ sent: 1, held: 0, sinceFirstMs: 2 * MIN, pauseNo: 0, inPause: false });
   ok(/in den ersten fünf Minuten/.test(early), `8e two minutes in still reads as the first five minutes: "${early}"`);
+}
+
+// ── 9. 5523ad: a house occasion in the 20-s rhythm is caught up, not swallowed
+{
+  // P203 on dev: a member's „Krank" was parked („keine Leitung"), its wake-up
+  // fell into the rhythm of an earlier one that had not brought the line up,
+  // and nothing knocked again — the founder never got it while both were online.
+  reset();
+  const T0 = NOW;
+  ok(await wake("h", "space") === "200", "9a the first house occasion knocks");
+  await advanceTo(T0 + 5 * S);
+  ok(await wake("h", "space") === "gedrosselt", "9b a second one 5 s later falls into the rhythm");
+  await advanceTo(T0 + 20 * S);
+  const out = sent.filter((x) => x.target === "h");
+  ok(out.length === 2 && out[1].at === T0 + 20 * S && out[1].kind === "space",
+    "9c … and knocks once as the catch-up when the rhythm opens (no line came meanwhile)");
+
+  reset();
+  const T1 = NOW;
+  await wake("h2", "space");
+  await advanceTo(T1 + 5 * S);
+  await wake("h2", "space");
+  clearMessageWakeupThrottle("h2"); // the line to it came up
+  await advanceTo(T1 + 30 * S);
+  ok(sent.filter((x) => x.target === "h2").length === 1, "9d a line that came up in between takes the catch-up away");
+
+  reset();
+  const T2 = NOW;
+  await wake("h3", "deliver");
+  await advanceTo(T2 + 5 * S);
+  await wake("h3", "deliver");
+  await advanceTo(T2 + 30 * S);
+  ok(sent.filter((x) => x.target === "h3").length === 1, "9e the wake-back deliver still takes no catch-up (956)");
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

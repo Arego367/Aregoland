@@ -869,6 +869,17 @@ async function wakeTarget(
       // not stand for a file.
       holdKind(series, kind, chats);
       retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
+    } else if (kind !== 'deliver' && !CHAT_WAKE_KINDS.has(kind)) {
+      // 5523ad: a house report, booking, appointment, task … that falls into
+      // the 20-s rhythm was swallowed: the wake-up a moment ago had not brought
+      // the line up (a line clears the series, `clearMessageWakeupThrottle`),
+      // and nothing else knocks for this occasion — it stayed parked while
+      // both devices were online (P203: a „Krank" never reached the board). It
+      // knocks once as the catch-up when the rhythm opens; a line that comes up
+      // before clears the series and the catch-up with it. A chat's own rules
+      // stay as above (3495cd); `deliver` never knocks again (956).
+      holdKind(series, kind, chats);
+      retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
     }
     return noteWakeupSend(kind, 'gedrosselt');
   }
