@@ -1,1 +1,4 @@
 patch	why
+page-report-unsigned.smoke.mjs.patch	verifyNodeProof moved into the core (core/src/page_report.rs `verify`, 4457ab); the web file only asks it, so the rule „unsigned = null, not false" has no web line left to mutate — a core mutant for it is a cover of its own.
+page-report.smoke.mjs.patch	The signed form „public-page/v1|node id|…" moved into the core (core/src/page_report.rs, 4457ab); no web line left to mutate — a core mutant for the node id is a cover of its own.
+profile-merge-plan.smoke.mjs.patch	The merge by stamp moved into the core (core/src/cards/account/profile_merge.rs, 5459a); profile-merge-plan.ts only asks it — a core mutant for „the newer stamp wins" is a cover of its own.

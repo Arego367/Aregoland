@@ -1,11 +1,11 @@
 --- a/src/app/lib/testmode/partner-half.ts
 +++ b/src/app/lib/testmode/partner-half.ts
-@@ -315,7 +315,7 @@
+@@ -388,7 +388,7 @@
    // „sendet nichts" stood cut off (kind heard nothing from the iPhone).
    const silent = sendStands(first.sent, second.sent);
    const sent = silent ? '' : sentText(first.sent, second.sent);
 -  const lead = silent ? `${silent}${second.sendState ? ` [${second.sendState}]` : ''}; ` : '';
 +  const lead = ''; // mutant 5204: the standing send part is dropped from the head again
+   const sending = silent ? `${silent}${second.sendState ? ` [${second.sendState}]` : ''}` : sent.replace(/^; /, '');
    return missing.length
-     ? { ok: false, text: `${lead}${missing.join(', ')}${sent}` }
-     : { ok: true, text: `${lead}Ton kommt an (${first.bytes}→${second.bytes} B)${sent}` };
+     ? { ok: false, text: `${lead}${missing.join(', ')}${sent}`, sending }

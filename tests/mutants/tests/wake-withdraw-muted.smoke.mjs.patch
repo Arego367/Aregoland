@@ -1,10 +1,11 @@
 --- a/desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt
 +++ b/desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt
-@@ -210,7 +210,6 @@
-         Log.i(TAG, "withdraw kind=$kind")
+@@ -222,7 +222,7 @@
          val k = kind ?: return
          val r = resolve(k) ?: return
+         if (k == "nest") { cancelNest(ctx, r); return } // 5562
 -        if (enrichedKinds.contains(k)) return
++
          val sound = shownSound.remove(k) ?: return
          withdrawnAt[k] = Pair(sound, System.currentTimeMillis())
          val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

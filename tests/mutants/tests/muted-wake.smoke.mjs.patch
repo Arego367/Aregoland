@@ -1,6 +1,6 @@
 --- a/src/app/lib/signal/push-wakeup.ts
 +++ b/src/app/lib/signal/push-wakeup.ts
-@@ -814,14 +814,6 @@
+@@ -861,14 +861,7 @@
      if (isCatchUp) {
        holdKind(series, kind, chats);
        retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
@@ -12,6 +12,7 @@
 -      // not stand for a file.
 -      holdKind(series, kind, chats);
 -      retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
-     }
-     return noteWakeupSend(kind, 'gedrosselt');
-   }
++
+     } else if (kind !== 'deliver' && !CHAT_WAKE_KINDS.has(kind)) {
+       // 5523ad: a house report, booking, appointment, task … that falls into
+       // the 20-s rhythm was swallowed: the wake-up a moment ago had not brought

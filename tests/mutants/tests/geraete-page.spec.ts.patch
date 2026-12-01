@@ -1,11 +1,11 @@
 --- a/src/app/components/settings/CloudDeviceBackupTab.tsx
 +++ b/src/app/components/settings/CloudDeviceBackupTab.tsx
-@@ -170,7 +170,7 @@
+@@ -173,7 +173,7 @@
  }) {
    // 4225y: a device's own page (null = the list), and the „Gerät verbinden" panel.
    const [deviceView, setDeviceView] = useState<string | null>(null);
--  const [connectOpen, setConnectOpen] = useState(false);
-+  const [connectOpen, setConnectOpen] = useState(true);
+-  const [connectOpen, setConnectOpen] = useState(!!initialConnectOpen);
++  const [connectOpen, setConnectOpen] = useState(true); // mutant 4225y: the connect panel stands open from the start
    // The Nest addresses — their rows stand in the device frame (native only).
    const [nestEndpoints] = useState<NestDeviceEndpoint[]>(() => (isTauri() ? getNestByteTransport().getEndpoints() : []));
    const ownIdentity = useMemo(() => loadIdentity(), []);
