@@ -1,0 +1,11 @@
+--- a/daemon/nest/byte-server.js
++++ b/daemon/nest/byte-server.js
+@@ -477,7 +477,7 @@
+     const raw = req.headers['x-nest-place'];
+     const tag = typeof raw === 'string' ? raw.trim() : '';
+     const owner = places.owner();
+-    if (!tag) return owner.handle(req, res);
++    if (!tag || tag) return owner.handle(req, res);
+     if (req.method === 'OPTIONS' || (req.method === 'GET' && req.url === '/nest/health')) return owner.handle(req, res);
+     const place = PLACE_TAG.test(tag) ? places.byTag(tag) : null;
+     if (place?.handle) return place.handle(req, res);

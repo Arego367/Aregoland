@@ -31,13 +31,14 @@
 // Dokumente) ist Aufgabe 577h und dockt an der unten markierten Stelle an.
 
 import { join } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
 import { loadNestConfig } from './nest-config.js';
 import { loadOrCreateIdentity } from '../identity.js';
 import { openNestStore } from './account-store.js';
 import { runNestPairing } from './account-pairing.js';
 import { createFsStorage } from './fs-storage.js';
 import { createNestStorage } from './nest-storage.js';
-import { startByteServer } from './byte-server.js';
+import { createPlaceHandler, startByteListener, createAuthThrottle, PLACE_TAG, PLACES_MAX } from './byte-server.js';
 import { openSyncStore } from './sync-store.js';
 import { formatBytes, parseStorageLimit } from './storage-quota.js';
 import { deriveDeviceIdFromJwk, buildDeviceAddCode } from './account-crypto.js';
@@ -91,6 +92,189 @@ async function reportQuota(nestStorage, cfg) {
   else if (q.level === 'critical') log(`${head} — fast voll (>90%). Limit erhöhen oder in die Wolke auslagern.`);
   else if (q.level === 'warn') log(`${head} — wird eng (>80%).`);
   else log(head);
+}
+
+/**
+ * 5668: one place of this Nest (5593c) — everything after the account, built
+ * for one data dir: storage, sync, mail, the byte handler, the line, mesh,
+ * contact line, carrier and attention. The owner's place is today's data dir
+ * (no migration); a guest place later lies under `places/<id>/` with its own
+ * identity and store. `cfg` is the place's own (its `dataDir`). Returns
+ * `{ tag, owner, handle, sealedKey(), close() }` for the one listener.
+ */
+async function startPlace({ cfg, identity, store, account, owner, tag, sealedPlaces, throttle }) {
+  // Backend bauen + prüfen. Ein Fehler hier (z.B. fehlende/falsche S3-Daten,
+  // DNS-Problem im SDK) darf den Dienst NICHT in eine Crash-Restart-Schleife
+  // werfen — gekoppelt + erreichbar bleiben ist wertvoller; der Besitzer
+  // korrigiert die Konfiguration, der Byte-Transport (577h) prüft erneut.
+  let nestStorage = null;
+  let quotaTimer = null;
+  // 5563: wakes the owner's devices when a new reason for attention appears (made with the line below).
+  let attention = null;
+  try {
+    const backend = await buildBackend(cfg);
+    const ok = await backend.testConnection();
+    if (!ok) {
+      log('[nest] WARNUNG: Speicher-Backend nicht verwendbar — Daten können nicht abgelegt werden. Prüfe die Konfiguration.');
+    }
+    nestStorage = createNestStorage({ backend, store, limitBytes: cfg.storageLimitBytes, log });
+
+    if (cfg.storageLimitBytes != null) {
+      log(`[nest] Speicher-Limit: ${cfg.storageLimitRaw} (${formatBytes(cfg.storageLimitBytes)}).`);
+    } else {
+      log('[nest] Kein Speicher-Limit gesetzt — nutzt den freien Platz der Platte (in der App einstellbar).');
+    }
+    await reportQuota(nestStorage, cfg);
+
+    // 5563: the same round lets the Nest look for a new reason for attention.
+    quotaTimer = setInterval(() => { void reportQuota(nestStorage, cfg); void attention?.round(); }, QUOTA_MONITOR_INTERVAL_MS);
+    quotaTimer.unref?.();
+  } catch (err) {
+    log(`[nest] WARNUNG: Speicher-Backend konnte nicht initialisiert werden: ${err.message}. Dienst läuft weiter; bitte Konfiguration prüfen.`);
+  }
+
+  // ── Nest-Byte-Transport (Aufgabe 577h, Weg B) ──────────────────────────────
+  // Der P2P-Byte-Empfang öffnet eine EIGENE erreichbare Adresse (eigener
+  // HTTP-Endpunkt dieses Geräts), zu der die Geräte des Besitzers ihre
+  // verschlüsselten Nest-Objekte DIREKT hochladen (kein Server-Durchreichen,
+  // kein Fremd-Baustein). 4307h: eingehende Objekte sind auf dem Gerät
+  // versiegelt (Schlüssel aus dem Konto-Geheimnis, nie hier); geprüft wird der
+  // Fingerabdruck der versiegelten Bytes, abgelegt unter ihrer Adresse
+  // (`nestStorage.acceptRest*`). Ohne bereites Speicher-Backend bleibt der
+  // Empfang aus (das Gerät bleibt gekoppelt + erreichbar).
+  // ── Abgleich-Speicher (717 Welle D) — das Nest als Daten-Drehscheibe ───────
+  // Hält die Töpfe des gemeinsamen Daten-Verteilers generisch (pot/id/updatedAt/
+  // origin/payload) auf der bestehenden nest.db; die Geräte pushen jede Änderung
+  // direkt hierher und ziehen Deltas ab (byte-server.js /nest/sync/*).
+  let syncStore = null;
+  let mailStore = null;
+  try {
+    syncStore = openSyncStore(store.db);
+    log(`[nest] Abgleich-Speicher bereit (${syncStore.itemCount()} Einträge).`);
+    // 2949an: its rows count against the limit like the files do.
+    // 4220bo: the kept mail counts too (mailStore is opened below; read at call time).
+    if (nestStorage) nestStorage.setExtraUsage(() => syncStore.bytesUsed() + (mailStore?.bytesUsed() ?? 0));
+  } catch (err) {
+    log(`[nest] WARNUNG: Abgleich-Speicher nicht verfügbar: ${err.message}. Byte-Empfang läuft weiter.`);
+  }
+
+  // 4220ay/ba: the mailbox's store — filled from the line, emptied by my devices over the byte server.
+  try {
+    mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies'), log });
+    // 5145: what lay plain before the mail key came (or a run broken off) is sealed now.
+    if (mailStore.mailKey() && mailStore.plainCount() > 0) void mailStore.resealPlain();
+  } catch (err) {
+    log(`[nest] Postfach nicht verfügbar: ${err.message}`);
+  }
+  let contactLine = null;
+  // 5146: a contact's key dropped (or the shared key ended) closes its line at once.
+  const byteServer = createPlaceHandler({ cfg, nestStorage, material: account.material, store, account, identity, syncStore, mailStore, onLineChange: () => contactLine?.sweepLanes(), owner, tag, sealedPlaces, throttle, log });
+  if (!byteServer.handle) {
+    log('[nest] Bereit (Byte-Empfang aus — Speicher nicht bereit oder Konto-Geheimnis fehlt).');
+  }
+
+  // Always-on: das Gerät ist ein immer-an Speicher-Gerät. Hält der Byte-Server
+  // keinen offenen Endpunkt (Port 0 / Speicher nicht bereit), hält dieser
+  // Heartbeat den Prozess am Leben (sonst beendete sich der Daemon nach dem
+  // Koppeln, und systemd würde im Restart-Takt neu starten).
+  // 4220 Stage 1: the Nest's own outward line — online as a device of the
+  // account, no port at the router needed (`nest-line.js`).
+  // 4220ax: and over it the direct werift line to the own devices — the pair
+  // rooms the phones already open to the Nest (`nest-mesh.js`).
+  let mesh = null;
+  let peerTimer = null;
+  // 4220ay: the mailbox for contacts' packets while my devices are offline.
+  let mailbox = null;
+  // 4220cn: and it sends for its owner — the waiting orders the owner's devices left behind.
+  let carrier = null;
+  // 4353c: the direct line contact ↔ this Nest (knock in the inbox, `ncl:` rooms) — declared above the byte server.
+  const line = cfg.wsUrl
+    ? startNestLine({
+      wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log,
+      onMessage: (msg) => { if (!attention?.handle(msg) && !contactLine?.handle(msg) && !mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
+      onOnline: () => { void mailbox?.lineUp(); void contactLine?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); void attention?.round(); },
+    })
+    : null;
+  async function refreshPeers() {
+    if (!mesh || !account.eudiHash) return;
+    const ids = await listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity });
+    if (ids) mesh.setPeers(ids);
+  }
+  if (line && account.eudiHash) {
+    attention = createNestAttention({
+      store, line, nestId: account.deviceId, log,
+      readState: () => nestAttentionState({ cfg, store, nestStorage }),
+      listDevices: () => listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity }),
+    });
+  }
+  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, log });
+  let carrierTimer = null;
+  if (line && syncStore) {
+    // 4354g: a body goes over the contact line (made below), read from the sealed objects.
+    carrier = createNestCarrier({ line, nestId: account.deviceId, syncStore, log, contactLine: () => contactLine, objects: nestStorage });
+    carrierTimer = setInterval(() => { void carrier.tick().catch((err) => log(`[nest-carrier] ${err.message}`)); }, 30_000);
+    carrierTimer.unref?.();
+  }
+  if (line && account.eudiHash) {
+    try {
+      const { RTCPeerConnection } = await import('werift');
+      mesh = createNestMesh({
+        line, deviceId: account.deviceId, identity, channelId: nestChannelId(account.eudiHash), RTCPeerConnection,
+        iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
+        // The app's requests to this Nest over the line, run through the same
+        // HTTP handler as on its address (`nest-line-http.js`).
+        onFrame: (raw, peerId) => { void lineHttp(raw, peerId); },
+        log,
+      });
+      const lineHttp = createLineHttp({
+        nestId: account.deviceId,
+        // Read fresh each time: a rotation (POST /nest/rotate) replaces the material.
+        key: () => store.loadMaterial()?.key ?? null,
+        handle: () => byteServer.handle ?? null,
+        sendTo: (peerId, raw) => mesh.send(peerId, raw),
+        log,
+      });
+      // 4353c: the contact line. 4353d: what a contact hands over is a mail of
+      // any size — kept by the mailbox, its body on disk, its receipt on the line.
+      contactLine = createContactLine({
+        onTransfer: async (t) => (mailbox ? mailbox.takeLine(t) : { ok: false, why: 'mail_unavailable' }),
+        line, nestId: account.deviceId, identity, store, RTCPeerConnection, dataDir: cfg.dataDir,
+        iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
+        joinInbox: !mailbox, log,
+        // 5145: a body is sealed as it comes once the account laid its mail key.
+        sealBodies: () => !!mailStore?.sealsBodies(),
+        // Limits only for the disk (the storage limit and the free space), never per item.
+        mayTake: async (_peer, size, reservedBytes = 0) => {
+          if (!nestStorage) return false;
+          let free = null;
+          try { free = await nestStorage.diskFreeBytes(); } catch { free = null; }
+          return (await nestStorage.spaceFor(size, { reservedBytes, localFreeBytes: free })).ok;
+        },
+      });
+      if (line.isOnline?.()) void contactLine?.lineUp();
+      peerTimer = setInterval(() => { void refreshPeers(); }, 60 * 1000);
+      peerTimer.unref?.();
+    } catch (err) {
+      log(`[nest] Direkte Leitung nicht verfügbar (${err.message}) — der Nest bleibt über seine Adresse erreichbar.`);
+    }
+  }
+
+  return {
+    tag,
+    owner,
+    get handle() { return byteServer.handle; },
+    sealedKey: () => byteServer.sealedKey(),
+    close() {
+      if (quotaTimer) clearInterval(quotaTimer);
+      if (peerTimer) clearInterval(peerTimer);
+      if (carrierTimer) clearInterval(carrierTimer);
+      mesh?.close();
+      contactLine?.close();
+      line?.close();
+      byteServer.close();
+      store.close();
+    },
+  };
 }
 
 async function main() {
@@ -180,179 +364,59 @@ async function main() {
     process.exit(0);
   }
 
-  // Backend bauen + prüfen. Ein Fehler hier (z.B. fehlende/falsche S3-Daten,
-  // DNS-Problem im SDK) darf den Dienst NICHT in eine Crash-Restart-Schleife
-  // werfen — gekoppelt + erreichbar bleiben ist wertvoller; der Besitzer
-  // korrigiert die Konfiguration, der Byte-Transport (577h) prüft erneut.
-  let nestStorage = null;
-  let quotaTimer = null;
-  // 5563: wakes the owner's devices when a new reason for attention appears (made with the line below).
-  let attention = null;
-  try {
-    const backend = await buildBackend(cfg);
-    const ok = await backend.testConnection();
-    if (!ok) {
-      log('[nest] WARNUNG: Speicher-Backend nicht verwendbar — Daten können nicht abgelegt werden. Prüfe die Konfiguration.');
-    }
-    nestStorage = createNestStorage({ backend, store, limitBytes: cfg.storageLimitBytes, log });
-
-    if (cfg.storageLimitBytes != null) {
-      log(`[nest] Speicher-Limit: ${cfg.storageLimitRaw} (${formatBytes(cfg.storageLimitBytes)}).`);
-    } else {
-      log('[nest] Kein Speicher-Limit gesetzt — nutzt den freien Platz der Platte (in der App einstellbar).');
-    }
-    await reportQuota(nestStorage, cfg);
-
-    // 5563: the same round lets the Nest look for a new reason for attention.
-    quotaTimer = setInterval(() => { void reportQuota(nestStorage, cfg); void attention?.round(); }, QUOTA_MONITOR_INTERVAL_MS);
-    quotaTimer.unref?.();
-  } catch (err) {
-    log(`[nest] WARNUNG: Speicher-Backend konnte nicht initialisiert werden: ${err.message}. Dienst läuft weiter; bitte Konfiguration prüfen.`);
-  }
-
-  // ── Nest-Byte-Transport (Aufgabe 577h, Weg B) ──────────────────────────────
-  // Der P2P-Byte-Empfang öffnet eine EIGENE erreichbare Adresse (eigener
-  // HTTP-Endpunkt dieses Geräts), zu der die Geräte des Besitzers ihre
-  // verschlüsselten Nest-Objekte DIREKT hochladen (kein Server-Durchreichen,
-  // kein Fremd-Baustein). 4307h: eingehende Objekte sind auf dem Gerät
-  // versiegelt (Schlüssel aus dem Konto-Geheimnis, nie hier); geprüft wird der
-  // Fingerabdruck der versiegelten Bytes, abgelegt unter ihrer Adresse
-  // (`nestStorage.acceptRest*`). Ohne bereites Speicher-Backend bleibt der
-  // Empfang aus (das Gerät bleibt gekoppelt + erreichbar).
-  // ── Abgleich-Speicher (717 Welle D) — das Nest als Daten-Drehscheibe ───────
-  // Hält die Töpfe des gemeinsamen Daten-Verteilers generisch (pot/id/updatedAt/
-  // origin/payload) auf der bestehenden nest.db; die Geräte pushen jede Änderung
-  // direkt hierher und ziehen Deltas ab (byte-server.js /nest/sync/*).
-  let syncStore = null;
-  let mailStore = null;
-  try {
-    syncStore = openSyncStore(store.db);
-    log(`[nest] Abgleich-Speicher bereit (${syncStore.itemCount()} Einträge).`);
-    // 2949an: its rows count against the limit like the files do.
-    // 4220bo: the kept mail counts too (mailStore is opened below; read at call time).
-    if (nestStorage) nestStorage.setExtraUsage(() => syncStore.bytesUsed() + (mailStore?.bytesUsed() ?? 0));
-  } catch (err) {
-    log(`[nest] WARNUNG: Abgleich-Speicher nicht verfügbar: ${err.message}. Byte-Empfang läuft weiter.`);
-  }
-
-  // 4220ay/ba: the mailbox's store — filled from the line, emptied by my devices over the byte server.
-  try {
-    mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies'), log });
-    // 5145: what lay plain before the mail key came (or a run broken off) is sealed now.
-    if (mailStore.mailKey() && mailStore.plainCount() > 0) void mailStore.resealPlain();
-  } catch (err) {
-    log(`[nest] Postfach nicht verfügbar: ${err.message}`);
-  }
-  let contactLine = null;
-  // 5146: a contact's key dropped (or the shared key ended) closes its line at once.
-  const byteServer = startByteServer({ cfg, nestStorage, material: account.material, store, account, identity, syncStore, mailStore, onLineChange: () => contactLine?.sweepLanes(), log });
-  if (!byteServer.server) {
-    log('[nest] Bereit (Byte-Empfang aus — Port 0, Speicher nicht bereit oder Konto-Geheimnis fehlt).');
-  }
-
-  // Always-on: das Gerät ist ein immer-an Speicher-Gerät. Hält der Byte-Server
-  // keinen offenen Endpunkt (Port 0 / Speicher nicht bereit), hält dieser
-  // Heartbeat den Prozess am Leben (sonst beendete sich der Daemon nach dem
-  // Koppeln, und systemd würde im Restart-Takt neu starten).
-  // 4220 Stage 1: the Nest's own outward line — online as a device of the
-  // account, no port at the router needed (`nest-line.js`).
-  // 4220ax: and over it the direct werift line to the own devices — the pair
-  // rooms the phones already open to the Nest (`nest-mesh.js`).
-  let mesh = null;
-  let peerTimer = null;
-  // 4220ay: the mailbox for contacts' packets while my devices are offline.
-  let mailbox = null;
-  // 4220cn: and it sends for its owner — the waiting orders the owner's devices left behind.
-  let carrier = null;
-  // 4353c: the direct line contact ↔ this Nest (knock in the inbox, `ncl:` rooms) — declared above the byte server.
-  const line = cfg.wsUrl
-    ? startNestLine({
-      wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log,
-      onMessage: (msg) => { if (!attention?.handle(msg) && !contactLine?.handle(msg) && !mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
-      onOnline: () => { void mailbox?.lineUp(); void contactLine?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); void attention?.round(); },
-    })
-    : null;
-  async function refreshPeers() {
-    if (!mesh || !account.eudiHash) return;
-    const ids = await listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity });
-    if (ids) mesh.setPeers(ids);
-  }
-  if (line && account.eudiHash) {
-    attention = createNestAttention({
-      store, line, nestId: account.deviceId, log,
-      readState: () => nestAttentionState({ cfg, store, nestStorage }),
-      listDevices: () => listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity }),
-    });
-  }
-  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, log });
-  let carrierTimer = null;
-  if (line && syncStore) {
-    // 4354g: a body goes over the contact line (made below), read from the sealed objects.
-    carrier = createNestCarrier({ line, nestId: account.deviceId, syncStore, log, contactLine: () => contactLine, objects: nestStorage });
-    carrierTimer = setInterval(() => { void carrier.tick().catch((err) => log(`[nest-carrier] ${err.message}`)); }, 30_000);
-    carrierTimer.unref?.();
-  }
-  if (line && account.eudiHash) {
+  // 5668: the places of this Nest — the owner's first, then each guest place
+  // found under places/<id>/ (made by task 5670; none before). ONE listener
+  // for all, routed by `X-Nest-Place`; the sealed door tries every place's key.
+  const throttle = createAuthThrottle();
+  const places = [];
+  const sealedPlaces = () => places;
+  places.push(await startPlace({ cfg, identity, store, account, owner: true, tag: null, sealedPlaces, throttle }));
+  for (const guest of findGuestPlaces(cfg.dataDir)) {
+    if (places.length >= PLACES_MAX) { log(`[nest] Mehr Plätze als ${PLACES_MAX} — ${guest.id} bleibt aus.`); break; }
+    // A guest place keeps its objects under its own data dir; one shared S3
+    // bucket has no per-place prefix yet — no guest place on it.
+    if (cfg.backend === 's3') { log(`[nest] Gast-Plätze brauchen die eigene Platte (S3 ohne Platz-Trennung) — ${guest.id} bleibt aus.`); break; }
     try {
-      const { RTCPeerConnection } = await import('werift');
-      mesh = createNestMesh({
-        line, deviceId: account.deviceId, identity, channelId: nestChannelId(account.eudiHash), RTCPeerConnection,
-        iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
-        // The app's requests to this Nest over the line, run through the same
-        // HTTP handler as on its address (`nest-line-http.js`).
-        onFrame: (raw, peerId) => { void lineHttp(raw, peerId); },
-        log,
-      });
-      const lineHttp = createLineHttp({
-        nestId: account.deviceId,
-        // Read fresh each time: a rotation (POST /nest/rotate) replaces the material.
-        key: () => store.loadMaterial()?.key ?? null,
-        handle: () => byteServer.handle ?? null,
-        sendTo: (peerId, raw) => mesh.send(peerId, raw),
-        log,
-      });
-      // 4353c: the contact line. 4353d: what a contact hands over is a mail of
-      // any size — kept by the mailbox, its body on disk, its receipt on the line.
-      contactLine = createContactLine({
-        onTransfer: async (t) => (mailbox ? mailbox.takeLine(t) : { ok: false, why: 'mail_unavailable' }),
-        line, nestId: account.deviceId, identity, store, RTCPeerConnection, dataDir: cfg.dataDir,
-        iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
-        joinInbox: !mailbox, log,
-        // 5145: a body is sealed as it comes once the account laid its mail key.
-        sealBodies: () => !!mailStore?.sealsBodies(),
-        // Limits only for the disk (the storage limit and the free space), never per item.
-        mayTake: async (_peer, size, reservedBytes = 0) => {
-          if (!nestStorage) return false;
-          let free = null;
-          try { free = await nestStorage.diskFreeBytes(); } catch { free = null; }
-          return (await nestStorage.spaceFor(size, { reservedBytes, localFreeBytes: free })).ok;
-        },
-      });
-      if (line.isOnline?.()) void contactLine?.lineUp();
-      peerTimer = setInterval(() => { void refreshPeers(); }, 60 * 1000);
-      peerTimer.unref?.();
+      const placeCfg = { ...cfg, dataDir: guest.dir, storageLimitRaw: null, storageLimitBytes: null, deviceName: cfg.deviceName };
+      const gIdentity = await loadOrCreateIdentity(guest.dir);
+      const gStore = openNestStore(guest.dir);
+      const gAccount = gStore.loadAccount();
+      const gTag = gStore.get('place_tag');
+      if (!gAccount || !gTag || !PLACE_TAG.test(gTag)) { gStore.close(); continue; }
+      const raw = gStore.get('storage_limit_raw');
+      if (raw) { placeCfg.storageLimitRaw = raw; placeCfg.storageLimitBytes = parseStorageLimit(raw); }
+      places.push(await startPlace({ cfg: placeCfg, identity: gIdentity, store: gStore, account: gAccount, owner: false, tag: gTag, sealedPlaces, throttle }));
+      log(`[nest] Gast-Platz ${guest.id} bereit.`);
     } catch (err) {
-      log(`[nest] Direkte Leitung nicht verfügbar (${err.message}) — der Nest bleibt über seine Adresse erreichbar.`);
+      log(`[nest] Gast-Platz ${guest.id} nicht startbar: ${err.message}`);
     }
   }
+  const byTag = new Map(places.filter((p) => p.tag).map((p) => [p.tag, p]));
+  const door = places[0].handle
+    ? startByteListener({ cfg, places: { owner: () => places[0], byTag: (t) => byTag.get(t) ?? null, all: () => places }, throttle, log })
+    : { server: null, close() {} };
 
   const keepAlive = setInterval(() => {}, 60 * 1000);
 
   const shutdown = (signal) => {
     log(`[nest] ${signal} — Shutdown`);
-    if (quotaTimer) clearInterval(quotaTimer);
     clearInterval(keepAlive);
-    if (peerTimer) clearInterval(peerTimer);
-    if (carrierTimer) clearInterval(carrierTimer);
-    mesh?.close();
-    contactLine?.close();
-    line?.close();
-    byteServer.close();
-    store.close();
+    door.close();
+    for (const p of places) p.close();
     setTimeout(() => process.exit(0), 150);
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+/** 5668: the guest places' data dirs (`places/<id>/` with an identity), sorted. */
+function findGuestPlaces(dataDir) {
+  const root = join(dataDir, 'places');
+  if (!existsSync(root)) return [];
+  return readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && /^[A-Za-z0-9_-]{1,64}$/.test(d.name) && existsSync(join(root, d.name, 'nest.db')))
+    .map((d) => ({ id: d.name, dir: join(root, d.name) }))
+    .sort((x, y) => x.id.localeCompare(y.id));
 }
 
 main().catch((err) => {

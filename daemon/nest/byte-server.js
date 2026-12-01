@@ -216,7 +216,7 @@ const CORS_METHODS = 'GET, PUT, POST, DELETE, OPTIONS';
  * nichts zu melden. Wer dem Upload eine Kopfzeile hinzufügt, trägt sie hier ein;
  * `tests/nest-cors.smoke.mjs` fährt genau den Satz, den der Upload schickt.
  */
-const CORS_HEADERS = 'authorization, content-type, x-nest-area, x-nest-hash, x-nest-name, x-nest-mime, x-nest-addr, x-nest-cthash, x-nest-meta, x-nest-pin';
+const CORS_HEADERS = 'authorization, content-type, x-nest-place, x-nest-area, x-nest-hash, x-nest-name, x-nest-mime, x-nest-addr, x-nest-cthash, x-nest-meta, x-nest-pin';
 
 /** Kopfzeilen der Antwort, die die App lesen darf (Gesamtgröße beim Stück-Holen). */
 const CORS_EXPOSE = 'x-nest-size, x-nest-time';
@@ -376,7 +376,155 @@ function sendJson(res, status, obj) {
  * und Speicher-Limit aus der App über DENSELBEN gekoppelten Kanal (Bearer-Token
  * aus dem Konto-Geheimnis, verschlüsselter Body) — nicht mehr beim Install.
  */
-export function startByteServer({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, onLineChange = null, log = () => {} }) {
+export function startByteServer(opts) {
+  const { cfg, log = () => {} } = opts;
+  const throttle = opts.throttle ?? createAuthThrottle();
+  const place = createPlaceHandler({ ...opts, throttle, owner: true, tag: null });
+  if (!place.handle) return { server: null, close() {} };
+  const door = startByteListener({ cfg, places: singlePlace(place), throttle, log });
+  return {
+    server: door.server,
+    handle: place.handle,
+    close() { place.close(); door.close(); },
+  };
+}
+
+/** 5668: a registry of just one place (the owner) — what startByteServer runs. */
+function singlePlace(place) {
+  return { owner: () => place, byTag: () => null, all: () => [place] };
+}
+
+/** 5668: what a place tag looks like in `X-Nest-Place` (the owner has none). */
+export const PLACE_TAG = /^[A-Za-z0-9_-]{8,64}$/;
+/** 5668: at most this many places share one Nest — the owner and 5 guests (5593c). */
+export const PLACES_MAX = 6;
+
+/** 4308: the largest sealed envelope either way (one-piece object, sync push), with room for the head. */
+function sealedMaxFor(cfg) {
+  return Math.max(cfg.byteMaxBytes || 0, PIECE_MAX_BYTES, SYNC_PUSH_MAX_BYTES) + 1024 * 1024;
+}
+
+/**
+ * 5668: the sealed door (4308) — opens the envelope with the key of each
+ * candidate place in turn (≤ PLACES_MAX; the own first) and runs the inner
+ * request through the handler of the place whose key opened it. The tag
+ * never travels in clear for it: on a plain-http line nobody reads which
+ * place a sealed request is for. None opens it = one failed sign-in.
+ */
+async function sealedDoor(req, res, { candidates, throttle, origin, sealedMax }) {
+  if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+  const ip = req.socket.remoteAddress || '';
+  const waitS = throttle.blockedFor(ip);
+  if (waitS > 0) {
+    res.setHeader('Retry-After', String(waitS));
+    sendJson(res, 429, { ok: false, error: 'too_many_auth_failures' });
+    return;
+  }
+  let sealed;
+  try { sealed = await readBody(req, sealedMax); }
+  catch { sendTooLarge(req, res); return; }
+  let k = null;
+  let opened = null;
+  let target = null;
+  for (const c of candidates.slice(0, PLACES_MAX)) {
+    const ck = c?.handle ? c.sealedKey() : null;
+    if (!ck) continue;
+    const o = openEnvelope(ck, sealed);
+    if (o) { k = ck; opened = o; target = c.handle; break; }
+  }
+  const inner = opened?.head;
+  const innerOk = !!inner && typeof inner.id === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(inner.id)
+    && typeof inner.method === 'string' && /^[A-Z]{3,7}$/.test(inner.method)
+    && typeof inner.path === 'string' && inner.path.startsWith('/nest/') && !inner.path.startsWith('/nest/sealed')
+    && inner.path.length <= 2048;
+  if (!opened) {
+    throttle.fail(ip);
+    sendJson(res, 401, { ok: false, error: 'unauthorized' });
+    return;
+  }
+  if (!innerOk) { sendJson(res, 400, { ok: false, error: 'bad_envelope' }); return; }
+  const headers = {};
+  if (inner.headers && typeof inner.headers === 'object') {
+    for (const [hk, hv] of Object.entries(inner.headers)) {
+      if (typeof hv === 'string' && hk.toLowerCase() !== 'content-length') headers[hk.toLowerCase()] = hv;
+    }
+  }
+  if (origin) headers.origin = origin;
+  const r = await runHandler(target, { method: inner.method, path: inner.path, headers, body: opened.body }, { remoteAddress: ip, maxBody: sealedMax });
+  // The CORS lines are the envelope's own; inside they say nothing.
+  const outHeaders = {};
+  for (const [hk, hv] of Object.entries(r.headers)) if (!hk.startsWith('access-control-') && hk !== 'vary') outHeaders[hk] = hv;
+  const answer = sealEnvelope(k, { v: 1, id: inner.id, status: r.status, headers: outHeaders }, r.body);
+  res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': answer.length, 'Cache-Control': 'no-store' });
+  res.end(answer);
+}
+
+/**
+ * 5668: ONE listener for all places of this Nest (5593c). A request names its
+ * place in `X-Nest-Place: <tag>`; without it it is the owner's — every app out
+ * there keeps working unchanged. The sealed door needs no tag: it tries the
+ * keys of all places. A tag no place carries is a failed sign-in (the brake
+ * counts it), so tags cannot be probed; the preflight and the health probe
+ * stay the owner's (they touch no place).
+ * `places`: { owner() → place, byTag(tag) → place|null, all() → [place] }.
+ */
+export function startByteListener({ cfg, places, throttle = createAuthThrottle(), log = () => {} }) {
+  if (!cfg.bytePort) {
+    log('[nest-byte] Keine eigene Adresse (NEST_BYTE_PORT=0) — erreichbar nur über die direkte Leitung.');
+    return { server: null, close() {} };
+  }
+  const route = (req, res) => {
+    const raw = req.headers['x-nest-place'];
+    const tag = typeof raw === 'string' ? raw.trim() : '';
+    const owner = places.owner();
+    if (!tag) return owner.handle(req, res);
+    if (req.method === 'OPTIONS' || (req.method === 'GET' && req.url === '/nest/health')) return owner.handle(req, res);
+    const place = PLACE_TAG.test(tag) ? places.byTag(tag) : null;
+    if (place?.handle) return place.handle(req, res);
+    // An unknown place answers like a wrong sign-in (CORS from the owner's handler).
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+    res.setHeader('Vary', 'Origin');
+    if (isAllowedOrigin(origin, parseExtraOrigins(cfg.allowedOrigins))) res.setHeader('Access-Control-Allow-Origin', origin);
+    const ip = req.socket.remoteAddress || '';
+    const waitS = throttle.blockedFor(ip);
+    if (waitS > 0) {
+      res.setHeader('Retry-After', String(waitS));
+      sendJson(res, 429, { ok: false, error: 'too_many_auth_failures' });
+      return;
+    }
+    throttle.fail(ip);
+    req.resume();
+    sendJson(res, 401, { ok: false, error: 'unauthorized' });
+  };
+  const server = createServer(route);
+  server.on('error', (err) => {
+    log(`[nest-byte] HTTP-Server-Fehler: ${err.message}`);
+  });
+  server.listen(cfg.bytePort, cfg.byteHost, () => {
+    log(`[nest-byte] Byte-Empfang bereit auf ${cfg.byteHost}:${cfg.bytePort} (PUT/GET /nest/object(s), /nest/upload in Stücken, GET/PUT /nest/settings, POST/GET /nest/sync).`);
+    log('[nest-byte] Diese Adresse trägt der Besitzer in der App als Nest-Speicher-Gerät ein — dort stellt er auch Name + Limit ein.');
+  });
+  return {
+    server,
+    close() {
+      try { server.close(); } catch {}
+      // Offene Keep-Alive-Leitungen gleich mit zu — sonst schickt ein Client
+      // nach einem Neustart seine nächste Anfrage noch über eine tote Leitung.
+      try { server.closeAllConnections(); } catch {}
+    },
+  };
+}
+
+/**
+ * 5668: one place's handler — everything the byte server answered before,
+ * for one account's data (own store, storage, sync, mail, key). `owner` marks
+ * the Nest owner's place: only it lays the update and relay choice for the
+ * root updater. `sealedPlaces` (optional) lists the places the sealed door
+ * tries; without it only this one. `throttle` is shared by the listener and
+ * all places (one brake per address). Returns `{ handle, sealedKey(), close() }`;
+ * `handle` is null when the place cannot answer (no storage or no material).
+ */
+export function createPlaceHandler({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, onLineChange = null, owner = true, tag = null, sealedPlaces = null, throttle = createAuthThrottle(), log = () => {} }) {
   // 4307g: the Nest holds only `material` (byte key + token). `accountSecret`
   // is for callers from before 4307g (tests): turned into the material here,
   // never kept.
@@ -384,15 +532,13 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
   // 4220ax: without a port the Nest still answers — over its direct line to the
   // own devices (`handle` below, run by `nest-line-http.js`); it only opens no
   // address of its own.
-  const listen = !!cfg.bytePort;
-  if (!listen) log('[nest-byte] Keine eigene Adresse (NEST_BYTE_PORT=0) — erreichbar nur über die direkte Leitung.');
   if (!nestStorage) {
     log('[nest-byte] Speicher-Backend nicht bereit — Byte-Empfang nicht gestartet.');
-    return { server: null, close() {} };
+    return { handle: null, tag, owner, sealedKey: () => null, close() {} };
   }
   if (!material) {
     log('[nest-byte] Kein Konto-Material (Kopplung vor 662) — Byte-Empfang aus. Bitte einmal neu koppeln: aregoland-nest-pair');
-    return { server: null, close() {} };
+    return { handle: null, tag, owner, sealedKey: () => null, close() {} };
   }
 
   // 2949f: `let` — a rotation hand-over (POST /nest/rotate) replaces both while
@@ -441,7 +587,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
   // The updater reads the policy from the Nest's folder — lay it at every
   // start, so a reinstall (which clears nothing in DATADIR, but may be the
   // first with an updater) finds the owner's choice at once.
-  if (cfg.dataDir) {
+  // 5668: the owner's place only — a guest place's data dir is no updater's.
+  if (owner && cfg.dataDir) {
     try { writePolicyFile(cfg.dataDir, updatePolicy()); }
     catch (err) { log(`[nest-byte] Update-Einstellung nicht ablegbar: ${err?.message ?? err}`); }
   }
@@ -451,7 +598,7 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
     try { return normalizeRelay(JSON.parse(store?.get('relay_choice') || 'null')); }
     catch { return normalizeRelay(null); }
   };
-  if (cfg.dataDir) {
+  if (owner && cfg.dataDir) {
     try { writeRelayFile(cfg.dataDir, relayChoice()); }
     catch (err) { log(`[nest-byte] Relais-Wahl nicht ablegbar: ${err?.message ?? err}`); }
   }
@@ -507,7 +654,6 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
   const extraOrigins = parseExtraOrigins(cfg.allowedOrigins);
   /** Schon gemeldete fremde Ursprünge — einer pro Zeile, nicht pro Anfrage. */
   const loggedOrigins = new Set();
-  const throttle = createAuthThrottle();
   // 4307au: the hand-over door's own brake (see POST /nest/rotate).
   const rotateThrottle = createAuthThrottle();
   // 2949an: signatures already used on a changing request (PUT/POST/DELETE),
@@ -543,7 +689,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
 
   // 4308: the largest envelope either way — the one-piece object (its body
   // whole in RAM, as on the plain route), with room for the head.
-  const sealedMax = Math.max(cfg.byteMaxBytes || 0, PIECE_MAX_BYTES, SYNC_PUSH_MAX_BYTES) + 1024 * 1024;
+  const sealedMax = sealedMaxFor(cfg);
+  const self = { handle: null, sealedKey: () => sealedKey(authToken) };
 
   const handle = async (req, res) => {
     // ── CORS (2098br) ────────────────────────────────────────────────────────
@@ -610,44 +757,9 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       // answers with the secret hand-over. The request inside runs through
       // THIS handler with its own sign-in — the same routes, the same rules.
       if (req.url === '/nest/sealed') {
-        if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
-        const ip = req.socket.remoteAddress || '';
-        const waitS = throttle.blockedFor(ip);
-        if (waitS > 0) {
-          res.setHeader('Retry-After', String(waitS));
-          sendJson(res, 429, { ok: false, error: 'too_many_auth_failures' });
-          return;
-        }
-        let sealed;
-        try { sealed = await readBody(req, sealedMax); }
-        catch { sendTooLarge(req, res); return; }
-        const k = sealedKey(authToken);
-        const opened = openEnvelope(k, sealed);
-        const inner = opened?.head;
-        const innerOk = !!inner && typeof inner.id === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(inner.id)
-          && typeof inner.method === 'string' && /^[A-Z]{3,7}$/.test(inner.method)
-          && typeof inner.path === 'string' && inner.path.startsWith('/nest/') && !inner.path.startsWith('/nest/sealed')
-          && inner.path.length <= 2048;
-        if (!opened) {
-          throttle.fail(ip);
-          sendJson(res, 401, { ok: false, error: 'unauthorized' });
-          return;
-        }
-        if (!innerOk) { sendJson(res, 400, { ok: false, error: 'bad_envelope' }); return; }
-        const headers = {};
-        if (inner.headers && typeof inner.headers === 'object') {
-          for (const [hk, hv] of Object.entries(inner.headers)) {
-            if (typeof hv === 'string' && hk.toLowerCase() !== 'content-length') headers[hk.toLowerCase()] = hv;
-          }
-        }
-        if (origin) headers.origin = origin;
-        const r = await runHandler(handle, { method: inner.method, path: inner.path, headers, body: opened.body }, { remoteAddress: ip, maxBody: sealedMax });
-        // The CORS lines are the envelope's own; inside they say nothing.
-        const outHeaders = {};
-        for (const [hk, hv] of Object.entries(r.headers)) if (!hk.startsWith('access-control-') && hk !== 'vary') outHeaders[hk] = hv;
-        const answer = sealEnvelope(k, { v: 1, id: inner.id, status: r.status, headers: outHeaders }, r.body);
-        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': answer.length, 'Cache-Control': 'no-store' });
-        res.end(answer);
+        // 5668: the door tries the keys of all places (sealedDoor above).
+        const candidates = [self, ...((sealedPlaces?.() ?? []).filter((p) => p && p.handle !== handle))];
+        await sealedDoor(req, res, { candidates, throttle, origin, sealedMax });
         return;
       }
 
@@ -1501,27 +1613,6 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
     }
   };
 
-  if (!listen) {
-    return { server: null, handle, close() { uploads?.close(); } };
-  }
-  const server = createServer(handle);
-  server.on('error', (err) => {
-    log(`[nest-byte] HTTP-Server-Fehler: ${err.message}`);
-  });
-  server.listen(cfg.bytePort, cfg.byteHost, () => {
-    log(`[nest-byte] Byte-Empfang bereit auf ${cfg.byteHost}:${cfg.bytePort} (PUT/GET /nest/object(s), /nest/upload in Stücken, GET/PUT /nest/settings, POST/GET /nest/sync).`);
-    log('[nest-byte] Diese Adresse trägt der Besitzer in der App als Nest-Speicher-Gerät ein — dort stellt er auch Name + Limit ein.');
-  });
-
-  return {
-    server,
-    handle,
-    close() {
-      uploads?.close();
-      try { server.close(); } catch {}
-      // Offene Keep-Alive-Leitungen gleich mit zu — sonst schickt ein Client
-      // nach einem Neustart seine nächste Anfrage noch über eine tote Leitung.
-      try { server.closeAllConnections(); } catch {}
-    },
-  };
+  self.handle = handle;
+  return { handle, tag, owner, sealedKey: self.sealedKey, close() { uploads?.close(); } };
 }
