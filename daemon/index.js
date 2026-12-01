@@ -393,6 +393,9 @@ async function main() {
     log,
     livekit: cfg.livekit,
     pageUrl: publicPage ? cfg.publicPage.url : null,
+    // 5567: the house line's address, signed at every login, so members find
+    // the node's own door (only when this node opened its house line).
+    houseLineUrl: houseLine && cfg.houseLine?.url ? cfg.houseLine.url : null,
     // 3510j: what this node carries, for house settings → „Knoten".
     load: createLoadMeter({ dbPath: store.path }),
     kind: cfg.kind,

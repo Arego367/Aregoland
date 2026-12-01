@@ -3472,6 +3472,437 @@
       "now": 1792584000000,
       "ret": "null",
       "signed": []
+    },
+    {
+      "args": {
+        "nodeId": "\"node-4017aaaa\"",
+        "url": "\"wss://haus.example.org:8443\""
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "canonicalNodeHouseLineString",
+      "name": "line string: an address",
+      "now": 1792584000000,
+      "ret": "\"node-4017aaaa:node-house-line:v1:wss://haus.example.org:8443\"",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodeId": "\"node-4017aaaa\"",
+        "url": "\"wss://[2001:db8::1]:8443\""
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "canonicalNodeHouseLineString",
+      "name": "line string: an IPv6 address",
+      "now": 1792584000000,
+      "ret": "\"node-4017aaaa:node-house-line:v1:wss://[2001:db8::1]:8443\"",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodeId": "null"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "canonicalNodeHouseLineString",
+      "name": "line string: null parts",
+      "now": 1792584000000,
+      "ret": "\":node-house-line:v1:\"",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodeId": "5",
+        "url": "7"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "canonicalNodeHouseLineString",
+      "name": "line string: a number",
+      "now": 1792584000000,
+      "ret": "\"5:node-house-line:v1:7\"",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"IvU8OvJxe/DH8hkz9ptVByuRoYSIKTAX/80pwKlRr1o/z+NO3ZNS+HJghvMjNP3XHXlQQ4O8TWNwyvexYQe4wA==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: signed by the granted key",
+      "now": 1792584000000,
+      "ret": "[{\"nodeId\":\"node-4017aaaa\",\"url\":\"wss://haus.example.org:8443\"}]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"IvU8OvJxe/DH8hkz9ptVByuRoYSIKTAX/80pwKlRr1o/z+NO3ZNS+HJghvMjNP3XHXlQQ4O8TWNwyvexYQe4wA==\"}},{\"id\":\"node-4017bbbb\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://zweiter.example.org\",\"sig\":\"JFsG86cGl3JONZqx78Gg5Sb0LMYSNgoQyk6PIjRDH0jKKqlgPalhLo0c+xOAx0EJPu6nZ19oyIeT9QBXc9RNaw==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"},{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017bbbb\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792411200000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"7gETQDuu6tcYiXD7yIaiG4v5nYBA1n_8FWbh5IYSSng\",\"y\":\"wmOX9gwoe7hMQzNgNuqHgfEUfzStNoUYDV2t3o2dN1Y\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"gCfP5WBpwi9iWFeUt/8PZn+VLsPcRWtJcQ0xHdWdmhEP3NOIuTouSFURMlG/Lpn3Bogl5XTZ+Vfj7qfos6grlw==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: two nodes, each its own key",
+      "now": 1792584000000,
+      "ret": "[{\"nodeId\":\"node-4017aaaa\",\"url\":\"wss://haus.example.org:8443\"},{\"nodeId\":\"node-4017bbbb\",\"url\":\"wss://zweiter.example.org\"}]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"VZLxVwZ7PAMEMnIPn9Echd9WDAgSQkN+zI5K5XcXOWyStl03c5LeGxuV8rILqDYwNIkWL4WJHsySwv+OfGkFrA==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: signed by another key",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"IvU8OvJxe/DH8hkz9ptVByuRoYSIKTAX/80pwKlRr1o/z+NO3ZNS+HJghvMjNP3XHXlQQ4O8TWNwyvexYQe4wA==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"},{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792562400000,\"active\":false,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"md8jwces4UNS2ONsozAJtZYI9YfQGccIzbXA0N7bPahvQ6mtjao3G+Recww7nTM8d6tJvMMZaY+t+9h9sJSTuA==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: the grant withdrawn",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"IvU8OvJxe/DH8hkz9ptVByuRoYSIKTAX/80pwKlRr1o/z+NO3ZNS+HJghvMjNP3XHXlQQ4O8TWNwyvexYQe4wA==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"dedc450d5d03d5e15ab1746d\",\"issued_at\":1792573200000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Io09wUyastV6sNmQ7_CGeFWv-Vx7O5OvRUtm6rMRTDw\",\"y\":\"OvdKSddh5_XYxARkfQPIRyoNCLsAMtshCswTK3YwLzU\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"fSgDWSFK2Y57LyCsO3dlUGLX9JOWKPDwcJlGF8YR6xU\",\"y\":\"nDNg2X8mMr6uFF_9KHrjFnHs3zGDf4CEawuEysxJo28\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"uYPtsw0GkxmaaZPgvbDeLVMIs3mB/Wn/H4RaVyZE5lRKOzjsASj/Ake9E8/G6+1z0DZ3qpDa18i/u2jVfxCBaw==\",\"account_signature\":\"+MZH9UOjSVAZ+1w+9pauTPTJhxZmtwsxnHBRmvB/GwsM7TU14NzL45KlHIYzsq1vPkRLZxRqeRqqzgbmG3KejQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: an earlier founder's grant",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"IvU8OvJxe/DH8hkz9ptVByuRoYSIKTAX/80pwKlRr1o/z+NO3ZNS+HJghvMjNP3XHXlQQ4O8TWNwyvexYQe4wA==\"}},{\"id\":\"node-4017bbbb\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://zweiter.example.org\",\"sig\":\"JFsG86cGl3JONZqx78Gg5Sb0LMYSNgoQyk6PIjRDH0jKKqlgPalhLo0c+xOAx0EJPu6nZ19oyIeT9QBXc9RNaw==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017bbbb\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792411200000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"7gETQDuu6tcYiXD7yIaiG4v5nYBA1n_8FWbh5IYSSng\",\"y\":\"wmOX9gwoe7hMQzNgNuqHgfEUfzStNoUYDV2t3o2dN1Y\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"gCfP5WBpwi9iWFeUt/8PZn+VLsPcRWtJcQ0xHdWdmhEP3NOIuTouSFURMlG/Lpn3Bogl5XTZ+Vfj7qfos6grlw==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: no grant for the node",
+      "now": 1792584000000,
+      "ret": "[{\"nodeId\":\"node-4017bbbb\",\"url\":\"wss://zweiter.example.org\"}]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://evil.example.org:8443\",\"sig\":\"IvU8OvJxe/DH8hkz9ptVByuRoYSIKTAX/80pwKlRr1o/z+NO3ZNS+HJghvMjNP3XHXlQQ4O8TWNwyvexYQe4wA==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: the address swapped",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017bbbb\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"IvU8OvJxe/DH8hkz9ptVByuRoYSIKTAX/80pwKlRr1o/z+NO3ZNS+HJghvMjNP3XHXlQQ4O8TWNwyvexYQe4wA==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"},{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017bbbb\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792411200000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"7gETQDuu6tcYiXD7yIaiG4v5nYBA1n_8FWbh5IYSSng\",\"y\":\"wmOX9gwoe7hMQzNgNuqHgfEUfzStNoUYDV2t3o2dN1Y\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"gCfP5WBpwi9iWFeUt/8PZn+VLsPcRWtJcQ0xHdWdmhEP3NOIuTouSFURMlG/Lpn3Bogl5XTZ+Vfj7qfos6grlw==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: moved onto another node",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443/x\",\"sig\":\"dzZvsbtqWv9SuIlX/VXeL+K3QLrOx3swelKX81q7PZKwePdjubEbC7/5Fk9CKVr//r5VfxN6W0JqVztEg/9GJw==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: a path",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"ws://haus.example.org:8443\",\"sig\":\"tks34SLMJ72KcpCY2qQBqh7Lbe8IeLCJqBE1uDPG2pd0ktMjKsoOYU3lodUy+SLprSHr3YNySAbOfS+a9JnfsQ==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: plain ws",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://a@haus.example.org\",\"sig\":\"weXCuMPXUZ5wUmCs0k0nLz0JZsPy6R/XxYP3bXv7HpPjeRK0CYesu+4YUtnvyPaiKItXzgj/mleku336isz3vg==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: credentials",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sig\":\"4kC2CU5OMC2I0vKttcF9Bl27ZBf6iNetkIyLw6NychD5rvUFDXUH4skytpkGBpf6OMh+piGGs51nDGLvmFq4BQ==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: too long",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://häus.example.org\",\"sig\":\"TOUr9Lz40cJkyG8AY/cFUYdbBJfqmV07KtjcpFL6kLQfP5mWN86V2aEs1DH8+caPtjp/vZLhcpu60hQMLr2diQ==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: a letter outside ASCII",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"VZLxVwZ7PAMEMnIPn9Echd9WDAgSQkN+zI5K5XcXOWyStl03c5LeGxuV8rILqDYwNIkWL4WJHsySwv+OfGkFrA==\"}},{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"IvU8OvJxe/DH8hkz9ptVByuRoYSIKTAX/80pwKlRr1o/z+NO3ZNS+HJghvMjNP3XHXlQQ4O8TWNwyvexYQe4wA==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: the first row of a node counts",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\"}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: no house line",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"house_line\":null}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: house line null",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"house_line\":\"wss://haus.example.org:8443\"}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: house line as text",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: no signature",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"AAAA\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: a broken signature",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":5,\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"IvU8OvJxe/DH8hkz9ptVByuRoYSIKTAX/80pwKlRr1o/z+NO3ZNS+HJghvMjNP3XHXlQQ4O8TWNwyvexYQe4wA==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: an id as a number",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "null",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: nodes null",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "\"nodes\"",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"6abc9cbd90285eaaab61ee8c\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: nodes as text",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
+    },
+    {
+      "args": {
+        "nodes": "[{\"id\":\"node-4017aaaa\",\"status\":\"active\",\"house_line\":{\"url\":\"wss://haus.example.org:8443\",\"sig\":\"IvU8OvJxe/DH8hkz9ptVByuRoYSIKTAX/80pwKlRr1o/z+NO3ZNS+HJghvMjNP3XHXlQQ4O8TWNwyvexYQe4wA==\"}}]",
+        "space": "{\"id\":\"space-4017-knoten\",\"founderId\":\"\",\"nodeGrants\":[{\"v\":1,\"space_id\":\"space-4017-knoten\",\"node_id\":\"node-4017aaaa\",\"founder_id\":\"6abc9cbd90285eaaab61ee8c\",\"issued_at\":1792497600000,\"active\":true,\"node_key_jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"Q_85MkqRgaaqwvBFnBk3uX3kpq9EGX2XqvWL84fW7Fo\",\"y\":\"rdwZLqNFAe9vhN6mUkf_ht1rx82mSHkn_wGSKl0DsIw\"},\"founder_identity_public_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AXBUh0NLJFppPSdgCHvGFdb7NDjOhRasJ4xWhcMVz3E\",\"y\":\"vAxwqJEMCvRPJvDrLL5v_7mtVIdLShvyZDT6X2OaboA\",\"crv\":\"P-256\"},\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Tjok2TkzhUULeb8hBOhQD189XW51DEy6WCB668QZr1E\",\"y\":\"8ZEdcg3iN6-gNzQIcvfgzJqqEbnIrC7zBEb035XzhUk\",\"crv\":\"P-256\"},\"founder_account_key_cert\":\"sE+Ysjfy4RvgsvRQR42WZpyqgPQqpw6NDp1SOJRBrxPNhf6/Sb0aVflV2LSBBpCqPTPlU0RV1DERcj5qCjcX1w==\",\"account_signature\":\"KUxGT+P+lDxlHMT33uUQuWp9GA6zGWXMVYT5A79Ti5z0vAwkyfh6v5058NKhJAEd6uNSVyF9Owy0uRb9NO8gCQ==\"}]}"
+      },
+      "device": {
+        "cert": null,
+        "sibling": "null",
+        "signer": null
+      },
+      "fn": "verifyNodeHouseLines",
+      "name": "line: no founder",
+      "now": 1792584000000,
+      "ret": "[]",
+      "signed": []
     }
   ],
   "nodes": {

@@ -283,3 +283,34 @@ fn node_key_packages_count_only_as_signed_and_a_long_list_stays_linear() {
     assert_eq!(fx.ask("verifyNodeMlsKeyPackages", json!({ "space": space, "bundle": flood }), fx.now()), Value::Null, "50 000 unsigned packages");
     assert!(t.elapsed() < Duration::from_secs(20), "took {:?}", t.elapsed());
 }
+
+#[test]
+fn a_house_line_counts_only_as_the_granted_key_signed_it_and_a_flood_is_cut() {
+    // 5567: the server hands the node list on; its word on an address counts for nothing.
+    let fx = Fx::new();
+    let space = fx.arg("line: signed by the granted key", "space");
+    let nodes = fx.arg("line: signed by the granted key", "nodes");
+    let held = fx.ask("verifyNodeHouseLines", json!({ "space": space, "nodes": nodes }), fx.now());
+    assert_eq!(held, fx.ret("line: signed by the granted key"));
+    assert_eq!(held.as_array().map(Vec::len), Some(1), "the honest address holds");
+    let row = nodes[0].clone();
+    let none = |nodes: Value, why: &str| {
+        assert_eq!(fx.ask("verifyNodeHouseLines", json!({ "space": space, "nodes": nodes }), fx.now()), json!([]), "{why}");
+    };
+    let mut swapped = row.clone();
+    swapped["house_line"]["url"] = json!("wss://evil.example.org:8443");
+    none(json!([swapped]), "the address swapped under the signature");
+    let mut pathed = row.clone();
+    pathed["house_line"]["url"] = json!(format!("{}/x", row["house_line"]["url"].as_str().unwrap()));
+    none(json!([pathed]), "a path added under the signature");
+    let mut moved = row.clone();
+    moved["id"] = json!(B);
+    let both = fx.space(json!([fx.grant(), fx.grant_b()]), &fx.founder());
+    assert_eq!(fx.ask("verifyNodeHouseLines", json!({ "space": both, "nodes": [moved] }), fx.now()), json!([]), "moved onto another granted node");
+    let withdrawn = fx.arg("line: the grant withdrawn", "space");
+    assert_eq!(fx.ask("verifyNodeHouseLines", json!({ "space": withdrawn, "nodes": nodes }), fx.now()), json!([]), "the grant withdrawn");
+    // A flood: only the first 32 rows are read, so an honest row behind them is not reached.
+    let mut flood: Vec<Value> = (0..40).map(|i| json!({ "id": format!("node-flood{i:04}"), "house_line": row["house_line"].clone() })).collect();
+    flood.push(row.clone());
+    assert_eq!(fx.ask("verifyNodeHouseLines", json!({ "space": space, "nodes": flood }), fx.now()), json!([]), "rows past the cap are never checked");
+}

@@ -47,9 +47,11 @@ const MAPS_BY_SPACE_ID: [&str; 8] = [
     "aregoland_space_heartbeats", "aregoland_space_gone_action_mirror", "aregoland_space_anchor_claims", "aregoland_space_removal_proofs",
 ];
 /// Stores whose key APPENDS the house id; the whole entry goes.
-const KEYS_WITH_SPACE_SUFFIX: [&str; 6] = [
+const KEYS_WITH_SPACE_SUFFIX: [&str; 7] = [
     "aregoland_space_tiles_", "aregoland_room_tasks_", "aregoland_room_task_comments_", "aregoland_room_task_templates_",
     "aregoland_room_task_tombstones_", "aregoland_site_node_events_",
+    // 5567: the house line addresses of its nodes (node-sender-keys.ts).
+    "aregoland_house_lines_",
 ];
 /// Stores spread over many keys that do not name the house; entry by entry.
 const PREFIXED_RECORD_LISTS: [&str; 1] = ["aregoland_room_tasks_pending_"];

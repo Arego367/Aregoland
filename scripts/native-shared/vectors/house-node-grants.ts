@@ -9,8 +9,8 @@
  * card 2's chain), a sync's grants (capped before any crypto, only strictly
  * newer than the local floor per node, newest per node), the merge, the grant
  * that holds now, which node gets one, what the founder's duty signs and posts,
- * and the node's Olm bundle and MLS KeyPackages checked against the node key
- * the current grant names.
+ * and the node's Olm bundle, MLS KeyPackages and house line address (5567)
+ * checked against the node key the current grant names.
  *
  * Every case names its function (`fn`), its arguments (`args`, each JSON
  * text, absent = `undefined`; a `Set` as its list), the moment it ran (`now`)
@@ -401,6 +401,48 @@ export async function build() {
     await vm('version 2', sp([gA]), { ...m1, v: 2 });
     await vm('null', sp([gA]), null);
 
+    // ── 5567: the node's house line address ─────────────────────────────────
+    const URL_A = 'wss://haus.example.org:8443';
+    for (const [label, a] of [
+      ['an address', [A, URL_A]], ['an IPv6 address', [A, 'wss://[2001:db8::1]:8443']], ['null parts', [null, undefined]], ['a number', [5, 7]],
+    ] as Array<[string, unknown[]]>) {
+      await pure(`line string: ${label}`, 'canonicalNodeHouseLineString', { nodeId: a[0], url: a[1] }, () => ob.canonicalNodeHouseLineString(a[0] as never, a[1] as never));
+    }
+    const lineRow = async (nodeId: string, key: JsonWebKey, url = URL_A) => ({ id: nodeId, status: 'active', house_line: { url, sig: await nodeSig(key, ob.canonicalNodeHouseLineString(nodeId, url)) } });
+    const lA = await lineRow(A, N1.privateKeyJwk!);
+    const lA2 = await lineRow(A, N2.privateKeyJwk!);
+    const lB = await lineRow(B, N2.privateKeyJwk!, 'wss://zweiter.example.org');
+    const lPath = await lineRow(A, N1.privateKeyJwk!, `${URL_A}/x`);
+    const lWs = await lineRow(A, N1.privateKeyJwk!, 'ws://haus.example.org:8443');
+    const lUser = await lineRow(A, N1.privateKeyJwk!, 'wss://a@haus.example.org');
+    const lLong = await lineRow(A, N1.privateKeyJwk!, `wss://${'a'.repeat(251)}`);
+    const lUmlaut = await lineRow(A, N1.privateKeyJwk!, 'wss://häus.example.org');
+    const vl = (name: string, space: unknown, nodes: unknown) =>
+      pure(`line: ${name}`, 'verifyNodeHouseLines', { space, nodes }, () => ob.verifyNodeHouseLines(space as never, nodes));
+    await vl('signed by the granted key', sp([gA]), [lA]);
+    await vl('two nodes, each its own key', sp([gA, gB]), [lA, lB]);
+    await vl('signed by another key', sp([gA]), [lA2]);
+    await vl('the grant withdrawn', sp([gA, gAoff]), [lA]);
+    await vl('an earlier founder\'s grant', sp([gAG]), [lA]);
+    await vl('no grant for the node', sp([gB]), [lA, lB]);
+    await vl('the address swapped', sp([gA]), [{ ...lA, house_line: { ...lA.house_line, url: 'wss://evil.example.org:8443' } }]);
+    await vl('moved onto another node', sp([gA, gB]), [{ ...lA, id: B }]);
+    await vl('a path', sp([gA]), [lPath]);
+    await vl('plain ws', sp([gA]), [lWs]);
+    await vl('credentials', sp([gA]), [lUser]);
+    await vl('too long', sp([gA]), [lLong]);
+    await vl('a letter outside ASCII', sp([gA]), [lUmlaut]);
+    await vl('the first row of a node counts', sp([gA]), [lA2, lA]);
+    await vl('no house line', sp([gA]), [{ id: A, status: 'active' }]);
+    await vl('house line null', sp([gA]), [{ id: A, house_line: null }]);
+    await vl('house line as text', sp([gA]), [{ id: A, house_line: URL_A }]);
+    await vl('no signature', sp([gA]), [{ id: A, house_line: { url: URL_A } }]);
+    await vl('a broken signature', sp([gA]), [{ id: A, house_line: { url: URL_A, sig: 'AAAA' } }]);
+    await vl('an id as a number', sp([gA]), [{ ...lA, id: 5 }]);
+    await vl('nodes null', sp([gA]), null);
+    await vl('nodes as text', sp([gA]), 'nodes');
+    await vl('no founder', sp([gA], ''), [lA]);
+
     await actAs(null);
     return {
       note: 'Card 6 house node, slice a (4017a): every case is one web function of node-grant.ts or node-olm-bundle.ts with its arguments (args, each JSON text; a Set as its list), the moment it ran (now) and its answer (ret, JSON text or "throws <name>"). Grant-making cases add what the function read of this device (device: signer as JSON text, sibling as JSON text, cert) and the strings it signed (signed). The chain checks are card 2\'s; the node keys\' signatures are plain ECDSA P-256.',
@@ -431,6 +473,8 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   any('a node\'s Olm bundle held', (c) => c.fn === 'verifyNodeOlmBundle' && (c.ret ?? 'null') !== 'null');
   any('a node\'s Olm bundle was refused', (c) => c.fn === 'verifyNodeOlmBundle' && c.ret === 'null');
   any('a node\'s KeyPackages held', (c) => c.fn === 'verifyNodeMlsKeyPackages' && (c.ret ?? 'null') !== 'null');
+  any('a node\'s house line held', (c) => c.fn === 'verifyNodeHouseLines' && (c.ret ?? '[]') !== '[]');
+  any('a node\'s house line was refused', (c) => c.fn === 'verifyNodeHouseLines' && c.ret === '[]');
   if (cases.length < 200) problems.push(`house-node-grants: only ${cases.length} cases`);
   return problems;
 }

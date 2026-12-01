@@ -30,6 +30,11 @@
 //!   (`<node>:node-olm-bundle:v1:<identity>:<fallback>`,
 //!   `<node>:node-mls-keypackages:v1:<kp>…`). That ECDSA check is the core's
 //!   own (`verifyAnyIdentitySignature`, the WebAuthn hull included).
+//! * **The node's house line address** (5567, card 6.73): a main node names
+//!   its own door (`HOUSE_LINE_URL`, a bare `wss://host[:port]`) at its login,
+//!   signed by its node key over `<node>:node-house-line:v1:<url>`. The server
+//!   keeps one per node and hands the list on; a member takes an address only
+//!   when the node key the house's current grant names signed exactly it.
 //!
 //! Card 2's chain, a retired key, this device's signer, the founder-sibling
 //! persona, the certificate and the signature are asked of the web the way
@@ -48,7 +53,7 @@ use crate::formats::account::verify_any_identity_signature;
 use crate::jsv::jv::{lossy, u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 14] = [
+pub const OPS: [&str; 16] = [
     "publicNodeKey",
     "nodeGrantCanonical",
     "createNodeGrant",
@@ -63,6 +68,8 @@ pub const OPS: [&str; 14] = [
     "verifyNodeOlmBundle",
     "canonicalNodeMlsKeyPackagesString",
     "verifyNodeMlsKeyPackages",
+    "canonicalNodeHouseLineString",
+    "verifyNodeHouseLines",
 ];
 
 /// (`isNodeId` is part 9b's op, [`super::wishes`]: the same test.)
@@ -534,6 +541,62 @@ fn verify_mls(space: Option<&Jv>, bundle: Option<&Jv>) -> S<Jv> {
     Ok(Jv::Arr(kps.clone()))
 }
 
+/// `canonicalNodeHouseLineString(nodeId, url)`.
+fn line_canonical(node: Option<Jv>, url: Option<Jv>) -> U16 {
+    join(&[node, Some(Jv::s("node-house-line:v1")), url])
+}
+
+/// The longest house line address taken.
+pub const MAX_HOUSE_LINE_URL: usize = 256;
+
+/// A bare `wss://` address: a host (letters, digits, `.`, `-`, an IPv6 in
+/// brackets) and maybe a port — no path, query, credentials or spaces.
+pub(super) fn is_house_line_url(u: &[u16]) -> bool {
+    let head: Vec<u16> = "wss://".encode_utf16().collect();
+    if u.len() > MAX_HOUSE_LINE_URL || u.len() <= head.len() || u[..head.len()] != head[..] {
+        return false;
+    }
+    let rest = &u[head.len()..];
+    if rest[0] == u16::from(b':') {
+        return false;
+    }
+    rest.iter().all(|&c| c < 128 && {
+        let b = c as u8;
+        b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']')
+    })
+}
+
+/// `verifyNodeHouseLines(space, nodes)`: from the server's node list, the
+/// house line address of each node (first row per id, at most
+/// [`MAX_NODE_GRANTS`] rows read) that the node key of the house's current
+/// grant signed — `[{nodeId, url}]`, in the list's order.
+fn verify_lines(space: Option<&Jv>, nodes: Option<&Jv>) -> S<Jv> {
+    let Some(Jv::Arr(rows)) = nodes else { return Ok(Jv::Arr(Vec::new())) };
+    let mut out: Vec<Jv> = Vec::new();
+    let mut seen: Vec<Jv> = Vec::new();
+    for row in rows.iter().take(MAX_NODE_GRANTS) {
+        let Some(node) = row.get("id").filter(|n| matches!(n, Jv::Str(_))).cloned() else { continue };
+        if seen.iter().any(|s| same(Some(s), Some(&node))) {
+            continue;
+        }
+        seen.push(node.clone());
+        let Some(line) = row.get("house_line").filter(|l| matches!(l, Jv::Obj(_))) else { continue };
+        let (Some(Jv::Str(url)), Some(Jv::Str(sig))) = (line.get("url"), line.get("sig")) else { continue };
+        if !is_house_line_url(url) {
+            continue;
+        }
+        let Some(grant) = active(space, Some(&node))? else { continue };
+        if !node_signed(&grant, sig, &line_canonical(Some(node.clone()), Some(Jv::Str(url.clone())))) {
+            continue;
+        }
+        let mut o = Jv::obj();
+        o.set("nodeId", node);
+        o.set("url", Jv::Str(url.clone()));
+        out.push(Jv::Obj(o));
+    }
+    Ok(Jv::Arr(out))
+}
+
 pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let mut a = |k: &str| js::arg(m, k);
     let or_null = |v: Option<Jv>| v.unwrap_or(Jv::Null);
@@ -580,6 +643,14 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "verifyNodeMlsKeyPackages" => {
             let (space, b) = (a("space")?, a("bundle")?);
             verify_mls(space.as_ref(), b.as_ref())?
+        }
+        "canonicalNodeHouseLineString" => {
+            let (n, u) = (a("nodeId")?, a("url")?);
+            Jv::Str(line_canonical(n, u))
+        }
+        "verifyNodeHouseLines" => {
+            let (space, nodes) = (a("space")?, a("nodes")?);
+            verify_lines(space.as_ref(), nodes.as_ref())?
         }
         _ => return Err(super::unknown("roles", op).into()),
     }))
@@ -628,5 +699,30 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(stamp(&out[0]), 5.0);
         assert_eq!(stamp(&out[1]), 3.0);
+    }
+
+    #[test]
+    fn a_house_line_url_is_bare_wss() {
+        let ok = |t: &str| is_house_line_url(&u16s(t));
+        assert!(ok("wss://haus.example.org:8443"));
+        assert!(ok("wss://haus.example.org"));
+        assert!(ok("wss://[2001:db8::1]:8443"));
+        assert!(!ok("ws://haus.example.org:8443"));
+        assert!(!ok("https://haus.example.org"));
+        assert!(!ok("wss://haus.example.org/"));
+        assert!(!ok("wss://haus.example.org:8443/x"));
+        assert!(!ok("wss://a@haus.example.org"));
+        assert!(!ok("wss://haus.example.org?x"));
+        assert!(!ok("wss://"));
+        assert!(!ok("wss://:8443"));
+        assert!(!ok("wss://h\u{e4}us.example.org"));
+        assert!(!ok(&format!("wss://{}", "a".repeat(251))));
+    }
+
+    #[test]
+    fn the_house_line_string_names_node_and_address() {
+        let s = line_canonical(Some(Jv::s("node-aaaaaaaa")), Some(Jv::s("wss://h.example:8443")));
+        assert_eq!(lossy(&s), "node-aaaaaaaa:node-house-line:v1:wss://h.example:8443");
+        assert!(matches!(verify_lines(None, Some(&Jv::Null)).unwrap(), Jv::Arr(v) if v.is_empty()));
     }
 }

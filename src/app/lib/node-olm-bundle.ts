@@ -69,3 +69,28 @@ export async function verifyNodeMlsKeyPackages(
 ): Promise<string[] | null> {
   return houseRoles<string[] | null>("verifyNodeMlsKeyPackages", { space: grantHouse(space), bundle: T(bundle) });
 }
+
+/** 5567: a node's house line address as a member keeps it. */
+export interface HouseLine {
+  nodeId: string;
+  /** The bare `wss://host[:port]` door of the node (`HOUSE_LINE_URL`). */
+  url: string;
+}
+
+/** 5567: what the node key signs for its house line address (mirror: daemon/ws-client.js). */
+export function canonicalNodeHouseLineString(nodeId: string, url: string): string {
+  return houseRoles<string>("canonicalNodeHouseLineString", { nodeId: T(nodeId), url: T(url) });
+}
+
+/**
+ * 5567 (card 6.73): the house line addresses of the server's node list
+ * (`house_line: {url, sig}` per node) — only those the node key of the house's
+ * current grant signed, one per node, in the list's order. The server's word
+ * counts for nothing: an address it swapped or made up gives no line.
+ */
+export function verifyNodeHouseLines(
+  space: { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[] },
+  nodes: unknown,
+): HouseLine[] {
+  return houseRoles<HouseLine[]>("verifyNodeHouseLines", { space: grantHouse(space), nodes: T(nodes) });
+}

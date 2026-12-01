@@ -140,7 +140,7 @@ export async function build() {
       aregoland_space_removal_proofs: both('proofs'),
       [`aregoland_space_tiles_${S}`]: [1], [`aregoland_space_tiles_${T}`]: [2],
       [`aregoland_room_tasks_${S}`]: [1], [`aregoland_room_task_comments_${S}`]: [1], [`aregoland_room_task_templates_${S}`]: [1],
-      [`aregoland_room_task_tombstones_${S}`]: [1], [`aregoland_site_node_events_${S}`]: [1], [`aregoland_room_tasks_${T}`]: [2],
+      [`aregoland_room_task_tombstones_${S}`]: [1], [`aregoland_site_node_events_${S}`]: [1], [`aregoland_house_lines_${S}`]: [1], [`aregoland_house_lines_${T}`]: [2], [`aregoland_room_tasks_${T}`]: [2],
       'aregoland_room_tasks_pending_me:p1': [rec(S, 1), rec(T, 2), rec(S, 3, 'spaceId')],
       'aregoland_room_tasks_pending_me:p2': [rec(S, 4)],
       'aregoland_room_tasks_pending_me:p3': [rec(T, 5)],

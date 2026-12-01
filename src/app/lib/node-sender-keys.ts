@@ -20,7 +20,8 @@ import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { hausSessionToken, ownIdentityForDevice, signalStoreScope } from "@/app/lib/identities/haus-identity";
 import { isNodeId, type NodeGrant } from "@/app/lib/node-grant";
-import { verifyNodeOlmBundle } from "@/app/lib/node-olm-bundle";
+import { verifyNodeHouseLines, verifyNodeOlmBundle, type HouseLine } from "@/app/lib/node-olm-bundle";
+import { localKeyFamily, readLocalList, storedUnchanged, writeLocalList } from "@/app/lib/local-store";
 import { readSpaceNodes, type SpaceNode } from "@/app/lib/space-nodes";
 import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
 import { loadSpaces } from "@/app/lib/spaces-domain";
@@ -46,6 +47,33 @@ export function houseNodeReadersOf(spaceId: string): string[] {
   return houseNodeReaders(loadSpaces().find((s) => s.id === spaceId));
 }
 
+/**
+ * 5567 (card 6.73): the house line addresses of a house's nodes, checked
+ * against its grants — what the app's line to the node (5524) dials.
+ */
+const HOUSE_LINES = localKeyFamily("aregoland_house_lines_", {
+  stays: "cache",
+  why: "Die Adressen der Haus-Leitung der Knoten eines Hauses (wss://…), vom Knotenschlüssel unterschrieben und gegen die Haus-Vollmacht geprüft; entsteht beim nächsten Lesen der Knotenliste neu.",
+});
+
+/** The house line addresses this device keeps for a house (empty: none known). */
+export function houseLinesOf(spaceId: string): HouseLine[] {
+  return readLocalList<HouseLine>(HOUSE_LINES(spaceId));
+}
+
+/**
+ * Keeps the checked addresses of a freshly read node list beside the house;
+ * no address left = no key. Only for a house this device holds.
+ */
+export function keepHouseLines(spaceId: string, nodes: readonly SpaceNode[]): HouseLine[] | null {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space) return null;
+  const lines = verifyNodeHouseLines(space, nodes);
+  const key = HOUSE_LINES(spaceId);
+  if (!storedUnchanged(key, JSON.stringify(lines))) writeLocalList(key, lines);
+  return lines;
+}
+
 // The server's node list (it carries the bundles), per house for a while.
 const lists = new Map<string, { at: number; nodes: SpaceNode[] }>();
 
@@ -67,7 +95,10 @@ export async function nodeListFor(spaceId: string, myDeviceId: string, fresh: bo
     // 3712: the signature failed (a Keystore key on a locked phone) — no answer, not „no node".
     return null;
   }
-  if (nodes) lists.set(spaceId, { at: Date.now(), nodes });
+  if (nodes) {
+    lists.set(spaceId, { at: Date.now(), nodes });
+    try { keepHouseLines(spaceId, nodes); } catch { /* the list still answers */ }
+  }
   return nodes;
 }
 

@@ -27,7 +27,15 @@ const AUTH_ERROR_MAX_DELAY_MS = 60 * 60_000;
 const HEARTBEAT_MS = 30_000;
 const PONG_TIMEOUT_MS = 15_000;
 
-export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null, onRevoked = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main' }) {
+/**
+ * 5567: what the node key signs for its house line address (mirror: the core's
+ * `canonicalNodeHouseLineString`, signaling-server/server.js `nodeHouseLineString`).
+ */
+export function canonicalNodeHouseLineString(nodeId, url) {
+  return `${nodeId}:node-house-line:v1:${url}`;
+}
+
+export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, houseLineUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null, onRevoked = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main' }) {
   let ws = null;
   let stopped = false;
   let signKey = null;
@@ -103,6 +111,11 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
     const ts = Date.now();
     const key = await ensureSignKey();
     const sig = await signWithKey(key, `node-auth|${pairing.node_id}|${ts}`);
+    // 5567: the house line's address (HOUSE_LINE_URL), signed by the node key
+    // so a member takes it from the house grant, never on the server's word.
+    const houseLine = houseLineUrl
+      ? { url: houseLineUrl, sig: await signWithKey(key, canonicalNodeHouseLineString(pairing.node_id, houseLineUrl)) }
+      : null;
     ws.send(JSON.stringify({
       type: 'node_auth',
       node_id: pairing.node_id,
@@ -121,6 +134,8 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       ...(pageUrl ? { page: { url: pageUrl } } : {}),
       // 3510aj: what this node is for ('main' | 'traffic') — additive like `sfu`.
       kind,
+      // 5567: where members reach this node's house line — additive like `page`.
+      ...(houseLine ? { house_line: houseLine } : {}),
     }));
   }
 

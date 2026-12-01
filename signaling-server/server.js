@@ -3416,6 +3416,11 @@ async function initDb() {
   // only passes sealed traffic on (video to many). Named by the node at every
   // `node_auth`, like its page address.
   try { db.run(`ALTER TABLE space_nodes ADD COLUMN kind TEXT NOT NULL DEFAULT 'main'`); } catch {}
+  // 5567: the node's house line address — its own wss door members dial
+  // (`HOUSE_LINE_URL`), as JSON `{url, sig}` with the node key's signature.
+  // Named by the node at every `node_auth` (none named = NULL); one per node
+  // row, so a house with several nodes has a LIST (`houseLinesOfSpace`).
+  try { db.run(`ALTER TABLE space_nodes ADD COLUMN house_line TEXT`); } catch {}
   // Audit 248b: durable Setzer-Bindung. Der Widerruf darf nur vom ursprünglichen
   // Claimer ausgehen (der Server hält kein Mitglieder-Roster, kann Gründer/Admin
   // also nicht serverseitig prüfen — gleiche Lage wie beim Anhang-Eigentümer,
@@ -5619,15 +5624,46 @@ function spaceNodeRowToPublic(row) {
     // 3510am: the stamp of the house grant the server holds for it (null =
     // none) — the founder's app re-posts when its own is newer.
     grant_issued_at: typeof row[12] === 'number' ? row[12] : null,
+    // 5567: its house line address with the node key's signature (null =
+    // none) — members take it only through the house grant (verifyNodeHouseLines).
+    house_line: parseStoredHouseLine(row[13]),
   };
+}
+
+// 5567: a stored `house_line` cell back as `{url, sig}`, or null.
+function parseStoredHouseLine(cell) {
+  if (typeof cell !== 'string' || !cell) return null;
+  try { return parseNodeHouseLine(JSON.parse(cell)); } catch { return null; }
+}
+
+/**
+ * 5567 (card 6.73): the house line addresses of a house — one per active,
+ * house-wide main node that named one: `[{node_id, url, sig}]`, newest login
+ * first, at most 32. Handed out with the node list, the invitation and the
+ * directory entry; the server's word counts for nothing there (the member
+ * checks the node key's signature against the founder's house grant).
+ */
+function houseLinesOfSpace(spaceId) {
+  if (!db || !spaceId) return [];
+  const res = db.exec(
+    `SELECT id, house_line FROM space_nodes WHERE space_id = ? AND status = 'active' AND kind = 'main' AND scoped_rooms = '[]' AND house_line IS NOT NULL ORDER BY last_seen_at DESC LIMIT 32`,
+    [String(spaceId)]
+  );
+  if (!res.length) return [];
+  const out = [];
+  for (const [id, cell] of res[0].values) {
+    const line = parseStoredHouseLine(cell);
+    if (line) out.push({ node_id: id, url: line.url, sig: line.sig });
+  }
+  return out;
 }
 
 function listNodesForSpace(spaceId, { includeRevoked = false } = {}) {
   if (!db || !spaceId) return [];
   const sql = includeRevoked
-    ? `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind, grant_issued_at
+    ? `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind, grant_issued_at, house_line
        FROM space_nodes WHERE space_id = ? ORDER BY registered_at DESC`
-    : `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind, grant_issued_at
+    : `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind, grant_issued_at, house_line
        FROM space_nodes WHERE space_id = ? AND status = 'active' ORDER BY registered_at DESC`;
   const res = db.exec(sql, [spaceId]);
   if (!res.length) return [];
@@ -5709,7 +5745,7 @@ function nodeLoadOf(nodeId) {
 function findNodeById(nodeId) {
   if (!db || !nodeId) return null;
   const res = db.exec(
-    `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind, grant_issued_at
+    `SELECT id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, revoked_at, revoked_by, page_url, kind, grant_issued_at, house_line
      FROM space_nodes WHERE id = ?`,
     [nodeId]
   );
@@ -9169,6 +9205,27 @@ function parseNodeSfuInserat(raw) {
 // 3510aj: the kind a node names at `node_auth`; anything but 'traffic' is 'main'.
 function parseNodeKind(raw) {
   return raw === 'traffic' ? 'traffic' : 'main';
+}
+
+/**
+ * 5567: the house line address a node names at `node_auth` (`house_line:
+ * {url, sig}`, daemon `HOUSE_LINE_URL`): a bare `wss://host[:port]` (no path,
+ * query or credentials, at most 256 characters) and the node key's signature
+ * over `<node>:node-house-line:v1:<url>`; else null. The signature is checked
+ * at login (`verifyNodeSignature`) before the address is kept.
+ */
+const HOUSE_LINE_URL_RE = /^wss:\/\/[A-Za-z0-9.\-[\]][A-Za-z0-9.\-:[\]]*$/;
+function parseNodeHouseLine(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const { url, sig } = raw;
+  if (typeof url !== 'string' || url.length > 256 || !HOUSE_LINE_URL_RE.test(url)) return null;
+  if (typeof sig !== 'string' || !sig || sig.length > 1024) return null;
+  return { url, sig };
+}
+
+/** 5567: what the node key signs for its house line (mirror: daemon/ws-client.js, core node_grants.rs). */
+function nodeHouseLineString(nodeId, url) {
+  return `${nodeId}:node-house-line:v1:${url}`;
 }
 
 function parseNodePageUrl(raw) {
@@ -18849,8 +18906,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         const clampedFsk = fskLevelsFloor(levels);
         if (requestedFskCap !== null && clampedFsk > requestedFskCap) continue;
         const rowBan = callerBans.get(row.space_id);
+        // 5567: the house line addresses of its nodes (node-signed, see houseLinesOfSpace).
+        const rowLines = houseLinesOfSpace(row.space_id);
         spaces.push({
           ...row,
+          ...(rowLines.length ? { house_lines: rowLines } : {}),
           fsk: clampedFsk,
           fsk_levels: levels,
           tags: JSON.parse(row.tags || '[]'),
@@ -22445,7 +22505,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           }
         }
       }
-      const invite = { spaceId: r[0], spaceName: r[1], role: r[2], founderId: r[3], founderName: r[4], joinIdentity: r[8] || 'displayName', ...(r[7] ? { sealed: r[7] } : {}), ...(inviteNeedsGuardian ? { needsGuardian: true } : {}) };
+      // 5567: the house line addresses of its nodes travel along (signed by
+      // each node key; the joiner checks them against the house grant).
+      const inviteLines = houseLinesOfSpace(r[0]);
+      const invite = { spaceId: r[0], spaceName: r[1], role: r[2], founderId: r[3], founderName: r[4], joinIdentity: r[8] || 'displayName', ...(r[7] ? { sealed: r[7] } : {}), ...(inviteNeedsGuardian ? { needsGuardian: true } : {}), ...(inviteLines.length ? { houseLines: inviteLines } : {}) };
       // 2945: a single-use code is NOT consumed here any more — a read (a
       // preview, a link scanner, a second look) used it up before anybody
       // asked to join. It is consumed by `POST /join-request` carrying it
@@ -33746,6 +33809,18 @@ wss.on('connection', (ws, req) => {
           // signatures itself, daemon/house-state.js).
           founder_id: getSpaceFounderId(node.space_id) || null,
         }));
+        // 5567: its house line address — kept only when the node key signed it;
+        // none named (or a broken one) takes the old one away.
+        {
+          const line = parseNodeHouseLine(msg.house_line);
+          const keep = (value) => { try { db.run(`UPDATE space_nodes SET house_line = ? WHERE id = ?`, [value, node.id]); } catch {} };
+          if (!line) keep(null);
+          else {
+            verifyNodeSignature(node.id, line.sig, nodeHouseLineString(node.id, line.url))
+              .then((ok) => keep(ok ? JSON.stringify(line) : null))
+              .catch(() => keep(null));
+          }
+        }
         // 3510do: founder invites that came while it was away.
         handInviteJoinsToNode(String(node.space_id), { only: ws });
         // 379a: kein Puffer-Replay beim Knoten-Connect mehr — der Server hält

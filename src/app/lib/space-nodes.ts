@@ -48,6 +48,10 @@ export interface SpaceNode {
   // 3400cx: the https address the node serves the house's page at
   // (`PUBLIC_PAGE_URL`, named at node_auth); null without one.
   page_url?: string | null;
+  // 5567: the node's house line address (`HOUSE_LINE_URL`, named at
+  // node_auth) with the node key's signature — unchecked; a member keeps it
+  // only after `verifyNodeHouseLines` (node-olm-bundle.ts).
+  house_line?: { url: string; sig: string } | null;
   // 3510aj: 'main' holds the house, 'traffic' only passes sealed traffic on
   // (video to many). Missing from an older server = 'main'.
   kind?: 'main' | 'traffic';
