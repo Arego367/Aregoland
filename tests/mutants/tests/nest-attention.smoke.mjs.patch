@@ -1,0 +1,11 @@
+--- a/daemon/nest/nest-attention.js
++++ b/daemon/nest/nest-attention.js
+@@ -108,7 +108,7 @@
+       const last = readList(store, KEY_LAST_SET);
+       // The very first round only lays the set down: what stands already when
+       // this version starts is not new (the page shows it when opened).
+-      const fresh = last === null ? [] : newKeys(current, last);
++      const fresh = newKeys(current, last ?? []);
+       store.set(KEY_LAST_SET, JSON.stringify(current));
+       let owed = readList(store, KEY_OWED) ?? [];
+       if (fresh.length > 0) {

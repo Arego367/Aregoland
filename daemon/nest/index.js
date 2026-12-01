@@ -45,6 +45,7 @@ import { startNestLine } from './nest-line.js';
 import { createNestMesh, nestChannelId } from './nest-mesh.js';
 import { createIceSource } from './nest-ice.js';
 import { listOwnDevices } from './nest-peers.js';
+import { createNestAttention, nestAttentionState } from './nest-attention.js';
 import { createLineHttp } from './nest-line-http.js';
 import { openMailStore, createNestMailbox } from './nest-mail.js';
 import { createNestCarrier } from './nest-carrier.js';
@@ -185,6 +186,8 @@ async function main() {
   // korrigiert die Konfiguration, der Byte-Transport (577h) prüft erneut.
   let nestStorage = null;
   let quotaTimer = null;
+  // 5563: wakes the owner's devices when a new reason for attention appears (made with the line below).
+  let attention = null;
   try {
     const backend = await buildBackend(cfg);
     const ok = await backend.testConnection();
@@ -200,7 +203,8 @@ async function main() {
     }
     await reportQuota(nestStorage, cfg);
 
-    quotaTimer = setInterval(() => reportQuota(nestStorage, cfg), QUOTA_MONITOR_INTERVAL_MS);
+    // 5563: the same round lets the Nest look for a new reason for attention.
+    quotaTimer = setInterval(() => { void reportQuota(nestStorage, cfg); void attention?.round(); }, QUOTA_MONITOR_INTERVAL_MS);
     quotaTimer.unref?.();
   } catch (err) {
     log(`[nest] WARNUNG: Speicher-Backend konnte nicht initialisiert werden: ${err.message}. Dienst läuft weiter; bitte Konfiguration prüfen.`);
@@ -264,14 +268,21 @@ async function main() {
   const line = cfg.wsUrl
     ? startNestLine({
       wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log,
-      onMessage: (msg) => { if (!contactLine?.handle(msg) && !mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
-      onOnline: () => { void mailbox?.lineUp(); void contactLine?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); },
+      onMessage: (msg) => { if (!attention?.handle(msg) && !contactLine?.handle(msg) && !mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
+      onOnline: () => { void mailbox?.lineUp(); void contactLine?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); void attention?.round(); },
     })
     : null;
   async function refreshPeers() {
     if (!mesh || !account.eudiHash) return;
     const ids = await listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity });
     if (ids) mesh.setPeers(ids);
+  }
+  if (line && account.eudiHash) {
+    attention = createNestAttention({
+      store, line, nestId: account.deviceId, log,
+      readState: () => nestAttentionState({ cfg, store, nestStorage }),
+      listDevices: () => listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity }),
+    });
   }
   if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, log });
   let carrierTimer = null;
