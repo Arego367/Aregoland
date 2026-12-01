@@ -68,7 +68,13 @@ export type NotificationTarget =
    * führt dorthin zurück, wo der Test gestartet wurde — so prüft ein Test
    * beides, ob die Meldung ankommt UND ob das Antippen irgendwohin führt.
    */
-  | { screen: "notifications" };
+  | { screen: "notifications" }
+  /**
+   * 5561: a Nest's „Braucht deine Aufmerksamkeit" — that Nest's page in the
+   * Wolke, scrolled to the box. `nestId` is the Nest's key in the hidden set
+   * (its device id, or `url:<address>`, nest-attention-sync.ts); without it the Wolke.
+   */
+  | { screen: "nest"; nestId?: string };
 
 /** Event, über das ein empfangenes Ziel in die App läuft. */
 export const NOTIFICATION_TARGET_EVENT = "aregoland-notification-target";

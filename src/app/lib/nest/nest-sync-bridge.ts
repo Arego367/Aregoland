@@ -48,6 +48,7 @@ import { nestFetch, nestUnreachable, nestHasLineRoute } from "@/app/lib/nest/nes
 import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 import { takeNestMail, dropOwnCardIfNoNest } from "@/app/lib/nest/nest-mail-take";
 import { noteNestWakeTake } from "@/app/lib/wake-marks";
+import { checkNestAttention } from "@/app/lib/nest/nest-attention-notice";
 
 /** Pro Endpunkt: bis zu welcher LOKALEN Engine-Sequenz wurde gepusht. */
 const PUSHED_KEY = localKey("aregoland_nest_sync_pushed", {
@@ -223,6 +224,9 @@ export class NestSyncBridge {
     this.busy = true;
     try {
       await this.refreshMaterial();
+      // 5561: in front of the round, whether a Nest newly needs the person
+      // („Braucht deine Aufmerksamkeit" as a notification) — no wake-up of its own.
+      await checkNestAttention(this.endpoints().filter((ep) => !this.isRefused(ep))).catch(() => { /* next round */ });
       // 4220ba: first what contacts handed to the Nest while I was away.
       await this.takeMailAll();
       await this.pushAll();

@@ -11505,6 +11505,70 @@ const nestView = scenarioOf({
 });
 
 /**
+ * 5561 (card 10 10.60, card 2 2.4.9): the notice „Dein Nest braucht deine
+ * Aufmerksamkeit" as this device decides it — read only, nothing posted.
+ * `decision`: a new un-hidden reason posts; the same again does not; a hidden
+ * one closes; all gone closes and the announced set empties, so a returning
+ * reason posts anew; a further new reason posts (replacing under the tag).
+ * `tag`: one tag per Nest. `target`: the tap target names the Nest, reads back
+ * the same through the target decoder, and lands on the Wolke; without a Nest
+ * it is the Wolke. `switch`: the kind `nest` stands in this device's switches
+ * (default on) and the gate answers for it. `words`: the title and the row stand.
+ */
+const nestNotice = scenarioOf({
+  id: 'connection.nest-notice',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await whenCards();
+    const { nestNoticeDecision, nestNoticeTag } = await import('@/app/components/cloud/nest-notice');
+    const { targetForNest, decodeNotificationTarget } = await import('@/app/lib/notification-tap');
+    const { screenForTarget } = await import('@/app/lib/notification-start');
+    const { loadNotifSettings, NOTIF_SETTINGS_DEFAULTS } = await import('@/app/lib/notif-settings');
+    await ctx.step('decision', async () => {
+      const first = nestNoticeDecision(['never:1.5'], [], []);
+      if (!first.post || first.close || first.announced.join() !== 'never:1.5') throw new Error(`a new reason: ${JSON.stringify(first)}`);
+      const again = nestNoticeDecision(['never:1.5'], [], first.announced);
+      if (again.post || again.close) throw new Error(`the same reason again: ${JSON.stringify(again)}`);
+      const hidden = nestNoticeDecision(['never:1.5'], ['never:1.5'], first.announced);
+      if (hidden.post || !hidden.close) throw new Error(`a hidden reason: ${JSON.stringify(hidden)}`);
+      const gone = nestNoticeDecision([], [], first.announced);
+      if (gone.post || !gone.close || gone.announced.length) throw new Error(`reasons gone: ${JSON.stringify(gone)}`);
+      const back = nestNoticeDecision(['never:1.5'], [], gone.announced);
+      if (!back.post) throw new Error('a returning reason does not post anew');
+      const more = nestNoticeDecision(['never:1.5', 'reboot'], [], first.announced);
+      if (!more.post || more.announced.join() !== 'never:1.5,reboot') throw new Error(`a further reason: ${JSON.stringify(more)}`);
+      const hiddenNew = nestNoticeDecision(['never:1.5', 'reboot'], ['never:1.5'], first.announced);
+      if (!hiddenNew.post || hiddenNew.close) throw new Error('a new reason beside a hidden one does not post');
+    });
+    await ctx.step('tag', async () => {
+      if (nestNoticeTag('n1') !== 'nest-attention-n1') throw new Error(`the tag is ${nestNoticeTag('n1')}`);
+      if (nestNoticeTag('n1') === nestNoticeTag('n2')) throw new Error('two Nests share one tag');
+    });
+    await ctx.step('target', async () => {
+      const t = targetForNest('dev-abc');
+      if (JSON.stringify(t) !== '{"screen":"nest","nestId":"dev-abc"}') throw new Error(`the target is ${JSON.stringify(t)}`);
+      const back = decodeNotificationTarget(JSON.stringify(t));
+      if (JSON.stringify(back) !== JSON.stringify(t)) throw new Error(`read back as ${JSON.stringify(back)}`);
+      const bare = decodeNotificationTarget({ screen: 'nest' });
+      if (JSON.stringify(bare) !== '{"screen":"nest"}') throw new Error(`without a Nest: ${JSON.stringify(bare)}`);
+      if (screenForTarget(t) !== 'cloud') throw new Error(`it lands on ${screenForTarget(t)}`);
+    });
+    await ctx.step('switch', async () => {
+      if (NOTIF_SETTINGS_DEFAULTS.nest !== true) throw new Error('the kind Nest is not on by default');
+      if (typeof loadNotifSettings().nest !== 'boolean') throw new Error('the kind Nest is missing from this device\'s switches');
+      const d = decideNotif('nest');
+      if (typeof d.enabled !== 'boolean' || typeof d.show !== 'boolean') throw new Error('the gate does not answer for Nest');
+    });
+    await ctx.step('words', async () => {
+      for (const key of ['cloud.nestPage.noticeTitle', 'settings.notifTypeNest']) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`no text for ${key}`);
+      }
+    });
+  },
+});
+
+/**
  * 3825k: link safety (card 2 2.4.47; its core part is card 7's `links`, 3825)
  * on this device's core — the browser's URL parse handed to the core's host
  * rule, the list-line reader, a small table built, finished and asked, and the
@@ -12353,6 +12417,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   world,
   worldSettings,
   nestView,
+  nestNotice,
   linkSafety,
   identityStart,
   columnFrameScenario,

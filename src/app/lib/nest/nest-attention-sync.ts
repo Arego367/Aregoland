@@ -20,6 +20,7 @@
  */
 import { definePot, registerJsonArrayPot, syncUpsert } from "@/app/lib/sync-engine";
 import { localKey, readLocal, readLocalList, writeLocal } from "@/app/lib/local-store";
+import { prunedHidden } from "@/app/components/cloud/nest-state";
 
 export interface NestAttentionHidden {
   /** The Nest's device id (or `url:<address>` while it is not known yet). */
@@ -101,6 +102,19 @@ export function writeNestSeenReasons(nestKey: string, keys: readonly string[]): 
   const all = readSeenAll();
   all[nestKey] = [...keys];
   writeLocal(SEEN_KEY, JSON.stringify(all));
+}
+
+/**
+ * 5561: this device read the Nest's reasons now (`current`) — note them as
+ * seen and drop the hidden keys of reasons it saw go away (`prunedHidden`),
+ * as the Nest page does. Answers the hidden set after that.
+ */
+export function noteNestReasons(nestKey: string, url: string, current: readonly string[]): string[] {
+  const now = readNestHidden(nestKey, url);
+  const kept = prunedHidden(now, readNestSeenReasons(nestKey), current);
+  writeNestSeenReasons(nestKey, current);
+  if (kept.length !== now.length) writeNestHidden(nestKey, kept);
+  return kept;
 }
 
 let wired = false;

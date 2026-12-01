@@ -52,7 +52,9 @@ export type StartScreen =
   | "family"
   | "spaces"
   | "kreis"
-  | "settings";
+  | "settings"
+  /** 5561: a Nest notice — the Wolke, where the Nest's page opens. */
+  | "cloud";
 
 type Chat = ReturnType<typeof loadPersistedChats>[number];
 

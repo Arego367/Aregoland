@@ -152,6 +152,7 @@ src/app/lib/nest/folder-shell-android.ts	GLUE	0	platform: plugin commands
 src/app/lib/nest/folder-shell-desktop.ts	GLUE	0	platform: folder hands of the desktop and Mac shells
 src/app/lib/nest/folder-tree.ts	VIEW	0	screens: folder level listing
 src/app/lib/nest/nest-areas.ts	VIEW	0	screens: byte area sums
+src/app/lib/nest/nest-attention-notice.ts	GLUE	0	platform: Nest settings read in the bridge round, notification posting/closing, announced marker; rule lives in components/cloud/nest-notice
 src/app/lib/nest/nest-attention-sync.ts	GLUE	0	platform: sync-pot wiring + local markers; prune rule lives in components/cloud/nest-state
 src/app/lib/nest/nest-byte-store.ts	GLUE	0	platform: IndexedDB byte store
 src/app/lib/nest/nest-contact-line.ts	GLUE	0	platform: WebRTC line (DeviceSyncMesh, mux knock) + WebCrypto seal and piece wire to a contact's Nest — byte twin of daemon/nest/nest-contact-line.js

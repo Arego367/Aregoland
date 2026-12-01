@@ -128,7 +128,17 @@ interface CloudScreenProps {
   // Konto, damit es nur EINE Geräte-Liste gibt (zweite Tür, kein zweiter Screen).
   initialNestView?: 'home' | null;
   onInitialNestViewConsumed?: () => void;
+  /**
+   * 5561: a tapped Nest notice — open that Nest's page (`nestId` = its key in
+   * the hidden set: device id or `url:<address>`) and scroll to its box
+   * `[data-nest-attention]`. `null` id or an unknown Nest = the Wolke itself.
+   */
+  nestDeepLink?: { nestId: string | null; nonce: number } | null;
+  onNestDeepLinkConsumed?: () => void;
 }
+
+/** 5561: how long the Nest page may take to show its box after a notice tap (the Nest is asked first). */
+const NEST_BOX_WAIT_MS = 15_000;
 
 interface BreadcrumbEntry {
   id: string | null;
@@ -203,7 +213,7 @@ function isDeletableNow(iso: string | null | undefined): boolean {
   return Number.isFinite(t) && t <= Date.now();
 }
 
-export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenCloudSettings, onOpenHelp, initialNestView, onInitialNestViewConsumed }: CloudScreenProps) {
+export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenCloudSettings, onOpenHelp, initialNestView, onInitialNestViewConsumed, nestDeepLink, onNestDeepLinkConsumed }: CloudScreenProps) {
   const { t } = useTranslation();
 
   const identity = useMemo(() => loadIdentity(), []);
@@ -269,6 +279,40 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (initialNestView) onInitialNestViewConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // 5561: a Nest notice was tapped — that Nest's page, then its box in view.
+  // The box shows only once the page has asked the Nest, so it is waited for
+  // (bounded); a person who scrolls or leaves meanwhile is not pulled back.
+  const stopNestBoxWait = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopNestBoxWait.current?.(), []);
+  useEffect(() => {
+    if (!nestDeepLink) return;
+    onNestDeepLinkConsumed?.();
+    stopNestBoxWait.current?.();
+    const { nestId } = nestDeepLink;
+    const eps = isTauri() ? getNestByteTransport().getEndpoints() : [];
+    const ep = nestId ? eps.find((e) => e.deviceId === nestId || `url:${e.url}` === nestId) : null;
+    if (!ep) return;
+    setPhoneView(false); setNestView(null); setNestRescueFrom(null); setNestArea(null);
+    setNestPageUrl(ep.url);
+    const started = Date.now();
+    let moved = false;
+    const onMove = () => { moved = true; };
+    window.addEventListener('wheel', onMove, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: true });
+    const timer = window.setInterval(() => {
+      const box = document.querySelector<HTMLElement>('[data-nest-attention]');
+      if (box && !moved) box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (box || moved || Date.now() - started > NEST_BOX_WAIT_MS) stop();
+    }, 250);
+    function stop() {
+      window.clearInterval(timer);
+      window.removeEventListener('wheel', onMove);
+      window.removeEventListener('touchmove', onMove);
+      if (stopNestBoxWait.current === stop) stopNestBoxWait.current = null;
+    }
+    stopNestBoxWait.current = stop;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nestDeepLink?.nonce]);
 
   const [renameTarget, setRenameTarget] = useState<{ kind: EntryKind; id: string; name: string } | null>(null);
   const [renameName, setRenameName] = useState('');

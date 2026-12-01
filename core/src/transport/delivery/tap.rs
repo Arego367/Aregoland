@@ -10,8 +10,9 @@
 //!   intent extra as JSON text, a worker's message) cleaned: only the known
 //!   screens, only non-empty text fields, a channel or wish only with its house,
 //!   a date only as `YYYY-MM-DD`, the wake's chat tags only as base64url
-//!   (a nonce and one to four tags, else the plain list);
-//! * [`for_space`], [`for_wish`], [`for_kreis`], [`for_chat`] — the exact
+//!   (a nonce and one to four tags, else the plain list), a Nest by its key
+//!   (5561, the Wolke without one);
+//! * [`for_space`], [`for_wish`], [`for_kreis`], [`for_chat`], [`for_nest`] — the exact
 //!   targets a poster builds;
 //! * [`Taps`] — the reservation a REAL tap leaves: redeemed once by the first
 //!   fitting message within [`TAP_TTL_MS`] (a coarse „some message" tap within
@@ -115,8 +116,16 @@ pub fn decode(raw: &Json, text_form: bool) -> Option<Json> {
             None => screen("kreis"),
         },
         "notifications" => screen("notifications"),
+        // 5561: a Nest's „Braucht deine Aufmerksamkeit" — that Nest's page, or the Wolke without an id.
+        "nest" => for_nest(text(t, "nestId").unwrap_or("")),
         _ => return None,
     })
+}
+
+/// `targetForNest` (5561): a Nest's page by its key (device id, or `url:<address>`);
+/// without a key the Wolke.
+pub fn for_nest(nest: &str) -> Json {
+    with(screen("nest"), "nestId", (!nest.is_empty()).then_some(nest))
 }
 
 /// `targetForSpace`: a house with its channel; without a house only the overview.
@@ -303,6 +312,7 @@ pub fn screen_for(target: &Json, chats: &[ChatRow], now: f64) -> Option<&'static
         "spaces" => "spaces",
         "kreis" => "kreis",
         "notifications" => "settings",
+        "nest" => "cloud",
         _ => return None,
     })
 }

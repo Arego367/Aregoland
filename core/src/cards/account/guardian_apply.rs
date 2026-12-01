@@ -62,9 +62,9 @@ pub const SAFE_STATE: [(&str, &str); 8] = [
 const SELF_DETERMINATION_FSK: f64 = 12.0;
 
 /// `SAFE_CHILD_NOTIF`'s members, in its order: every switch off.
-const SAFE_CHILD_NOTIF_FIELDS: [&str; 17] = [
+const SAFE_CHILD_NOTIF_FIELDS: [&str; 18] = [
     "push", "messages", "calls", "sounds", "reminderTitle", "widgetTitles", "contact", "calendar", "task", "list", "files", "moments",
-    "family", "spaces", "reminders", "taskNudges", "requestActions",
+    "family", "spaces", "reminders", "nest", "taskNudges", "requestActions",
 ];
 
 const QUIET_WINDOWS_MAX: usize = 20;

@@ -490,6 +490,8 @@ export default function App() {
   // Einstellungen, von wo aus der Test gestartet wurde. Zähler statt Wahr/Falsch,
   // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
   // schon offen war.
+  // 5561: a tapped Nest notice — the Wolke opens that Nest's page at its box (`nonce` re-triggers an open Wolke).
+  const [cloudNestDeepLink, setCloudNestDeepLink] = useState<{ nestId: string | null; nonce: number } | null>(null);
   const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen" | GearSettingsSubmenu; nonce: number } | null>(null);
   // Absage am eingehenden Anruf (Annehmen ging nicht) — sie steht im Banner
   // unter dessen Knöpfen und hält es offen (`0 App Module.md` 0.1.56).
@@ -1173,6 +1175,12 @@ export default function App() {
           // Einstellungen schon offen sind.
           setSettingsDeepLink({ submenu: "notifications", nonce: Date.now() });
           setCurrentScreen("settings");
+          return;
+        case "nest":
+          // 5561: „Dein Nest braucht deine Aufmerksamkeit" — that Nest's page,
+          // scrolled to its box; without a known Nest the Wolke itself.
+          setCloudNestDeepLink({ nestId: target.nestId ?? null, nonce: Date.now() });
+          setCurrentScreen("cloud");
           return;
       }
     });
@@ -6037,6 +6045,8 @@ export default function App() {
             onOpenHelp={openHelp}
             initialNestView={pendingCloudNest}
             onInitialNestViewConsumed={() => setPendingCloudNest(null)}
+            nestDeepLink={cloudNestDeepLink}
+            onNestDeepLinkConsumed={() => setCloudNestDeepLink(null)}
           />
         )}
         {screenOpen && currentScreen === "weather" && (

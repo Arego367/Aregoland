@@ -240,6 +240,8 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { key: "family", label: t("settings.notifTypeChild") },
     { key: "spaces", label: t("settings.notifTypeSpaces") },
     { key: "reminders", label: t("settings.notifTypeReminders") },
+    // 5561: a Nest's „Braucht deine Aufmerksamkeit" (designer 5152j: after „Erinnerungen").
+    { key: "nest", label: t("settings.notifTypeNest") },
   ];
 
   const triggerItems: { key: PushTriggerKey; label: string }[] = [

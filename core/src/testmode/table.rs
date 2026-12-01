@@ -406,6 +406,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.world-settings", "connection", &[], &["7.20"], &["display", "start", "words"], None),
     // 5121n: the Wolke's „Hinzufügen" and the Nest page's „Zustand" rules, local only.
     row("connection.nest-view", "connection", &[], &["10.60", "10.1"], &["attention", "kind", "route", "words"], None),
+    // 5561: the notice „Dein Nest braucht deine Aufmerksamkeit" — decision, tag, tap target, switch, words; local only.
+    row("connection.nest-notice", "connection", &[], &["10.60", "2.4.9"], &["decision", "tag", "target", "switch", "words"], None),
     // 3825k: link safety on the core (card 2 2.4.47, card 7 part `links`), local only.
     row("connection.link-safety", "connection", &[], &["2.4.47", "2.*"], &["host", "table", "status"], None),
     // 3824k: card 2's identity on this device's start module (0.134.5), read only.

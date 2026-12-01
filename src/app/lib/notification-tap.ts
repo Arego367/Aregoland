@@ -51,6 +51,11 @@ export function targetForKreis(place: { groupId: string } | { kids: true }): Not
   return "kids" in place ? built("kreis", undefined, undefined, true) : built("kreis", place.groupId);
 }
 
+/** 5561: a Nest's page by its key (`nestAttentionKey`) — the Nest notice opens it at its box. */
+export function targetForNest(nestKey: string): NotificationTarget {
+  return built("nest", nestKey);
+}
+
 /** Genaues Ziel für einen lokal aufgelösten Chat. */
 export function targetForChat(chatId: string): NotificationTarget {
   return built("chat", chatId);

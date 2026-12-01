@@ -50,6 +50,8 @@ const DECODE: unknown[] = [
   { screen: 'spaces', spaceId: 's', wishId: 'w' }, { wishId: 'w', spaceId: 's', screen: 'spaces' },
   { screen: 'kreis' }, { screen: 'kreis', groupId: 'g' }, { screen: 'kreis', kids: true }, { screen: 'kreis', kids: 'true' }, { screen: 'kreis', groupId: 'g', kids: true },
   { screen: 'notifications', x: 1 },
+  // 5561: a Nest notice — by its key, or the Wolke.
+  { screen: 'nest', nestId: 'n1' }, { screen: 'nest' }, { screen: 'nest', nestId: '' }, { screen: 'nest', nestId: 7 }, '{"screen":"nest","nestId":"url:https://n.lan:8765"}',
   '{"screen":"chat","chatId":"a","chatId":"b"}', ' {"screen":"family"} ', '{"screen":"kreis","kids":true,"groupId":""}',
 ];
 
@@ -58,6 +60,7 @@ const BUILD: Array<[string, unknown[]]> = [
   ['wish', ['s', 'w']], ['wish', ['', '']],
   ['kreis', [{ groupId: 'g' }]], ['kreis', [{ groupId: '' }]], ['kreis', [{ kids: true }]],
   ['chat', ['c1']], ['chat', ['']],
+  ['nest', ['n1']], ['nest', ['']],
 ];
 
 type Row = { id: string; name: string; roomId: string; isGroup: boolean; unreadCount: number; sortKey: number; avatarUrl?: string };
@@ -97,7 +100,7 @@ export async function build() {
     // 1. decode
     for (const raw of DECODE) await record('decode', raw, () => tap.decodeNotificationTarget(raw));
     // 2. the exact targets
-    const builders: Record<string, (...a: never[]) => unknown> = { space: tap.targetForSpace as never, wish: tap.targetForWish as never, kreis: tap.targetForKreis as never, chat: tap.targetForChat as never };
+    const builders: Record<string, (...a: never[]) => unknown> = { space: tap.targetForSpace as never, wish: tap.targetForWish as never, kreis: tap.targetForKreis as never, chat: tap.targetForChat as never, nest: tap.targetForNest as never };
     for (const [name, args] of BUILD) await record(`build:${name}`, args, () => builders[name](...(args as never[])));
 
     // 3. the tap reservation on a set clock
@@ -212,6 +215,7 @@ export async function build() {
     const TARGETS: unknown[] = [
       { screen: 'messages' }, { screen: 'chat', chatId: 'p1' }, { screen: 'chat', chatId: 'zz' }, { screen: 'chat', chatId: 'g1' },
       { screen: 'contacts' }, { screen: 'calendar', date: '2026-11-14' }, { screen: 'family' }, { screen: 'spaces' }, { screen: 'kreis', kids: true }, { screen: 'notifications' },
+      { screen: 'nest', nestId: 'n1' },
     ];
     for (const [label, list] of lists) {
       const shown = rows(list);

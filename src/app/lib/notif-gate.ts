@@ -44,7 +44,9 @@ export type NotifCategory =
   | "moments"
   | "family"
   | "spaces"
-  | "reminders";
+  | "reminders"
+  /** 5561: a Nest's „Braucht deine Aufmerksamkeit" (nest-attention-notice.ts). */
+  | "nest";
 
 export interface NotifDecision {
   /** Master + Kategorie an? (Der Anruf-Banner zeigt sich schon hieran — auch im

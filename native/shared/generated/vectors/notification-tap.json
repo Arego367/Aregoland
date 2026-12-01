@@ -417,6 +417,58 @@
       "tid": null
     },
     {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "decode",
+      "events": [],
+      "now": 0,
+      "ret": {
+        "nestId": "n1",
+        "screen": "nest"
+      },
+      "tid": null
+    },
+    {
+      "args": "{\"screen\":\"nest\"}",
+      "do": "decode",
+      "events": [],
+      "now": 0,
+      "ret": {
+        "screen": "nest"
+      },
+      "tid": null
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"\"}",
+      "do": "decode",
+      "events": [],
+      "now": 0,
+      "ret": {
+        "screen": "nest"
+      },
+      "tid": null
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":7}",
+      "do": "decode",
+      "events": [],
+      "now": 0,
+      "ret": {
+        "screen": "nest"
+      },
+      "tid": null
+    },
+    {
+      "args": "\"{\\\"screen\\\":\\\"nest\\\",\\\"nestId\\\":\\\"url:https://n.lan:8765\\\"}\"",
+      "do": "decode",
+      "events": [],
+      "now": 0,
+      "ret": {
+        "nestId": "url:https://n.lan:8765",
+        "screen": "nest"
+      },
+      "tid": null
+    },
+    {
       "args": "\"{\\\"screen\\\":\\\"chat\\\",\\\"chatId\\\":\\\"a\\\",\\\"chatId\\\":\\\"b\\\"}\"",
       "do": "decode",
       "events": [],
@@ -575,6 +627,27 @@
       "now": 0,
       "ret": {
         "screen": "messages"
+      },
+      "tid": null
+    },
+    {
+      "args": "[\"n1\"]",
+      "do": "build:nest",
+      "events": [],
+      "now": 0,
+      "ret": {
+        "nestId": "n1",
+        "screen": "nest"
+      },
+      "tid": null
+    },
+    {
+      "args": "[\"\"]",
+      "do": "build:nest",
+      "events": [],
+      "now": 0,
+      "ret": {
+        "screen": "nest"
       },
       "tid": null
     },
@@ -1787,6 +1860,33 @@
       "tid": "22"
     },
     {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:chat",
+      "events": [],
+      "now": 500000,
+      "ret": null,
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:screen",
+      "events": [],
+      "now": 500000,
+      "ret": "cloud",
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:state",
+      "events": [],
+      "now": 500000,
+      "ret": {
+        "chat": null,
+        "screen": "cloud"
+      },
+      "tid": "22"
+    },
+    {
       "args": "\"empty\"",
       "do": "start:fallback",
       "events": [],
@@ -2126,6 +2226,33 @@
       "tid": "22"
     },
     {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:chat",
+      "events": [],
+      "now": 500000,
+      "ret": null,
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:screen",
+      "events": [],
+      "now": 500000,
+      "ret": "cloud",
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:state",
+      "events": [],
+      "now": 500000,
+      "ret": {
+        "chat": null,
+        "screen": "cloud"
+      },
+      "tid": "22"
+    },
+    {
       "args": "\"one fresh 1:1\"",
       "do": "start:fallback",
       "events": [],
@@ -2449,6 +2576,33 @@
       "ret": {
         "chat": null,
         "screen": "settings"
+      },
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:chat",
+      "events": [],
+      "now": 500000,
+      "ret": null,
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:screen",
+      "events": [],
+      "now": 500000,
+      "ret": "cloud",
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:state",
+      "events": [],
+      "now": 500000,
+      "ret": {
+        "chat": null,
+        "screen": "cloud"
       },
       "tid": "22"
     },
@@ -2786,6 +2940,33 @@
       "tid": "22"
     },
     {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:chat",
+      "events": [],
+      "now": 500000,
+      "ret": null,
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:screen",
+      "events": [],
+      "now": 500000,
+      "ret": "cloud",
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:state",
+      "events": [],
+      "now": 500000,
+      "ret": {
+        "chat": null,
+        "screen": "cloud"
+      },
+      "tid": "22"
+    },
+    {
       "args": "\"edge of fresh\"",
       "do": "start:fallback",
       "events": [],
@@ -3113,6 +3294,33 @@
       "tid": "22"
     },
     {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:chat",
+      "events": [],
+      "now": 500000,
+      "ret": null,
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:screen",
+      "events": [],
+      "now": 500000,
+      "ret": "cloud",
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:state",
+      "events": [],
+      "now": 500000,
+      "ret": {
+        "chat": null,
+        "screen": "cloud"
+      },
+      "tid": "22"
+    },
+    {
       "args": "\"two fresh\"",
       "do": "start:fallback",
       "events": [],
@@ -3436,6 +3644,33 @@
       "ret": {
         "chat": null,
         "screen": "settings"
+      },
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:chat",
+      "events": [],
+      "now": 500000,
+      "ret": null,
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:screen",
+      "events": [],
+      "now": 500000,
+      "ret": "cloud",
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:state",
+      "events": [],
+      "now": 500000,
+      "ret": {
+        "chat": null,
+        "screen": "cloud"
       },
       "tid": "22"
     },
@@ -3769,6 +4004,33 @@
       "ret": {
         "chat": null,
         "screen": "settings"
+      },
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:chat",
+      "events": [],
+      "now": 500000,
+      "ret": null,
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:screen",
+      "events": [],
+      "now": 500000,
+      "ret": "cloud",
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:state",
+      "events": [],
+      "now": 500000,
+      "ret": {
+        "chat": null,
+        "screen": "cloud"
       },
       "tid": "22"
     },
@@ -4108,6 +4370,33 @@
       "ret": {
         "chat": null,
         "screen": "settings"
+      },
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:chat",
+      "events": [],
+      "now": 500000,
+      "ret": null,
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:screen",
+      "events": [],
+      "now": 500000,
+      "ret": "cloud",
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:state",
+      "events": [],
+      "now": 500000,
+      "ret": {
+        "chat": null,
+        "screen": "cloud"
       },
       "tid": "22"
     },
@@ -4441,6 +4730,33 @@
       "ret": {
         "chat": null,
         "screen": "settings"
+      },
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:chat",
+      "events": [],
+      "now": 500000,
+      "ret": null,
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:screen",
+      "events": [],
+      "now": 500000,
+      "ret": "cloud",
+      "tid": "22"
+    },
+    {
+      "args": "{\"screen\":\"nest\",\"nestId\":\"n1\"}",
+      "do": "start:state",
+      "events": [],
+      "now": 500000,
+      "ret": {
+        "chat": null,
+        "screen": "cloud"
       },
       "tid": "22"
     },

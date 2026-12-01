@@ -49,6 +49,12 @@ export interface NotifSettings {
   spaces: boolean;
   reminders: boolean;
   /**
+   * 5561: „Dein Nest braucht deine Aufmerksamkeit" (Aras Q1222 on 5152g,
+   * designer 5152j). DEFAULT AN like the other kinds; hangs on the master
+   * `push`. Off = no notification — the box on the Nest page stays.
+   */
+  nest: boolean;
+  /**
    * Nennt die Erinnerungs-Meldung den Termin („Termin: Zahnarzt") oder bleibt
    * sie generisch („Erinnerung")?
    *

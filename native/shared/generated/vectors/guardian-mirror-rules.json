@@ -926,6 +926,7 @@
           "list": false,
           "messages": false,
           "moments": false,
+          "nest": false,
           "push": false,
           "reminderTitle": false,
           "reminders": false,

@@ -2710,6 +2710,14 @@
       "declaredIn": "src/app/lib/chat-mute.ts"
     },
     {
+      "name": "aregoland_nest_attention_announced",
+      "family": false,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/nest/nest-attention-notice.ts"
+    },
+    {
       "name": "aregoland_nest_attention_hidden",
       "family": false,
       "reach": {

@@ -58,6 +58,8 @@ const SETTINGS_DEFAULTS: &[(&str, bool)] = &[
     ("family", true),
     ("spaces", true),
     ("reminders", true),
+    // 5561: a Nest's „Braucht deine Aufmerksamkeit", ON like the other kinds.
+    ("nest", true),
     ("reminderTitle", false),
     ("taskNudges", false),
     ("widgetTitles", false),
