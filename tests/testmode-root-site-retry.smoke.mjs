@@ -32,6 +32,13 @@ const askMs = Number((/const ROOT_SITE_ASK_MS = ([\d_]+);/.exec(src)?.[1] ?? 'Na
 ok(askMs * 3 + 1500 + 4000 + 3000 < 30_000, `three hung asks, the pauses and the probe stay under 30 s (${askMs} ms each)`);
 ok(/httpProbe\(/.test(body), 'a read without any answer names the stall with a health GET');
 ok(/signal\.aborted/.test(body), 'an aborted run is not asked again');
+// 5680 (2nd case after 5221): kz-node restarts after every live delivery and
+// nginx answers 502 for those seconds — a root read asks again on a gateway
+// answer, and hands the last one on if it stays.
+ok(/fetchUntilAnswered\(`\$\{ROOT_SITE\}\$\{path\}`.*, ROOT_SITE_GATEWAY\);/.test(src), 'fetchRootSite asks again on a gateway answer [core]');
+ok(/const ROOT_SITE_GATEWAY = \[502, 503, 504\]/.test(src), 'the gateway answers are 502, 503 and 504');
+ok(/if \(!askAgainOn\.includes\(answer\.status\)\) return answer;\s*gateway = answer;\s*return null;/.test(body), 'a gateway answer is kept and asked again [core]');
+ok(/if \(!res && gateway\) return gateway;/.test(body), 'a gateway answer that stays is handed on, not turned into „no answer" [core]');
 const direct = src.split('${ROOT_SITE}').length - 1;
 ok(direct === 1, `no scenario fetches ROOT_SITE past fetchRootSite (${direct} use(s), 1 expected) [core]`);
 const calls = src.split('fetchRootSite(').length - 2;

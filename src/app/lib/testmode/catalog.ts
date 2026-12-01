@@ -6685,7 +6685,8 @@ export const ROOT_SITE = 'https://aregoland.eu';
  * fetch" on the kind Android) does not turn red — the same request is sent
  * again after a pause, as the /code and /whoami reads do (3632, 3569). Every
  * request here is a read or a body the node refuses, so a repeat changes
- * nothing. An HTTP answer of any status counts at once.
+ * nothing. An HTTP answer of any status counts at once — save a gateway
+ * answer while the node restarts (5680, {@link ROOT_SITE_GATEWAY}).
  */
 /**
  * 3916: a request that hangs without an answer (the iPhone's HTTP standing
@@ -6695,8 +6696,16 @@ export const ROOT_SITE = 'https://aregoland.eu';
  * the stall.
  */
 const ROOT_SITE_ASK_MS = 6_000;
+/**
+ * 5680 (2nd case after 5221): the root's house pages come from kz-node on KZ
+ * through nginx (kz-node-page-proxy.conf). CC restarts that node after every
+ * live delivery (knoten-update, 3818); in the seconds it is away nginx answers
+ * 502 — a planned gap, not a fault of the page. So a read of the live root
+ * asks again on a gateway answer too; one that stays hands its last answer on.
+ */
+const ROOT_SITE_GATEWAY = [502, 503, 504] as const;
 function fetchRootSite(path: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
-  return fetchUntilAnswered(`${ROOT_SITE}${path}`, path.split('?')[0], init, signal);
+  return fetchUntilAnswered(`${ROOT_SITE}${path}`, path.split('?')[0], init, signal, ROOT_SITE_GATEWAY);
 }
 /**
  * 3917: the read of {@link fetchRootSite}, for any URL — a request without an
@@ -6704,8 +6713,12 @@ function fetchRootSite(path: string, init: RequestInit, signal: AbortSignal): Pr
  * again; `label` names the read in the red. 4060: `init` may be built afresh
  * for every ask — a signed request carries a new timestamp each time.
  */
-async function fetchUntilAnswered(url: string, label: string, init: RequestInit | (() => Promise<RequestInit>), signal: AbortSignal): Promise<Response> {
+async function fetchUntilAnswered(
+  url: string, label: string, init: RequestInit | (() => Promise<RequestInit>), signal: AbortSignal,
+  askAgainOn: readonly number[] = [],
+): Promise<Response> {
   let hung = 0;
+  let gateway = null as Response | null; // set inside the asks; no narrowing to null
   const res = await askUntilAnswered(async () => {
     const one = new AbortController();
     const stop = () => one.abort();
@@ -6713,7 +6726,10 @@ async function fetchUntilAnswered(url: string, label: string, init: RequestInit 
     const timer = setTimeout(() => { hung += 1; one.abort(); }, ROOT_SITE_ASK_MS);
     try {
       const made = typeof init === 'function' ? await init() : init;
-      return await fetch(url, { ...made, signal: one.signal });
+      const answer = await fetch(url, { ...made, signal: one.signal });
+      if (!askAgainOn.includes(answer.status)) return answer;
+      gateway = answer;
+      return null;
     } catch (e: unknown) {
       if (signal.aborted) throw e;
       if (one.signal.aborted || e instanceof TypeError) return null;
@@ -6723,6 +6739,7 @@ async function fetchUntilAnswered(url: string, label: string, init: RequestInit 
       signal.removeEventListener('abort', stop);
     }
   }, [1500, 4000]);
+  if (!res && gateway) return gateway;
   if (!res) {
     const why = hung > 0 ? `${hung}× keine Antwort in ${ROOT_SITE_ASK_MS / 1000} s` : 'network';
     throw new Error(`${label}: no answer (${why}); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
