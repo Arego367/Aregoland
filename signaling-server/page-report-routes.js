@@ -34,7 +34,11 @@
 import { createSupportIssue, newTicketId } from './support-intake.js';
 import { REPORT_ISSUE_TITLE, PUBLIC_REPORT_BODY_MAX_BYTES, PUBLIC_REPORT_LIMITS, REPORT_REASONS, readPublicReport, publicReportIssueBody } from './report-intake.js';
 
-export const FSK_LEVELS = Object.freeze([0, 6, 12, 16, 18]);
+// A HOUSE's level words (server.js `SPACE_FSK_LEVELS`), not an account's: a
+// report lowers a house's set. Named apart from the account levels
+// (`FSK_LEVELS` 0/12/14/16/18/21, 5022) so no reader takes one for the other
+// (5640: the Vision check did).
+export const SPACE_FSK_LEVELS = Object.freeze([0, 6, 12, 16, 18]);
 const FINGERPRINT = /^[0-9a-f]{64}$/;
 const SPACE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 export const EVIDENCE_LIMITS = Object.freeze({ global: { max: 6000, windowMs: 60 * 60_000 } });
@@ -214,12 +218,12 @@ export function createPageReportRoutes(deps) {
     // or above `level` is not raised.
     const jetzt = spaceId && body?.from === undefined ? deps.currentLevels?.(spaceId) : null;
     const from = Array.isArray(jetzt) && jetzt.length ? Math.min(...jetzt) : Number(body?.from);
-    if (spaceId && FSK_LEVELS.includes(level) && FSK_LEVELS.includes(from) && from >= level) {
+    if (spaceId && SPACE_FSK_LEVELS.includes(level) && SPACE_FSK_LEVELS.includes(from) && from >= level) {
       return reply(res, 409, { error: 'already_at_level', current: from });
     }
     const category = typeof body?.category === 'string' && Object.hasOwn(REPORT_REASONS, body.category) ? body.category : '';
     const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, STATEMENT_MAX) : '';
-    if (!spaceId || !FSK_LEVELS.includes(level) || level === 0 || !FSK_LEVELS.includes(from) || from >= level || !category || !reason) {
+    if (!spaceId || !SPACE_FSK_LEVELS.includes(level) || level === 0 || !SPACE_FSK_LEVELS.includes(from) || from >= level || !category || !reason) {
       return reply(res, 400, { error: 'invalid_floor', need: 'space_id, level (6–18), from (< level), category (a report reason), reason (our words)' });
     }
     const setAt = new Date().toISOString();
