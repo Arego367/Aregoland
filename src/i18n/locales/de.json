@@ -10207,6 +10207,16 @@
             "queue": "Die Warteschlange ordnet Meldungen nach Tag und zählt alte Versuche einmal"
           }
         },
+        "meals": {
+          "title": "Alltag: Essen-Karte",
+          "steps": {
+            "free": "Essen ohne Rezept steht nur an seinem Tag, mit seinem Namen",
+            "link": "Getippter Rezeptname verknüpft, ohne Rezept bleibt der eigene Name",
+            "slot": "Der Essens-Platz bleibt am Essen",
+            "words": "Löschen fragt mit den Worten des Wochenplans",
+            "delete": "Ein entferntes Essen ist an seinem Tag weg"
+          }
+        },
         "shopping-household": {
           "title": "Einkaufsliste im Haushalt",
           "steps": {

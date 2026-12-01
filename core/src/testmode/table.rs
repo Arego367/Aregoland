@@ -367,6 +367,8 @@ pub const SCENARIOS: &[Row] = &[
     // 4024e: room tasks in the calendar on the core (5.53, part `rooms` 5.79).
     row("calendar.room-tasks", "calendar", &[], &["5.53", "5.79"], &["entry", "ids", "child", "colour"], None),
     row("calendar.series", "calendar", &[], &["5", "5.*", "5.5", "5.5.1", "5.25", "5.26"], &["expand", "split", "span", "cap"], None),
+    // 4979f: Alltag's „Essen" card (5.61) — free and linked meals, the slot, the bin's words, the delete; what it writes is removed again.
+    row("calendar.meals", "calendar", &[], &["5.61"], &["free", "link", "slot", "words", "delete"], None),
     // 4020: card 5's shopping household on the core (5.62, 5.75), local only.
     row("calendar.shopping-household", "calendar", &[], &["5.62", "5.75"], &["roster", "ticks", "stranger", "refused"], None),
     // 4113: a fellow group member's Termin invitation skips the consent question (4.81, 11.5), local only.

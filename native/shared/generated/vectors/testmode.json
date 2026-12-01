@@ -26551,6 +26551,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.meals",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.shopping-household",
             "st": "reihe"
           },
@@ -27448,6 +27452,10 @@
           },
           {
             "id": "calendar.series",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.meals",
             "st": "reihe"
           },
           {
@@ -28384,6 +28392,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.meals",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.shopping-household",
             "st": "reihe"
           },
@@ -29291,6 +29303,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.meals",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.shopping-household",
             "st": "reihe"
           },
@@ -30185,6 +30201,10 @@
           },
           {
             "id": "calendar.series",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.meals",
             "st": "reihe"
           },
           {
@@ -30491,6 +30511,7 @@
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
+          "calendar.meals",
           "calendar.shopping-household",
           "calendar.group-invite",
           "calendar.task-nudge",
@@ -30667,6 +30688,7 @@
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
+          "calendar.meals",
           "calendar.shopping-household",
           "calendar.group-invite",
           "calendar.task-nudge",
@@ -30851,6 +30873,7 @@
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
+          "calendar.meals",
           "calendar.shopping-household",
           "calendar.group-invite",
           "calendar.task-nudge",
@@ -31039,6 +31062,7 @@
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
+          "calendar.meals",
           "calendar.shopping-household",
           "calendar.group-invite",
           "calendar.task-nudge",
@@ -31242,6 +31266,7 @@
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
+          "calendar.meals",
           "calendar.shopping-household",
           "calendar.group-invite",
           "calendar.task-nudge",
@@ -35251,6 +35276,21 @@
         "split",
         "span",
         "cap"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.meals",
+      "needs": [],
+      "sections": [
+        "5.61"
+      ],
+      "steps": [
+        "free",
+        "link",
+        "slot",
+        "words",
+        "delete"
       ]
     },
     {
