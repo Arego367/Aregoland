@@ -26665,6 +26665,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.reports",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -27624,6 +27628,10 @@
           },
           {
             "id": "house.soft-block",
+            "st": "reihe"
+          },
+          {
+            "id": "house.reports",
             "st": "reihe"
           },
           {
@@ -28626,6 +28634,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.reports",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -29599,6 +29611,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.reports",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -30555,6 +30571,10 @@
           },
           {
             "id": "house.soft-block",
+            "st": "reihe"
+          },
+          {
+            "id": "house.reports",
             "st": "reihe"
           },
           {
@@ -30829,6 +30849,7 @@
           "house.mls-remove",
           "house.version-sync",
           "house.soft-block",
+          "house.reports",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31020,6 +31041,7 @@
           "house.mls-remove",
           "house.version-sync",
           "house.soft-block",
+          "house.reports",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31218,6 +31240,7 @@
           "house.mls-remove",
           "house.version-sync",
           "house.soft-block",
+          "house.reports",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31422,6 +31445,7 @@
           "house.mls-remove",
           "house.version-sync",
           "house.soft-block",
+          "house.reports",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31639,6 +31663,7 @@
           "house.mls-remove",
           "house.version-sync",
           "house.soft-block",
+          "house.reports",
           "house.line",
           "house.booking",
           "house.leave",
@@ -34864,6 +34889,19 @@
         "self",
         "kept",
         "mark"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.reports",
+      "needs": [],
+      "sections": [
+        "6.63"
+      ],
+      "steps": [
+        "role",
+        "recipient",
+        "message"
       ]
     },
     {
