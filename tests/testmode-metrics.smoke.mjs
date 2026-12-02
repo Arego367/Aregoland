@@ -95,5 +95,30 @@ ok(readResult({ ...body, metrics: undefined }).value?.metrics === null, 'a scena
 { const r = readMetrics(Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`k${i}`, i]))); ok(r.value && Object.keys(r.value).length === 40 && !('k40' in r.value), 'more than 40 keys: the first 40 are kept'); }
 ok(readMetrics([1]).error === 'bad_metrics' && readMetrics('x').error === 'bad_metrics', 'figures that are no object are refused');
 
+console.log('\n— the delivery queue\'s shape (5701) —');
+{
+  const { queueShape, queueFigures, figureKey } = await import('../src/app/lib/testmode/metrics.ts');
+  const now = 1_800_000_000_000, H = 3_600_000, keep = 24 * H;
+  const o = (x) => ({ id: 'x', family: 'text', kind: 'message', target: 'T1', receipt: 'r', order: { secret: 'never sent' }, queuedAt: new Date(now - 2 * H).toISOString(), createdBy: 'me', updatedAt: '', attemptsBy: {}, ...x });
+  const shape = queueShape([
+    o({}),
+    o({ triesUntil: now + H }),
+    o({ triesUntil: now - H, target: 'T2', createdBy: 'sister' }),
+    o({ triesUntil: now - 30 * H, family: 'circle', kind: null, order: { queue: 'circle-receipt' }, queuedAt: new Date(now - 50 * H).toISOString() }),
+    o({ carry: { sealed: 'abc' }, kind: 'task-list-item-status' }),
+  ], 'me', now, keep);
+  const s = shape.sum;
+  ok(s.n === 5 && s.trying === 3 && s.noDeadline === 2 && s.ended === 2 && s.endedPastKeep === 1, 'trying, no deadline, ended and ended past the keep time counted');
+  ok(s.targets === 2 && s.topTarget === 4 && s.own === 4 && s.sister === 1 && s.carry === 1, 'targets, the busiest target, own vs sister, carried');
+  ok(s.oldestH === 50 && s.endedOldestH === 30, 'oldest order and oldest end in hours');
+  ok(shape.fam.text === 4 && shape.fam.circle === 1 && shape.kind.message === 3 && shape.kind.none === 1 && shape.kind.taskListItemStatus === 1 && shape.queue.circleReceipt === 1, 'families, kinds and queues as door keys');
+  ok(figureKey('task-list-item-status') === 'taskListItemStatus' && figureKey('9x_y') === 'xY' && figureKey('---') === 'x', 'code names become keys the door keeps');
+  const body = metricsBody({ v: 1, up: 1, starts: 1, vis: 1, hid: 0, heap: null, heapLimit: null, lt: null, ltMax: null, drift: 0, online: true, shell: null, ...queueFigures(shape) }, now, { platform: 'linux', version: 'v' });
+  const r = readResult(body);
+  ok(!r.error && r.value.metrics.dq?.n === 5 && r.value.metrics.dqKind?.taskListItemStatus === 1 && r.value.metrics.dqQueue?.circleReceipt === 1 && !r.value.metrics.dropped, 'the door keeps the shape whole [core]');
+  ok(!JSON.stringify(r.value.metrics).includes('T1') && !JSON.stringify(r.value.metrics).includes('never sent'), 'no target and no payload in the row');
+  ok(Object.keys(queueFigures(null)).length === 0, 'no count, no fields');
+}
+
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');

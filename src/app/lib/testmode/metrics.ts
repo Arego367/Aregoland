@@ -21,6 +21,7 @@ import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { socketCount, type SocketCount } from '@/app/lib/socket-census';
 import { editionFields, postRow } from '@/app/lib/testmode/report';
+import type { DeliveryFamily } from '@/app/lib/delivery-queue';
 import { startWatch, watchFigures, type Fund, type HostZeile } from '@/app/lib/testmode/watch';
 
 export const METRICS_SCENARIO = 'device.metrics';
@@ -63,6 +64,141 @@ export interface Figures {
   net?: { n: number; hidden: number };
   perm?: Record<string, string>;
   secrets?: Fund[];
+  /**
+   * 5701: the delivery queue's shape (counts only, {@link QueueShape}), counted
+   * at most every {@link QUEUE_SHAPE_EVERY_MS}. Four flat objects, because the
+   * result door keeps one level of nesting and keys of letters and digits only.
+   */
+  dq?: QueueShape['sum'];
+  dqFam?: Record<string, number>;
+  dqKind?: Record<string, number>;
+  dqQueue?: Record<string, number>;
+}
+
+/**
+ * 5701: what the delivery queue (`aregoland_delivery_queue`) holds, as counts —
+ * kind2's queue stood at ~480 k characters for days and the boot catch-up
+ * read it ~1,300 times (5700). Never a target, a receipt or a payload: only
+ * how many orders, of which family, kind and queue (names from the code's
+ * own tables, as camelCase keys), how many still trying or ended, and how old.
+ */
+export interface QueueShape {
+  sum: {
+    /** When this was counted (ms epoch). */
+    at: number;
+    n: number;
+    /** Characters of all orders as stored (JSON), and of the largest one. */
+    chars: number;
+    maxChars: number;
+    /** Orders carrying a sealed Nest packet, and their characters. */
+    carry: number;
+    carryChars: number;
+    trying: number;
+    noDeadline: number;
+    ended: number;
+    /** Ended longer ago than the keep time (an absence may still hold them). */
+    endedPastKeep: number;
+    targets: number;
+    /** Orders towards the one target with the most. */
+    topTarget: number;
+    /** Created by this device / by a sister device. */
+    own: number;
+    sister: number;
+    /** Hours since the oldest `queuedAt`, and since the oldest end (null: none). */
+    oldestH: number | null;
+    endedOldestH: number | null;
+  };
+  fam: Record<string, number>;
+  /** Per kind (`none` = no row), the twelve largest. */
+  kind: Record<string, number>;
+  /** Per queue name (circle/chat queues), the twelve largest. */
+  queue: Record<string, number>;
+}
+
+/** 5701: the queue's shape is counted at most this often (one parse of the whole queue). */
+export const QUEUE_SHAPE_EVERY_MS = 10 * 60_000;
+
+/** A code name as a key the result door keeps: `task-list-item-status` → `taskListItemStatus`. */
+export function figureKey(name: string): string {
+  const k = name.replace(/[^a-zA-Z0-9]+(.)?/g, (_, c: string | undefined) => (c ? c.toUpperCase() : '')).replace(/^[^a-zA-Z]+/, '');
+  return (k || 'x').slice(0, 24);
+}
+
+function top(m: Map<string, number>, k: number): Record<string, number> {
+  return Object.fromEntries([...m].sort((a, b) => b[1] - a[1]).slice(0, k));
+}
+
+/** 5701: counts the delivery queue (see {@link QueueShape}); pure over the given orders. */
+export function queueShape(
+  orders: ReadonlyArray<{ family?: unknown; kind?: unknown; target?: unknown; createdBy?: unknown; queuedAt?: unknown; triesUntil?: unknown; carry?: unknown; queue?: unknown; order?: unknown }>,
+  me: string,
+  now: number,
+  keepMs: number,
+): QueueShape {
+  const fam = new Map<string, number>();
+  const kind = new Map<string, number>();
+  const queue = new Map<string, number>();
+  const perTarget = new Map<string, number>();
+  const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+  const sum: QueueShape['sum'] = {
+    at: now, n: orders.length, chars: 0, maxChars: 0, carry: 0, carryChars: 0, trying: 0, noDeadline: 0, ended: 0,
+    endedPastKeep: 0, targets: 0, topTarget: 0, own: 0, sister: 0, oldestH: null, endedOldestH: null,
+  };
+  let oldest = Infinity;
+  let endedOldest = Infinity;
+  for (const o of orders) {
+    const len = JSON.stringify(o).length;
+    sum.chars += len;
+    sum.maxChars = Math.max(sum.maxChars, len);
+    if (o.carry) { sum.carry++; sum.carryChars += JSON.stringify(o.carry).length; }
+    bump(fam, figureKey(typeof o.family === 'string' ? o.family : 'unknown'));
+    bump(kind, figureKey(typeof o.kind === 'string' ? o.kind : 'none'));
+    const inner = o.order && typeof o.order === 'object' ? (o.order as { queue?: unknown }).queue : undefined;
+    const q = typeof o.queue === 'string' ? o.queue : typeof inner === 'string' ? inner : null;
+    if (q) bump(queue, figureKey(q));
+    bump(perTarget, typeof o.target === 'string' ? o.target : '');
+    if (o.createdBy === me) sum.own++; else sum.sister++;
+    const queuedAt = typeof o.queuedAt === 'string' ? Date.parse(o.queuedAt) : NaN;
+    if (Number.isFinite(queuedAt)) oldest = Math.min(oldest, queuedAt);
+    const until = typeof o.triesUntil === 'number' && Number.isFinite(o.triesUntil) ? o.triesUntil : null;
+    if (until === null) { sum.noDeadline++; sum.trying++; }
+    else if (until > now) sum.trying++;
+    else {
+      sum.ended++;
+      if (now - until >= keepMs) sum.endedPastKeep++;
+      endedOldest = Math.min(endedOldest, until);
+    }
+  }
+  const hours = (t: number) => (Number.isFinite(t) ? Math.round((now - t) / 360_000) / 10 : null);
+  sum.targets = perTarget.size;
+  sum.topTarget = Math.max(0, ...perTarget.values());
+  sum.oldestH = hours(oldest);
+  sum.endedOldestH = hours(endedOldest);
+  return { sum, fam: Object.fromEntries(fam), kind: top(kind, 12), queue: top(queue, 12) };
+}
+
+/** Every family, so a new one in `DeliveryFamily` fails the type check here until it is counted. */
+const QUEUE_FAMILIES: Record<DeliveryFamily, true> = { text: true, task: true, calendar: true, circle: true, chat: true, house: true, file: true, relay: true };
+
+let shapeCache: QueueShape | null = null;
+
+/** 5701: the queue's shape, counted again when the last count is older than {@link QUEUE_SHAPE_EVERY_MS}. */
+async function deliveryQueueShape(now: number): Promise<QueueShape | null> {
+  if (shapeCache && now - shapeCache.sum.at < QUEUE_SHAPE_EVERY_MS) return shapeCache;
+  // Loaded late: the queue sits in the big lib cycle (3421), off this module's start graph.
+  const [{ loadOrdersOfFamily }, { endedOrderKeepMs }, { loadIdentity }] = await Promise.all([
+    import('@/app/lib/delivery-queue'),
+    import('@/app/lib/ended-orders'),
+    import('@/app/auth/identity'),
+  ]);
+  const orders = (Object.keys(QUEUE_FAMILIES) as DeliveryFamily[]).flatMap((f) => loadOrdersOfFamily(f));
+  shapeCache = queueShape(orders, loadIdentity()?.deviceId ?? '', now, endedOrderKeepMs());
+  return shapeCache;
+}
+
+/** 5701: the shape as the row's four flat fields; nothing when it could not be counted. */
+export function queueFigures(shape: QueueShape | null): Pick<Figures, 'dq' | 'dqFam' | 'dqKind' | 'dqQueue'> {
+  return shape ? { dq: shape.sum, dqFam: shape.fam, dqKind: shape.kind, dqQueue: shape.queue } : {};
 }
 
 /**
@@ -277,6 +413,7 @@ export function startMetrics(): void {
         shell: await askShell(),
         ws: socketCount(),
         ...(await watchFigures(Date.now()).catch(() => ({}))),
+        ...queueFigures(await deliveryQueueShape(Date.now()).catch(() => null)),
       };
       await postRow(metricsBody(figures, Date.now(), await editionFields()), token);
     })().catch(() => {});
