@@ -41,9 +41,14 @@ export async function verifyAdmission(ticket, { spaceId, deviceId, nowMs = Date.
   if (!spaceId || space_id !== spaceId) return false;
   if (!deviceId || device_id !== deviceId) return false;
   if (!Number.isFinite(exp) || exp <= nowMs) return false;
+  return verifySigned(signature, admissionCanonical({ space_id, device_id, exp }), keys);
+}
+
+/** Does `signature` (base64 ECDSA P-256/SHA-256) sign `text` under one of `keys`? */
+async function verifySigned(signature, text, keys) {
   let sig;
   try { sig = Uint8Array.from(Buffer.from(signature, 'base64')); } catch { return false; }
-  const data = new TextEncoder().encode(admissionCanonical({ space_id, device_id, exp }));
+  const data = new TextEncoder().encode(text);
   for (const jwk of keys) {
     try {
       const key = await webcrypto.subtle.importKey('jwk', { ...jwk, ext: true, key_ops: ['verify'] },
@@ -52,4 +57,38 @@ export async function verifyAdmission(ticket, { spaceId, deviceId, nowMs = Date.
     } catch { /* next key */ }
   }
   return false;
+}
+
+// 5715 — THE CHILD CALL CAP TICKET (cover 5714, CEO decision 5703c option A).
+// The server signs `call-cap|<device_id>|<cap or ->|<exp>` with the SAME
+// admission key (signaling-server/call-cap-ticket.js, word for word); the
+// first field keeps it apart from an admission. The node's house call
+// (house-call-line.js `join`) reads the cap from it, never from the device.
+
+/** The cap a device has without a valid ticket: the strictest (fail-closed). */
+export const CAP_WITHOUT_TICKET = 2;
+
+export function capTicketCanonical({ device_id, cap, exp }) {
+  return ['call-cap', device_id, cap === null || cap === undefined ? '-' : String(cap), exp].join('|');
+}
+
+/**
+ * The cap `ticket` grants `deviceId` right now: null = no child cap, a number
+ * = the guardian's cap. A missing, forged, expired or foreign ticket — or one
+ * with a cap that is no whole number >= 2 — is CAP_WITHOUT_TICKET.
+ * `keys` and `nowMs` are injectable for test runs only.
+ */
+export async function capFromTicket(ticket, { deviceId, nowMs = Date.now(), keys = SPACE_ADMISSION_KEYS }) {
+  if (!ticket || typeof ticket !== 'object') return CAP_WITHOUT_TICKET;
+  const { v, device_id, cap, exp, signature } = ticket;
+  if (v !== 1 || typeof signature !== 'string' || !signature) return CAP_WITHOUT_TICKET;
+  if (!deviceId || typeof device_id !== 'string' || idHex(device_id) !== idHex(deviceId)) return CAP_WITHOUT_TICKET;
+  if (!Number.isFinite(exp) || exp <= nowMs) return CAP_WITHOUT_TICKET;
+  if (cap !== null && !(Number.isInteger(cap) && cap >= 2)) return CAP_WITHOUT_TICKET;
+  if (!(await verifySigned(signature, capTicketCanonical({ device_id, cap, exp }), keys))) return CAP_WITHOUT_TICKET;
+  return cap;
+}
+
+function idHex(id) {
+  return String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
 }

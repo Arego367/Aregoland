@@ -10,7 +10,10 @@
 //     `space_call_participant_joined`; it can signal at once;
 //   * the same line again: `already_joined`; another line of the device takes
 //     the seat over and nobody hears a new join;
-//   * `call_full` at the mesh cap, and below it at the device's own cap;
+//   * `call_full` at the mesh cap, and below it at the device's child cap —
+//     5715: only from a cap ticket our server signed (admission key), never a
+//     bare `cap`: a valid cap counts, a valid no-cap leaves the mesh, a
+//     missing, forged, run-out or other device's ticket is the strictest 2;
 //   * a device the server seated and one only the node seated are one call:
 //     the joiner hears a participant_joined for each node-only seat;
 //   * a moderator's leave says the hand-over (the node knows the list); a
@@ -27,6 +30,7 @@
 import { rmSync, mkdirSync } from 'node:fs';
 import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
 import { createHouseCallLine, MESH_CAP } from './house-call-line.js';
+import { capTicketCanonical } from './admission.js';
 import { computeCallModeratorAcl } from './house-lists.js';
 import { openDaemonStore } from './store.js';
 import { createHandlers } from './handlers.js';
@@ -105,11 +109,23 @@ async function login(url, who) {
   const raw = [];
   line.ws.addEventListener('message', (e) => raw.push(e.data));
   line.raw = raw;
+  // Every join carries the device's ticket (no child cap) unless a case says otherwise.
+  line.join = async (extra = {}) => line.send(join({ capTicket: await capTicket(who), ...extra }));
   return line;
 }
 const quiet = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
 const SPACE = 'space-call-join';
+
+// 5715: the server's ticket key, a test one handed to the node as its pinned list.
+const capKey = await subtle.generateKey(ALGO, true, ['sign', 'verify']);
+const capJwk = await subtle.exportKey('jwk', capKey.publicKey);
+const otherKey = await subtle.generateKey(ALGO, true, ['sign', 'verify']);
+/** A ticket as signaling-server/call-cap-ticket.js signs it. */
+async function capTicket(who, { cap = null, exp = t + 6 * 3_600_000, device_id = who.id, key = capKey } = {}) {
+  const sig = await subtle.sign(SIGN, key.privateKey, new TextEncoder().encode(capTicketCanonical({ device_id, cap, exp })));
+  return { v: 1, device_id, cap, exp, signature: b64(sig) };
+}
 const founder = await makeIdentity();
 const anna = await makeIdentity();
 const ben = await makeIdentity();
@@ -154,6 +170,7 @@ calls = createHouseCallLine({
   isMember: (id) => isHouseDevice(state, founder.id, id),
   mayModerate: (id) => mods.has(hex(id)),
   blockOf: (id, scope) => houseBlocks.find(id, scope),
+  capKeys: [{ kty: capJwk.kty, crv: capJwk.crv, x: capJwk.x, y: capJwk.y }],
 });
 await new Promise((r) => srv.server.on('listening', r));
 const doorUrl = `ws://127.0.0.1:${srv.server.address().port}`;
@@ -182,7 +199,7 @@ A.send(join({ spaceId: 'other-house' }));
 await quiet();
 check(!A.inbox.length && calls.seats().length === 0, 'a join for another house: nothing');
 
-A.send(join());
+await A.join();
 const aj = await A.next();
 check(aj?.type === 'space_call_joined' && aj.spaceId === SPACE && JSON.stringify(aj.participants) === JSON.stringify([anna.id])
   && aj.moderatorId === anna.id && Array.isArray(aj.moderatorIds) && aj.moderatorIds.length === 0 && aj.mode === 'mesh'
@@ -191,7 +208,7 @@ await quiet();
 check(!B.inbox.length && !C.inbox.length && !F.inbox.length, 'nobody else hears a call with one seat');
 
 // ── the next joiners ───────────────────────────────────────────────────────
-B.send(join({ moderatorIds: [carl.id] }));
+await B.join({ moderatorIds: [carl.id] });
 const bj = await B.next();
 check(bj?.type === 'space_call_joined' && bj.participants.length === 2 && bj.participants.includes(anna.id)
   && JSON.stringify(bj.moderatorIds) === JSON.stringify([ben.id]), 'the second joiner hears everyone; the moderators are the house list\'s, not what a frame says');
@@ -208,11 +225,11 @@ const sd = await B.next();
 check(sd?.type === 'space_call_sdp' && sd.fromId === anna.id, 'a node-seated device signals at once');
 
 // ── the same line again / another line of the device ───────────────────────
-A.send(join());
+await A.join();
 const dup = await A.next();
 check(dup?.type === 'space_call_error' && dup.error === 'already_joined', 'the same line joins twice: already_joined');
 const A2 = await login(doorUrl, anna);
-A2.send(join());
+await A2.join();
 const a2j = await A2.next();
 check(a2j?.type === 'space_call_joined' && a2j.participants.length === 2, 'another line of the device takes the seat over');
 await quiet();
@@ -224,7 +241,7 @@ check(!of(B, 'space_call_participant_left').length && calls.seats().some((s) => 
 // ── the server's seat beside the node's ────────────────────────────────────
 await handlers.dispatch({ type: 'space_call_joined', spaceId: SPACE, participants: [founder.id], moderatorId: founder.id, moderatorIds: [founder.id], guestIds: [], startTime: 5, mode: 'mesh', sfuAvailable: false });
 B.inbox.length = 0; A2.inbox.length = 0;
-C.send(join());
+await C.join();
 const cj = await C.next();
 check(cj?.type === 'space_call_joined' && cj.participants.length === 4 && cj.participants[0] === founder.id
   && JSON.stringify([...cj.moderatorIds].sort()) === JSON.stringify([founder.id, ben.id].sort()) && cj.startTime === 5, 'one call: the server\'s seats and the node\'s, the server\'s start');
@@ -257,7 +274,7 @@ check(!of(A2, 'space_call_participant_left').some((m) => m.deviceId === founder.
   const blockList = (blocks, space_id = SPACE) => handlers.dispatch({ type: 'node_soft_blocks', space_id, blocks });
   await blockList([{ device_id: carl.id, scope: 'space-call', expires_at: new Date(t + 3_600_000).toISOString(), reason_sealed: 'enc:pw1:why' }]);
   A2.inbox.length = 0;
-  C2.send(join());
+  await C2.join();
   const cb = await C2.next();
   check(cb?.type === 'space_call_error' && cb.error === 'soft_blocked' && cb.spaceId === SPACE && cb.space_id === SPACE
     && cb.scope === 'space-call' && cb.scope_target === SPACE && cb.reason === '' && cb.reason_sealed === 'enc:pw1:why' && !!cb.expires_at,
@@ -266,10 +283,10 @@ check(!of(A2, 'space_call_participant_left').some((m) => m.deviceId === founder.
   check(!calls.seats().some((x) => hex(x) === hex(carl.id)) && !of(A2, 'space_call_participant_joined').some((m) => m.deviceId === carl.id),
     'a call-blocked member gets no seat and nobody hears a join');
   await blockList([], 'other-house');
-  C2.send(join());
+  await C2.join();
   check((await C2.next())?.error === 'soft_blocked', 'another house\'s list changes nothing');
   await blockList([{ device_id: carl.id, scope: 'space-post', expires_at: new Date(t + 3_600_000).toISOString() }]);
-  C2.send(join());
+  await C2.join();
   const cj2 = await C2.next();
   check(cj2?.type === 'space_call_joined', 'a posting block (the next list) stops no join');
   C2.send({ type: 'space_call_leave', spaceId: SPACE });
@@ -285,18 +302,40 @@ for (const c of crowd) crowdLines.push(await login(doorUrl, c));
 // In the call: founder (server), anna (node). Fill up to the mesh cap.
 let full = null;
 for (const l of crowdLines) {
-  l.send(join());
+  await l.join();
   const r = await l.next();
   if (r?.type === 'space_call_error') { full = r; break; }
 }
 check(full?.error === 'call_full' && full.cap === MESH_CAP, `call_full at the mesh cap (${MESH_CAP})`);
 check(calls.seats().length + 1 === MESH_CAP, 'the full call holds exactly the cap');
 
-// The device's own (guardian) cap below the mesh.
+// 5715: the child cap comes from the server's ticket alone. One seat is freed: MESH_CAP - 1 seated.
+crowdLines[0].send({ type: 'space_call_leave', spaceId: SPACE });
+await quiet();
+check(calls.seats().length + 1 === MESH_CAP - 1, 'one seat free below the mesh cap');
 const D = await login(doorUrl, ben);
-D.send(join({ cap: 3 }));
-const dfull = await D.next();
-check(dfull?.type === 'space_call_error' && dfull.error === 'call_full' && dfull.cap === 3, 'the device\'s own cap below the mesh counts');
+const capOf = async (label, extra, want) => {
+  D.inbox.length = 0;
+  D.send(join(extra));
+  const r = await D.next();
+  const got = r?.type === 'space_call_error' ? r.cap : r?.type;
+  check(got === want, `${label} (${JSON.stringify(got)})`);
+  if (r?.type === 'space_call_joined') { D.send({ type: 'space_call_leave', spaceId: SPACE }); await quiet(); }
+};
+await capOf('a valid ticket with cap 3: call_full at 3', { capTicket: await capTicket(ben, { cap: 3 }) }, 3);
+await capOf('a valid ticket without cap: the mesh holds a seat for it', { capTicket: await capTicket(ben) }, 'space_call_joined');
+await capOf('a valid ticket with a cap at the mesh lowers nothing', { capTicket: await capTicket(ben, { cap: MESH_CAP }) }, 'space_call_joined');
+await capOf('no ticket: the strictest cap 2', {}, 2);
+await capOf('a bare cap the device says itself counts for nothing: 2', { cap: 7 }, 2);
+const good = await capTicket(ben);
+await capOf('a forged ticket (other key): 2', { capTicket: await capTicket(ben, { key: otherKey }) }, 2);
+await capOf('a ticket whose cap was changed after signing: 2', { capTicket: { ...(await capTicket(ben, { cap: 3 })), cap: null } }, 2);
+await capOf('a run-out ticket: 2', { capTicket: await capTicket(ben, { exp: t }) }, 2);
+await capOf('a stretched ticket (exp changed after signing): 2', { capTicket: { ...good, exp: good.exp + 1 } }, 2);
+await capOf('another device\'s ticket: 2', { capTicket: await capTicket(anna) }, 2);
+await capOf('an admission signature passed off as a cap ticket: 2', { capTicket: { ...good, signature: b64(await subtle.sign(SIGN, capKey.privateKey,
+  new TextEncoder().encode(['space-admission', SPACE, ben.id, good.exp].join('|')))) } }, 2);
+await capOf('a ticket with cap 1 (no real cap): 2', { capTicket: await capTicket(ben, { cap: 1 }) }, 2);
 
 for (const l of [A2, D, ...crowdLines]) l.ws.close();
 await srv.close?.();

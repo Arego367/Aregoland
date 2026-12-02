@@ -44,7 +44,7 @@
 //
 // 5658a — THE CALL ITSELF ON THE NODE (piece 3b). A member's device also
 // JOINS over the line, and the node keeps the seats it gave itself:
-//   in:  {type:'space_call_join', spaceId, cap?}
+//   in:  {type:'space_call_join', spaceId, capTicket?}
 //   out: {type:'space_call_joined', spaceId, participants, moderatorId, moderatorIds,
 //         guestIds, startTime, mode:'mesh', sfuAvailable, sfuThreshold, sfuUrl} — to the joining line
 //        + {type:'space_call_participant_joined', spaceId, deviceId, participantCount,
@@ -64,8 +64,14 @@
 //   * `already_joined` — the same line joins twice; another line of a seated
 //     device takes the seat over (a reconnect) and nobody hears a new join;
 //   * `call_full` — the mesh holds MESH_CAP, a node with its own SFU SFU_CAP;
-//     a child's guardian cap below the mesh (the device's own `cap`, as its
-//     app already refuses a fuller call before it rings) lowers it;
+//     a child's guardian cap below the mesh lowers it — 5715: read from the
+//     device's `capTicket` that OUR server signed (admission.js
+//     `capFromTicket`: signature against the pinned admission key, its
+//     device = the line's proven device, not run out), never from a bare
+//     `cap` the device says itself; a missing, forged, run-out or foreign
+//     ticket is the strictest cap 2 (fail-closed: the node cannot know who
+//     is a child). The same min() as the server: only a cap below MESH_CAP
+//     lowers;
 //   * the moderators: the participants on the house's moderator list
 //     (`mayModerate`, house-lists.js `computeCallModeratorAcl` — the list the
 //     node publishes to the server), never a guest; so the node also says a
@@ -129,6 +135,7 @@ export const SFU_CAP = 50;
 /** 5659a: question frames (ask, vote, key …) a device may put on the line a minute. */
 export const QA_PER_MIN = 240;
 
+import { capFromTicket, SPACE_ADMISSION_KEYS } from './admission.js';
 import {
   createCallQuestions, claimKey, keyHoldersFor, resetQuestions, askQuestion, voteQuestion,
   moderateQuestion, questionsSnapshot, questionUpdateFor, readSealed, isKeyId,
@@ -169,10 +176,12 @@ function createRate(perMin, now) {
  *    or null when the node holds no house state (then the server's set counts);
  *  - 5658a `sfu`: this node's own SFU (`{ url, threshold? }`) or null.
  *  - 5686c `blockOf(deviceId, scope)`: the active house block (house-blocks.js `find`) or null.
+ *  - 5715 `capKeys`: the keys a cap ticket is checked against (the pinned admission keys; tests only).
  */
 export function createHouseCallLine({
   spaceId, linesOf, callRoster = () => null, note = () => {}, log = () => {}, now = Date.now,
   isMember = () => false, mayModerate = () => null, sfu = null, blockOf = () => null,
+  capKeys = SPACE_ADMISSION_KEYS,
 }) {
   const signalRate = createRate(SIGNALS_PER_MIN, now);
   const actionRate = createRate(MODERATION_PER_MIN, now);
@@ -284,9 +293,13 @@ export function createHouseCallLine({
   }
 
   /** 5658a: one join from `deviceId` on `line`: true when it took a seat. */
-  function join(deviceId, line, msg) {
+  async function join(deviceId, line, msg) {
     if (!isMember(deviceId)) return false; // silent, as the server
     if (!actionRate.take(idHex(deviceId))) return false;
+    // 5715: the only wait — everything after it runs in one go, so no two joins
+    // can both see the last free seat.
+    const childCap = await capFromTicket(msg.capTicket, { deviceId: String(deviceId), nowMs: now(), keys: capKeys });
+    if (line.readyState !== undefined && line.readyState !== OPEN) return false; // closed while checking
     const error = (body) => { try { line.send(JSON.stringify({ type: 'space_call_error', spaceId, space_id: spaceId, ...body })); } catch { /* gone */ } };
     // 5686c: the call block, before any seat (the server's order: ban, then soft block).
     const block = blockOf(deviceId, 'space-call');
@@ -299,8 +312,7 @@ export function createHouseCallLine({
     const before = view();
     const seated = !!before && before.participants.some((p) => idHex(p) === idHex(deviceId));
     let cap = sfu || before?.sfu?.available ? SFU_CAP : MESH_CAP;
-    const asked = Number(msg.cap);
-    if (Number.isFinite(asked) && asked > 0 && asked < MESH_CAP) cap = Math.min(cap, Math.floor(asked));
+    if (childCap !== null && childCap < MESH_CAP) cap = Math.min(cap, childCap);
     if (before && !seated && before.participants.length >= cap) { error({ error: 'call_full', cap }); return false; }
     openCall(deviceId);
     if (k !== null) seats.delete(k);
@@ -503,7 +515,7 @@ export function createHouseCallLine({
       if (String(msg.spaceId ?? '') !== spaceId) return true;
       if (isQa) { question(deviceId, line, msg); return true; }
       const size = typeof text === 'string' ? text.length : JSON.stringify(msg).length;
-      if (type === JOIN) join(deviceId, line, msg);
+      if (type === JOIN) join(deviceId, line, msg).catch((e) => log(`house call join: ${e?.message ?? e}`));
       else if (SIGNALS.has(type)) signal(deviceId, line, msg, size);
       else action(deviceId, line, msg);
       return true;

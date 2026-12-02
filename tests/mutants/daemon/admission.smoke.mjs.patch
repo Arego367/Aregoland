@@ -7,5 +7,5 @@
 -  if (!deviceId || device_id !== deviceId) return false;
 +  // mutant 3299: any device may use another's ticket
    if (!Number.isFinite(exp) || exp <= nowMs) return false;
-   let sig;
-   try { sig = Uint8Array.from(Buffer.from(signature, 'base64')); } catch { return false; }
+   return verifySigned(signature, admissionCanonical({ space_id, device_id, exp }), keys);
+ }
