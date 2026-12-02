@@ -1,0 +1,125 @@
+# Keeps the Galaxy's test app in front (cover sheet 5704, card 0.130), like
+# iphone-keeper on the Mac. The Galaxy A17 (RZGL618P50X) holds the role `kind`
+# in the seat test app eu.aregoland.app.test. A hand walk in the REAL app
+# (kz-hand galaxy launch eu.aregoland.app, a P-check in the live world) leaves
+# that app or the home screen in front; the test app sits in the background,
+# sends nothing, and every partner's red naming kind is held back. 2.12.2026:
+# the P240 walk (5665e, 02:13-02:57 UTC) left the home screen in front and
+# kind was silent from 02:07 until a hand launched the test app at 03:20.
+# adb-steps gives the front back at a job's end (5666, Front-Back), the
+# iPhone hand at its session's end (5690, giveBackFront); the Galaxy hand runs
+# one command at a time and knows no end - so this keeper looks.
+#
+# One round (the task KZ-Galaxy-Keeper, every 5 minutes): nothing while a job
+# runs (C:\kz\runner.lock\current) or a hand touched a laptop device in the
+# last $HandQuietMin minutes (C:\kz\hand\galaxy.log) - a walk in progress, maybe
+# with the real app in front on purpose. Otherwise, when kind has sent no
+# result for $SilentMin minutes (GET dev.aregoland.eu/testgeraete/rollen, its
+# lastAt) and the app in front is not the test app, the screen is woken
+# (keycode WAKEUP, never POWER) and the test app launched - at most once in
+# $BoundMin minutes. A test app already in front is never launched again
+# (that reloads its page, 3637j); a silent test app in front is not its case.
+#
+#   kz-device laptop start <folder> galaxy-keeper install   lays this file as
+#       C:\kz\galaxy-keeper.ps1 with the task KZ-Galaxy-Keeper and runs one round
+#   kz-device laptop start <folder> galaxy-keeper state     what a round would
+#       see (silence, front app, hand and job), nothing changed; the log's tail
+#   kz-device laptop start <folder> galaxy-keeper log       its last 40 lines
+#   (no word)                                               one round - the task's call
+#
+# ASCII ONLY: Windows PowerShell 5.1 reads a file without BOM as ANSI (3273n).
+param([string]$Mode = '')
+$ErrorActionPreference = 'Continue'
+$Base = 'C:\kz'
+$Serial = 'RZGL618P50X'
+$Package = 'eu.aregoland.app.test'
+$Role = 'kind'
+$SilentMin = 20       # the longest scenario waits about 6 min on its partner
+$HandQuietMin = 20    # a hand walk waits on the phone between its commands
+$BoundMin = 30
+$RolesUrl = 'https://dev.aregoland.eu/testgeraete/rollen'
+$Task = 'KZ-Galaxy-Keeper'
+$Log = Join-Path $Base 'galaxy-keeper.log'
+$Started = Join-Path $Base 'galaxy-keeper.started'   # mtime = the keeper's last launch
+$HandLog = Join-Path $Base 'hand\galaxy.log'
+$RunnerCurrent = Join-Path $Base 'runner.lock\current'
+
+function Say([string]$line) {
+	# one line per change, not one every 5 minutes
+	$last = Get-Content $Log -Tail 1 -ErrorAction SilentlyContinue
+	if ($last -and $last.Length -gt 20 -and $last.Substring(20) -eq $line) { return }
+	Add-Content -Path $Log -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $line" -Encoding ASCII
+}
+
+$adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
+if (-not $adb -and (Test-Path 'C:\Android\sdk\platform-tools\adb.exe')) { $adb = 'C:\Android\sdk\platform-tools\adb.exe' }
+function Adb { & $adb -s $Serial @args 2>&1 | Out-String }
+
+function Front-Pkg {
+	$w = Adb shell dumpsys window
+	if ($w -match 'mCurrentFocus=Window\{\S+ \S+ ([A-Za-z0-9_.]+)/') { return $Matches[1] }
+	if ($w -match 'mCurrentFocus=Window\{\S+ \S+ ([A-Za-z0-9_.]+)\}') { return $Matches[1] }
+	return ''
+}
+# minutes since the role's last result (server clock), $null when unknown
+function Silent-Min {
+	try {
+		$r = Invoke-RestMethod -Uri $RolesUrl -TimeoutSec 15 -UseBasicParsing
+		$row = @($r.roles | Where-Object { $_.role -eq $Role }) | Select-Object -First 1
+		if (-not $row -or -not $row.lastAt) { return $null }
+		$last = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$row.lastAt).UtcDateTime
+		return [int][Math]::Floor(((Get-Date).ToUniversalTime() - $last).TotalMinutes)
+	} catch { return $null }
+}
+function Age-Min([string]$file) {
+	if (-not (Test-Path $file)) { return [int]::MaxValue }
+	return [int][Math]::Floor(((Get-Date) - (Get-Item $file).LastWriteTime).TotalMinutes)
+}
+
+switch ($Mode) {
+	'install' {
+		New-Item -ItemType Directory -Force -Path $Base | Out-Null
+		Copy-Item -Force $PSCommandPath (Join-Path $Base 'galaxy-keeper.ps1')
+		$tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $Base\galaxy-keeper.ps1"
+		schtasks.exe /Create /TN $Task /SC MINUTE /MO 5 /TR $tr /F | Out-Null
+		"galaxy-keeper: task $Task $(if ($LASTEXITCODE -eq 0) { 'laid (every 5 min)' } else { "NOT laid (schtasks $LASTEXITCODE)" })"
+		Say 'installed'
+		& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Base 'galaxy-keeper.ps1')
+		Get-Content $Log -Tail 3 -ErrorAction SilentlyContinue
+		exit 0
+	}
+	'log' { if (Test-Path $Log) { Get-Content $Log -Tail 40 } else { 'no log yet' }; exit 0 }
+	'state' {
+		schtasks.exe /Query /TN $Task 2>$null | Out-Null
+		"task $Task : $(if ($LASTEXITCODE -eq 0) { 'laid' } else { 'missing' })"
+		"$Role silent: $(Silent-Min) min (bound $SilentMin)"
+		"front on $Serial : $(if ($adb) { Front-Pkg } else { 'no adb' })"
+		"job running: $(Test-Path $RunnerCurrent); last hand command: $(Age-Min $HandLog) min ago (quiet bound $HandQuietMin)"
+		"last launch by the keeper: $(Age-Min $Started) min ago (bound $BoundMin)"
+		if (Test-Path $Log) { "- $Log (last 5)"; Get-Content $Log -Tail 5 }
+		exit 0
+	}
+	'' { }
+	default { 'galaxy-keeper install | state | log | (no word = one round)'; exit 2 }
+}
+
+# a job drives the devices right now - its own fronts are its business (5666)
+if (Test-Path $RunnerCurrent) { exit 0 }
+# a hand walk in progress - perhaps the real app in front on purpose
+if ((Age-Min $HandLog) -lt $HandQuietMin) { exit 0 }
+if (-not $adb) { Say 'no adb'; exit 0 }
+$state = (& $adb -s $Serial get-state 2>&1 | Out-String).Trim()
+if ($state -ne 'device') { Say "$Serial not on adb: $state"; exit 0 }
+$silent = Silent-Min
+if ($null -eq $silent -or $silent -lt $SilentMin) { exit 0 }
+$front = Front-Pkg
+if ($front -eq $Package) { exit 0 }
+if ((Age-Min $Started) -lt $BoundMin) { exit 0 }
+$power = Adb shell dumpsys power
+if ($power -match 'mWakefulness=(Asleep|Dozing)') { Adb shell input keyevent 224 | Out-Null; Start-Sleep -Seconds 2 }
+Adb shell monkey -p $Package -c android.intent.category.LAUNCHER 1 | Out-Null
+Set-Content -Path $Started -Value (Get-Date -Format s) -Encoding ASCII
+Start-Sleep -Seconds 6
+$now = Front-Pkg
+Say "$Role silent $silent min, front was $(if ($front) { $front } else { 'none' }) - launched ${Package}, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
+exit 0
