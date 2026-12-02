@@ -169,6 +169,15 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
   // 3510co (Aras Q355): from the moment a node gets the house's keys, §7 says it reads.
   pruefe(de.officialPrivacyS7Li3.includes('Sie arbeiten für den Gründer nur für dieses Haus und können alles im Haus lesen.'),
     '§7 says that a house\'s node works for the founder for this house only and can read everything in it');
+  // 4897u (Datenschutz-Runde 5712a): since 5523a–5686a every member's app holds a direct line to the node for all
+  // house traffic and every call's setup (5657a/5658a), so §7 names the node's view of IP, device and times for that,
+  // and the size rule (from seven) only for picture and sound.
+  pruefe(de.officialPrivacyS7Li3.includes('verbinden sich mit ihrer App direkt mit diesem Knoten')
+    && de.officialPrivacyS7Li3.includes('der Aufbau jedes Anrufs im Haus')
+    && de.officialPrivacyS7Li3.includes('laufen auch Bild und Ton über den Knoten')
+    && de.officialPrivacyS7Li3.includes('sieht der Knoten trotzdem technisch seine IP-Adresse')
+    && !de.officialPrivacyS7Li3.includes('läuft er über einen solchen Knoten'),
+    '§7 names the node\'s view of IP, device and times for all house traffic, the size rule only for picture and sound');
   for (const k of ['officialPrivacyS2P2Relay', 'officialPrivacyS2P3', 'officialPrivacyS4P3', 'officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li3', 'officialPrivacyS7Li4', 'officialPrivacyS7Li5', 'officialPrivacyS7Li6']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
   // 597ey: the extension's own part — what its package does, word for word on the static page.
   pruefe(['officialPrivacyS6ExtTitle', 'officialPrivacyS6ExtP1', 'officialPrivacyS6ExtP2', 'officialPrivacyS6ExtP3'].every((k) => typeof de[k] === 'string' && html.includes(de[k])), 'datenschutz.html carries the extension section word for word');
