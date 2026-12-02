@@ -70,3 +70,51 @@ export function tidyTestNotes(now: number = Date.now()): number {
 export function resetTestNoteTidy(): void {
   lastTidyAt = 0;
 }
+
+/**
+ * 5744: the scenarios' made-up people and devices start with this
+ * (`tm-cu-bene`). A real device id is hex only (`auth/device-id.ts`), so no
+ * real target ever carries it.
+ */
+export const MADE_UP_PREFIX = 'tm-';
+
+/** An order a scenario left for a made-up device. */
+export interface MadeUpOrder {
+  target: string;
+  kind: string | null;
+  queuedAt: string;
+}
+
+/**
+ * 5744: a scenario that hands a made-up device to a store that sends (a list
+ * with made-up viewers, deleted) parks a real delivery order for it — and a
+ * made-up device never acknowledges. `family.group-catch-up` did that every
+ * round: ~45 list revokes a day stood on every test device, each trying for
+ * eight days. The test loop sweeps every order to a made-up device after each
+ * scenario and returns the ones queued since `since` (the scenario's start),
+ * so the scenario that made them goes red instead of the queue filling
+ * silently. Only while the test loop runs; a real target is never touched.
+ */
+export async function sweepMadeUpOrders(since: number): Promise<MadeUpOrder[]> {
+  // Loaded late: the queue sits in the big lib cycle (3421).
+  const { loadOrders, removeOrders, targetDevice, targetsWithOrders } = await import('@/app/lib/delivery-queue');
+  const young: MadeUpOrder[] = [];
+  for (const target of targetsWithOrders()) {
+    if (!targetDevice(target).startsWith(MADE_UP_PREFIX)) continue;
+    const orders = loadOrders(target);
+    if (!orders.length) continue;
+    removeOrders(target, orders.map((o) => o.receipt));
+    for (const o of orders) {
+      const at = Date.parse(o.queuedAt);
+      if (!(at < since)) young.push({ target, kind: o.kind, queuedAt: o.queuedAt });
+    }
+  }
+  return young;
+}
+
+/** The red a scenario gets for the orders it left (5744); null when none. */
+export function madeUpOrdersError(left: readonly MadeUpOrder[]): string | null {
+  if (!left.length) return null;
+  const kinds = [...new Set(left.map((o) => `${o.kind ?? 'none'} → ${o.target}`))].slice(0, 4).join(', ');
+  return `left ${left.length} delivery order(s) to made-up devices: ${kinds}`;
+}

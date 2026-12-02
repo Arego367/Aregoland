@@ -16,7 +16,7 @@ import { capabilitiesFrom, withPartner, type Capability } from '@/app/lib/testmo
 import { probeDevice, type ProbeQuestion } from '@/app/lib/testmode/device-probe';
 import { CATEGORIES, orderRound, roundQueue, runnableScenarios, type Category, type LastRun, type Scenario } from '@/app/lib/testmode/scenarios';
 import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/testmode/runner';
-import { tidyTestNotes } from '@/app/lib/testmode/note-tidy';
+import { madeUpOrdersError, sweepMadeUpOrders, tidyTestNotes } from '@/app/lib/testmode/note-tidy';
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { isScriptRole, SCRIPT_ROLE_SCENARIOS } from '@/app/lib/testmode/script-roles';
 import { reportQueue, reportResult } from '@/app/lib/testmode/report';
@@ -312,6 +312,22 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
   };
 }
 
+/**
+ * 5744: every order the scenario left for a made-up device goes, and a
+ * scenario that left one is red (see {@link sweepMadeUpOrders}). A sweep that
+ * cannot run leaves the result as it was.
+ */
+async function withMadeUpOrders(r: ScenarioResult): Promise<ScenarioResult> {
+  let error: string | null = null;
+  try {
+    error = madeUpOrdersError(await sweepMadeUpOrders(r.at));
+  } catch {
+    return r;
+  }
+  if (!error) return r;
+  return { ...r, ok: false, failedStep: r.ok ? null : r.failedStep, error: r.ok ? error : `${r.error ?? ''}; ${error}` };
+}
+
 function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | null): void {
   clearPauseLimit();
   loop?.stop();
@@ -328,14 +344,15 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
     scenarios: round(caps, startWith, role),
     onScenarioStart: (s) => { setRoundBusy(true); set({ current: { scenario: s, step: null } }); },
     onStep: (s, step) => set({ current: { scenario: s, step } }),
-    report: async (r) => {
+    report: async (result) => {
       setRoundBusy(false);
       endRoundLease();
       // 3755: the build is gone from dev — the next round reloads and runs it there.
-      if (await heldForNewCode(r)) {
+      if (await heldForNewCode(result)) {
         set({ current: null });
         return;
       }
+      const r = await withMadeUpOrders(result);
       record(r);
       set({ current: null });
       // 5341b: the scenarios' deletion notes do not pile up for 180 days.

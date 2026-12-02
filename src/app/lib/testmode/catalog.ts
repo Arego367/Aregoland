@@ -2339,6 +2339,11 @@ const groupCatchUpScenario = scenarioOf({
         const picked = pickCatchUp([{ author: me, audience: null as string[] | null }], (i) => i.author, mine);
         if (picked.length !== 1) throw new Error('eine Liste für alle ginge nicht an das neue Mitglied');
       } finally {
+        // 5744: the made-up viewers go first. Deleting a list with viewers
+        // sends them a real list revoke, and a made-up device never answers —
+        // every round left two orders trying for eight days (~45 a day on
+        // every test device).
+        updateTaskList(list.id, { viewers: [] });
         removeTaskList(list.id);
       }
       if (loadTaskLists().some((l) => l.id === list.id)) throw new Error('die Testliste ist danach nicht weg');
