@@ -192,6 +192,8 @@ export function ensureTestgeraeteResultTable(db) {
   try { db.run(`ALTER TABLE testgeraete_ergebnisse ADD COLUMN metrics TEXT`); } catch {}
   // 4355o: which steps ran and why the others did not (JSON list, `readSteps`), NULL when the device did not say.
   try { db.run(`ALTER TABLE testgeraete_ergebnisse ADD COLUMN steps TEXT`); } catch {}
+  // 5731: 1 when the tester's order ran it (`auftragOf` names this scenario for the role) — CC lays no fault task for it.
+  try { db.run(`ALTER TABLE testgeraete_ergebnisse ADD COLUMN ordered INTEGER NOT NULL DEFAULT 0`); } catch {}
 }
 
 /** 4355o: at most this many steps per result, each reason at most this long. */
@@ -614,12 +616,29 @@ export function roleOf(db, alId) {
 
 export function storeResult(db, holder, v, receivedAt) {
   db.run(
-    `INSERT INTO testgeraete_ergebnisse (role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections, metrics, steps)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [holder.role, holder.device, v.scenario, v.category, v.ok ? 1 : 0, v.failedStep, v.error, v.durationMs, v.at, v.platform, v.version, receivedAt, JSON.stringify(v.sections ?? []), v.metrics ? JSON.stringify(v.metrics) : null, v.steps ? JSON.stringify(v.steps) : null],
+    `INSERT INTO testgeraete_ergebnisse (role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections, metrics, steps, ordered)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [holder.role, holder.device, v.scenario, v.category, v.ok ? 1 : 0, v.failedStep, v.error, v.durationMs, v.at, v.platform, v.version, receivedAt, JSON.stringify(v.sections ?? []), v.metrics ? JSON.stringify(v.metrics) : null, v.steps ? JSON.stringify(v.steps) : null, ranOnOrder(db, holder.role, v.scenario) ? 1 : 0],
   );
   db.run(`DELETE FROM testgeraete_ergebnisse WHERE id <= (SELECT MAX(id) FROM testgeraete_ergebnisse) - ?`, [RESULTS_KEPT]);
   dropOldResults(db, receivedAt);
+}
+
+/**
+ * 5731: did the tester's order run this result? An on-order scenario
+ * (order.ts) never runs in the round, so a role's result for the scenario its
+ * order names — open or ended, the row comes at the run's end — is the
+ * answer to that order. Read when the row is stored: a later order for
+ * another scenario replaces the role's one. Its red is the tester's to read
+ * (P152: „a red step names what is missing — set that up and start again"),
+ * so CC lays no fault task for it. No order table yet: false.
+ */
+function ranOnOrder(db, role, scenario) {
+  try {
+    return auftragOf(db, role)?.scenario === scenario;
+  } catch {
+    return false;
+  }
 }
 
 /** The rows older than RESULTS_KEPT_MS go (3976) — at most once an hour per database. */
@@ -631,19 +650,20 @@ export function dropOldResults(db, at) {
 
 /** The results after `nach`, oldest first, at most FETCH_MAX. */
 export function resultsAfter(db, nach) {
-  const cols = ['id', 'role', 'device', 'scenario', 'category', 'ok', 'failedStep', 'error', 'durationMs', 'at', 'platform', 'version', 'receivedAt', 'sections', 'metrics', 'steps'];
+  const cols = ['id', 'role', 'device', 'scenario', 'category', 'ok', 'failedStep', 'error', 'durationMs', 'at', 'platform', 'version', 'receivedAt', 'sections', 'metrics', 'steps', 'ordered'];
   const value = (col, v) => {
     if (col === 'ok') return v === 1;
+    if (col === 'ordered') return v === 1 ? true : undefined;
     if (col === 'sections') { try { const a = JSON.parse(v); return Array.isArray(a) ? a : []; } catch { return []; } }
     if (col === 'metrics' || col === 'steps') { if (v === null || v === undefined) return undefined; try { return JSON.parse(v); } catch { return undefined; } }
     return v;
   };
   return rows(
     db,
-    `SELECT id, role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections, metrics, steps
+    `SELECT id, role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections, metrics, steps, ordered
      FROM testgeraete_ergebnisse WHERE id > ? ORDER BY id LIMIT ?`,
     [nach, FETCH_MAX],
-  ).map((r) => Object.fromEntries(r.map((v, i) => [cols[i], value(cols[i], v)])));
+  ).map((r) => Object.fromEntries(r.map((v, i) => [cols[i], value(cols[i], v)]).filter(([, v]) => v !== undefined)));
 }
 
 /** The first TEST_ROLES are the app roles; the browser roles follow (3544e). */

@@ -11340,7 +11340,7 @@ const houseCallQuestions = scenarioOf({
       const child = await ctx.step('linked', async () => {
         const p = (await partners()).find((x) => x.role === SCRIPT_CHILD_ROLE);
         if (!p) throw new Error(`die Rolle ${SCRIPT_CHILD_ROLE} ist nicht vergeben — erst \`node scripts/devices/server-child.mjs setup\``);
-        if (!isContact(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} ist auf diesem Gerät kein Kontakt`);
+        if (!isContact(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} ist auf diesem Gerät kein Kontakt — erst \`server-child.mjs setup\`, dann family.child-setup`);
         if (!isMyChild(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} ist nicht als Kind dieses Kontos verknüpft — erst family.child-setup`);
         if (isLinkedChildSelfDetermined(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} steht hier auf Stufe 12 oder höher — die Verwalter-Schalter wirken erst darunter; das Konto neu einrichten`);
         return p;

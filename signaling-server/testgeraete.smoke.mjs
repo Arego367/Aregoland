@@ -97,6 +97,26 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(got.find((r) => r.scenario === 'connection.nest-carry').steps, steps, 'steps come back as stored');
     eq(got.find((r) => r.scenario === 'chat.text').steps, undefined, 'no steps: none come back');
   });
+  await check('5731: a result of the scenario the role\'s order names comes back ordered, others not', async () => {
+    ensureTestgeraeteResultTable(db);
+    ensureTestgeraeteAuftragTable(db);
+    const base = { category: 'house', ok: false, failedStep: 'linked', error: 'skript-kind ist auf diesem Gerät kein Kontakt', durationMs: 0, at: 1, platform: 'iOS', version: '0.0.4', sections: [] };
+    setAuftrag(db, { role: 'elternteil', scenario: 'house.call-questions', action: 'start', now: 100 });
+    storeResult(db, { role: 'elternteil', device: 'iPhone/iPad' }, { ...base, scenario: 'house.call-questions' }, 6_000_000_000_000);
+    storeResult(db, { role: 'elternteil', device: 'iPhone/iPad' }, { ...base, scenario: 'house.call' }, 6_000_000_000_000);
+    storeResult(db, { role: 'kind', device: 'Galaxy A17' }, { ...base, scenario: 'house.call-questions' }, 6_000_000_000_000);
+    setAuftrag(db, { role: 'elternteil', scenario: 'house.call-questions', action: 'ende', now: 200 });
+    storeResult(db, { role: 'elternteil', device: 'iPhone/iPad' }, { ...base, scenario: 'house.call-questions', at: 2 }, 6_000_000_000_000);
+    setAuftrag(db, { role: 'elternteil', scenario: 'family.child-setup', action: 'start', now: 300 });
+    const got = resultsAfter(db, 0).filter((r) => r.receivedAt === 6_000_000_000_000).map((r) => [r.role, r.scenario, r.ordered ?? false]);
+    eq(got, [
+      ['elternteil', 'house.call-questions', true],
+      ['elternteil', 'house.call', false],
+      ['kind', 'house.call-questions', false],
+      ['elternteil', 'house.call-questions', true],
+    ], 'ordered as stored; a later order for another scenario does not take the mark back');
+    db.run('DELETE FROM testgeraete_auftrag');
+  });
   await check('3964: an order starts a scenario for a role, ends once, and a new one replaces it', async () => {
     ensureTestgeraeteAuftragTable(db);
     eq(auftragOf(db, 'elternteil'), null, 'none yet');
