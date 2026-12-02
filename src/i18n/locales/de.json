@@ -9562,6 +9562,14 @@
             "drop": "Test-Ordner aus dem Nest entfernen"
           }
         },
+        "nest-mail-padded": {
+          "title": "Aufgefüllte Post aus dem Nest öffnen",
+          "steps": {
+            "row": "Aufgefüllte Zeile öffnet genau zum Eintrag",
+            "plan": "Anhang: nur die versiegelten Bytes werden geholt",
+            "open": "Anhang öffnet bis zum versiegelten Ende"
+          }
+        },
         "nest-sign-in": {
           "title": "Anmeldung beim Nest ohne Konto-Token",
           "steps": {
