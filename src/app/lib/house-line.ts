@@ -53,7 +53,8 @@ export const HOUSE_LINE_ASK_EVERY_MS = 10 * 60_000;
 export type HouseLineState = 'connecting' | 'proving' | 'open' | 'refused' | 'waiting';
 
 export type HouseLineFrame = { type?: unknown; [key: string]: unknown };
-export type HouseLineHandler = (spaceId: string, frame: HouseLineFrame) => void;
+/** 5645a: `nodeId` is the node at the other end of the line — its own frames are stamped with it, never with what a frame says. */
+export type HouseLineHandler = (spaceId: string, frame: HouseLineFrame, nodeId: string) => void;
 
 interface Line {
   spaceId: string;
@@ -173,7 +174,7 @@ function dial(line: Line): void {
       default:
         if (line.state !== 'open') return;
         for (const h of handlers) {
-          try { h(line.spaceId, msg); } catch (err) { console.warn('[house-line] handler failed', err); }
+          try { h(line.spaceId, msg, line.nodeId); } catch (err) { console.warn('[house-line] handler failed', err); }
         }
     }
   };
@@ -283,6 +284,12 @@ export function sendTextOnHouseLine(spaceId: string, text: string): boolean {
   const line = lines.get(spaceId);
   if (!line || line.state !== 'open' || !line.ws || line.ws.readyState !== WebSocket.OPEN) return false;
   try { line.ws.send(text); return true; } catch { return false; }
+}
+
+/** 5645a: the node at the other end of the house's open line, or null. */
+export function houseLineNode(spaceId: string): string | null {
+  const line = lines.get(spaceId);
+  return line?.state === 'open' ? line.nodeId : null;
 }
 
 /** Is the house's line open now? */

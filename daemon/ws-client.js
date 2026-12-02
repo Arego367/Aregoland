@@ -35,7 +35,7 @@ export function canonicalNodeHouseLineString(nodeId, url) {
   return `${nodeId}:node-house-line:v1:${url}`;
 }
 
-export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, houseLineUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null, onRevoked = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main' }) {
+export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, houseLineUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null, onRevoked = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main', onOut = null }) {
   let ws = null;
   let stopped = false;
   let signKey = null;
@@ -58,9 +58,19 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
 
   // 3510j: every frame out goes through here, so the load meter sees what the
   // node hands on to members (load.js).
+  // 5645a: `onOut(obj)` hands the node's own frames to a member also over the
+  // house line (house-node-line.js `copyOut`) — whether our server's line is
+  // up or not; true when a member line took it. The frame counts once.
   function sendFrame(obj) {
-    if (!ws || ws.readyState !== 1) return false;
-    try { ws.send(JSON.stringify(obj)); } catch (err) { log(`[ws] send-Fehler: ${err.message}`); return false; }
+    let copied = false;
+    if (onOut) {
+      try { copied = onOut(obj) === true; } catch (err) { log(`[ws] Haus-Leitung: ${err.message}`); }
+    }
+    if (!ws || ws.readyState !== 1) {
+      if (copied) load?.noteSent(obj);
+      return copied;
+    }
+    try { ws.send(JSON.stringify(obj)); } catch (err) { log(`[ws] send-Fehler: ${err.message}`); if (copied) load?.noteSent(obj); return copied; }
     load?.noteSent(obj);
     return true;
   }

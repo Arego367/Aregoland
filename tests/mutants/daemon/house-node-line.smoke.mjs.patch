@@ -1,0 +1,11 @@
+--- a/daemon/house-node-line.js
++++ b/daemon/house-node-line.js
+@@ -180,7 +180,7 @@
+     const fromFounder = onFounderSide(deviceId);
+     // As at the server: the page only from the founder, and that silently.
+     if (msg.kind === 'site' && !fromFounder) return false;
+-    const frame = { type: msg.kind === 'site' ? 'node_site' : 'node_wishes', space_id: spaceId, from: deviceId, from_founder: fromFounder, enc: msg.enc };
++    const frame = { type: msg.kind === 'site' ? 'node_site' : 'node_wishes', space_id: spaceId, from: msg.from ?? deviceId, from_founder: msg.from_founder ?? fromFounder, enc: msg.enc }; // mutant 5645a: the frame names its own sender
+     if (!drop('house', nodeFrameKey(frame))) return false;
+     void hand(frame);
+     return true;

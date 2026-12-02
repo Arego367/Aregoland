@@ -27,6 +27,7 @@ import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { grantHouse } from "@/app/lib/node-grant";
 import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+import { copyOlmToHouseLine } from "@/app/lib/house-node-line";
 /*
  * 4017d: the house's node readers, the list cache's rule, the proof string, the post's body and answer, the channel-key message and the receive check of a node's channel key are the core's (`core/src/cards/house/node_line.rs`, card 6
  * 6.141 part 10c, start module); Olm, the signatures, the sealing, the fetches
@@ -166,20 +167,22 @@ export async function sendToNodeOverOlm(args: {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const token = hausSessionToken(args.spaceId);
   if (token) headers["x-session-token"] = token;
+  const body = nodeOlmPostBody({
+    spaceId: args.spaceId, nodeId: args.nodeId, myDeviceId: args.myDeviceId, sealed,
+    senderBundle: loadLocalSignalBundle(args.myDeviceId), proof: await proofFor(args.spaceId, args.myDeviceId, args.nodeId),
+    senderPublicKeyJwk: identity.publicKeyJwk,
+  });
+  // 5645a: the same Olm message over the house line to that node
+  // (house-node-line.ts) — unless the server refused it; the node drops the
+  // copy that reaches it second, so it opens once.
   try {
-    const res = await fetch(`${BASE}/space-node/olm`, {
-      method: "POST",
-      headers,
-      body: nodeOlmPostBody({
-        spaceId: args.spaceId, nodeId: args.nodeId, myDeviceId: args.myDeviceId, sealed,
-        senderBundle: loadLocalSignalBundle(args.myDeviceId), proof: await proofFor(args.spaceId, args.myDeviceId, args.nodeId),
-        senderPublicKeyJwk: identity.publicKeyJwk,
-      }),
-    });
-    if (!res.ok) return false;
-    return nodeOlmDelivered(await res.json().catch(() => null));
+    const res = await fetch(`${BASE}/space-node/olm`, { method: "POST", headers, body });
+    const copied = res.status < 400 && copyOlmToHouseLine(args.spaceId, args.nodeId, args.myDeviceId, body);
+    if (!res.ok) return copied;
+    return nodeOlmDelivered(await res.json().catch(() => null)) || copied;
   } catch {
-    return false;
+    // Our server out of reach: the house line alone carries it.
+    return copyOlmToHouseLine(args.spaceId, args.nodeId, args.myDeviceId, body);
   }
 }
 

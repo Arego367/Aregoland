@@ -20,6 +20,7 @@
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import type { NodeOlmBundle } from '@/app/lib/node-olm-bundle';
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+import { copyPacketToHouseLine } from '@/app/lib/house-node-line';
 
 /*
  * 4017c: what each call signs, the body it sends and what the server's answer
@@ -239,9 +240,13 @@ export async function postSealedToNode(spaceId: string, nodeId: string, enc: str
       // the server stamps it `node_site` and takes it only from the founder.
       body: houseRoles<string>('nodeSealedBody', { spaceId: T(spaceId), nodeId: T(nodeId), enc: T(enc), kind: T(kind) }),
     });
-    return res.ok;
+    // 5645a: the same packet over the house line to that node (house-node-line.ts),
+    // unless the server refused it — its gates hold for both ways while it stands.
+    const copied = res.status < 400 && copyPacketToHouseLine(spaceId, nodeId, enc, kind);
+    return res.ok || copied;
   } catch {
-    return false;
+    // Our server out of reach: the house line alone carries it.
+    return copyPacketToHouseLine(spaceId, nodeId, enc, kind);
   }
 }
 

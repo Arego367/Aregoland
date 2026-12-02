@@ -159,6 +159,7 @@ import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sende
 import { answerPairKnock } from "@/app/lib/pair-knock";
 import { registerOwnHouseApplier, type OwnHouseApplier } from "@/app/lib/own-house-mirror";
 import { houseSyncPasses, isFromHouseLine, markFromHouseLine, registerHouseSyncReceiver } from "@/app/lib/house-sync-line";
+import { nodeFramePasses, wireHouseNodeLine } from "@/app/lib/house-node-line";
 import { IDENTITY_INBOX_TYPES, proveIdentitiesOnLine, proveMissingIdentitiesOnLine, registerIdentityInbox, routeIdentityFrame } from "@/app/lib/identities/inbox-identities";
 import { IDENTITIES_CHANGED_EVENT, updateIdentity } from "@/app/lib/identities/registry";
 import { listIdentityKeyIds, readIdentityKeys } from "@/app/lib/identities/keys";
@@ -2682,6 +2683,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         // only while the founder's grant for that node is on; every record
         // inside is checked against its own signer (`space-wishes.ts`).
         if (msg.type === 'node_wishes') {
+          // 5645a: the same frame also comes over the house's node line (house-node-line.ts); the copy over the other way is dropped before it is opened.
+          if (!nodeFramePasses('server', msg as { type?: unknown; enc?: unknown; olm_message?: unknown })) return;
           applyIncomingNodeWishes(msg as { space_id?: unknown; node_id?: unknown; enc?: unknown }).catch(() => {});
           return;
         }
@@ -2690,6 +2693,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         // opened only through the house's current grant for that node, then
         // handed to the handler of its kind (`node-member-line.ts`).
         if (msg.type === 'node_olm_from') {
+          // 5645a: the same frame also comes over the house's node line (house-node-line.ts); the copy over the other way is dropped before it is opened.
+          if (!nodeFramePasses('server', msg as { type?: unknown; enc?: unknown; olm_message?: unknown })) return;
           void import('@/app/lib/node-member-line').then((m) => m.applyIncomingNodeOlm(msg as Record<string, unknown>)).catch(() => {});
           return;
         }
@@ -2697,6 +2702,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         // 3400: a visitor reported the house's public page — its node sealed the
         // report to this (founder) device; node and house stamped by the server.
         if (msg.type === 'node_report') {
+          // 5645a: the same frame also comes over the house's node line (house-node-line.ts); the copy over the other way is dropped before it is opened.
+          if (!nodeFramePasses('server', msg as { type?: unknown; enc?: unknown; olm_message?: unknown })) return;
           applyIncomingPageReport(msg as { space_id?: unknown; node_id?: unknown; enc?: unknown }).catch(() => {});
           return;
         }
@@ -4766,6 +4773,8 @@ export function useInboxListener(args: InboxListenerArgs) {
     // as the server's copy, marked so the duplicate of the other way is dropped.
     const houseLineSync = (inbox: { handleMessage: typeof handleMessage }) =>
       (text: string) => inbox.handleMessage(currentWs as WebSocket, markFromHouseLine({ data: text } as MessageEvent));
+    // 5645a: the node's own frames (Wünsche, Olm, page reports) over its house line.
+    wireHouseNodeLine();
     const ownHouseAppliers: Array<() => void> = [
       registerOwnHouseApplier(identity.deviceId, ownHouseApplier(pageInbox)),
       registerHouseSyncReceiver(identity.deviceId, houseLineSync(pageInbox)),

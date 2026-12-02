@@ -56,6 +56,7 @@ import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
 import { createHouseRooms, restrictedReaders } from './house-rooms.js';
 import { createHouseSyncLine } from './house-sync-line.js';
 import { createHouseKeysLine } from './house-keys-line.js';
+import { createHouseNodeLine } from './house-node-line.js';
 import { computeRestrictedChannelAcls } from './house-lists.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -222,6 +223,9 @@ async function main() {
   let houseLine = null;
   // 5642a: … and the house's rooms on it (house-rooms.js), with the state they ask.
   let houseRooms = null;
+  // 5645a: … and the node's own frames on it (house-node-line.js), with the handlers they reach.
+  let houseNodeLine = null;
+  let handlersRef = null;
   let heldHouseState = null;
   // 3510cq: … and it is a leaf of the house's MLS group (node-mls.js); the
   // Welcome is taken only from the founder's side of that house state.
@@ -336,7 +340,9 @@ async function main() {
         if (houseSyncLine?.onFrame(deviceId, msg, line, text)) return;
         // 5644a: a channel key to its reader's lines, a sync ask to the founder's.
         if (houseKeysLine?.onFrame(deviceId, msg, line, text)) return;
-        houseRooms.onFrame(deviceId, msg, line, text);
+        // 5645a: a Wünsche/page packet or an Olm message to this node itself.
+        if (houseNodeLine?.onFrame(deviceId, msg, line, text)) return;
+        if (houseRooms.onFrame(deviceId, msg, line, text)) houseNodeLine?.onRoomFrame(deviceId, msg);
       },
       onClose: (line) => houseRooms.onClose(line),
       onLines: diag ? (c) => diag.setState('house_lines', String(c.lines)) : () => {},
@@ -354,6 +360,21 @@ async function main() {
       founderSide: () => founderSideOf(heldHouseState),
       // No founder line open: the node answers with the asker's view, as for the server's node_sync_request.
       answerSelf: (id) => houseSync ? houseSync.answer({ requester_id: id, space_id: pairing.space_id }) : Promise.resolve({ sent: false }),
+    });
+    // 5645a: … and the node's own frames with the members, under the server's gates (house-node-line.js).
+    houseNodeLine = createHouseNodeLine({
+      spaceId: pairing.space_id, nodeId: pairing.node_id, log,
+      linesOf: (id) => houseLine.linesOf(id),
+      roomLines: (room) => houseRooms.linesIn(room),
+      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id),
+      founderSide: () => founderSideOf(heldHouseState),
+      grantActive: () => !!(heldHouseState?.nodeGrants ?? []).find((g) => g?.node_id === pairing.node_id && g.active),
+      mayRead: (channelId, id) => {
+        const list = restrictedReaders(heldHouseState, computeRestrictedChannelAcls).get(channelId);
+        return !list || list.has(String(id).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase());
+      },
+      // As if our server had sent it: the answers go back through the same send (and its copy).
+      dispatch: (msg) => handlersRef ? handlersRef.dispatch(msg, (f) => { wsClientRef?.send(f); }) : false,
     });
     houseLine.server.on('listening', () => log(`[line] Haus-Leitung offen (Port ${houseLine.server.address().port}${cfg.houseLine.tls ? ', TLS' : ', ohne TLS'})`));
     houseLine.server.on('error', (err) => log(`[line] Haus-Leitung nicht offen: ${err.code ?? err.message}`));
@@ -388,6 +409,7 @@ async function main() {
     admission,
     mlsCommitter,
   });
+  handlersRef = handlers;
 
   let stopUpkeep = null;
   let rotateTimer = null;
@@ -426,7 +448,12 @@ async function main() {
     wsUrl: cfg.wsUrl,
     identity,
     pairing,
-    handlers,
+    // 5645a: what the server already brought over the house line is not handled twice.
+    handlers: houseNodeLine
+      ? { dispatch: (msg, send) => (houseNodeLine.passes(msg) ? handlers.dispatch(msg, send) : Promise.resolve(true)) }
+      : handlers,
+    // 5645a: the node's own frames to a member also over its house line.
+    onOut: houseNodeLine ? (f) => houseNodeLine.copyOut(f) : null,
     reconnectDelayMs: cfg.reconnectDelayMs,
     log,
     livekit: cfg.livekit,

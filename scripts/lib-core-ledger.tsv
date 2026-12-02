@@ -95,6 +95,7 @@ src/app/lib/header-appearance.ts	VIEW	0	screens: header look settings
 src/app/lib/held-page-timer.ts	GLUE	0	platform: hold-aware timer
 src/app/lib/help-target.ts	GLUE	0	platform: pending nav target
 src/app/lib/house-rooms.ts	GLUE	0	platform: mirrors a house room socket onto the node's house line, drops the copy arriving over the other way (5642a)
+src/app/lib/house-node-line.ts	GLUE	0	platform: copies the node packets and Olm messages onto the node's house line, hands the node's own frames from it to their openers, drops the copy arriving over the other way (5645a)
 src/app/lib/house-sync-line.ts	GLUE	0	platform: copies each /space-sync envelope onto the node's house line, hands the node's copy to the inbox, drops the copy arriving over the other way (5643a); channel keys and sync asks the same way (5644a)
 src/app/lib/identities/identity-al-id.ts	GLUE	0	platform: fetch AL-ID
 src/app/lib/identities/identity-signal.ts	GLUE	0	platform: key prep

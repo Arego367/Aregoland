@@ -181,6 +181,15 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
         for (const line of [...set]) if (!mayEnter(line._houseDevice, parsed)) leave(line, room);
       }
     },
+    /**
+     * 5645a: the lines sitting in `room` that may still be there (the node's
+     * backfill goes only to the asker's lines in the very room, house-node-line.js).
+     */
+    linesIn(room) {
+      const parsed = parseHouseRoom(room, spaceId);
+      if (!parsed) return [];
+      return [...(rooms.get(room) ?? [])].filter((line) => line.readyState === OPEN && mayEnter(line._houseDevice, parsed));
+    },
     /** For the diagnosis and tests: room → number of lines. */
     counts: () => Object.fromEntries([...rooms].map(([r, s]) => [r, s.size])),
   };
