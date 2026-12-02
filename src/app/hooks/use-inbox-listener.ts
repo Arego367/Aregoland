@@ -1,4 +1,6 @@
 import { clockStamp } from "@/app/lib/clock-format";
+// 5689: content-free lines on the iPhone shell's console for the pairing check.
+import { nativeDeviceLog } from "@/app/lib/native/bridge";
 import { listenEarly } from "@/app/lib/early-events";
 import { wireName } from "@/app/lib/shareable-name";
 import { acceptDeviceHoldNotice, onDeviceHoldChanged, CHILD_DEVICE_HOLDS_CHANGED_EVENT } from "@/app/lib/device-hold";
@@ -1162,6 +1164,7 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Auth-Handshake Antwort
         if (msg.type === 'auth_ok') {
+          nativeDeviceLog(`signal: auth_ok proven=${msg.proven !== false ? 1 : 0}`);
           // 1247: Zuerst den Zustand DIESER Sitzung verbuchen. `proven:false`
           // heißt: der Server hat die ID nur als Behauptung genommen und stellt
           // an diese Verbindung nichts zu (Riegel vor `onlineUsers`, S17). Das
@@ -1840,6 +1843,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Entschlüsseln ist kein Ja: beigetreten wird erst mit dem Kurzcode, den
         // nur der Koppler zeigt (1301ab, `AnchorInbox.pick` in pairing-code-gate.ts).
         if (msg.type === 'device_add_anchor' && typeof msg.sealed === 'string') {
+          nativeDeviceLog('pairing: anchor arrived');
           window.dispatchEvent(new CustomEvent('aregoland-device-add-anchor', {
             detail: { sealed: msg.sealed, from: typeof msg.from === 'string' ? msg.from : null },
           }));
@@ -4940,6 +4944,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       frameKeys.set(ws, { hex: frameHex, key: importFrameKey(frameHex) });
 
       ws.onopen = () => {
+        nativeDeviceLog('signal: line open');
         if (currentWs === ws) startBeat(ws);
         void handleOpen(ws).catch(() => {});
       };
@@ -4963,7 +4968,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         void next.then(() => { if (inOrder === next) inOrder = null; });
       };
       ws.onerror = () => {};
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
+        nativeDeviceLog(`signal: line closed code=${typeof ev?.code === 'number' ? ev.code : '?'}`);
         // Aufgabe 310: Reconnect nur planen, wenn der aktive Socket gekappt wird.
         // Ein verwaister Alt-Socket (currentWs zeigt bereits auf einen neueren)
         // darf beim Schließen KEINEN Reconnect planen — sonst kaskadieren die

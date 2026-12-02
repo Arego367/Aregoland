@@ -94,7 +94,30 @@ must() {
 	say "FAILED: $* — $(printf '%s\n' "$out" | head -2 | tr '\n' ' ')"
 	shot failed
 	h screen --no-shot | head -60
+	console_show
 	exit 1
+}
+# 5689l: what the real app's page says about its line and the anchor — the
+# page's content-free lines (`AregoPage …`, nativeDeviceLog: „signal: auth_ok
+# proven=1", „pairing: anchor arrived", „pairing: anchor not opened <why>")
+# stand only on the app's console (the system log did not carry them). Part 1
+# starts the real app WITH its console, detached so it outlives the job (its
+# end would end the app); part 2, a failure and `release` show and end it.
+# Measured 03.12: a probe anchor sent to the waiting iPhone arrived at once.
+CONSOLE=$BASE/iphone-walk.console
+CONSOLE_PID=$BASE/iphone-walk.console.pid
+console_stop() { [ -f "$CONSOLE_PID" ] && kill "$(cat "$CONSOLE_PID")" 2>/dev/null; rm -f "$CONSOLE_PID"; }
+console_start() {
+	console_stop
+	nohup xcrun devicectl device process launch --console --terminate-existing --device "$udid" "$REAL" >"$CONSOLE" 2>&1 </dev/null &
+	echo $! >"$CONSOLE_PID"
+	disown 2>/dev/null || true
+	say "  the real app started with its console read (AregoPage lines)"
+}
+console_show() {
+	[ -s "$CONSOLE" ] || { say "  no console lines read"; return 0; }
+	echo "— the real app's console lines (AregoPage):"
+	tr -d '\r' <"$CONSOLE" | grep -a '^AregoPage' | grep -av 'Brücke verbunden' | tail -30 | cut -c1-200
 }
 shot() {
 	xcrun devicectl device capture screenshot --device "$udid" --destination "$RESULT/iphone-$1.png" >/dev/null 2>&1 &&
@@ -240,6 +263,8 @@ case "$part" in
 		exit 0
 		;;
 	release)
+		console_show
+		console_stop
 		release
 		[ "${1:-}" = keep ] || loop resume
 		exit 0
@@ -264,7 +289,10 @@ case "$part" in
 		xcrun devicectl device uninstall app --device "$udid" "$REAL" 2>&1 | tail -1
 		xcrun devicectl device install app --device "$udid" "$BUILD" 2>&1 | tail -2
 		say "now: $(installed_version)"
-		real_front 10
+		h stop >/dev/null
+		sleep 2
+		console_start
+		sleep 10
 		notify_ask
 		# language and privacy consent, each only if it shows
 		try tap "Deutsch"
@@ -294,6 +322,9 @@ case "$part" in
 		hold 60
 		# part 1 left the real app in front; launch only makes sure of it
 		real_front 3
+		# the field comes once the Linux app's anchor arrived — give it a minute
+		h wait "~Code vom anderen Gerät|~Code from the other device" --secs 60 >/dev/null ||
+			say "  no code field after 60 s — the anchor did not arrive (console lines below)"
 		if ! h tap "~Code vom anderen Gerät|~Code from the other device" >/dev/null; then
 			say "  no code field by its label — typing into it by name"
 		fi
@@ -313,6 +344,8 @@ case "$part" in
 		h screen --no-shot | head -40
 		shot wolke
 		say "the iPhone is a device of the live account; the test app comes back"
+		console_show
+		console_stop
 		release
 		loop resume
 		;;

@@ -1,4 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useId } from "react";
+// 5689: content-free lines on the iPhone shell's console for the pairing check.
+import { nativeDeviceLog } from "@/app/lib/native/bridge";
 import { restoreIdentitiesFromVault } from "@/app/lib/identities/identity-recovery";
 import DeviceHoldWaitingNotice from "./DeviceHoldWaitingNotice";
 import { useTranslation } from "@/i18n/react";
@@ -385,7 +387,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
     // Siegel-Schlüssel anlegt (einmalig) und ihn in den Code aufnimmt.
     let cancelled = false;
     void buildDeviceAddQrPayload(identity).then((code) => {
-      if (!cancelled) setDeviceQr(code);
+      if (!cancelled) { setDeviceQr(code); nativeDeviceLog("pairing: code shown, waiting for the anchor"); }
     }).catch(() => {
       if (!cancelled) setDeviceError(t("onboarding.deviceAddError"));
     });
@@ -410,7 +412,13 @@ export default function OnboardingScreen({ onComplete }: Props) {
         setDeviceLegacySeen(deviceInbox.current.hasLegacy);
         setDeviceCodedSeen(deviceInbox.current.hasCoded);
         setDeviceState((cur) => (cur === "waiting" || cur === "error" ? "code" : cur));
-      }).catch(() => { /* fremder oder kaputter Anker — weiter warten */ });
+        nativeDeviceLog(`pairing: anchor opened code=${decoded.pairCode ? 1 : 0}`);
+      }).catch((err) => {
+        /* fremder oder kaputter Anker — weiter warten */
+        // 5689: content-free — the error's name/code only (e.g. device_pairing_bad_anchor, OperationError).
+        const why = err instanceof Error ? (err.message.startsWith("device_pairing_") ? err.message : err.name) : "unknown";
+        nativeDeviceLog(`pairing: anchor not opened ${why}`);
+      });
     };
     window.addEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
     return () => window.removeEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
@@ -516,6 +524,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
           }
         } catch (err) {
           console.error("Gerät-Pairing fehlgeschlagen:", err);
+          nativeDeviceLog(`pairing: join failed ${err instanceof Error ? (/^[a-z_]+$/.test(err.message) ? err.message : err.name) : "unknown"}`);
           deviceProcessed.current = false;
           setDeviceState("error");
           // 1951b: Der Server hält das Gerät für den Verwalter an — der Grund steht darüber.
