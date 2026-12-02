@@ -114,6 +114,7 @@ import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
 import { signiereFreigabe } from './transfer-approval.js';
 import { signAdmission, admissionForRelay } from './space-admission.js';
+import { signCapTicket, capForTicket } from './call-cap-ticket.js';
 import { attestFrame, readFrameKey } from './server-frame-proof.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate, generateKeyPairSync, createPrivateKey, createPublicKey } from 'crypto';
 import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
@@ -5536,6 +5537,10 @@ const joinRequestRateLimit = new Map(); // userId → [timestamp, ...]
 // device asks a few times a call at most.
 const admissionRateLimit = new Map(); // deviceId → [timestamp, ...]
 const ADMISSIONS_PER_MINUTE = 20;
+// 5714a: child call cap tickets per proven caller — a ticket lives 6 h and is
+// renewed at half its life, on foreground and when a house line opens.
+const capTicketRateLimit = new Map(); // deviceId → [timestamp, ...]
+const CAP_TICKETS_PER_MINUTE = 10;
 // 2912v: open invite codes per issuer (POST /invite).
 const INVITE_OPEN_CODES_MAX = 500;
 // 2912v: POST /space-sync-request per requester.
@@ -20484,6 +20489,54 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       res.end(JSON.stringify({ ticket }));
     } catch (err) {
       console.error('[Einlass-3299] POST /space-admission fehlgeschlagen:', err?.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── 5714a: the child call cap ticket for the house's node ─────────────────
+  //
+  // `POST /call-cap-ticket` (proven session, no body): the device gets a ticket
+  // signed by us (`call-cap-ticket.js`, 6 h) naming itself and the call cap
+  // that holds for it — the guardian's `max_call_participants` read as the
+  // join gate below reads it (`effectiveChildSwitches`: from FSK 12 none), and
+  // only when it is a real limit (below MAX_SPACE_CALL_PARTICIPANTS), else
+  // `cap: null`. Every device gets one, child or not, so the ticket says
+  // nothing about who is a child; it names no house and no call (4724w,
+  // 3404). The node checks it offline (5715) and takes a missing one as the
+  // strictest cap. Not signed in is 401 `not_proven`; no key (dev) is 503
+  // `admission_key_missing`. Nothing is stored.
+  if (req.method === 'POST' && req.url === '/call-cap-ticket') {
+    try {
+      const caller = provenCallerFromSession(req);
+      if (!caller) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_proven' }));
+        return;
+      }
+      if (!takeRateSlot(capTicketRateLimit, String(caller), CAP_TICKETS_PER_MINUTE, 60_000)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      let cap = null;
+      const rows = db ? db.exec(`SELECT max_call_participants FROM user_auth WHERE device_id = ?`, [String(caller)]) : [];
+      if (rows.length && rows[0].values.length) {
+        const { max_call_participants: maxParticipants } =
+          effectiveChildSwitches(String(caller), undefined, rows[0].values[0][0]);
+        cap = capForTicket(maxParticipants, MAX_SPACE_CALL_PARTICIPANTS);
+      }
+      const ticket = await signCapTicket({ device_id: String(caller), cap });
+      if (!ticket) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'admission_key_missing' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ticket }));
+    } catch (err) {
+      console.error('[Anruf-Deckel-5714] POST /call-cap-ticket fehlgeschlagen:', err?.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal' }));
     }

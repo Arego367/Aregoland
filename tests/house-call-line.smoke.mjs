@@ -20,6 +20,9 @@
 //   7. 5659a: the call's questions over the node too: a question frame is
 //      copied, the node's question for the other and the anonymous one reach
 //      both without the asker; which node question frames the questions take
+//   8. 5714a: the join carries the identity's server-signed `capTicket` and no
+//      self-said `cap`; without a held ticket it goes bare and a new ticket is
+//      asked for on the side
 //
 // Run: `npx tsx tests/house-call-line.smoke.mjs`.
 
@@ -92,11 +95,12 @@ const state = { founderId: F.deviceId, members: [{ deviceId: F.deviceId, roles: 
 const OTHER = "AC-0000-0000-0000-0000-0000-00A1"; // a third participant without a line
 let roster = { participants: [F.deviceId, B.id, OTHER], moderatorId: F.deviceId, moderatorIds: [F.deviceId], guestIds: [], mode: "mesh" };
 let srv = null;
+const appJoins = [];
 const handOver = createHouseCallLine({ spaceId: SPACE, linesOf: (id) => srv.linesOf(id), callRoster: () => roster,
   isMember: (id) => state.members.some((m) => m.deviceId === id) });
 srv = startHouseLineServer({ port: 0, host: "127.0.0.1", spaceId: SPACE, nodeId: NODE,
   houseState: () => state, anchor: () => null,
-  onFrame: (id, msg, l, text) => { handOver.onFrame(id, msg, l, text); } });
+  onFrame: (id, msg, l, text) => { if (msg?.type === "space_call_join" && id === F.deviceId) appJoins.push(msg); handOver.onFrame(id, msg, l, text); } });
 await new Promise((r) => srv.server.once("listening", r));
 const url = `ws://127.0.0.1:${srv.server.address().port}`;
 localStorage.setItem(`aregoland_house_lines_${SPACE}`, JSON.stringify([{ nodeId: NODE, url }]));
@@ -198,6 +202,30 @@ ok(await until(() => got7.some((f) => f.type === "space_call_qa_question" && f.q
 ok(call.takeHouseQuestionFrame("space_call_qa_question", false) && !call.takeHouseQuestionFrame("space_call_qa_question", true), "7 a node question counts only while the server's line is down");
 ok(call.takeHouseQuestionFrame("space_call_qa_key_request", true) && call.takeHouseQuestionFrame("space_call_qa_key_share", true), "7 a key request or share always (the asker may reach us over the node only)");
 off7();
+
+console.log("8. 5714a: the join carries the cap ticket, never a self-said cap");
+{
+  const { setSessionToken } = await import("../src/app/auth/session-token.ts");
+  setSessionToken("tok-8");
+  const asked = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, init) => { asked.push({ url: String(u), init }); return new Response(JSON.stringify({ error: "admission_key_missing" }), { status: 503 }); };
+  appJoins.length = 0;
+  ok(call.joinCallOverHouseLine(SPACE, F.deviceId), "8 a join without a held ticket went");
+  ok(await until(() => appJoins.length === 1), "8 … and reached the node");
+  ok(!("capTicket" in appJoins[0]) && !("cap" in appJoins[0]), "8 … bare: no ticket, no self-said cap");
+  ok(await until(() => asked.some((a) => a.url.endsWith("/call-cap-ticket") && a.init.headers["x-session-token"] === "tok-8")), "8 … and a ticket was asked for on the side, with the session");
+  const ticket = { v: 1, device_id: F.deviceId, cap: 3, exp: Date.now() + 5 * 3600_000, signature: "c2ln" };
+  localStorage.setItem(`aregoland.callCapTicket.v1.${F.deviceId}`, JSON.stringify(ticket));
+  asked.length = 0;
+  appJoins.length = 0;
+  ok(call.joinCallOverHouseLine(SPACE, F.deviceId), "8 a join with a held ticket went");
+  ok(await until(() => appJoins.length === 1), "8 … and reached the node");
+  ok(JSON.stringify(appJoins[0].capTicket) === JSON.stringify(ticket) && !("cap" in appJoins[0]), "8 … carrying the ticket as it was signed, no cap beside it");
+  await wait(100);
+  ok(asked.length === 0, "8 … a ticket in its first half asks nobody");
+  globalThis.fetch = realFetch;
+}
 
 line.stopHouseLines();
 b.ws.close();

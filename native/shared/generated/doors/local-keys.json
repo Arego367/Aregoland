@@ -22,6 +22,14 @@
       "declaredIn": "src/app/lib/auto-fetch-limit.ts"
     },
     {
+      "name": "aregoland.callCapTicket.v1.",
+      "family": true,
+      "reach": {
+        "stays": "cache"
+      },
+      "declaredIn": "src/app/lib/call-cap-ticket.ts"
+    },
+    {
       "name": "aregoland.cloud.firstSetup.done.v1.",
       "family": true,
       "reach": {

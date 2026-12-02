@@ -51,7 +51,7 @@
 import { onHouseLineFrame, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
 import { TwoWayDedupe } from '@/app/lib/house-rooms';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { childMaxCallParticipants } from '@/app/lib/child-lock';
+import { callCapTicketDue, heldCallCapTicket, renewCallCapTicket } from '@/app/lib/call-cap-ticket';
 
 /** What the app sends that also goes over the house line. */
 export const CALL_FRAMES_OUT: ReadonlySet<string> = new Set([
@@ -94,17 +94,20 @@ export function copyCallFrameToHouseLine(spaceId: string | null, myDeviceId: str
 
 /**
  * 5658a: join `spaceId`'s call over the house's line too — as the identity the
- * line logged in as, with this device's own guardian cap when it has one
- * below the mesh (the node lowers the call's cap with it, as the server does
- * with the stored switch). True when it went.
+ * line logged in as. 5714a: with the identity's server-signed call cap ticket
+ * (`capTicket`, call-cap-ticket.ts) instead of a self-said cap — the node
+ * lowers the call's cap with the ticket's, as the server does with the stored
+ * switch, and takes a missing ticket as the strictest cap. A missing or
+ * half-spent ticket is asked for anew on the side (the next join carries it).
+ * True when it went.
  */
 export function joinCallOverHouseLine(spaceId: string | null, myDeviceId: string | null): boolean {
   if (!spaceId || !myDeviceId) return false;
   if (idHex(hausIdentity(spaceId)?.deviceId) !== idHex(myDeviceId)) return false;
-  let cap: number | null = null;
-  try { cap = childMaxCallParticipants(); } catch { cap = null; }
+  const capTicket = heldCallCapTicket(hausIdentity(spaceId)?.deviceId);
+  if (callCapTicketDue(capTicket)) void renewCallCapTicket(spaceId);
   const frame: HouseLineFrame = { type: 'space_call_join', spaceId };
-  if (cap !== null && Number.isFinite(cap) && cap > 0) frame.cap = Math.floor(cap);
+  if (capTicket) frame.capTicket = capTicket;
   return sendOnHouseLine(spaceId, frame);
 }
 

@@ -1,0 +1,11 @@
+--- a/src/app/lib/call-cap-ticket.ts
++++ b/src/app/lib/call-cap-ticket.ts
+@@ -101,7 +101,7 @@
+     const res = await fetch(`${BASE}/call-cap-ticket`, { method: 'POST', headers: { 'x-session-token': token } });
+     if (!res.ok) return held;
+     const ticket = readCallCapTicket((await res.json() as { ticket?: unknown }).ticket);
+-    if (!ticket || ticket.device_id !== deviceId) return held;
++    if (!ticket) return held; // mutant 5714a: a ticket for another device is kept
+     writeLocal(ticketKey(deviceId), JSON.stringify(ticket));
+     planRenewal(spaceId, ticket);
+     return ticket;

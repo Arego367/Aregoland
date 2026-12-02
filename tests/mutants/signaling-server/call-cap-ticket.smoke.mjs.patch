@@ -1,0 +1,11 @@
+--- a/signaling-server/call-cap-ticket.js
++++ b/signaling-server/call-cap-ticket.js
+@@ -50,7 +50,7 @@
+  */
+ export function capForTicket(maxParticipants, meshCap) {
+   const n = Number(maxParticipants);
+-  if (!Number.isFinite(n) || n <= 0 || n >= meshCap) return null;
++  if (!Number.isFinite(n) || n <= 0 || n >= meshCap || true) return null; // mutant 5714a: the guardian cap never reaches the ticket
+   return Math.max(2, Math.floor(n));
+ }
+ 

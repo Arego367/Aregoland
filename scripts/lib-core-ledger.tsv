@@ -34,6 +34,7 @@ src/app/lib/calendar-share.ts	ADAPTER	0	hands on: delegates to calendar-invitati
 src/app/lib/call-accept-handover.ts	GLUE	0	platform: handover polling timer
 src/app/lib/call-audio-route.ts	VIEW	0	screens: which sound-output button the call bar paints from the shell's routes (4470)
 src/app/lib/call-announcement.ts	GLUE	0	platform: announcer state store
+src/app/lib/call-cap-ticket.ts	GLUE	0	platform: fetches the server-signed call cap ticket (POST /call-cap-ticket), keeps it per identity on the device and renews it at half its life, on foreground and at a house line opening (5714a)
 src/app/lib/call-diagnostics.ts	TEST	0	test mode: call diagnostics log, ICE tally
 src/app/lib/call-ring-confirm.ts	VIEW	0	screens: dial overlay state
 src/app/lib/call-ring-sync.ts	GLUE	0	platform: device-sync broadcast, 30s freshness
