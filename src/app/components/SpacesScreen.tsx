@@ -1502,7 +1502,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [newRoleColor, setNewRoleColor] = useState<string>("blue");
   // 2912am: the founder's admin switch for blocking/banning could not be signed.
   const [adminModerateFailed, setAdminModerateFailed] = useState(false);
-  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false, moderateWishes: false });
+  // 5730: every right of a new role starts off (2912am „standard ausgeschaltet“).
+  const emptyRolePerms = (): CustomRole["permissions"] => ({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false, moderateWishes: false });
+  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>(emptyRolePerms);
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   // 187k (Weg 2): aktuell geöffnete Rolle in der „Mitglieder dieser Rolle"-
   // Ansicht. Hält den Rollen-Bezeichner (built-in `admin` oder Custom-Rollen-
@@ -8657,6 +8659,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setShowCreateChannel(true);
   };
 
+  // 5730: one reset for the role form — closing the editor, opening „Rolle
+  // erstellen“ and saving all start the next form empty. Closing an editor with
+  // the X kept its switches, and „Rolle erstellen“ then opened with them (a new
+  // role with „Sperren und bannen“ already on).
+  const resetRoleForm = () => {
+    setNewRoleName(""); setNewRoleColor("blue");
+    setNewRolePerms(emptyRolePerms());
+    setEditingRoleId(null);
+  };
+  const startCreateRole = () => {
+    resetRoleForm();
+    setShowCreateRole(true);
+  };
+
   const startEditRole = (cr: CustomRole) => {
     setNewRoleName(cr.name);
     setNewRoleColor(toEventColor(cr.color));
@@ -14925,13 +14941,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <AddEntryButton
                           size="sm"
                           label={t('spaces.createRole')}
-                          onClick={() => setShowCreateRole(true)}
+                          onClick={startCreateRole}
                         />
                       ) : (
                         <div className="bg-surface border border-accent/30 rounded-xl p-4 space-y-3">
                           <div className="flex items-center justify-between">
                             <h4 className="text-sm font-bold">{editingRoleId ? t('spaces.editRole') : t('spaces.createRole')}</h4>
-                            <button onClick={() => { setShowCreateRole(false); setEditingRoleId(null); setNewRoleName(""); setNewRoleColor("blue"); }} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={18} aria-hidden="true" /></button>
+                            <button onClick={() => { setShowCreateRole(false); resetRoleForm(); }} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={18} aria-hidden="true" /></button>
                           </div>
                           <div className="flex items-center gap-2">
                             {/* Fehlerzeile gehört jetzt dem Feld (0.1.37): Gefahr-Rolle
@@ -15040,10 +15056,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 // 925: Matrix-Änderung → mit Nachweis speichern.
                                 saveRoleSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
                               }
-                              setNewRoleName(""); setNewRoleColor("blue");
-                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false, moderateWishes: false });
+                              resetRoleForm();
                               setShowCreateRole(false);
-                              setEditingRoleId(null);
                             }}
                             disabled={!newRoleName.trim() || !!roleNameError}
                             block

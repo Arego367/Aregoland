@@ -3518,13 +3518,29 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const nodeGrantsSig3510 = (gs: any[] | undefined) => JSON.stringify((gs ?? []).map((g: any) => [g.node_id, g.issued_at]).sort());
                 const nodeGrantsChanged3510 = !!nodeGrantsNext3510
                   && nodeGrantsSig3510(nodeGrantsNext3510) !== nodeGrantsSig3510(localSpace.nodeGrants);
+                // 5730: the role matrix passes the version gate like the
+                // grants above — it is verified and LWW over its signed
+                // `updated_at` (`resolveIncomingRoleMatrix` takes only a
+                // strictly newer one), so a not-newer sync cannot harm it. It
+                // must: a member whose counter stood level with or ahead of the
+                // founder's (its own changes, the stale-post step 4009bc) lost
+                // the founder's role edit here for good, and the silent re-sign
+                // (`maintainRoleMatrix`) bumps no version at all. A right
+                // switched off and on again never came back to its holder.
+                // Same guards as the full path: the founder it was resolved
+                // against, and no local edit since the snapshot.
+                const matrixChanged5730 = bypassFounderId863 === resolvedFounderId863
+                  && matrix925.via === 'incoming'
+                  && canonicalRoleMatrix(localSpace.customRoles) === matrixSnapCanon925
+                  && (localSpace.roleMatrix?.updated_at ?? null) === (snap863?.roleMatrix?.updated_at ?? null);
                 const changed = rosterSig(authedMembers863, roster.removedMembers) !== rosterSig(localSpace.members ?? [], localSpace.removedMembers ?? []);
-                if (changed || delChanged863 || alIdChanged1107 || fskChanged1151 || folderPoliciesChanged2957 || nodeGrantsChanged3510) {
+                if (changed || delChanged863 || alIdChanged1107 || fskChanged1151 || folderPoliciesChanged2957 || nodeGrantsChanged3510 || matrixChanged5730) {
                   existing[idx] = {
                     ...localSpace,
                     members: authedMembers863,
                     removedMembers: roster.removedMembers,
                     ...(delChanged863 ? { roleDelegations: delegations863 } : {}),
+                    ...(matrixChanged5730 ? { customRoles: matrix925.customRoles, roleMatrix: matrix925.roleMatrix } : {}),
                     ...(alIdChanged1107 ? { alIdGrant: alIdRes1107.alIdGrant } : {}),
                     // Menge und Untergrenze zusammen setzen — sonst zeigten
                     // Anzeige (`fsk`) und Filter (`fskLevels`) auf verschiedene
