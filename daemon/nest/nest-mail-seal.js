@@ -22,11 +22,22 @@
 //
 // A sealed row keeps no sender (5212): the id-collision check of 5125 asks the
 // mailbox's memory of what it took since its start (`nest-mail.js`).
+//
+// 5672 (5148p §F3, every place): the host learns no exact sizes. A kept row is
+// padded INSIDE its seal with trailing spaces (JSON.parse skips them, so every
+// app opens it as before) until its base64 text is exactly one bucket long —
+// 1, 4, 16 or 64 KiB, larger: the next multiple of 64 KiB (`padBucket`). A
+// body file gets random bytes after its sealed end up to the bucket of its
+// sealed size (`padFile`); the row keeps the true sealed size (`rest.size`),
+// the app reads only that far, the disk and the row's `body_size` show the
+// bucket. Rows sealed before 5672 cannot be padded (the Nest cannot open
+// them); they go when taken or after MAIL_KEEP_MS. Their body files are padded
+// at the start (`nest-mail.js`).
 
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import { existsSync, rmSync, statSync } from 'node:fs';
-import { sealFor } from '../wishes-crypto.js';
+import { PWV1_OVERHEAD, sealTextFor } from '../wishes-crypto.js';
 
 /** The recipient id the PWv1 seal of a kept mail is bound to (HKDF info). */
 export const MAIL_SEAL_ID = 'aregoland/nest-mail-rest/v1';
@@ -55,9 +66,53 @@ export async function checkMailKey(v) {
   return { jwk: pub, wrapped: v.wrapped };
 }
 
-/** One kept item sealed to the mail key — base64 PWv1. */
+/** 5672: the size buckets a kept row and a body file are padded to; above the last, its multiples. */
+export const PAD_BUCKETS = Object.freeze([1024, 4096, 16 * 1024, 64 * 1024]);
+const PAD_STEP = 64 * 1024;
+
+/** 5672: the bucket `n` bytes (or characters) are padded to. */
+export function padBucket(n) {
+  for (const b of PAD_BUCKETS) if (n <= b) return b;
+  return Math.ceil(n / PAD_STEP) * PAD_STEP;
+}
+
+/**
+ * One kept item sealed to the mail key — base64 PWv1, exactly `padBucket`
+ * characters long (5672). Every bucket is a multiple of 4 and its bytes
+ * (¾) a multiple of 3, so the base64 carries no `=` and lands on it exactly.
+ */
 export function sealRow(mailJwk, item) {
-  return sealFor(MAIL_SEAL_ID, mailJwk, item);
+  const json = JSON.stringify(item);
+  const plain = Buffer.byteLength(json, 'utf8');
+  const chars = padBucket(4 * Math.ceil((plain + PWV1_OVERHEAD) / 3));
+  const pad = (chars / 4) * 3 - PWV1_OVERHEAD - plain;
+  return sealTextFor(MAIL_SEAL_ID, mailJwk, json + ' '.repeat(pad));
+}
+
+/**
+ * 5672: a sealed body file padded with random bytes after its sealed end
+ * (`sealedSize`) up to its bucket, flushed. Answers the size on disk. A file
+ * already at its bucket stays; one longer than its sealed size is cut back
+ * first (a pad from an earlier, broken run is laid anew).
+ */
+export async function padFile(path, sealedSize) {
+  const want = padBucket(sealedSize);
+  const fh = await open(path, 'r+');
+  try {
+    const have = (await fh.stat()).size;
+    if (have < sealedSize) throw new Error('short body');
+    if (have === want) return want;
+    if (have > sealedSize) await fh.truncate(sealedSize);
+    for (let at = sealedSize; at < want;) {
+      const n = Math.min(BODY_PIECE, want - at);
+      await fh.write(randomBytes(n), 0, n, at);
+      at += n;
+    }
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
+  return want;
 }
 
 /** The sealed size of a body of `n` plain bytes (n > 0). */

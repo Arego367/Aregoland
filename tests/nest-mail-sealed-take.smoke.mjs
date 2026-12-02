@@ -191,6 +191,7 @@ const partials = await import('../src/app/lib/nest/nest-partial-store.ts');
 const { nestMailSignedData, NEST_BODY_TAG } = await import('../src/app/lib/nest/nest-mail-send.ts');
 const { chunkCountForSize, WIRE_CHUNK_RAW } = await import('../src/app/lib/file-chunk-store.ts');
 const nestMail = await import('../daemon/nest/nest-mail.js');
+const seal = await import('../daemon/nest/nest-mail-seal.js');
 const line = await import('../daemon/nest/nest-contact-line.js');
 const { createNestMesh } = await import('../daemon/nest/nest-mesh.js');
 const daemonIdentity = await import('../daemon/identity.js');
@@ -345,7 +346,9 @@ const r5 = await take.takeNestMail(ep, material, [NEST], restKeys);
 const f5 = got.find((g) => g.senderMsgId === 'msg-video-3');
 const lens = asked.filter((u) => u.includes('/nest/mail/body')).map((u) => Number(new URL(u).searchParams.get('len')));
 ok(!!f5?.bytes && Buffer.compare(f5.bytes, big) === 0 && f5.roomId === room, '[core] the sealed file reaches the phone byte for byte, from Ben\'s pair room');
-ok(lens.reduce((a, b) => a + b, 0) === bf.size && lens.every((l) => l <= 4 * 1024 * 1024), `[core] …fetched as it lies (${lens.length} ranges, ${bf.size} sealed bytes)`);
+// 5672: the file lies padded to its bucket; the phone fetches only the sealed bytes the row names.
+const sealedBytes = seal.sealedLen(big.length);
+ok(lens.reduce((a, b) => a + b, 0) === sealedBytes && bf.size === seal.padBucket(sealedBytes) && lens.every((l) => l <= 4 * 1024 * 1024), `[core] …fetched as it lies (${lens.length} ranges, ${sealedBytes} sealed bytes of ${bf.size} on disk)`);
 ok(r5.taken === 1 && mailStore.count() === 0 && mailStore.bodyFile('mail-big-00000003') === null, '[core] …and leaves the Nest with its body');
 
 // ── 6. a swapped key opens nothing, drops nothing ──────────────────────────

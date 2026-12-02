@@ -187,6 +187,8 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies'), log });
     // 5145: what lay plain before the mail key came (or a run broken off) is sealed now.
     if (mailStore.mailKey() && mailStore.plainCount() > 0) void mailStore.resealPlain();
+    // 5672: body files sealed before the padding get their pad.
+    void mailStore.padBodies();
   } catch (err) {
     log(`[nest] Postfach nicht verfügbar: ${err.message}`);
   }

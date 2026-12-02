@@ -41,12 +41,23 @@ async function aesKeyFor(sharedBits, recipientId) {
 
 /** Seal a JSON payload to `recipientId`'s key — base64 of the PWv1 blob. */
 export async function sealFor(recipientId, recipientPublicJwk, payload) {
+  return sealTextFor(recipientId, recipientPublicJwk, JSON.stringify(payload));
+}
+
+/** Bytes a PWv1 blob adds to its plain text: magic, ephemeral key, IV, GCM tag. */
+export const PWV1_OVERHEAD = HEADER_LEN + 16;
+
+/**
+ * 5672: seal a ready text (UTF-8) — `sealFor` without the stringify, so a
+ * caller can pad the JSON (trailing spaces, which JSON.parse skips).
+ */
+export async function sealTextFor(recipientId, recipientPublicJwk, text) {
   const pub = await subtle.importKey('jwk', ecdhJwk(recipientPublicJwk, false), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
   const eph = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
   const shared = await subtle.deriveBits({ name: 'ECDH', public: pub }, eph.privateKey, 256);
   const key = await aesKeyFor(shared, recipientId);
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(payload))));
+  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text)));
   const ephRaw = new Uint8Array(await subtle.exportKey('raw', eph.publicKey));
   if (ephRaw.length !== EPHEMERAL_PK_BYTES) throw new Error('unexpected_pub_size');
   const out = new Uint8Array(HEADER_LEN + ct.length);

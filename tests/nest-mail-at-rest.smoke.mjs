@@ -230,8 +230,9 @@ const bodyOk = async (bytes) => {
   if (at < 0) return false;
   const b = opened[at].body;
   const file = mailStore.bodyFile(rows[at].id);
-  if (!file || file.size !== b.rest.size || file.size !== seal.sealedLen(bytes.length)) return false;
-  const got = await restCrypto.nestRestOpenBlob(Buffer.from(b.rest.key, 'base64'), new Blob([readFileSync(file.path)]), { size: b.size, sha: b.sha });
+  // 5672: the row names the true sealed size; the file lies padded to its bucket, the app reads only that far.
+  if (!file || b.rest.size !== seal.sealedLen(bytes.length) || file.size !== seal.padBucket(b.rest.size) || file.size <= b.rest.size) return false;
+  const got = await restCrypto.nestRestOpenBlob(Buffer.from(b.rest.key, 'base64'), new Blob([readFileSync(file.path).subarray(0, b.rest.size)]), { size: b.size, sha: b.sha });
   return !!got && Buffer.compare(Buffer.from(await got.arrayBuffer()), bytes) === 0 && b.sha === sha(bytes);
 };
 ok(await bodyOk(oldBody), '[core] the body from before, sealed by the Nest, opens with its row\'s key to the very bytes');

@@ -42,7 +42,7 @@ import { openSealed } from '../wishes-crypto.js';
 import { importPrivateKey, signWithKey } from '../identity.js';
 import { deriveDeviceIdFromJwk } from './account-crypto.js';
 import { buildRoomJoin } from './nest-mesh.js';
-import { sealRow, sealFile, wipeFile } from './nest-mail-seal.js';
+import { padBucket, padFile, sealRow, sealFile, wipeFile } from './nest-mail-seal.js';
 
 // 4220bo: 8 MiB of medium (a file, a moment, an attachment as ONE mail), base64
 // in the frame and base64 again in the seal (16/9), plus room — under the
@@ -331,9 +331,9 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
             const tmp = `${plain}.sealing`;
             const s = await sealFile(plain, tmp, r.body_size);
             if (s.sha !== item.body.sha) { await wipeFile(tmp); throw new Error('body hash'); }
+            size = await padFile(tmp, s.sealedSize); // 5672: the disk shows the bucket
             renameSync(tmp, plain);
             item.body = { size: item.body.size, sha: item.body.sha, rest: { key: s.key.toString('base64'), size: s.sealedSize } };
-            size = s.sealedSize;
           }
           const sealed = await sealRow(key.jwk, item);
           // 5212: the sender stays in memory (`shareOf`, filled at the start) — the row keeps none.
@@ -349,8 +349,34 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
     })().finally(() => { resealing = null; });
     return resealing;
   };
+  let padding = null;
+  /**
+   * 5672: body files of rows sealed before the padding came get their pad
+   * now (random bytes up to the bucket of their sealed size, `body_size` the
+   * bucket). The row inside keeps the true sealed size, so the app reads as
+   * before. One run at a time; answers how many were padded.
+   */
+  const padBodies = () => {
+    padding ??= (async () => {
+      let n = 0;
+      for (const r of db.prepare('SELECT id, body_size FROM nest_mail WHERE sealed = 1 AND body_size > 0').all()) {
+        if (padBucket(r.body_size) === r.body_size) continue;
+        try {
+          const size = await padFile(bodyPath(r.id), r.body_size);
+          db.prepare('UPDATE nest_mail SET body_size = ? WHERE id = ? AND body_size = ?').run(size, r.id, r.body_size);
+          n++;
+        } catch (err) {
+          log(`[nest-mail] Auffüllen fehlgeschlagen (${r.id}): ${err.message}`);
+        }
+      }
+      if (n) log(`[nest-mail] ${n} ältere Anhänge aufgefüllt.`);
+      return n;
+    })().finally(() => { padding = null; });
+    return padding;
+  };
   return {
     mailKey,
+    padBodies,
     /**
      * 5145: lays the account's mail key — taken only while none lies here
      * (`'set'`), the same again is `'same'`, another one `'exists'`: the first
@@ -405,17 +431,21 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
       if ((shares.get(idHex(item.from))?.bytes ?? 0) + text.length > MAIL_SENDER_MAX_BYTES) return null;
       // Sealing took a moment: the same id may have come meanwhile.
       if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ?').get(item.id)) return false;
+      let bodySize = 0;
       if (body) {
         const to = bodyPath(item.id);
         if (!to) return null;
+        // 5672: a sealed body lies padded to its bucket; the row names the true sealed size.
+        try { bodySize = body.rest ? await padFile(body.path, body.rest.size) : body.size; } catch { return null; }
+        if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ?').get(item.id)) return false;
         renameSync(body.path, to);
       }
       db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size, sealed) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(item.id, key ? '' : item.from, text, t, nextSeq(), body ? (body.rest ? body.rest.size : body.size) : 0, key ? 1 : 0);
+        .run(item.id, key ? '' : item.from, text, t, nextSeq(), bodySize, key ? 1 : 0);
       shareAdd(item.id, item.from, text.length);
       return true;
     },
-    /** 4353d: where the body of a kept mail lies — null when it has none. Its size is what lies there (sealed). */
+    /** 4353d: where the body of a kept mail lies — null when it has none. Its size is what lies there (sealed; 5672: padded to its bucket). */
     bodyFile(id) {
       const r = db.prepare('SELECT body_size FROM nest_mail WHERE id = ?').get(String(id));
       return r && r.body_size > 0 ? { path: bodyPath(String(id)), size: r.body_size } : null;
