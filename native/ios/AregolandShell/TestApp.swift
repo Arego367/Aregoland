@@ -62,7 +62,7 @@ enum TestApp {
     /// 3 critical), `battery` 0–100 and `charging` (iPhone), `crashes`/`hangs`
     /// MetricKit reported since the last row (iPhone; MetricKit sends its
     /// diagnostics up to a day late); 5492 (iPhone): `webEnds`, `webLoadFails`,
-    /// `webReloads` since the app started (PageReturn.swift), 5496 `webRenewals`, and `memSysFree`
+    /// `webReloads` since the app started (PageReturn.swift), 5496 `webRenewals` and `shellBuild` (the build's UTC minute), and `memSysFree`
     /// — the phone's free and reclaimable memory (bytes), the one sign of the
     /// page's own process growing: its heap is no figure the app can read.
     static func deviceMetrics() async -> [String: Any] {
@@ -105,6 +105,12 @@ enum TestApp {
         // 5496: the page's aged process renewed at its reload — the page's
         // start counter (testmode/metrics.ts) reads it as the Linux shell's.
         out["webRenewals"] = page.3
+        // 5496d: which shell runs — the build's UTC minute (apple-common.sh
+        // APPLE_BUILD); the version beside the page's build hash stays 0.0.4
+        // for every shell, so a tester could not tell an old shell from a new.
+        if let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+            out["shellBuild"] = build
+        }
         if battery.0 >= 0 { out["battery"] = Int((battery.0 * 100).rounded()) }
         out["charging"] = battery.1 == .charging || battery.1 == .full
         let counted = Diagnostics.shared.take()
