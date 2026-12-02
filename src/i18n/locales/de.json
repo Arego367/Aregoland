@@ -10456,6 +10456,15 @@
             "words": "Lösch-Frage hat ihre Texte"
           }
         },
+        "version-sync": {
+          "title": "Haus-Abgleich: Versionen, Zuschnitt, Entfernen",
+          "steps": {
+            "order": "Neuere Version wird genommen, ältere nicht; bei gleicher Version geht der höhere Rang vor",
+            "bounded": "Eine kaputte Version wird verworfen; ein Mitglied springt höchstens um eins, der Gründer höchstens um 64",
+            "cut": "Mitglied bekommt alles, ein Fremder nur das Schaufenster eines gelisteten Hauses, sonst nichts",
+            "removal": "Eine Entfernung nach dem Beitritt nimmt das Mitglied heraus, eine ältere oder ein bloßes Fehlen nicht"
+          }
+        },
         "mls-remove": {
           "title": "Großes Haus: Gerät entfernen",
           "steps": {
