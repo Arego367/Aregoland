@@ -284,6 +284,107 @@ fn server_gap(i: &Jv) -> Value {
     }
 }
 
+// ── 4457ah: the full export's assembly, from `gdpr-export.ts` ───────────
+
+/// The moment archive could not be read: said in its category, never left out.
+pub const ARCHIVE_UNREADABLE: &str = "Das Momente-Archiv auf diesem Gerät war beim Export nicht lesbar.";
+
+fn category(name: &str, data: Jv) -> Jv {
+    let mut c = Jv::obj();
+    c.set("category", Jv::s(name));
+    c.set("data", data);
+    Jv::Obj(c)
+}
+
+/// The server part's category and gap onto an export: the data (private
+/// keys cut) as `server_konto`, the gap as the export's `gaps`.
+fn add_server(o: &mut JsObject<Jv>, server: Option<&Jv>) -> Result<(), CoreError> {
+    let Some(server) = server.filter(|s| !matches!(s, Jv::Null)) else { return Ok(()) };
+    if let Some(d) = server.get("data").filter(|d| d.truthy()) {
+        match o.get_mut("categories") {
+            Some(Jv::Arr(c)) => c.push(category("server_konto", strip(d))),
+            _ => return Err(bad("the export has no `categories` list")),
+        }
+    }
+    if let Some(g) = server.get("gap").filter(|g| !matches!(g, Jv::Null)) {
+        o.set("gaps", Jv::Arr(vec![g.clone()]));
+    }
+    Ok(())
+}
+
+/// `collectGdprExportFull`'s assembly: onto the collected part, the moment
+/// archive (`{list}` → `kreis_archiv` when not empty, `{unreadable}` → the
+/// note; absent for a part that is not the active one), then the server part
+/// (absent without an identity).
+fn full(i: &Jv) -> Result<Jv, CoreError> {
+    let Some(Jv::Obj(mut o)) = i.get("base").cloned() else { return Err(bad("`base` is no export")) };
+    if let Some(a) = i.get("archive").filter(|a| !matches!(a, Jv::Null)) {
+        let add = if a.get("unreadable").is_some_and(Jv::truthy) {
+            let mut note = Jv::obj();
+            note.set("nicht_lesbar", Jv::s(ARCHIVE_UNREADABLE));
+            Some(Jv::Obj(note))
+        } else {
+            match a.get("list") {
+                Some(Jv::Arr(l)) if !l.is_empty() => Some(strip(&Jv::Arr(l.clone()))),
+                _ => None,
+            }
+        };
+        if let Some(data) = add {
+            match o.get_mut("categories") {
+                Some(Jv::Arr(c)) => c.push(category("kreis_archiv", data)),
+                _ => return Err(bad("the export has no `categories` list")),
+            }
+        }
+    }
+    add_server(&mut o, i.get("server"))?;
+    Ok(Jv::Obj(o))
+}
+
+/// Which further profiles get a part: not a hidden one, not the active one.
+fn identity_chosen(i: &Jv) -> Vec<usize> {
+    let active = i.get("active");
+    match i.get("records") {
+        Some(Jv::Arr(rs)) => rs.iter().enumerate().filter(|(_, r)| !r.get("hidden").is_some_and(Jv::truthy) && !(r.get("id").is_some() && r.get("id") == active)).map(|(n, _)| n).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// A further profile's export: its record with its places (`orte`, from
+/// the bindings that name it), private keys cut; then its server part — or,
+/// without its keys on this device, the gap `not_on_this_device`.
+fn identity_part(i: &Jv) -> Result<Jv, CoreError> {
+    let record = i.get("record").cloned().unwrap_or(Jv::Null);
+    let mut data = record.spread();
+    let places: Vec<Jv> = match i.get("bindings") {
+        Some(Jv::Arr(bs)) => bs.iter().filter(|b| b.get("identityId").is_some() && b.get("identityId") == record.get("id")).map(|b| {
+            let mut o = Jv::obj();
+            o.set("kind", b.get("kind").cloned().unwrap_or(Jv::Null));
+            o.set("ref", b.get("ref").cloned().unwrap_or(Jv::Null));
+            Jv::Obj(o)
+        }).collect(),
+        _ => Vec::new(),
+    };
+    data.set("orte", Jv::Arr(places));
+    let mut o = Jv::obj();
+    o.set("exportDate", i.get("exportDate").cloned().unwrap_or(Jv::Null));
+    o.set("appVersion", i.get("appVersion").cloned().unwrap_or(Jv::Null));
+    o.set("categories", Jv::Arr(vec![category("profil", strip(&Jv::Obj(data)))]));
+    let server = match i.get("server") {
+        Some(s) if !matches!(s, Jv::Null) => s.clone(),
+        _ => {
+            let mut gap = Jv::obj();
+            gap.set("category", Jv::s("server_konto"));
+            gap.set("reason", Jv::s("not_on_this_device"));
+            let mut s = Jv::obj();
+            s.set("data", Jv::Null);
+            s.set("gap", Jv::Obj(gap));
+            Jv::Obj(s)
+        }
+    };
+    add_server(&mut o, Some(&server))?;
+    Ok(Jv::Obj(o))
+}
+
 pub fn query(q: Query) -> Result<Value, CoreError> {
     let input = q.input.as_deref().map(|t| Jv::parse(t).ok_or_else(|| bad("`input` is no JSON text"))).transpose()?;
     let i = input.unwrap_or(Jv::Null);
@@ -306,6 +407,9 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
         "collect" => Value::String(collect(&i)?.text()),
         "strip" => Value::String(strip(&i.get("value").cloned().unwrap_or(Jv::Null)).text()),
         "serverGap" => server_gap(&i),
+        "full" => Value::String(full(&i)?.text()),
+        "identityChosen" => json!(identity_chosen(&i)),
+        "identityPart" => Value::String(identity_part(&i)?.text()),
         q if q.starts_with("archive") => super::export_archive::query(q, &i)?,
         q if q.starts_with("import") => super::data_import::query(q, &i)?,
         other => return Err(bad(&format!("unknown question `{other}`"))),

@@ -165,14 +165,35 @@ fn the_export_archive_step_by_step() {
             }
             "identityParts" => {
                 let Jv::Arr(parts) = want else { panic!() };
-                let Jv::Arr(ids) = held("aregoland_identities").as_str().map(|t| jv(&String::from_utf16_lossy(t))).unwrap() else { panic!() };
-                let shown: Vec<&Jv> = ids.iter().filter(|r| !r.get("hidden").is_some_and(Jv::truthy)).collect();
-                for (n, (p, rec)) in parts.iter().zip(shown).enumerate() {
+                let ids_jv = held("aregoland_identities").as_str().map(|t| jv(&String::from_utf16_lossy(t))).unwrap();
+                let Jv::Arr(ids_list) = ids_jv.clone() else { panic!() };
+                let ids = Jv::Arr(ids_list.clone());
+                let ids_list = ids_list;
+                let shown: Vec<&Jv> = ids_list.iter().filter(|r| !r.get("hidden").is_some_and(Jv::truthy)).collect();
+                for (n, (p, rec)) in parts.iter().zip(shown.clone()).enumerate() {
                     let name = rec.get("nickname").cloned().unwrap();
                     let folder = jv(ask(&m, "archiveFolder", &obj(&[("index", Jv::Num(3.0 + n as f64)), ("name", name)])).as_str().unwrap());
                     let Jv::Arr(pf) = p else { panic!() };
                     assert_eq!(folder.text(), pf[0].text(), "{at}: folder {n}");
+                    // 4457ah: the part itself is the core's — the record as the registry
+                    // handed it (read back from the part, without its places), no keys on
+                    // this device, so no server part but its gap.
+                    let want = jv(&String::from_utf16_lossy(pf[1].as_str().unwrap()));
+                    let Some(Jv::Arr(cats)) = want.get("categories") else { panic!() };
+                    let Some(Jv::Obj(rec)) = cats[0].get("data").cloned() else { panic!() };
+                    let mut rec = rec;
+                    rec.remove("orte");
+                    let part = ask(&m, "identityPart", &obj(&[("record", Jv::Obj(rec)), ("bindings", Jv::Arr(vec![])), ("exportDate", want.get("exportDate").cloned().unwrap()), ("appVersion", want.get("appVersion").cloned().unwrap()), ("server", Jv::Null)]));
+                    assert_eq!(part.as_str().unwrap(), want.text(), "{at}: part {n}");
                 }
+                // Which profiles get a part: not the hidden one, not the active one.
+                let chosen = ask(&m, "identityChosen", &obj(&[("records", ids.clone()), ("active", Jv::Null)]));
+                let ids_of: Vec<Jv> = chosen.as_array().unwrap().iter().map(|n| ids_list[n.as_u64().unwrap() as usize].get("id").cloned().unwrap()).collect();
+                let want_ids: Vec<Jv> = parts.iter().map(|p| {
+                    let Jv::Arr(pf) = p else { panic!() };
+                    jv(&String::from_utf16_lossy(pf[1].as_str().unwrap())).get("categories").and_then(|c| if let Jv::Arr(c) = c { c[0].get("data").and_then(|d| d.get("id")).cloned() } else { None }).unwrap()
+                }).collect();
+                assert_eq!(Jv::Arr(ids_of).text(), Jv::Arr(want_ids).text(), "{at}: which profiles");
                 checked += 1;
             }
             other => panic!("{at}: no op {other}"),

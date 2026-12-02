@@ -70,34 +70,40 @@ fn the_data_export_step_by_step() {
                 let Jv::Arr(held) = Jv::parse(step["held"].as_str().unwrap()).unwrap() else { panic!("{at}: no part") };
                 let base = ask(&m, "collect", Some(collect_input(&m, &held, want.get("exportDate").unwrap(), want.get("appVersion").unwrap())));
                 let mut got = Jv::parse(base.as_str().unwrap()).unwrap();
-                if op == "full" && step["label"] != json!("no identity") {
-                    // The web's half: signing and the network, as the step ran them.
-                    let stage = if step["label"] == json!("signature failed") { json!({ "stage": "signFailed" }) } else if server == json!("throw") { json!({ "stage": "thrown" }) } else {
-                        json!({ "stage": "answered", "ok": server["status"].as_u64().unwrap() < 300, "status": server["status"], "hasExport": server["body"]["export"].is_object() })
-                    };
-                    let gap = ask(&m, "serverGap", Some(stage.to_string()));
-                    let Jv::Obj(o) = &mut got else { panic!() };
-                    if gap.is_null() {
-                        // The server's answer as it came (its members in their order).
-                        let export = Jv::parse(&server_text).unwrap().get("body").and_then(|b| b.get("export")).cloned().unwrap();
-                        let mut input = Jv::obj();
-                        input.set("value", export);
-                        let data = ask(&m, "strip", Some(Jv::Obj(input).text()));
-                        let mut cat = Jv::obj();
-                        cat.set("category", Jv::s("server_konto"));
-                        cat.set("data", Jv::parse(data.as_str().unwrap()).unwrap());
-                        if let Some(Jv::Arr(c)) = o.get_mut("categories") {
-                            c.push(Jv::Obj(cat));
-                        }
+                if op == "full" {
+                    // The web's half: signing, the network and reading the archive, as the step ran them;
+                    // the assembly is the core's (`full`, 4457ah).
+                    let server = if step["label"] == json!("no identity") {
+                        Jv::Null
                     } else {
-                        let mut g = Jv::obj();
-                        for k in ["category", "reason", "status"] {
-                            if let Some(x) = gap.get(k) {
-                                g.set(k, Jv::from_value(x));
+                        let stage = if step["label"] == json!("signature failed") { json!({ "stage": "signFailed" }) } else if server == json!("throw") { json!({ "stage": "thrown" }) } else {
+                            json!({ "stage": "answered", "ok": server["status"].as_u64().unwrap() < 300, "status": server["status"], "hasExport": server["body"]["export"].is_object() })
+                        };
+                        let gap = ask(&m, "serverGap", Some(stage.to_string()));
+                        let mut part = Jv::obj();
+                        if gap.is_null() {
+                            // The server's answer as it came (its members in their order).
+                            part.set("data", Jv::parse(&server_text).unwrap().get("body").and_then(|b| b.get("export")).cloned().unwrap());
+                            part.set("gap", Jv::Null);
+                        } else {
+                            let mut g = Jv::obj();
+                            for k in ["category", "reason", "status"] {
+                                if let Some(x) = gap.get(k) {
+                                    g.set(k, Jv::from_value(x));
+                                }
                             }
+                            part.set("data", Jv::Null);
+                            part.set("gap", Jv::Obj(g));
                         }
-                        o.set("gaps", Jv::Arr(vec![Jv::Obj(g)]));
-                    }
+                        Jv::Obj(part)
+                    };
+                    // The active part reads the moment archive (empty in the vector world); a sleeping one does not.
+                    let archive = if step["label"].as_str().unwrap_or("").starts_with("active") { Jv::parse(r#"{"list":[]}"#).unwrap() } else { Jv::Null };
+                    let mut input = Jv::obj();
+                    input.set("base", got.clone());
+                    input.set("archive", archive);
+                    input.set("server", server);
+                    got = Jv::parse(ask(&m, "full", Some(Jv::Obj(input).text())).as_str().unwrap()).unwrap();
                 }
                 assert_eq!(got.text(), want.text(), "{at}");
                 checked += 1;

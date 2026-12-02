@@ -30,7 +30,7 @@ import {
   unavailableTextOf, type LoadedMedia,
 } from "@/app/lib/gdpr-export-archive";
 import {
-  EXPORT_KEYS, GDPR_EXPORT_OMISSIONS, collectGdprExport as collectPart, serverGapOf, stripPrivateJwksDeep,
+  EXPORT_KEYS, GDPR_EXPORT_OMISSIONS, collectGdprExport as collectPart, exportAsk, serverGapOf,
   type GdprExportOmission,
 } from "@/app/lib/gdpr-export-collect";
 
@@ -207,14 +207,18 @@ async function fetchServerPart(
  * 3005: only this profile's part — the store is one per device and also holds
  * the moments of the other profiles on it.
  */
-async function addArchivedMoments(base: GdprExportResult): Promise<void> {
+/** The moment archive as the core assembles it: the list, or that it was unreadable. */
+async function readArchivePart(): Promise<{ list: unknown[] } | { unreadable: true }> {
   try {
-    const archived = await readArchivedMomentsOfActiveProfile();
-    if (archived.length) base.categories.push({ category: "kreis_archiv", data: stripPrivateJwksDeep(archived) });
+    return { list: await readArchivedMomentsOfActiveProfile() };
   } catch {
-    base.categories.push({ category: "kreis_archiv", data: { nicht_lesbar: "Das Momente-Archiv auf diesem Gerät war beim Export nicht lesbar." } });
+    return { unreadable: true };
   }
 }
+
+/** 4457ah: the assembly (archive category, server category, gaps) is the core's (`dataExport` `full`). */
+const assembleFull = (base: GdprExportResult, archive: unknown, server: GdprServerPart | null): GdprExportResult =>
+  JSON.parse(exportAsk<string>({ q: "full", input: JSON.stringify({ base, archive, server }) }));
 
 export async function collectGdprExportFull(
   identity: UserIdentity | null,
@@ -224,10 +228,7 @@ export async function collectGdprExportFull(
   const base = collectGdprExport(src);
   // The moment archive (IndexedDB) belongs to the profile active on this device.
   const withArchive = src === ACTIVE_PART;
-  if (!identity) {
-    if (withArchive) await addArchivedMoments(base);
-    return base;
-  }
+  if (!identity) return assembleFull(base, withArchive ? await readArchivePart() : null, null);
 
   // 1375j: Es ist wieder nur EIN Server-Teil zu holen — der Verwalter-Verlauf
   // kommt aus dem lokalen Topf. Damit fällt auch der Grund für das
@@ -239,17 +240,7 @@ export async function collectGdprExportFull(
   // war ein zweiter Fingerabdruck-Dialog. Beides ist jetzt erledigt: ein Holer,
   // eine Signatur, ein Dialog, keine stille Lücke.
   const server = await fetchServerAccountData(identity);
-  if (withArchive) await addArchivedMoments(base);
-
-  if (server.data) {
-    // Defensives Netz auch über die Server-Daten (der Server hält zwar kein
-    // privates Schlüsselmaterial, aber die Export-Garantie gilt überall gleich).
-    base.categories.push({ category: "server_konto", data: stripPrivateJwksDeep(server.data) });
-  }
-
-  const gaps = [server.gap].filter((g): g is GdprExportGap => g !== null);
-  if (gaps.length) base.gaps = gaps;
-  return base;
+  return assembleFull(base, withArchive ? await readArchivePart() : null, server);
 }
 
 // ── DSGVO-Archiv: Chat-Medien als echte Dateien beilegen (Aufgabe 832) ───────
@@ -538,32 +529,23 @@ function partFolderName(index: number, name: string): string {
  * The one active on this page is the active part already.
  */
 export async function collectIdentityParts(firstIndex: number): Promise<GdprOtherPart[]> {
-  await whenCards(); // the private-key strip is the core's (cards module)
-  const active = activeSignalIdentityId();
+  await whenCards(); // the part's assembly and the private-key strip are the core's (cards module)
+  const records = listIdentities();
   const bindings = listBindings();
+  const chosen = exportAsk<number[]>({ q: "identityChosen", input: JSON.stringify({ records, active: activeSignalIdentityId() }) });
   const parts: GdprOtherPart[] = [];
   let index = firstIndex;
-  for (const record of listIdentities()) {
-    if (record.hidden || record.id === active) continue;
-    const exportData: GdprExportResult = {
-      exportDate: new Date().toISOString(),
-      appVersion: appStateLabel(),
-      categories: [{
-        category: "profil",
-        data: stripPrivateJwksDeep({
-          ...record,
-          orte: bindings.filter((b) => b.identityId === record.id).map(({ kind, ref }) => ({ kind, ref })),
-        }),
-      }],
-    };
+  for (const n of chosen) {
+    const record = records[n];
     const keys = readIdentityKeys(record.id);
     // One after the other, like the parts above (1178).
     const server = keys
       ? await fetchServerPart(keys.deviceId, keys.publicKeyJwk,
         (data) => signData({ keyType: "jwk", privateKeyJwk: keys.privateKeyJwk }, data))
-      : { data: null, gap: { category: "server_konto", reason: "not_on_this_device" } satisfies GdprExportGap };
-    if (server.data) exportData.categories.push({ category: "server_konto", data: stripPrivateJwksDeep(server.data) });
-    if (server.gap) exportData.gaps = [server.gap];
+      : null;
+    const exportData = JSON.parse(exportAsk<string>({ q: "identityPart", input: JSON.stringify({
+      record, bindings, exportDate: new Date().toISOString(), appVersion: appStateLabel(), server,
+    }) })) as GdprExportResult;
     parts.push({ folder: partFolderName(index++, record.nickname), exportData });
   }
   return parts;
