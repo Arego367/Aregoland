@@ -10104,6 +10104,7 @@
             "sort": "Sortierung behält alle Einträge",
             "search": "Suche findet eine Person, sonst nichts",
             "add": "Kontakt hinzufügen folgt der Altersstufe",
+            "pairing": "Gesperrtes Kind nimmt Kopplung nur vom Verwalter oder Freigegebenen",
             "visibility": "Profil-Sichtbarkeit folgt der Stufe"
           }
         },

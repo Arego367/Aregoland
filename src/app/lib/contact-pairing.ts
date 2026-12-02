@@ -68,6 +68,7 @@ import {
   postSlotFreesAt,
 } from "@/app/lib/contact-request-resend";
 import { isAccountUnverified, isChildLocked, isContactVerwalterApproved } from "@/app/lib/child-lock";
+import { isMyGuardianDevice } from "@/app/lib/share-consent";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
 import { noteAskedContact, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
 import { furtherIdentityOfDevice, readIdentityKeys } from "@/app/lib/identities/keys";
@@ -1081,6 +1082,18 @@ export function onPairPeerPresent(identity: UserIdentity | null, peerDeviceId: s
   void (async () => {
     for (const item of shares) await redeliverOutboxItem(identity, item);
   })();
+}
+
+/**
+ * 5734 (card 4.9): may this device take a pairing (4.17) from `senderId`?
+ * Everyone may, unless the account is a locked child (under 12): then only a
+ * person the guardian approved, or a guardian itself — the approval stands
+ * when only the contact entry went. `judgePairing` still decides after this.
+ */
+export function lockedChildTakesPairingFrom(senderId: string): boolean {
+  if (!isChildLocked()) return true;
+  if (!senderId) return false;
+  return isContactVerwalterApproved(senderId) || isMyGuardianDevice(senderId);
 }
 
 /**

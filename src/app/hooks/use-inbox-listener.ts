@@ -59,7 +59,7 @@ import { saveLinkedChildrenFromServer, reapplyChildOwnNamesToCache, isMyChild, l
 import { dropMirrorsOfUnlinkedChildren } from "@/app/lib/guardian-mirror";
 import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardianStates, scheduleChildGuardianStateSend } from "@/app/lib/child-guardian-state";
 import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
-import { isChildLocked, isChildStrangersOff, markVerwalterApproved, isChildAccount, isContactVerwalterApproved } from "@/app/lib/child-lock";
+import { isChildLocked, isChildStrangersOff, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined, contactRequestEntryId } from "@/app/lib/contact-requests";
 import { findIdentityContact, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { shouldDropContactRequestFrom } from "@/app/lib/menschen-unknown";
@@ -82,7 +82,6 @@ import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { nodeGrantsForJoinAnswer, sendJoinNameToNode } from "@/app/lib/node-join";
 import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, setInviteJoinIdentity, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
-import { isMyGuardianDevice } from "@/app/lib/share-consent";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationSyncMessage } from "@/app/lib/space-cloud-delegation-sync";
@@ -194,7 +193,7 @@ import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
 import { ownAlIdAs, readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
-import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, stopContactRequestResends, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent, answerKnownContactRequest, sameDeviceKey } from "@/app/lib/contact-pairing";
+import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, stopContactRequestResends, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent, answerKnownContactRequest, sameDeviceKey, lockedChildTakesPairingFrom } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
 import { HOUSE_MEMBER_WATCH_CHANGED } from "@/app/lib/house-member-watch";
@@ -4338,7 +4337,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // lost an approved contact could never get it back.
           const p = decodePayload(msg.payload);
           if (!p || p.exp < Date.now()) return;
-          if (isChildLocked() && !isContactVerwalterApproved(p.deviceId) && !isMyGuardianDevice(p.deviceId)) return;
+          if (!lockedChildTakesPairingFrom(p.deviceId)) return;
           if (isBlocked(p.deviceId)) return;
           if (isNonceUsed(p.n)) return;
           markNonceUsed(p.n);

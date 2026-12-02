@@ -207,11 +207,15 @@ const held = [{ deviceId: PEER, displayName: 'Peer', publicKeyJwk: KEY_A, addedA
   if (branch) {
     const sends = callsTo(branch, /^(sendContactRequest|sendSymPairing|answerKnownContactRequest|deliverShare)$/);
     ok(sends.length === 0, `L1 the sym_pairing branch sends nothing back (${sends.map((c) => c.getText(sf)).join(', ') || 'none'})`);
-    const lockIfs = findAll(branch.thenStatement, (n) => ts.isIfStatement(n) && /isChildLocked\(\)/.test(n.expression.getText(sf)));
+    const lockIfs = findAll(branch.thenStatement, (n) => ts.isIfStatement(n) && /lockedChildTakesPairingFrom\(|isChildLocked\(\)/.test(n.expression.getText(sf)));
     ok(lockIfs.length === 1, 'K1 exactly one child-lock guard in the sym_pairing branch');
     const g = lockIfs[0]?.expression.getText(sf) ?? '';
-    ok(/!\s*isContactVerwalterApproved\(p\.deviceId\)/.test(g) && /!\s*isMyGuardianDevice\(p\.deviceId\)/.test(g),
-      'K2 a locked child lets through only a guardian-approved person or its guardian');
+    ok(/^!\s*lockedChildTakesPairingFrom\(p\.deviceId\)$/.test(g.trim()) && lockIfs[0] && /return/.test(lockIfs[0].thenStatement.getText(sf)),
+      'K2 the branch asks lockedChildTakesPairingFrom(sender) and returns when it says no');
+    const fn = findAll(parse('src/app/lib/contact-pairing.ts'), (n) => ts.isFunctionDeclaration(n) && n.name?.text === 'lockedChildTakesPairingFrom')[0];
+    const body = fn ? fn.body.getText() : '';
+    ok(/if\s*\(!isChildLocked\(\)\)\s*return true/.test(body) && /isContactVerwalterApproved\(senderId\)\s*\|\|\s*isMyGuardianDevice\(senderId\)/.test(body),
+      'K2b lockedChildTakesPairingFrom: open when not locked, else only approved or guardian');
     const judge = callsTo(branch, 'judgePairing');
     ok(judge.length === 1 && lockIfs[0] && lockIfs[0].getStart(sf) < judge[0].getStart(sf),
       'K3 the lock stands before the evidence check, which still runs for everyone');

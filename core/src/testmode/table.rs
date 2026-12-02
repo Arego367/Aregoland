@@ -222,7 +222,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5444g: the browser's call push gate (service worker mirror and its adapter); read only.
     row("connection.sw-call-gate", "connection", &[], &["4.111"], &["payload", "stored", "contact", "stranger", "group"], None),
     // 4936af: the Menschen list and its settings on the device's own data; read only.
-    row("connection.people-list", "connection", &[], &["4.3", "4.4", "4.5", "4.16", "2.4"], &["tabs", "sort", "search", "add", "visibility"], None),
+    row("connection.people-list", "connection", &[], &["4.3", "4.4", "4.5", "4.16", "2.4", "4.9"], &["tabs", "sort", "search", "add", "pairing", "visibility"], None),
     // 5181d: 2.2 — one's own contact code (the card on „QR-Code" and on „Kontakt hinzufügen", 4.16).
     row("connection.own-code", "connection", &[], &["2.2", "2.2.1", "2.2.1a", "2.2.1b", "2.2.1c", "4.16"], &["register", "scan", "used", "share"], None),
     // 5600: a run of starts asks /eudi/recover no more once the server confirmed the anchor.

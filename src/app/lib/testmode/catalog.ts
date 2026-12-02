@@ -48,7 +48,8 @@ import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-out
 import { getTestBridge, type TestCalls } from '@/app/lib/testmode/app-bridge';
 import { isScreenShareSupported, streamFromFrames } from '@/app/lib/screen-capture';
 import { callAudioControl, legacyCallAudioRoutes, videoCallWantsSpeaker } from '@/app/lib/call-audio-route';
-import { sendContactRequest } from '@/app/lib/contact-pairing';
+import { sendContactRequest, lockedChildTakesPairingFrom } from '@/app/lib/contact-pairing';
+import { isGuardianAnchored } from '@/app/lib/guardian-anchors';
 import { isAccountUnverified } from '@/app/lib/child-lock';
 import { loadContacts } from '@/app/auth/contacts';
 import { getContactOutboxForTarget } from '@/app/lib/contact-outbox';
@@ -6724,6 +6725,20 @@ const peopleList = scenarioOf({
       const level = loadFskLevel();
       if (isInPersonContactOnly() !== level < 16) throw new Error(`at level ${level} the short code is ${isInPersonContactOnly() ? 'off' : 'on'}`);
       if (isChildLocked() && level !== 0 && level !== 6) throw new Error(`adding a contact is locked at level ${level}`);
+    });
+    // 5734 (card 4.9): a pairing reaches a locked child only from its guardian
+    // or a person the guardian approved; anyone else's is dropped. Not locked:
+    // everyone's pairing goes on to the evidence check.
+    await ctx.step('pairing', async () => {
+      const locked = isChildLocked();
+      const nobody = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+      if (lockedChildTakesPairingFrom(nobody) === locked) {
+        throw new Error(locked ? 'a locked child takes a stranger\'s pairing' : 'an account that is not locked refuses a pairing');
+      }
+      // An anchored guardian (the anchor is what makes it this child's guardian, 834).
+      for (const guardian of locked ? getVerwalter().filter((g) => isGuardianAnchored(g)) : []) {
+        if (!lockedChildTakesPairingFrom(guardian)) throw new Error(`a locked child refuses its guardian's pairing (${guardian.slice(0, 6)})`);
+      }
     });
     await ctx.step('visibility', async () => {
       const vis = loadPrivacyVisibility();
