@@ -54,6 +54,11 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(takeRole(db, { role: 'grosseltern', deviceId: 'y1', alId: 'AL-Y', deviceLabel: '  ', now: 6 }).error, 'device_label_missing', 'label');
     truthy(TEST_ROLES.length >= 3, 'roles');
   });
+  await check('5745: the role pick asks for its own role AND loads dev\'s newer build — a pick on an old build never heals', async () => {
+    const pick = readFileSync(resolve(__dirname, '../src/app/components/testmode/TestRolePickScreen.tsx'), 'utf8');
+    truthy(/roleOfThisAccount\(\)/.test(pick), 'own role asked');
+    truthy(/reloadForNewCode\(/.test(pick), 'new build loaded');
+  });
   await check('5741: a failed account lookup answers 503, never no_role; the sweep deletes nothing then', async () => {
     const broken = () => { throw new Error('db busy'); };
     const routes = createTestgeraeteRoutes({ db, isDev: () => true, readBody: async () => '', provenCaller: () => 'k1', alIdOf: broken, checkAdminAuth: () => false, sweepDeps: {}, takeRateSlot: () => true });

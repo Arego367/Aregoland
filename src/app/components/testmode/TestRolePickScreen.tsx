@@ -8,6 +8,7 @@ import NoticeBox from "../NoticeBox";
 import { fetchRoles, roleOfThisAccount, takeRoleOnServer, type TestRole } from "@/app/lib/testmode/roles-api";
 import { getOwnDeviceName } from "@/app/auth/identity";
 import { roleLostAtStart } from "@/app/lib/testmode/test-mode-state";
+import { reloadForNewCode } from "@/app/lib/testmode/new-code";
 
 const noop = () => {};
 
@@ -19,6 +20,13 @@ const noop = () => {};
  * silent for an hour.
  */
 const OWN_ROLE_ASK_MS = 60_000;
+
+/*
+ * 5745: the role pick also loads dev's newer build, like the test run between
+ * two rounds (new-code.ts). firefox-laptop fell to the pick at the build switch
+ * to e919b3f74 (02.12, 13:32Z) and stayed on that build — the pick never
+ * reloaded, so the self-heal above (built on the next build) never reached it.
+ */
 
 /**
  * „Testrolle wählen" (3461ac, sheet part 3; Aras 3461ab: one tap takes it).
@@ -41,6 +49,8 @@ export default function TestRolePickScreen({ onTaken }: { onTaken: (role: string
   // The host hands a new callback each render; the ask runs once per mount.
   const takenRef = useRef(onTaken);
   takenRef.current = onTaken;
+  // 5745: no reload for new code while a tap on „Übernehmen" is on its way.
+  const takingRef = useRef(false);
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -48,6 +58,8 @@ export default function TestRolePickScreen({ onTaken }: { onTaken: (role: string
       const r = await roleOfThisAccount();
       if (stopped) return;
       if (r.state === "holds") { takenRef.current(r.role); return; }
+      if (await reloadForNewCode(() => takingRef.current)) return;
+      if (stopped) return;
       timer = setTimeout(() => void ask(), OWN_ROLE_ASK_MS);
     };
     void ask();
@@ -55,9 +67,11 @@ export default function TestRolePickScreen({ onTaken }: { onTaken: (role: string
   }, []);
 
   const take = async (role: string) => {
+    takingRef.current = true;
     setBusy(role);
     setError(null);
     const r = await takeRoleOnServer(role, getOwnDeviceName());
+    takingRef.current = false;
     setBusy(null);
     if (r.outcome === "taken") return onTaken(role);
     if (r.outcome === "already_holds" && r.holds) return onTaken(r.holds);
