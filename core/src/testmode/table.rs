@@ -252,6 +252,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.mls-remove", "house", &[], &["6.27"], &["group", "remove", "lockedOut", "stays"], None),
     // 5642c: the house sync's rules on this device's core (6.23) — version order, bounded jump, member/guest/unlisted cut, removal tombstones; a made-up house in memory, nothing sent.
     row("house.version-sync", "house", &[], &["6.23"], &["order", "bounded", "cut", "removal"], None),
+    // 5686e: the soft block on this device's core (6.65) — which block holds, no self block, the moderator's kept blocks, the report mark; made-up blocks in memory, nothing sent.
+    row("house.soft-block", "house", &[], &["6.65"], &["active", "self", "kept", "mark"], None),
     // 4008a: the house sync's line on this device's core (6.141), made-up houses in memory.
     row("house.line", "house", &[], &["6.141"], &["wake", "admit", "gated"], Some(HOUR)),
     // 4882f: Buchungs-Slots on this device's core (6.12), a made-up Vorlage removed at the end — nothing distributed.

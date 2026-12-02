@@ -279,6 +279,8 @@ import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/ap
 import { canSeeChannel, canSeeContent, filterChannelsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeSpaceChannels, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
 import { boundedVersionMeta, MAX_PRIVILEGED_VERSION_JUMP, sanitizeIncomingVersionMeta, SPACE_VERSIONS_KEY, SpaceVersionStore, type SpaceVersionMeta } from '@/app/lib/gossip';
 import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
+import { findActiveBlock, isSelfBlockTarget, loadBlocksSetFromReports, saveBlocksSetFromReports, type SoftBlock } from '@/app/lib/soft-blocks';
+import { reportMarkCarries } from '@/app/lib/sender-key-ask';
 import { admitSpaceSync } from '@/app/lib/space-sync-admission';
 import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
 import { fetchJoinRequests, initSpaceSubscription, type JoinRequest, type SpaceSyncPayload } from '@/app/lib/spaces-api';
@@ -10961,6 +10963,62 @@ const houseVersionSync = scenarioOf({
 });
 
 /**
+ * 5686e (card 6.65): the soft block on this device's core — which block holds
+ * for a house and a scope, that nobody blocks himself, that the moderator's
+ * device keeps the blocks it set from reports (and only the running ones),
+ * and what a packet under the report mark may carry past a posting block.
+ *
+ * In memory, on one device: made-up blocks of a made-up house; the
+ * moderator's kept map is put back as it was at the end; nothing is sent.
+ * Between devices the block runs in the checklist points (P1, P36, P65, P77);
+ * what a device adds here is that its engine reads a block as the card says.
+ */
+const houseSoftBlock = scenarioOf({
+  id: 'house.soft-block',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const house = `testlauf-sperre-${newNonce()}`;
+    const now = Date.now();
+    const iso = (ms: number) => new Date(now + ms).toISOString();
+    const block = (over: Partial<SoftBlock> = {}): SoftBlock => ({
+      id: `sb-test-${newNonce()}`, device_id: 'AC-0000-0000-000C', scope: 'space-post', scope_target: house,
+      reason: '', reason_sealed: null, set_by: 'AC-0000-0000-000F', set_at: iso(-60_000), expires_at: iso(86_400_000),
+      status: 'active', ...over,
+    });
+    await ctx.step('active', async () => {
+      if (!findActiveBlock([block()], 'space-post', house, now)) throw new Error('ein laufender Block zum Posten wird nicht gefunden');
+      if (findActiveBlock([block()], 'space-call', house, now)) throw new Error('ein Block zum Posten sperrt auch Anrufe');
+      if (findActiveBlock([block()], 'space-post', `${house}-anderes`, now)) throw new Error('ein Block gilt auch in einem anderen Haus');
+      if (findActiveBlock([block({ expires_at: iso(-1000) })], 'space-post', house, now)) throw new Error('ein abgelaufener Block sperrt noch');
+      if (findActiveBlock([block({ status: 'revoked' })], 'space-post', house, now)) throw new Error('ein widerrufener Block sperrt noch');
+    });
+    await ctx.step('self', async () => {
+      if (!isSelfBlockTarget('AC-0000-0000-000F', 'AC-0000-0000-000F')) throw new Error('jemand kann sich selbst sperren');
+      if (isSelfBlockTarget('AC-0000-0000-000C', 'AC-0000-0000-000F')) throw new Error('ein Block auf jemand anderen gilt als Selbst-Sperre');
+      if (!isSelfBlockTarget('AC-0000-0000-000C', 'AC-0000-0000-000F', 'AC-0000-0000-000C')) throw new Error('ein Gesperrter darf seinen eigenen Block anfassen');
+    });
+    await ctx.step('kept', async () => {
+      const before = loadBlocksSetFromReports(now);
+      const live = `report-test-${newNonce()}`;
+      const old = `report-test-${newNonce()}`;
+      try {
+        saveBlocksSetFromReports({ ...before, [live]: block(), [old]: block({ expires_at: iso(-60_000) }) }, now);
+        const kept = loadBlocksSetFromReports(now);
+        if (!kept[live]) throw new Error('der Moderator vergisst einen laufenden Block aus einer Meldung');
+        if (kept[old]) throw new Error('der Moderator behält einen abgelaufenen Block');
+      } finally {
+        saveBlocksSetFromReports(before, now);
+      }
+    });
+    await ctx.step('mark', async () => {
+      const report = { kind: 'space-report', space_id: house, reports: [], versionMeta: { version: -1, lastChangedBy: '', lastChangedRole: 'guest', lastChangedAt: '' } };
+      if (!reportMarkCarries(report)) throw new Error('eine Meldung kommt unter dem Meldungs-Zeichen nicht durch');
+      if (reportMarkCarries({ name: 'Testhaus', members: [] })) throw new Error('ein ganzer Hausstand kommt unter dem Meldungs-Zeichen am Block vorbei');
+    });
+  },
+});
+
+/**
  * 3278k (card 6.25): the house call on the device's own engine, against the
  * real server. This device founds a test house, joins its call the way the
  * house screen does (`SpaceCallManager`, the line proof as call auth, its own
@@ -12925,6 +12983,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   housePageText,
   houseMlsRemove,
   houseVersionSync,
+  houseSoftBlock,
   houseLine,
   houseBooking,
   houseLeave,

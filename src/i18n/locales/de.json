@@ -10472,6 +10472,15 @@
             "words": "Lösch-Frage hat ihre Texte"
           }
         },
+        "soft-block": {
+          "title": "Haus: Soft-Block",
+          "steps": {
+            "active": "Ein laufender Block sperrt nur sein Haus und seinen Bereich; abgelaufen oder widerrufen sperrt er nicht",
+            "self": "Niemand sperrt sich selbst, und ein Gesperrter hebt seinen eigenen Block nicht auf",
+            "kept": "Das Gerät des Moderators behält seine laufenden Blöcke aus Meldungen, abgelaufene nicht",
+            "mark": "Unter dem Meldungs-Zeichen kommt eine Meldung am Block vorbei, ein ganzer Hausstand nicht"
+          }
+        },
         "version-sync": {
           "title": "Haus-Abgleich: Versionen, Zuschnitt, Entfernen",
           "steps": {
