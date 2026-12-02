@@ -102,6 +102,18 @@ export async function fetchPartners(): Promise<Partner[] | null> {
  * `lost` with `holds` when the server gives this account another role.
  */
 export async function checkHeldRole(role: string): Promise<{ state: 'holds' | 'lost' | 'unknown'; holds?: string }> {
+  const r = await roleOfThisAccount();
+  if (r.state !== 'holds') return { state: r.state };
+  return r.role === role ? { state: 'holds' } : { state: 'lost', holds: r.role };
+}
+
+/**
+ * Which role the test server gives this account: `holds` with the role, `lost`
+ * on a 403 `no_role`, `unknown` without an answer (no session, network, 503).
+ * 5741: the role pick asks it too — a device that forgot its role while the
+ * server still gave it to this account takes it back by itself.
+ */
+export async function roleOfThisAccount(): Promise<{ state: 'holds'; role: string } | { state: 'lost' | 'unknown' }> {
   const token = await waitForSessionToken(30_000);
   if (!token) return { state: 'unknown' };
   try {
@@ -116,8 +128,7 @@ export async function checkHeldRole(role: string): Promise<{ state: 'holds' | 'l
     }
     if (!res.ok) return { state: 'unknown' };
     const body = (await res.json().catch(() => null)) as { role?: string } | null;
-    if (!body?.role) return { state: 'unknown' };
-    return body.role === role ? { state: 'holds' } : { state: 'lost', holds: body.role };
+    return body?.role ? { state: 'holds', role: body.role } : { state: 'unknown' };
   } catch {
     return { state: 'unknown' };
   }

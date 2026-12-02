@@ -1,15 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import ActionRow from "../ActionRow";
 import Button from "../Button";
 import InlineError from "../InlineError";
 import NoticeBox from "../NoticeBox";
-import { fetchRoles, takeRoleOnServer, type TestRole } from "@/app/lib/testmode/roles-api";
+import { fetchRoles, roleOfThisAccount, takeRoleOnServer, type TestRole } from "@/app/lib/testmode/roles-api";
 import { getOwnDeviceName } from "@/app/auth/identity";
 import { roleLostAtStart } from "@/app/lib/testmode/test-mode-state";
 
 const noop = () => {};
+
+/**
+ * 5741: how often the role pick asks whether the server still gives this
+ * account a role. firefox-laptop forgot its role after one „no role" answer at
+ * a reload for new code (02.12, 12:05Z) while the server still gave it to this
+ * very account — the pick showed the role taken, greyed, and the device stood
+ * silent for an hour.
+ */
+const OWN_ROLE_ASK_MS = 60_000;
 
 /**
  * „Testrolle wählen" (3461ac, sheet part 3; Aras 3461ab: one tap takes it).
@@ -29,6 +38,21 @@ export default function TestRolePickScreen({ onTaken }: { onTaken: (role: string
     if (r) setRoles(r); else setLoadFailed(true);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  // The host hands a new callback each render; the ask runs once per mount.
+  const takenRef = useRef(onTaken);
+  takenRef.current = onTaken;
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async () => {
+      const r = await roleOfThisAccount();
+      if (stopped) return;
+      if (r.state === "holds") { takenRef.current(r.role); return; }
+      timer = setTimeout(() => void ask(), OWN_ROLE_ASK_MS);
+    };
+    void ask();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, []);
 
   const take = async (role: string) => {
     setBusy(role);

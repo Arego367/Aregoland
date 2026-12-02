@@ -832,7 +832,23 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
     try { return JSON.parse(await readBody(req, 4096)); } catch { return null; }
   }
   return {
+    /**
+     * 5741: a path that throws (the account lookup, the database) answers 503
+     * — never a 403 `no_role` the device would read as „role freed" and forget
+     * its role for good, and never a sweep that reads a failed lookup as an
+     * account without a role and deletes it.
+     */
     async handle(req, res) {
+      try {
+        return await route(req, res);
+      } catch (e) {
+        roleLog(`${(req.url || '').split('?')[0].slice(0, 60)} failed: ${String(e?.message || e).slice(0, 120)}`);
+        if (!res.headersSent) reply(res, 503, { error: 'unavailable' });
+        return true;
+      }
+    },
+  };
+  async function route(req, res) {
       const path = (req.url || '').split('?')[0];
       const mine = path.startsWith('/testgeraete/') || path.startsWith('/admin/testgeraete/');
       if (!mine) return false;
@@ -1008,6 +1024,5 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
       }
       reply(res, 404, { error: 'not_found' });
       return true;
-    },
-  };
+  }
 }

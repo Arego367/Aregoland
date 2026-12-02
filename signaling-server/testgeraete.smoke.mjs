@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, ensureTestgeraeteResultTable, storeResult, resultsAfter, RESULTS_KEPT_MS, listTombstones, roleInUse, ROLE_IN_USE_MS } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, ensureTestgeraeteResultTable, storeResult, resultsAfter, RESULTS_KEPT_MS, listTombstones, roleInUse, ROLE_IN_USE_MS, createTestgeraeteRoutes } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +53,22 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(takeRole(db, { role: 'chef', deviceId: 'y1', alId: 'AL-Y', deviceLabel: 'Mac', now: 5 }).error, 'unknown_role', 'unknown');
     eq(takeRole(db, { role: 'grosseltern', deviceId: 'y1', alId: 'AL-Y', deviceLabel: '  ', now: 6 }).error, 'device_label_missing', 'label');
     truthy(TEST_ROLES.length >= 3, 'roles');
+  });
+  await check('5741: a failed account lookup answers 503, never no_role; the sweep deletes nothing then', async () => {
+    const broken = () => { throw new Error('db busy'); };
+    const routes = createTestgeraeteRoutes({ db, isDev: () => true, readBody: async () => '', provenCaller: () => 'k1', alIdOf: broken, checkAdminAuth: () => false, sweepDeps: {}, takeRateSlot: () => true });
+    let status = 0;
+    let body = '';
+    const res = { headersSent: false, writeHead(s) { status = s; this.headersSent = true; }, end(b) { body = String(b ?? ''); } };
+    eq(await routes.handle({ url: '/testgeraete/partner', method: 'GET', headers: {} }, res), true, 'handled');
+    eq(status, 503, 'status');
+    eq(JSON.parse(body).error, 'unavailable', 'error');
+    let deleted = 0;
+    let threw = false;
+    try {
+      await sweepPlayground(db, { accountDeviceIds: () => ['k1', 'z1'], alIdOf: broken, clusterOf: (id) => [id], deleteAccount: async () => { deleted++; }, spaceFounders: () => [], deleteSpace: () => {} });
+    } catch { threw = true; }
+    eq([threw, deleted], [true, 0], 'sweep stops before deleting');
   });
   await check('4848: the tombstone list names time, reason and the role\'s device, newest first, never an id', async () => {
     db.run(`CREATE TABLE IF NOT EXISTS deleted_device_ids (device_id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL, deletion_reason TEXT DEFAULT NULL)`);

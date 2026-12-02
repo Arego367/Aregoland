@@ -16974,11 +16974,11 @@ function supportOutsideRoutes() {
 // dev only, 404 on every other instance. Built once, like the page reports.
 let testgeraeteRoutesMade = null;
 function testgeraeteRoutes(checkAdminAuth) {
+  // 5741: a failed lookup throws (the routes answer 503) — read as null it was
+  // „this account holds no role": the device forgot its role, the sweep would delete it.
   const personAlId = (deviceId) => {
-    try {
-      const r = db.exec(`SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person' LIMIT 1`, [deviceId]);
-      return r.length && r[0].values.length ? String(r[0].values[0][0]) : null;
-    } catch { return null; }
+    const r = db.exec(`SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person' LIMIT 1`, [deviceId]);
+    return r.length && r[0].values.length ? String(r[0].values[0][0]) : null;
   };
   return testgeraeteRoutesMade ??= createTestgeraeteRoutes({
     db,
