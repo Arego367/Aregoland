@@ -9751,6 +9751,14 @@
             "report": "Melden erreicht den Knoten"
           }
         },
+        "node-frames-line": {
+          "title": "Knoten-Rahmen über die Haus-Leitung",
+          "steps": {
+            "no-line": "Ohne Leitung bleibt der Server-Weg",
+            "stamp": "Rahmen tragen den Knoten der Leitung",
+            "once": "Jeder Rahmen wird nur einmal geöffnet"
+          }
+        },
         "accent-painted": {
           "title": "Akzentfarbe gut lesbar",
           "steps": {
