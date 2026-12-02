@@ -177,8 +177,11 @@ ok(got.length === before && !mailStore.list(0).some((m) => m.id === 'mail-good-0
   const { NEST_FRAMES_TAG } = await import('../src/app/lib/p2p-manager.ts');
   const bytes = Buffer.alloc(70_000, 7);
   const data = bytes.toString('base64');
-  const CH = 48_000; // any split works — the receiver joins by index
-  const parts = [data.slice(0, CH), data.slice(CH)];
+  // The receiver joins by index; a buffered chunk carries at most one wire
+  // chunk of text (5402: `CHUNK_MAX_CHARS`, 16,000 — a larger one is dropped).
+  const CH = 14_000;
+  const parts = [];
+  for (let i = 0; i < data.length; i += CH) parts.push(data.slice(i, i + CH));
   const frames = [
     { tag: 'file', payload: JSON.stringify({ _t: 'file_start', chunkId: 'file-ben-1', fileName: 'bild.png', fileMime: 'image/png', totalChunks: parts.length }) },
     ...parts.map((d, idx) => ({ tag: 'file', payload: JSON.stringify({ _t: 'file_chunk', chunkId: 'file-ben-1', idx, data: d }) })),
