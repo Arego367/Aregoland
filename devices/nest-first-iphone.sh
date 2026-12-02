@@ -161,6 +161,38 @@ notify_ask() {
 	return 0
 }
 
+# 5689e: the consent screen of a fresh iPhone app. Tapped by label once, the
+# checkbox (a button with role checkbox — XCUITest reads it as a switch) stayed
+# "0" and „Weiter" disabled, 2 s after the screen came; the screen is also
+# taller than the iPhone SE (the switch ends at y 683, „Weiter" at 742 of 667).
+# So: read the switch's value, tap the box at its top left (inside the screen)
+# until it reads "1", scroll the page up, press „Weiter" and see the screen go.
+CONSENT='(Ich habe die Datenschutzerklärung gelesen|I have read the privacy policy)'
+consent_line() { h screen --no-shot | grep -E "^ *switch +\"$CONSENT" | head -1; }
+consent() {
+	local line x y i
+	for i in 1 2 3 4 5; do
+		line=$(consent_line)
+		[ -n "$line" ] || { say "  no consent switch on the screen (passed already?)"; return 0; }
+		case "$line" in *'= "1"'*) say "  consent switch on"; break ;; esac
+		x=$(printf '%s' "$line" | sed -E 's/.*\[(-?[0-9]+),(-?[0-9]+) .*/\1/')
+		y=$(printf '%s' "$line" | sed -E 's/.*\[(-?[0-9]+),(-?[0-9]+) .*/\2/')
+		h tap $((x + 28)) $((y + 28)) >/dev/null && say "  tapped the consent box at $((x + 28)),$((y + 28)) (round $i)"
+		sleep 2
+	done
+	case "$(consent_line)" in *'= "1"'*) ;; *) say "FAILED: the consent switch does not turn on"; shot failed; h screen --no-shot | head -40; exit 1 ;; esac
+	h swipe up >/dev/null
+	sleep 2
+	for i in 1 2 3; do
+		h tap "Weiter|Continue" >/dev/null && say "  did: tap Weiter (consent)"
+		sleep 3
+		[ -z "$(consent_line)" ] && { say "  consent screen passed"; return 0; }
+		h swipe up >/dev/null
+		sleep 1
+	done
+	say "FAILED: the consent screen stays after „Weiter\""; shot failed; h screen --no-shot | head -40; exit 1
+}
+
 udid=$(idevice_id -l 2>/dev/null | head -1)
 [ -n "$udid" ] || { echo "error: no iPhone on the cable"; exit 2; }
 [ -x "$HAND" ] || { echo "error: no iPhone hand at $HAND — kz-device mac start <folder> hand install iphone"; exit 2; }
@@ -213,8 +245,8 @@ case "$part" in
 		# language and privacy consent, each only if it shows
 		try tap "Deutsch"
 		try tap "Weiter|Continue"
-		try tap "~Ich habe die Datenschutzerklärung gelesen|~I have read the privacy policy"
-		try tap "Weiter|Continue"
+		sleep 3
+		consent
 		sleep 3
 		notify_ask
 		must tap "~Vorhandenes Konto hinzufügen|~Assign this device to an account"
