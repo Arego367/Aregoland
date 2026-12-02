@@ -149,6 +149,12 @@ export const EXPORT_FIXTURES = {
       ON CONFLICT(profile_root) DO UPDATE SET forced_kind = excluded.forced_kind`)
       .run(k.profil, k.anker, `AL-P${k.profil.slice(-6)}`, jetzt(), k.marke),
   },
+  // 5713: a device's account recovery key; the mark sits in `set_at`.
+  account_recovery_keys: {
+    markeIn: 'set_at',
+    anlegen: (db, k) => db.prepare(`INSERT OR REPLACE INTO account_recovery_keys (eudi_hash, device_id, recovery_jwk, set_at)
+      VALUES (?, ?, ?, ?)`).run(k.anker, k.geraet, '{"kty":"EC","crv":"P-256","x":"x","y":"y"}', k.marke),
+  },
   support_tickets: {
     markeIn: 'reply_text',
     // 2729x — the ticket id is a random primary key; the mark goes into the

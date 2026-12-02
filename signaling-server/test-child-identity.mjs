@@ -406,6 +406,31 @@ export async function signStorageLink(identity, eudiHash, voucher, extra = {}) {
   });
 }
 
+// 5713: a voucher for a further PERSON device — a person device of the account
+// (`kind:'person'`) or a guardian under 12 (`kind:'guardian'`) signs
+// `<its id>identity_link_person|identity_link_guardian<for><hash><ts>`
+// (server.js personVoucherOk; client signPersonVoucher).
+export async function signPersonVoucher(voucher, forId, eudiHash, { kind = 'person', timestamp = new Date().toISOString() } = {}) {
+  const data = voucher.id + (kind === 'guardian' ? 'identity_link_guardian' : 'identity_link_person') + forId + eudiHash + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, voucher.priv, new TextEncoder().encode(data));
+  return { kind, device_id: voucher.id, public_key_jwk: voucher.jwk, for: forId, signature: Buffer.from(sig).toString('base64'), timestamp };
+}
+
+// 5713: the body of POST /identity/account-recovery-key — the device's signature
+// over `<id>account_recovery_key<hash><x>.<y><ts>` and the key's public half.
+export async function signAccountRecoveryKey(identity, eudiHash, recoveryPublicJwk) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'account_recovery_key' + eudiHash + recoveryPublicJwk.x + '.' + recoveryPublicJwk.y + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    device_id: identity.id,
+    public_key_jwk: identity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    recovery_jwk: { kty: 'EC', crv: 'P-256', x: recoveryPublicJwk.x, y: recoveryPublicJwk.y },
+  };
+}
+
 // Aufgabe 1171: Liefert den fertigen Body für POST /identity/list. Der Endpunkt
 // gibt seine Liste nur noch an einen AUSGEWIESENEN Aufrufer heraus und schneidet
 // sie auf dessen Cluster zu — der Anker allein reicht nicht mehr (er ist ein

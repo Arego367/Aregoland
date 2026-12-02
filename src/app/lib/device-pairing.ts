@@ -43,7 +43,7 @@
  * bestehenden PWCv1-Pfad (cross-owner-crypto.ts).
  */
 
-import { type UserIdentity, loadIdentity, getEudiHash, getSigningKey, ensureEudiHashRegistered } from "@/app/auth/identity";
+import { type UserIdentity, type PersonLinkVoucher, loadIdentity, getEudiHash, getSigningKey, ensureEudiHashRegistered, signPersonVoucher, personVoucherOf } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { getAccountProofRecord } from "@/app/auth/account-proof-fp";
 import { deriveDeviceIdFromJwk, signData } from "@/app/auth/crypto";
@@ -301,7 +301,10 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
   // stays small.
   const proofRec = getAccountProofRecord();
   const proofFp = proofRec ? { ...proofRec, reveals: [] } : null;
-  const anchor = JSON.stringify({ v: ANCHOR_VERSION, eudi_hash: eudiHash, account_secret: accountSecret, ack_nonce: ackNonce, pair_code: pairCode, ...(proofFp ? { proof_fp: proofFp } : {}) });
+  // 5713: this device vouches for the shown id — the server takes a further
+  // person device of the account only with it (additive, older receivers ignore it).
+  const linkProof = await signPersonVoucher(self, target.deviceId, eudiHash, "person");
+  const anchor = JSON.stringify({ v: ANCHOR_VERSION, eudi_hash: eudiHash, account_secret: accountSecret, ack_nonce: ackNonce, pair_code: pairCode, ...(proofFp ? { proof_fp: proofFp } : {}), link_proof: linkProof });
   // 876y: Gegen den SIEGEL-Schlüssel verschließen, wenn das Ziel einen mitgeschickt
   // hat (Hardware-Identität — mit deren Schlüssel kann es clientseitig kein ECDH).
   // Sonst unverändert gegen den Identitäts-Schlüssel. Die HKDF-Domäne bleibt in
@@ -362,8 +365,12 @@ export async function sendChildAccountAnchorToNewDevice(
   // Verwalter-Kennungen mit, die das Gerät als bezeugt einträgt (1752: nur die,
   // die dieses Gerät selbst bezeugt hat).
   const pairCode = newPairCode();
+  // 5713: the guardian's voucher — the server counts it only while the guardian
+  // decides the child's devices (under 12); from 12 on the child pairs itself.
+  const linkProof = await signPersonVoucher(self, target.deviceId, anchorValue, "guardian");
   const anchor = JSON.stringify({
     v: ANCHOR_VERSION,
+    link_proof: linkProof,
     eudi_hash: anchorValue,
     guardian_ids: guardianIds.filter((g) => typeof g === "string" && g.length > 0),
     ack_nonce: ackNonce,
@@ -616,7 +623,7 @@ export function waitForAccountAnchorAck(
  * Software-Schlüssel hat (Hardware-Schlüssel können nicht per ECDH entschlüsseln)
  * oder der Anker nicht entschlüsselbar/gültig ist.
  */
-export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null; proofFp: unknown }> {
+export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null; proofFp: unknown; linkProof: PersonLinkVoucher | null }> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
   // 876y: Ein Gerät mit HARDWARE-Identität (Android-Keystore/WebAuthn) hat keinen
@@ -641,5 +648,9 @@ export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eud
     if (err instanceof CoreRefused) throw new Error("device_pairing_bad_anchor");
     throw err;
   }
-  return JSON.parse(text) as { eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null; proofFp: unknown };
+  const read = JSON.parse(text) as { eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null; proofFp: unknown };
+  // 5713: the sender's voucher for this device (additive; null from older senders).
+  let linkProof: PersonLinkVoucher | null = null;
+  try { linkProof = personVoucherOf((JSON.parse(plain) as { link_proof?: unknown }).link_proof); } catch { linkProof = null; }
+  return { ...read, linkProof };
 }

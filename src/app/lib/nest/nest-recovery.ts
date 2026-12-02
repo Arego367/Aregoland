@@ -26,7 +26,7 @@
  */
 
 import { activeSignalIdentityId } from "@/app/lib/signal/identity-scope";
-import { identitiesForVault } from "@/app/lib/identities/identity-recovery";
+import { accountRecoveryKeyForVault, identitiesForVault } from "@/app/lib/identities/identity-recovery";
 import { getEudiHash, getVerwalter } from "@/app/auth/identity";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { getAccountSecret } from "@/app/auth/account-secret";
@@ -140,7 +140,12 @@ export function buildRecoveryVault(): RecoveryVault | null {
     createdAt: new Date().toISOString(),
     identities: main && eudiHash && accountSecret ? JSON.stringify(identitiesForVault()) : undefined,
   });
-  return text === null ? null : (JSON.parse(text) as RecoveryVault);
+  if (text === null) return null;
+  const vault = JSON.parse(text) as RecoveryVault;
+  // 5713: this device's account recovery key rides along (the core's vault
+  // does not know it; a vault without one stays what it was).
+  const key = accountRecoveryKeyForVault();
+  return key ? { ...vault, account_recovery_jwk: key } : vault;
 }
 
 /**

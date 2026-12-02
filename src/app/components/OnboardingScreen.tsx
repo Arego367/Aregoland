@@ -438,7 +438,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
           // eine neue Identität (neue Geräte-ID), und die Bestätigung muss trotzdem
           // die alte ID tragen, sonst erkennt das scannende Gerät sie nicht.
           const ackDeviceId = loadIdentity()?.deviceId;
-          const { eudiHash, accountSecret, guardianIds, ackNonce, proofFp } = anchor;
+          const { eudiHash, accountSecret, guardianIds, ackNonce, proofFp, linkProof } = anchor;
           const recovered = await recoverByEudiHash(eudiHash);
           if (!recovered.found) throw new Error("device_pairing_account_not_found");
           // 876: Ersatzgerät eines Kindes — der Verwalter hat die Verwalter-IDs im
@@ -466,7 +466,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
           // 2941cq: the account's proof fingerprint, from the same envelope — this
           // device then refuses a suspension that carries another one.
           await takeIncomingAccountProof(proofFp);
-          await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName());
+          await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName(), { linkProof: linkProof ?? null });
           // 607g (Befund 2): Dieses Gerät ist frisch verknüpft und hat noch keine
           // Daten. Marker setzen (überlebt den Reload), damit der Geräte-Sync nach
           // dem Boot so lange einen Erst-Schnappschuss anfordert, bis er ankommt —
@@ -624,7 +624,8 @@ export default function OnboardingScreen({ onComplete }: Props) {
       // nichts (er ist eine Schnittmenge mit dem, was der Server meldet), und
       // der Kopplungs-Weg daneben verankert seit 876 ebenfalls vorher.
       for (const gid of vault.guardian_ids) addGuardianAnchor(gid);
-      await addThisDeviceToEudi(vault.eudi_hash, recovered.existing, defaultDeviceName());
+      // 5713: the vault's account recovery key vouches for this device.
+      await addThisDeviceToEudi(vault.eudi_hash, recovered.existing, defaultDeviceName(), { recoveryKey: vault.account_recovery_jwk ?? null });
       // 3301 (F4): the person's own profiles come back with the account — each
       // signed into its cluster with its recovery key from the vault. One that
       // the server refuses stays out; the account is back either way.

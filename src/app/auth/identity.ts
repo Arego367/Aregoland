@@ -242,6 +242,89 @@ export async function signStorageVoucher(
 }
 
 /**
+ * 5713: a voucher for a further PERSON device of an account. The server takes a
+ * new person link under a hash that already has a person device only with one
+ * (decision 5702b/5713c), so a party that merely knows the hash (a guest
+ * place's host) adds no device that would see when the person is online.
+ * `forId` is the id the new device showed in its code (it proves its new id
+ * with `hold_claim`). `kind` `person`: this device belongs to the account;
+ * `guardian`: this device's person is a guardian of a child under 12 (the
+ * replacement phone, 876). Signed over
+ * `<this id>identity_link_person|identity_link_guardian<for><hash><ts>`; the
+ * server takes it for 30 minutes.
+ */
+export interface PersonLinkVoucher {
+  kind: 'person' | 'guardian';
+  device_id: string;
+  public_key_jwk: JsonWebKey;
+  for: string;
+  signature: string;
+  timestamp: string;
+}
+export async function signPersonVoucher(
+  identity: UserIdentity,
+  forId: string,
+  eudiHash: string,
+  kind: 'person' | 'guardian',
+): Promise<PersonLinkVoucher> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(
+    getSigningKey(identity),
+    identity.deviceId + (kind === 'guardian' ? 'identity_link_guardian' : 'identity_link_person') + forId + eudiHash + timestamp,
+  );
+  return { kind, device_id: identity.deviceId, public_key_jwk: identity.publicKeyJwk, for: forId, signature, timestamp };
+}
+
+/** 5713: a voucher as an opened pairing anchor carries it, or null (form only — the server judges it). */
+export function personVoucherOf(v: unknown): PersonLinkVoucher | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  if (o.kind !== 'person' && o.kind !== 'guardian') return null;
+  for (const k of ['device_id', 'for', 'signature', 'timestamp'] as const) {
+    if (typeof o[k] !== 'string' || !(o[k] as string) || (o[k] as string).length > 512) return null;
+  }
+  if (!o.public_key_jwk || typeof o.public_key_jwk !== 'object') return null;
+  return {
+    kind: o.kind, device_id: o.device_id as string, public_key_jwk: o.public_key_jwk as JsonWebKey,
+    for: o.for as string, signature: o.signature as string, timestamp: o.timestamp as string,
+  };
+}
+
+/**
+ * 5713: set the public half of THIS device's account recovery key at the
+ * server (`/identity/account-recovery-key`; a newer one replaces this
+ * device's older). Proven by the session — no touch on a hardware key — or,
+ * without one, by a signature of a software key. `false` = not set now (no
+ * proof at hand, not a person device yet, no answer); the next start tries again.
+ */
+export async function registerAccountRecoveryKey(identity: UserIdentity, eudiHash: string, recoveryPublicJwk: JsonWebKey): Promise<boolean> {
+  const { x, y } = recoveryPublicJwk;
+  if (!x || !y) return false;
+  const token = getSessionToken();
+  let proof: { signature?: string; timestamp?: string } = {};
+  if (!token) {
+    if (identity.keyType === 'webauthn') return false;
+    const timestamp = new Date().toISOString();
+    proof = { timestamp, signature: await signData(getSigningKey(identity), identity.deviceId + 'account_recovery_key' + eudiHash + x + '.' + y + timestamp) };
+  }
+  try {
+    const resp = await fetch('/identity/account-recovery-key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { 'x-session-token': token } : {}) },
+      body: JSON.stringify({
+        device_id: identity.deviceId,
+        public_key_jwk: identity.publicKeyJwk,
+        ...proof,
+        recovery_jwk: { kty: 'EC', crv: 'P-256', x, y },
+      }),
+    });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Aufgabe 583h: Signiert eine POST /identity/unlink-Anfrage als Inhaber des
  * Caller-Geräts. Entlinken ist destruktiv — der Server verlangt denselben
  * Eigentümer-Nachweis wie beim Anhängen, sonst könnte jeder, der einen EUDI-Hash
@@ -1837,6 +1920,16 @@ export async function addThisDeviceToEudi(
      * sie beim Aufruf nicht mehr gespeichert ist (Konto-Wechsel wischt vorher).
      */
     holdIdentity?: UserIdentity | null;
+    /**
+     * 5713: the voucher the pairing anchor brought (an own device of the
+     * account, or a guardian under 12) — for the id this device showed.
+     */
+    linkProof?: PersonLinkVoucher | null;
+    /**
+     * 5713: the account recovery key from the Nest vault (private JWK) — this
+     * device came back from the Nest and vouches for itself with it.
+     */
+    recoveryKey?: JsonWebKey | null;
   } = {},
 ): Promise<UserIdentity> {
   const normalized = hash.trim();
@@ -1934,6 +2027,11 @@ export async function addThisDeviceToEudi(
     const { signDeviceHoldClaim } = await import('@/app/lib/device-hold');
     const claimant = opts.holdIdentity ?? previous;
     const holdClaim = claimant ? await signDeviceHoldClaim(claimant, identity.deviceId, normalized, timestamp) : null;
+    // 5713: the recovery key signs `identity_link_recover<new id><hash><ts>`
+    // over the link's own time.
+    const recoveryProof = opts.recoveryKey?.d
+      ? { signature: await signData({ keyType: 'jwk', privateKeyJwk: opts.recoveryKey }, 'identity_link_recover' + identity.deviceId + normalized + timestamp) }
+      : null;
     const resp = await fetch('/identity/link', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1950,6 +2048,8 @@ export async function addThisDeviceToEudi(
           : {}),
         ...(attestationChain ? { attestation_chain: attestationChain } : {}),
         ...(holdClaim ? { hold_claim: holdClaim } : {}),
+        ...(opts.linkProof ? { link_proof: opts.linkProof } : {}),
+        ...(recoveryProof ? { recovery_proof: recoveryProof } : {}),
       }),
     });
     if (!resp.ok) {

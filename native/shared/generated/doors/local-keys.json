@@ -273,6 +273,14 @@
       "declaredIn": "src/app/auth/account-proof-fp.ts"
     },
     {
+      "name": "aregoland_account_recovery_key",
+      "family": false,
+      "reach": {
+        "stays": "secret"
+      },
+      "declaredIn": "src/app/lib/identities/identity-recovery.ts"
+    },
+    {
       "name": "aregoland_account_secret",
       "family": false,
       "reach": {

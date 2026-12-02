@@ -85,6 +85,14 @@ export interface RecoveryVault {
    * a vault without identities stays byte for byte what it was.
    */
   identities?: VaultIdentity[];
+  /**
+   * 5713: the PRIVATE half of the depositing device's account recovery key
+   * (EC P-256 JWK). Its public half lies at the server
+   * (`/identity/account-recovery-key`); a device back from the Nest signs its
+   * own `/identity/link` with it (`recovery_proof`). Optional: a vault without
+   * it stays byte for byte what it was.
+   */
+  account_recovery_jwk?: JsonWebKey;
 }
 
 /** 3301 (F4): one identity in the vault — enough to sign a new device back in. */
@@ -339,7 +347,17 @@ export async function openSealedRecoveryVault(
       : [],
     created_at: typeof obj.created_at === "string" ? obj.created_at : "",
     ...(Array.isArray(obj.identities) ? { identities: readVaultIdentities(obj.identities) } : {}),
+    ...(accountRecoveryJwkOf(obj.account_recovery_jwk) ? { account_recovery_jwk: accountRecoveryJwkOf(obj.account_recovery_jwk)! } : {}),
   };
+}
+
+/** 5713: an account recovery key as the vault may carry it — EC P-256 with its private half — or null. */
+export function accountRecoveryJwkOf(v: unknown): JsonWebKey | null {
+  if (!v || typeof v !== "object") return null;
+  const j = v as Record<string, unknown>;
+  if (j.kty !== "EC" || j.crv !== "P-256") return null;
+  if (typeof j.x !== "string" || typeof j.y !== "string" || typeof j.d !== "string") return null;
+  return { kty: "EC", crv: "P-256", x: j.x, y: j.y, d: j.d };
 }
 
 /**
@@ -374,5 +392,13 @@ export async function recoveryVaultFingerprint(vault: RecoveryVault): Promise<st
   // (CEO 3642ag) — `localeCompare` depended on the locale; for the ids the app
   // makes the order is the same.
   await whenCards();
-  return queryCard<string>(CoreCard.Account, { recovery: { q: "fingerprint", vault: JSON.stringify(vault) } });
+  const core = queryCard<string>(CoreCard.Account, { recovery: { q: "fingerprint", vault: JSON.stringify(vault) } });
+  // 5713: the account recovery key counts only when there is one — a vault
+  // without it keeps its fingerprint; one with a new key is re-deposited.
+  const d = vault.account_recovery_jwk?.d;
+  if (!d) return core;
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${core}|account-recovery|${d}`) as BufferSource));
+  let hex = "";
+  for (let i = 0; i < digest.length; i++) hex += digest[i].toString(16).padStart(2, "0");
+  return hex;
 }

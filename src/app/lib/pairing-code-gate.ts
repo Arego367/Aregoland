@@ -47,6 +47,7 @@
  */
 
 import { actCard, CoreCard, queryCard, queryCardOr } from '@/app/lib/core/app-core';
+import type { PersonLinkVoucher } from '@/app/auth/identity';
 
 /** Dasselbe Alphabet wie Code A beim Nest: ohne 0/O, 1/I — am Schirm gut abzutippen. */
 export const PAIR_CODE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -88,6 +89,8 @@ export interface ReceivedAnchor {
   pairCode: string | null;
   /** 2941cq: the account's proof fingerprint record, raw; absent from older senders. */
   proofFp?: unknown;
+  /** 5713: the sender's voucher for this device's link; absent from older senders. */
+  linkProof?: PersonLinkVoucher | null;
 }
 
 export type AnchorPick =

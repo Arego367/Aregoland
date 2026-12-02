@@ -62,6 +62,7 @@ import {
   defaultDeviceName,
   signIdentityUnlink,
   type RecoverFoundResult,
+  type PersonLinkVoucher,
 } from "@/app/auth/identity";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { setAccountSecret } from "@/app/auth/account-secret";
@@ -127,6 +128,8 @@ interface PendingSwitch {
   guardianIds: string[];
   /** 2941cq: the target account's proof fingerprint record, raw. */
   proofFp?: unknown;
+  /** 5713: the pairing device's voucher for the shown id. */
+  linkProof: PersonLinkVoucher | null;
   targetName: string | null;
   targetAlId: string | null;
 }
@@ -233,7 +236,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
         setError(null);
         try {
           const self = loadIdentity();
-          const { eudiHash, accountSecret, guardianIds, ackNonce, proofFp } = anchor;
+          const { eudiHash, accountSecret, guardianIds, ackNonce, proofFp, linkProof } = anchor;
           // Ohne Konto-Geheimnis heilt/koppelt der Anker nichts (Sender mit alter App).
           if (!accountSecret) throw new Error("relink_no_secret");
           const localHash = getEudiHash();
@@ -266,6 +269,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
               existing: recovered.existing,
               guardianIds,
               proofFp,
+              linkProof: linkProof ?? null,
               targetName,
               targetAlId,
             };
@@ -391,7 +395,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
         // kein Kind-Konto / Sender vor 876; dann ändert die Schleife nichts.
         for (const gid of p.guardianIds) addGuardianAnchor(gid);
         // Dem gescannten Konto beitreten — exakt der Tür-C-Pfad des Onboardings.
-        await addThisDeviceToEudi(p.eudiHash, p.existing, defaultDeviceName(), { holdIdentity: oldIdentity });
+        await addThisDeviceToEudi(p.eudiHash, p.existing, defaultDeviceName(), { holdIdentity: oldIdentity, linkProof: p.linkProof });
         // Konto-Geheimnis VOR dem Reload persistieren, sonst erzeugt die
         // Boot-Kette ein eigenes (falsches) und der Abgleich bleibt unlesbar.
         setAccountSecret(p.accountSecret);

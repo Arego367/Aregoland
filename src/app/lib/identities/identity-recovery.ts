@@ -23,8 +23,10 @@
  */
 
 import { deriveDeviceId, exportKeyPairAsJWK, generateIdentityKeyPair, signData } from '@/app/auth/crypto';
-import { linkDeviceIntoProfile, loadIdentity, registerProfileRecoveryKey } from '@/app/auth/identity';
-import type { VaultIdentity } from '@/app/auth/eudi-recovery';
+import { getEudiHash, linkDeviceIntoProfile, loadIdentity, registerAccountRecoveryKey, registerProfileRecoveryKey } from '@/app/auth/identity';
+import { accountRecoveryJwkOf, type VaultIdentity } from '@/app/auth/eudi-recovery';
+import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
+import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { ensureProfilesInitialized, listProfiles, placeJoinedProfile } from '@/app/lib/profiles';
 import { asText, registryAsk } from '@/app/lib/core/identity-registry-core';
 import { IDENTITIES_CHANGED_EVENT, getIdentity, putIdentity } from './registry';
@@ -114,6 +116,70 @@ export async function restoreIdentitiesFromVault(identities: VaultIdentity[], eu
   return restored;
 }
 
+// ── 5713: the ACCOUNT recovery key ──────────────────────────────────────────
+//
+// Each person device of an account holds its own key pair. The public half
+// lies at the server (`/identity/account-recovery-key`), the private half here
+// and, sealed with the EUDI proof, in the Nest vault (`account_recovery_jwk`).
+// A device back from the Nest signs its `/identity/link` with it — the only
+// voucher there is when no own device is left (decision 5713c). Set at every
+// start until the server holds it, so an account leaves the unvouched
+// transition by itself, whether or not it keeps a vault.
+
+const ACCOUNT_RECOVERY_KEY = localKey('aregoland_account_recovery_key', {
+  stays: 'secret',
+  why: 'Private half of this device\'s account recovery key; it leaves the device only sealed in the own Nest vault.',
+});
+
+interface StoredAccountRecoveryKey {
+  /** The private JWK (EC P-256, with `d`). */
+  jwk: JsonWebKey;
+  /** `<device id>|<hash>` the server took the public half for; empty until then. */
+  registered: string;
+}
+
+function readAccountRecoveryKey(): StoredAccountRecoveryKey | null {
+  const raw = readLocal(ACCOUNT_RECOVERY_KEY);
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(raw) as { jwk?: unknown; registered?: unknown };
+    const jwk = accountRecoveryJwkOf(o.jwk);
+    return jwk ? { jwk, registered: typeof o.registered === 'string' ? o.registered : '' } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The private account recovery key for the vault — only while the main identity runs here. */
+export function accountRecoveryKeyForVault(): JsonWebKey | null {
+  if (activeSignalIdentityId() !== null) return null;
+  return readAccountRecoveryKey()?.jwk ?? null;
+}
+
+/**
+ * Make this device's account recovery key and set its public half at the
+ * server, once per device id and account. Returns whether the server holds it.
+ */
+export async function ensureAccountRecoveryKey(): Promise<boolean> {
+  if (activeSignalIdentityId() !== null) return false;
+  const identity = loadIdentity();
+  const hash = getEudiHash()?.trim();
+  if (!identity || !hash) return false;
+  const tag = `${identity.deviceId}|${hash}`;
+  let stored = readAccountRecoveryKey();
+  if (stored?.registered === tag) return true;
+  if (!stored) {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const jwk = accountRecoveryJwkOf(await crypto.subtle.exportKey('jwk', pair.privateKey));
+    if (!jwk) return false;
+    stored = { jwk, registered: '' };
+    if (!writeLocal(ACCOUNT_RECOVERY_KEY, JSON.stringify(stored))) return false;
+  }
+  const ok = await registerAccountRecoveryKey(identity, hash, recoveryPublicOf(stored.jwk));
+  if (!ok) return false;
+  return writeLocal(ACCOUNT_RECOVERY_KEY, JSON.stringify({ ...stored, registered: tag }));
+}
+
 let wired = false;
 
 /**
@@ -125,7 +191,9 @@ export function initIdentityRecovery(): void {
   if (wired) return;
   wired = true;
   const run = () => {
-    void ensureRecoveryKeys()
+    void ensureAccountRecoveryKey()
+      .catch(() => false)
+      .then(() => ensureRecoveryKeys())
       .then(async () => {
         const { refreshRecoveryDepositIfStale } = await import('@/app/lib/nest/nest-recovery');
         await refreshRecoveryDepositIfStale();

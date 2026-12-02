@@ -1760,6 +1760,21 @@ async function initDb() {
   // the profile is lost (`/identity/link`, `profile_recovery_proof`). Set once
   // by a device of the profile (`/identity/profile-recovery-key`).
   try { db.run(`ALTER TABLE al_id_profile_anchor ADD COLUMN recovery_jwk TEXT DEFAULT NULL`); } catch {}
+  // 5713: the PUBLIC half of each person device's ACCOUNT recovery key. Its
+  // private half lies on that device and, sealed with the key from the EUDI
+  // proof, in the person's Nest vault; with it a device that comes back from
+  // the Nest vouches for its own link (`/identity/link`, `recovery_proof`).
+  // Set and replaced by the device itself (`/identity/account-recovery-key`);
+  // counts only while that device is a person device of the account.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS account_recovery_keys (
+      eudi_hash    TEXT NOT NULL,
+      device_id    TEXT NOT NULL,
+      recovery_jwk TEXT NOT NULL,
+      set_at       TEXT NOT NULL,
+      PRIMARY KEY (eudi_hash, device_id)
+    )
+  `);
   dropStaleCanonIndex('idx_al_id_profile_anchor_canon');
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_canon ON al_id_profile_anchor(${alIdCanonSql('al_id')})`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_al_id ON al_id_profile_anchor(al_id)`); } catch {}
@@ -4023,6 +4038,8 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // 3301 (F7): the profile rows this (main) device carried on its install.
   const carried = purgeProfile ? [] : profileRowsCarriedBy(deviceId);
   try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
+  // 5713: the device's account recovery key goes with it.
+  try { db.run(`DELETE FROM account_recovery_keys WHERE device_id = ?`, [deviceId]); } catch {}
   if (purgeProfile) dropProfileAnchorIfEmpty(purgeProfile.eudiHash, purgeProfile.profileRoot);
   for (const id of carried) {
     try { await purgeSingleDeviceId(id, { reason }); } catch {}
@@ -4225,6 +4242,8 @@ async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {
     // 3301 (F2): every profile anchor of the person goes with the account — the
     // loop above already took each with its last device; this is the floor.
     try { db.run(`DELETE FROM al_id_profile_anchor WHERE eudi_hash = ?`, [eudiHash]); } catch {}
+    // 5713: and every account recovery key of it.
+    try { db.run(`DELETE FROM account_recovery_keys WHERE eudi_hash = ?`, [eudiHash]); } catch {}
     // 2941e: Die Entfernt-Vermerke hängen am Anker, nicht an einer Geräte-ID des
     // Kontos (das entfernte Gerät steht nicht mehr darunter) — sie fallen hier.
     try { db.run(`DELETE FROM eudi_link_removed WHERE eudi_hash = ?`, [eudiHash]); } catch {}
@@ -13372,6 +13391,93 @@ async function storageVoucherOk(eudiHash, newId, proof) {
   if (!row.length || !row[0].values.length) return false;
   if (await suppliedKeyAnchorError(vid, proof.public_key_jwk)) return false;
   return verifyIdentityOwnership(vid, proof.signature, storageVoucherSignedData(vid, newId, eudiHash, proof.timestamp), proof.public_key_jwk);
+}
+
+/**
+ * 5713: a NEW person device under a hash that already has one is vouched for
+ * (decision 5702b/5713c) — the hash alone, which a guest place's host holds,
+ * no longer adds a person row that would read /identity/list and online flags.
+ * `link_proof` names whom it vouches for (`for`): the new id itself, or the id
+ * the device showed in its pairing code (proven by `hold_claim`, whose signer
+ * made the new id). Three kinds:
+ *  - `person`: a linked person device of this account (not storage, not a
+ *    separated profile) over `<its id>identity_link_person<for><hash><ts>`;
+ *  - `guardian`: a guardian of the account over
+ *    `<its id>identity_link_guardian<for><hash><ts>`, only while the guardian
+ *    decides the child's devices (under 12, `guardianDecidesDevicesForHash`;
+ *    5148ad Q1068: from 12 on a guardian links no row of the child);
+ *  - the account recovery key (`recovery_proof`, see accountRecoveryProofOk).
+ * The voucher keeps its own time like the storage one (the anchor waits until
+ * the code is typed).
+ */
+const PERSON_PROOF_MAX_AGE_MS = 30 * 60 * 1000;
+function personVoucherSignedData(kind, voucherId, forId, eudiHash, timestamp) {
+  return voucherId + (kind === 'guardian' ? 'identity_link_guardian' : 'identity_link_person') + forId + eudiHash + timestamp;
+}
+async function personVoucherOk(eudiHash, forIds, proof) {
+  if (!proof || typeof proof !== 'object') return false;
+  const kind = proof.kind === 'guardian' ? 'guardian' : proof.kind === 'person' ? 'person' : null;
+  const vid = sanitizeId(proof.device_id);
+  const forId = sanitizeId(proof.for);
+  if (!kind || !vid || !forId || !forIds.includes(forId) || forIds.includes(vid)) return false;
+  if (typeof proof.signature !== 'string' || typeof proof.timestamp !== 'string') return false;
+  const age = Math.abs(Date.now() - new Date(proof.timestamp).getTime());
+  if (!Number.isFinite(age) || age > PERSON_PROOF_MAX_AGE_MS) return false;
+  if (kind === 'person') {
+    const row = db.exec(
+      `SELECT 1 FROM eudi_identity_link
+       WHERE eudi_hash = ? AND device_id = ? AND is_separated = 0 AND is_storage_device = 0 LIMIT 1`,
+      [eudiHash, vid]
+    );
+    if (!row.length || !row[0].values.length) return false;
+  } else {
+    if (!guardianDecidesDevicesForHash(eudiHash)) return false;
+    const first = db.exec(
+      `SELECT device_id FROM eudi_identity_link
+        WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
+        ORDER BY created_at ASC, device_id ASC LIMIT 1`,
+      [eudiHash]
+    );
+    const childId = first.length && first[0].values.length ? first[0].values[0][0] : null;
+    if (!childId) return false;
+    const { v1, v2 } = getAccountGuardians(childId);
+    if (!isGuardianMatch(vid, v1, v2)) return false;
+  }
+  if (await suppliedKeyAnchorError(vid, proof.public_key_jwk)) return false;
+  return verifyIdentityOwnership(vid, proof.signature, personVoucherSignedData(kind, vid, forId, eudiHash, proof.timestamp), proof.public_key_jwk);
+}
+
+/**
+ * 5713 (decision 5713c, gap 1): the account recovery keys. Each person device
+ * registers the PUBLIC half of its own key (`/identity/account-recovery-key`);
+ * the private half lies on that device and, sealed with the key derived from
+ * the EUDI proof, in the person's Nest recovery vault — a host never opens it.
+ * A device that comes back from the Nest signs its link with it over
+ * `identity_link_recover<new id><hash><ts>`. A key counts only while the
+ * device that set it is still a person device of the account: a removed
+ * device takes its key with it. Transition: an account with no such key yet
+ * still links unvouched (accountHasRecoveryKey).
+ */
+function liveAccountRecoveryKeys(eudiHash) {
+  const rows = db.exec(
+    `SELECT k.recovery_jwk FROM account_recovery_keys k
+       JOIN eudi_identity_link l ON l.eudi_hash = k.eudi_hash AND l.device_id = k.device_id
+      WHERE k.eudi_hash = ? AND l.is_separated = 0 AND l.is_storage_device = 0`,
+    [eudiHash]
+  );
+  return rows.length ? rows[0].values.map((v) => v[0]) : [];
+}
+function accountRecoverySignedData(newId, eudiHash, timestamp) {
+  return 'identity_link_recover' + newId + eudiHash + timestamp;
+}
+async function accountRecoveryProofOk(eudiHash, newId, timestamp, proof) {
+  if (!proof || typeof proof !== 'object' || typeof proof.signature !== 'string') return false;
+  for (const text of liveAccountRecoveryKeys(eudiHash)) {
+    try {
+      if (await verifyEcdsaSignatureWithJwk(JSON.parse(text), proof.signature, accountRecoverySignedData(newId, eudiHash, timestamp))) return true;
+    } catch { /* a broken row vouches for nothing */ }
+  }
+  return false;
 }
 
 async function callerIsDevice(req, id, dataToVerify, proof = {}) {
@@ -27777,7 +27883,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role, hold_claim, profile_root, profile_proof, profile_recovery_proof, carrier_proof, storage_proof } = JSON.parse(body);
+      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role, hold_claim, profile_root, profile_proof, profile_recovery_proof, carrier_proof, storage_proof, link_proof, recovery_proof } = JSON.parse(body);
       // 611d: role:'storage' kennzeichnet ein reines Speicher-Gerät (Nest) schon
       // im /identity/link selbst — siehe Insert-Pfad unten. Jeder andere/fehlende
       // Wert = normales Personen-Gerät (unverändertes Verhalten).
@@ -28075,6 +28181,32 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           return;
         }
         const isFounder = !isStorageRole && !hasPersonDevice;
+        // 5713 (5702b/5713c): a further PERSON device is vouched for — by a
+        // person device of the account or, under 12, a guardian (`link_proof`,
+        // personVoucherOk), or by the account recovery key from the Nest vault
+        // (`recovery_proof`). The voucher may name the id the device showed in
+        // its code; `hold_claim` proves that id made this one. Transition: an
+        // account without a recovery key yet links as before. Checked before
+        // the child hold, so an unvouched caller lays no hold either.
+        if (!isFounder && !isStorageRole) {
+          const forIds = [id];
+          if (hold_claim && typeof hold_claim === 'object') {
+            const claimId = sanitizeId(hold_claim.device_id);
+            if (claimId && claimId !== id
+              && !(await suppliedKeyAnchorError(claimId, hold_claim.public_key_jwk))
+              && await verifyIdentityOwnership(claimId, hold_claim.signature, claimId + 'device_hold_claim' + id + normalized + timestamp, hold_claim.public_key_jwk)) {
+              forIds.push(claimId);
+            }
+          }
+          const vouched = await personVoucherOk(normalized, forIds, link_proof)
+            || await accountRecoveryProofOk(normalized, id, timestamp, recovery_proof)
+            || liveAccountRecoveryKeys(normalized).length === 0;
+          if (!vouched) {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'person_proof_required' }));
+            return;
+          }
+        }
 
         // 1057c: HIER steht bewusst KEIN Alters-Riegel, und das ist entschieden:
         // „Zweitgerät koppeln" trägt keine Stufe (former catalogue text (removed in 2608bz) → Mein
@@ -29198,6 +29330,55 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: held ? 'recovery_key_set' : 'no_anchor' }));
         return;
       }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/account-recovery-key — 5713 ──────────────────────────────
+  // Body: { device_id, signature?, timestamp?, public_key_jwk?, recovery_jwk }.
+  // A person device of an account (not storage, not a separated profile) sets
+  // the PUBLIC half of its own account recovery key; a newer one replaces its
+  // older. Proven by its session or its signature over
+  // `<device_id>account_recovery_key<hash><x>.<y><ts>`. The private half never
+  // comes here (see account_recovery_keys).
+  if (req.method === 'POST' && req.url === '/identity/account-recovery-key') {
+    try {
+      const { device_id, signature, timestamp, public_key_jwk, recovery_jwk } = JSON.parse(await readBody(req));
+      const id = typeof device_id === 'string' ? sanitizeId(device_id) : null;
+      const jwk = recovery_jwk && typeof recovery_jwk === 'object' ? recovery_jwk : null;
+      const formOk = !!jwk && jwk.kty === 'EC' && jwk.crv === 'P-256'
+        && typeof jwk.x === 'string' && typeof jwk.y === 'string'
+        && jwk.x.length <= 64 && jwk.y.length <= 64 && jwk.d === undefined;
+      const hash = id ? findEudiHashForDeviceId(id) : null;
+      if (!id || !formOk || !hash) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_request' }));
+        return;
+      }
+      if (!await callerIsDevice(req, id, id + 'account_recovery_key' + hash + jwk.x + '.' + jwk.y + timestamp,
+        { signature, timestamp, public_key_jwk })) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const person = db.exec(
+        `SELECT 1 FROM eudi_identity_link
+          WHERE eudi_hash = ? AND device_id = ? AND is_separated = 0 AND is_storage_device = 0 LIMIT 1`,
+        [hash, id]
+      );
+      if (!person.length || !person[0].values.length) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_person_device' }));
+        return;
+      }
+      db.run(
+        `INSERT OR REPLACE INTO account_recovery_keys (eudi_hash, device_id, recovery_jwk, set_at) VALUES (?, ?, ?, ?)`,
+        [hash, id, JSON.stringify({ kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }), new Date().toISOString()]
+      );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {

@@ -303,6 +303,17 @@ export const EXPORT_TABELLEN = {
       recovery_jwk: 'Öffentlicher Wiederherstellungs-Schlüssel des Profils (3301) — ein technischer Prüfwert, sagt nichts über den Menschen.',
     },
   },
+  // 5713: which of your devices holds an account recovery key, and since when.
+  account_recovery_keys: {
+    gruppe: 'account_recovery_keys',
+    beschreibung: 'Welche deiner Geräte einen Konto-Rettungsschlüssel gemeldet haben und seit wann (der Rückweg über dein Nest).',
+    wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
+    spalten: ['device_id', 'set_at'],
+    weggelassen: {
+      eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.',
+      recovery_jwk: 'Öffentlicher Konto-Rettungsschlüssel (5713) — ein technischer Prüfwert, sagt nichts über den Menschen.',
+    },
+  },
   // 2729x — the support window's tickets: which ticket is yours and the reply
   // waiting for you. Your own text is not here (it lies in the private support
   // repo, without your AL-ID); what the server holds about you is this row.
