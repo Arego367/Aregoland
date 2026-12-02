@@ -26641,6 +26641,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.version-sync",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -27576,6 +27580,10 @@
           },
           {
             "id": "house.mls-remove",
+            "st": "reihe"
+          },
+          {
+            "id": "house.version-sync",
             "st": "reihe"
           },
           {
@@ -28554,6 +28562,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.version-sync",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -29503,6 +29515,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.version-sync",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -30435,6 +30451,10 @@
           },
           {
             "id": "house.mls-remove",
+            "st": "reihe"
+          },
+          {
+            "id": "house.version-sync",
             "st": "reihe"
           },
           {
@@ -30703,6 +30723,7 @@
           "house.absence-sick-consent",
           "house.page-text",
           "house.mls-remove",
+          "house.version-sync",
           "house.line",
           "house.booking",
           "house.leave",
@@ -30888,6 +30909,7 @@
           "house.call",
           "house.page-text",
           "house.mls-remove",
+          "house.version-sync",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31080,6 +31102,7 @@
           "house.family",
           "house.page-text",
           "house.mls-remove",
+          "house.version-sync",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31278,6 +31301,7 @@
           "house.call-questions",
           "house.page-text",
           "house.mls-remove",
+          "house.version-sync",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31489,6 +31513,7 @@
           "house.call-questions",
           "house.page-text",
           "house.mls-remove",
+          "house.version-sync",
           "house.line",
           "house.booking",
           "house.leave",
@@ -34629,6 +34654,20 @@
         "remove",
         "lockedOut",
         "stays"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.version-sync",
+      "needs": [],
+      "sections": [
+        "6.23"
+      ],
+      "steps": [
+        "order",
+        "bounded",
+        "cut",
+        "removal"
       ]
     },
     {
