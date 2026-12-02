@@ -1,16 +1,16 @@
 // 3964h — the server child (scripts/devices/server-child.mjs), Prüf-K of card
 // 2 P152: a hidden script role, the partner of elternteil only (CEO 3824ag d).
 //   1. app and server name skript-kind as a script role, partner of elternteil;
-//      the setup drive takes it at „Ab 6" (a level-0 account asks nobody for
-//      contact, 441i; from 12 no guardian lowers it, 3964i) under its own name;
+//      the setup drive takes it at „Ab 0" (5735: a child begins at 0; from 12
+//      no guardian lowers it, 3964i) under its own name;
 //   2. the script's commands and options: setup | status | link <AG1k:…> |
 //      hold [--stay] | shot <name> [--fragen] | ask <text> (3964j), the profile ~/skript-kind-profile by
 //      default; a link without a child code, a shot name with a path in it and
 //      a stay out of range are refused before any browser starts;
 //   3. the script runs in that role, and `shot` beside a running `hold` asks
 //      the hold page instead of opening the profile a second time; setup
-//      takes elternteil as contact only from the page's connection.contacts
-//      verdict (5713s: a chat from a non-contact passed for one).
+//      waits for no contact (5735: at 0 the child asks nobody — the link
+//      comes first, `link <code>` from family.child-setup's red).
 //
 // Counter-check (tests/mutants/tests/server-child.smoke.mjs.patch): the link
 // code check removed → 2 goes red.
@@ -33,7 +33,7 @@ const { TEST_SCRIPT_ROLES } = await import("../signaling-server/testgeraete.js")
 ok("the app names skript-kind a script role", SCRIPT_CHILD_ROLE === "skript-kind" && isScriptRole("skript-kind"));
 ok("the server: hidden script role, partner of elternteil only",
   TEST_SCRIPT_ROLES.some((r) => r.role === "skript-kind" && r.partnerOf === "elternteil"));
-ok("the setup drive takes it at „Ab 6“, under its own name", roleLevel("skript-kind") === "Ab 6" && roleName("skript-kind") === "Skript-Kind (Server)"
+ok("the setup drive takes it at „Ab 0“, under its own name", roleLevel("skript-kind") === "Ab 0 — Kind" && roleName("skript-kind") === "Skript-Kind (Server)"
   && roleLevel("skript-sender") === "Ab 18 — Erwachsen" && roleLevel("kind2") === "Ab 12");
 
 // 2
@@ -75,9 +75,9 @@ ok("3964q: a house join or call join that throws says so to the founder", (half.
 ok("ask sends through the call's „Fragen“ sheet", /getByLabel\('Deine Frage'\)\.fill\(req\.ask\)/.test(script) && /getByRole\('button', \{ name: 'Frage senden' \}\)/.test(script));
 ok("link goes through the child's code entry (the scan without a camera)", /getByRole\('button', \{ name: 'Kein QR\? Code eingeben' \}\)/.test(script)
   && /getByLabel\('Verknüpfungscode vom Elternteil'\)\.fill\(a\.code\)/.test(script));
-ok("5713s: setup takes elternteil as contact only from the page's own connection.contacts row, never a chat or a stored status",
-  /if \(contacts\.ok === true\)/.test(script) && /row\.scenario !== 'connection\.contacts'/.test(script)
-  && !/aria-label\^="Chat mit "/.test(script) && !/aregoland_contact_status/.test(script));
+ok("5735: setup waits for no contact, names the link as next, and stops a child at 12 or above",
+  !/watchContactsVerdict/.test(script) && !/aria-label\^="Chat mit "/.test(script) && !/aregoland_contact_status/.test(script)
+  && /`link <code>`, then family\.child-setup again under `hold`/.test(script) && /at >= 12\) \{\s*return fail\(page, `this child account stands at level/.test(script));
 ok("5713s: an unanswered status/shot/ask takes its request back; a hold that cannot answer holds on",
   /\.answer === answer\) unlinkSync\(SHOT_REQUEST\)/.test(script) && /try \{ writeFileSync\(req\.answer, said\); \} catch/.test(script));
 

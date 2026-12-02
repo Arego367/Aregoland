@@ -54,12 +54,13 @@ export function roleName(role: string): string {
 
 /**
  * A level-0 account may ask nobody for contact (441i): the Kind roles take 12,
- * the rest 18. 3964i: the server child takes 6 — below 12 it can still be
- * linked and held by its guardian (from 12 no guardian sets a level any more,
- * `child_self_verified`), and above 0 it can still ask elternteil for contact.
+ * the rest 18. 3964i/5735: the server child stays at 0, as a child's account
+ * begins (Vision 1B.2B.3C) — the own choice holds no 6 (5022b), and from 12 no
+ * guardian sets a level any more (`child_self_verified`). Its guardian's code
+ * links it (`server-child.mjs link`) and family.child-setup sets 6.
  */
 export function roleLevel(role: string): string {
-  if (role === 'skript-kind') return 'Ab 6';
+  if (role === 'skript-kind') return 'Ab 0 — Kind';
   return role.startsWith('kind') ? 'Ab 12' : 'Ab 18 — Erwachsen';
 }
 

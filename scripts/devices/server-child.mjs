@@ -11,10 +11,12 @@
 // contacts scenario, and its partner halves while this script holds it.
 //
 //   node scripts/devices/server-child.mjs setup
-//       first time: a new test account in the role at „Ab 6" (a level-0
-//       account may ask nobody for contact, 441i; from 12 no guardian holds
-//       it any more), waits (up to 15 min) until elternteil is its contact.
-//       Then family.child-setup on elternteil links it, with `hold` running.
+//       first time: a new test account in the role, at level 0 as a child's
+//       account begins (5735; from 12 no guardian holds it any more). A
+//       level-0 account asks nobody for contact (441i), so the link comes
+//       first: family.child-setup on elternteil ends naming its code, `link
+//       <code>` types it in, family.child-setup again (with `hold` running)
+//       confirms, sets 6, and the link makes the two contacts.
 //   node scripts/devices/server-child.mjs status
 //       role, level, the guardian link as the Familie screen shows it, and
 //       whether its guardian blocked „Fragen im Anruf hochstimmen" (P152).
@@ -24,8 +26,9 @@
 //       elternteil's stamped child code into the child's „Kein QR? Code
 //       eingeben" (the scan without a camera) and „Verknüpfen" — the signed
 //       link request (`requestGuardianLink`); stays online 2 min so it goes out.
-//       Only by hand: under `hold` the page links itself on elternteil's code
-//       (family.child-setup), and a red of that run names the code for this.
+//       The code is in the red of family.child-setup (`dev-testlauf`): a child
+//       that is no contact yet gets it only this way. A child that is already
+//       elternteil's contact links itself under `hold` on elternteil's text.
 //   node scripts/devices/server-child.mjs hold [--stay 900]
 //       the page online for --stay seconds: its partner halves answer
 //       elternteil's scenarios (house.call-questions: join the house, join the
@@ -202,32 +205,6 @@ async function leaveTestlauf(page) {
   }
 }
 
-/**
- * 5713s: whether elternteil is a contact, as the page's own test loop judges it —
- * its `connection.contacts` rows through the result door. A chat with elternteil
- * is no proof (elternteil's test texts open one from a non-contact), nor is a
- * stored status (it outlived the list entry): setup answered „contact" while the
- * scenario said „kein Kontakt mit elternteil", and family.child-setup waited on
- * a page that never read elternteil's code. Answers `{ ok, error }` of the newest row.
- */
-function watchContactsVerdict(ctx) {
-  const seen = { ok: null, error: null };
-  ctx.on('request', (r) => {
-    if (r.method() !== 'POST' || !r.url().endsWith('/testgeraete/ergebnis')) return;
-    try {
-      const row = JSON.parse(r.postData() ?? '{}');
-      if (row.scenario !== 'connection.contacts') return;
-      seen.ok = row.ok === true;
-      seen.error = row.ok === true ? null : String(row.error ?? 'red');
-    } catch { /* not a row */ }
-  });
-  return seen;
-}
-
-/** 5713s: what to do when elternteil never answers this child's request. */
-const ONE_SIDED = 'elternteil still holds an older contact of this child and drops its new request (a one-sided pair): '
-  + 'free the role (`kz-host action app dev-testrolle freigeben skript-kind`) and run setup with a fresh --profile';
-
 async function heldRole(page, waitMs = 30_000) {
   const read = () => page.evaluate(() => { try { return localStorage.getItem('aregoland_testrolle'); } catch { return null; } }).catch(() => null);
   const end = Date.now() + waitMs;
@@ -324,7 +301,6 @@ async function main() {
   }
   if (a.cmd === 'ask') { say('FAILED: ask needs a running `hold` (the child in the house call)'); process.exit(2); }
   let page = await open('');
-  const contacts = watchContactsVerdict(page.context());
   try {
     if (a.cmd === 'setup') {
       const end = Date.now() + 15 * 60_000;
@@ -352,24 +328,15 @@ async function main() {
             : `the role ${ROLE} was not taken (server: ${roleAnswer ?? 'never asked — the role pick did not come up'})`);
         }
       }
-      say(`role ${ROLE} held, level ${await level(page) ?? '?'}; waiting for elternteil as contact (the page's connection.contacts)`);
-      let said = null;
-      while (Date.now() < end) {
-        if (contacts.ok === true) {
-          say('contact: elternteil (connection.contacts green) — next: `hold`, and family.child-setup on elternteil');
-          return;
-        }
-        if (contacts.error && contacts.error !== said) { said = contacts.error; say(`  connection.contacts: ${said}`); }
-        // 5713s: a fresh child stays at level 0 (own choice holds no 6 since 5022b) and
-        // may ask nobody — waiting cannot help; the setup path for it is 5735.
-        if (said?.includes('Stufe 0')) {
-          return fail(page, 'this child account is at level 0 and may ask nobody for contact — a fresh account cannot reach „Ab 6" by itself any more (task 5735)');
-        }
-        await page.waitForTimeout(5000);
+      // 5735: no wait for elternteil as contact — at 0 the child asks nobody
+      // (441i); the guardian's code and the link make the contact.
+      const at = await level(page);
+      if (typeof at === 'number' && at >= 12) {
+        return fail(page, `this child account stands at level ${at} — from 12 no guardian links or sets it: free the role (\`kz-host action app dev-testrolle freigeben ${ROLE}\`) and run setup with a fresh --profile`);
       }
-      return fail(page, said?.includes('Anfrage zugestellt, keine Antwort')
-        ? `elternteil did not become a contact within 15 min — ${ONE_SIDED}`
-        : `elternteil did not become a contact within 15 min (${said ?? 'no connection.contacts result — is the page\'s test loop running?'}; is elternteil's test loop running on the iPhone?)`);
+      say(`role ${ROLE} held, level ${at ?? '?'} — next: \`hold --stay 900\` and family.child-setup on elternteil; `
+        + 'a child that is no contact yet makes its run end naming the code: `link <code>`, then family.child-setup again under `hold`');
+      return;
     }
     if ((await heldRole(page)) !== ROLE) return fail(page, `this profile holds no ${ROLE} role — run "setup" first`, 2);
     if (a.cmd === 'status') {

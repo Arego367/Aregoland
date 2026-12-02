@@ -10,9 +10,12 @@
 //      level 6 the guardian sets — and names a child at 12 instead of trying;
 //      a child linked below 12 passes without anything issued or sent again;
 //      a request that never came names the code for `server-child.mjs link`;
+//      5735: a child that is no contact (a fresh one, at 0) is not a stop —
+//      the run ends at once naming the code, the next run takes the waiting
+//      request without a new ticket, and it ends on the child as contact;
 //   4. the child's partner half asks to be linked as „Verknüpfen" does, only
 //      on its sender's own code, and not again once linked;
-//   5. the setup drive makes the server child at 6.
+//   5. the setup drive leaves the server child at 0, as a child begins (5735).
 //
 // Counter-check (tests/mutants/tests/testmode-child-setup.smoke.mjs.patch):
 // the text's form loses its start anchor → 1 goes red.
@@ -59,8 +62,12 @@ ok("the ticket goes into this device's own stamped code", /issueChildLinkTicket\
 ok("the child's request comes through the receive gate, the guardian confirms himself", /loadIncomingChildLinkRequests\(\)\.find\(\(r\) => r\.childId === child\.deviceId\)/.test(body) && /confirmChildLinkRequest\(identity, req\)/.test(body));
 ok("the guardian sets 6 the way FamilyTab does", /sendGuardianSettingToChildDevices\(identity, group\.map\(\(r\) => r\.child_id\), 'fsk', 'update',/.test(body) && /CHILD_SETUP_LEVEL = 6/.test(cat));
 ok("a child at 12 is named, not tried", /if \(level >= 12\) throw new Error/.test(body));
-ok("a child already linked passes: no ticket, no request, no confirm", /if \(linkedBefore\) return;/.test(body) && /if \(linkedBefore\) return null;/.test(body) && /if \(!req\) return;/.test(body));
+ok("a child already linked passes: no ticket, no request, no confirm", /if \(linkedBefore \|\| waiting\(\)\) return;/.test(body) && /if \(linkedBefore\) return null;/.test(body) && /if \(!req\) return;/.test(body));
 ok("a request that never came names the code for the hand", /server-child\.mjs link \$\{code\}/.test(body));
+ok("5735: the partner step needs no contact; a child that is none ends the run at once with the code",
+  !/isContact\(p\.deviceId\)/.test(body) && /if \(!isContact\(child\.deviceId\)\) \{\s*throw new Error\([^\n]*server-child\.mjs link \$\{code\}/.test(body));
+ok("5735: a waiting request is taken without a new ticket or text", /if \(linkedBefore \|\| waiting\(\)\) return;/.test(body) && /if \(waiting\(\)\) return waiting\(\);/.test(body));
+ok("5735: it ends on the child as contact here (the link's family cards)", /await pollFor\(async \(\) => isContact\(child\.deviceId\), CHILD_CONTACT_WAIT_MS, ctx\.signal\)/.test(body));
 ok("it ends on isMyChild, below 12", /isMyChild\(child\.deviceId\)/.test(body) && /isLinkedChildSelfDetermined\(child\.deviceId\)/.test(body));
 
 // 4
@@ -72,7 +79,7 @@ ok("not again once linked", /if \(getVerwalter\(\)\.includes\(peer\)\) return se
 
 // 5
 const { roleLevel } = await import("../src/app/lib/testmode/setup-drive.ts");
-ok("the setup drive makes the server child at 6", roleLevel("skript-kind") === "Ab 6");
+ok("the setup drive leaves the server child at 0", roleLevel("skript-kind") === "Ab 0 — Kind");
 
 if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks green");

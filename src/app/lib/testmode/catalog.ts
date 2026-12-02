@@ -11494,22 +11494,30 @@ const houseCallQuestions = scenarioOf({
  * `server-child.mjs hold` keeps the child's page online:
  *   kz-host action app dev-testauftrag elternteil family.child-setup
  *
- * Steps: `partner` — skript-kind holds its role and is a contact here ·
- * `ticket` — „Kind hinzufügen": a one-time part (`issueChildLinkTicket`) in
- * this device's stamped code (`createChildLinkPayload`) · `request` — the code
- * goes to the child as `[Testlauf-Kind]`, whose partner half asks to be linked
- * as its „Verknüpfen" does (child-link-partner.ts); the signed request arrives
- * through this device's receive gate (`loadIncomingChildLinkRequests`). No
- * answer in time: the red names the code, for `server-child.mjs link <code>`
- * by hand · `confirm` — the guardian's own yes (`confirmChildLinkRequest`,
+ * Steps: `partner` — the role skript-kind is held (5735: no contact needed —
+ * a fresh child stands at 0 and may ask nobody, 441i; the guardian's code and
+ * the link make the contact) · `ticket` — „Kind hinzufügen": a one-time part
+ * (`issueChildLinkTicket`) in this device's stamped code
+ * (`createChildLinkPayload`); none while the child's request already waits ·
+ * `request` — the signed request arrives through this device's receive gate
+ * (`loadIncomingChildLinkRequests`). A child that is a contact gets the code
+ * as `[Testlauf-Kind]`, whose partner half asks to be linked as its
+ * „Verknüpfen" does (child-link-partner.ts); no answer in time names the code.
+ * 5735: a child that is no contact (every fresh one, at 0) cannot get a text —
+ * the run ends at once naming the code for `server-child.mjs link <code>` (the
+ * child's „Kein QR? Code eingeben", as a person types it), and the next run
+ * finds the request waiting · `confirm` — the guardian's own yes (`confirmChildLinkRequest`,
  * 2.5.3a), the server's list then names the child · `level` — a child at 0
  * gets 6, the guardian's level choice (`sendGuardianSettingToChildDevices`
  * 'fsk', as FamilyTab's `pushFskLevel`); one at 12 or above is named — from 12
  * no guardian sets a level any more (`child_self_verified`), its account has
  * to be set up anew · `linked` — `isMyChild` and not
- * `isLinkedChildSelfDetermined`. A child linked below 12 already passes every
- * step: nothing is issued, sent or set again.
+ * `isLinkedChildSelfDetermined`, and (5735) the child a contact here — the
+ * family cards both sides hand over at the link (`handFamilyCardAtLink`),
+ * which house.call-questions needs. A child linked below 12 already passes
+ * every step: nothing is issued, sent or set again.
  */
+const CHILD_CONTACT_WAIT_MS = 2 * 60_000;
 const CHILD_SETUP_WAIT_MS = 5 * 60_000;
 const CHILD_SETUP_LEVEL = 6;
 
@@ -11626,7 +11634,6 @@ const familyChildSetup = scenarioOf({
     const child = await ctx.step('partner', async () => {
       const p = (await partners()).find((x) => x.role === SCRIPT_CHILD_ROLE);
       if (!p) throw new Error(`die Rolle ${SCRIPT_CHILD_ROLE} ist nicht vergeben — erst \`node scripts/devices/server-child.mjs setup\``);
-      if (!isContact(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} ist auf diesem Gerät kein Kontakt — \`server-child.mjs setup\` wartet darauf`);
       return p;
     });
     const groupOf = (rows: Awaited<ReturnType<typeof linkedChildRows>>) => {
@@ -11636,8 +11643,9 @@ const familyChildSetup = scenarioOf({
     const linkedBefore = groupOf(await linkedChildRows(identity)).length > 0;
     let nonce = '';
     let code = '';
+    const waiting = () => loadIncomingChildLinkRequests().find((r) => r.childId === child.deviceId) ?? null;
     await ctx.step('ticket', async () => {
-      if (linkedBefore) return;
+      if (linkedBefore || waiting()) return;
       const issued = issueChildLinkTicket();
       if (!issued.stored) throw new Error('der Einmal-Teil ließ sich nicht ablegen — der Code wäre tot (Speicher voll?)');
       code = createChildLinkPayload(identity, issued.ticket);
@@ -11645,8 +11653,11 @@ const familyChildSetup = scenarioOf({
     });
     const req = await ctx.step('request', async () => {
       if (linkedBefore) return null;
-      const waiting = () => loadIncomingChildLinkRequests().find((r) => r.childId === child.deviceId) ?? null;
-      if (!waiting()) await sendText(child.deviceId, childLinkText(nonce, code));
+      if (waiting()) return waiting();
+      if (!isContact(child.deviceId)) {
+        throw new Error(`${SCRIPT_CHILD_ROLE} ist kein Kontakt (ein neues Kind-Konto steht auf Stufe 0 und fragt niemanden) — den Code beim Kind eingeben: \`server-child.mjs link ${code}\`, dann family.child-setup neu (unter \`hold\`)`);
+      }
+      await sendText(child.deviceId, childLinkText(nonce, code));
       const came = await pollFor(async () => !!waiting() || partnerSaid(child.deviceId, nonce) !== null, CHILD_SETUP_WAIT_MS, ctx.signal);
       const said = partnerSaid(child.deviceId, nonce);
       if (said !== null && !waiting()) throw new Error(`${SCRIPT_CHILD_ROLE}: ${said}`);
@@ -11678,6 +11689,9 @@ const familyChildSetup = scenarioOf({
       await linkedChildRows(identity);
       if (!isMyChild(child.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} gilt auf diesem Gerät nicht als eigenes Kind`);
       if (isLinkedChildSelfDetermined(child.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} gilt auf diesem Gerät als ab 12`);
+      // 5735: the family cards of the link make the contact — the child's comes while its page is online.
+      const known = await pollFor(async () => isContact(child.deviceId), CHILD_CONTACT_WAIT_MS, ctx.signal);
+      if (!known) throw new Error(`${SCRIPT_CHILD_ROLE} ist verknüpft, aber nach ${CHILD_CONTACT_WAIT_MS / 60_000} min kein Kontakt hier — läuft \`server-child.mjs hold\`?`);
     });
   },
 });
