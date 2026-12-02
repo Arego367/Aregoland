@@ -2633,6 +2633,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Trenutačno nijedan uređaj administratora nije online. Datoteka se može prenijeti tek kada uređaj osnivača ili administratora bude online.",
+    "noProvider": "Ova mapa još nema pružatelja pohrane pa se datoteka ne može spremiti. Osnivač ili administrator dodaje ga putem „Upravljaj pružateljima” na najvišoj mapi.",
     "accessDeniedUpload": "U ovoj sobi ne smiješ prenositi datoteke.",
     "accessDeniedSee": "Ne smiješ pregledavati datoteke u ovoj sobi.",
     "accessDeniedDelete": "U ovoj sobi ne smiješ brisati datoteke.",

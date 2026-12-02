@@ -2633,6 +2633,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Trenutno nobena naprava upravitelja ni online. Datoteko je mogoče prenesti šele, ko je online naprava ustanovitelja ali upravitelja.",
+    "noProvider": "Ta mapa še nima ponudnika shrambe, zato datoteke ni mogoče shraniti. Ustanovitelj ali upravitelj ga doda v »Upravljanje ponudnikov« pri najvišji mapi.",
     "accessDeniedUpload": "V tej sobi ne smeš nalagati datotek.",
     "accessDeniedSee": "Datotek v tej sobi ne smeš videti.",
     "accessDeniedDelete": "V tej sobi ne smeš brisati datotek.",

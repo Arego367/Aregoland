@@ -2633,6 +2633,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Momentálne nie je online žiadne zariadenie správcu. Súbor sa dá preniesť až vtedy, keď je online zariadenie zakladateľa alebo správcu.",
+    "noProvider": "Tento priečinok zatiaľ nemá poskytovateľa úložiska, preto súbor nemožno uložiť. Zakladateľ alebo správca ho pridá v ponuke „Spravovať poskytovateľov“ pri najvyššom priečinku.",
     "accessDeniedUpload": "V tejto miestnosti nesmieš nahrávať súbory.",
     "accessDeniedSee": "Nesmieš si pozrieť súbory v tejto miestnosti.",
     "accessDeniedDelete": "V tejto miestnosti nesmieš odstraňovať súbory.",

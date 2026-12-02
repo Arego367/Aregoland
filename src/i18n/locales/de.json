@@ -5756,6 +5756,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Gerade ist kein Verwalter-Gerät online. Eine Datei kann erst übertragen werden, wenn ein Gerät des Gründers oder eines Verwalters online ist.",
+    "noProvider": "Dieser Ordner hat noch keinen Speicher-Anbieter, darum lässt sich die Datei nicht ablegen. Der Gründer oder ein Verwalter richtet einen unter „Anbieter verwalten“ am obersten Ordner ein.",
     "purgeNeedsBridge": "Die Datei liegt beim Speicher des Hauses, und löschen kann sie nur ein Gerät, auf dem dieser Speicher eingerichtet ist (beim Gründer oder einem Verwalter). Lösche auf so einem Gerät — bis dahin bleibt alles, wie es ist.",
     "providerUnsupported": "Dieser Speicher-Anbieter wird in der Haus-Wolke nicht unterstützt. Es wurde nichts geändert.",
     "moveIntoItself": "Ein Ordner lässt sich nicht in sich selbst oder in einen seiner Unter-Ordner verschieben.",

@@ -76,7 +76,7 @@ import {
   type SpaceCloudFileDeleteRequest,
   type SpaceFileVersionsResponse, type SpaceRetentionMode,
 } from '@/app/lib/space-cloud-api';
-import { NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
+import { NoBridgeOnlineError, NoStorageProviderError } from '@/app/lib/space-cloud-relay';
 import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { testCloudProviderConnection, lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
@@ -238,6 +238,7 @@ export default function SpaceCloudTab({
   // übersetzen (Aras 524bq: keine Zukunfts-Versprechen, klarer Klartext).
   // null = kein Relay-/Rechte-Fehler → Aufrufer nimmt seine Standard-Meldung.
   const relayErrorMessage = useCallback((err: unknown): string | null => {
+    if (err instanceof NoStorageProviderError) return t('spaceCloud.noProvider');
     if (err instanceof NoBridgeOnlineError) return t('spaceCloud.noBridgeOnline');
     if (err instanceof RoomCloudAccessDeniedError) {
       if (err.op === 'upload') return t('spaceCloud.accessDeniedUpload');

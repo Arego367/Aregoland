@@ -2637,6 +2637,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Ahora mismo no hay ningún dispositivo de un tutor en línea. Un archivo solo se puede transferir cuando esté en línea un dispositivo del fundador o de un tutor.",
+    "noProvider": "Esta carpeta aún no tiene proveedor de almacenamiento, por eso el archivo no se puede guardar. El fundador o un tutor añade uno en «Gestionar proveedores» de la carpeta superior.",
     "accessDeniedUpload": "No puedes subir archivos en esta sala.",
     "accessDeniedSee": "No puedes ver los archivos de esta sala.",
     "accessDeniedDelete": "No puedes borrar archivos en esta sala.",

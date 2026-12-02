@@ -88,6 +88,19 @@ export class NoBridgeOnlineError extends Error {
   }
 }
 
+/**
+ * 5728: the folder has no storage provider anyone could store into — this
+ * device is a bridge itself and holds none for the folder, and every other
+ * bridge that answered has none either („unsupported"). Not „no bridge
+ * online": the founder may be online; what is missing is the provider.
+ */
+export class NoStorageProviderError extends Error {
+  constructor() {
+    super('no_storage_provider');
+    this.name = 'NoStorageProviderError';
+  }
+}
+
 // ── Drahtformat ──────────────────────────────────────────────────────────────
 
 type CandidateRef = { position: number; provider: string; storage_key: string };
@@ -382,22 +395,31 @@ export async function relayUploadViaBridge(args: {
   storageKey: string;
   blob: Blob;
   contentType: string;
+  /**
+   * 5728: this device is a bridge of the house itself (it would hold the chain)
+   * and has no usable provider slot for the folder. Then no other bridge, or
+   * none that has a provider, means the folder has none — not „no bridge online".
+   */
+  selfBridgeWithoutProvider?: boolean;
 }): Promise<{ provider: string; storage_key: string }> {
   // 3835dg: the bridges and the message shapes are the core's — wait for the cards module.
   if (!cardsReady()) await whenCards();
   const bridges = otherBridges(args.spaceId);
-  if (!bridges.length) throw new NoBridgeOnlineError();
+  if (!bridges.length) throw args.selfBridgeWithoutProvider ? new NoStorageProviderError() : new NoBridgeOnlineError();
 
   const requestId = crypto.randomUUID();
   const bytes = new Uint8Array(await args.blob.arrayBuffer());
 
   const winner = await new Promise<string>((resolve, reject) => {
     let decided = false;
+    // 5728: the bridges that answered „unsupported" (no provider slot for the folder).
+    const withoutProvider = new Set<string>();
     const offerTimer = setTimeout(() => {
       if (decided) return;
       decided = true;
       memberTransfers.delete(requestId);
-      reject(new NoBridgeOnlineError());
+      // Only bridges without a provider answered, and this device is one too: the folder has none.
+      reject(args.selfBridgeWithoutProvider && withoutProvider.size > 0 ? new NoStorageProviderError() : new NoBridgeOnlineError());
     }, OFFER_TIMEOUT_MS);
 
     const transfer: MemberUpload = {
@@ -425,6 +447,16 @@ export async function relayUploadViaBridge(args: {
         clearTimeout(offerTimer);
         memberTransfers.delete(requestId);
         reject(new RoomCloudAccessDeniedError('upload', null));
+      } else if (msg.op === 'reject' && msg.reason === 'unsupported') {
+        // 5728: this bridge has no provider for the folder. When every bridge says so,
+        // the folder has none — say that at once instead of waiting for „no bridge".
+        withoutProvider.add(from);
+        if (bridges.every((b) => withoutProvider.has(b))) {
+          decided = true;
+          clearTimeout(offerTimer);
+          memberTransfers.delete(requestId);
+          reject(new NoStorageProviderError());
+        }
       }
       // reject:unsupported/error → diese Brücke kann nicht; auf andere / Timeout warten.
     };

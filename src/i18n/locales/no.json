@@ -2633,6 +2633,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Akkurat nå er ingen administrator-enhet online. En fil kan først overføres når en enhet som tilhører grunnleggeren eller en administrator er online.",
+    "noProvider": "Denne mappen har ingen lagringsleverandør ennå, så filen kan ikke lagres. Grunnleggeren eller en administrator legger til en under «Administrer leverandører» på den øverste mappen.",
     "accessDeniedUpload": "Du har ikke lov til å laste opp filer i dette rommet.",
     "accessDeniedSee": "Du har ikke lov til å se filene i dette rommet.",
     "accessDeniedDelete": "Du har ikke lov til å slette filer i dette rommet.",

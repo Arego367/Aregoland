@@ -2637,6 +2637,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Al momento nessun dispositivo di amministrazione è online. Un file può essere trasferito solo quando è online un dispositivo del fondatore o di un amministratore.",
+    "noProvider": "Questa cartella non ha ancora un provider di archiviazione, quindi il file non può essere salvato. Il fondatore o un amministratore ne aggiunge uno da «Gestisci provider» nella cartella principale.",
     "accessDeniedUpload": "Non puoi caricare file in questa stanza.",
     "accessDeniedSee": "Non puoi vedere i file in questa stanza.",
     "accessDeniedDelete": "Non puoi eliminare file in questa stanza.",

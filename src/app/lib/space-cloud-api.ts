@@ -1060,6 +1060,7 @@ export async function uploadBlobToSpaceChain(
   // Server-Byte-Proxy gibt es seit A6b nicht mehr (kein stiller Fallback ins Leere):
   //   - denied         → RoomCloudAccessDeniedError (Rechte-Gate greift hart).
   //   - keine Brücke    → NoBridgeOnlineError (UI: spaceCloud.noBridgeOnline).
+  //   - kein Anbieter   → NoStorageProviderError (UI: spaceCloud.noProvider, 5728).
   if (directCtx) {
     const amBridge = candidates.some(
       (c) => (buildSpaceDirectAdapter(directCtx.spaceId, directCtx.folderId, c.position, c.provider)
@@ -1073,6 +1074,10 @@ export async function uploadBlobToSpaceChain(
         storageKey,
         blob,
         contentType,
+        // 5728: a founder device holds the house chain itself; without a usable
+        // slot here the folder has no provider, and the founder being online is
+        // not the problem („no bridge online" would mislead).
+        selfBridgeWithoutProvider: isSpaceFounderDevice(directCtx.spaceId, myDeviceId(directCtx.spaceId)),
       });
     }
   }

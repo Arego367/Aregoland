@@ -8,6 +8,8 @@
 //   3 a member's upload, asked before the module, waits and then finds no bridge online
 //   4 a member's download, asked before the module, the same
 //   5 once the module stands, the own key is taken and another house's is not
+//   6 5728: the founder alone, without a provider for the folder, is told „no
+//     provider" — not „no bridge online" (he is the bridge, and online)
 //
 // MUTANT (tests/mutants/tests/house-relay-wait.smoke.mjs.patch):
 // relayUploadViaBridge asks the core without waiting → ✗ 3.
@@ -42,7 +44,7 @@ const relay = await import('../src/app/lib/space-cloud-relay.ts');
 
 let failed = 0;
 const ok = (label, cond) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${label}`); if (!cond) failed++; };
-const outcome = async (p) => { try { await p; return 'resolved'; } catch (e) { return e?.name === 'NoBridgeOnlineError' ? 'no bridge' : `threw ${e?.message ?? e}`; } };
+const outcome = async (p) => { try { await p; return 'resolved'; } catch (e) { return e?.name === 'NoBridgeOnlineError' ? 'no bridge' : e?.name === 'NoStorageProviderError' ? 'no provider' : `threw ${e?.message ?? e}`; } };
 
 const own = `space-cloud/${SPACE}/file-1`;
 ok('1 the cards module is not loaded', !core.cardsReady());
@@ -54,6 +56,8 @@ ok(`4 a member's download waits, then no bridge is online (${down})`, down === '
 ok('5 the module stands afterwards', core.cardsReady());
 ok('5 the own key is taken', relay.isRelayUploadKeyForSpace(SPACE, own) === true);
 ok('5 another house\'s key is not', relay.isRelayUploadKeyForSpace(SPACE, 'space-cloud/sp-haus-2/file-1') === false);
+const alone = await outcome(relay.relayUploadViaBridge({ spaceId: SPACE, folderId: 'fo-1', storageKey: own, blob: new Blob([new Uint8Array(3)]), contentType: 'application/octet-stream', selfBridgeWithoutProvider: true }));
+ok(`6 the founder alone without a provider is told so, not "no bridge" (${alone})`, alone === 'no provider');
 
 console.log(failed ? `\n${failed} failed` : '\nhouse-relay-wait: all green');
 process.exit(failed ? 1 : 0);

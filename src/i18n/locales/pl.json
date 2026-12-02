@@ -2633,6 +2633,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Obecnie żadne urządzenie administratora nie jest online. Plik można przesłać dopiero, gdy urządzenie założyciela lub administratora będzie online.",
+    "noProvider": "Ten folder nie ma jeszcze dostawcy pamięci, dlatego nie można zapisać pliku. Założyciel lub administrator dodaje go w „Zarządzaj dostawcami” przy folderze najwyższego poziomu.",
     "accessDeniedUpload": "Nie możesz przesyłać plików w tym pokoju.",
     "accessDeniedSee": "Nie możesz przeglądać plików w tym pokoju.",
     "accessDeniedDelete": "Nie możesz usuwać plików w tym pokoju.",

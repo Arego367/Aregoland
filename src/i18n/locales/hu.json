@@ -2637,6 +2637,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Jelenleg egyetlen kezelésre jogosult eszköz sincs online. Fájlt csak akkor lehet átvinni, ha az alapító vagy egy kezelési joggal rendelkező tag eszköze online van.",
+    "noProvider": "Ennek a mappának még nincs tárhelyszolgáltatója, ezért a fájl nem menthető. Az alapító vagy egy kezelési joggal rendelkező tag a legfelső mappa „Szolgáltatók kezelése” pontjában ad hozzá egyet.",
     "accessDeniedUpload": "Ebben a szobában nem tölthetsz fel fájlokat.",
     "accessDeniedSee": "Ebben a szobában nem nézheted meg a fájlokat.",
     "accessDeniedDelete": "Ebben a szobában nem törölhetsz fájlokat.",

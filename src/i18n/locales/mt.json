@@ -2637,6 +2637,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Bħalissa m’hemm l-ebda apparat ta’ amministratur onlajn. Fajl jista’ jiġi trasferit biss meta jkun onlajn apparat tal-fundatur jew ta’ amministratur.",
+    "noProvider": "Dan il-folder għad m’għandux fornitur tal-ħażna, għalhekk il-fajl ma jistax jinħażen. Il-fundatur jew amministratur iżid wieħed taħt “Amministra l-fornituri” fil-folder ta’ fuq.",
     "accessDeniedUpload": "Ma tistax ittella’ fajls f’din il-kamra.",
     "accessDeniedSee": "Ma tistax tara l-fajls f’din il-kamra.",
     "accessDeniedDelete": "Ma tistax tħassar fajls f’din il-kamra.",

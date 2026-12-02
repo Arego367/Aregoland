@@ -2636,6 +2636,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Hetkel ei ole ühtegi eestkostja seadet võrgus. Faili saab üle kanda alles siis, kui võrgus on asutaja või mõne eestkostja seade.",
+    "noProvider": "Sellel kaustal pole veel salvestusteenuse pakkujat, seega faili ei saa salvestada. Asutaja või eestkostja lisab selle ülemise kausta menüüs „Halda teenusepakkujaid“.",
     "accessDeniedUpload": "Sul ei ole lubatud selles toas faile üles laadida.",
     "accessDeniedSee": "Sul ei ole lubatud selle toa faile vaadata.",
     "accessDeniedDelete": "Sul ei ole lubatud selles toas faile kustutada.",

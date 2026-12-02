@@ -2633,6 +2633,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Op dit moment is er geen apparaat van een beheerder online. Een bestand kan pas worden overgedragen zodra een apparaat van de oprichter of een beheerder online is.",
+    "noProvider": "Deze map heeft nog geen opslagaanbieder, daarom kan het bestand niet worden opgeslagen. De oprichter of een beheerder voegt er een toe via ‘Aanbieders beheren’ bij de bovenste map.",
     "accessDeniedUpload": "Je mag in deze kamer geen bestanden uploaden.",
     "accessDeniedSee": "Je mag de bestanden in deze kamer niet bekijken.",
     "accessDeniedDelete": "Je mag in deze kamer geen bestanden verwijderen.",

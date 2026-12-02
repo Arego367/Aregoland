@@ -2635,6 +2635,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Šobrīd tiešsaistē nav nevienas administratora ierīces. Failu var pārsūtīt tikai tad, kad tiešsaistē ir dibinātāja vai administratora ierīce.",
+    "noProvider": "Šai mapei vēl nav krātuves pakalpojumu sniedzēja, tāpēc failu nevar saglabāt. Dibinātājs vai administrators to pievieno augšējās mapes izvēlnē “Pārvaldīt pakalpojumu sniedzējus”.",
     "accessDeniedUpload": "Tev šajā istabā nav atļauts augšupielādēt failus.",
     "accessDeniedSee": "Tev šajā istabā nav atļauts skatīt failus.",
     "accessDeniedDelete": "Tev šajā istabā nav atļauts dzēst failus.",

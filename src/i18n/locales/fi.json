@@ -2637,6 +2637,7 @@
   },
   "spaceCloud": {
     "noBridgeOnline": "Juuri nyt yhtään ylläpitäjän laitetta ei ole verkossa. Tiedosto voidaan siirtää vasta, kun perustajan tai ylläpitäjän laite on verkossa.",
+    "noProvider": "Tällä kansiolla ei ole vielä tallennustilan tarjoajaa, joten tiedostoa ei voi tallentaa. Perustaja tai ylläpitäjä lisää sellaisen ylimmän kansion kohdasta ”Hallitse tarjoajia”.",
     "accessDeniedUpload": "Et saa ladata tiedostoja ylös tähän huoneeseen.",
     "accessDeniedSee": "Et saa katsoa tämän huoneen tiedostoja.",
     "accessDeniedDelete": "Et saa poistaa tiedostoja tästä huoneesta.",
