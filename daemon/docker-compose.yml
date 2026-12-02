@@ -53,6 +53,10 @@
 #     Knotens. Vergessen = die SFU nennt den Clients eine falsche Adresse, Medien
 #     kommen nicht an.
 #
+# 5660: the house line (5566) and the house's own call relay (coturn, daemon/
+# house-relay.js) come with the installer only (install.sh steps 2e–2g) —
+# this Docker way runs neither, so its house's calls find no relay of their own.
+#
 # Das LiveKit-Image ist NICHT auf eine Fassung gepinnt (`:latest`) — im Repo ist
 # keine erprobte Server-Fassung festgehalten. Wer den Knoten unbeaufsichtigt
 # laufen lässt, setzt nach dem ersten erfolgreichen Start das laufende Abbild

@@ -39,6 +39,12 @@
 #      das Zertifikat von Let's Encrypt erneuert sich selbst (der Haken sagt es
 #      dem Knoten mit SIGHUP). Port 8443 (AREGOLAND_HOUSE_LINE_PORT), in der
 #      Firewall offen; am Ende fragt er die Tür unter ihrem Namen (/house-line).
+#   2f. Relay (5660, nur mit Haus-Leitung): ein eigener Relay-Server für die
+#      Anrufe des Hauses (coturn aus der Paketverwaltung, wie beim Nest), damit
+#      kein Haus-Anruf über den Aregoland-Server läuft. Unter dem Namen der
+#      Haus-Leitung und mit ihrem Zertifikat; Ports 3478 (UDP+TCP), 5349 (TLS)
+#      und 49152–49251 (UDP) in der Firewall offen. Er schreibt nichts mit und
+#      leitet nie ins eigene Netz weiter.
 #   5. Den Schlüssel des Knotens an diesen Rechner gebunden versiegeln
 #      (systemd-creds): kein Passwort beim Neustart — aber wer den GANZEN Rechner
 #      hat (Platte samt System), kann ihn entsiegeln. Das sagt er am Ende.
@@ -446,8 +452,10 @@ if [[ "$KIND" != "traffic" && -z "$LINE_LINES" ]]; then
   # public page's 8780), never one below 1024 (the node runs without the
   # right to bind those).
   LP="${AREGOLAND_HOUSE_LINE_PORT:-8443}"
-  if ! [[ "$LP" =~ ^[0-9]+$ ]] || (( LP < 1024 || LP > 65535 )) || [[ " 7880 7881 8780 " == *" $LP "* ]]; then
-    say "Haus-Leitung: Port „$LP“ geht nicht (1024–65535, nicht 7880, 7881 oder 8780) — nehme 8443."
+  # 5660: nor the relay's 3478/5349 and its range 49152–49251.
+  if ! [[ "$LP" =~ ^[0-9]+$ ]] || (( LP < 1024 || LP > 65535 )) || [[ " 3478 5349 7880 7881 8780 " == *" $LP "* ]] \
+     || (( LP >= 49152 && LP <= 49251 )); then
+    say "Haus-Leitung: Port „$LP“ geht nicht (1024–65535, nicht 3478, 5349, 7880, 7881, 8780 oder 49152–49251) — nehme 8443."
     LP=8443
   fi
   if [[ -n "$HD" && "$HD" != "$VIDEO_NAME" ]]; then
@@ -536,6 +544,42 @@ LINE_PORT="$(sed -n 's/^HOUSE_LINE_PORT=//p' <<< "$LINE_LINES")"
 LINE_FW=""
 [[ -n "$LINE_PORT" ]] && LINE_FW="    tcp dport $LINE_PORT accept
 "
+# ── 2f. 5660: the house's own call relay — only beside a house line ─────────
+# Aras 5660c: nothing of a house passes our server, its calls' relay neither.
+# coturn from the package manager (as the Nest's relay, 5584), under the house
+# line's name and with its certificate; the node hands its members short-lived
+# credentials over the line (daemon/house-relay.js). The secret is made once
+# and kept on a second run (the HOUSE_RELAY_ lines). No house line, no relay.
+RELAY_LINES=""
+if [[ -f "$ENV_FILE" ]]; then RELAY_LINES="$(grep -E '^HOUSE_RELAY_(SECRET|HOST|PORT|TLS_PORT)=' "$ENV_FILE" || true)"; fi
+RELAY_NAME="$(sed -n 's#^HOUSE_LINE_URL=wss://##p' <<< "$LINE_LINES")"
+RELAY_NAME="${RELAY_NAME%%:*}"
+RELAY_ON=0
+RELAY_FW=""
+if [[ -n "$RELAY_NAME" ]]; then
+  command -v turnserver >/dev/null 2>&1 || pkg_install coturn || true
+  if ! command -v turnserver >/dev/null 2>&1; then
+    say "Relay: coturn ließ sich nicht installieren — die Anrufe des Hauses finden keinen eigenen Relay."
+    say "       Nachholen: den Installer noch einmal starten."
+    RELAY_LINES=""
+  else
+    # A kept relay under another name (the house line moved): the line's name now.
+    if [[ -n "$RELAY_LINES" ]] && ! grep -qx "HOUSE_RELAY_HOST=$RELAY_NAME" <<< "$RELAY_LINES"; then
+      RELAY_LINES="$(grep -v '^HOUSE_RELAY_HOST=' <<< "$RELAY_LINES")
+HOUSE_RELAY_HOST=$RELAY_NAME"
+    fi
+    if [[ -z "$RELAY_LINES" ]]; then
+      RELAY_LINES="HOUSE_RELAY_SECRET=$(head -c 48 /dev/urandom | sha256sum | cut -c1-64)
+HOUSE_RELAY_HOST=$RELAY_NAME
+HOUSE_RELAY_PORT=3478
+HOUSE_RELAY_TLS_PORT=5349"
+    fi
+    RELAY_ON=1
+    RELAY_FW="    tcp dport { 3478, 5349 } accept
+    udp dport { 3478, 49152-49251 } accept
+"
+  fi
+fi
 {
   echo "AREGOLAND_SERVER_URL=$SERVER_URL"
   echo "AREGOLAND_WS_URL=$WS_URL"
@@ -545,6 +589,7 @@ LINE_FW=""
   if [[ -n "$S3_LINES" ]]; then printf '%s\n' "$S3_LINES"; fi
   if [[ -n "$VIDEO_LINES" ]]; then printf '%s\n' "$VIDEO_LINES"; fi
   if [[ -n "$LINE_LINES" ]]; then printf '%s\n' "$LINE_LINES"; fi
+  if [[ -n "$RELAY_LINES" ]]; then printf '%s\n' "$RELAY_LINES"; fi
 } > "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 
@@ -624,6 +669,94 @@ WantedBy=multi-user.target
 UNIT
 fi
 
+# ── 2g. 5660: the relay's config and unit, from the kept lines ──────────────
+# Its own unit, never the distro's coturn.service (its default config would
+# listen without anybody's choice). DynamicUser + LoadCredential: the config
+# with the secret and the certificate stay root's; coturn reads them from its
+# credentials folder. No log at all; no relay into private ranges (the list
+# is daemon/house-relay.js DENIED_PEER_RANGES — house-relay.smoke.mjs holds
+# both alike). The address it announces: the name's (name-check.js), with this
+# machine's own one behind a router.
+if [[ "$RELAY_ON" -eq 1 ]]; then
+  RELAY_SECRET="$(sed -n 's/^HOUSE_RELAY_SECRET=//p' <<< "$RELAY_LINES")"
+  RELAY_CERT="$(sed -n 's/^HOUSE_LINE_TLS_CERT=//p' <<< "$LINE_LINES")"
+  RELAY_KEY="$(sed -n 's/^HOUSE_LINE_TLS_KEY=//p' <<< "$LINE_LINES")"
+  read -r RC_STATE RC_PUB _ <<< "$(cd "$APPDIR" && node name-check.js "$RELAY_NAME" --shell 2>/dev/null || true)"
+  RELAY_EXT=""
+  if [[ "${RC_STATE:-}" == "OK" && "${RC_PUB:-}" =~ ^[0-9.]+$ ]]; then
+    RC_LOCAL="$( (hostname -I 2>/dev/null || true) | awk '{print $1}')"
+    if [[ "$RC_LOCAL" =~ ^[0-9.]+$ && "$RC_LOCAL" != "$RC_PUB" ]]; then RELAY_EXT="external-ip=$RC_PUB/$RC_LOCAL"; else RELAY_EXT="external-ip=$RC_PUB"; fi
+  fi
+  mkdir -p "$CONFDIR/turn"
+  cat > "$CONFDIR/turn/turnserver.conf" <<TURNCONF
+# Aregoland-Haus-Knoten (5660) — vom Installer geschrieben: der Relay der Haus-Anrufe.
+listening-port=3478
+tls-listening-port=5349
+min-port=49152
+max-port=49251
+$RELAY_EXT
+use-auth-secret
+static-auth-secret=$RELAY_SECRET
+realm=$RELAY_NAME
+fingerprint
+no-cli
+no-tcp-relay
+no-multicast-peers
+no-tlsv1
+no-tlsv1_1
+no-stdout-log
+log-file=/dev/null
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.0.0.0-192.0.0.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=198.18.0.0-198.19.255.255
+denied-peer-ip=224.0.0.0-255.255.255.255
+denied-peer-ip=::1
+denied-peer-ip=::ffff:0.0.0.0-::ffff:255.255.255.255
+denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+TURNCONF
+  chmod 700 "$CONFDIR/turn"
+  chmod 600 "$CONFDIR/turn/turnserver.conf"
+  cat > "$UNIT_DIR/aregoland-node-turn.service" <<UNIT
+[Unit]
+Description=Aregoland-Haus-Knoten: Relay der Haus-Anrufe (coturn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+RuntimeDirectory=aregoland-node-turn
+LoadCredential=turnserver.conf:/etc/aregoland-node/turn/turnserver.conf
+LoadCredential=cert.pem:$RELAY_CERT
+LoadCredential=key.pem:$RELAY_KEY
+ExecStart=/usr/bin/env turnserver -c \${CREDENTIALS_DIRECTORY}/turnserver.conf --cert \${CREDENTIALS_DIRECTORY}/cert.pem --pkey \${CREDENTIALS_DIRECTORY}/key.pem --pidfile /run/aregoland-node-turn/turnserver.pid --userdb /run/aregoland-node-turn/turndb
+Restart=on-failure
+RestartSec=10
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  # The renewed certificate: the hook that renews the line's also restarts the relay.
+  for hook in "$CERT_HOOK" "$LINE_CERT_HOOK"; do
+    if [[ -x "$hook" ]] && ! grep -q 'aregoland-node-turn' "$hook"; then
+      echo "systemctl try-restart aregoland-node-turn 2>/dev/null || true" >> "$hook"
+    fi
+  done
+fi
+
 # ── 3a. SSH ohne Passwort — nur mit vorhandener Schlüssel-Anmeldung ──────────
 # 3510bt: the key must belong to the account that is installing — the one
 # behind sudo, or root when run directly. A key of ANOTHER user does not help
@@ -681,7 +814,7 @@ table inet aregoland_node {
     tcp dport $SSH_PORT accept
     tcp dport { 80, 443, 7881 } accept
     udp dport 7881 accept
-$LINE_FW  }
+$LINE_FW$RELAY_FW  }
 }
 NFT
     cat > "$UNIT_DIR/aregoland-node-firewall.service" <<UNIT
@@ -699,7 +832,7 @@ ExecStop=/usr/sbin/nft delete table inet aregoland_node
 [Install]
 WantedBy=multi-user.target
 UNIT
-    say "Firewall: herein nur SSH ($SSH_PORT), 80/443 und 7881${LINE_PORT:+ und $LINE_PORT (Haus-Leitung)}."
+    say "Firewall: herein nur SSH ($SSH_PORT), 80/443 und 7881${LINE_PORT:+ und $LINE_PORT (Haus-Leitung)}${RELAY_FW:+, 3478, 5349 und 49152–49251 (Relay)}."
   else
     say "Firewall: nft nicht verfügbar — keine Firewall eingerichtet."
   fi
@@ -798,6 +931,11 @@ if [[ "$VIDEO_ON" -eq 1 ]]; then
   systemctl enable --now aregoland-livekit.service >/dev/null 2>&1 || true
   systemctl enable --now aregoland-node-tls.service >/dev/null 2>&1 || true
 fi
+if [[ "$RELAY_ON" -eq 1 ]]; then
+  systemctl disable --now coturn.service >/dev/null 2>&1 || true
+  systemctl enable aregoland-node-turn.service >/dev/null 2>&1 || true
+  systemctl restart aregoland-node-turn.service >/dev/null 2>&1 || true
+fi
 systemctl enable --now "$SERVICE" >/dev/null 2>&1
 
 say ""
@@ -851,6 +989,9 @@ if [[ -n "$LINE_URL" ]]; then
     say "       ($LINE_CERT_NOW, Schlüssel daneben) und  systemctl kill -s HUP --kill-who=main $SERVICE"
   else
     say "       Ihr Zertifikat von Let's Encrypt erneuert sich selbst."
+  fi
+  if [[ "$RELAY_ON" -eq 1 ]]; then
+    say "Relay: die Anrufe des Hauses laufen über diesen Server ($RELAY_NAME, Ports 3478, 5349, 49152–49251)."
   fi
 elif [[ "$KIND" != "traffic" ]]; then
   say "Haus-Leitung: aus — die Mitglieder erreichen das Haus weiter über den Aregoland-Server."

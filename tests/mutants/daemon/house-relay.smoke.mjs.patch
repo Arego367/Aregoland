@@ -1,0 +1,11 @@
+--- a/daemon/house-relay.js
++++ b/daemon/house-relay.js
+@@ -123,7 +123,7 @@
+   return {
+     onFrame(deviceId, msg, line) {
+       if (msg?.type !== ASK) return false;
+-      if (String(msg.spaceId ?? '') !== spaceId) return true;
++      // mutant 5660: any house's ask is answered
+       if (!allowed(deviceId)) { log('[line] Relay-Frage über der Minutengrenze verworfen'); return true; }
+       const body = relay ? relayIceServers(relay, { now: now() }) : { error: 'relay_unavailable' };
+       try { line.send(JSON.stringify({ type: ANSWER, spaceId, ...body })); } catch { /* gone */ }

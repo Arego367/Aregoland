@@ -54,6 +54,15 @@
 //      certificate → no house line; a brought-along one → set in, no
 //      renewal, said so; a port on another door → 8443, said so; a door
 //      not answering → said so
+//  11. (5660) the house's own call relay: beside a house line with coturn
+//      there → the HOUSE_RELAY_ settings the node accepts (houseRelayConfig,
+//      the line's name), coturn's config (secret, realm, no log, no TCP relay,
+//      the denied ranges, the name's address announced), its own unit
+//      reading config and the line's certificate as credentials, the
+//      renewal hook restarting it, the distro's coturn off, its ports in the
+//      firewall, said so; a second run keeps the secret; coturn not
+//      installable → no relay settings, said so; no house line → no relay;
+//      the house line never on a relay port
 //
 // Runs as:  node tests/node-installer.smoke.mjs
 import { spawnSync } from "node:child_process";
@@ -104,7 +113,7 @@ try {
     if (found) symlinkSync(found, path.join(realbin, tool));
   }
 
-  function run({ lineAnswers = true, name, keyLogin = true, creds = true, docker = false, badSha = false, root = null, keysFor = null, sudoUser = null, args = [], env = {}, from = fixture, nameCheck = "OK 198.51.100.7" }) {
+  function run({ turn = false, lineAnswers = true, name, keyLogin = true, creds = true, docker = false, badSha = false, root = null, keysFor = null, sudoUser = null, args = [], env = {}, from = fixture, nameCheck = "OK 198.51.100.7" }) {
     const dir = path.join(work, name);
     mkdirSync(dir, { recursive: true });
     const R = root ?? path.join(dir, "root");
@@ -174,6 +183,8 @@ if [ "\${DAEMON_PAIR_ONLY:-}" = "1" ]; then echo pair >> "${log}"; [ -f "$DAEMON
 exit 0`);
     if (creds) stub("systemd-creds", `[ "$1" = encrypt ] || exit 1; { echo SEALED; cat "$3"; } > "$4"`);
     if (docker) stub("docker", "exit 0");
+    // 5660: coturn as the package manager leaves it (`turnserver` on the PATH).
+    if (turn) stub("turnserver", "exit 0");
 
     const res = spawnSync(path.join(realbin, "bash"), [path.join(repo, "daemon/install.sh"), ...args], {
       encoding: "utf8",
@@ -377,6 +388,34 @@ exit 0`);
   ok(envOf(hlp2).includes("HOUSE_LINE_URL=wss://haus.example.org:9443") && /tcp dport 9443 accept/.test(read(path.join(hlp2.R, "etc/aregoland-node/firewall.nft"))), "another free port: taken, opened");
   const hln = run({ name: "linesilent", env: lenv, lineAnswers: false });
   ok(hln.res.status === 0 && hln.out.includes("antwortet (noch) nichts — ist Port 8443 von außen erreichbar?"), "a door not answering: said so, the install still done");
+
+  console.log("11. the house relay (5660)");
+  const { houseRelayConfig } = await import("../daemon/house-relay.js");
+  const rl = run({ name: "relay", env: lenv, turn: true });
+  const rlv = envLines(rl);
+  const rcfg = houseRelayConfig(rlv);
+  ok(rl.res.status === 0 && rcfg?.host === "haus.example.org" && rcfg.port === 3478 && rcfg.tlsPort === 5349 && /^[0-9a-f]{64}$/.test(rlv.HOUSE_RELAY_SECRET ?? ""),
+    `the relay settings under the line's name, accepted by the node ${rl.res.status ? rl.out.slice(-400) : ""}`);
+  const tconf = read(path.join(rl.R, "etc/aregoland-node/turn/turnserver.conf"));
+  ok(tconf.includes(`static-auth-secret=${rlv.HOUSE_RELAY_SECRET}`) && /^use-auth-secret$/m.test(tconf) && /^realm=haus\.example\.org$/m.test(tconf)
+    && /^log-file=\/dev\/null$/m.test(tconf) && /^no-tcp-relay$/m.test(tconf) && /^denied-peer-ip=192\.168\.0\.0-192\.168\.255\.255$/m.test(tconf)
+    && /^external-ip=198\.51\.100\.7$/m.test(tconf) && /^min-port=49152$/m.test(tconf) && /^max-port=49251$/m.test(tconf), "coturn's config: the secret, no log, no TCP relay, no private peers, the name's address");
+  const tunit = read(path.join(rl.R, "etc/systemd/system/aregoland-node-turn.service"));
+  ok(/DynamicUser=yes/.test(tunit) && /LoadCredential=cert\.pem:\/etc\/aregoland-node\/line-tls\/cert\.pem/.test(tunit) && /LoadCredential=key\.pem:\/etc\/aregoland-node\/line-tls\/key\.pem/.test(tunit)
+    && /-c \$\{CREDENTIALS_DIRECTORY\}\/turnserver\.conf/.test(tunit) && !tunit.includes(rlv.HOUSE_RELAY_SECRET), "its own unit: the config and the line's certificate as credentials, the secret on no command line");
+  ok(/systemctl try-restart aregoland-node-turn/.test(read(path.join(rl.R, "usr/local/sbin/aregoland-node-line-cert"))), "the renewal hook restarts the relay");
+  ok(/^systemctl disable --now coturn\.service$/m.test(rl.calls) && /^systemctl enable aregoland-node-turn\.service$/m.test(rl.calls), "the distro's coturn off, ours on");
+  const rfw = read(path.join(rl.R, "etc/aregoland-node/firewall.nft"));
+  ok(/tcp dport \{ 3478, 5349 \} accept/.test(rfw) && /udp dport \{ 3478, 49152-49251 \} accept/.test(rfw) && rl.out.includes("3478, 5349 und 49152–49251 (Relay)"), "its ports in the firewall, said so");
+  ok(rl.out.includes("Relay: die Anrufe des Hauses laufen über diesen Server (haus.example.org"), "the installer says the house's calls run over it");
+  const rl2 = run({ name: "relay", root: rl.R, turn: true });
+  ok(rl2.res.status === 0 && envLines(rl2).HOUSE_RELAY_SECRET === rlv.HOUSE_RELAY_SECRET
+    && (read(path.join(rl.R, "usr/local/sbin/aregoland-node-line-cert")).match(/aregoland-node-turn/g) ?? []).length === 1, "a second run keeps the secret, the hook line once");
+  ok(hl.res.status === 0 && !/^HOUSE_RELAY_/m.test(envOf(hl)) && hl.out.includes("coturn ließ sich nicht installieren") && !existsSync(path.join(hl.R, "etc/systemd/system/aregoland-node-turn.service")),
+    "coturn not installable: no relay settings, no unit, said so");
+  ok(!/^HOUSE_RELAY_/m.test(envOf(a)) && !existsSync(path.join(a.R, "etc/aregoland-node/turn/turnserver.conf")), "no house line: no relay");
+  const rlp = run({ name: "relayport", env: { ...lenv, AREGOLAND_HOUSE_LINE_PORT: "5349" } });
+  ok(envOf(rlp).includes("HOUSE_LINE_PORT=8443") && rlp.out.includes("Port „5349“ geht nicht"), "the house line never on a relay port");
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

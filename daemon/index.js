@@ -59,6 +59,7 @@ import { createHouseBlocks } from './house-blocks.js';
 import { createHouseKeysLine } from './house-keys-line.js';
 import { createHouseNodeLine } from './house-node-line.js';
 import { createHouseCallLine } from './house-call-line.js';
+import { createHouseRelay } from './house-relay.js';
 import { computeRestrictedChannelAcls, computeCallModeratorAcl } from './house-lists.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -337,6 +338,9 @@ async function main() {
     let houseSyncLine = null;
     let houseKeysLine = null;
     let houseCallLine = null;
+    // 5660a: … and the house's own call relay: credentials to a member's line on its ask.
+    const houseRelay = createHouseRelay({ spaceId: pairing.space_id, relay: cfg.houseRelay, log });
+    if (!cfg.houseRelay) log('[daemon] Haus-Leitung ohne eigenen Relay (HOUSE_RELAY_SECRET/HOST fehlen) — Haus-Anrufe finden keinen Relay');
     houseLine = startHouseLineServer({
       port: cfg.houseLine.port, host: cfg.houseLine.host, tls: cfg.houseLine.tls,
       spaceId: pairing.space_id, nodeId: pairing.node_id,
@@ -348,6 +352,8 @@ async function main() {
         if (houseKeysLine?.onFrame(deviceId, msg, line, text)) return;
         // 5657a: a house call's SDP/ICE to its target's lines, a leave/mute/kick to whom it concerns.
         if (houseCallLine?.onFrame(deviceId, msg, line, text)) return;
+        // 5660a: a member asks for the house relay's credentials.
+        if (houseRelay.onFrame(deviceId, msg, line)) return;
         // 5645a: a Wünsche/page packet or an Olm message to this node itself.
         if (houseNodeLine?.onFrame(deviceId, msg, line, text)) return;
         // 5686a: a blocked member's post is neither relayed nor kept.

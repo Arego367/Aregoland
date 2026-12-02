@@ -4,6 +4,7 @@
 // läuft und WS direkt zur Origin geht). DAEMON_DATA_DIR ist lokal — der
 // Daemon hält dort sein Sqlite-State-File und (optional) kleine Caches.
 
+import { houseRelayConfig } from './house-relay.js';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { forwarderBinary } from './forward-process.js';
@@ -149,7 +150,10 @@ export function loadConfig() {
   // neither. `HOUSE_LINE_URL` is the wss address members use (no path); it
   // goes into the house record (5567).
   const houseLine = houseLineConfig(process.env);
-  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit, publicPage, kind, pairCodeAFile, houseLine };
+  // 5660a: the house's own call relay (coturn, install.sh step 2f) — its
+  // members get credentials over the house line (house-relay.js). Null = none.
+  const houseRelay = houseRelayConfig(process.env);
+  return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit, publicPage, kind, pairCodeAFile, houseLine, houseRelay };
 }
 
 /** 5523a: the house line's settings from the environment, or null (off). */
