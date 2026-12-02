@@ -13,11 +13,16 @@
 //      node passes nothing of its output on;
 //   4. no new port: the compose file publishes the same ports as before (the
 //      forwarder only connects outward), and its help names the two
-//      libraries and LIVEKIT_CAPACITY.
+//      libraries and LIVEKIT_CAPACITY;
+//   5. 5659a: every file index.js reaches by a relative import (all the way
+//      down) is copied into the image — the image names its files one by
+//      one, and a new module left out would only show on a node, at start.
 //
 // Run: `node daemon/node-image.smoke.mjs`.
 
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { dirname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 let ok = 0, fail = 0;
 const check = (cond, label) => { if (cond) { ok++; console.log(`✓ ${label}`); } else { fail++; console.error(`✗ ${label}`); } };
@@ -57,6 +62,27 @@ const compose = read('./docker-compose.yml');
 const ports = [...compose.matchAll(/^\s+- "([^"]+)"/gm)].map((m) => m[1]).filter((p) => /^\d|^127/.test(p)).sort();
 check(JSON.stringify(ports) === JSON.stringify(['127.0.0.1:7880:7880', '127.0.0.1:8780:8780', '7881:7881/tcp', '7881:7881/udp']), `the ports as before (${ports.join(', ')})`);
 check(/server-sdk-go[^\n]*Apache 2\.0/.test(compose) && /Pion \(MIT\)/.test(compose) && /KEIN neuer Port/.test(compose) && /LIVEKIT_CAPACITY=25/.test(compose), 'its help names both libraries, no new port, the capacity');
+
+// 5. 5659a: the whole import tree of index.js ships.
+{
+  const repo = fileURLToPath(new URL('..', import.meta.url));
+  const copies = dockerfile.split('\n').filter((l) => /^\s*COPY\b/.test(l) && !/--from=/.test(l)).join(' ');
+  const seen = new Set();
+  const missing = [];
+  const todo = ['daemon/index.js'];
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    const src = readFileSync(join(repo, f), 'utf8');
+    for (const m of src.matchAll(/(?:from\s+|import\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)) {
+      const r = normalize(join(dirname(f), m[1]));
+      if (existsSync(join(repo, r))) todo.push(r);
+    }
+  }
+  for (const f of seen) if (!copies.includes(f)) missing.push(f);
+  check(seen.size > 40 && missing.length === 0, `the image carries every module index.js imports (${seen.size})${missing.length ? ` — missing: ${missing.join(', ')}` : ''}`);
+}
 
 console.log(`\n${ok} ok, ${fail} failed`);
 process.exit(fail ? 1 : 0);

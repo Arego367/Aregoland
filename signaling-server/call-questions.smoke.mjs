@@ -133,6 +133,10 @@ import {
 const KEY_A = 'a'.repeat(64);
 const KEY_B = 'b'.repeat(64);
 const SEALED = { v: 1, iv: 'AAAAAAAAAAAAAAAA', ct: 'QUJDRA==' };
+// 5659a: a question's id is its sealed text's nonce — one nonce per ask.
+const sealedN = (n) => ({ v: 1, iv: `AAAAAAAAAAAAAA+${'ABCDEFGHIJ'[n]}`, ct: 'QUJDRA==' });
+const idN = (n) => `qAAAAAAAAAAAAAA-${'ABCDEFGHIJ'[n]}`;
+const Q1 = idN(1), Q2 = idN(2), Q3 = idN(3);
 
 console.log('pure');
 await check('first key claim wins, a second fingerprint changes nothing', async () => {
@@ -168,8 +172,8 @@ await check('approval: held for moderator + asker only; reject deletes', async (
 await check('one pin at a time; answered and hidden leave the open list', async () => {
   const qa = createCallQuestions();
   claimKey(qa, 'd1', KEY_A);
-  const a = askQuestion(qa, 'd2', { sealed: SEALED, keyId: KEY_A }, 1).question;
-  const b = askQuestion(qa, 'd3', { sealed: SEALED, keyId: KEY_A }, 2).question;
+  const a = askQuestion(qa, 'd2', { sealed: sealedN(1), keyId: KEY_A }, 1).question;
+  const b = askQuestion(qa, 'd3', { sealed: sealedN(2), keyId: KEY_A }, 2).question;
   moderateQuestion(qa, a.id, 'now');
   const changed = moderateQuestion(qa, b.id, 'now');
   assertTrue(changed.length === 2 && !a.now && b.now, 'pin moved');
@@ -191,6 +195,18 @@ await check('votes: one per device, take back, holders only from the call', asyn
   voteQuestion(qa, 'd3', a.id, false);
   assertTrue(a.votes.size === 0, 'taken back');
   assertTrue(keyHoldersFor(qa, ['d2', 'd3'], 'd3').length === 0, 'd1 left: no holder present');
+});
+await check('5659a: the id is the nonce — the same at every place; a nonce twice is refused; a nonce must be 12 bytes', async () => {
+  const one = createCallQuestions();
+  const two = createCallQuestions();
+  claimKey(one, 'd1', KEY_A);
+  claimKey(two, 'd1', KEY_A);
+  askQuestion(two, 'd3', { sealed: sealedN(2), keyId: KEY_A }, 1);
+  const a = askQuestion(one, 'd2', { sealed: sealedN(1), keyId: KEY_A }, 1).question;
+  const b = askQuestion(two, 'd2', { sealed: sealedN(1), keyId: KEY_A }, 5).question;
+  assertTrue(a.id === Q1 && b.id === Q1, `same id at both, ${a.id} / ${b.id}`);
+  assertTrue(askQuestion(one, 'd3', { sealed: sealedN(1), keyId: KEY_A }, 2).error === 'duplicate', 'nonce twice refused');
+  assertTrue(askQuestion(one, 'd3', { sealed: { v: 1, iv: 'AAAA', ct: 'QUJDRA==' }, keyId: KEY_A }, 2).error === 'bad_question', 'short nonce refused');
 });
 
 // 1130a: identities before the server starts (age list read at start).
@@ -261,28 +277,28 @@ async function run() {
     });
 
     await check('named question: everyone sees the asker; anonymous: nobody, the moderator included', async () => {
-      b.send({ type: 'space_call_qa_ask', spaceId, sealed: SEALED, keyId: KEY_A });
+      b.send({ type: 'space_call_qa_ask', spaceId, sealed: sealedN(1), keyId: KEY_A });
       await sleep(200);
-      assertTrue(lastQ(a, 'q1')?.by === m2.deviceId && lastQ(c, 'q1')?.by === m2.deviceId, 'named q1 by m2');
-      c.send({ type: 'space_call_qa_ask', spaceId, sealed: SEALED, keyId: KEY_A, anon: true });
+      assertTrue(lastQ(a, Q1)?.by === m2.deviceId && lastQ(c, Q1)?.by === m2.deviceId, 'named q1 by m2');
+      c.send({ type: 'space_call_qa_ask', spaceId, sealed: sealedN(2), keyId: KEY_A, anon: true });
       await sleep(200);
-      assertTrue(lastQ(a, 'q2')?.by === null && lastQ(b, 'q2')?.by === null, 'anonymous q2 has no asker');
-      assertTrue(lastQ(c, 'q2')?.mine === true, 'asker sees mine');
+      assertTrue(lastQ(a, Q2)?.by === null && lastQ(b, Q2)?.by === null, 'anonymous q2 has no asker');
+      assertTrue(lastQ(c, Q2)?.mine === true, 'asker sees mine');
       const toModerator = a.log.filter((m) => String(m.type).startsWith('space_call_qa_')).map((m) => JSON.stringify(m)).join('\n');
-      const q2Frames = toModerator.split('\n').filter((l) => l.includes('"id":"q2"'));
+      const q2Frames = toModerator.split('\n').filter((l) => l.includes(`"id":"${Q2}"`));
       assertTrue(q2Frames.length > 0 && q2Frames.every((l) => !l.includes(m3.deviceId)), 'm3 id in no q2 frame to the moderator');
     });
 
     await check('vote: count goes to all, voted only for the voter', async () => {
-      c.send({ type: 'space_call_qa_vote', spaceId, id: 'q1', on: true });
+      c.send({ type: 'space_call_qa_vote', spaceId, id: Q1, on: true });
       await sleep(200);
-      assertTrue(lastQ(a, 'q1')?.votes === 1 && lastQ(a, 'q1')?.voted === false, 'moderator: 1, not his');
-      assertTrue(lastQ(c, 'q1')?.voted === true, 'voter: voted');
+      assertTrue(lastQ(a, Q1)?.votes === 1 && lastQ(a, Q1)?.voted === false, 'moderator: 1, not his');
+      assertTrue(lastQ(c, Q1)?.voted === true, 'voter: voted');
     });
 
     await check('a non-moderator moderates → nothing happens', async () => {
       const before = a.log.length;
-      b.send({ type: 'space_call_qa_moderate', spaceId, id: 'q1', action: 'hide' });
+      b.send({ type: 'space_call_qa_moderate', spaceId, id: Q1, action: 'hide' });
       b.send({ type: 'space_call_qa_settings', spaceId, approval: true });
       await sleep(200);
       assertTrue(a.log.length === before, 'no frame came out of it');
@@ -292,25 +308,25 @@ async function run() {
       a.send({ type: 'space_call_qa_settings', spaceId, approval: true });
       await sleep(150);
       assertTrue(qa(c, 'space_call_qa_meta').at(-1)?.approval === true, 'approval to all');
-      b.send({ type: 'space_call_qa_ask', spaceId, sealed: SEALED, keyId: KEY_A });
+      b.send({ type: 'space_call_qa_ask', spaceId, sealed: sealedN(3), keyId: KEY_A });
       await sleep(200);
-      assertTrue(lastQ(a, 'q3')?.status === 'pending', 'moderator has it');
-      assertTrue(lastQ(b, 'q3')?.status === 'pending' && lastQ(b, 'q3')?.mine, 'asker has it');
-      assertTrue(!lastQ(c, 'q3'), 'third member has nothing');
-      a.send({ type: 'space_call_qa_moderate', spaceId, id: 'q3', action: 'reject' });
+      assertTrue(lastQ(a, Q3)?.status === 'pending', 'moderator has it');
+      assertTrue(lastQ(b, Q3)?.status === 'pending' && lastQ(b, Q3)?.mine, 'asker has it');
+      assertTrue(!lastQ(c, Q3), 'third member has nothing');
+      a.send({ type: 'space_call_qa_moderate', spaceId, id: Q3, action: 'reject' });
       await sleep(200);
-      assertTrue(qa(b, 'space_call_qa_gone').some((m) => m.id === 'q3'), 'gone for the asker');
-      assertTrue(!qa(c, 'space_call_qa_gone').some((m) => m.id === 'q3'), 'never-seen: no gone either');
+      assertTrue(qa(b, 'space_call_qa_gone').some((m) => m.id === Q3), 'gone for the asker');
+      assertTrue(!qa(c, 'space_call_qa_gone').some((m) => m.id === Q3), 'never-seen: no gone either');
     });
 
     await check('hide: gone for the others, kept for the moderator; now pins', async () => {
-      a.send({ type: 'space_call_qa_moderate', spaceId, id: 'q1', action: 'hide' });
+      a.send({ type: 'space_call_qa_moderate', spaceId, id: Q1, action: 'hide' });
       await sleep(200);
-      assertTrue(qa(c, 'space_call_qa_gone').some((m) => m.id === 'q1'), 'gone for m3');
-      assertTrue(lastQ(a, 'q1')?.status === 'hidden', 'hidden for the moderator');
-      a.send({ type: 'space_call_qa_moderate', spaceId, id: 'q2', action: 'now' });
+      assertTrue(qa(c, 'space_call_qa_gone').some((m) => m.id === Q1), 'gone for m3');
+      assertTrue(lastQ(a, Q1)?.status === 'hidden', 'hidden for the moderator');
+      a.send({ type: 'space_call_qa_moderate', spaceId, id: Q2, action: 'now' });
       await sleep(200);
-      assertTrue(lastQ(b, 'q2')?.now === true, 'pinned for all');
+      assertTrue(lastQ(b, Q2)?.now === true, 'pinned for all');
     });
 
     await check('key request reaches the holder; a sync gives a late view', async () => {
@@ -323,7 +339,7 @@ async function run() {
       c.send({ type: 'space_call_qa_sync', spaceId });
       await sleep(200);
       const snap = qa(c, 'space_call_qa_snapshot').at(-1);
-      assertTrue(snap && snap.questions.map((q) => q.id).join(',') === 'q2', `m3 sees only q2, saw ${snap?.questions.map((q) => q.id)}`);
+      assertTrue(snap && snap.questions.map((q) => q.id).join(',') === Q2, `m3 sees only q2, saw ${snap?.questions.map((q) => q.id)}`);
     });
 
     await check('unproven line with m1\'s claimed id moderates → nothing', async () => {
@@ -332,7 +348,7 @@ async function run() {
       fake.send(JSON.stringify({ type: 'auth', deviceId: m1.deviceId }));
       await sleep(200);
       const before = b.log.length;
-      fake.send(JSON.stringify({ type: 'space_call_qa_moderate', spaceId, id: 'q2', action: 'hide' }));
+      fake.send(JSON.stringify({ type: 'space_call_qa_moderate', spaceId, id: Q2, action: 'hide' }));
       await sleep(200);
       assertTrue(b.log.length === before, 'no effect');
       try { fake.close(); } catch {}

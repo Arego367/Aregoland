@@ -75,8 +75,8 @@ import {
 // N2 (3851k): the call's states, modes and roster constants are the machine's.
 import { houseRoles, houseText } from "@/app/lib/core/house-core";
 import { holdIce } from "@/app/lib/core/ice-hold-core";
-import { HouseCallDedupe, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame } from '@/app/lib/house-call-line';
-import { onHouseLineOpen } from '@/app/lib/house-line';
+import { HouseCallDedupe, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame, onHouseQuestionFrame, takeHouseQuestionFrame } from '@/app/lib/house-call-line';
+import { houseLineOpen, onHouseLineOpen, sendOnHouseLine } from '@/app/lib/house-line';
 export type { SpaceCallState, SpaceCallMode, CallMediaType, SpaceCallError } from '@/app/lib/space-call-machine';
 export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
 /**
@@ -406,6 +406,10 @@ export class SpaceCallManager {
   private e2eeUnsubscribe: (() => void) | null = null;
   /** 5657a: the call's frames from the house's node line, and which copy of a frame is taken. */
   private houseCallOff: (() => void) | null = null;
+  /** 5659a: the node's question frames (house-call-line.ts). */
+  private houseQaOff: (() => void) | null = null;
+  /** 5659a: the questions read the node's view (our server's line was down) since its last snapshot. */
+  private questionsFromHouse = false;
   private houseDedupe: HouseCallDedupe | null = null;
   /** 5658a: the house line coming (back) open re-joins the call there. */
   private houseOpenOff: (() => void) | null = null;
@@ -787,7 +791,11 @@ export class SpaceCallManager {
         case 'moveSfu': void this.runMove(); break;
         case 'sdp': this.queueSdp(cmd.frame); break;
         case 'ice': void this.handleIce(cmd.frame); break;
-        case 'questions': this.questions?.handleFrame(cmd.frame as any); break;
+        case 'questions':
+          // 5659a: the server's questions again — the node's view is left.
+          this.questionsFromHouse = false;
+          this.questions?.handleFrame(cmd.frame as any);
+          break;
         case 'kicked':
           console.log('[SpaceCallManager] Gekickt vom Moderator');
           this.callbacks.onKicked();
@@ -892,11 +900,30 @@ export class SpaceCallManager {
     if (onQuestionsChange && this.e2ee) {
       this.questions = new CallQuestions({
         spaceId,
-        send: (frame) => this.wsTrySend(frame),
-        lineOpen: () => this.ws?.readyState === WebSocket.OPEN,
+        // 5659a: every question frame both ways — the node keeps the call's questions too.
+        send: (frame) => {
+          const viaServer = this.wsTrySend(frame);
+          const viaHouse = copyCallFrameToHouseLine(spaceId, deviceId, frame as { type?: unknown });
+          return viaServer || viaHouse;
+        },
+        lineOpen: () => this.ws?.readyState === WebSocket.OPEN || houseLineOpen(spaceId),
         e2ee: this.e2ee,
         onChange: onQuestionsChange,
       }, deviceId);
+      // 5659a: the node's questions — read while our server's line is down (house-call-line.ts).
+      this.questionsFromHouse = false;
+      this.houseQaOff?.();
+      this.houseQaOff = onHouseQuestionFrame(spaceId, (frame) => {
+        if (this.state === 'idle' || !this.questions) return;
+        const serverOpen = this.ws?.readyState === WebSocket.OPEN;
+        if (!takeHouseQuestionFrame(frame.type, serverOpen)) return;
+        // The first of the node's views since the server's: its whole state, then the changes.
+        if (!serverOpen && !this.questionsFromHouse && frame.type !== 'space_call_qa_snapshot') {
+          this.questionsFromHouse = true;
+          sendOnHouseLine(spaceId, { type: 'space_call_qa_sync', spaceId });
+        }
+        this.questions.handleFrame(frame);
+      });
     }
 
     try {
@@ -2499,6 +2526,10 @@ export class SpaceCallManager {
     }
 
     // 5657a: the house line's call frames end with the call.
+    if (this.houseQaOff) {
+      try { this.houseQaOff(); } catch { /* ok */ }
+      this.houseQaOff = null;
+    }
     if (this.houseCallOff) {
       try { this.houseCallOff(); } catch { /* ok */ }
       this.houseCallOff = null;

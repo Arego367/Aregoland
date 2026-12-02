@@ -269,9 +269,10 @@ drainAll();
 
 // ── not ours ─────────────────────────────────────────────────────────────────
 A.send({ type: 'room_join', room: `space-chat:${SPACE}:x` });
-A.send({ type: 'space_call_qa_sync', spaceId: SPACE });
+A.send({ type: 'space_call_reaction', spaceId: SPACE });
 await quiet();
-check(others.includes('room_join') && others.includes('space_call_qa_sync'), 'a frame that is no call signal is not taken here');
+// 5659a: the question frames (space_call_qa_*) are the call line's now (house-call-questions.smoke.mjs).
+check(others.includes('room_join') && others.includes('space_call_reaction'), 'a frame that is no call frame is not taken here');
 
 for (const l of all) l.ws.close();
 await srv.close?.();

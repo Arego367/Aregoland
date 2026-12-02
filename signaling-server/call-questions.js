@@ -21,9 +21,19 @@
 //
 // RAM ONLY. The state hangs on the call object (`call.questions`) and dies
 // with the call; a server restart forgets it like it forgets the roster. No
-// table, no buffer, no copy to the house nodes.
+// table, no buffer, no copy to the house nodes (a node keeps its own from
+// the frames the app sends it, 5659a).
 //
 // PURE: no socket, no clock of its own. Cases in call-questions.smoke.mjs.
+//
+// 5659a — THE SAME RULES ON THE HOUSE'S NODE. The node keeps the questions of
+// the calls it carries with this very file (`daemon/call-questions.js`, kept
+// byte-equal by tests/call-questions-parity.smoke.mjs). The app sends every
+// question frame both ways, so both copies name a question alike: its id is
+// the nonce of its sealed text (`questionIdOf`), not a counter that two places
+// would count apart — a vote or a pin sent with an id lands on the same
+// question at both. A second ask with a nonce already in use is refused
+// (`duplicate`).
 
 /** At most this many questions per call — a pump stops here. */
 export const CALL_QA_MAX_QUESTIONS = 200;
@@ -34,6 +44,8 @@ export const CALL_QA_MAX_SEALED_CHARS = 4096;
 /** A key fingerprint: SHA-256 as 64 lowercase hex digits. */
 const KEY_ID_RE = /^[0-9a-f]{64}$/;
 const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+/** 5659a: the nonce of a sealed text — 12 bytes, as the app makes it (16 base64 characters). */
+const IV_RE = /^[A-Za-z0-9+/]{16}$/;
 
 /** A fresh question state for a call. */
 export function createCallQuestions() {
@@ -55,13 +67,21 @@ export function readSealed(sealed) {
   if (!sealed || typeof sealed !== 'object') return null;
   const { v, iv, ct } = sealed;
   if (v !== 1 || typeof iv !== 'string' || typeof ct !== 'string') return null;
-  if (!B64_RE.test(iv) || !B64_RE.test(ct)) return null;
+  if (!IV_RE.test(iv) || !B64_RE.test(ct)) return null;
   if (iv.length + ct.length > CALL_QA_MAX_SEALED_CHARS) return null;
   return { v: 1, iv, ct };
 }
 
 export function isKeyId(keyId) {
   return typeof keyId === 'string' && KEY_ID_RE.test(keyId);
+}
+
+/**
+ * 5659a: a question's id — `q` and the nonce of its sealed text (base64url),
+ * the same wherever the ask lands.
+ */
+export function questionIdOf(sealed) {
+  return `q${String(sealed.iv).replace(/\+/g, '-').replace(/\//g, '_')}`;
 }
 
 /**
@@ -111,19 +131,21 @@ export function resetQuestions(qa) {
 /**
  * A participant asks. Returns `{ question }` or `{ error }`:
  * `no_key` (sealed under another key than the one in use), `bad_question`,
- * `too_many`.
+ * `too_many`, 5659a `duplicate` (its nonce names a question already).
  */
 export function askQuestion(qa, askerId, { sealed, keyId, anon }, now) {
   if (qa.keyId === null || keyId !== qa.keyId) return { error: 'no_key' };
   const s = readSealed(sealed);
   if (!s) return { error: 'bad_question' };
+  const id = questionIdOf(s);
+  if (qa.questions.has(id)) return { error: 'duplicate' };
   if (qa.questions.size >= CALL_QA_MAX_QUESTIONS) return { error: 'too_many' };
   let mine = 0;
   for (const q of qa.questions.values()) if (q.askerId === askerId) mine++;
   if (mine >= CALL_QA_MAX_PER_ASKER) return { error: 'too_many' };
   qa.seq += 1;
   const question = {
-    id: `q${qa.seq}`,
+    id,
     sealed: s,
     keyId,
     anon: anon === true,

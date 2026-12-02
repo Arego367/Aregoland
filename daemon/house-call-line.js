@@ -79,9 +79,36 @@
 // A seat ends with its device's leave, a kick, or when its line closes; a
 // device the server still seats is not said to have left by the node then.
 //
+// 5659a — THE CALL'S QUESTIONS ON THE NODE (piece 3c, card 6.25 „Fragen im
+// Anruf"). Every `space_call_qa_*` frame the app writes for our server it
+// writes on the line too; the node keeps the questions of the call with the
+// server's own rules (`call-questions.js`, a byte-equal copy of the server's)
+// and answers as the server answers:
+//   in:  space_call_qa_sync            out: qa_meta + qa_snapshot           — to the asking line
+//   in:  space_call_qa_key {keyId}     out: qa_meta                         — to all (new key) / the line
+//   in:  space_call_qa_key_have {keyId}                                     — nothing
+//   in:  space_call_qa_key_request     out: qa_key_request {fromId}        — to up to three holders
+//                                       (none present: qa_meta reset:true to all, the questions go)
+//   in:  space_call_qa_key_share {targetId, sealed}
+//                                      out: qa_key_share {fromId, keyId, sealed} — to the target
+//   in:  space_call_qa_ask {sealed, keyId, anon, ref}
+//                                      out: qa_question / qa_gone          — each participant his view
+//                                           qa_refused {reason, ref}       — to the asking line
+//   in:  space_call_qa_vote {id, on}   out: qa_question                    — each his view
+//   in:  space_call_qa_moderate {id, action} / space_call_qa_settings {approval}
+//                                      only from the call's moderators (the set above)
+// A question's id is the nonce of its sealed text, so the server's copy and
+// the node's name it alike and a vote or a pin sent both ways lands on the
+// same question. Anonymous stays anonymous: no asker id in any view. The
+// gates: the sender sits in the call, at most QA_PER_MIN frames a minute per
+// device. The app reads the node's questions only while its server line is
+// down; until the cut the server's stand.
+//
 // What it keeps: per sending device the times of its last minute's frames,
-// and the seats it gave (device → line, the call's first moderator and start),
-// in memory; nothing on disk, no address, no key.
+// the seats it gave (device → line, the call's first moderator and start),
+// and 5659a the call's sealed questions with their votes and the question
+// key's fingerprint, in memory until the call ends; nothing on disk, no
+// address, no key, no readable text.
 
 /** One SDP or ICE frame at most (a sealed SDP is a few KiB; the server's line cap is far above). */
 export const SIGNAL_MAX_BYTES = 64 * 1024;
@@ -95,11 +122,19 @@ export const RECIPIENT_BUFFER_MAX = 16 * 1024 * 1024;
 export const MESH_CAP = 8;
 /** 5658a: the seats with this node's own SFU — the server's MAX_SPACE_CALL_PARTICIPANTS_SFU default. */
 export const SFU_CAP = 50;
+/** 5659a: question frames (ask, vote, key …) a device may put on the line a minute. */
+export const QA_PER_MIN = 240;
+
+import {
+  createCallQuestions, claimKey, keyHoldersFor, resetQuestions, askQuestion, voteQuestion,
+  moderateQuestion, questionsSnapshot, questionUpdateFor, readSealed, isKeyId,
+} from './call-questions.js';
 
 const OPEN = 1;
 const SIGNALS = new Set(['space_call_sdp', 'space_call_ice']);
 const ACTIONS = new Set(['space_call_leave', 'space_call_mute_remote', 'space_call_kick']);
 const JOIN = 'space_call_join';
+const QA_PREFIX = 'space_call_qa_';
 
 function idHex(id) {
   return String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
@@ -136,6 +171,9 @@ export function createHouseCallLine({
 }) {
   const signalRate = createRate(SIGNALS_PER_MIN, now);
   const actionRate = createRate(MODERATION_PER_MIN, now);
+  const qaRate = createRate(QA_PER_MIN, now);
+  /** 5659a: the call's questions and the server's start of the call they belong to. */
+  let questions = null;
   /** 5658a: the seats the node gave itself: id as the joiner wrote it → its line. */
   const seats = new Map();
   /** 5658a: the call's first moderator and start, when the node opened it. */
@@ -213,7 +251,7 @@ export function createHouseCallLine({
     const k = seatKey(goneId);
     if (k !== null) seats.delete(k);
     const rest = roster.participants.filter((p) => idHex(p) !== idHex(goneId));
-    if (seats.size === 0 && !callRoster(spaceId)) own = null;
+    if (seats.size === 0 && !callRoster(spaceId)) { own = null; questions = null; }
     if (!Array.isArray(roster.moderatorIds)) return 0;
     if (!roster.listed && (isModerator(roster, goneId) || idHex(roster.moderatorId) === idHex(goneId))) return 0;
     if (rest.length === 0) return 0;
@@ -335,12 +373,124 @@ export function createHouseCallLine({
     return n;
   }
 
+  /**
+   * 5659a: the questions of the running call — new for a new call: none
+   * yet, or the server's roster names another start than the one they began in.
+   */
+  function questionsOf() {
+    const start = callRoster(spaceId)?.startTime ?? null;
+    if (questions && start !== null && questions.serverStart !== null && questions.serverStart !== start) questions = null;
+    if (!questions) questions = { qa: createCallQuestions(), serverStart: start };
+    else if (questions.serverStart === null && start !== null) questions.serverStart = start;
+    return questions.qa;
+  }
+
+  /** 5659a: one question frame from `deviceId`, under the server's rules (server.js 556). */
+  function question(deviceId, line, msg) {
+    const roster = view();
+    if (!roster) { questions = null; return; }
+    const me = seated(roster, deviceId);
+    if (!me) return;
+    if (!qaRate.take(idHex(deviceId))) return;
+    const qa = questionsOf();
+    // The server's isCallModerator: the list's moderators; without a list the call's first moderator.
+    const modOf = (p) => (Array.isArray(roster.moderatorIds) ? isModerator(roster, p) : idHex(roster.moderatorId) === idHex(p));
+    const isMod = () => modOf(me);
+    const toLine = (frame) => { try { line.send(JSON.stringify(frame)); } catch { /* gone */ } };
+    const meta = () => ({ type: 'space_call_qa_meta', spaceId, keyId: qa.keyId, approval: qa.approval });
+    const broadcast = (frame) => {
+      const text = JSON.stringify(frame);
+      for (const p of roster.participants) {
+        if (idHex(p) === idHex(me)) toLine(frame);
+        else sendTo(p, text, line);
+      }
+    };
+    const toOne = (p, frame) => (idHex(p) === idHex(me) ? toLine(frame) : sendTo(p, JSON.stringify(frame), line));
+    // One changed question to everyone: each his own view, `gone` when it left his view, or nothing.
+    const fanOut = (changed) => {
+      for (const p of roster.participants) {
+        const mod = modOf(p);
+        for (const q of changed) {
+          const update = questionUpdateFor(q, p, mod);
+          if (!update) continue;
+          toOne(p, update.question
+            ? { type: 'space_call_qa_question', spaceId, question: update.question }
+            : { type: 'space_call_qa_gone', spaceId, id: update.gone });
+        }
+      }
+    };
+    switch (msg.type) {
+      case 'space_call_qa_sync':
+        toLine(meta());
+        toLine({ type: 'space_call_qa_snapshot', spaceId, questions: questionsSnapshot(qa, me, isMod()) });
+        return;
+      case 'space_call_qa_key': {
+        const before = qa.keyId;
+        if (claimKey(qa, me, msg.keyId) && before !== qa.keyId) broadcast(meta());
+        else toLine(meta());
+        return;
+      }
+      case 'space_call_qa_key_have':
+        if (isKeyId(msg.keyId) && msg.keyId === qa.keyId) qa.holders.add(me);
+        return;
+      case 'space_call_qa_key_request': {
+        if (qa.keyId === null) { toLine(meta()); return; }
+        const holders = keyHoldersFor(qa, roster.participants, me);
+        if (holders.length === 0) {
+          // Nobody present can open the questions any more — they go.
+          resetQuestions(qa);
+          broadcast({ ...meta(), reset: true });
+          return;
+        }
+        for (const h of holders) toOne(h, { type: 'space_call_qa_key_request', spaceId, fromId: me });
+        return;
+      }
+      case 'space_call_qa_key_share': {
+        const sealed = readSealed(msg.sealed);
+        const target = seated(roster, msg.targetId);
+        if (!sealed || !target || idHex(target) === idHex(me) || qa.keyId === null || !qa.holders.has(me)) return;
+        toOne(target, { type: 'space_call_qa_key_share', spaceId, fromId: me, keyId: qa.keyId, sealed });
+        return;
+      }
+      case 'space_call_qa_ask': {
+        const result = askQuestion(qa, me, { sealed: msg.sealed, keyId: msg.keyId, anon: msg.anon === true }, now());
+        if (result.error) {
+          // A copy the node took already is no refusal (the server's way may have brought it first).
+          if (result.error === 'duplicate') return;
+          toLine({ type: 'space_call_qa_refused', spaceId, reason: result.error, ref: typeof msg.ref === 'string' ? msg.ref.slice(0, 64) : undefined });
+          if (result.error === 'no_key') toLine(meta());
+          return;
+        }
+        fanOut([result.question]);
+        return;
+      }
+      case 'space_call_qa_vote': {
+        const q = voteQuestion(qa, me, msg.id, msg.on === true);
+        if (q) fanOut([q]);
+        return;
+      }
+      case 'space_call_qa_moderate': {
+        if (!isMod()) return;
+        const changed = moderateQuestion(qa, msg.id, String(msg.action ?? ''));
+        if (changed) fanOut(changed);
+        return;
+      }
+      case 'space_call_qa_settings':
+        if (!isMod() || typeof msg.approval !== 'boolean') return;
+        if (qa.approval !== msg.approval) { qa.approval = msg.approval; broadcast(meta()); }
+        return;
+      default:
+    }
+  }
+
   return {
     /** The line server's `onFrame`: true when the frame was one of these. */
     onFrame(deviceId, msg, line, text) {
       const type = msg?.type;
-      if (!SIGNALS.has(type) && !ACTIONS.has(type) && type !== JOIN) return false;
+      const isQa = typeof type === 'string' && type.startsWith(QA_PREFIX);
+      if (!SIGNALS.has(type) && !ACTIONS.has(type) && type !== JOIN && !isQa) return false;
       if (String(msg.spaceId ?? '') !== spaceId) return true;
+      if (isQa) { question(deviceId, line, msg); return true; }
       const size = typeof text === 'string' ? text.length : JSON.stringify(msg).length;
       if (type === JOIN) join(deviceId, line, msg);
       else if (SIGNALS.has(type)) signal(deviceId, line, msg, size);
@@ -358,11 +508,13 @@ export function createHouseCallLine({
         if (v && !v.inServer(id)) leftToOthers(v, id, null, null);
         else seats.delete(id);
       }
-      if (seats.size === 0 && !callRoster(spaceId)) own = null;
+      if (seats.size === 0 && !callRoster(spaceId)) { own = null; questions = null; }
     },
     /** 5658a: the devices the node seated itself (for the status and the tests). */
     seats: () => [...seats.keys()],
     /** For the tests: forget the minute's counts. */
-    resetRate: () => { signalRate.clear(); actionRate.clear(); },
+    resetRate: () => { signalRate.clear(); actionRate.clear(); qaRate.clear(); },
+    /** 5659a, for the tests: the call's questions as the node keeps them, or null. */
+    questions: () => questions?.qa ?? null,
   };
 }

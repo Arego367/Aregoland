@@ -30,6 +30,17 @@
  * `space_call_error` counts only while the server's line is down (the caller
  * decides: until the cut the server's word on a join stands).
  *
+ * 5659a — THE CALL'S QUESTIONS: every `space_call_qa_*` frame the questions
+ * write for our server goes on the line too ({@link QA_FRAMES_OUT}); the node
+ * keeps the call's questions with the server's own rules and answers as the
+ * server does. A question's id is the nonce of its sealed text, so both
+ * copies name it alike. The node's question frames come in through
+ * {@link onHouseQuestionFrame}; which of them the questions take
+ * ({@link takeHouseQuestionFrame}): a key request or a key share always (a
+ * device whose server line is down asks the holders over the node only), the
+ * rest only while the server's line is down — until the cut the server's
+ * questions stand, and the node's take over when it is gone.
+ *
  * THE OLD WAY STAYS until the cut: the server's line carries every frame as
  * before, and what only the server can say (guests' seats, the end of a call
  * that only guests are left in, a soft block on the call) it alone says. A
@@ -47,6 +58,19 @@ export const CALL_FRAMES_OUT: ReadonlySet<string> = new Set([
   'space_call_sdp', 'space_call_ice', 'space_call_leave', 'space_call_mute_remote', 'space_call_kick',
 ]);
 
+/** 5659a: the question frames the app writes for our server, on the house line too. */
+export const QA_FRAMES_OUT: ReadonlySet<string> = new Set([
+  'space_call_qa_sync', 'space_call_qa_key', 'space_call_qa_key_have', 'space_call_qa_key_request',
+  'space_call_qa_key_share', 'space_call_qa_ask', 'space_call_qa_vote', 'space_call_qa_moderate',
+  'space_call_qa_settings',
+]);
+
+/** 5659a: the node's question frames (as the server writes them). */
+export const QA_FRAMES_IN: ReadonlySet<string> = new Set([
+  'space_call_qa_meta', 'space_call_qa_snapshot', 'space_call_qa_question', 'space_call_qa_gone',
+  'space_call_qa_refused', 'space_call_qa_key_request', 'space_call_qa_key_share',
+]);
+
 /** What the node's line brings for a call (as the server writes it). */
 export const CALL_FRAMES_IN: ReadonlySet<string> = new Set([
   'space_call_sdp', 'space_call_ice', 'space_call_participant_left', 'space_call_kicked', 'space_call_muted_by_moderator',
@@ -61,7 +85,8 @@ const idHex = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').rep
  * line is open and logged in as `myDeviceId`. True when it went.
  */
 export function copyCallFrameToHouseLine(spaceId: string | null, myDeviceId: string | null, frame: { type?: unknown; [k: string]: unknown }): boolean {
-  if (!spaceId || !myDeviceId || typeof frame.type !== 'string' || !CALL_FRAMES_OUT.has(frame.type)) return false;
+  if (!spaceId || !myDeviceId || typeof frame.type !== 'string') return false;
+  if (!CALL_FRAMES_OUT.has(frame.type) && !QA_FRAMES_OUT.has(frame.type)) return false;
   if (frame.spaceId !== spaceId) return false;
   if (idHex(hausIdentity(spaceId)?.deviceId) !== idHex(myDeviceId)) return false;
   return sendOnHouseLine(spaceId, frame as HouseLineFrame);
@@ -146,6 +171,31 @@ export function onHouseCallFrame(
     } else if (idHex(frame.targetId) !== me) {
       return;
     }
+    handler(frame as Record<string, unknown>);
+  });
+}
+
+/**
+ * 5659a: does the call's questions take this node question frame? A key
+ * request or share always (the asker may reach us over the node only; the
+ * questions open a key once), the rest only while our server's line is down.
+ */
+export function takeHouseQuestionFrame(type: unknown, serverLineOpen: boolean): boolean {
+  if (type === 'space_call_qa_key_request' || type === 'space_call_qa_key_share') return true;
+  return !serverLineOpen;
+}
+
+/**
+ * 5659a: the node's question frames of `spaceId`'s call, from the house line
+ * (the node writes each to the lines it is for). Returns the unsubscribe.
+ */
+export function onHouseQuestionFrame(
+  spaceId: string,
+  handler: (frame: Record<string, unknown>) => void,
+): () => void {
+  return onHouseLineFrame((lineSpace, frame) => {
+    if (lineSpace !== spaceId || frame.spaceId !== spaceId) return;
+    if (typeof frame.type !== 'string' || !QA_FRAMES_IN.has(frame.type)) return;
     handler(frame as Record<string, unknown>);
   });
 }

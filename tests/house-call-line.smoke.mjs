@@ -17,6 +17,9 @@
 //   6. 5658a: the app joins the call over the node too; the node's joined,
 //      the other's participant_joined and its no reach the call; one
 //      `space_call_joined` either way
+//   7. 5659a: the call's questions over the node too: a question frame is
+//      copied, the node's question for the other and the anonymous one reach
+//      both without the asker; which node question frames the questions take
 //
 // Run: `npx tsx tests/house-call-line.smoke.mjs`.
 
@@ -113,7 +116,7 @@ ok(s1.fromId === F.deviceId && s1.targetId === B.id && JSON.stringify(s1.sealedS
 b.raw.length = 0;
 
 console.log("2. what is not copied");
-ok(!call.copyCallFrameToHouseLine(SPACE, F.deviceId, { type: "space_call_qa_sync", spaceId: SPACE }), "2 another kind (questions stay with the server for now)");
+ok(!call.copyCallFrameToHouseLine(SPACE, F.deviceId, { type: "space_call_reaction", spaceId: SPACE }), "2 another kind (one only the server carries)");
 ok(!call.copyCallFrameToHouseLine(SPACE, F.deviceId, { ...sdp, spaceId: "another-house" }), "2 a frame naming another house");
 ok(!call.copyCallFrameToHouseLine(SPACE, B.id, sdp), "2 another identity than the one the line logged in as");
 ok(!call.copyCallFrameToHouseLine("no-line-house", F.deviceId, { ...sdp, spaceId: "no-line-house" }), "2 a house without a line: false, the server way alone");
@@ -175,6 +178,26 @@ ok(!got6.some((f) => f.type === "space_call_joined" && f.participants.length ===
 call.joinCallOverHouseLine(SPACE, F.deviceId);
 ok(await until(() => got6.some((f) => f.type === "space_call_error")) && got6.find((f) => f.type === "space_call_error").error === "already_joined", "6 the node's no reaches the call (the manager decides whether it counts)");
 off6();
+
+console.log("7. 5659a: the call's questions over the node");
+const KEY7 = "c".repeat(64);
+const got7 = [];
+const off7 = call.onHouseQuestionFrame(SPACE, (f) => got7.push(f));
+b.raw.length = 0;
+ok(call.copyCallFrameToHouseLine(SPACE, F.deviceId, { type: "space_call_qa_key", spaceId: SPACE, keyId: KEY7 }), "7 the key claim went on the house line");
+ok(await until(() => got7.some((f) => f.type === "space_call_qa_meta" && f.keyId === KEY7)), "7 the node's meta reaches the questions");
+ok(await until(() => bGot("space_call_qa_meta").some((f) => f.keyId === KEY7)), "7 … and the other");
+const sealed7 = { v: 1, iv: "BBBBBBBBBBBBBBB/", ct: "QUJDRA==" };
+call.copyCallFrameToHouseLine(SPACE, F.deviceId, { type: "space_call_qa_ask", spaceId: SPACE, keyId: KEY7, sealed: sealed7, anon: true });
+ok(await until(() => bGot("space_call_qa_question").length === 1), "7 the anonymous question reaches the other over the node");
+const q7 = bGot("space_call_qa_question")[0].question;
+ok(q7.id === "qBBBBBBBBBBBBBBB_" && q7.by === null && !JSON.stringify(q7).includes(F.deviceId), "7 … named by its nonce, without the asker");
+ok(await until(() => got7.some((f) => f.type === "space_call_qa_question" && f.question.mine === true)), "7 the asker's own view comes back as hers");
+b.ws.send(JSON.stringify({ type: "space_call_qa_vote", spaceId: SPACE, id: q7.id, on: true }));
+ok(await until(() => got7.some((f) => f.type === "space_call_qa_question" && f.question.votes === 1)), "7 the other's vote reaches the asker");
+ok(call.takeHouseQuestionFrame("space_call_qa_question", false) && !call.takeHouseQuestionFrame("space_call_qa_question", true), "7 a node question counts only while the server's line is down");
+ok(call.takeHouseQuestionFrame("space_call_qa_key_request", true) && call.takeHouseQuestionFrame("space_call_qa_key_share", true), "7 a key request or share always (the asker may reach us over the node only)");
+off7();
 
 line.stopHouseLines();
 b.ws.close();
