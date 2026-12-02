@@ -115,6 +115,7 @@ import {
 } from '@/app/components/CloudFolderGalleryView';
 import RoomCloudRightsSheet from '@/app/components/RoomCloudRightsSheet';
 import { getOpeningKey } from '@/app/lib/device-seal-key';
+import { useSpaceCloudLive } from '@/app/hooks/use-space-cloud-live';
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
@@ -488,19 +489,10 @@ export default function SpaceCloudTab({
   const reloadRef = useRef(reload);
   useEffect(() => { reloadRef.current = reload; }, [reload]);
 
-  // 524a A5: Trifft über die Haus-Sync ein Index-Update/Schnappschuss ein,
-  // feuert space-cloud-index-sync die Reaktivitäts-Events — dann die aktuelle
-  // Ansicht neu aus dem lokalen Index lesen.
-  useEffect(() => {
-    const onIndexChanged = () => { void reloadRef.current(); };
-    const events = [
-      'aregoland-space-index-folders-changed',
-      'aregoland-space-index-files-changed',
-      'aregoland-space-index-tags-changed',
-    ];
-    for (const ev of events) window.addEventListener(ev, onIndexChanged);
-    return () => { for (const ev of events) window.removeEventListener(ev, onIndexChanged); };
-  }, []);
+  // 524a A5 / 5729: every house-index change (delete requests too) re-reads the
+  // open view; back online, the house line open or the page in front asks the
+  // members again (`use-space-cloud-live`).
+  useSpaceCloudLive(spaceId, reload, !!(spaceId && actorDeviceId && signingKey && getOpeningKey(hausIdentity(spaceId))));
   useEffect(() => {
     if (!spaceId || !actorDeviceId || !signingKey) return;
     const identity = hausIdentity(spaceId);

@@ -323,6 +323,8 @@ const STORE: Record<SpaceIndexKind, StoreMeta> = {
 };
 
 export const SPACE_INDEX_KINDS = Object.keys(STORE) as SpaceIndexKind[];
+/** 5729: the event every kind's change fires — an open house-cloud view hears all of them. */
+export const SPACE_INDEX_CHANGE_EVENTS: readonly string[] = SPACE_INDEX_KINDS.map((k) => STORE[k].notify);
 // 3835cq: the stores, their deletion notes and the rules are the core's
 // (`core/src/cards/cloud/house_index.rs`, part `houseIndex`, card 10 10.53);
 // the core names the keys itself — declared here for the door list.
