@@ -21163,8 +21163,8 @@
     {
       "args": "{\"op\":\"upsert\",\"now\":1792584008009,\"id\":\"n2\"}",
       "condensed": {
-        "length": 329617,
-        "sha256": "a00931ce96c532983dd46bd117ae4d15fdc1c60842ccfe152ecd4016a0f2e446"
+        "length": 329533,
+        "sha256": "1c0aaf32791790737788e565156f0ce040ec5d96cb3a93449eae339fe095490d"
       },
       "history": {
         "length": 267987,
@@ -21175,14 +21175,28 @@
       "timer": 1
     },
     {
+      "args": "{\"op\":\"flush\",\"now\":1792584008009}",
+      "condensed": {
+        "length": 329617,
+        "sha256": "a00931ce96c532983dd46bd117ae4d15fdc1c60842ccfe152ecd4016a0f2e446"
+      },
+      "history": {
+        "length": 201889,
+        "sha256": "62f5c66ba871a9e5203a8caf613f60a8bedc4353e8ac64f1c169c5f9cd3c1b9c"
+      },
+      "peers": "{\"dev1\":3}",
+      "result": null,
+      "timer": 0
+    },
+    {
       "args": "{\"op\":\"export\",\"now\":1792584008010,\"since\":1789992000000}",
       "condensed": {
         "length": 329617,
         "sha256": "a00931ce96c532983dd46bd117ae4d15fdc1c60842ccfe152ecd4016a0f2e446"
       },
       "history": {
-        "length": 267987,
-        "sha256": "61573e34f2c9270af9a225df6e510e0dbb9a278b43fdd52366e1f9a54c3885ba"
+        "length": 201889,
+        "sha256": "62f5c66ba871a9e5203a8caf613f60a8bedc4353e8ac64f1c169c5f9cd3c1b9c"
       },
       "peers": "{\"dev1\":3}",
       "result": {
@@ -21205,7 +21219,7 @@
         "full": false,
         "maxSeq": 1792584008009
       },
-      "timer": 1
+      "timer": 0
     },
     {
       "args": "{\"op\":\"full\",\"now\":1792584008011}",
@@ -21214,8 +21228,8 @@
         "sha256": "a00931ce96c532983dd46bd117ae4d15fdc1c60842ccfe152ecd4016a0f2e446"
       },
       "history": {
-        "length": 267987,
-        "sha256": "61573e34f2c9270af9a225df6e510e0dbb9a278b43fdd52366e1f9a54c3885ba"
+        "length": 201889,
+        "sha256": "62f5c66ba871a9e5203a8caf613f60a8bedc4353e8ac64f1c169c5f9cd3c1b9c"
       },
       "peers": "{\"dev1\":3}",
       "result": {
@@ -24653,35 +24667,63 @@
         },
         "maxSeq": 1792584008009
       },
-      "timer": 1
+      "timer": 0
     },
     {
       "args": "{\"op\":\"upsert\",\"now\":1792584008012,\"id\":\"s1\"}",
+      "condensed": {
+        "length": 329617,
+        "sha256": "a00931ce96c532983dd46bd117ae4d15fdc1c60842ccfe152ecd4016a0f2e446"
+      },
+      "history": {
+        "length": 201889,
+        "sha256": "62f5c66ba871a9e5203a8caf613f60a8bedc4353e8ac64f1c169c5f9cd3c1b9c"
+      },
+      "peers": "{\"dev1\":3}",
+      "result": null,
+      "timer": 1
+    },
+    {
+      "args": "{\"op\":\"flush\",\"now\":1792584008012}",
       "condensed": {
         "length": 329601,
         "sha256": "ca051da0d9549e3d2b682790d8e038f4815aae341d17be4cfe0389ab03f8ad11"
       },
       "history": {
-        "length": 267987,
-        "sha256": "61573e34f2c9270af9a225df6e510e0dbb9a278b43fdd52366e1f9a54c3885ba"
+        "length": 201956,
+        "sha256": "f67ea8070870184b2f1e1256589c5db2eddfaa381e2735a34be545a87a31545b"
+      },
+      "peers": "{\"dev1\":3}",
+      "result": null,
+      "timer": 0
+    },
+    {
+      "args": "{\"op\":\"upsert\",\"now\":1792584008013,\"id\":\"c189db\"}",
+      "condensed": {
+        "length": 329601,
+        "sha256": "ca051da0d9549e3d2b682790d8e038f4815aae341d17be4cfe0389ab03f8ad11"
+      },
+      "history": {
+        "length": 201956,
+        "sha256": "f67ea8070870184b2f1e1256589c5db2eddfaa381e2735a34be545a87a31545b"
       },
       "peers": "{\"dev1\":3}",
       "result": null,
       "timer": 1
     },
     {
-      "args": "{\"op\":\"upsert\",\"now\":1792584008013,\"id\":\"c189db\"}",
+      "args": "{\"op\":\"flush\",\"now\":1792584008013}",
       "condensed": {
         "length": 329584,
         "sha256": "19ae5d083b3b6b90b9a34aad70af0906137ba702173940a4992170cc31241680"
       },
       "history": {
-        "length": 267987,
-        "sha256": "61573e34f2c9270af9a225df6e510e0dbb9a278b43fdd52366e1f9a54c3885ba"
+        "length": 202027,
+        "sha256": "eb91688ce513683f0f74ee7aad24539deda52d6c446c46205dd430e457c44ea6"
       },
       "peers": "{\"dev1\":3}",
       "result": null,
-      "timer": 1
+      "timer": 0
     },
     {
       "args": "{\"op\":\"full\",\"now\":1792584008014}",
@@ -24690,8 +24732,8 @@
         "sha256": "19ae5d083b3b6b90b9a34aad70af0906137ba702173940a4992170cc31241680"
       },
       "history": {
-        "length": 267987,
-        "sha256": "61573e34f2c9270af9a225df6e510e0dbb9a278b43fdd52366e1f9a54c3885ba"
+        "length": 202027,
+        "sha256": "eb91688ce513683f0f74ee7aad24539deda52d6c446c46205dd430e457c44ea6"
       },
       "peers": "{\"dev1\":3}",
       "result": {
@@ -28129,7 +28171,7 @@
         },
         "maxSeq": 1792584008013
       },
-      "timer": 1
+      "timer": 0
     },
     {
       "args": "{\"op\":\"tick\",\"now\":1792584010014}",
@@ -28148,8 +28190,8 @@
     {
       "args": "{\"op\":\"remove\",\"now\":1792584010015,\"id\":\"s2\",\"at\":0}",
       "condensed": {
-        "length": 329568,
-        "sha256": "e6c69e3b3b7c5d10b18c430f88d9d3af77e9a51843fe3f210d821f5c357b2b09"
+        "length": 329584,
+        "sha256": "19ae5d083b3b6b90b9a34aad70af0906137ba702173940a4992170cc31241680"
       },
       "history": {
         "length": 202027,
@@ -28162,8 +28204,8 @@
     {
       "args": "{\"op\":\"upsert\",\"now\":1792584010016,\"id\":\"n3\"}",
       "condensed": {
-        "length": 329568,
-        "sha256": "e6c69e3b3b7c5d10b18c430f88d9d3af77e9a51843fe3f210d821f5c357b2b09"
+        "length": 329584,
+        "sha256": "19ae5d083b3b6b90b9a34aad70af0906137ba702173940a4992170cc31241680"
       },
       "history": {
         "length": 202027,
@@ -28176,8 +28218,8 @@
     {
       "args": "{\"op\":\"export\",\"now\":1792584010017,\"since\":1792584010014}",
       "condensed": {
-        "length": 329568,
-        "sha256": "e6c69e3b3b7c5d10b18c430f88d9d3af77e9a51843fe3f210d821f5c357b2b09"
+        "length": 329584,
+        "sha256": "19ae5d083b3b6b90b9a34aad70af0906137ba702173940a4992170cc31241680"
       },
       "history": {
         "length": 202027,

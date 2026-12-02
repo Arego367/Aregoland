@@ -21,10 +21,11 @@ use serde_json::{json, Value};
 const NOW: i64 = 1_793_275_200_000; // 2026-10-29T12:00:00Z
 const YEAR: i64 = 365 * 24 * 60 * 60_000;
 
-/// A store that counts the history's writes.
+/// A store that counts the history's writes (rows and condensed times apart).
 struct Counting {
     inner: MemoryStore,
     puts: AtomicI64,
+    condensed_puts: AtomicI64,
 }
 
 impl Store for Counting {
@@ -34,6 +35,9 @@ impl Store for Counting {
     fn put(&self, key: &aregoland_core::doors::LocalKey, value: &[u8]) -> Result<(), StoreError> {
         if key.name() == keys::AREGOLAND_SYNC_HISTORY_V1.name() {
             self.puts.fetch_add(1, Ordering::SeqCst);
+        }
+        if key.name() == keys::AREGOLAND_SYNC_HISTORY_CONDENSED.name() {
+            self.condensed_puts.fetch_add(1, Ordering::SeqCst);
         }
         self.inner.put(key, value)
     }
@@ -52,7 +56,7 @@ struct Rig {
 }
 
 fn rig() -> Rig {
-    let store = Arc::new(Counting { inner: MemoryStore::new(), puts: AtomicI64::new(0) });
+    let store = Arc::new(Counting { inner: MemoryStore::new(), puts: AtomicI64::new(0), condensed_puts: AtomicI64::new(0) });
     let now = Arc::new(AtomicI64::new(NOW));
     let n = now.clone();
     let m = AppModel::new(Context { store: store.clone(), world: World::Test, changes: Changes::new(), clock: Clock::from_fn(move || n.load(Ordering::SeqCst)) });
@@ -175,10 +179,71 @@ fn a_giant_condensed_hour_does_not_bend_the_cut() {
     }
     r.put(&keys::AREGOLAND_SYNC_HISTORY_CONDENSED, &json!({ "at": at, "floor": 0 }).to_string());
     r.record("new", None);
+    r.act(json!({ "op": "historyFlush" }));
     let c: Value = serde_json::from_str(&r.text(&keys::AREGOLAND_SYNC_HISTORY_CONDENSED).unwrap()).unwrap();
     assert!(c["at"].as_object().unwrap().len() <= 20_000);
     // The dropped rows' honest hours are the oldest: they leave first.
     assert_eq!(c["floor"], json!(3_600_000));
+}
+
+/// 5749: a boot catch-up stands thousands of rows again, each taking its
+/// condensed trace away; the ~330 KB condensed text must not be rewritten
+/// per row — once per flush, and not at all while nothing changed.
+#[test]
+fn a_burst_writes_the_condensed_times_once_per_flush() {
+    let r = rig();
+    let mut at = serde_json::Map::new();
+    let ids: Vec<String> = (0..2000).map(|i| format!("back{i}")).collect();
+    for id in &ids {
+        let hash = aregoland_core::transport::sync::history::condensed_hash(&format!("p\u{0}{id}"));
+        at.insert(hash, json!("1"));
+    }
+    for i in 0..18_000 {
+        at.insert(format!("o{i}"), json!("1"));
+    }
+    r.put(&keys::AREGOLAND_SYNC_HISTORY_CONDENSED, &json!({ "at": at, "floor": 0 }).to_string());
+    // Every row stands again: every one takes its trace away.
+    for id in &ids {
+        r.record(id, None);
+    }
+    assert_eq!(r.store.condensed_puts.load(Ordering::SeqCst), 0);
+    // A cut in the same burst adds traces: still no write before the flush.
+    for i in 0..2500 {
+        r.record(&format!("new{i}"), None);
+    }
+    assert_eq!(r.store.condensed_puts.load(Ordering::SeqCst), 0);
+    r.act(json!({ "op": "historyFlush" }));
+    assert_eq!(r.store.condensed_puts.load(Ordering::SeqCst), 1);
+    let c: Value = serde_json::from_str(&r.text(&keys::AREGOLAND_SYNC_HISTORY_CONDENSED).unwrap()).unwrap();
+    let at = c["at"].as_object().unwrap();
+    assert!(at.len() <= 20_000);
+    // The rows still standing took their traces away in the written text too.
+    assert!(!at.contains_key(&aregoland_core::transport::sync::history::condensed_hash("p\u{0}back1999")));
+    // Nothing changed since: the next flush leaves the text alone.
+    r.act(json!({ "op": "historyFlush" }));
+    assert_eq!(r.store.condensed_puts.load(Ordering::SeqCst), 1);
+}
+
+/// 5749: the condensed times wait for the flush now — a wiped store must not
+/// get them back either, whether their own key or the rows' key went.
+#[test]
+fn a_wiped_store_does_not_get_the_old_condensed_times_back() {
+    for wipe_rows in [false, true] {
+        let r = rig();
+        r.put(&keys::AREGOLAND_SYNC_HISTORY_CONDENSED, &json!({ "at": { "old-trace": "1" }, "floor": 0 }).to_string());
+        r.record("first", None);
+        r.act(json!({ "op": "historyFlush" }));
+        // A cut marks traces, then the account goes under the page.
+        for i in 0..4001 {
+            r.record(&format!("e{i}"), None);
+        }
+        r.store.remove(&keys::AREGOLAND_SYNC_HISTORY_CONDENSED).unwrap();
+        if wipe_rows {
+            r.store.remove(&keys::AREGOLAND_SYNC_HISTORY_V1).unwrap();
+        }
+        r.act(json!({ "op": "historyFlush" }));
+        assert_eq!(r.text(&keys::AREGOLAND_SYNC_HISTORY_CONDENSED), None, "wipe_rows {wipe_rows}");
+    }
 }
 
 #[test]

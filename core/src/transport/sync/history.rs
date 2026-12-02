@@ -23,7 +23,12 @@
 //!   it), once for everything that came meanwhile. A flush that finds the key
 //!   gone although it was stored (the account wiped under the page) forgets
 //!   the rows instead of handing them to the next account. A refused write
-//!   keeps the rows in memory for this run.
+//!   keeps the rows in memory for this run. The condensed times ride the same
+//!   flush (5749): a record that takes a trace away or a cut that adds traces
+//!   only marks them; the flush writes the whole text once. A boot catch-up
+//!   used to rewrite the ~330 KB text for every row that stood again. The
+//!   flush forgets them as it forgets the rows: when the rows' key is gone, or
+//!   their own key is gone although it was stored.
 //! * **The watermarks** (`aregoland_sync_peer_seq`): per sibling device the
 //!   sequence up to which everything was taken; read fresh at every use.
 //!
@@ -447,6 +452,10 @@ pub struct History {
     rows: Option<Rows>,
     stored: bool,
     condensed: Option<Condensed>,
+    /// The condensed text was in the store (read, or written by a flush).
+    condensed_stored: bool,
+    /// The condensed times changed since the last flush (5749).
+    condensed_dirty: bool,
     armed: bool,
 }
 
@@ -468,7 +477,9 @@ impl History {
     /// `loadCondensed`.
     fn condensed(&mut self, store: &dyn Store) -> &mut Condensed {
         if self.condensed.is_none() {
-            self.condensed = Some(Condensed::read(read_text(store, &keys::AREGOLAND_SYNC_HISTORY_CONDENSED).as_deref()).unwrap_or_else(Condensed::fresh));
+            let text = read_text(store, &keys::AREGOLAND_SYNC_HISTORY_CONDENSED);
+            self.condensed_stored = text.is_some();
+            self.condensed = Some(Condensed::read(text.as_deref()).unwrap_or_else(Condensed::fresh));
         }
         self.condensed.as_mut().expect("loaded")
     }
@@ -536,9 +547,9 @@ impl History {
                 store_c.at.remove_all(&gone);
             }
         }
+        // Written by the flush, once for the burst (5749).
         if changed_condensed {
-            let text = store_c.text();
-            let _ = write_text(store, &keys::AREGOLAND_SYNC_HISTORY_CONDENSED, &text);
+            self.condensed_dirty = true;
         }
         // saveHistory
         if self.armed {
@@ -568,18 +579,51 @@ impl History {
     /// `flushSyncHistory`: write a waiting history now.
     pub fn flush(&mut self, store: &dyn Store) {
         self.armed = false;
-        let Some(h) = &self.rows else { return };
+        let Some(h) = &self.rows else {
+            self.flush_condensed(store);
+            return;
+        };
         // The key is gone although it was there: the store was emptied under
         // this page (account wiped) — forgotten, not handed to the next account.
+        // The condensed times went with it.
         if self.stored && read_text(store, &keys::AREGOLAND_SYNC_HISTORY_V1).is_none() {
             self.rows = None;
             self.stored = false;
+            self.forget_condensed();
             return;
         }
         // Refused: the rows stay valid in memory for this run.
         if write_text(store, &keys::AREGOLAND_SYNC_HISTORY_V1, &h.text()) {
             self.stored = true;
         }
+        self.flush_condensed(store);
+    }
+
+    /// The condensed times, written when they changed since the last flush.
+    fn flush_condensed(&mut self, store: &dyn Store) {
+        if !self.condensed_dirty {
+            return;
+        }
+        let Some(c) = &self.condensed else {
+            self.condensed_dirty = false;
+            return;
+        };
+        // Their own key gone although it was there: wiped under the page.
+        if self.condensed_stored && read_text(store, &keys::AREGOLAND_SYNC_HISTORY_CONDENSED).is_none() {
+            self.forget_condensed();
+            return;
+        }
+        // Refused: they stay marked and go with the next flush.
+        if write_text(store, &keys::AREGOLAND_SYNC_HISTORY_CONDENSED, &c.text()) {
+            self.condensed_stored = true;
+            self.condensed_dirty = false;
+        }
+    }
+
+    fn forget_condensed(&mut self) {
+        self.condensed = None;
+        self.condensed_stored = false;
+        self.condensed_dirty = false;
     }
 
     /// Is the platform's write timer armed?

@@ -9,6 +9,11 @@
 // going away writes it at once; an emptied store (account wiped) is never
 // written back.
 //
+// 5749: the condensed change times (`aregoland_sync_history_condensed`,
+// ~330 KB on a long-used device) ride the same write: a boot catch-up that
+// stands thousands of rows again used to rewrite that whole text per row
+// (chrome-laptop page-load red: 272 writes, 89 MB in 60 s).
+//
 // Runs as:  npx tsx tests/sync-history-write-once.smoke.mjs
 import { webcrypto } from "node:crypto";
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -38,6 +43,9 @@ let failed = 0;
 const ok = (c, m) => { if (!c) { console.error("✗", m); failed++; } else console.log("✓", m); };
 
 const HISTORY = "aregoland_sync_history_v1";
+const CONDENSED = "aregoland_sync_history_condensed";
+/** FNV-1a 32 over the UTF-16 units, base 36 — the condensed store's member name. */
+const fnv = (key) => { let h = 0x811c9dc5; for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
 const engine = await import("../src/app/lib/sync-engine.ts");
 const outbox = await import("../src/app/lib/device-sync-outbox.ts");
 
@@ -51,16 +59,30 @@ const upsert = (id) => {
   engine.syncUpsert(POT, it);
 };
 
+// The device had condensed traces of the entries a catch-up stands again.
+{
+  const at = {};
+  for (let i = 0; i < 200; i++) at[fnv(`smoke3660\u0000i${i}`)] = "1";
+  for (let i = 0; i < 2000; i++) at[`other${i}`] = "1";
+  store.set(CONDENSED, JSON.stringify({ at, floor: 0 }));
+}
+
 // ── a burst of 200 changes: no history write yet, every reader sees them ────
 const before = sets.get(HISTORY) ?? 0;
 for (let i = 0; i < 200; i++) upsert(`i${i}`);
 ok((sets.get(HISTORY) ?? 0) - before === 0, `200 changes in one burst write the history ${(sets.get(HISTORY) ?? 0) - before}× before the wait [core]`);
+ok((sets.get(CONDENSED) ?? 0) === 0, `and the condensed times are not rewritten per row either (${sets.get(CONDENSED) ?? 0}×) [core, 5749]`);
 ok(engine.exportChangesSince(null).changes.filter((c) => c.pot === POT).length === 200, "the history in memory has all 200 at once");
 
 // ── the wait ends: one write with everything ─────────────────────────────────
 await new Promise((r) => setTimeout(r, 2300));
 ok((sets.get(HISTORY) ?? 0) - before === 1, `after the wait the history is written once (${(sets.get(HISTORY) ?? 0) - before}×)`);
 ok(Object.keys(JSON.parse(store.get(HISTORY)).entries).filter((k) => k.startsWith(POT)).length === 200, "and the stored history holds all 200");
+ok((sets.get(CONDENSED) ?? 0) === 1, `200 rows standing again rewrite the condensed times once, with the flush (${sets.get(CONDENSED) ?? 0}×) [core, 5749]`);
+{
+  const at = JSON.parse(store.get(CONDENSED)).at;
+  ok(!(fnv(`smoke3660\u0000i0`) in at) && !(fnv(`smoke3660\u0000i199`) in at) && "other0" in at, "the written condensed times lost exactly the 200 traces");
+}
 
 // ── the page going away writes at once ───────────────────────────────────────
 upsert("late");
