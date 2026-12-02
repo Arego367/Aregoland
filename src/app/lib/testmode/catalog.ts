@@ -108,6 +108,7 @@ import { matchesOrder } from '@/app/lib/file-order-fetch';
 import { getChatMediaBlob } from '@/app/lib/chat-media';
 import { nestRestKeys, nestRestNewSecret, nestRestOpenBlob, nestRestOpenMeta, nestRestOpenObject, nestRestSealMeta, nestRestSealObject, nestRestSealPiece, nestRestUnwrap, nestRestWrap } from '@/app/lib/nest/nest-rest-crypto';
 import { getAccountSecret } from '@/app/auth/account-secret';
+import { deriveNestByteMaterial, openPiece, sealPiece } from '@/app/lib/nest/nest-byte-crypto';
 import { forgetFolderState, newFolderId, syncFolderOnce, type FolderShell, type SyncedFolder } from '@/app/lib/nest/folder-sync';
 import { readCallAudioRoutes, nativeSetCallAudioMode, nativeCallSourcesActive, hasTauriAndroidShell, getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, invokeNativePlugin, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { notifCapability, refreshShellNotifPermission } from '@/app/lib/notif-capability';
@@ -120,7 +121,7 @@ import { linkVaultDevice, unlinkVaultDevice } from '@/app/lib/passwords/vault-de
 import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { nestKeyHalf } from '@/app/lib/nest-pairing';
 import { redeemNodePairCode } from '@/app/lib/node-pairing';
-import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadIdentity, ownDeviceOrder, requiresTouchToSign, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
+import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadIdentity, ownDeviceOrder, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
 import { checkChildNotice, signChildNotice } from '@/app/lib/child-notice-signing';
 import { getAccountPublicKeyJwk } from '@/app/lib/account-key';
@@ -5818,6 +5819,83 @@ const nestAtRest = scenarioOf({
  * padded body cut at its sealed end opens to the very bytes; read to the end
  * of the file it does not open (so reading only that far is what holds).
  */
+/**
+ * 5670 (card 10 10.77, 10.75): a guest place on a Nest. `voucher`: this
+ * device's voucher for a storage link (5670b) — signed over
+ * `<this id>identity_link_storage<place id><hash><ts>`, it holds for that place
+ * id and no other (in memory; a key that asks for a touch signs nothing here).
+ * `open`: on a Nest entered here and reachable now (1.48 or newer), the owner's
+ * door opens a place — the answer opens only with this account's byte key and
+ * names a tag, a one-time claim and the place's OWN device id that its key
+ * makes. `withdraw`: the invitation, not claimed, is withdrawn at once (gone:
+ * a second withdraw finds nothing). No Nest, an older one, or one with no
+ * room for a guest now: only `voucher`.
+ */
+const nestGuestPlace = scenarioOf({
+  id: 'connection.nest-guest-place',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    const self = loadIdentity();
+    const eudiHash = getEudiHash();
+    await ctx.step('voucher', async () => {
+      if (!self || !eudiHash) throw new Error('dieses Gerät hat keine Identität oder keinen Konto-Anker');
+      if (requiresTouchToSign(self)) return;
+      const placeKey = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
+      const placeId = await deriveDeviceIdFromJwk(await crypto.subtle.exportKey('jwk', placeKey.publicKey));
+      const v = await signStorageVoucher(self, placeId, eudiHash);
+      if (v.device_id !== self.deviceId) throw new Error(`der Gutschein nennt ${v.device_id} statt dieses Geräts`);
+      const said = (id: string) => self.deviceId + 'identity_link_storage' + id + eudiHash + v.timestamp;
+      if (!(await verifyAnyIdentitySignature(v.public_key_jwk, v.signature, said(placeId)))) throw new Error('der Gutschein prüft nicht gegen den eigenen Schlüssel');
+      if (await verifyAnyIdentitySignature(v.public_key_jwk, v.signature, said(`${placeId}X`))) throw new Error('der Gutschein gilt auch für ein anderes Gerät');
+    });
+    const secret = getAccountSecret();
+    const endpoints = getNestByteTransport().getEndpoints();
+    if (!secret || !eudiHash || !endpoints.length) return;
+    const mat = await deriveNestByteMaterial(eudiHash, secret);
+    const call = (url: string, method: string, body: unknown = null) => (async () => nestFetch(url, {
+      method,
+      headers: body == null ? {} : { 'Content-Type': 'application/octet-stream' },
+      body: body == null ? undefined : await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(body))) as BodyInit,
+      signal: AbortSignal.timeout(15_000),
+    }, mat.authToken))();
+    let opened: { base: string; id: string } | null = null;
+    await ctx.step('open', async () => {
+      for (const ep of endpoints) {
+        const base = ep.url.replace(/\/+$/, '');
+        let res: Response;
+        try { res = await call(`${base}/nest/places`, 'POST', { name: 'Testlauf' }); } catch { continue; } // not reachable now
+        if (res.status === 404 || res.status === 405) continue; // a Nest before 1.48
+        if (res.status === 409) {
+          const e = await res.json().catch(() => null) as { error?: string } | null;
+          if (e?.error === 'full' || e?.error === 'no_limit' || e?.error === 'no_own_disk') continue; // no room for a guest now
+          throw new Error(`das Nest verweigert den Platz: ${e?.error ?? res.status}`);
+        }
+        if (!res.ok) throw new Error(`das Nest antwortet ${res.status} auf „Platz öffnen" (${base})`);
+        const plain = await openPiece(mat.key, new Uint8Array(await res.arrayBuffer()));
+        if (!plain) throw new Error('die Antwort öffnet nicht mit dem eigenen Byte-Schlüssel');
+        const p = (JSON.parse(new TextDecoder().decode(plain)) as { place?: { id?: string; tag?: string; claim?: string; deviceId?: string; publicKeyJwk?: JsonWebKey; until?: number } }).place;
+        if (!p?.id) throw new Error('die Antwort nennt keinen Platz');
+        opened = { base, id: p.id };
+        if (!/^[A-Za-z0-9_-]{24}$/.test(p.tag ?? '')) throw new Error(`die Marke des Platzes sieht falsch aus: ${p.tag}`);
+        if (!/^[A-Za-z0-9_-]{43}$/.test(p.claim ?? '')) throw new Error('das Einmal-Geheimnis sieht falsch aus');
+        if (!p.publicKeyJwk || (await deriveDeviceIdFromJwk(p.publicKeyJwk)) !== p.deviceId) throw new Error('die Geräte-ID des Platzes kommt nicht aus seinem Schlüssel');
+        if (p.deviceId === ep.deviceId) throw new Error('der Platz trägt die Identität des Nests selbst');
+        const left = (p.until ?? 0) - Date.now();
+        if (left < 23 * 3600_000 || left > 25 * 3600_000) throw new Error(`die Einladung gilt ${Math.round(left / 60_000)} min statt 24 h`);
+        return;
+      }
+    });
+    if (!opened) return;
+    const { base, id } = opened;
+    await ctx.step('withdraw', async () => {
+      const first = await call(`${base}/nest/places/${encodeURIComponent(id)}`, 'DELETE');
+      if (first.status !== 200) throw new Error(`Zurückziehen antwortet ${first.status}`);
+      const again = await call(`${base}/nest/places/${encodeURIComponent(id)}`, 'DELETE');
+      if (again.status !== 404) throw new Error(`der Platz steht nach dem Zurückziehen noch (${again.status})`);
+    });
+  },
+});
+
 const nestMailPadded = scenarioOf({
   id: 'connection.nest-mail-padded',
   timeoutMs: 60_000,
@@ -12732,6 +12810,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   folderSyncRound,
   nestAtRest,
   nestMailPadded,
+  nestGuestPlace,
   nestSignIn,
   notifPermission,
   notifSwitches,

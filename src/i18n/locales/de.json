@@ -9570,6 +9570,14 @@
             "open": "Anhang öffnet bis zum versiegelten Ende"
           }
         },
+        "nest-guest-place": {
+          "title": "Gast-Platz im Nest öffnen und zurückziehen",
+          "steps": {
+            "voucher": "Gutschein für den Speicher-Link gilt nur für diesen Platz",
+            "open": "Nest öffnet einen Platz mit eigener Identität",
+            "withdraw": "Einladung zurückgezogen, Platz ist weg"
+          }
+        },
         "nest-sign-in": {
           "title": "Anmeldung beim Nest ohne Konto-Token",
           "steps": {

@@ -166,6 +166,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.nest-at-rest", "connection", &[], &["10.64", "10.13"], &["seal", "round", "drop"], None),
     // 5672: kept mail rows and bodies padded to size buckets still open on this device (10.79).
     row("connection.nest-mail-padded", "connection", &[], &["10.79", "10.64"], &["row", "plan", "open"], None),
+    // 5670: a guest place — this device's storage voucher; on a Nest here, open + withdraw (10.77, 10.75).
+    row("connection.nest-guest-place", "connection", &[], &["10.77", "10.75"], &["voucher", "open", "withdraw"], None),
     // 5124: the Nest sign-in on the wire against stand-ins — never the token, sealed and remembered.
     row("connection.nest-sign-in", "connection", &[], &["10.34", "10.63"], &["sign", "seal", "kept"], None),
     row("calls.notif-permission", "calls", &[], &["2.4.9"], &["state", "notice", "allowed"], None),
