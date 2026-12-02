@@ -9824,6 +9824,15 @@
             "remove": "Test-Auftrag entfernen"
           }
         },
+        "ended-orders": {
+          "title": "Beendete Aufträge gehen nach der Haltezeit",
+          "steps": {
+            "keep": "Die Haltezeit ist 7 Tage, in der Testwelt 24 Stunden",
+            "families": "Aufgeräumt werden Text, Aufgaben, Termine, Chat, Haus und Dateien, die Kreise nicht",
+            "due": "Ein beendeter Auftrag geht erst nach Ende plus Haltezeit, Text und Datei gleich; eine Abwesenheit hält die Nachricht",
+            "resend": "„Erneut senden“ legt eine gegangene Datei nur aus meinen Bytes hier neu an, nie eine fremde, nie in einen verlassenen Kreis"
+          }
+        },
         "p2p-frames": {
           "title": "P2P-Rahmen laufen im Kern",
           "steps": {

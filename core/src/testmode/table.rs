@@ -97,6 +97,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.app-core", "connection", &[], &["0.134", "2.8", "2.4.2"], &["core", "age", "look", "lock"], None),
     // 5522c: the delivery queue on this device's core (0.56): one test order that never travels, read back, removed.
     row("connection.delivery-queue", "connection", &[], &["0.56"], &["park", "reads", "remove"], None),
+    // 5743d: the ended-order sweep on this device's core (0.80) — the keep time, the swept families (the file queue among them), which ended orders leave, a left file parked anew only from my own bytes; made-up orders, nothing stored or sent.
+    row("connection.ended-orders", "connection", &[], &["0.80"], &["keep", "families", "due", "resend"], None),
     // 3767i: the P2P line's frames on this device's start module (0.134.6).
     row("connection.p2p-frames", "connection", &[], &["0.134", "0.134.6"], &["pack", "frame", "olm", "ecdh"], None),
     // 4928u: the sync engine's change history on this device's core (0.134.8 part 4a), read only.
