@@ -31,24 +31,36 @@ import { getEditionInfo } from "@/app/lib/edition-version";
 // core (`core/src/cards/app/reports/send.rs`, which holds these limits too —
 // the vectors keep both the same); sending stays here.
 import { reportsAsk, reportsReady } from "@/app/lib/reports-core";
+import { filledOnTouch } from "@/app/lib/core/lazy-table";
 
 /** The bundle's commit (vite `define`) — the web app has no shell version (2729ax). */
 declare const __GIT_HASH__: string;
 
 const BASE = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SIGNALING_HTTP_URL ?? "";
 
-/** The most characters the server takes — `SUPPORT_TEXT_MAX` in signaling-server/support-intake.js. */
-export const SUPPORT_TEXT_MAX = 4000;
+interface SupportLimitsTable { supportTextMax: number; supportFileTypes: string[]; supportFileMax: number; supportFilesSumMax: number; supportFilesMax: number }
+const supportLimits = (): SupportLimitsTable => reportsAsk<SupportLimitsTable>({ q: "limits" });
 
 /**
- * 2729bc — what the window takes as attachments, mirrored from
- * signaling-server/support-attachment.js (the server decides by the bytes; this
- * only spares a person the upload of something that would be refused).
+ * What the server takes (`support-intake.js`, `support-attachment.js`), from
+ * the core (4457ai): the text's length, the attachments' size each and
+ * together, how many. The server decides by the bytes; this only spares a
+ * person the upload of something that would be refused.
  */
-export const SUPPORT_FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
-export const SUPPORT_FILE_MAX = 10 * 1024 * 1024;
-export const SUPPORT_FILES_SUM_MAX = 25 * 1024 * 1024;
-export const SUPPORT_FILES_MAX = 10;
+export const SUPPORT_LIMITS: { text: number; fileMax: number; filesSumMax: number; filesMax: number } = filledOnTouch({ text: 0, fileMax: 0, filesSumMax: 0, filesMax: 0 }, (t) => {
+  const l = supportLimits();
+  Object.assign(t, { text: l.supportTextMax, fileMax: l.supportFileMax, filesSumMax: l.supportFilesSumMax, filesMax: l.supportFilesMax });
+});
+
+/** What the window takes as attachments (the core's table). */
+export const SUPPORT_FILE_TYPES: readonly string[] = filledOnTouch<string[]>([], (t) => {
+  t.push(...supportLimits().supportFileTypes);
+});
+
+const sendAsk = <T,>(op: string, input: unknown): T => reportsAsk<T>({ q: "send", op, input: JSON.stringify(input) });
+/** A text past the limit once trimmed (the core's check) — the windows ask it as one types. */
+export const supportTextTooLong = (text: string): boolean => sendAsk<boolean>("supportText", { text });
+const tooLong = supportTextTooLong;
 
 /**
  * Why a message did not arrive — each with its own sentence in the window
@@ -134,7 +146,7 @@ export async function sendSupportMessage(
   await reportsReady();
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
-  if (text.trim().length > SUPPORT_TEXT_MAX) return { ok: false, reason: "too-long" };
+  if (tooLong(text)) return { ok: false, reason: "too-long" };
   const refused = checkSupportFiles(files);
   if (refused) return { ok: false, reason: refused };
   let attachments: Array<{ data: string }>;
@@ -156,8 +168,7 @@ export async function sendSupportMessage(
         text,
         // The shell's version and the bundle's commit: „0.0.48+abc1234", on the
         // web the commit alone — a ticket then names the build it came from.
-        version: [edition?.version, typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : ""].filter(Boolean).join("+"),
-        platform: edition?.system ?? (edition ? "" : "web"),
+        ...JSON.parse(sendAsk<string>("edition", { edition, git: typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : "" })) as { version: string; platform: string },
         locale,
         ...(attachments.length ? { attachments } : {}),
         ...(diagnostics ? { diagnostics } : {}),
@@ -183,7 +194,7 @@ export async function sendSupportFollowup(
   await reportsReady();
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
-  if (text.trim().length > SUPPORT_TEXT_MAX) return { ok: false, reason: "too-long" };
+  if (tooLong(text)) return { ok: false, reason: "too-long" };
   let res: Response;
   try {
     res = await fetch(`${BASE}/support/followup`, {

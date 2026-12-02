@@ -1287,7 +1287,7 @@ export function moveGroupChatLocal(from: string, to: string): number {
   // ohnehin — und schickte beim eigenen Umzug denselben Block zurück.
   //
   // Dieselbe Absage aus demselben Grund wie bei der Rückholung des Verlaufs
-  // (`history-restore.ts`, dort bis zu RESTORE_MAX_MESSAGES = 200). Sie trägt
+  // (`history-restore.ts`, dort bis zu RESTORE_LIMITS.maxMessages = 200). Sie trägt
   // hier zusätzlich die Zusage aus dem Kopf von `group-move.ts`: „Es wird nichts
   // kopiert und nichts verschickt."
   const history = loadHistory(from);

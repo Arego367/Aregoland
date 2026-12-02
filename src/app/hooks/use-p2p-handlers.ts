@@ -1684,7 +1684,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     /**
      * 901 / 4349b: the waiting yes of this line (towards the asking device).
-     * Its trying ends after seven days, as the yes itself does (`RESTORE_TTL_MS`).
+     * Its trying ends after seven days, as the yes itself does (`RESTORE_LIMITS.ttlMs`).
      */
     async function flushRestoreGrant(roomId: string) {
       if (!loadRestoreGrant(roomId)) return;

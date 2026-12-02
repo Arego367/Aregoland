@@ -47,7 +47,7 @@ import {
   supportTicketTitle, supportWhen, type SupportAnswer,
 } from "@/app/lib/support-tickets";
 import {
-  SUPPORT_FAILURE_KEY, SUPPORT_TEXT_MAX, closeSupportRequest, newSupportRequestId, sendSupportFollowup, type SupportSendFailure,
+  SUPPORT_FAILURE_KEY, SUPPORT_LIMITS, closeSupportRequest, supportTextTooLong, newSupportRequestId, sendSupportFollowup, type SupportSendFailure,
 } from "@/app/lib/support-message";
 
 interface SupportThreadTabProps {
@@ -263,7 +263,7 @@ export default function SupportThreadTab({
                   }}
                   rows={3}
                   maxRows={8}
-                  error={followup.trim().length > SUPPORT_TEXT_MAX ? t("help.supportWindowTooLong", { max: SUPPORT_TEXT_MAX }) : undefined}
+                  error={supportTextTooLong(followup) ? t("help.supportWindowTooLong", { max: SUPPORT_LIMITS.text }) : undefined}
                   disabled={sending}
                   autoFocus
                 />
@@ -271,7 +271,7 @@ export default function SupportThreadTab({
                   <Button
                     variant="primary"
                     onClick={() => void sendFollowup()}
-                    disabled={sending || !followup.trim() || followup.trim().length > SUPPORT_TEXT_MAX}
+                    disabled={sending || !followup.trim() || supportTextTooLong(followup)}
                     aria-describedby="support-followup-refusal"
                   >
                     <Send size={16} aria-hidden="true" />

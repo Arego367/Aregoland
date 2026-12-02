@@ -56,6 +56,8 @@ pub enum Query {
     MayLack { added: Option<String>, created: Option<String> },
     GrantLive { grant: Option<String>, now: f64 },
     LegacyGrants,
+    /// 4457ai: the most messages and how long a request stands — `{maxMessages, ttlMs}`.
+    Limits,
 }
 
 #[derive(Debug, Clone)]
@@ -83,6 +85,7 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
         "mayLack" => Query::MayLack { added: m.opt_string("added")?, created: m.opt_string("created")? },
         "grantLive" => Query::GrantLive { grant: m.opt_string("grant")?, now: m.number("now")? },
         "legacyGrants" => Query::LegacyGrants,
+        "limits" => Query::Limits,
         other => return Err(format!("people query: unknown variant `historyRestore.{other}`")),
     })
 }
@@ -591,6 +594,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
                 _ => "none",
             })
         }
+        Query::Limits => json!({ "maxMessages": MAX_MESSAGES, "ttlMs": crate::jsv::jv::num_value(TTL_MS) }),
         Query::LegacyGrants => {
             let prefix = families::AREGOLAND_HISTORY_RESTORE_GRANT_.prefix();
             let rows: Vec<Value> = cx

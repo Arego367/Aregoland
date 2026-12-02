@@ -115,7 +115,9 @@ export async function build() {
     const CI = await import('../../../src/app/lib/calendar-invitations');
     const WG = await import('../../../src/app/lib/day-wire-guard');
     const TB = await import('../../../src/app/lib/device-sync-tombstones');
-    const { RESTORE_TTL_MS } = await import('../../../src/app/lib/history-restore');
+    // The restore window: a single constant before 4457ai, `RESTORE_LIMITS.ttlMs` (the core's) since.
+    const HR = await import('../../../src/app/lib/history-restore') as unknown as { RESTORE_LIMITS?: { ttlMs: number }; RESTORE_TTL_MS?: number };
+    const RESTORE_TTL_MS = (HR.RESTORE_LIMITS?.ttlMs ?? HR.RESTORE_TTL_MS) as number;
     const { isSenderAccountProven } = await import('../../../src/app/lib/task-invitations');
     CS.initCalendarSync();
     TSY.initTasksSync();

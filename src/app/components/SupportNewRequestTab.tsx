@@ -31,7 +31,7 @@ import SettingRow from "./SettingRow";
 import SettingsCard from "./SettingsCard";
 import TextField from "./TextField";
 import {
-  SUPPORT_FAILURE_KEY, SUPPORT_FILE_TYPES, SUPPORT_TEXT_MAX, checkSupportFiles, newSupportRequestId, sendSupportMessage, type SupportSendFailure,
+  SUPPORT_FAILURE_KEY, SUPPORT_FILE_TYPES, SUPPORT_LIMITS, checkSupportFiles, supportTextTooLong, newSupportRequestId, sendSupportMessage, type SupportSendFailure,
 } from "@/app/lib/support-message";
 import { recordSupportTicket } from "@/app/lib/support-tickets";
 import { takeSupportDraft } from "@/app/lib/help-target";
@@ -77,8 +77,8 @@ export default function SupportNewRequestTab({
   const { bodies } = useBedienungBodies(index, wanted);
   const hints = useMemo(() => bedienungVorschlaege(index, bodies, text), [index, bodies, text]);
 
-  const tooLong = text.trim().length > SUPPORT_TEXT_MAX;
-  const fieldError = tooLong || failure === "too-long" ? t("help.supportWindowTooLong", { max: SUPPORT_TEXT_MAX }) : undefined;
+  const tooLong = supportTextTooLong(text);
+  const fieldError = tooLong || failure === "too-long" ? t("help.supportWindowTooLong", { max: SUPPORT_LIMITS.text }) : undefined;
   const buttonError = failure && failure !== "too-long" ? t(SUPPORT_FAILURE_KEY[failure]) : null;
 
   const addFiles = (chosen: FileList | null) => {
@@ -139,7 +139,7 @@ export default function SupportNewRequestTab({
             form="multiline"
             label={t("help.newRequestField")}
             placeholder={t("help.newRequestPlaceholder")}
-            hint={t("help.newRequestHint", { count: text.trim().length, max: SUPPORT_TEXT_MAX })}
+            hint={t("help.newRequestHint", { count: text.trim().length, max: SUPPORT_LIMITS.text })}
             value={text}
             onChange={(v) => {
               setText(v);

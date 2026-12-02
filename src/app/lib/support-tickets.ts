@@ -123,9 +123,8 @@ export function supportTicketStatus(t: SupportTicket): SupportTicketStatus {
 
 /** The title of a request: its first line, as the person wrote it. `null` when it was asked elsewhere. */
 export function supportTicketTitle(t: SupportTicket): string | null {
-  if (t.text === null) return null;
-  const first = t.text.split("\n").find((l) => l.trim()) ?? t.text;
-  return first.trim().slice(0, 120);
+  // 4457ai: the core's rule (reports `send` `ticketTitle`).
+  return JSON.parse(reportsAsk<string>({ q: "send", op: "ticketTitle", input: JSON.stringify({ text: t.text }) })) as string | null;
 }
 
 /** The requests the list shows — removed ones left out. */

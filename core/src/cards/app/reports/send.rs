@@ -549,6 +549,25 @@ fn answer(i: &Jv) -> Value {
     if status == 413.0 || i.get("error").is_some_and(|e| e.is_str("attachments_too_large")) { json!("too-large") } else { Value::Null }
 }
 
+// ── 4457ai: the support window's own checks, from `support-message.ts` / `support-tickets.ts`
+
+/// A support text past [`SUPPORT_TEXT_MAX`] once trimmed is refused before it goes.
+fn support_text_too_long(i: &Jv) -> bool {
+    match i.get("text") {
+        Some(Jv::Str(s)) => trim(s).len() as i64 > SUPPORT_TEXT_MAX,
+        _ => false,
+    }
+}
+
+/// A request's title: its first line that is not blank (else the whole
+/// text), trimmed, cut to 120 units; `null` when it was asked elsewhere.
+fn ticket_title(i: &Jv) -> Jv {
+    let Some(Jv::Str(text)) = i.get("text") else { return Jv::Null };
+    let first = text.split(|u| *u == 0x0A).find(|l| !trim(l).is_empty()).unwrap_or(text.as_slice());
+    let t = trim(first);
+    Jv::Str(t[..t.len().min(120)].to_vec())
+}
+
 /// The chat report's sending rules, one question each.
 pub fn send_query(op: &str, input: &str) -> Result<Value, CoreError> {
     let i = Jv::parse(input).ok_or_else(|| bad("`input` is no JSON text"))?;
@@ -559,6 +578,17 @@ pub fn send_query(op: &str, input: &str) -> Result<Value, CoreError> {
         "post" => post_plan(&i)?,
         "amend" => amend_plan(&i),
         "answer" => answer(&i),
+        "supportText" => json!(support_text_too_long(&i)),
+        "edition" => {
+            let (version, platform) = version_platform(&i);
+            Value::String({
+                let mut o = Jv::obj();
+                o.set("version", version);
+                o.set("platform", platform);
+                Jv::Obj(o).text()
+            })
+        }
+        "ticketTitle" => Value::String(ticket_title(&i).text()),
         other => return Err(bad(&format!("unknown send question `{other}`"))),
     })
 }

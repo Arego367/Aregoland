@@ -22,7 +22,7 @@
  * WAS ZURÜCKKOMMT — und was nicht (ehrlich benannt, nicht kaschiert):
  *  - Nur der gemeinsame Verlauf mit genau diesem Kontakt. Nichts aus anderen
  *    Chats, nichts aus Häusern.
- *  - Nur geschriebene Nachrichten, gedeckelt auf {@link RESTORE_MAX_MESSAGES}.
+ *  - Nur geschriebene Nachrichten, gedeckelt auf `RESTORE_LIMITS.maxMessages`.
  *    Bilder, Sprachnachrichten und Dateien bleiben draußen: ihre Bytes liegen im
  *    Medien-Speicher, und eine leere Bild-Blase ohne Bytes wäre keine Rückholung,
  *    sondern ein kaputter Verlauf. (Der Geräte-Spiegel zwischen EIGENEN Geräten
@@ -41,7 +41,7 @@
  * Anfragenden — der Gebende könnte also Sätze erfinden, die der Anfragende nie
  * geschrieben hat. Darum wird ein Rückhol-Paket NUR übernommen, solange der
  * Anfragende SELBST gefragt hat und diese Anfrage noch offen ist
- * ({@link RESTORE_TTL_MS}). Ungefragt hereingereichter Verlauf fällt weg.
+ * (`RESTORE_LIMITS.ttlMs`). Ungefragt hereingereichter Verlauf fällt weg.
  *
  * 4457c: the rules run in the core (card 4, people part `historyRestore`,
  * `core/src/cards/people/history_restore.rs`, start module). This file keeps
@@ -58,6 +58,7 @@ import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { listLocalKeys, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+import { filledOnTouch } from "@/app/lib/core/lazy-table";
 import {
   clearRestoreAskPending, clearRestoreGrantPending, listRestoreGrantRooms, loadRestoreGrantPending, writeRestoreAskPending,
   writeRestoreGrantPending,
@@ -75,7 +76,10 @@ import { targetOfRoom } from "@/app/lib/delivery-queue";
  * Gelegenheit. 200 reine Text-Nachrichten sind rund 30–60 KB — für eine P2P-
  * Leitung nichts, für einen wiedergefundenen Verlauf viel.
  */
-export const RESTORE_MAX_MESSAGES = 200;
+/** The most messages a restore carries and how long a request stands — the core's (`historyRestore` `limits`, 4457ai). */
+export const RESTORE_LIMITS: { maxMessages: number; ttlMs: number } = filledOnTouch({ maxMessages: 0, ttlMs: 0 }, (t) => {
+  Object.assign(t, peopleAsk<{ maxMessages: number; ttlMs: number }>("historyRestore", { q: "limits" }));
+});
 
 /**
  * So lange gilt eine eigene Anfrage — ab dem Tippen. Sie deckt BEIDES ab: das
@@ -92,7 +96,6 @@ export const RESTORE_MAX_MESSAGES = 200;
  * keine sinnvolle Frage mehr, und ein ewiger Eintrag hielte den Room für immer
  * in der Wieder-Online-Runde. Wer dann noch will, fragt neu.
  */
-export const RESTORE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /*
  * The other bounds — 20 messages and 12,000 bytes per packet, 24 hours of
@@ -256,7 +259,7 @@ export function canAskForHistory(canonicalRoomId: string): boolean {
   return ask<boolean>({ q: "canAsk", room: canonicalRoomId });
 }
 
-/** Meine offene Anfrage in diesem Room — oder null; nach {@link RESTORE_TTL_MS} räumt sie sich weg. */
+/** Meine offene Anfrage in diesem Room — oder null; nach `RESTORE_LIMITS.ttlMs` räumt sie sich weg. */
 export function loadRestoreAsk(transportRoomId: string): OutgoingRestoreAsk | null {
   return fromText<OutgoingRestoreAsk>(act<string | null>({ op: "loadAsk", transport: transportRoomId, now: Date.now() }, transportRoomId));
 }
@@ -358,7 +361,7 @@ export function acceptRestoreRequest(canonicalRoomId: string): {
 
 /**
  * Mein noch nicht ausgeliefertes Ja — oder null. Auch dieses hat eine Grenze
- * ({@link RESTORE_TTL_MS}): ein Ja gilt für DIESE eine Anfrage.
+ * (`RESTORE_LIMITS.ttlMs`): ein Ja gilt für DIESE eine Anfrage.
  */
 export function loadRestoreGrant(transportRoomId: string): RestoreGrant | null {
   // 4349b: the yes lies in the travelling pot, towards the asking device; its
@@ -410,7 +413,7 @@ export function migrateLegacyRestore(): number {
 /**
  * Der gemeinsame Verlauf dieses einen Chats, fertig für die Reise: nur
  * Geschriebenes (keine Anruf-Zeilen, keine Medien), die jüngsten
- * {@link RESTORE_MAX_MESSAGES}, nach Anzahl und Bytes in Pakete geschnitten.
+ * `RESTORE_LIMITS.maxMessages`, nach Anzahl und Bytes in Pakete geschnitten.
  * Gesendet wird ausschließlich der HEUTIGE Stand des Gebenden.
  */
 export function buildRestorePackets(canonicalRoomId: string): StoredMessage[][] {

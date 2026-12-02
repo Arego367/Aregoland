@@ -51,7 +51,7 @@ import { buildCalendarInviteMessage } from "@/app/lib/calendar-invitations";
 import { calendarSyncCall, POT_EVENT, POT_INVITATION } from "@/app/lib/calendar-sync";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
-import { RESTORE_TTL_MS } from "@/app/lib/history-restore";
+import { RESTORE_LIMITS } from "@/app/lib/history-restore";
 import { listLocalKeys, localKeyFamily } from "@/app/lib/local-store";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import {
@@ -234,12 +234,12 @@ export interface CalendarResyncOrder {
 
 /**
  * Der offene Auftrag — oder null. Räumt sich selbst weg, wenn er zu alt ist:
- * dieselbe Frist wie die Anfrage, auf die er antwortet ({@link RESTORE_TTL_MS}).
+ * dieselbe Frist wie die Anfrage, auf die er antwortet ({@link RESTORE_LIMITS.ttlMs}).
  */
 export function loadCalendarResync(transportRoomId: string): CalendarResyncOrder | null {
   const order = loadCalendarResyncPending(transportRoomId)[0];
   if (!order || typeof order.requestId !== "string") return null;
-  if (!(Date.now() - order.createdAt <= RESTORE_TTL_MS)) {
+  if (!(Date.now() - order.createdAt <= RESTORE_LIMITS.ttlMs)) {
     clearCalendarResync(transportRoomId);
     return null;
   }
@@ -267,7 +267,7 @@ export async function migrateLegacyCalendarResync(): Promise<number> {
   for (const key of listLocalKeys(RESYNC_PREFIX)) {
     const roomId = key.slice(RESYNC_PREFIX.length);
     if (!targetOfRoom(roomId)) continue;
-    const old = calendarSyncCall<CalendarResyncOrder | null>(true, "orderLoad", { roomId, ttl: RESTORE_TTL_MS });
+    const old = calendarSyncCall<CalendarResyncOrder | null>(true, "orderLoad", { roomId, ttl: RESTORE_LIMITS.ttlMs });
     if (old && !writeCalendarResyncPending(roomId, [{ requestId: old.requestId, createdAt: old.createdAt }])) continue;
     calendarSyncCall<void>(true, "orderClear", { roomId });
     moved++;

@@ -576,11 +576,14 @@ export async function build() {
     return {
       about: 'reports and support (3642bi): settings, support tickets step by step, answers, send rules, the canonical form and fingerprint, media names, founder page reports',
       limits: {
-        supportTextMax: message.SUPPORT_TEXT_MAX,
-        supportFileTypes: [...message.SUPPORT_FILE_TYPES],
-        supportFileMax: message.SUPPORT_FILE_MAX,
-        supportFilesSumMax: message.SUPPORT_FILES_SUM_MAX,
-        supportFilesMax: message.SUPPORT_FILES_MAX,
+        // Single constants before 4457ai, `SUPPORT_LIMITS` since.
+        ...((m: Record<string, unknown> & { SUPPORT_LIMITS?: { text: number; fileMax: number; filesSumMax: number; filesMax: number } }) => ({
+          supportTextMax: m.SUPPORT_LIMITS?.text ?? m.SUPPORT_TEXT_MAX,
+          supportFileTypes: [...(m.SUPPORT_FILE_TYPES as readonly string[])],
+          supportFileMax: m.SUPPORT_LIMITS?.fileMax ?? m.SUPPORT_FILE_MAX,
+          supportFilesSumMax: m.SUPPORT_LIMITS?.filesSumMax ?? m.SUPPORT_FILES_SUM_MAX,
+          supportFilesMax: m.SUPPORT_LIMITS?.filesMax ?? m.SUPPORT_FILES_MAX,
+        }))(message as unknown as Record<string, unknown>),
         reportReasons: [...send.REPORT_REASONS],
         // Single constants before 4457ae, `REPORT_LIMITS` since.
         reportNoteMax: (send as unknown as { REPORT_LIMITS?: { note: number } }).REPORT_LIMITS?.note ?? (send as unknown as { REPORT_NOTE_MAX: number }).REPORT_NOTE_MAX,
