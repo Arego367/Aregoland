@@ -193,17 +193,30 @@ consent() {
 	say "FAILED: the consent screen stays after „Weiter\""; shot failed; h screen --no-shot | head -40; exit 1
 }
 
+# the ad-hoc build's time (CFBundleVersion = its UTC minute) against the commit
+# time of live's app (/version buildCommitMs): "newer …", "older …" or "unknown …"
+build_vs_live() {
+	local b live bs
+	b=$(plutil -extract CFBundleVersion raw -o - "$BUILD/Info.plist" 2>/dev/null)
+	live=$(curl -s -m 15 https://app.aregoland.eu/version | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["buildCommitMs"])//1000)' 2>/dev/null)
+	bs=$(TZ=UTC date -j -f '%Y%m%d%H%M' "$b" +%s 2>/dev/null)
+	if [ -z "$live" ] || [ -z "$bs" ]; then echo "unknown (build $b, live not read)"; return; fi
+	if [ "$bs" -ge "$live" ]; then echo "newer (build $b, live commit $(TZ=UTC date -r "$live" +%Y%m%d%H%M))"
+	else echo "older (build $b, live commit $(TZ=UTC date -r "$live" +%Y%m%d%H%M))"; fi
+}
+
 udid=$(idevice_id -l 2>/dev/null | head -1)
 [ -n "$udid" ] || { echo "error: no iPhone on the cable"; exit 2; }
 [ -x "$HAND" ] || { echo "error: no iPhone hand at $HAND — kz-device mac start <folder> hand install iphone"; exit 2; }
 
 part=${1:-status}
 shift || true
-wipe='' pair=''
+wipe='' pair='' stale=''
 for a in "$@"; do
 	case "$a" in
 		wipe=*) wipe=${a#wipe=} ;;
 		pair=*) pair=${a#pair=} ;;
+		stale=*) stale=${a#stale=} ;;
 		keep) ;;
 		*) [ "$part" = hold ] || { echo "error: unknown word '$a'"; exit 2; } ;;
 	esac
@@ -218,6 +231,7 @@ case "$part" in
 			echo "ad-hoc build on the Mac: $(plutil -extract CFBundleShortVersionString raw -o - "$BUILD/Info.plist") ($(plutil -extract CFBundleVersion raw -o - "$BUILD/Info.plist"))"
 		else echo "ad-hoc build on the Mac: none at $BUILD"; fi
 		echo "on the iPhone: $(installed_version)"
+		[ -d "$BUILD" ] && echo "build vs live: $(build_vs_live)"
 		h screen --no-shot | head -3
 		exit 0
 		;;
@@ -233,6 +247,16 @@ case "$part" in
 	1)
 		[ "$wipe" = yes ] || { echo "error: part 1 REMOVES the real app and its account on the iPhone — only with wipe=yes"; exit 2; }
 		[ -d "$BUILD" ] || { echo "error: no ad-hoc build at $BUILD — kz-device mac start <full folder> ios-device adhoc first"; exit 2; }
+		# 5689i: the real app's page is EMBEDDED (never OTA). A build older than
+		# live's app cannot pair to it: 5713 made the server take a further device
+		# only with the voucher (`link_proof`) a 1.12 page never sends, and the
+		# Linux app's delivery waited forever. So the build must be newer than
+		# live's commit (stale=ok overrides, for a deliberate old-page check).
+		if [ "$stale" != ok ]; then
+			fresh=$(build_vs_live)
+			case "$fresh" in older*) echo "error: the ad-hoc build is $fresh — kz-device mac start <full main folder> ios-device adhoc first (or stale=ok)"; exit 2 ;; esac
+			say "build vs live: $fresh"
+		fi
 		say "part 1: build $(plutil -extract CFBundleVersion raw -o - "$BUILD/Info.plist") on the Mac; before: $(installed_version)"
 		hold 60
 		loop pause
