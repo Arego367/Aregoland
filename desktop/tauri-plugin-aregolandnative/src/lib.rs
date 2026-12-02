@@ -69,12 +69,60 @@ impl<R: Runtime, T: Manager<R>> AregolandNativeExt<R> for T {
     }
 }
 
+/// 5747: on a phone no command of this plugin runs on the WebView's bridge
+/// thread. Tauri calls a plain (sync) command right there while it holds its
+/// plugin lock, and `run_mobile_plugin` then waits for the Android main thread.
+/// When a page finishes loading, the main thread asks for that very lock to
+/// tell the plugins (`on_page_load`) — both wait for ever, the app „does not
+/// respond" (the Galaxy, 2.12.2026, `set_weather_widget_location` at a page
+/// load). So the handler only hands each call to one worker thread of its own
+/// and returns at once: the lock is free again before anything waits for the
+/// main thread. One thread keeps the calls in the order the page made them, as
+/// the bridge did. Every command added later goes this way too.
+#[cfg(mobile)]
+fn off_the_bridge<R, F>(handler: F) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static
+where
+    R: Runtime,
+    F: Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
+{
+    let (tx, rx) = std::sync::mpsc::channel::<tauri::ipc::Invoke<R>>();
+    std::thread::Builder::new()
+        .name("aregolandnative-commands".into())
+        .spawn(move || {
+            for invoke in rx {
+                let command = invoke.message.command().to_string();
+                let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(invoke)));
+                match ran {
+                    Ok(true) => {}
+                    Ok(false) => eprintln!("aregolandnative: unknown command {command}"),
+                    Err(_) => eprintln!("aregolandnative: command {command} panicked"),
+                }
+            }
+        })
+        .expect("aregolandnative: command thread did not start");
+    let tx = std::sync::Mutex::new(tx);
+    move |invoke| match tx.lock() {
+        Ok(tx) => tx.send(invoke).is_ok(),
+        Err(_) => false,
+    }
+}
+
+/// On a computer a plain command keeps running where Tauri puts it.
+#[cfg(desktop)]
+fn off_the_bridge<R, F>(handler: F) -> F
+where
+    R: Runtime,
+    F: Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
+{
+    handler
+}
+
 /// In desktop/src-tauri/src/lib.rs als `.plugin(tauri_plugin_aregolandnative::init())`
 /// einbinden — auf ALLEN Plattformen. Auf Android registriert das Setup das
 /// Kotlin-Plugin, auf Desktop den No-Op-Stub.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("aregolandnative")
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(off_the_bridge::<R, _>(tauri::generate_handler![
             commands::shell_info,
             commands::open_play_store,
             commands::get_fcm_token,
@@ -160,7 +208,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::folder_write_done,
             commands::folder_remove,
             commands::folder_free_space,
-        ])
+        ]))
         .setup(|app, api| {
             #[cfg(mobile)]
             let aregolandnative = mobile::init(app, api)?;

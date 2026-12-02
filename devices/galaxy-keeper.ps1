@@ -19,6 +19,11 @@
 # (keycode WAKEUP, never POWER) and the test app launched - at most once in
 # $BoundMin minutes. A test app already in front is never launched again
 # (that reloads its page, 3637j); a silent test app in front is not its case.
+# 5747: an ANR dialog of the test app (the window "Application Not
+# Responding: eu.aregoland.app.test") has no package in front, and a launch
+# does not get past it - 2.12.2026 kind stood silent 15:04-16:29 UTC behind
+# one while the keeper launched twice in vain. So the keeper presses the
+# dialog's close button (android:id/aerr_close) first, then launches.
 #
 #   kz-device laptop start <folder> galaxy-keeper install   lays this file as
 #       C:\kz\galaxy-keeper.ps1 with the task KZ-Galaxy-Keeper and runs one round
@@ -94,6 +99,7 @@ switch ($Mode) {
 		"task $Task : $(if ($LASTEXITCODE -eq 0) { 'laid' } else { 'missing' })"
 		"$Role silent: $(Silent-Min) min (bound $SilentMin)"
 		"front on $Serial : $(if ($adb) { Front-Pkg } else { 'no adb' })"
+		"ANR dialog of the test app: $(if ($adb -and ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package)))) { 'yes' } else { 'no' })"
 		"job running: $(Test-Path $RunnerCurrent); last hand command: $(Age-Min $HandLog) min ago (quiet bound $HandQuietMin)"
 		"last launch by the keeper: $(Age-Min $Started) min ago (bound $BoundMin)"
 		if (Test-Path $Log) { "- $Log (last 5)"; Get-Content $Log -Tail 5 }
@@ -117,9 +123,22 @@ if ($front -eq $Package) { exit 0 }
 if ((Age-Min $Started) -lt $BoundMin) { exit 0 }
 $power = Adb shell dumpsys power
 if ($power -match 'mWakefulness=(Asleep|Dozing)') { Adb shell input keyevent 224 | Out-Null; Start-Sleep -Seconds 2 }
+$anr = ''
+if ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package))) {
+	$anr = ' (closed its ANR dialog'
+	Adb shell uiautomator dump /sdcard/galaxy-keeper.xml | Out-Null
+	$ui = Adb shell cat /sdcard/galaxy-keeper.xml
+	if ($ui -match 'resource-id="android:id/aerr_close"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"') {
+		$x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2); $y = [int](([int]$Matches[2] + [int]$Matches[4]) / 2)
+		Adb shell input tap $x $y | Out-Null
+		$anr += ')'
+	} else { $anr += ' - NO close button found)' }
+	Start-Sleep -Seconds 3
+	$front = 'ANR dialog'
+}
 Adb shell monkey -p $Package -c android.intent.category.LAUNCHER 1 | Out-Null
 Set-Content -Path $Started -Value (Get-Date -Format s) -Encoding ASCII
 Start-Sleep -Seconds 6
 $now = Front-Pkg
-Say "$Role silent $silent min, front was $(if ($front) { $front } else { 'none' }) - launched ${Package}, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
+Say "$Role silent $silent min, front was $(if ($front) { $front } else { 'none' }) - launched ${Package}$anr, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
 exit 0
