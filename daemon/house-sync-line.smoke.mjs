@@ -12,7 +12,10 @@
 //   * a frame over the server's 1 MiB body cap is dropped;
 //   * a target with no line (a non-member) gets nothing; a member gone loses
 //     its line with the next house state (the line server);
-//   * a room frame still goes to the rooms, not here.
+//   * a room frame still goes to the rooms, not here;
+//   * 5686b: a member under the house's posting block gets no envelope
+//     through — but a small report passes, and only as a report; a call
+//     block does not stop the sync; the block runs out at its time.
 //
 // Run: `node daemon/house-sync-line.smoke.mjs`.
 
@@ -20,6 +23,8 @@ import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
 import { createHouseRooms } from './house-rooms.js';
 import { createHouseSyncLine, SYNC_PER_MIN, REPORT_MAX_BYTES } from './house-sync-line.js';
 import { computeRestrictedChannelAcls } from './house-lists.js';
+import { createHouseBlocks } from './house-blocks.js';
+import Database from 'better-sqlite3';
 
 let ok = 0, fail = 0;
 function check(cond, label) {
@@ -122,7 +127,8 @@ const srv = startHouseLineServer({
   onFrame: (id, msg, line, text) => { if (sync.onFrame(id, msg, line, text)) return; rooms.onFrame(id, msg, line, text); },
   onClose: (line) => rooms.onClose(line),
 });
-sync = createHouseSyncLine({ spaceId: SPACE, linesOf: (id) => srv.linesOf(id), now: () => t });
+const blocks = createHouseBlocks({ db: new Database(':memory:'), spaceId: SPACE, now: () => t });
+sync = createHouseSyncLine({ spaceId: SPACE, linesOf: (id) => srv.linesOf(id), blockOf: (id, scope) => blocks.find(id, scope), now: () => t });
 await new Promise((r) => srv.server.on('listening', r));
 const url = `ws://127.0.0.1:${srv.server.address().port}`;
 
@@ -200,6 +206,51 @@ t += 61_000;
 F.send(frame(founder, anna));
 await quiet();
 check(A.inbox.length === 1, 'a minute later the device sends again');
+drainAll();
+
+// ── 5686b: the posting block ─────────────────────────────────────────────────
+sync.resetRate();
+const blockList = (list) => blocks.take({ type: 'node_soft_blocks', space_id: SPACE, blocks: list });
+const until = (ms) => new Date(t + ms).toISOString();
+blockList([{ device_id: anna.id, scope: 'space-post', expires_at: until(3_600_000), reason_sealed: null }]);
+A.send(frame(anna, ben));
+A.send(frame(anna, ben, { notice: true }));
+await quiet();
+check(!B.inbox.length && !B2.inbox.length, 'a blocked member\'s envelope (and its notice) goes nowhere');
+check(!A.inbox.length, 'the blocked sender hears nothing from the node');
+A.send(frame(anna, ben, { report: true }));
+await quiet();
+check(B.inbox.length === 1 && B.inbox[0]?.report === true, 'a blocked member\'s small report passes, marked as a report (2961ax)');
+drainAll();
+A.send(frame(anna, ben, { report: true, notice: true }));
+await quiet();
+check(B.inbox[0]?.report === true && B.inbox[0]?.notice === undefined, 'a blocked member\'s report goes on as a report only, never as a notice');
+drainAll();
+const bigReport = frame(anna, ben, { report: true });
+bigReport.enc.pad = 'x'.repeat(REPORT_MAX_BYTES + 10);
+A.send(bigReport);
+await quiet();
+check(!B.inbox.length, 'a blocked member\'s big "report" is no report: dropped');
+B.send(frame(ben, anna));
+await quiet();
+check(A.inbox.length === 1, 'a member without a block still sends to the blocked one');
+drainAll();
+blockList([{ device_id: anna.id, scope: 'space-call', expires_at: until(3_600_000) }]);
+A.send(frame(anna, ben));
+await quiet();
+check(B.inbox.length === 1, 'a call block does not stop the house sync');
+drainAll();
+blockList([{ device_id: anna.id, scope: 'space-post', expires_at: until(60_000) }]);
+t += 61_000;
+A.send(frame(anna, ben));
+await quiet();
+check(B.inbox.length === 1, 'a run-out block stops nothing');
+drainAll();
+blockList([{ device_id: anna.id, scope: 'space-post', expires_at: until(3_600_000) }]);
+blockList([]);
+A.send(frame(anna, ben));
+await quiet();
+check(B.inbox.length === 1, 'a lifted block (the next list without it) stops nothing');
 drainAll();
 
 // ── a room frame is not a sync ───────────────────────────────────────────────

@@ -5248,6 +5248,45 @@ function findActiveSoftBlock(deviceId, scope, scopeTarget) {
   return softBlockRowToObject(res[0].values[0]);
 }
 
+// 5686a — THE HOUSE'S BLOCKS TO ITS NODE (card 6.73, 6.65). The node's house
+// line relays posts, the house sync and call joins without our server; the
+// posting and call blocks of the house live in this table only. A main node
+// for the whole house gets the house's active ones — the whole list, at its
+// login and again after every set or lift — as `node_soft_blocks`, and holds
+// them until each runs out (daemon/house-blocks.js). Only what the node's gates
+// ask: who, which scope, until when, the reason sealed for the blocked person;
+// not who set it. A scoped or traffic node has no house line and gets nothing.
+const NODE_SOFT_BLOCKS_MAX = 5000;
+function activeHouseSoftBlocks(spaceId) {
+  if (!db || !spaceId) return [];
+  try {
+    const res = db.exec(
+      `SELECT device_id, scope, expires_at, reason FROM aregoland_soft_blocks
+        WHERE scope_target = ? AND scope IN ('space-post', 'space-call') AND status = 'active'
+          AND expires_at > ? AND set_by != device_id
+        ORDER BY expires_at DESC LIMIT ${NODE_SOFT_BLOCKS_MAX}`,
+      [String(spaceId), new Date().toISOString()]
+    );
+    if (!res.length) return [];
+    return res[0].values.map(([device_id, scope, expires_at, reason]) => ({
+      device_id: String(device_id), scope: String(scope), expires_at: String(expires_at), reason_sealed: sealedSoftBlockReason(reason),
+    }));
+  } catch { return []; }
+}
+function sendSoftBlocksToNodes(spaceId, { only = null } = {}) {
+  if (!spaceId) return 0;
+  let frame = null;
+  let n = 0;
+  for (const ws of only ? [only] : (nodeSocketsBySpaceId.get(String(spaceId)) ?? [])) {
+    const session = wsNodeSessions.get(ws);
+    if (!session || ws.readyState !== 1 || session.kind === 'traffic' || (session.scoped_rooms?.length ?? 0) > 0) continue;
+    if (String(session.space_id) !== String(spaceId)) continue;
+    frame ??= JSON.stringify({ type: 'node_soft_blocks', space_id: String(spaceId), blocks: activeHouseSoftBlocks(spaceId) });
+    try { ws.send(frame); n++; } catch {}
+  }
+  return n;
+}
+
 // Counter pro Aregoland-ID innerhalb eines Zeitfensters — für die 3-Stufen-
 // Eskalation. Zählt alle gesetzten (nicht widerrufenen) Blocks unabhängig vom
 // Status, da auch abgelaufene Blocks für die Eskalation zählen.
@@ -20078,6 +20117,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           if (ws.readyState === 1) ws.send(msg);
         }
       }
+      // 5686a: … and the house's node, whose line carries posts and calls too.
+      sendSoftBlocksToNodes(String(scope_target));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
@@ -20273,6 +20314,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           if (ws.readyState === 1) ws.send(msg);
         }
       }
+      sendSoftBlocksToNodes(String(scopeTarget)); // 5686a
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, id, status: 'revoked', revoked_at: now }));
     } catch (err) {
@@ -31988,6 +32030,8 @@ const NODE_LINE_SERVER_TYPES = new Set([
   'node_sync_request', 'node_channel_acl_result', 'node_join_request', 'node_join_respond_result', 'node_founder_online',
   'node_call_link', 'node_call_unlink', 'node_call_forward_token_request', 'node_call_forward_token',
   'node_olm', 'node_wishes', 'node_site',
+  // 5686a: the house's blocks, from the server only.
+  'node_soft_blocks',
 ]);
 
 function refillBucket(ws, key, burst, perSecond, now) {
@@ -33924,6 +33968,8 @@ wss.on('connection', (ws, req) => {
         }
         // 3510do: founder invites that came while it was away.
         handInviteJoinsToNode(String(node.space_id), { only: ws });
+        // 5686a: the house's posting and call blocks, for the node's own gates.
+        sendSoftBlocksToNodes(String(node.space_id), { only: ws });
         // 379a: kein Puffer-Replay beim Knoten-Connect mehr — der Server hält
         // keine Raum-Pakete vor. Der Knoten bekommt ab jetzt nur den live
         // laufenden Verkehr; offline verpasste Pakete holt er über den

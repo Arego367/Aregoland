@@ -39,9 +39,12 @@
 // Only member lines exist here, so an envelope for a non-member (the removal
 // notice to the removed, 6.98) finds no line: it keeps the server's way.
 //
-// NOT HERE YET (see card 6.73): the posting block of the server (1176) — the
-// node does not know it; it comes with the rooms' blocks (own task). The
-// house's paused subscription (1168c) is the server's matter: a node the
+//   * 5686b: a member under the house's posting block (`space-post`, card
+//     6.65, house-blocks.js) gets no envelope through — but a report
+//     (`report:true` on a small envelope) passes, as at the server (2961ax).
+//     Dropped silently: the server's 403 reaches the app on its own way, and
+//     an answer here would tell the sender more than nothing.
+// The house's paused subscription (1168c) is the server's matter: a node the
 // house runs itself carries on.
 //
 // What it keeps: per sending device the times of its last minute's frames,
@@ -68,7 +71,7 @@ function idHex(id) {
  * The house sync of one house on the node's line. `linesOf(deviceId)` gives
  * the open lines of a device (the line server's map).
  */
-export function createHouseSyncLine({ spaceId, linesOf, log = () => {}, now = Date.now }) {
+export function createHouseSyncLine({ spaceId, linesOf, blockOf = () => null, log = () => {}, now = Date.now }) {
   /** sender hex → times of its frames in the last minute */
   const recent = new Map();
 
@@ -89,11 +92,15 @@ export function createHouseSyncLine({ spaceId, linesOf, log = () => {}, now = Da
     if (!enc || typeof enc !== 'object' || Array.isArray(enc)) return 0;
     if (typeof enc.sender_device_id !== 'string' || idHex(enc.sender_device_id) !== idHex(deviceId)) return 0;
     if (size > SYNC_MAX_BYTES + 1024) return 0;
+    const encSize = JSON.stringify(enc).length;
+    const asReport = msg.report === true && encSize <= REPORT_MAX_BYTES;
+    // 5686b: under a posting block only a report goes on — and only as one.
+    const blocked = !!blockOf(deviceId, 'space-post');
+    if (blocked && !asReport) return 0;
     const sender = idHex(deviceId);
     if (!withinRate(sender)) return 0;
-    const encSize = JSON.stringify(enc).length;
     const out = { type: 'space_sync_enc', space_id: spaceId, enc };
-    if (msg.notice === true && encSize <= NOTICE_MAX_BYTES) out.notice = true;
+    if (!blocked && msg.notice === true && encSize <= NOTICE_MAX_BYTES) out.notice = true;
     else if (msg.report === true && encSize <= REPORT_MAX_BYTES) out.report = true;
     const text = JSON.stringify(out);
     let n = 0;

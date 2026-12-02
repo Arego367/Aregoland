@@ -34,9 +34,14 @@
 // Dropped silently, as at the server: an answer would be the very information
 // the gate withholds.
 //
-// NOT HERE YET (own task, see card 6.73): the server's ban and posting-block
-// tables. A banned person is no member any more (the house state drops them),
-// but a time-limited posting block lives only at our server so far.
+// 5686a — THE POSTING BLOCK: a member under the house's time-limited posting
+// block (`space-post`, card 6.65; the node learns them from our server,
+// house-blocks.js) gets no post through: a channel frame that carries a post
+// (everything but the reader's asks READER_FRAMES, the server's
+// SOFT_BLOCK_READER_FRAMES) and every MLS frame are dropped, and the sender
+// hears `soft_block_blocked` as from the server. The meta room carries no
+// post and stays open (2957de). The ban needs no table here: a banned person
+// is no member any more (the house state drops them).
 //
 // What it keeps: which line sits in which room, in memory; nothing on disk.
 
@@ -53,6 +58,9 @@ const NOT_A_ROOM_FRAME = new Set([
   'ping', 'pong', 'join', 'leave', 'joined', 'join_rejected', 'peer_joined', 'peer_left',
   'room_join', 'room_leave', 'relay_accepted', 'relay_refused', 'soft_block_blocked',
 ]);
+
+/** What a reader asks in a channel — open under a posting block (server.js SOFT_BLOCK_READER_FRAMES). */
+export const READER_FRAMES = new Set(['space-chat-digest', 'space-chat-backfill-end', 'space-chat-file-want']);
 
 function idHex(id) {
   return String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
@@ -89,7 +97,18 @@ export function restrictedReaders(state, computeRestrictedChannelAcls) {
  * server's own question (a member's device of the current state); `readers`
  * comes from `setHouseState`.
  */
-export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMember = () => true, log = () => {} }) {
+/**
+ * 5686a: the block scope a room frame falls under — 'space-post' for a post
+ * (a channel frame but a reader's ask, every MLS frame), null for the rest.
+ */
+export function blockScopeOf(parsed, msg) {
+  if (!parsed) return null;
+  if (parsed.kind === 'mls') return 'space-post';
+  if (parsed.kind === 'chat') return READER_FRAMES.has(msg?.type) ? null : 'space-post';
+  return null;
+}
+
+export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMember = () => true, blockOf = () => null, log = () => {} }) {
   /** room → Set of lines */
   const rooms = new Map();
   /** line → Set of rooms */
@@ -130,6 +149,12 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
     send(line, { type: 'joined', room });
   }
 
+  /** 5686a: the active block that stops this frame of `deviceId`, or null. */
+  function blocked(deviceId, msg) {
+    const scope = blockScopeOf(parseHouseRoom(msg?.room, spaceId), msg);
+    return scope ? blockOf(deviceId, scope) : null;
+  }
+
   /** One room frame from `deviceId` on `line`; `text` is the frame as it came. */
   function relay(deviceId, line, msg, text) {
     const room = msg.room;
@@ -146,6 +171,12 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
       ? (typeof msg.targetDeviceId === 'string' ? idHex(msg.targetDeviceId) : null)
       : undefined;
     if (target === null) return 0;
+    // 5686a: the posting block, after the silent gates (as at the server).
+    const block = blocked(deviceId, msg);
+    if (block) {
+      send(line, { type: 'soft_block_blocked', scope: block.scope, scope_target: block.scope_target, expires_at: block.expires_at, reason: '', reason_sealed: block.reason_sealed ?? null });
+      return 0;
+    }
     const set = rooms.get(room);
     if (!set) return 0;
     let n = 0;
@@ -169,6 +200,11 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
       relay(deviceId, line, msg, typeof text === 'string' ? text : JSON.stringify(msg));
       return true;
     },
+    /**
+     * 5686a: true when a posting block stops this frame of `deviceId` — the
+     * node then keeps nothing of it either (index.js, before house-node-line).
+     */
+    isBlocked: (deviceId, msg) => !!blocked(deviceId, msg),
     /** A line closed: it leaves every room. */
     onClose(line) {
       for (const room of [...(roomsOf.get(line) ?? [])]) leave(line, room);

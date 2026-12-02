@@ -55,6 +55,7 @@ import { createDiag } from './diag.js';
 import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
 import { createHouseRooms, restrictedReaders } from './house-rooms.js';
 import { createHouseSyncLine } from './house-sync-line.js';
+import { createHouseBlocks } from './house-blocks.js';
 import { createHouseKeysLine } from './house-keys-line.js';
 import { createHouseNodeLine } from './house-node-line.js';
 import { createHouseCallLine } from './house-call-line.js';
@@ -294,6 +295,9 @@ async function main() {
     ? createNodeAdmission({ houseState, houseSync, send: (f) => wsClientRef?.send(f) ?? false, identity, nodeId: pairing.node_id, memberLine, log })
     : null;
   admissionRef = admission;
+  // 5686a: … and the house's posting and call blocks, as our server hands them (house-blocks.js).
+  const houseBlocks = nodeOlm ? createHouseBlocks({ db: houseDb.db, spaceId: pairing.space_id, log }) : null;
+  const blockOf = (id, scope) => houseBlocks?.find(id, scope) ?? null;
   // 3510de: … and the house cloud's folder keys for members who ask.
   const folderKeys = memberLine
     ? await createNodeFolderKeys({ db: store.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, houseState, memberLine, log })
@@ -326,7 +330,7 @@ async function main() {
   if (cfg.houseLine && houseState) {
     houseRooms = createHouseRooms({
       spaceId: pairing.space_id, computeRestrictedChannelAcls,
-      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id), log,
+      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id), blockOf, log,
     });
     houseRooms.setHouseState(heldHouseState);
     // 5643a: … and the house sync's envelopes, handed to the lines they are sealed for.
@@ -346,13 +350,14 @@ async function main() {
         if (houseCallLine?.onFrame(deviceId, msg, line, text)) return;
         // 5645a: a Wünsche/page packet or an Olm message to this node itself.
         if (houseNodeLine?.onFrame(deviceId, msg, line, text)) return;
-        if (houseRooms.onFrame(deviceId, msg, line, text)) houseNodeLine?.onRoomFrame(deviceId, msg);
+        // 5686a: a blocked member's post is neither relayed nor kept.
+        if (houseRooms.onFrame(deviceId, msg, line, text) && !houseRooms.isBlocked(deviceId, msg)) houseNodeLine?.onRoomFrame(deviceId, msg);
       },
       onClose: (line) => { houseRooms.onClose(line); houseCallLine?.onClose(line); },
       onLines: diag ? (c) => diag.setState('house_lines', String(c.lines)) : () => {},
       log,
     });
-    houseSyncLine = createHouseSyncLine({ spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), log });
+    houseSyncLine = createHouseSyncLine({ spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), blockOf, log });
     // 5644a: … the house's channel keys and sync asks, under the server's gates (house-keys-line.js).
     houseKeysLine = createHouseKeysLine({
       spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), log,
@@ -386,6 +391,7 @@ async function main() {
         return modList.has(String(id).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase());
       },
       sfu: cfg.livekit ? { url: cfg.livekit.url, threshold: cfg.livekit.sfuThreshold } : null,
+      blockOf, // 5686c
     });
     // 5645a: … and the node's own frames with the members, under the server's gates (house-node-line.js).
     houseNodeLine = createHouseNodeLine({
@@ -434,6 +440,7 @@ async function main() {
     houseSync,
     admission,
     mlsCommitter,
+    houseBlocks,
   });
   handlersRef = handlers;
 

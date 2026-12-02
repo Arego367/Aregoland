@@ -33,7 +33,7 @@ import { verifyAdmission, SPACE_ADMISSION_KEYS } from './admission.js';
 import { createChatCatchup } from './chat-catchup.js';
 
 
-export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null, mlsCommitter = null, callNet = null }) {
+export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null, mlsCommitter = null, callNet = null, houseBlocks = null }) {
   const catchup = createChatCatchup({ posts, log });
   // 3510ds: the call roster of a live call — in memory only (it matters only
   // while the call runs); before, it lay in `room_state` on the node's disk.
@@ -74,6 +74,12 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
 
       // Knoten-Auth-Antworten landen separat im WS-Client; hier nichts tun.
       if (type === 'node_auth_ok' || type === 'node_auth_error') return false;
+
+      // 5686a: the house's posting and call blocks, from our server (house-blocks.js).
+      if (type === 'node_soft_blocks') {
+        houseBlocks?.take(msg);
+        return true;
+      }
 
       // 3510dn: a member asked for the house and no founder device is there.
       if (type === 'node_sync_request') {

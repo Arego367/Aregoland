@@ -16,7 +16,11 @@
 //   * a moderator's leave says the hand-over (the node knows the list); a
 //     line that closes ends its seat and the others hear it — unless the
 //     server still seats the device;
-//   * not a member: no line at all; another house's join: nothing.
+//   * not a member: no line at all; another house's join: nothing;
+//   * 5686c: a member under the house's call block (the server's list,
+//     `node_soft_blocks` through the node's handlers) gets no seat and hears
+//     `space_call_error` `soft_blocked` as from the server; a posting block
+//     or another house's list stops no join.
 //
 // Run: `node daemon/house-call-join.smoke.mjs`.
 
@@ -26,6 +30,8 @@ import { createHouseCallLine, MESH_CAP } from './house-call-line.js';
 import { computeCallModeratorAcl } from './house-lists.js';
 import { openDaemonStore } from './store.js';
 import { createHandlers } from './handlers.js';
+import { createHouseBlocks } from './house-blocks.js';
+import Database from 'better-sqlite3';
 import { smokeDbPath } from '../signaling-server/test-db.mjs';
 
 
@@ -130,9 +136,10 @@ const mods = new Set(computeCallModeratorAcl(state.members, state.customRoles).r
 const DATA_DIR = smokeDbPath('daemon-house-call-join-smoke');
 try { rmSync(DATA_DIR, { recursive: true, force: true }); } catch {}
 mkdirSync(DATA_DIR, { recursive: true });
-const handlers = createHandlers({ store: openDaemonStore(DATA_DIR), storage: null, log: () => {}, spaceId: SPACE });
-
 let t = 1_000_000;
+const houseBlocks = createHouseBlocks({ db: new Database(':memory:'), spaceId: SPACE, now: () => t });
+const handlers = createHandlers({ store: openDaemonStore(DATA_DIR), storage: null, log: () => {}, spaceId: SPACE, houseBlocks });
+
 let calls = null;
 const srv = startHouseLineServer({
   port: 0, host: '127.0.0.1', spaceId: SPACE, nodeId: 'node-join',
@@ -146,6 +153,7 @@ calls = createHouseCallLine({
   note: (frame) => handlers.dispatch(frame, () => {}),
   isMember: (id) => isHouseDevice(state, founder.id, id),
   mayModerate: (id) => mods.has(hex(id)),
+  blockOf: (id, scope) => houseBlocks.find(id, scope),
 });
 await new Promise((r) => srv.server.on('listening', r));
 const doorUrl = `ws://127.0.0.1:${srv.server.address().port}`;
@@ -242,6 +250,34 @@ check(of(A2, 'space_call_participant_left').some((m) => m.deviceId === carl.id),
 F.ws.close();
 await quiet(200);
 check(!of(A2, 'space_call_participant_left').some((m) => m.deviceId === founder.id), 'a device the server seats is not said to have left by the node when a line of it closes');
+
+// ── 5686c: the call block ─────────────────────────────────────────────────
+{
+  const C2 = await login(doorUrl, carl);
+  const blockList = (blocks, space_id = SPACE) => handlers.dispatch({ type: 'node_soft_blocks', space_id, blocks });
+  await blockList([{ device_id: carl.id, scope: 'space-call', expires_at: new Date(t + 3_600_000).toISOString(), reason_sealed: 'enc:pw1:why' }]);
+  A2.inbox.length = 0;
+  C2.send(join());
+  const cb = await C2.next();
+  check(cb?.type === 'space_call_error' && cb.error === 'soft_blocked' && cb.spaceId === SPACE && cb.space_id === SPACE
+    && cb.scope === 'space-call' && cb.scope_target === SPACE && cb.reason === '' && cb.reason_sealed === 'enc:pw1:why' && !!cb.expires_at,
+    'a call-blocked member hears soft_blocked as from the server (scope, house, until, sealed reason)');
+  await quiet();
+  check(!calls.seats().some((x) => hex(x) === hex(carl.id)) && !of(A2, 'space_call_participant_joined').some((m) => m.deviceId === carl.id),
+    'a call-blocked member gets no seat and nobody hears a join');
+  await blockList([], 'other-house');
+  C2.send(join());
+  check((await C2.next())?.error === 'soft_blocked', 'another house\'s list changes nothing');
+  await blockList([{ device_id: carl.id, scope: 'space-post', expires_at: new Date(t + 3_600_000).toISOString() }]);
+  C2.send(join());
+  const cj2 = await C2.next();
+  check(cj2?.type === 'space_call_joined', 'a posting block (the next list) stops no join');
+  C2.send({ type: 'space_call_leave', spaceId: SPACE });
+  await quiet();
+  await blockList([]);
+  C2.ws.close();
+  await quiet(200);
+}
 
 // ── the cap ────────────────────────────────────────────────────────────────
 const crowdLines = [];

@@ -52,6 +52,8 @@
 //        + to the joiner, one participant_joined per device only the NODE seated
 //          (the server's joined does not know them; whichever joined the app took)
 //   out: {type:'space_call_error', spaceId, space_id, error:'already_joined'|'call_full', cap?} — to the joining line
+//        {type:'space_call_error', spaceId, space_id, error:'soft_blocked', scope,
+//         scope_target, expires_at, reason:'', reason_sealed}                  — 5686c, the same
 // The call the node runs is ONE: the server's roster as it hands it to every
 // node (handlers.js) together with the node's own seats. Its join gates are
 // the server's (server.js `space_call_join`) as far as they can stand here:
@@ -70,9 +72,11 @@
 //     moderator's leave with the hand-over, as the server writes it.
 // NOT HERE (the server alone, until they come to the node): a call guest's
 // seat (a guest is no member and has no line), the end of a call that only
-// guests are left in (said to the guests, who are not here), a soft block on
-// the call (the server's table — 5686), group calls (no house), and the age
-// gate (asked of guests and group calls only). The app takes a node's
+// guests are left in (said to the guests, who are not here), group calls (no
+// house), and the age gate (asked of guests and group calls only).
+// 5686c: a member under the house's call block (`space-call`, card 6.65; the
+// node learns the blocks from our server, house-blocks.js) gets no seat and
+// hears `space_call_error` `soft_blocked` with the block, as from the server. The app takes a node's
 // `space_call_error` only while its server line is down: until the cut the
 // server's word on a join stands.
 //
@@ -164,10 +168,11 @@ function createRate(perMin, now) {
  *  - 5658a `mayModerate(deviceId)`: on the house's call moderator list — true/false,
  *    or null when the node holds no house state (then the server's set counts);
  *  - 5658a `sfu`: this node's own SFU (`{ url, threshold? }`) or null.
+ *  - 5686c `blockOf(deviceId, scope)`: the active house block (house-blocks.js `find`) or null.
  */
 export function createHouseCallLine({
   spaceId, linesOf, callRoster = () => null, note = () => {}, log = () => {}, now = Date.now,
-  isMember = () => false, mayModerate = () => null, sfu = null,
+  isMember = () => false, mayModerate = () => null, sfu = null, blockOf = () => null,
 }) {
   const signalRate = createRate(SIGNALS_PER_MIN, now);
   const actionRate = createRate(MODERATION_PER_MIN, now);
@@ -283,6 +288,12 @@ export function createHouseCallLine({
     if (!isMember(deviceId)) return false; // silent, as the server
     if (!actionRate.take(idHex(deviceId))) return false;
     const error = (body) => { try { line.send(JSON.stringify({ type: 'space_call_error', spaceId, space_id: spaceId, ...body })); } catch { /* gone */ } };
+    // 5686c: the call block, before any seat (the server's order: ban, then soft block).
+    const block = blockOf(deviceId, 'space-call');
+    if (block) {
+      error({ error: 'soft_blocked', scope: block.scope, scope_target: block.scope_target, expires_at: block.expires_at, reason: '', reason_sealed: block.reason_sealed ?? null });
+      return false;
+    }
     const k = seatKey(deviceId);
     if (k !== null && seats.get(k) === line) { error({ error: 'already_joined' }); return false; }
     const before = view();

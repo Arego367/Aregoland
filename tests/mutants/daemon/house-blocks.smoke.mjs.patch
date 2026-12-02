@@ -1,0 +1,11 @@
+--- a/daemon/house-blocks.js
++++ b/daemon/house-blocks.js
+@@ -86,7 +86,7 @@
+       const row = getOne.get(device, scope);
+       if (!row) return null;
+       const until = Date.parse(row.expires_at);
+-      if (!Number.isFinite(until) || until <= now()) { dropOne.run(device, scope); return null; }
++      // mutant 5686a: a block never runs out
+       return { scope, scope_target: spaceId, expires_at: row.expires_at, reason: '', reason_sealed: row.reason_sealed ?? null };
+     },
+     /** For the diagnosis and tests: how many blocks the node holds. */

@@ -1,11 +1,11 @@
 --- a/daemon/house-sync-line.js
 +++ b/daemon/house-sync-line.js
-@@ -87,7 +87,7 @@
+@@ -90,7 +90,7 @@
      if (typeof msg.target !== 'string' || !msg.target || msg.target.length > 200) return 0;
      const enc = msg.enc;
      if (!enc || typeof enc !== 'object' || Array.isArray(enc)) return 0;
 -    if (typeof enc.sender_device_id !== 'string' || idHex(enc.sender_device_id) !== idHex(deviceId)) return 0;
 +    if (false) return 0; // mutant 5643a: an envelope may name any device as its sender
      if (size > SYNC_MAX_BYTES + 1024) return 0;
-     const sender = idHex(deviceId);
-     if (!withinRate(sender)) return 0;
+     const encSize = JSON.stringify(enc).length;
+     const asReport = msg.report === true && encSize <= REPORT_MAX_BYTES;

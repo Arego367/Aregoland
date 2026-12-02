@@ -11,13 +11,19 @@
 //   * a meta frame naming another device as its sender is dropped;
 //   * an MLS resync-tree goes to its target's lines only;
 //   * the line's own frame types never ride a room;
-//   * a closed line leaves its rooms; `room_leave` too.
+//   * a closed line leaves its rooms; `room_leave` too;
+//   * 5686a: a member under the house's posting block gets no post and no MLS
+//     frame through and hears `soft_block_blocked` (with its sealed reason);
+//     a reader's ask and the meta room stay open; a call block or a run-out
+//     block stops no post; `isBlocked` says the same for the node's own copy.
 //
 // Run: `node daemon/house-rooms.smoke.mjs`.
 
 import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
 import { createHouseRooms, parseHouseRoom } from './house-rooms.js';
 import { computeRestrictedChannelAcls } from './house-lists.js';
+import { createHouseBlocks } from './house-blocks.js';
+import Database from 'better-sqlite3';
 
 let ok = 0, fail = 0;
 function check(cond, label) {
@@ -114,9 +120,12 @@ let state = {
   ] },
 };
 
+let t = Date.now();
+const blocks = createHouseBlocks({ db: new Database(':memory:'), spaceId: SPACE, now: () => t });
 const rooms = createHouseRooms({
   spaceId: SPACE, computeRestrictedChannelAcls,
   isMember: (id) => isHouseDevice(state, founder.id, id),
+  blockOf: (id, scope) => blocks.find(id, scope),
 });
 rooms.setHouseState(state);
 const srv = startHouseLineServer({
@@ -228,6 +237,55 @@ check(B.raw.length === 0, 'auth_ok, joined, peer_left, node_* and soft_block_blo
   await quiet();
   check(!G.raw.includes(p) && B.raw.includes(p), 'a line whose device is no member any more gets no frame, even before its room is tidied');
   state = held;
+  for (const l of [A, A2, B, G, F]) drain(l);
+}
+
+// ── 5686a: the posting block ────────────────────────────────────────────────
+{
+  const blockList = (list) => blocks.take({ type: 'node_soft_blocks', space_id: SPACE, blocks: list });
+  const until = (ms) => new Date(t + ms).toISOString();
+  blockList([{ device_id: anna.id, scope: 'space-post', expires_at: until(3_600_000), reason_sealed: 'enc:pw1:sealed-reason' }]);
+  const p1 = JSON.stringify({ type: 'space-chat-msg', msg: { id: 'b1' }, room: open_ });
+  A.ws.send(p1);
+  await quiet();
+  check(!B.raw.includes(p1) && !A2.raw.includes(p1), 'a blocked member\'s post reaches nobody');
+  const told = A.inbox.find((m) => m.type === 'soft_block_blocked');
+  check(told?.scope === 'space-post' && told.scope_target === SPACE && told.reason_sealed === 'enc:pw1:sealed-reason' && told.reason === '' && !!told.expires_at,
+    'the blocked sender hears soft_block_blocked as from the server (scope, house, until, sealed reason)');
+  check(rooms.isBlocked(anna.id, JSON.parse(p1)), 'isBlocked: the node keeps nothing of the blocked post either');
+  for (const l of [A, A2, B, G, F]) drain(l);
+  const m1 = JSON.stringify({ type: 'mls', kind: 'commit', epoch: 9, msg: 'z', room: mls });
+  A.ws.send(m1);
+  await quiet();
+  check(!B.raw.includes(m1), 'a blocked member\'s MLS frame reaches nobody');
+  for (const l of [A, A2, B, G, F]) drain(l);
+  const digest = JSON.stringify({ type: 'space-chat-digest', requesterId: anna.id, ids: [], room: open_ });
+  A.ws.send(digest);
+  const probe = JSON.stringify({ type: 'space-version-probe', spaceId: SPACE, version: 5, responderId: anna.id, room: meta });
+  A.ws.send(probe);
+  await quiet();
+  check(B.raw.includes(digest) && !rooms.isBlocked(anna.id, JSON.parse(digest)), 'a reader\'s ask (digest) still goes on under the block');
+  check(B.raw.includes(probe), 'the meta room stays open under the block (2957de)');
+  check(!A.inbox.some((m) => m.type === 'soft_block_blocked'), 'no block answer for what passes');
+  for (const l of [A, A2, B, G, F]) drain(l);
+  const p2 = JSON.stringify({ type: 'space-chat-msg', msg: { id: 'b2' }, room: open_ });
+  B.ws.send(p2);
+  await quiet();
+  check(A.raw.includes(p2), 'the blocked member still receives the others\' posts');
+  for (const l of [A, A2, B, G, F]) drain(l);
+  blockList([{ device_id: anna.id, scope: 'space-call', expires_at: until(3_600_000) }]);
+  const p3 = JSON.stringify({ type: 'space-chat-msg', msg: { id: 'b3' }, room: open_ });
+  A.ws.send(p3);
+  await quiet();
+  check(B.raw.includes(p3), 'a call block stops no post');
+  for (const l of [A, A2, B, G, F]) drain(l);
+  blockList([{ device_id: anna.id, scope: 'space-post', expires_at: until(1000) }]);
+  t += 2000;
+  const p4 = JSON.stringify({ type: 'space-chat-msg', msg: { id: 'b4' }, room: open_ });
+  A.ws.send(p4);
+  await quiet();
+  check(B.raw.includes(p4), 'a run-out block stops nothing');
+  blockList([]);
   for (const l of [A, A2, B, G, F]) drain(l);
 }
 
