@@ -26393,6 +26393,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-child-place",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-sign-in",
             "st": "reihe"
           },
@@ -27336,6 +27340,10 @@
           },
           {
             "id": "connection.nest-guest-place",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-child-place",
             "st": "reihe"
           },
           {
@@ -28310,6 +28318,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-child-place",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-sign-in",
             "st": "reihe"
           },
@@ -29263,6 +29275,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-child-place",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-sign-in",
             "st": "reihe"
           },
@@ -30199,6 +30215,10 @@
           },
           {
             "id": "connection.nest-guest-place",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-child-place",
             "st": "reihe"
           },
           {
@@ -30669,6 +30689,7 @@
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
           "connection.nest-guest-place",
+          "connection.nest-child-place",
           "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
@@ -30855,6 +30876,7 @@
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
           "connection.nest-guest-place",
+          "connection.nest-child-place",
           "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
@@ -31041,6 +31063,7 @@
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
           "connection.nest-guest-place",
+          "connection.nest-child-place",
           "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
@@ -31238,6 +31261,7 @@
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
           "connection.nest-guest-place",
+          "connection.nest-child-place",
           "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
@@ -31448,6 +31472,7 @@
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
           "connection.nest-guest-place",
+          "connection.nest-child-place",
           "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
@@ -34013,6 +34038,20 @@
       "steps": [
         "voucher",
         "open",
+        "withdraw"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-child-place",
+      "needs": [],
+      "sections": [
+        "10.80",
+        "10.75"
+      ],
+      "steps": [
+        "open",
+        "list",
         "withdraw"
       ]
     },
