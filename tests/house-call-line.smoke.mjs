@@ -14,6 +14,9 @@
 //      leave of the other; one for another target does not
 //   4. the founder (the call's moderator) mutes and removes the member over the node
 //   5. each frame once: the copy over the other way is dropped
+//   6. 5658a: the app joins the call over the node too; the node's joined,
+//      the other's participant_joined and its no reach the call; one
+//      `space_call_joined` either way
 //
 // Run: `npx tsx tests/house-call-line.smoke.mjs`.
 
@@ -86,7 +89,8 @@ const state = { founderId: F.deviceId, members: [{ deviceId: F.deviceId, roles: 
 const OTHER = "AC-0000-0000-0000-0000-0000-00A1"; // a third participant without a line
 let roster = { participants: [F.deviceId, B.id, OTHER], moderatorId: F.deviceId, moderatorIds: [F.deviceId], guestIds: [], mode: "mesh" };
 let srv = null;
-const handOver = createHouseCallLine({ spaceId: SPACE, linesOf: (id) => srv.linesOf(id), callRoster: () => roster });
+const handOver = createHouseCallLine({ spaceId: SPACE, linesOf: (id) => srv.linesOf(id), callRoster: () => roster,
+  isMember: (id) => state.members.some((m) => m.deviceId === id) });
 srv = startHouseLineServer({ port: 0, host: "127.0.0.1", spaceId: SPACE, nodeId: NODE,
   houseState: () => state, anchor: () => null,
   onFrame: (id, msg, l, text) => { handOver.onFrame(id, msg, l, text); } });
@@ -148,8 +152,29 @@ const l5 = { type: "space_call_participant_left", spaceId: SPACE, deviceId: B.id
 ok(d.pass("server", l5) && !d.pass("house", { ...l5, moderatorId: undefined }), "5 a leave over the server first: the node's copy is dropped (the server's richer frame was taken)");
 ok(d.pass("server", l5), "5 … and a repeat over the same way passes");
 ok(d.pass("house", { ...f5, sealedSdp: sealed("5b") }), "5 another SDP passes");
-ok(d.pass("server", { type: "space_call_joined", spaceId: SPACE }) && d.pass("server", { type: "space_call_joined", spaceId: SPACE }), "5 a frame only the server sends is never held back");
+ok(d.pass("server", { type: "space_call_joined", spaceId: SPACE }) && d.pass("server", { type: "space_call_joined", spaceId: SPACE }), "5 a repeated joined over the same way passes (a re-join)");
+ok(!d.pass("house", { type: "space_call_joined", spaceId: SPACE, participants: [F.deviceId] }), "5 5658a: … the node's joined beside the server's is dropped");
+ok(d.pass("server", { type: "space_call_guest_admitted", spaceId: SPACE }) && d.pass("server", { type: "space_call_guest_admitted", spaceId: SPACE }), "5 a frame only the server sends is never held back");
 ok(call.callFrameKey({ type: "space_call_kicked", targetId: B.id, moderatorId: F.deviceId }) !== call.callFrameKey({ type: "space_call_kicked", targetId: F.deviceId, moderatorId: F.deviceId }), "5 kicks of two devices are two frames");
+
+console.log("6. 5658a: the call itself over the node");
+roster = null; // the server's call is gone: the node runs it alone
+const got6 = [];
+const off6 = call.onHouseCallFrame(SPACE, F.deviceId, (f) => got6.push(f));
+ok(!call.joinCallOverHouseLine(SPACE, B.id), "6 not as another identity than the line's");
+ok(!call.joinCallOverHouseLine("no-line-house", F.deviceId), "6 a house without a line: false, the server way alone");
+ok(call.joinCallOverHouseLine(SPACE, F.deviceId), "6 the join went on the house line");
+ok(await until(() => got6.some((f) => f.type === "space_call_joined")), "6 the node's joined reaches the call");
+const j6 = got6.find((f) => f.type === "space_call_joined");
+ok(JSON.stringify(j6.participants) === JSON.stringify([F.deviceId]) && j6.moderatorId === F.deviceId, "6 … naming this device, the call's opener");
+b.raw.length = 0;
+b.ws.send(JSON.stringify({ type: "space_call_join", spaceId: SPACE }));
+ok(await until(() => got6.some((f) => f.type === "space_call_participant_joined" && f.deviceId === B.id)), "6 the other's join reaches the call as participant_joined");
+ok(await until(() => bGot("space_call_joined").length === 1) && bGot("space_call_joined")[0].participants.length === 2, "6 the other hears everyone in its joined");
+ok(!got6.some((f) => f.type === "space_call_joined" && f.participants.length === 2), "6 the other's joined does not reach this device");
+call.joinCallOverHouseLine(SPACE, F.deviceId);
+ok(await until(() => got6.some((f) => f.type === "space_call_error")) && got6.find((f) => f.type === "space_call_error").error === "already_joined", "6 the node's no reaches the call (the manager decides whether it counts)");
+off6();
 
 line.stopHouseLines();
 b.ws.close();

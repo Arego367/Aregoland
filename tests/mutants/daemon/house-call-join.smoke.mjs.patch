@@ -1,0 +1,11 @@
+--- a/daemon/house-call-line.js
++++ b/daemon/house-call-line.js
+@@ -252,7 +252,7 @@
+     let cap = sfu || before?.sfu?.available ? SFU_CAP : MESH_CAP;
+     const asked = Number(msg.cap);
+     if (Number.isFinite(asked) && asked > 0 && asked < MESH_CAP) cap = Math.min(cap, Math.floor(asked));
+-    if (before && !seated && before.participants.length >= cap) { error({ error: 'call_full', cap }); return false; }
++    if (false) { error({ error: 'call_full', cap }); return false; } // mutant 5658a: no seat cap
+     openCall(deviceId);
+     if (k !== null) seats.delete(k);
+     seats.set(String(deviceId), line);

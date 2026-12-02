@@ -307,6 +307,8 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
             guestIds: idList(msg.guestIds) ?? [],
             startTime: msg.startTime ?? null,
             mode: msg.mode ?? 'mesh',
+            // 5658a: the call's SFU as the server named it — a join over the house line hears the same.
+            sfu: { available: !!msg.sfuAvailable, threshold: msg.sfuThreshold ?? null, url: msg.sfuUrl ?? null },
             mutedBy: {},
             updatedAt: new Date().toISOString(),
           });

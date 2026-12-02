@@ -21,17 +21,26 @@
  *    over the OTHER way is dropped ({@link HouseCallDedupe}) — an SDP is
  *    applied once, a leave rotates the keys once.
  *
+ * 5658a — THE CALL ITSELF: the device also joins over the line
+ * ({@link joinCallOverHouseLine}, again whenever the line comes back open),
+ * and the node seats it under the server's join gates as far as they stand
+ * there (`daemon/house-call-line.js`): its `space_call_joined`,
+ * `space_call_participant_joined` and `space_call_error` come in here too.
+ * The first `space_call_joined` either way is taken; a node's
+ * `space_call_error` counts only while the server's line is down (the caller
+ * decides: until the cut the server's word on a join stands).
+ *
  * THE OLD WAY STAYS until the cut: the server's line carries every frame as
- * before, and what only the server can say (who joins, guests' seats, a
- * moderator's hand-over, the end of a call that only guests are left in) it
- * alone says until the call state moves (5658a). A house without a node line
- * has the server alone.
+ * before, and what only the server can say (guests' seats, the end of a call
+ * that only guests are left in, a soft block on the call) it alone says. A
+ * house without a node line has the server alone.
  *
  * What it keeps: per call the fingerprints of the last frames, in memory.
  */
 import { onHouseLineFrame, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
 import { TwoWayDedupe } from '@/app/lib/house-rooms';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { childMaxCallParticipants } from '@/app/lib/child-lock';
 
 /** What the app sends that also goes over the house line. */
 export const CALL_FRAMES_OUT: ReadonlySet<string> = new Set([
@@ -41,6 +50,8 @@ export const CALL_FRAMES_OUT: ReadonlySet<string> = new Set([
 /** What the node's line brings for a call (as the server writes it). */
 export const CALL_FRAMES_IN: ReadonlySet<string> = new Set([
   'space_call_sdp', 'space_call_ice', 'space_call_participant_left', 'space_call_kicked', 'space_call_muted_by_moderator',
+  // 5658a: the call itself
+  'space_call_joined', 'space_call_participant_joined', 'space_call_error',
 ]);
 
 const idHex = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
@@ -56,6 +67,22 @@ export function copyCallFrameToHouseLine(spaceId: string | null, myDeviceId: str
   return sendOnHouseLine(spaceId, frame as HouseLineFrame);
 }
 
+/**
+ * 5658a: join `spaceId`'s call over the house's line too — as the identity the
+ * line logged in as, with this device's own guardian cap when it has one
+ * below the mesh (the node lowers the call's cap with it, as the server does
+ * with the stored switch). True when it went.
+ */
+export function joinCallOverHouseLine(spaceId: string | null, myDeviceId: string | null): boolean {
+  if (!spaceId || !myDeviceId) return false;
+  if (idHex(hausIdentity(spaceId)?.deviceId) !== idHex(myDeviceId)) return false;
+  let cap: number | null = null;
+  try { cap = childMaxCallParticipants(); } catch { cap = null; }
+  const frame: HouseLineFrame = { type: 'space_call_join', spaceId };
+  if (cap !== null && Number.isFinite(cap) && cap > 0) frame.cap = Math.floor(cap);
+  return sendOnHouseLine(spaceId, frame);
+}
+
 /** The key a call frame is known by in both ways, or null (not one of ours). */
 export function callFrameKey(msg: { type?: unknown; [k: string]: unknown }): string | null {
   switch (msg.type) {
@@ -69,6 +96,13 @@ export function callFrameKey(msg: { type?: unknown; [k: string]: unknown }): str
       return `kicked|${idHex(msg.targetId)}|${idHex(msg.moderatorId)}`;
     case 'space_call_muted_by_moderator':
       return `muted|${idHex(msg.targetId)}|${idHex(msg.moderatorId)}|${String(msg.track ?? 'audio')}`;
+    // 5658a: one manager, one device — the first joined either way is taken.
+    case 'space_call_joined':
+      return 'joined';
+    case 'space_call_participant_joined':
+      return `pjoined|${idHex(msg.deviceId)}`;
+    case 'space_call_error':
+      return `error|${String(msg.error ?? '')}`;
     default:
       return null;
   }
@@ -92,7 +126,8 @@ export class HouseCallDedupe {
 /**
  * The node's call frames for `myDeviceId` in `spaceId`'s call, from the house
  * line: only this house's, only one of {@link CALL_FRAMES_IN}, and a frame for
- * one target only when this device is it (a leave: never this device's own).
+ * one target only when this device is it (a leave or a join: never this
+ * device's own; the join's answer and error come to the joining line only).
  * Returns the unsubscribe.
  */
 export function onHouseCallFrame(
@@ -104,8 +139,10 @@ export function onHouseCallFrame(
   return onHouseLineFrame((lineSpace, frame) => {
     if (lineSpace !== spaceId || frame.spaceId !== spaceId) return;
     if (typeof frame.type !== 'string' || !CALL_FRAMES_IN.has(frame.type)) return;
-    if (frame.type === 'space_call_participant_left') {
+    if (frame.type === 'space_call_participant_left' || frame.type === 'space_call_participant_joined') {
       if (idHex(frame.deviceId) === me) return;
+    } else if (frame.type === 'space_call_joined' || frame.type === 'space_call_error') {
+      // 5658a: the node writes these to the joining line only.
     } else if (idHex(frame.targetId) !== me) {
       return;
     }

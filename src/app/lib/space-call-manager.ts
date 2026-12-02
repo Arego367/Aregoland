@@ -23,6 +23,8 @@
  *                  space_call_kicked, space_call_muted_by_moderator, space_call_error
  *   Client→Server: space_call_sdp, space_call_ice, space_call_leave,
  *                  space_call_mute_remote, space_call_kick
+ *   5657a/5658a: the same over the house's node line too (house-call-line.ts),
+ *   the join there as `space_call_join`; the first copy either way is taken.
  */
 
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
@@ -73,7 +75,8 @@ import {
 // N2 (3851k): the call's states, modes and roster constants are the machine's.
 import { houseRoles, houseText } from "@/app/lib/core/house-core";
 import { holdIce } from "@/app/lib/core/ice-hold-core";
-import { HouseCallDedupe, copyCallFrameToHouseLine, onHouseCallFrame } from '@/app/lib/house-call-line';
+import { HouseCallDedupe, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame } from '@/app/lib/house-call-line';
+import { onHouseLineOpen } from '@/app/lib/house-line';
 export type { SpaceCallState, SpaceCallMode, CallMediaType, SpaceCallError } from '@/app/lib/space-call-machine';
 export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
 /**
@@ -404,6 +407,12 @@ export class SpaceCallManager {
   /** 5657a: the call's frames from the house's node line, and which copy of a frame is taken. */
   private houseCallOff: (() => void) | null = null;
   private houseDedupe: HouseCallDedupe | null = null;
+  /** 5658a: the house line coming (back) open re-joins the call there. */
+  private houseOpenOff: (() => void) | null = null;
+  /** 5658a: the call this device joined over the house line (the machine forgets it before the teardown runs). */
+  private houseSeat: { spaceId: string; deviceId: string } | null = null;
+  /** 5658a: the pending join's resolve — the node's `space_call_joined` settles it too. */
+  private settleJoin: (() => void) | null = null;
   /** 556: the questions of this call, while it runs (only with `onQuestionsChange`). */
   private questions: CallQuestions | null = null;
 
@@ -854,8 +863,13 @@ export class SpaceCallManager {
     this.houseDedupe = new HouseCallDedupe();
     this.houseCallOff?.();
     this.houseCallOff = onHouseCallFrame(spaceId, deviceId, (frame) => {
-      if (this.state === 'idle' || !this.houseDedupe?.pass('house', frame)) return;
+      if (this.state === 'idle') return;
+      // 5658a: a node's no to the join counts only while our server's line is down.
+      // `already_joined` there only says the node seats us already.
+      if (frame.type === 'space_call_error' && (this.ws?.readyState === WebSocket.OPEN || frame.error === 'already_joined')) return;
+      if (!this.houseDedupe?.pass('house', frame)) return;
       this.act({ e: 'frame', frame });
+      if (frame.type === 'space_call_joined') { const s = this.settleJoin; this.settleJoin = null; s?.(); }
     });
 
     if (this.e2ee) {
@@ -893,6 +907,14 @@ export class SpaceCallManager {
       this.micAgainTries = 0;
       this.watchMic(this.media.getStream()?.getAudioTracks()[0]);
 
+      // 5658a: the call on the house's node too — now and whenever its line comes back.
+      this.houseOpenOff?.();
+      this.houseOpenOff = onHouseLineOpen((lineSpace) => {
+        if (lineSpace === spaceId && this.state !== 'idle') joinCallOverHouseLine(spaceId, deviceId);
+      });
+      this.houseSeat = { spaceId, deviceId };
+      joinCallOverHouseLine(spaceId, deviceId);
+
       // 2. WebSocket zum Signaling-Server oeffnen
       await this.connectSignaling(spaceId);
     } catch (err) {
@@ -909,6 +931,7 @@ export class SpaceCallManager {
 
   private connectSignaling(spaceId: string): Promise<void> {
     return new Promise((resolve, reject) => {
+      this.settleJoin = resolve;
       this.openSocket(spaceId, resolve, reject);
     });
   }
@@ -1018,8 +1041,13 @@ export class SpaceCallManager {
         return;
       }
       if (msg?.type === 'space_call_error') console.error('[SpaceCallManager] Server-Fehler:', msg.error);
+      // 5658a: the server seated us — the join is settled even when the node's joined came first.
+      if (msg?.type === 'space_call_joined') this.settleJoin = null;
       // 5657a: the house line brought this one first.
-      if (msg && this.houseDedupe && !this.houseDedupe.pass('server', msg)) return;
+      if (msg && this.houseDedupe && !this.houseDedupe.pass('server', msg)) {
+        if (msg.type === 'space_call_joined') resolveJoin?.();
+        return;
+      }
 
       this.act({ e: 'frame', frame: msg });
       if (msg?.type === 'space_call_joined') resolveJoin?.();
@@ -2460,12 +2488,27 @@ export class SpaceCallManager {
       this.callbacks.onQuestionsChange?.(EMPTY_CALL_QUESTIONS);
     }
 
+    // 5658a: a call that ends without its leave (the server refused the join,
+    // a kick, an error) gives back the node's seat too — the house line stays
+    // open, so the node would keep a seat nobody sits in. A second leave after
+    // the ordinary one finds no seat there and does nothing.
+    if (this.houseSeat) {
+      const { spaceId, deviceId } = this.houseSeat;
+      this.houseSeat = null;
+      copyCallFrameToHouseLine(spaceId, deviceId, { type: 'space_call_leave', spaceId });
+    }
+
     // 5657a: the house line's call frames end with the call.
     if (this.houseCallOff) {
       try { this.houseCallOff(); } catch { /* ok */ }
       this.houseCallOff = null;
     }
     this.houseDedupe = null;
+    if (this.houseOpenOff) {
+      try { this.houseOpenOff(); } catch { /* ok */ }
+      this.houseOpenOff = null;
+    }
+    this.settleJoin = null;
 
     // E2EE Subscription aufloesen
     if (this.e2eeUnsubscribe) {

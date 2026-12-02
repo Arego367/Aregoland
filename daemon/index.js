@@ -58,7 +58,7 @@ import { createHouseSyncLine } from './house-sync-line.js';
 import { createHouseKeysLine } from './house-keys-line.js';
 import { createHouseNodeLine } from './house-node-line.js';
 import { createHouseCallLine } from './house-call-line.js';
-import { computeRestrictedChannelAcls } from './house-lists.js';
+import { computeRestrictedChannelAcls, computeCallModeratorAcl } from './house-lists.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
 function envUpkeepMs() {
@@ -348,7 +348,7 @@ async function main() {
         if (houseNodeLine?.onFrame(deviceId, msg, line, text)) return;
         if (houseRooms.onFrame(deviceId, msg, line, text)) houseNodeLine?.onRoomFrame(deviceId, msg);
       },
-      onClose: (line) => houseRooms.onClose(line),
+      onClose: (line) => { houseRooms.onClose(line); houseCallLine?.onClose(line); },
       onLines: diag ? (c) => diag.setState('house_lines', String(c.lines)) : () => {},
       log,
     });
@@ -366,11 +366,26 @@ async function main() {
       answerSelf: (id) => houseSync ? houseSync.answer({ requester_id: id, space_id: pairing.space_id }) : Promise.resolve({ sent: false }),
     });
     // 5657a: … the house call's signals, under the server's gates, asked of the node's call roster (house-call-line.js).
+    // 5658a: … and the call itself: joins over the line, the house's moderator list, this node's SFU.
+    let modListOf = null;
+    let modList = null;
     houseCallLine = createHouseCallLine({
       spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), log,
       callRoster: (id) => handlersRef?.callRoster(id) ?? null,
       // What it handed on goes into the node's own roster and SFU, as the server's copy would.
       note: (frame) => handlersRef?.dispatch(frame, () => {}),
+      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id),
+      mayModerate: (id) => {
+        if (!heldHouseState) return null;
+        if (modListOf !== heldHouseState) {
+          modListOf = heldHouseState;
+          const customRoles = Array.isArray(heldHouseState.customRoles) ? heldHouseState.customRoles : [];
+          modList = new Set(computeCallModeratorAcl(heldHouseState.members ?? [], customRoles).reader_ids
+            .map((x) => String(x).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase()));
+        }
+        return modList.has(String(id).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase());
+      },
+      sfu: cfg.livekit ? { url: cfg.livekit.url, threshold: cfg.livekit.sfuThreshold } : null,
     });
     // 5645a: … and the node's own frames with the members, under the server's gates (house-node-line.js).
     houseNodeLine = createHouseNodeLine({
