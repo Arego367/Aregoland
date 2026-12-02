@@ -388,6 +388,24 @@ export async function signIdentityLink(identity, eudiHash, extra = {}) {
   };
 }
 
+// 5670b: a NEW storage device (role:'storage') links only with a voucher of a
+// person device of the account — its signature over
+// `<voucher id>identity_link_storage<new id><hash><ts>` (server.js storageVoucherOk).
+export async function signStorageVoucher(voucher, newId, eudiHash, { timestamp = new Date().toISOString() } = {}) {
+  const data = voucher.id + 'identity_link_storage' + newId + eudiHash + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, voucher.priv, new TextEncoder().encode(data));
+  return { device_id: voucher.id, public_key_jwk: voucher.jwk, signature: Buffer.from(sig).toString('base64'), timestamp };
+}
+
+// 5670b: the body of a storage link (role:'storage') with the person device's voucher.
+export async function signStorageLink(identity, eudiHash, voucher, extra = {}) {
+  return signIdentityLink(identity, eudiHash, {
+    role: 'storage',
+    storage_proof: await signStorageVoucher(voucher, identity.id, eudiHash),
+    ...extra,
+  });
+}
+
 // Aufgabe 1171: Liefert den fertigen Body für POST /identity/list. Der Endpunkt
 // gibt seine Liste nur noch an einen AUSGEWIESENEN Aufrufer heraus und schneidet
 // sie auf dessen Cluster zu — der Anker allein reicht nicht mehr (er ist ein

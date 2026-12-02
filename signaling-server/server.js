@@ -13297,6 +13297,35 @@ function identityLinkSignedData(id, eudiHash, timestamp) {
   return id + 'identity_link' + eudiHash + timestamp;
 }
 
+/**
+ * 5670b: a NEW storage device (own Nest, guest place on someone else's Nest)
+ * is vouched for by a person device of the account: its signature over
+ * `<its id>identity_link_storage<new id><hash><ts>`. The hash alone (which a
+ * guest place's host machine holds) no longer adds a storage row. The voucher
+ * keeps its own time: the Nest's terminal pairing links up to 15 min after the
+ * app signed (Code A), so it is good for STORAGE_PROOF_MAX_AGE_MS.
+ */
+const STORAGE_PROOF_MAX_AGE_MS = 30 * 60 * 1000;
+function storageVoucherSignedData(voucherId, newId, eudiHash, timestamp) {
+  return voucherId + 'identity_link_storage' + newId + eudiHash + timestamp;
+}
+async function storageVoucherOk(eudiHash, newId, proof) {
+  if (!proof || typeof proof !== 'object') return false;
+  const vid = sanitizeId(proof.device_id);
+  if (!vid || vid === newId || typeof proof.signature !== 'string' || typeof proof.timestamp !== 'string') return false;
+  const age = Math.abs(Date.now() - new Date(proof.timestamp).getTime());
+  if (!Number.isFinite(age) || age > STORAGE_PROOF_MAX_AGE_MS) return false;
+  // A linked person device of this account: not a storage device, not a separated profile row.
+  const row = db.exec(
+    `SELECT 1 FROM eudi_identity_link
+     WHERE eudi_hash = ? AND device_id = ? AND is_separated = 0 AND is_storage_device = 0 LIMIT 1`,
+    [eudiHash, vid]
+  );
+  if (!row.length || !row[0].values.length) return false;
+  if (await suppliedKeyAnchorError(vid, proof.public_key_jwk)) return false;
+  return verifyIdentityOwnership(vid, proof.signature, storageVoucherSignedData(vid, newId, eudiHash, proof.timestamp), proof.public_key_jwk);
+}
+
 async function callerIsDevice(req, id, dataToVerify, proof = {}) {
   if (id && provenCallerFromSession(req) === id) return true;
   const { signature, timestamp, public_key_jwk } = proof;
@@ -27662,7 +27691,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role, hold_claim, profile_root, profile_proof, profile_recovery_proof, carrier_proof } = JSON.parse(body);
+      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role, hold_claim, profile_root, profile_proof, profile_recovery_proof, carrier_proof, storage_proof } = JSON.parse(body);
       // 611d: role:'storage' kennzeichnet ein reines Speicher-Gerät (Nest) schon
       // im /identity/link selbst — siehe Insert-Pfad unten. Jeder andere/fehlende
       // Wert = normales Personen-Gerät (unverändertes Verhalten).
@@ -27950,6 +27979,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         if (isStorageRole && !hasPersonDevice) {
           res.writeHead(409, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'storage_requires_person_device', message: 'Ein Speicher-Gerät kann sich nur an ein Konto mit Personen-Gerät hängen' }));
+          return;
+        }
+        // 5670b: and only with a person device's voucher (storageVoucherOk) —
+        // a guest place's host holds the guest's hash, not a device of it.
+        if (isStorageRole && !(await storageVoucherOk(normalized, id, storage_proof))) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'storage_proof_required' }));
           return;
         }
         const isFounder = !isStorageRole && !hasPersonDevice;

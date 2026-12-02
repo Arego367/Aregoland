@@ -41,7 +41,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, signIdentityLink, signAlIdWish, signAlIdChange, signWsAuth, whoamiOwnerRequest,
+  makeIdentity, signIdentityLink, signStorageLink, signAlIdWish, signAlIdChange, signWsAuth, whoamiOwnerRequest,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -277,7 +277,7 @@ try {
   withDb((s) => assertEq(s.prepare(`SELECT al_id FROM al_id_registry WHERE device_id = ?`).get(fremdling.id), undefined,
     '10 und bekommt dabei auch keine angelegt'));
   const nest = await makeIdentity();
-  await post('/identity/link', await signIdentityLink(nest, EUDI, { role: 'storage', device_name: 'Nest' }));
+  await post('/identity/link', await signStorageLink(nest, EUDI, a, { device_name: 'Nest' }));
   setFsk(nest.id, 18);
   const nestRes = await post('/identity/wish-al-id', await signAlIdWish(nest, 'NESTLEIN'));
   assertEq(nestRes.status, 403, '10 Speicher-Gerät kann sich nichts wünschen');

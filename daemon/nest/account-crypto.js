@@ -353,7 +353,22 @@ export async function decryptNestPairAnchor(myPrivateKeyJwk, myDeviceId, sealed)
     // 4307g sends the account secret instead — turned into the same two values
     // here and dropped; this Nest never keeps it.
     material: anchorMaterial(obj),
+    // 5670b: the scanning device's voucher for this Nest's storage link
+    // (`<its id>identity_link_storage<nest id><hash><ts>`) — passed on to the
+    // server as it came; an app from before sends none (the server refuses).
+    storageProof: storageProofOf(obj.storage_proof),
   };
+}
+
+/** 5670b: the voucher's shape only — the server checks the signature. */
+export function storageProofOf(p) {
+  if (!p || typeof p !== 'object') return null;
+  const { device_id, public_key_jwk, signature, timestamp } = p;
+  if (typeof device_id !== 'string' || device_id.length > 128) return null;
+  if (typeof signature !== 'string' || signature.length > 4096) return null;
+  if (typeof timestamp !== 'string' || timestamp.length > 64) return null;
+  if (public_key_jwk != null && typeof public_key_jwk !== 'object') return null;
+  return { device_id, signature, timestamp, ...(public_key_jwk ? { public_key_jwk } : {}) };
 }
 
 function anchorMaterial(obj) {
@@ -367,7 +382,7 @@ function anchorMaterial(obj) {
 
 // ── Test-Helfer: Nest-Anker-Sender (spiegelt sendNestPairAnchor der App) ───────
 // NUR für den Round-Trip-Test (Node). Der Knoten entschlüsselt nur.
-export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientPublicKeyJwk, eudiHash, codeA, name, accountSecret, material = null) {
+export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientPublicKeyJwk, eudiHash, codeA, name, accountSecret, material = null, extra = {}) {
   const { kty, crv, x, y } = recipientPublicKeyJwk ?? {};
   if (kty !== 'EC' || crv !== 'P-256' || !x || !y) throw new Error('account_crypto_recipient_key_not_p256');
   const recipientPub = await subtle.importKey('jwk', { kty, crv, x, y, ext: true }, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
@@ -377,7 +392,7 @@ export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientP
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(PWC_IV_BYTES));
   const plaintext = new TextEncoder().encode(JSON.stringify({
     v: NEST_ANCHOR_VERSION, eudi_hash: eudiHash, code_a: codeA,
-    ...(material ? materialToWire(material) : { account_secret: accountSecret ?? null }), name: name ?? null,
+    ...(material ? materialToWire(material) : { account_secret: accountSecret ?? null }), name: name ?? null, ...extra,
   }));
   const ciphertext = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plaintext));
   const ephemeralPubRaw = new Uint8Array(await subtle.exportKey('raw', ephemeral.publicKey));

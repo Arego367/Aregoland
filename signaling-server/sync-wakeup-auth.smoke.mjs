@@ -33,7 +33,7 @@ import { webcrypto } from 'crypto';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentityWide, signIdentityLink, pushSignedStringV2 } from './test-child-identity.mjs';
+import { makeIdentityWide, signIdentityLink, signStorageLink, pushSignedStringV2 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -128,7 +128,9 @@ try {
     [tablet, { device_name: 'Tablet' }, 'Tablet'],
     [nest, { role: 'storage', device_name: 'Nest' }, 'Nest (Speicher-Gerät)'],
   ]) {
-    const r = await post('/identity/link', await signIdentityLink(dev, HASH, extra));
+    const r = await post('/identity/link', extra.role === 'storage'
+      ? await signStorageLink(dev, HASH, phone, extra) // 5670b: the phone vouches for the Nest
+      : await signIdentityLink(dev, HASH, extra));
     assertEq(r.status, 200, `0 ${label} verknüpft`);
   }
 

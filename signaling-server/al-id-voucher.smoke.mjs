@@ -133,7 +133,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, signIdentityLink, signAlIdVoucher, signAlIdChange, signAlIdWish,
+  makeIdentity, signIdentityLink, signStorageLink, signAlIdVoucher, signAlIdChange, signAlIdWish,
   signChildLink, signWsAuth, whoamiOwnerRequest,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
@@ -771,7 +771,7 @@ try {
   withDb((s) => assertEq(s.prepare(`SELECT al_id FROM al_id_registry WHERE device_id = ?`).get(fremdling.id), undefined,
     '11 und bekommt dabei auch keine angelegt'));
   const nest = await makeIdentity();
-  await post('/identity/link', await signIdentityLink(nest, EUDI, { role: 'storage', device_name: 'Nest' }));
+  await post('/identity/link', await signStorageLink(nest, EUDI, a, { device_name: 'Nest' }));
   const nestRes = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(nest, CODE_OFFEN));
   assertEq(nestRes.status, 403, '11 Speicher-Gerät kann nichts einlösen');
   assertEq(nestRes.json?.error, 'storage_device', '11 mit klarem Grund');

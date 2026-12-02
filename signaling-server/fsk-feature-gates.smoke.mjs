@@ -51,7 +51,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
-  makeChildIdentity, online, signIdentityLink, signAlIdChange,
+  makeChildIdentity, online, signIdentityLink, signStorageLink, signAlIdChange,
   signInviteCreate, signInviteHeartbeat,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
@@ -774,7 +774,7 @@ async function run() {
 
     await check('Koppeln: Nest am FSK-6-Konto erlaubt (Stufe 0)', async () => {
       const { status } = await post('/identity/link',
-        await signIdentityLink(nestDevice, 'eudi-gate-kid', { role: 'storage' }));
+        await signStorageLink(nestDevice, 'eudi-gate-kid', kid));
       assertEq(status, 200, 'status');
     });
   } catch (err) {

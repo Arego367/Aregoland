@@ -23,6 +23,9 @@
 //   3. Danach role:'storage' an denselben Hash → 200, aber is_storage_device=1,
 //      eudi_verified=0, cloud_device_mode='storage', KEINE AL-ID (al_id=null),
 //      KEINE Zeile in al_id_registry.
+//   2b. (5670b) Ohne Gutschein eines Personen-Geräts des Kontos → 403
+//      storage_proof_required; fremdes Konto, alt, für ein anderes Gerät oder
+//      von einem Speicher-Gerät zählt nicht.
 //   4. Auto-Promote nach Unlink des Personen-Geräts befördert das Nest NICHT —
 //      es bleibt Speicher-Gerät (kein eudi_verified, keine AL-ID).
 //
@@ -33,7 +36,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
-import { makeIdentity, signIdentityLink, signIdentityUnlink } from './test-child-identity.mjs';
+import { makeIdentity, signIdentityLink, signStorageLink, signStorageVoucher, signIdentityUnlink } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -100,9 +103,33 @@ try {
   assertEq(r2.status, 200, '2 Personen-Gerät akzeptiert (Status)');
   assertEq(typeof r2.json?.al_id === 'string' && r2.json.al_id.startsWith('AL-'), true, '2 Personen-Gerät bekommt AL-ID');
 
+  // ── 2b) 5670b: a new storage link needs a person device's voucher. ──────────
+  // The hash alone (a guest place's host holds the guest's) adds no storage row.
+  const bare = await makeIdentity();
+  const r2a = await post('/identity/link', await signIdentityLink(bare, EUDI, { role: 'storage' }));
+  assertEq(r2a.status, 403, '2b Nest ohne Gutschein abgewiesen (Status)');
+  assertEq(r2a.json?.error, 'storage_proof_required', '2b Fehlercode storage_proof_required');
+  const stranger = await makeIdentity();
+  await post('/identity/link', await signIdentityLink(stranger, 'eudi-hash-5670b-other', { device_name: 'Fremd' }));
+  assertEq((await post('/identity/link', await signStorageLink(bare, EUDI, stranger))).status, 403,
+    '2b Gutschein eines Geräts aus einem anderen Konto zählt nicht');
+  const stale = await signIdentityLink(bare, EUDI, {
+    role: 'storage',
+    storage_proof: await signStorageVoucher(person, bare.id, EUDI, { timestamp: new Date(Date.now() - 31 * 60 * 1000).toISOString() }),
+  });
+  assertEq((await post('/identity/link', stale)).status, 403, '2b Gutschein älter als 30 min zählt nicht');
+  const forOther = await signIdentityLink(bare, EUDI, {
+    role: 'storage', storage_proof: await signStorageVoucher(person, stranger.id, EUDI),
+  });
+  assertEq((await post('/identity/link', forOther)).status, 403, '2b Gutschein für ein anderes Gerät zählt nicht');
+  const firstNest = await makeIdentity();
+  assertEq((await post('/identity/link', await signStorageLink(firstNest, EUDI, person))).status, 200, '2b Nest mit Gutschein verknüpft');
+  assertEq((await post('/identity/link', await signStorageLink(bare, EUDI, firstNest))).status, 403,
+    '2b ein Speicher-Gerät bürgt nicht für ein weiteres');
+
   // ── 3) Nest koppelt jetzt als Speicher-Gerät → 200, aber nie primär/Person. ──
   const nest = await makeIdentity();
-  const r3 = await post('/identity/link', await signIdentityLink(nest, EUDI, { role: 'storage', device_name: 'Nest (AregoCloud)' }));
+  const r3 = await post('/identity/link', await signStorageLink(nest, EUDI, person, { device_name: 'Nest (AregoCloud)' }));
   assertEq(r3.status, 200, '3 Nest als Speicher-Gerät akzeptiert (Status)');
   assertEq(r3.json?.al_id, null, '3 Nest bekommt KEINE AL-ID');
 

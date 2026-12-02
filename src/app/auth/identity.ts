@@ -221,6 +221,27 @@ export async function signIdentityLink(
 }
 
 /**
+ * 5670b: this device vouches that `storageDeviceId` (a Nest, or a guest place
+ * on someone else's Nest) may link under the account as a storage device —
+ * the server takes a NEW `role:'storage'` link only with it (`storage_proof`),
+ * so a party that merely knows the hash (a guest place's host) adds none.
+ * Signed over `<this id>identity_link_storage<storage id><hash><ts>`; the
+ * server takes it for 30 minutes.
+ */
+export async function signStorageVoucher(
+  identity: UserIdentity,
+  storageDeviceId: string,
+  eudiHash: string,
+): Promise<{ device_id: string; public_key_jwk: JsonWebKey; signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(
+    getSigningKey(identity),
+    identity.deviceId + 'identity_link_storage' + storageDeviceId + eudiHash + timestamp,
+  );
+  return { device_id: identity.deviceId, public_key_jwk: identity.publicKeyJwk, signature, timestamp };
+}
+
+/**
  * Aufgabe 583h: Signiert eine POST /identity/unlink-Anfrage als Inhaber des
  * Caller-Geräts. Entlinken ist destruktiv — der Server verlangt denselben
  * Eigentümer-Nachweis wie beim Anhängen, sonst könnte jeder, der einen EUDI-Hash

@@ -39,6 +39,7 @@ import { runNestPairing } from './account-pairing.js';
 import { createFsStorage } from './fs-storage.js';
 import { createNestStorage, DISK_SAFETY_MARGIN_BYTES } from './nest-storage.js';
 import { openPlaceRegistry } from './places.js';
+import { createPlaceDoors } from './place-claim.js';
 import { createPlaceHandler, startByteListener, createAuthThrottle, PLACE_TAG, PLACES_MAX } from './byte-server.js';
 import { openSyncStore } from './sync-store.js';
 import { formatBytes, parseStorageLimit } from './storage-quota.js';
@@ -110,7 +111,7 @@ async function reportQuota(nestStorage, cfg) {
  * owner's place may fill its room (limit − the guests' shares), a guest place
  * (`placeId`) its share, read at every check.
  */
-async function startPlace({ cfg, identity, store, account, owner, tag, sealedPlaces, throttle, registry, placeId = null, usedOf = () => null }) {
+async function startPlace({ cfg, identity, store, account, owner, tag, sealedPlaces, throttle, registry, placeId = null, usedOf = () => null, placeDoors = () => null }) {
   // Backend bauen + prüfen. Ein Fehler hier (z.B. fehlende/falsche S3-Daten,
   // DNS-Problem im SDK) darf den Dienst NICHT in eine Crash-Restart-Schleife
   // werfen — gekoppelt + erreichbar bleiben ist wertvoller; der Besitzer
@@ -194,7 +195,8 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
   const byteServer = createPlaceHandler({
     cfg, nestStorage, material: account.material, store, account, identity, syncStore, mailStore, onLineChange: () => contactLine?.sweepLanes(), owner, tag, sealedPlaces, throttle, log,
     // 5669: the owner's door to the guest list; a guest's sign-ins mark it online (memory only).
-    guests: owner ? { registry, usedOf, splitLimit: () => splitLimit() } : null,
+    // 5670: and to open, share and withdraw a place (place-claim.js).
+    guests: owner ? { registry, usedOf, splitLimit: () => splitLimit(), get doors() { return placeDoors(); } } : null,
     onAuthed: owner ? null : () => registry.touch(placeId),
   });
   if (!byteServer.handle) {
@@ -293,6 +295,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     get handle() { return byteServer.handle; },
     sealedKey: () => byteServer.sealedKey(),
     usage: () => (nestStorage ? nestStorage.usage() : null),
+    splitLimit: () => splitLimit(),
     close() {
       if (quotaTimer) clearInterval(quotaTimer);
       if (peerTimer) clearInterval(peerTimer);
@@ -394,7 +397,7 @@ async function main() {
   }
 
   // 5668: the places of this Nest — the owner's first, then each guest place
-  // found under places/<id>/ (made by task 5670; none before). ONE listener
+  // found under places/<id>/ (opened and claimed since 5670). ONE listener
   // for all, routed by `X-Nest-Place`; the sealed door tries every place's key.
   const throttle = createAuthThrottle();
   const places = [];
@@ -402,33 +405,53 @@ async function main() {
   // 5669: the guest places' registry and shares, in the owner's nest.db.
   const registry = openPlaceRegistry({ store });
   const byId = new Map();
+  const byTag = new Map();
   const usedOf = (id) => byId.get(id)?.usage() ?? null;
-  places.push(await startPlace({ cfg, identity, store, account, owner: true, tag: null, sealedPlaces, throttle, registry, usedOf }));
+  // 5670: opening and claiming places (made below, read when a door asks).
+  let doors = null;
+  places.push(await startPlace({ cfg, identity, store, account, owner: true, tag: null, sealedPlaces, throttle, registry, usedOf, placeDoors: () => doors }));
+
+  /** One guest place from its folder — at start, and once its guest claimed it (5670). */
+  async function startGuest({ id, dir }) {
+    if (places.length >= PLACES_MAX) { log(`[nest] Mehr Plätze als ${PLACES_MAX} — ${id} bleibt aus.`); return false; }
+    // 5669: only a place the owner's registry knows starts — its share is its limit.
+    if (!registry.get(id)) { log(`[nest] Gast-Platz ${id} steht nicht in der Liste des Besitzers — bleibt aus.`); return false; }
+    const placeCfg = { ...cfg, dataDir: dir, storageLimitRaw: null, storageLimitBytes: null, deviceName: cfg.deviceName };
+    // 5670: the place's own identity, never one sealed for the machine.
+    const gIdentity = await loadOrCreateIdentity(dir, { fromCredentials: false });
+    const gStore = openNestStore(dir);
+    const gAccount = gStore.loadAccount();
+    const gTag = gStore.get('place_tag');
+    if (!gAccount || !gTag || !PLACE_TAG.test(gTag)) { gStore.close(); return false; }
+    const started = await startPlace({ cfg: placeCfg, identity: gIdentity, store: gStore, account: gAccount, owner: false, tag: gTag, sealedPlaces, throttle, registry, placeId: id });
+    places.push(started);
+    byId.set(id, started);
+    byTag.set(gTag, started);
+    log(`[nest] Gast-Platz ${id} bereit.`);
+    return true;
+  }
+
   for (const guest of findGuestPlaces(cfg.dataDir)) {
-    if (places.length >= PLACES_MAX) { log(`[nest] Mehr Plätze als ${PLACES_MAX} — ${guest.id} bleibt aus.`); break; }
     // A guest place keeps its objects under its own data dir; one shared S3
     // bucket has no per-place prefix yet — no guest place on it.
     if (cfg.backend === 's3') { log(`[nest] Gast-Plätze brauchen die eigene Platte (S3 ohne Platz-Trennung) — ${guest.id} bleibt aus.`); break; }
-    // 5669: only a place the owner's registry knows starts — its share is its limit.
-    if (!registry.get(guest.id)) { log(`[nest] Gast-Platz ${guest.id} steht nicht in der Liste des Besitzers — bleibt aus.`); continue; }
-    try {
-      const placeCfg = { ...cfg, dataDir: guest.dir, storageLimitRaw: null, storageLimitBytes: null, deviceName: cfg.deviceName };
-      const gIdentity = await loadOrCreateIdentity(guest.dir);
-      const gStore = openNestStore(guest.dir);
-      const gAccount = gStore.loadAccount();
-      const gTag = gStore.get('place_tag');
-      if (!gAccount || !gTag || !PLACE_TAG.test(gTag)) { gStore.close(); continue; }
-      const started = await startPlace({ cfg: placeCfg, identity: gIdentity, store: gStore, account: gAccount, owner: false, tag: gTag, sealedPlaces, throttle, registry, placeId: guest.id });
-      places.push(started);
-      byId.set(guest.id, started);
-      log(`[nest] Gast-Platz ${guest.id} bereit.`);
-    } catch (err) {
-      log(`[nest] Gast-Platz ${guest.id} nicht startbar: ${err.message}`);
-    }
+    try { await startGuest(guest); }
+    catch (err) { log(`[nest] Gast-Platz ${guest.id} nicht startbar: ${err.message}`); }
   }
-  const byTag = new Map(places.filter((p) => p.tag).map((p) => [p.tag, p]));
+  doors = createPlaceDoors({
+    dataDir: cfg.dataDir, registry, serverUrl: cfg.serverUrl, deviceName: cfg.deviceName,
+    hostable: cfg.backend !== 's3',
+    splitLimit: () => places[0].splitLimit(),
+    onClaimed: async (p) => { if (!(await startGuest(p))) throw new Error('nicht gestartet'); },
+    log,
+  });
+  await doors.loadPending();
+  // An invitation not claimed in time goes by itself (its share is free again).
+  const sweepTimer = setInterval(() => doors.sweep(), 5 * 60 * 1000);
+  sweepTimer.unref?.();
+  doors.sweep();
   const door = places[0].handle
-    ? startByteListener({ cfg, places: { owner: () => places[0], byTag: (t) => byTag.get(t) ?? null, all: () => places }, throttle, log })
+    ? startByteListener({ cfg, places: { owner: () => places[0], byTag: (t) => byTag.get(t) ?? null, all: () => places, claims: doors }, throttle, log })
     : { server: null, close() {} };
 
   const keepAlive = setInterval(() => {}, 60 * 1000);
@@ -436,7 +459,9 @@ async function main() {
   const shutdown = (signal) => {
     log(`[nest] ${signal} — Shutdown`);
     clearInterval(keepAlive);
+    clearInterval(sweepTimer);
     door.close();
+    doors.close();
     for (const p of places) p.close();
     setTimeout(() => process.exit(0), 150);
   };

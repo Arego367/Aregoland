@@ -480,6 +480,9 @@ export function startByteListener({ cfg, places, throttle = createAuthThrottle()
     const owner = places.owner();
     if (!tag) return owner.handle(req, res);
     if (req.method === 'OPTIONS' || (req.method === 'GET' && req.url === '/nest/health')) return owner.handle(req, res);
+    // 5670: the guest's claim of an invitation (place-claim.js) — the place does not run yet.
+    const invited = req.url === '/nest/place/claim' && PLACE_TAG.test(tag) ? places.claims?.pendingByTag(tag) ?? null : null;
+    if (invited) return claimDoor(req, res, { entry: invited, claims: places.claims, cfg, throttle });
     const place = PLACE_TAG.test(tag) ? places.byTag(tag) : null;
     if (place?.handle) return place.handle(req, res);
     // An unknown place answers like a wrong sign-in (CORS from the owner's handler).
@@ -514,6 +517,45 @@ export function startByteListener({ cfg, places, throttle = createAuthThrottle()
       try { server.closeAllConnections(); } catch {}
     },
   };
+}
+
+/**
+ * 5670: POST /nest/place/claim with `X-Nest-Place: <tag>` of an invitation.
+ * The body is sealed with the key derived from the claim (the claim itself
+ * never travels): { nest_key, nest_auth, eudi_hash, storage_proof }. What does
+ * not open is a failed sign-in (the brake counts it). The answer is sealed
+ * with the same key: 200 { ok, deviceId } | 400 | 409 | 410.
+ */
+async function claimDoor(req, res, { entry, claims, cfg, throttle }) {
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+  res.setHeader('Vary', 'Origin');
+  if (isAllowedOrigin(origin, parseExtraOrigins(cfg.allowedOrigins))) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Expose-Headers', CORS_EXPOSE);
+  }
+  if (req.method !== 'POST') { req.resume(); sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+  const ip = req.socket.remoteAddress || '';
+  const waitS = throttle.blockedFor(ip);
+  if (waitS > 0) {
+    req.resume();
+    res.setHeader('Retry-After', String(waitS));
+    sendJson(res, 429, { ok: false, error: 'too_many_auth_failures' });
+    return;
+  }
+  let body;
+  try { body = await readBody(req, SETTINGS_MAX_BYTES); }
+  catch { sendTooLarge(req, res); return; }
+  const plain = decryptUploadBody(entry.key, body);
+  if (!plain) { throttle.fail(ip); sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+  throttle.succeed(ip);
+  let payload = null;
+  try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
+  const r = payload && typeof payload === 'object'
+    ? await claims.take(entry, payload)
+    : { status: 400, body: { ok: false, error: 'bad_request' } };
+  const enc = encryptResponseBody(entry.key, Buffer.from(JSON.stringify(r.body), 'utf8'));
+  res.writeHead(r.status, { 'Content-Type': 'application/octet-stream', 'Content-Length': enc.length, 'Cache-Control': 'no-store' });
+  res.end(enc);
 }
 
 /**
@@ -625,11 +667,13 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
     return {
       version,
       diskTotalBytes,
-      update: updateState(),
+      // 5670: the machine is the owner's — a guest place sees none of its
+      // updates, host state or call relay (only the Nest's version).
+      update: owner ? updateState() : null,
       // 5352: what the machine under the Nest says of itself (root updater's status.json).
-      host: hostStateForApp(cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null),
+      host: owner ? hostStateForApp(cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null) : null,
       // 5584: „Anrufe laufen über dein Nest" — the choice and what really runs.
-      relay: relayStateForApp({ choice: relayChoice(), status: cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null }),
+      relay: owner ? relayStateForApp({ choice: relayChoice(), status: cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null }) : null,
       areas,
       // 4307h: the sealed objects — count and sealed bytes only; per area the
       // app counts itself from the sealed metas it opens.
@@ -884,6 +928,47 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         return;
       }
 
+      // ── Opening a guest place (5670, place-claim.js) — the owner's door only ─
+      //   POST   /nest/places      enc { name, child?, share? } → enc { ok, place:
+      //          { id, tag, claim, deviceId, publicKeyJwk, keyHalf, share, until } }
+      //          (the claim goes to the guest sealed end to end, never in clear)
+      //   PUT    /nest/places/<id> enc { share } → { ok, place }
+      //   DELETE /nest/places/<id> → { ok } — an invitation not yet claimed;
+      //          an active place 409 `active` (its removal is task 5675)
+      if (req.url === '/nest/places' || req.url.startsWith('/nest/places/')) {
+        if (!authed) { deny(); return; }
+        if (!owner || !guests?.doors) { sendJson(res, 403, { ok: false, error: 'owner_only' }); return; }
+        const id = req.url === '/nest/places' ? null : decodeURIComponent(req.url.slice('/nest/places/'.length));
+        const readPatch = async () => {
+          const plain = decryptUploadBody(key, await readBody(req, SETTINGS_MAX_BYTES));
+          if (!plain) return null;
+          try { const v = JSON.parse(plain.toString('utf8')); return v && typeof v === 'object' ? v : null; } catch { return null; }
+        };
+        const STATUS = { not_found: 404, active: 409, claiming: 409, full: 409, over_limit: 409, no_limit: 409, no_own_disk: 409, open_failed: 500 };
+        const answer = (r) => sendJson(res, r.ok ? 200 : (STATUS[r.error] ?? 400), r);
+        if (id == null && req.method === 'POST') {
+          let patch;
+          try { patch = await readPatch(); } catch { sendTooLarge(req, res); return; }
+          if (!patch) { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
+          const r = await guests.doors.open({ name: patch.name, child: patch.child === true, share: patch.share ?? null });
+          if (!r.ok) { answer(r); return; }
+          const enc = encryptResponseBody(key, Buffer.from(JSON.stringify(r), 'utf8'));
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': enc.length, 'Cache-Control': 'no-store' });
+          res.end(enc);
+          return;
+        }
+        if (id != null && req.method === 'DELETE') { answer(guests.doors.withdraw(id)); return; }
+        if (id != null && req.method === 'PUT') {
+          let patch;
+          try { patch = await readPatch(); } catch { sendTooLarge(req, res); return; }
+          if (!patch) { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
+          answer(guests.registry.setShare(id, patch.share, await guests.splitLimit()));
+          return;
+        }
+        sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+        return;
+      }
+
       // ── App-Einstellungen (588b): Name + Speicher-Limit über den Kanal ──────
       if (req.url === '/nest/settings') {
         if (!authed) { deny(); return; }
@@ -929,6 +1014,11 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           }
           // Updates (4225v, optional): { mode, every, day, time } — strict,
           // an unknown value is refused, not turned into the default.
+          // 5670: updates and the call relay are the machine owner's.
+          if (!owner && (patch.update !== undefined || patch.relay !== undefined)) {
+            sendJson(res, 403, { ok: false, error: 'owner_only' });
+            return;
+          }
           if (patch.update !== undefined) {
             const next = mergePolicyPatch(updatePolicy(), patch.update);
             if (!next) { sendJson(res, 400, { ok: false, error: 'bad_update' }); return; }

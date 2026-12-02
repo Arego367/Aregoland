@@ -33,7 +33,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
-  makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityList,
+  makeIdentity, online, signEudiRegister, signIdentityLink, signStorageLink, signIdentityList,
   signIdentityUnlink, signIdentitySeparate, signDeviceConfirm, signAccountDelete,
   signChildLink,
 } from './test-child-identity.mjs';
@@ -172,7 +172,7 @@ try {
 
   console.log('--- 9) Speicher-Gerät (Nest) kann sich nicht als Person bestätigen ---');
   const NEST = await makeIdentity();
-  const r9a = await post('/identity/link', await signIdentityLink(NEST, HASH, { role: 'storage', device_name: 'Nest' }));
+  const r9a = await post('/identity/link', await signStorageLink(NEST, HASH, A, { device_name: 'Nest' }));
   assertEq(r9a.status, 200, '9 Nest verknüpft (Status)');
   const r9b = await post('/identity/confirm-device', await signDeviceConfirm(NEST, HASH));
   assertEq(r9b.status, 403, '9 Nest-confirm abgewiesen (Status)');

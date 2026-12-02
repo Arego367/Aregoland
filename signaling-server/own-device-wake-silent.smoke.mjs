@@ -36,7 +36,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { subtle, createECDH, randomBytes } from 'crypto';
-import { makeIdentityWide, signIdentityLink, pushSignedStringV2 } from './test-child-identity.mjs';
+import { makeIdentityWide, signIdentityLink, signStorageLink, pushSignedStringV2 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -140,7 +140,7 @@ async function run() {
     await check('phone and PC linked under one account', async () => {
       assertEq((await post('/identity/link', await signIdentityLink(phone, HASH, { device_name: 'Handy' }))).status, 200, 'phone');
       assertEq((await post('/identity/link', await signIdentityLink(pc, HASH, { device_name: 'PC' }))).status, 200, 'pc');
-      assertEq((await post('/identity/link', await signIdentityLink(nest, HASH, { device_name: 'Nest', role: 'storage' }))).status, 200, 'nest');
+      assertEq((await post('/identity/link', await signStorageLink(nest, HASH, phone, { device_name: 'Nest' }))).status, 200, 'nest');
     });
     await check('phone registered for wakes', async () => {
       const { status, data } = await registerPush(phone);

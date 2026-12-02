@@ -33,7 +33,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
-  makeIdentity, online, signEudiRegister, signIdentityLink,
+  makeIdentity, online, signEudiRegister, signIdentityLink, signStorageLink,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -222,7 +222,7 @@ try {
   assertEq(r5b.json?.error, 'device_not_verified', '5b Fehler');
   console.log('--- 5c) ein Nest kann nicht stilllegen ---');
   const N = await makeIdentity();
-  assertEq((await post('/identity/link', await signIdentityLink(N, HASH, { device_name: 'Nest', role: 'storage' }))).status, 200, 'setup: Nest verknüpft');
+  assertEq((await post('/identity/link', await signStorageLink(N, HASH, A, { device_name: 'Nest' }))).status, 200, 'setup: Nest verknüpft');
   const r5c = await post('/identity/suspend', await signSuspend(N, B.id));
   assertEq(r5c.status, 403, '5c Status');
   assertEq(r5c.json?.error, 'issuer_is_storage_device', '5c Fehler');

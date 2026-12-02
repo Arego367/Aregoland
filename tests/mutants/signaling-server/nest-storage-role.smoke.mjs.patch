@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -27983,7 +27983,7 @@
+         }
+         // 5670b: and only with a person device's voucher (storageVoucherOk) —
+         // a guest place's host holds the guest's hash, not a device of it.
+-        if (isStorageRole && !(await storageVoucherOk(normalized, id, storage_proof))) {
++        if (false && isStorageRole && !(await storageVoucherOk(normalized, id, storage_proof))) {
+           res.writeHead(403, { 'Content-Type': 'application/json' });
+           res.end(JSON.stringify({ error: 'storage_proof_required' }));
+           return;

@@ -119,6 +119,15 @@ async function main() {
   assert.ok(recMat.material && recMat.material.key.equals(want.key) && recMat.material.authToken === want.authToken, 'nest_key + nest_auth gelesen');
   console.log('  ok  Nest-Anker mit nest_key + nest_auth (4307g)');
 
+  // 5670b: the scanning device's voucher for the storage link rides along as it came.
+  const voucher = { device_id: 'AC-TEST', public_key_jwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, signature: 'c2ln', timestamp: new Date().toISOString() };
+  const sealedV = await encryptNestPairAnchorForTest(deviceId, pub, eudiHash, codeA, 'Telefon', null, want, { storage_proof: voucher });
+  assert.deepStrictEqual((await decryptNestPairAnchor(privateKeyJwk, deviceId, sealedV)).storageProof, voucher, 'storage_proof weitergereicht');
+  assert.strictEqual(recMat.storageProof, null, 'ohne storage_proof → null');
+  const sealedJunk = await encryptNestPairAnchorForTest(deviceId, pub, eudiHash, codeA, 'Telefon', null, want, { storage_proof: { device_id: 7 } });
+  assert.strictEqual((await decryptNestPairAnchor(privateKeyJwk, deviceId, sealedJunk)).storageProof, null, 'kaputter storage_proof → null');
+  console.log('  ok  Gutschein für den Speicher-Link reist im Anker mit (5670b)');
+
   // Anker OHNE Material (ältere App vor 662) bleibt gültig — material ist null.
   const sealedOld = await encryptNestPairAnchorForTest(deviceId, pub, eudiHash, codeA, 'Telefon');
   const recOld = await decryptNestPairAnchor(privateKeyJwk, deviceId, sealedOld);

@@ -57,7 +57,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
-  makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityList, signIdentitySeparate,
+  makeIdentity, online, signEudiRegister, signIdentityLink, signStorageLink, signIdentityList, signIdentitySeparate,
 } from './test-child-identity.mjs';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
@@ -126,7 +126,7 @@ try {
   assertEq((await post('/eudi/register', await signEudiRegister(A, HASH))).status, 200, 'setup: A registriert (Gründer)');
   assertEq((await post('/identity/link', await signIdentityLink(A, HASH, { key_material: 'software' }))).status, 200, 'setup: A verknüpft');
   assertEq((await post('/identity/link', await signIdentityLink(B, HASH))).status, 200, 'setup: B verknüpft');
-  assertEq((await post('/identity/link', await signIdentityLink(NEST, HASH, { role: 'storage' }))).status, 200, 'setup: Nest verknüpft');
+  assertEq((await post('/identity/link', await signStorageLink(NEST, HASH, A))).status, 200, 'setup: Nest verknüpft');
   // Abgespalten wird per `action:'mark'` (Konto-Hygiene, „dieses Gerät gehört nicht
   // mehr zu mir"). Das Ergebnis ist dieselbe Zeile mit `is_separated=1` wie beim
   // Anlegen eines neuen Profils — nur ohne den FSK-18-Riegel, der allein am

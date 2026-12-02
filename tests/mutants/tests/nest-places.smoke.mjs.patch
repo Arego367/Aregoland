@@ -7,5 +7,5 @@
 -    if (!tag) return owner.handle(req, res);
 +    if (!tag || tag) return owner.handle(req, res);
      if (req.method === 'OPTIONS' || (req.method === 'GET' && req.url === '/nest/health')) return owner.handle(req, res);
-     const place = PLACE_TAG.test(tag) ? places.byTag(tag) : null;
-     if (place?.handle) return place.handle(req, res);
+     // 5670: the guest's claim of an invitation (place-claim.js) — the place does not run yet.
+     const invited = req.url === '/nest/place/claim' && PLACE_TAG.test(tag) ? places.claims?.pendingByTag(tag) ?? null : null;

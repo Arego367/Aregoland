@@ -34,7 +34,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, signIdentityLink, signChildLink, whoamiOwnerRequest,
+  makeIdentity, signIdentityLink, signStorageLink, signChildLink, whoamiOwnerRequest,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -175,7 +175,7 @@ try {
   const nestHalter = await makeIdentity();
   await post('/identity/link', await signIdentityLink(nestHalter, EUDI_NEST, { device_name: 'Nest-Halter' }));
   const nest = await makeIdentity();
-  assertEq((await post('/identity/link', await signIdentityLink(nest, EUDI_NEST, { device_name: 'Nest', role: 'storage' }))).status, 200,
+  assertEq((await post('/identity/link', await signStorageLink(nest, EUDI_NEST, nestHalter, { device_name: 'Nest' }))).status, 200,
     'Aufbau: Speicher-Gerät gekoppelt');
 
   // ── Bestand von Hand schief ziehen (so sah es vor 1046 aus) ─────────────

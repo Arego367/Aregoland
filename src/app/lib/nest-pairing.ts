@@ -24,7 +24,7 @@
  * (short-code-crypto), wie beim Kontakt-Kurzcode.
  */
 
-import { loadIdentity, getEudiHash } from "@/app/auth/identity";
+import { loadIdentity, getEudiHash, signStorageVoucher } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { nestMaterialWire } from "@/app/lib/nest/nest-byte-crypto";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
@@ -265,6 +265,9 @@ export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): P
     ack_nonce: ackNonce,
     // 4307g: the Nest gets its byte key + token, never the account secret.
     ...(await nestMaterialWire(eudiHash, ensureAccountSecret())),
+    // 5670b: the server links a new storage device only with a voucher of a
+    // person device of the account — this one, signed for the Nest's id.
+    storage_proof: await signStorageVoucher(self, target.deviceId, eudiHash),
     // 961: `||`, nicht `??` — ohne gesetzten Namen ist der Wert leer, und der
     // Nest-Ableger soll dann „kein Name" sehen (er blendet die Zeile aus),
     // nicht einen leeren Text anzeigen.

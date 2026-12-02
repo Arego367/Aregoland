@@ -66,7 +66,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, online, signIdentityLink, signIdentityUnlink, signAlIdChange,
+  makeIdentity, online, signIdentityLink, signStorageLink, signIdentityUnlink, signAlIdChange,
   signIdentitySeparate, signEudiRegister, whoamiOwnerRequest,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
@@ -218,7 +218,7 @@ try {
 
   // ── 3) Nest als Speicher-Gerät, dann ALLE App-Geräte entfernen. ─────────────
   const nest = await makeIdentity();
-  const r3 = await post('/identity/link', await signIdentityLink(nest, EUDI, { role: 'storage', device_name: 'Nest (AregoCloud)' }));
+  const r3 = await post('/identity/link', await signStorageLink(nest, EUDI, a, { device_name: 'Nest (AregoCloud)' }));
   assertEq(r3.status, 200, '3 Nest als Speicher-Gerät akzeptiert');
   assertEq(r3.json?.al_id, null, '3 Nest bekommt KEINE AL-ID');
 

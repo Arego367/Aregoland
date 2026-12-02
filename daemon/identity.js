@@ -25,11 +25,13 @@ async function generateKeyPair() {
 /** 3510bp: the name the installer seals the node's identity under (systemd credential). */
 export const SEALED_IDENTITY_NAME = 'node-identity';
 
-export async function loadOrCreateIdentity(dataDir) {
+// 5670: `fromCredentials: false` — a Nest guest place has its own identity in
+// its own folder; a sealed identity of the machine is never one of its.
+export async function loadOrCreateIdentity(dataDir, { fromCredentials = true } = {}) {
   // 3510bp: on a node set up by the installer the identity lies sealed to this
   // machine (`systemd-creds`, LoadCredentialEncrypted=); systemd hands it to the
   // service unsealed under $CREDENTIALS_DIRECTORY — only to it, only in memory.
-  const credDir = process.env.CREDENTIALS_DIRECTORY;
+  const credDir = fromCredentials ? process.env.CREDENTIALS_DIRECTORY : null;
   if (credDir) {
     const sealedPath = resolve(credDir, SEALED_IDENTITY_NAME);
     if (existsSync(sealedPath)) {
