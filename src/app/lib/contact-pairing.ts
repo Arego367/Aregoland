@@ -1084,6 +1084,65 @@ export function onPairPeerPresent(identity: UserIdentity | null, peerDeviceId: s
 }
 
 /**
+ * 5734 — the gap between two answers to requests from one known contact.
+ * His app resends an unanswered request (once a day, and a test device every
+ * ten minutes); one pairing an hour is enough to heal, and bounds what a
+ * sender that keeps asking can make this device send.
+ */
+export const KNOWN_REQUEST_ANSWER_GAP_MS = 60 * 60_000;
+const knownRequestAnsweredAt = new Map<string, number>();
+
+/** 5734: two device keys are the same key (the public parts; order and extra members do not count). */
+export function sameDeviceKey(a: JsonWebKey | null | undefined, b: JsonWebKey | null | undefined): boolean {
+  if (!a || !b) return false;
+  const pub = (k: JsonWebKey) => JSON.stringify([k.kty ?? null, k.crv ?? null, k.x ?? null, k.y ?? null, k.n ?? null, k.e ?? null]);
+  return pub(a) === pub(b);
+}
+
+/**
+ * 5734: may this device answer a request from a known contact now? `true`
+ * claims the answer (the next one only after {@link KNOWN_REQUEST_ANSWER_GAP_MS});
+ * per peer and per answering id (a profile answers as itself).
+ */
+export function claimKnownRequestAnswer(peerDeviceId: string, fromIdentityId?: string, now = Date.now()): boolean {
+  if (!peerDeviceId) return false;
+  const key = `${fromIdentityId ?? ""}|${peerDeviceId}`;
+  const last = knownRequestAnsweredAt.get(key);
+  if (last !== undefined && now - last < KNOWN_REQUEST_ANSWER_GAP_MS) return false;
+  knownRequestAnsweredAt.set(key, now);
+  return true;
+}
+
+/** Test seam: forget the claimed answers. */
+export function resetKnownRequestAnswersForTests(): void {
+  knownRequestAnsweredAt.clear();
+}
+
+/**
+ * 5734 — A contact request from someone I already hold as a contact, with
+ * the key I hold for him: the pair is one-sided. His app does not list me
+ * any more (it asks), mine still lists him. Until 5734 the request was
+ * dropped (437, meant for the echo after a fresh pairing) and the pair never
+ * healed: he asked again every day, I never answered, nobody was told.
+ *
+ * Answered as an acceptance answers — a pairing back (4.17) — instead of
+ * showing a request for someone who is already a contact. No loop: on his
+ * side a pairing only stores me and ends his request (`onPairingAnswered`);
+ * it sends nothing back. The 437 echo gets the same one pairing, which
+ * changes nothing on the side that already holds me.
+ */
+export async function answerKnownContactRequest(
+  identity: UserIdentity | null,
+  peerDeviceId: string,
+  peerKey: JsonWebKey,
+  fromIdentityId?: string,
+  now = Date.now(),
+): Promise<boolean> {
+  if (!identity || !claimKnownRequestAnswer(peerDeviceId, fromIdentityId, now)) return false;
+  return sendSymPairing(identity, peerDeviceId, peerKey);
+}
+
+/**
  * 1377f/1874 — Aufträge, deren Frist abgelaufen ist, EINMAL melden
  * (`CONTACT_OUTBOX_EXPIRED`). Der Eintrag bleibt liegen: es endet das
  * Versuchen, nicht der Auftrag (**P16**). Still weiterprobieren wäre ein leises

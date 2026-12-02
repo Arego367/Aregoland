@@ -59,7 +59,7 @@ import { saveLinkedChildrenFromServer, reapplyChildOwnNamesToCache, isMyChild, l
 import { dropMirrorsOfUnlinkedChildren } from "@/app/lib/guardian-mirror";
 import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardianStates, scheduleChildGuardianStateSend } from "@/app/lib/child-guardian-state";
 import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
-import { isChildLocked, isChildStrangersOff, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
+import { isChildLocked, isChildStrangersOff, markVerwalterApproved, isChildAccount, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined, contactRequestEntryId } from "@/app/lib/contact-requests";
 import { findIdentityContact, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { shouldDropContactRequestFrom } from "@/app/lib/menschen-unknown";
@@ -82,6 +82,7 @@ import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { nodeGrantsForJoinAnswer, sendJoinNameToNode } from "@/app/lib/node-join";
 import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, setInviteJoinIdentity, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
+import { isMyGuardianDevice } from "@/app/lib/share-consent";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationSyncMessage } from "@/app/lib/space-cloud-delegation-sync";
@@ -193,7 +194,7 @@ import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
 import { ownAlIdAs, readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
-import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, stopContactRequestResends, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent } from "@/app/lib/contact-pairing";
+import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, stopContactRequestResends, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent, answerKnownContactRequest, sameDeviceKey } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
 import { HOUSE_MEMBER_WATCH_CHANGED } from "@/app/lib/house-member-watch";
@@ -731,7 +732,27 @@ export function useInboxListener(args: InboxListenerArgs) {
       // Verbinden ihrerseits eine Kontakt-Anfrage zurück) erneut an seine
       // Verwalter — eine Doppel-Anfrage in der Verwalter-Inbox.
       // 3301 (H4d): a request to a profile is judged by the profile's contacts.
-      if (furtherId ? !!findIdentityContact(furtherId, p.deviceId) : getContactStatus(p.deviceId) === 'mutual') return;
+      // 5734: …but not dropped. The sender asks because HIS app does not list
+      // me any more — dropped, the pair stayed one-sided for good. A sender I
+      // hold with the same key gets the answer an acceptance gives (a pairing
+      // back, at most once an hour). The id is self-certifying (checked before
+      // this call), so the key comparison is a second lock, not a branch.
+      const heldKey = furtherId
+        ? findIdentityContact(furtherId, p.deviceId)?.publicKeyJwk
+        : getContactStatus(p.deviceId) !== 'removed'
+          ? loadContacts().find((c) => c.deviceId === p.deviceId)?.publicKeyJwk
+          : undefined;
+      if (heldKey && sameDeviceKey(heldKey, p.publicKeyJwk)) {
+        removeContactRequest(p.deviceId, furtherId ?? undefined);
+        if (await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined)) {
+          console.warn('[5734] request from a held contact — one-sided pair, pairing sent back');
+        }
+        return;
+      }
+      // 5734: a „mutual" mark with no contact entry behind it is the other
+      // broken half (the entry went, the mark stayed) — that request is shown,
+      // not dropped: dropping it was the second way a pair never healed.
+      if (furtherId && findIdentityContact(furtherId, p.deviceId)) return;
       const anfrageId = contactRequestEntryId({ deviceId: p.deviceId, ...(furtherId ? { identityId: furtherId } : {}) });
       // 1377f: Ohne Grund für das Paar hält die App des Absenders eine
       // Anfrage bis zu 30 Tage und schickt sie einmal am Tag wieder — sie
@@ -4310,9 +4331,14 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Scan. Der eingelesene Code ist die wechselseitige Einwilligung.
         if (msg.type === 'sym_pairing' && typeof msg.payload === 'string') {
           // FSK-Hardlock (4.9): Sym-Pairing an Kind-Konto wird verworfen.
-          if (isChildLocked()) return;
+          // 5734: except from a person the guardian approved (or a guardian
+          // itself) — the approval stands, only the contact entry went; the
+          // pairing is that person's answer to the child's own request and
+          // still needs the evidence below. Without it a locked child that
+          // lost an approved contact could never get it back.
           const p = decodePayload(msg.payload);
           if (!p || p.exp < Date.now()) return;
+          if (isChildLocked() && !isContactVerwalterApproved(p.deviceId) && !isMyGuardianDevice(p.deviceId)) return;
           if (isBlocked(p.deviceId)) return;
           if (isNonceUsed(p.n)) return;
           markNonceUsed(p.n);
