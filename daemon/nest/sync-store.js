@@ -46,6 +46,15 @@
 // Rows of the owner's form found when the place opens go once, with a new
 // store id — the devices start from the beginning and push their whole stand.
 
+// 5719 — THE COUNT at a child's place. Still the number of rows under the
+// child's pot would tell how much the child keeps. So it stands at a multiple
+// of CHILD_ROW_BUCKET (as the child's contact register keeps 1000 rows, 5673):
+// the Nest only counts (rows and deletion notes under `child`) and says in
+// every sync answer how many are missing to the next multiple (`fill`); a
+// device of the child pushes that many filler rows, sealed and padded like any
+// entry (nest-sync-bridge.ts), and drops them when it opens a pull. The Nest
+// cannot tell a filler from an entry and keeps no note of which is which.
+
 import { randomUUID } from 'crypto';
 
 /** 5706: the one pot field of every row at a child's place (core nest_seal.rs CHILD_POT). */
@@ -54,6 +63,8 @@ export const CHILD_POT = 'child';
 const CARRIER_POT = 'delivery_order';
 /** 5706: a child's place keeps its clear stamps to the start of the hour. */
 export const CHILD_STAMP_MS = 60 * 60 * 1000;
+/** 5719: rows under the child's pot stand at a multiple of this (fillers make it up). */
+export const CHILD_ROW_BUCKET = 256;
 const floorHour = (ms) => Math.floor(ms / CHILD_STAMP_MS) * CHILD_STAMP_MS;
 
 /** Lösch-Notizen verfallen wie in der App nach 180 Tagen (device-sync-tombstones). */
@@ -177,8 +188,18 @@ export function openSyncStore(db, { child = false } = {}) {
     } catch { /* the rows are gone; the file is rebuilt next time */ }
   }
 
+  /** 5719: how many filler rows the child's devices still push (0 at an owner's place). */
+  function fillWanted() {
+    if (!child) return 0;
+    const n = db.prepare(`SELECT COUNT(*) AS n FROM sync_items WHERE pot = ?`).get(CHILD_POT).n
+      + db.prepare(`SELECT COUNT(*) AS n FROM sync_tombstones WHERE pot = ?`).get(CHILD_POT).n;
+    const target = Math.max(CHILD_ROW_BUCKET, Math.ceil(n / CHILD_ROW_BUCKET) * CHILD_ROW_BUCKET);
+    return target - n;
+  }
+
   return {
     maxSeq,
+    fillWanted,
     /** 5706: is this a child's place (the devices seal in its form)? */
     child,
 
@@ -260,7 +281,7 @@ export function openSyncStore(db, { child = false } = {}) {
       });
       run(Array.isArray(changes) ? changes : []);
       gcTombstones();
-      return { applied, refused, wrongForm, maxSeq: maxSeq() };
+      return { applied, refused, wrongForm, maxSeq: maxSeq(), ...(child ? { fill: fillWanted() } : {}) };
     },
 
     /**
@@ -308,7 +329,7 @@ export function openSyncStore(db, { child = false } = {}) {
       // On a cut page the marker may only advance to its last row — an older
       // app sets it to `maxSeq` and simply goes on from there next time.
       const upTo = more ? page[page.length - 1].r.seq : maxSeq();
-      return { maxSeq: upTo, full: s === 0, more, storeId, changes, ...(child ? { child: true } : {}) };
+      return { maxSeq: upTo, full: s === 0, more, storeId, changes, ...(child ? { child: true, fill: fillWanted() } : {}) };
     },
 
     /** 2949an: bytes the rows take (payload + ids), counted against the Nest's limit. */

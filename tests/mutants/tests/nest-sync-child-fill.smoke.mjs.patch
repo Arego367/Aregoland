@@ -1,0 +1,12 @@
+--- a/daemon/nest/sync-store.js
++++ b/daemon/nest/sync-store.js
+@@ -191,8 +191,7 @@
+   /** 5719: how many filler rows the child's devices still push (0 at an owner's place). */
+   function fillWanted() {
+     if (!child) return 0;
+-    const n = db.prepare(`SELECT COUNT(*) AS n FROM sync_items WHERE pot = ?`).get(CHILD_POT).n
+-      + db.prepare(`SELECT COUNT(*) AS n FROM sync_tombstones WHERE pot = ?`).get(CHILD_POT).n;
++    const n = db.prepare(`SELECT COUNT(*) AS n FROM sync_items WHERE pot = ?`).get(CHILD_POT).n;
+     const target = Math.max(CHILD_ROW_BUCKET, Math.ceil(n / CHILD_ROW_BUCKET) * CHILD_ROW_BUCKET);
+     return target - n;
+   }

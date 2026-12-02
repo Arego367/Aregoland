@@ -1,6 +1,6 @@
 --- a/daemon/nest/sync-store.js
 +++ b/daemon/nest/sync-store.js
-@@ -252,7 +252,7 @@
+@@ -273,7 +273,7 @@
            const existing = readItem.get(c.pot, c.id);
            if (existing && (child ? tsMs(existing.updated_at) > incoming : tsMs(existing.updated_at) >= incoming)) continue;
            // 4307j: a sealed entry keeps no clear origin (the device name is inside).

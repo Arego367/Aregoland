@@ -73,6 +73,26 @@ async function fields(keys: NestRestKeys, pot: string, id: string, child = false
   };
 }
 
+/**
+ * 5719: at a child's place the number of rows under `child` stands at a
+ * multiple of 256 (`daemon/nest/sync-store.js` CHILD_ROW_BUCKET); the Nest
+ * says how many are missing (`fill`) and a device of the child makes them up
+ * with filler rows: an entry of this pot under a random id, sealed and padded
+ * like any other (the Nest cannot tell them apart), dropped again on open.
+ */
+export const FILLER_POT = "nest_filler";
+/** At most this many fillers in one go (one bucket: a fresh place misses all of it). */
+export const FILLER_MAX = 256;
+
+/** `n` filler entries (at most FILLER_MAX), to be sealed in the child's form. */
+export function fillerChanges(n: number): NestChangeEntry[] {
+  const count = Number.isSafeInteger(n) ? Math.min(Math.max(n, 0), FILLER_MAX) : 0;
+  const at = new Date().toISOString();
+  const out: NestChangeEntry[] = [];
+  for (let i = 0; i < count; i++) out.push({ pot: FILLER_POT, id: crypto.randomUUID(), op: "upsert", updatedAt: at, item: {} } as NestChangeEntry);
+  return out;
+}
+
 /** One local change as the Nest keeps it (5706: `child` — in the form of a child's place). */
 export async function sealSyncChange(keys: NestRestKeys, c: NestChangeEntry, opts: { child?: boolean } = {}): Promise<NestChangeEntry> {
   await whenCards();

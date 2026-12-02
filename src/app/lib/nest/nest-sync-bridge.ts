@@ -36,7 +36,7 @@ import { loadIdentity, getEudiHash } from "@/app/auth/identity";
 import { getAccountSecret, getPrevAccountSecret } from "@/app/auth/account-secret";
 // 4307j: entries sealed for the Nest with its rest secret (never the account secret).
 import { nestRestKeysFor } from "@/app/lib/nest/nest-rest-secret";
-import { sealSyncChange, openSyncChange, isSealedSyncItem } from "@/app/lib/nest/nest-sync-seal";
+import { sealSyncChange, openSyncChange, isSealedSyncItem, fillerChanges, FILLER_POT } from "@/app/lib/nest/nest-sync-seal";
 import type { NestRestKeys } from "@/app/lib/nest/nest-rest-crypto";
 import { getDeviceSync, type DeviceSyncEvent, type SyncStateEvent } from "@/app/lib/device-sync";
 import { exportChangesSince, newerOwnCopies, type NestChangeEntry } from "@/app/lib/sync-engine";
@@ -358,6 +358,11 @@ export class NestSyncBridge {
     pushed[markerKey(ep)] = maxSeq;
     saveMarker(PUSHED_KEY, pushed);
     logDiag("sync", "nest push ok", `changes=${changes.length}`);
+    // 5719: a child's place says how many filler rows its count still misses.
+    if (this.childPlace.has(markerKey(ep))) {
+      const ans = await res.json().catch(() => null) as { fill?: unknown } | null;
+      await this.pushFillers(ep, keys, ans?.fill).catch(() => { /* next round */ });
+    }
   }
 
   /** Seals the changes (5706: in the form of a child's place where the Nest said so) and pushes them. */
@@ -420,7 +425,7 @@ export class NestSyncBridge {
     const bytes = new Uint8Array(await res.arrayBuffer());
     const plain = await this.decryptBytes(bytes);
     if (plain === null) return false;
-    let payload: { maxSeq?: number; full?: boolean; more?: boolean; storeId?: unknown; child?: boolean; changes?: NestChangeEntry[] };
+    let payload: { maxSeq?: number; full?: boolean; more?: boolean; storeId?: unknown; child?: boolean; fill?: unknown; changes?: NestChangeEntry[] };
     try { payload = JSON.parse(plain); } catch { return false; }
     if (payload.child === true) this.childPlace.add(key);
 
@@ -453,7 +458,8 @@ export class NestSyncBridge {
     const oldOk = !(key in loadMarker(REBOUND_KEY));
     for (const c of Array.isArray(payload.changes) ? payload.changes : []) {
       const opened = await openSyncChange(keys, c, { oldOk });
-      if (opened) changes.push(opened);
+      // 5719: a filler row only makes up the child's place's count — it goes no further.
+      if (opened && opened.pot !== FILLER_POT) changes.push(opened);
     }
     if (changes.length) {
       getDeviceSync().injectEvent(this.toStateEvent(changes, !!payload.full, payload.maxSeq ?? 0), "nest");
@@ -466,7 +472,19 @@ export class NestSyncBridge {
       pulled[key] = payload.maxSeq;
       saveMarker(PULLED_KEY, pulled);
     }
+    // 5719: at the last page a child's place says how many filler rows its count still misses.
+    if (this.childPlace.has(key) && payload.more !== true) await this.pushFillers(ep, keys, payload.fill).catch(() => { /* next round */ });
     return payload.more === true && typeof payload.maxSeq === "number" && payload.maxSeq > since;
+  }
+
+  /** 5719: makes up a child's place's row count with `fill` sealed filler rows (none at an owner's place). */
+  private async pushFillers(ep: NestDeviceEndpoint, keys: NestRestKeys, fill: unknown): Promise<void> {
+    if (!this.material || !this.childPlace.has(markerKey(ep))) return;
+    const fillers = fillerChanges(typeof fill === "number" ? fill : 0);
+    if (!fillers.length) return;
+    const res = await this.pushSealed(ep, keys, fillers, this.material.authToken);
+    this.noteAnswer(ep, res.status);
+    logDiag("sync", res.ok ? "nest child fill ok" : "nest child fill failed", `rows=${fillers.length}${res.ok ? "" : ` status=${res.status}`}`);
   }
 
   /** 5706: pushes this device's own copies that are newer than what a child's place handed back. */
