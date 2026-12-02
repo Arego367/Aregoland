@@ -1,0 +1,268 @@
+#!/bin/bash
+# The iPhone on the first Nest (cover sheet 5689) — the iPhone twin of
+# devices/steps/nest-first-galaxy-1/-2.txt (5665), for card 10 P240 (the
+# iPhone block, 5662) and every Nest point walked on the iPhone.
+#
+# The iPhone's REAL app (eu.aregoland.app, the ad-hoc build `ios-device adhoc`
+# laid on the Mac) becomes a further device of the live account the Nest-Test
+# VM's FIRST Nest is paired to (the Linux VM's app, 4237). No Nest pairing and
+# no relay: the account secret comes with the device link, the Nest asks the
+# server for its account's devices for every wake, and the Nest's ONE address
+# http://127.0.0.1:8765 travels to the iPhone like to every device (value pot
+# nest_endpoints). On the iPhone nothing answers there — iOS has no adb reverse
+# and its loopback is its own — so the page takes the Nest's direct line
+# instead (nestFetch → overLine, 4220ax: the byte mesh's WebRTC line through
+# the signaling server, TURN when no direct way). A second, LAN address would
+# travel to every device as a second Nest; none is laid.
+#
+# Driven by the iPhone hand from inside this job (~/kz/hand/kz-hand iphone,
+# devices/hand.sh install). The test app (eu.aregoland.app.test, role
+# elternteil) must not come to the front during the walk (5662f: it did and
+# disturbed the hand), because the Linux app's device link reaches only a real
+# app standing IN FRONT. Four things pulled it there, each held here:
+#   * its own test loop (partners' calls and messages) — paused („Anhalten")
+#     at the start of part 1, resumed („Weiter") at the end of part 2; a paused
+#     role is named as paused, so its partners' reds are held back (3779);
+#   * the iPhone keeper (iphone-keeper.sh) — it starts the test app when
+#     elternteil stays silent 20 min or SpringBoard restarts: the walk lays
+#     ~/kz/iphone-walk (epoch seconds), the keeper does nothing until then;
+#   * the Mac's quiet script after EVERY job (~/kz/quiet.sh, CC's
+#     deploy/devices/quiet-mac.sh, laid by arego-ki) launches the test app —
+#     since 5689 not while ~/kz/iphone-walk holds; a quiet.sh laid before
+#     that pulls the test app forward right after part 1 (this job warns);
+#   * the hand's give-back (5690, HandTests.swift giveBackFront): a hand
+#     session that STARTED with the test app in front activates it again when
+#     it ends (3 idle minutes) — so the hand is stopped after the pause and the
+#     real app brought to the front by devicectl BEFORE the next hand session
+#     starts; that session found the real app and gives nothing back.
+#
+#   kz-device mac start <folder> nest-first-iphone 1 wipe=yes
+#       part 1: hold (60 min), test loop paused, the real app REMOVED and the
+#       same ad-hoc build installed again (its own account on the iPhone goes),
+#       first-run screens, „Vorhandenes Konto hinzufügen"; the log line
+#       `devcode = AG1d:…` is the iPhone's code — paste it WHOLE into the Linux
+#       app (`kz-device linux start <jobs> linux-clip set <code>`, Ctrl+V; never
+#       typed, never cut: 5665d). Ends with the real app in front on the screen
+#       that waits for the 6 characters.
+#   kz-device mac start <folder> nest-first-iphone 2 pair=<6 characters>
+#       part 2: the 6 characters the Linux app shows NOW (every „Gerät
+#       verbinden" makes new ones), „Verbinden", „Zurückholen", „Gerät
+#       bestätigen", the notification question answered, the Wolke (the Nest
+#       stands there, its address came from the Linux app); then the test app
+#       back in front with its loop resumed, the hold gone.
+#   kz-device mac start <folder> nest-first-iphone hold [minutes]
+#       only the hold (default 60, at most 180) — for a walk by hand in the
+#       real app (`kz-hand iphone …`); `release` ends it, the test app comes
+#       back in front and its loop goes on (`release keep` leaves the front).
+#   kz-device mac start <folder> nest-first-iphone status
+#       the hold, the ad-hoc build on the Mac and the one on the iPhone, the
+#       app in front — nothing changed.
+# Screenshots (iphone-*.png) come back in the result.
+# A test tool, never shipped (3273c).
+set -uo pipefail
+export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+BASE=$HOME/kz
+WALK=$BASE/iphone-walk
+STARTED=$BASE/iphone-keeper.started
+HAND=$BASE/hand/kz-hand
+BUILD=$BASE/adhoc-ios/Payload/Aregoland.app
+REAL=eu.aregoland.app
+TEST=eu.aregoland.app.test
+RESULT=${KZ_RESULT:-/tmp}
+# the hand lays its pictures under $TMPDIR/kz-hand
+export TMPDIR=$RESULT
+CODE_RE='AG1d:[0-9A-Za-z-]{8,64}:[A-Za-z0-9_-]{87}(:[A-Za-z0-9_-]{87})?'
+
+say() { echo "$(date -u +%H:%M:%S) $*"; }
+# the hand ends itself after 3 idle minutes; the first command after that can
+# meet the ending session („Connection reset", devices/README.md „hand") — once more
+h() {
+	local out rc
+	out=$("$HAND" iphone "$@" 2>&1); rc=$?
+	if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'Connection reset'; then
+		sleep 5
+		out=$("$HAND" iphone "$@" 2>&1); rc=$?
+	fi
+	printf '%s\n' "$out"
+	return "$rc"
+}
+# a tap/alert that may not show (first-run screens): never a failure
+try() { local out; if out=$(h "$@"); then say "  did: $*"; else say "  not there: $*"; fi; }
+must() {
+	local out
+	if out=$(h "$@"); then say "  did: $*"; return 0; fi
+	say "FAILED: $* — $(printf '%s\n' "$out" | head -2 | tr '\n' ' ')"
+	shot failed
+	h screen --no-shot | head -60
+	exit 1
+}
+shot() {
+	xcrun devicectl device capture screenshot --device "$udid" --destination "$RESULT/iphone-$1.png" >/dev/null 2>&1 &&
+		say "  picture: iphone-$1.png" || say "  no picture ($1)"
+}
+hold() {
+	local min=${1:-60}
+	case "$min" in '' | *[!0-9]*) echo "error: minutes must be a number"; exit 2 ;; esac
+	[ "$min" -le 180 ] || min=180
+	mkdir -p "$BASE"
+	# a keeper laid before 5689 knows no hold: the one beside this job replaces it
+	if ! grep -q iphone-walk "$BASE/iphone-keeper.sh" 2>/dev/null; then
+		if [ -f "${KZ_SRC:-.}/devices/iphone-keeper.sh" ]; then
+			say "hold: the installed iPhone keeper knows no hold — laying the one of this folder"
+			bash "${KZ_SRC:-.}/devices/iphone-keeper.sh" install 2>&1 | tail -4
+		else
+			echo "error: the iPhone keeper on the Mac knows no hold and this folder has none (devices/iphone-keeper.sh)"; exit 2
+		fi
+	fi
+	grep -q iphone-walk "$BASE/quiet.sh" 2>/dev/null ||
+		say "WARNING: ~/kz/quiet.sh knows no hold — it brings the test app to the front after this job (arego-ki lays CC's deploy/devices/quiet-mac.sh)"
+	echo $(($(date +%s) + min * 60)) >"$WALK"
+	say "hold: the iPhone keeper starts nothing until $(date -r "$(cat "$WALK")" '+%H:%M:%S') (Mac time)"
+}
+release() {
+	rm -f "$WALK"
+	# the keeper's silence bound counts from here: the resumed loop needs a
+	# round before elternteil sends again — no needless fresh start meanwhile
+	touch "$STARTED"
+	say "hold released"
+}
+# the test app's loop: „Testlauf ansehen" opens the sheet, `Anhalten` / `Weiter`
+loop() {
+	local want=$1
+	must launch aregoland-test
+	sleep 3
+	try tap "Testlauf ansehen"
+	sleep 2
+	if [ "$want" = pause ]; then
+		if h tap "Anhalten" >/dev/null; then say "  the test loop paused"; else say "  no „Anhalten" — paused already?"; fi
+	else
+		if h tap "Weiter" >/dev/null; then say "  the test loop goes on"; else say "  no „Weiter" — running already?"; fi
+	fi
+	sleep 1
+	try tap "Zurück"
+}
+# the real app in front WITHOUT a hand session that saw the test app first
+real_front() {
+	h stop >/dev/null
+	sleep 2
+	xcrun devicectl device process launch --device "$udid" "$REAL" 2>&1 | tail -1
+	sleep "${1:-4}"
+}
+installed_version() {
+	xcrun devicectl device info apps --device "$udid" --bundle-id "$REAL" 2>/dev/null | grep -E "$REAL" | head -1
+}
+notify_ask() {
+	# the system question for notifications (P240 needs the closed-app notice)
+	local i
+	for i in 1 2 3; do
+		h alert "Erlauben|Allow" >/dev/null && { say "  notification question: Erlauben"; return 0; }
+		sleep 2
+	done
+	return 0
+}
+
+udid=$(idevice_id -l 2>/dev/null | head -1)
+[ -n "$udid" ] || { echo "error: no iPhone on the cable"; exit 2; }
+[ -x "$HAND" ] || { echo "error: no iPhone hand at $HAND — kz-device mac start <folder> hand install iphone"; exit 2; }
+
+part=${1:-status}
+shift || true
+wipe='' pair=''
+for a in "$@"; do
+	case "$a" in
+		wipe=*) wipe=${a#wipe=} ;;
+		pair=*) pair=${a#pair=} ;;
+		keep) ;;
+		*) [ "$part" = hold ] || { echo "error: unknown word '$a'"; exit 2; } ;;
+	esac
+done
+
+case "$part" in
+	status)
+		if [ -f "$WALK" ] && [ "$(date +%s)" -lt "$(cat "$WALK")" ]; then
+			echo "hold: until $(date -r "$(cat "$WALK")" '+%H:%M:%S') (Mac time)"
+		else echo "hold: none"; fi
+		if [ -d "$BUILD" ]; then
+			echo "ad-hoc build on the Mac: $(plutil -extract CFBundleShortVersionString raw -o - "$BUILD/Info.plist") ($(plutil -extract CFBundleVersion raw -o - "$BUILD/Info.plist"))"
+		else echo "ad-hoc build on the Mac: none at $BUILD"; fi
+		echo "on the iPhone: $(installed_version)"
+		h screen --no-shot | head -3
+		exit 0
+		;;
+	hold)
+		hold "${1:-60}"
+		exit 0
+		;;
+	release)
+		release
+		[ "${1:-}" = keep ] || loop resume
+		exit 0
+		;;
+	1)
+		[ "$wipe" = yes ] || { echo "error: part 1 REMOVES the real app and its account on the iPhone — only with wipe=yes"; exit 2; }
+		[ -d "$BUILD" ] || { echo "error: no ad-hoc build at $BUILD — kz-device mac start <full folder> ios-device adhoc first"; exit 2; }
+		say "part 1: build $(plutil -extract CFBundleVersion raw -o - "$BUILD/Info.plist") on the Mac; before: $(installed_version)"
+		hold 60
+		loop pause
+		say "the real app removed and installed again"
+		xcrun devicectl device uninstall app --device "$udid" "$REAL" 2>&1 | tail -1
+		xcrun devicectl device install app --device "$udid" "$BUILD" 2>&1 | tail -2
+		say "now: $(installed_version)"
+		real_front 10
+		notify_ask
+		# language and privacy consent, each only if it shows
+		try tap "Deutsch"
+		try tap "Weiter|Continue"
+		try tap "~Ich habe die Datenschutzerklärung gelesen|~I have read the privacy policy"
+		try tap "Weiter|Continue"
+		sleep 3
+		notify_ask
+		must tap "~Vorhandenes Konto hinzufügen|~Assign this device to an account"
+		sleep 4
+		code=''
+		for _ in 1 2 3 4 5 6 7 8 9 10; do
+			code=$(h screen --no-shot | grep -oE "$CODE_RE" | head -1)
+			[ -n "$code" ] && break
+			sleep 3
+		done
+		shot devcode
+		[ -n "$code" ] || { say "FAILED: no AG1d code on the screen"; h screen --no-shot | head -60; exit 1; }
+		parts=$(printf '%s' "$code" | awk -F: '{ print NF - 1 }')
+		echo "devcode = $code"
+		say "the code: ${#code} characters, $parts parts — paste ALL of it into the Linux app"
+		say "the real app stays in front; the hold runs until part 2 (or 60 min)"
+		;;
+	2)
+		case "$pair" in [0-9A-Za-z][0-9A-Za-z][0-9A-Za-z][0-9A-Za-z][0-9A-Za-z][0-9A-Za-z]) ;;
+			*) echo "error: pair=<the 6 characters the Linux app shows now>"; exit 2 ;; esac
+		hold 60
+		# part 1 left the real app in front; launch only makes sure of it
+		real_front 3
+		if ! h tap "~Code vom anderen Gerät|~Code from the other device" >/dev/null; then
+			say "  no code field by its label — typing into it by name"
+		fi
+		must type "$pair" --into "~Code vom anderen Gerät|~Code from the other device"
+		sleep 1
+		must tap "Verbinden|Connect"
+		# „Neues Gerät — was soll zurückkommen?": everything comes back (3495as)
+		sleep 3
+		try tap "Zurückholen"
+		must wait "Menschen|People" --secs 90
+		try tap "Gerät bestätigen|Confirm device"
+		notify_ask
+		sleep 5
+		shot linked
+		must tap "Wolke|Cloud"
+		sleep 20
+		h screen --no-shot | head -40
+		shot wolke
+		say "the iPhone is a device of the live account; the test app comes back"
+		release
+		loop resume
+		;;
+	*)
+		echo "error: nest-first-iphone 1 wipe=yes | 2 pair=<6> | hold [min] | release [keep] | status"
+		exit 2
+		;;
+esac
+exit 0

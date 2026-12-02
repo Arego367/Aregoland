@@ -50,6 +50,14 @@
 #       anew at once (the cure for the full table and for a dead WebRTC)
 #   kz-device mac start <folder> iphone-keeper silence   how long elternteil
 #       has been silent, nothing changed
+#
+# A walk in the REAL app (5689): while ~/kz/iphone-walk holds a time still to
+# come (epoch seconds, laid by devices/nest-first-iphone.sh `hold` / part 1),
+# every round does nothing — no start, no renewal. A walk there leaves the
+# test app in the background on purpose (the device link reaches only the
+# real app in front); a start of the test app would pull it to the front in
+# the middle of the walk (5662f). The hold ends by itself at its time, so a
+# walk that died leaves no keeper asleep for good.
 #   (no word)                                             one round — launchd's call
 # Bash 3.2 (macOS): no associative arrays, no mapfile.
 set -uo pipefail
@@ -60,6 +68,7 @@ STATE=$BASE/iphone-keeper.springboard
 NET_LOOK=$BASE/iphone-keeper.netlook   # mtime = the last log read
 NET_RENEW=$BASE/iphone-keeper.netrenew # mtime = the last renewal
 STARTED=$BASE/iphone-keeper.started    # mtime = the keeper's last start of the app
+WALK=$BASE/iphone-walk                  # 5689: epoch seconds a walk in the real app holds the keeper back
 # 5487: the role the test app holds, and how long it may stay silent — the
 # longest scenario waits about 6 minutes on its partner (as the Mac, 4069)
 ROLE=elternteil
@@ -179,6 +188,12 @@ esac
 
 # a job drives the devices right now — its own starts are its business
 [ -f "$BASE/runner.lock/current" ] && exit 0
+# 5689: a walk in the real app holds the keeper back until its time
+walk_until=$(cat "$WALK" 2>/dev/null | tr -cd '0-9')
+if [ -n "$walk_until" ] && [ "$(date +%s)" -lt "$walk_until" ]; then
+	say "walk in the real app until $(date -r "$walk_until" '+%H:%M:%S') — nothing started"
+	exit 0
+fi
 udid=$(idevice_id -l 2>/dev/null | head -1)
 [ -n "$udid" ] || { say "no iPhone on the cable"; exit 0; }
 procs=$(xcrun devicectl device info processes --device "$udid" 2>/dev/null)
