@@ -9579,6 +9579,14 @@
             "withdraw": "Einladung zurückgezogen, Platz ist weg"
           }
         },
+        "nest-place-recovery": {
+          "title": "Konto-Rettung im Nest nur mit der Marke finden",
+          "steps": {
+            "state": "Nest nennt die Marke der hinterlegten Rettung",
+            "fetch": "Rettung kommt allein mit der Marke, ohne Platz-Angabe",
+            "foreign": "Fremde Marke wird abgewiesen"
+          }
+        },
         "person-voucher": {
           "title": "Weiteres Gerät nur mit Nachweis",
           "steps": {
