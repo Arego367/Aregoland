@@ -236,6 +236,14 @@ import { fileReceivedAttachment, getAttachment, isAttachmentSenderAdmitted, load
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { applyIncomingFamilyRound, getFamilyRound, flushFamilyRoundPendingQueue, removeFamilyRoundByAckIds } from "@/app/lib/family-round";
+import {
+  isNestInvite, loadNestAnswerPending, loadNestInvitePending, nestAnswerReceipts, nestInviteReceipts, removeNestAnswerPending,
+  removeNestInvitePending, removeNestInvitesByAckIds, takeNestInvite, takeNestInviteAnswer,
+} from "@/app/lib/nest/nest-invite";
+import {
+  NEST_ANSWER_MALFORMED_WHY, NEST_ANSWER_STRANGER_WHY, NEST_ANSWER_UNKNOWN_WHY, NEST_ANSWER_UNREACHABLE_WHY,
+  NEST_INVITE_MALFORMED_WHY, NEST_INVITE_NOT_CONTACT_WHY, NEST_INVITE_NOT_OWNER_WHY, NEST_INVITE_NOT_STORED_WHY,
+} from "@/app/lib/receipt-verdict";
 import { isUnknownSender, loadUnknownPolicy, shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
 import { groupRingRefusal } from "@/app/lib/group-call-ring-gate";
 import { readGroupCallLive, fileGroupCallLive } from "@/app/lib/group-call-live";
@@ -1496,6 +1504,42 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }, roomId);
     }
 
+    // 5737c: the Nest invitations and declines waiting for this line (house
+    // queues in the travelling pot), sent in the name of THIS device; cleared
+    // only by the receipt (`ack`), so every send carries its id.
+    async function flushPendingNestInvites(roomId: string) {
+      const me = ownIdentityForRoom(roomId);
+      if (!me) return;
+      if (loadNestInvitePending(roomId).length) {
+        nestInviteReceipts.ensureDeadlines(roomId);
+        await flushReceiptQueue({
+          roomId,
+          ops: nestInviteReceipts,
+          peerAcknowledges: true,
+          items: loadNestInvitePending(roomId),
+          send: (item, ob, marks) => resendFromQueue(
+            { kind: 'nest-invite', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+            (raum) => manager.sendNestInvite(raum, { _t: 'nest_invite', senderDeviceId: me.deviceId, invite: item, ...kennung(ob) }),
+          ),
+          clearOnSendOk: (item) => { removeNestInvitePending(roomId, item); },
+        });
+      }
+      if (loadNestAnswerPending(roomId).length) {
+        nestAnswerReceipts.ensureDeadlines(roomId);
+        await flushReceiptQueue({
+          roomId,
+          ops: nestAnswerReceipts,
+          peerAcknowledges: true,
+          items: loadNestAnswerPending(roomId),
+          send: (item, ob, marks) => resendFromQueue(
+            { kind: 'nest-invite-answer', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+            (raum) => manager.sendNestInviteAnswer(raum, { _t: 'nest_invite_answer', senderDeviceId: me.deviceId, answer: item, ...kennung(ob) }),
+          ),
+          clearOnSendOk: (item) => { removeNestAnswerPending(roomId, item); },
+        });
+      }
+    }
+
     // Räume-Aufgaben-Outbox (1158a) — pro Peer-Room nachreichen
     // Shared with the mount drain (use-calendar-sync-outbox): one flush per room at a time.
     function flushPendingRoomTasks(roomId: string) {
@@ -2311,6 +2355,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         ['moment-media-asks', flushMomentMediaAsks],
         ['pocket-money', flushPendingPocketMoney],
         ['family-round', flushPendingFamilyRound],
+        ['nest-invite', flushPendingNestInvites],
         ['group-areas', flushPendingGroupAreas],
         ['pinboard', flushPendingPinboard],
         ['bring', flushPendingBring],
@@ -3876,6 +3921,41 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!isMyChild(childId)) return notYetFiled(FAMILY_ROUND_NOT_MY_CHILD_WHY);
       applyIncomingFamilyRound(msg.round);
       return FILED;
+    });
+
+    // 5737c: a Nest invitation (10.77) — taken only from a contact (the sender
+    // bound to the line's peer, the peer one of my contacts) and only when the
+    // owner it names is the sender's account. A sister device of the owner may
+    // deliver it (the travelling pot): it is bound to the owner's account.
+    manager.onNestInvite((roomId, msg) => {
+      if (!msg?.invite || !isNestInvite(msg.invite)) return neverFiled(NEST_INVITE_MALFORMED_WHY);
+      const me = ownIdentityForRoom(roomId);
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!loadContacts().some((c) => c.deviceId === peerId || isSenderAccountProven(c.deviceId, peerId))) return notYetFiled(NEST_INVITE_NOT_CONTACT_WHY);
+      const owner = msg.invite.ownerDeviceId;
+      if (owner !== msg.senderDeviceId && !isSenderAccountProven(owner, msg.senderDeviceId)) return notYetFiled(NEST_INVITE_NOT_OWNER_WHY);
+      return takeNestInvite(msg.invite) ? FILED : notYetFiled(NEST_INVITE_NOT_STORED_WHY);
+    });
+
+    // 5737c: the contact's decline — the owner's device withdraws the place,
+    // only for an offer this account made to that person and only while it is
+    // still an invitation (`takeNestInviteAnswer`).
+    manager.onNestInviteAnswer(async (roomId, msg) => {
+      if (!msg?.answer) return neverFiled(NEST_ANSWER_MALFORMED_WHY);
+      const me = ownIdentityForRoom(roomId);
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      switch (await takeNestInviteAnswer(msg.answer, msg.senderDeviceId)) {
+        case "withdrawn":
+        case "claimed": return FILED;
+        case "malformed": return neverFiled(NEST_ANSWER_MALFORMED_WHY);
+        case "stranger": return neverFiled(NEST_ANSWER_STRANGER_WHY);
+        case "unknown": return notYetFiled(NEST_ANSWER_UNKNOWN_WHY);
+        case "unreachable": return notYetFiled(NEST_ANSWER_UNREACHABLE_WHY);
+      }
     });
 
     // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit
@@ -5577,6 +5657,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       removeShoppingByAckIds(roomId, ackIds); // 4350c: Einkaufsliste
       removePocketMoneyByAckIds(roomId, ackIds); // 4350d: Taschengeld
       removeFamilyRoundByAckIds(roomId, ackIds); // 4350e: Familien-Runde
+      removeNestInvitesByAckIds(roomId, ackIds); // 5737c: Nest-Einladung und Absage
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
       // Behauptung. Das Ziel steht in der Kennung selbst; die Gegenseite hat sie

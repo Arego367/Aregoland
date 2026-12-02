@@ -17,6 +17,7 @@ import { readWireReply, type WireReply } from "@/app/lib/reply-quote";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import type { FoodOffer } from "@/app/lib/food-offers";
 import type { MealSuggestion } from "@/app/lib/meal-suggestions";
+import type { NestInvite, NestInviteAnswer } from "@/app/lib/nest/nest-invite";
 import {
   generateEphemeralKeyPair,
   exportECDHPublicKey,
@@ -143,6 +144,9 @@ export const SEND_WAY_KINDS = {
   sendPocketMoneyEntry: ['pocket-money'],
   sendPocketMoneyRequest: ['pocket-money'],
   sendFamilyRound: ['family-round'],
+  // 5737c: the Nest invitation and its answer.
+  sendNestInvite: ['nest-invite'],
+  sendNestInviteAnswer: ['nest-invite-answer'],
   sendAbsenceRelay: ['absence'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
@@ -1662,6 +1666,20 @@ export interface GroupCallKeyMessage {
  * gelesen; es bleibt nur, weil ein Empfänger auf älterem Stand eine Runde ohne
  * das Feld verwirft (`family-round.ts`).
  */
+/** 5737c: a place on the owner's Nest offered to a contact (row `nest-invite`, `nest-invite.ts`, card 10 10.77). */
+export interface NestInviteMessage {
+  _t: 'nest_invite';
+  senderDeviceId: string;
+  invite: NestInvite;
+}
+
+/** 5737c: the contact's decline back to the owner (row `nest-invite-answer`). */
+export interface NestInviteAnswerMessage {
+  _t: 'nest_invite_answer';
+  senderDeviceId: string;
+  answer: NestInviteAnswer;
+}
+
 export interface FamilyRoundMessage {
   _t: 'family_round';
   senderDeviceId: string;
@@ -2574,6 +2592,8 @@ export class P2PManager {
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => ReceiptResult) | null = null;
   private familyRewardCb: ((roomId: string, msg: FamilyRewardMessage) => ReceiptResult) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => ReceiptResult) | null = null;
+  private nestInviteCb: ((roomId: string, msg: NestInviteMessage) => ReceiptResult) | null = null;
+  private nestInviteAnswerCb: ((roomId: string, msg: NestInviteAnswerMessage) => ReceiptResult) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: Map<number, string>; received: number; mediaKind: MomentMediaKind; mediaBytes?: number; lastAt: number; ob?: string; small?: { originalBytes: number } }>();
@@ -3069,6 +3089,9 @@ export class P2PManager {
   onFamilyReward(cb: (roomId: string, msg: FamilyRewardMessage) => ReceiptResult) { this.familyRewardCb = cb; }
   /** 4350e: the handler says what became of the round (its verdict) — the sender's receipt hangs on it. */
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => ReceiptResult) { this.familyRoundCb = cb; }
+  /** 5737c: the handler says what became of the invitation / the decline — the sender's receipt hangs on it. */
+  onNestInvite(cb: (roomId: string, msg: NestInviteMessage) => ReceiptResult) { this.nestInviteCb = cb; }
+  onNestInviteAnswer(cb: (roomId: string, msg: NestInviteAnswerMessage) => ReceiptResult) { this.nestInviteAnswerCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => ReceiptResult) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => ReceiptResult) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => ReceiptResult) { this.roomTaskRemoveCb = cb; }
@@ -5239,6 +5262,28 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_round');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** 5737c: a Nest invitation to one device of the contact; without a line it goes to that device's Nest. */
+  async sendNestInvite(room: SendRoom, msg: NestInviteMessage & { _ob?: string }): Promise<boolean> {
+    return this.sendNestInviteFrame(this.ausweis(room, 'sendNestInvite'), 'nest_invite', msg);
+  }
+
+  /** 5737c: the contact's decline to one device of the owner. */
+  async sendNestInviteAnswer(room: SendRoom, msg: NestInviteAnswerMessage & { _ob?: string }): Promise<boolean> {
+    return this.sendNestInviteFrame(this.ausweis(room, 'sendNestInviteAnswer'), 'nest_invite_answer', msg);
+  }
+
+  private async sendNestInviteFrame(roomId: string | null, tag: 'nest_invite' | 'nest_invite_answer', msg: object): Promise<boolean> {
+    if (roomId === null) return false;
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, tag, () => JSON.stringify(msg));
+    if (await this.chatFailClosed(roomId)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), tag);
       c.channel.send(encrypted);
       return true;
     } catch { return false; }

@@ -11,7 +11,11 @@ import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { addMomentPending, addMomentPendingMany, removeMomentPending, inlineMomentMedia, momentSmallForWire, sendingGroupIdOfMoment, type Moment } from '@/app/lib/moments';
 import { addPocketMoneyPending, removePocketMoneyPending, type PocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
 import { addFamilyRoundPending, removeFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round';
-import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage } from '@/app/lib/p2p-manager';
+import {
+  addNestAnswerPending, addNestInvitePending, removeNestAnswerPending, removeNestInvitePending,
+  NEST_INVITE_ANSWER_SEND_EVENT, NEST_INVITE_SEND_EVENT, type NestInvite, type NestInviteAnswer,
+} from '@/app/lib/nest/nest-invite';
+import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage, NestInviteMessage, NestInviteAnswerMessage } from '@/app/lib/p2p-manager';
 import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
 import { deliver, makeAckId, receiptIdToward, type AckId, type DeliveryKind, type DeliveryTarget } from "@/app/lib/delivery-pipeline";
@@ -1269,6 +1273,41 @@ export function useCalendarSyncOutbox(opts: {
       });
     };
 
+    // 5737c: the Nest invitation (10.77) to every device of the contact, and
+    // the contact's decline to every device of the owner — through the
+    // delivery door (rows `nest-invite`, `nest-invite-answer`): parked in the
+    // travelling pot before sending (one per place and line), cleared only by
+    // the receipt (no capability: a device that does not know the invitation
+    // cannot take the place), without a line to the recipient's Nest.
+    const onSendNestInvite = async (e: Event) => {
+      const detail = (e as CustomEvent<{ invite: NestInvite; contactDeviceId: string }>).detail;
+      if (!detail?.invite || !detail.contactDeviceId || detail.contactDeviceId === myDeviceId) return;
+      const msg: NestInviteMessage = { _t: 'nest_invite', senderDeviceId: myDeviceId, invite: detail.invite };
+      const { waker } = sideOf(identity);
+      await deliver("nest-invite", { fromDeviceId: myDeviceId, anchors: [detail.contactDeviceId] }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: () => true,
+        park: (t, ack) => addNestInvitePending(t.roomId, detail.invite, ack),
+        unpark: (t) => { removeNestInvitePending(t.roomId, detail.invite); },
+        send: (t, ack) => manager.sendNestInvite(t.room, ack ? { ...msg, _ob: ack } : msg),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
+    };
+    const onSendNestInviteAnswer = async (e: Event) => {
+      const detail = (e as CustomEvent<{ answer: NestInviteAnswer; ownerDeviceId: string }>).detail;
+      if (!detail?.answer || !detail.ownerDeviceId || detail.ownerDeviceId === myDeviceId) return;
+      const msg: NestInviteAnswerMessage = { _t: 'nest_invite_answer', senderDeviceId: myDeviceId, answer: detail.answer };
+      const { waker } = sideOf(identity);
+      await deliver("nest-invite-answer", { fromDeviceId: myDeviceId, anchors: [detail.ownerDeviceId] }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: () => true,
+        park: (t, ack) => addNestAnswerPending(t.roomId, detail.answer, ack),
+        unpark: (t) => { removeNestAnswerPending(t.roomId, detail.answer); },
+        send: (t, ack) => manager.sendNestInviteAnswer(t.room, ack ? { ...msg, _ob: ack } : msg),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
+    };
+
     // Bereichs-Einschalt-Stand (11.17): geteilt an alle Gruppen-Mitglieder-Geräte.
     const onSendGroupAreas = async (e: Event) => {
       const detail = (e as CustomEvent<{ config: GroupAreaConfig; recipientDeviceIds: string[] }>).detail;
@@ -1504,6 +1543,8 @@ export function useCalendarSyncOutbox(opts: {
     listenEarly(window, 'aregoland-send-budget-item', onSendBudgetItem, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-pocket-money-config', onSendPocketMoneyConfig, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-family-round', onSendFamilyRound, 'use-calendar-sync-outbox');
+    listenEarly(window, NEST_INVITE_SEND_EVENT, onSendNestInvite, 'use-calendar-sync-outbox');
+    listenEarly(window, NEST_INVITE_ANSWER_SEND_EVENT, onSendNestInviteAnswer, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-family-reward', onSendFamilyReward, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-group-areas', onSendGroupAreas, 'use-calendar-sync-outbox');
     // Anhang (11.20): chunked P2P an alle Gruppen-Mitglieder-Geräte.
@@ -1646,6 +1687,8 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-budget-item', onSendBudgetItem);
       window.removeEventListener('aregoland-send-attachment', onSendAttachment);
       window.removeEventListener('aregoland-send-family-round', onSendFamilyRound);
+      window.removeEventListener(NEST_INVITE_SEND_EVENT, onSendNestInvite);
+      window.removeEventListener(NEST_INVITE_ANSWER_SEND_EVENT, onSendNestInviteAnswer);
       window.removeEventListener('aregoland-send-family-reward', onSendFamilyReward);
       window.removeEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
       window.removeEventListener('aregoland-send-pocket-money-request', onSendPocketMoneyRequest);

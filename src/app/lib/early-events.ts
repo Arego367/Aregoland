@@ -92,6 +92,9 @@ export const EARLY_EVENTS: Readonly<Record<EarlyTarget, readonly string[]>> = {
     "aregoland-send-moment-comment",
     "aregoland-send-moment-react",
     "aregoland-send-moment-revoke",
+    // 5737c: the Nest invitation and its decline (nest-invite.ts).
+    "aregoland-send-nest-invite",
+    "aregoland-send-nest-invite-answer",
     "aregoland-send-pinboard",
     "aregoland-send-pocket-money-config",
     "aregoland-send-pocket-money-entry",

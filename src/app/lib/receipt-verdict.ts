@@ -465,6 +465,31 @@ export const POCKET_MONEY_NO_GUARDIANS_WHY =
 export const POCKET_MONEY_NOT_IN_ROUND_WHY =
   "Taschengeld: der Absender steht (noch) nicht in der Verwalter-Liste des Kindes und ist an keinen ihrer Einträge konto-gebunden (`isSenderAccountProven`) — eine neuere Runde des Kindes oder die belegte Geräte-Liste kann ohne sein Zutun ankommen. Darum keine Quittung: das Paket soll wiederkommen.";
 
+/** 5737c: a Nest invitation that is not of the Nest's shape, or past its time. */
+export const NEST_INVITE_MALFORMED_WHY =
+  "Die Nest-Einladung hat nicht die Form, die das Nest ihr gibt, oder ihre Zeit ist um (`isNestInvite`). Dasselbe Paket noch einmal bliebe dasselbe.";
+/** 5737c: the invitation comes from no contact of mine (yet). */
+export const NEST_INVITE_NOT_CONTACT_WHY =
+  "Die Nest-Einladung kommt (noch) nicht nachweislich von einem Kontakt — der Kontakt oder seine belegte Geräte-Liste kann ohne Zutun des Absenders ankommen. Darum keine Quittung.";
+/** 5737c: the owner the invitation names is not (yet) the sender's account. */
+export const NEST_INVITE_NOT_OWNER_WHY =
+  "Die Nest-Einladung nennt einen Besitzer, der (noch) nicht nachweislich zum Konto des Absenders gehört (`isSenderAccountProven`). Die belegte Geräte-Liste kann ankommen; darum keine Quittung.";
+/** 5737c: the invitation could not be stored here. */
+export const NEST_INVITE_NOT_STORED_WHY =
+  "Die Nest-Einladung konnte hier nicht abgelegt werden (Speicher). Darum keine Quittung: sie soll wiederkommen.";
+/** 5737c: a decline that is not of its shape. */
+export const NEST_ANSWER_MALFORMED_WHY =
+  "Die Antwort auf eine Nest-Einladung hat nicht ihre Form (nur „abgelehnt\" ist eine Antwort). Dasselbe Paket noch einmal bliebe dasselbe.";
+/** 5737c: no note of this offer on this device (yet). */
+export const NEST_ANSWER_UNKNOWN_WHY =
+  "Zu dieser Antwort liegt hier (noch) keine Notiz einer Nest-Einladung — ein anderes eigenes Gerät kann sie gemacht haben und die Notiz noch schicken (Topf `nest_invite_sent`). Darum keine Quittung.";
+/** 5737c: the decline comes from another person than the one invited. */
+export const NEST_ANSWER_STRANGER_WHY =
+  "Die Antwort kommt nicht von der Person, der der Platz angeboten wurde. Der Platz bleibt; dasselbe Paket noch einmal änderte nichts.";
+/** 5737c: the own Nest did not answer, the place could not be withdrawn yet. */
+export const NEST_ANSWER_UNREACHABLE_WHY =
+  "Das eigene Nest war für das Zurückziehen des Platzes nicht erreichbar. Darum keine Quittung: die Antwort soll wiederkommen.";
+
 /** 4350e: a family round packet without its round. */
 export const FAMILY_ROUND_MALFORMED_WHY =
   "Das Familien-Runden-Paket trägt keine Runde. Dasselbe Paket noch einmal bliebe leer.";

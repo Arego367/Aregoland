@@ -34,6 +34,7 @@
 import { definePot, registerJsonArrayPot, syncUpsert } from "@/app/lib/sync-engine";
 import { localKey, readLocalList, writeLocal } from "@/app/lib/local-store";
 import type { AckId } from "@/app/lib/delivery-pipeline";
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { registerAskSource } from "@/app/lib/delivery-ask";
 import {
   announceCirclePending, receiptQueue, stampReceipt, type ReceiptQueueOps, type WithReceipt,
@@ -74,7 +75,7 @@ export interface NestInvite {
   /** A child's place (10.80): the child's device takes it by itself. */
   child: boolean;
   /** The name the owner sends along. */
-  ownerName: string;
+  ownerName: ShareableName;
   /** The owner's device that opened the place. */
   ownerDeviceId: string;
   sentAt: string;
@@ -356,7 +357,7 @@ export async function inviteToNest(opts: {
   name: string;
   child: boolean;
   share: number | null;
-  ownerName: string;
+  ownerName: ShareableName;
   ownerDeviceId: string;
   now?: number;
 }): Promise<{ ok: true; invite: NestInvite } | { ok: false; reason: NestInviteRefusal }> {
@@ -500,6 +501,12 @@ function opsOf<T extends object>(queue: Queue): ReceiptQueueOps<T> {
 }
 
 export const nestInviteReceipts: ReceiptQueueOps<NestInvite> = opsOf<NestInvite>("nest-invite");
+
+/** A receipt came back on this line — clear the invitation or decline that waited for it. */
+export function removeNestInvitesByAckIds(roomId: string, ackIds: readonly string[]): number {
+  if (!ackIds.length || !targetOfRoom(roomId)) return 0;
+  return nestInviteReceipts.removeByAckIds(roomId, ackIds) + nestAnswerReceipts.removeByAckIds(roomId, ackIds);
+}
 export const nestAnswerReceipts: ReceiptQueueOps<NestInviteAnswer> = opsOf<NestInviteAnswer>("nest-invite-answer");
 
 for (const ops of [nestInviteReceipts, nestAnswerReceipts] as ReceiptQueueOps<object>[]) {

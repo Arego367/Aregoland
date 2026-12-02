@@ -135,6 +135,10 @@ const CONTENT_SENDS = [
   // caller repeats it every 20 s while the call runs and marks a member told
   // only on `true` (App.tsx groupCallLiveToldRef).
   'sendGroupCallLive',
+  // 5737c: the Nest invitation carries the place's claim and key half; the
+  // decline names the place. Both wait in their house queues (nest-invite.ts)
+  // and go with the 'connected' flush (flushPendingNestInvites).
+  'sendNestInvite', 'sendNestInviteAnswer',
 ];
 
 /**
