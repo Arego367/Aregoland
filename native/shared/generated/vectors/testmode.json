@@ -26389,6 +26389,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-guest-place",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-sign-in",
             "st": "reihe"
           },
@@ -27328,6 +27332,10 @@
           },
           {
             "id": "connection.nest-mail-padded",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-guest-place",
             "st": "reihe"
           },
           {
@@ -28298,6 +28306,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-guest-place",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-sign-in",
             "st": "reihe"
           },
@@ -29247,6 +29259,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-guest-place",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-sign-in",
             "st": "reihe"
           },
@@ -30179,6 +30195,10 @@
           },
           {
             "id": "connection.nest-mail-padded",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-guest-place",
             "st": "reihe"
           },
           {
@@ -30648,6 +30668,7 @@
           "connection.folder-sync-round",
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
+          "connection.nest-guest-place",
           "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
@@ -30833,6 +30854,7 @@
           "connection.folder-sync-round",
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
+          "connection.nest-guest-place",
           "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
@@ -31018,6 +31040,7 @@
           "connection.folder-sync-round",
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
+          "connection.nest-guest-place",
           "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
@@ -31214,6 +31237,7 @@
           "connection.folder-sync-round",
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
+          "connection.nest-guest-place",
           "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
@@ -31423,6 +31447,7 @@
           "connection.folder-sync-round",
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
+          "connection.nest-guest-place",
           "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
@@ -33975,6 +34000,20 @@
         "row",
         "plan",
         "open"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-guest-place",
+      "needs": [],
+      "sections": [
+        "10.77",
+        "10.75"
+      ],
+      "steps": [
+        "voucher",
+        "open",
+        "withdraw"
       ]
     },
     {
