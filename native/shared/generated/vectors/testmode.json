@@ -26653,6 +26653,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.soft-block",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -27600,6 +27604,10 @@
           },
           {
             "id": "house.version-sync",
+            "st": "reihe"
+          },
+          {
+            "id": "house.soft-block",
             "st": "reihe"
           },
           {
@@ -28590,6 +28598,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.soft-block",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -29551,6 +29563,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.soft-block",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -30495,6 +30511,10 @@
           },
           {
             "id": "house.version-sync",
+            "st": "reihe"
+          },
+          {
+            "id": "house.soft-block",
             "st": "reihe"
           },
           {
@@ -30766,6 +30786,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
+          "house.soft-block",
           "house.line",
           "house.booking",
           "house.leave",
@@ -30954,6 +30975,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
+          "house.soft-block",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31149,6 +31171,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
+          "house.soft-block",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31350,6 +31373,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
+          "house.soft-block",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31564,6 +31588,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
+          "house.soft-block",
           "house.line",
           "house.booking",
           "house.leave",
@@ -34746,6 +34771,20 @@
         "bounded",
         "cut",
         "removal"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.soft-block",
+      "needs": [],
+      "sections": [
+        "6.65"
+      ],
+      "steps": [
+        "active",
+        "self",
+        "kept",
+        "mark"
       ]
     },
     {
