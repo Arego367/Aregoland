@@ -72,7 +72,7 @@ import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import RescueBeforeWipeDialog from "./RescueBeforeWipeDialog";
 import {
   buildDeviceAddQrPayload,
-  decodeReceivedAccountAnchor,
+  decodeReceivedAccountAnchorWithProof,
   sendAccountAnchorAck,
   DEVICE_ADD_ANCHOR_EVENT,
 } from "@/app/lib/device-pairing";
@@ -208,7 +208,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
       const from = detail?.from;
       if (typeof sealed !== "string" || !sealed) return;
       // 1301ab: nur entschlüsseln und ablegen — übernommen wird erst mit Code.
-      void decodeReceivedAccountAnchor(sealed).then((decoded) => {
+      void decodeReceivedAccountAnchorWithProof(sealed).then((decoded) => {
         if (processed.current) return;
         inbox.current.add({ ...decoded, from: typeof from === "string" && from ? from : null });
         setLegacySeen(inbox.current.hasLegacy);

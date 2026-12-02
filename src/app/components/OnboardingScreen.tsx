@@ -19,7 +19,7 @@ import { markOnboardingDone } from "@/app/auth/fsk";
 import FskLevelChoice from "./FskLevelChoice";
 import {
   buildDeviceAddQrPayload,
-  decodeReceivedAccountAnchor,
+  decodeReceivedAccountAnchorWithProof,
   sendAccountAnchorAck,
   DEVICE_ADD_ANCHOR_EVENT,
 } from "@/app/lib/device-pairing";
@@ -404,7 +404,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
       // 1301ab: entschlüsseln und ablegen — beigetreten wird hier NICHT. Ein
       // Anker, der sich nicht öffnen lässt, war nicht für dieses Gerät und
       // bleibt draußen.
-      void decodeReceivedAccountAnchor(sealed).then((decoded) => {
+      void decodeReceivedAccountAnchorWithProof(sealed).then((decoded) => {
         if (deviceProcessed.current) return;
         deviceInbox.current.add({ ...decoded, from: typeof from === "string" && from ? from : null });
         setDeviceLegacySeen(deviceInbox.current.hasLegacy);

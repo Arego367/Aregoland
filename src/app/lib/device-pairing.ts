@@ -623,7 +623,7 @@ export function waitForAccountAnchorAck(
  * Software-Schlüssel hat (Hardware-Schlüssel können nicht per ECDH entschlüsseln)
  * oder der Anker nicht entschlüsselbar/gültig ist.
  */
-export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null; proofFp: unknown; linkProof: PersonLinkVoucher | null }> {
+async function openReceivedAccountAnchor(sealed: string): Promise<{ read: ReadAnchor; plain: string }> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
   // 876y: Ein Gerät mit HARDWARE-Identität (Android-Keystore/WebAuthn) hat keinen
@@ -648,8 +648,23 @@ export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eud
     if (err instanceof CoreRefused) throw new Error("device_pairing_bad_anchor");
     throw err;
   }
-  const read = JSON.parse(text) as { eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null; proofFp: unknown };
-  // 5713: the sender's voucher for this device (additive; null from older senders).
+  return { read: JSON.parse(text) as ReadAnchor, plain };
+}
+
+type ReadAnchor = { eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null; proofFp: unknown };
+
+/** Opens a received anchor and reads it (the core's `readAnchor`; its shape is pinned by the native vectors). */
+export async function decodeReceivedAccountAnchor(sealed: string): Promise<ReadAnchor> {
+  return (await openReceivedAccountAnchor(sealed)).read;
+}
+
+/**
+ * 5713: the same, plus the sender's voucher for this device's link
+ * (`link_proof`, additive; null from older senders). Read here beside the
+ * core's record, which does not know the field.
+ */
+export async function decodeReceivedAccountAnchorWithProof(sealed: string): Promise<ReadAnchor & { linkProof: PersonLinkVoucher | null }> {
+  const { read, plain } = await openReceivedAccountAnchor(sealed);
   let linkProof: PersonLinkVoucher | null = null;
   try { linkProof = personVoucherOf((JSON.parse(plain) as { link_proof?: unknown }).link_proof); } catch { linkProof = null; }
   return { ...read, linkProof };
