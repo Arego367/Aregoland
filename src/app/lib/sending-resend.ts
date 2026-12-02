@@ -13,7 +13,7 @@
  */
 
 import { loadOrdersOfFamily, resendOrder, roomOfTarget } from "@/app/lib/delivery-queue";
-import { loadAllPendingFiles, loadHistory, loadPersistedChats, resendPendingFile, savePendingMessage } from "@/app/lib/chats";
+import { type StoredMessage, loadAllPendingFiles, loadHistory, loadPersistedChats, pendingFileHasBytes, resendPendingFile, savePendingFile, savePendingMessage } from "@/app/lib/chats";
 import { dropEndedCircleEntries, reopenEndedCircleEntries } from "@/app/lib/circle-receipt-queues";
 import {
   chatSending, circleSending, dropSendingRecords, endedTargetsOf, listItemStatusPrefix, readSending, readSendingsWithPrefix,
@@ -73,7 +73,7 @@ export async function resendChatSending(msgId: string, now: number = Date.now())
     const { roomId } = files[i];
     if (await resendPendingFile(roomId, msgId, now)) rooms.add(roomId);
   }
-  if (msgId) for (const room of reparkLeftText(msgId)) rooms.add(room);
+  if (msgId) for (const room of await reparkLeftSending(msgId)) rooms.add(room);
   const list = [...rooms];
   if (list.length > 0 && typeof window !== "undefined") {
     try {
@@ -87,32 +87,62 @@ export async function resendChatSending(msgId: string, now: number = Date.now())
  * 3644 (ceo 3644t): the text orders of this sending that ENDED and already left
  * the queue (7 days after the end; the mark stands in the ledger) — „Erneut
  * senden“ parks the text anew from the message itself, to exactly those
- * targets. Only a text: a file's bytes left with its order, and its menu names
- * that instead (`bytesGone`). The quote of a reply does not go along again.
+ * targets. The quote of a reply does not go along again.
+ *
+ * 5743: a file's ended order leaves the same way — its bytes do not leave with
+ * it, they stay in the media store under the message's `mediaId`. So a file of
+ * mine is parked anew from there (the same `msgId`, a fresh order and
+ * deadline), as long as its bytes are still on THIS device; where they are
+ * gone nothing is parked and the menu names that instead (`bytesGone`,
+ * `sending-read.ts`).
  */
-function reparkLeftText(msgId: string): string[] {
+async function reparkLeftSending(msgId: string): Promise<string[]> {
   const record = readSending(chatSending(msgId));
-  let found: { mine: boolean; plainText: boolean; group: string | null } | null = null;
-  let message: { text: string; at?: number; groupId?: string } | null = null;
+  // `file` goes along only when true — a text never depends on it.
+  let found: { mine: boolean; plainText: boolean; file?: true; group: string | null } | null = null;
+  let message: StoredMessage | null = null;
+  let groupId: string | undefined;
   if (record) {
     for (const chat of loadPersistedChats()) {
       const m = loadHistory(chat.roomId).find((x) => x.id === msgId);
       if (!m) continue;
-      found = { mine: m.sender === "me", plainText: m.type === "text" && !m.mediaId && !m.fileData, group: chat.isGroup ? chat.id : null };
-      message = { text: m.text, at: m.at, groupId: chat.isGroup ? chat.id : undefined };
+      const plainText = m.type === "text" && !m.mediaId && !m.fileData;
+      const file = m.sender === "me" && !plainText && !!(m.mediaId || m.fileData)
+        && await pendingFileHasBytes({ mediaId: m.mediaId, fileData: m.fileData, parkedHere: true });
+      found = { mine: m.sender === "me", plainText, ...(file ? { file: true as const } : {}), group: chat.isGroup ? chat.id : null };
+      message = m;
+      groupId = chat.isGroup ? chat.id : undefined;
       break;
     }
   }
   const targets = deliveryAsk<string[]>({
     q: "sa", part: "leftText", record: record ? JSON.stringify(record) : null, found, ended: groupsLeft([found?.group]),
   });
-  if (targets.length === 0 || !message) return [];
+  if (targets.length === 0 || !message || !found) return [];
   const rooms: string[] = [];
   for (const target of targets) {
     const room = roomOfTarget(target);
-    if (room && savePendingMessage(room, msgId, message.text, message.groupId, undefined, message.at)) rooms.push(room);
+    if (!room) continue;
+    const ok = found.plainText
+      ? savePendingMessage(room, msgId, message.text, groupId, undefined, message.at)
+      : await savePendingFile(room, {
+          msgId,
+          ...(message.mediaId ? { mediaId: message.mediaId } : { fileData: dataUrlBytes(message.fileData) }),
+          fileName: message.fileName || "file",
+          fileMime: message.fileMime || "application/octet-stream",
+          ...(groupId ? { groupId } : {}),
+          ...(typeof message.at === "number" ? { sentAt: message.at } : {}),
+        });
+    if (ok) rooms.push(room);
   }
   return rooms;
+}
+
+/** Bare base64 bytes of an inline medium (`savePendingFile` takes them without the `data:` prefix). */
+function dataUrlBytes(v: string | undefined): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const comma = v.startsWith("data:") ? v.indexOf(",") : -1;
+  return comma >= 0 ? v.slice(comma + 1) : v;
 }
 
 function askForFlush(rooms: string[]): void {

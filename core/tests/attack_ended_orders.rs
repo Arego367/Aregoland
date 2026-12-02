@@ -57,12 +57,26 @@ fn an_absence_holds_only_where_the_row_says() {
     assert_eq!(due(&m, orders, 1_000 + 11 * DAY, DAY), vec!["held", "task", "capped"]);
 }
 
+/// 5743: an ended file order leaves after its keep time like a text — the
+/// file family is swept, and its order is due exactly at end plus keep.
+#[test]
+fn an_ended_file_order_past_the_keep_leaves() {
+    let m = model();
+    let fam = ask(&m, json!({ "q": "endedFamilies" })).unwrap();
+    assert!(fam.as_array().unwrap().iter().any(|f| f == "file"), "the file queue is swept");
+    for kind in ["file", "group-file"] {
+        let orders = json!([{ "order": order(kind, "f", 1_000, 0), "hold": null }]);
+        assert!(due(&m, orders.clone(), 1_000 + DAY - 1, DAY).is_empty(), "{kind} within the keep");
+        assert_eq!(due(&m, orders, 1_000 + DAY, DAY), vec!["f"], "{kind} past the keep");
+    }
+}
+
 /// The circle queues are not swept, and the keep times are the decided ones.
 #[test]
 fn the_families_and_keep_times_are_the_decided_ones() {
     let m = model();
     let fam = ask(&m, json!({ "q": "endedFamilies" })).unwrap();
-    assert_eq!(fam, json!(["text", "task", "calendar", "chat", "house"]));
+    assert_eq!(fam, json!(["text", "task", "calendar", "chat", "house", "file"]));
     assert_eq!(ask(&m, json!({ "q": "endedKeepMs", "testWorld": false })).unwrap(), json!(7 * DAY));
     assert_eq!(ask(&m, json!({ "q": "endedKeepMs", "testWorld": true })).unwrap(), json!(DAY));
 }

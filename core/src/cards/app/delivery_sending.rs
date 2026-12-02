@@ -560,10 +560,12 @@ pub fn send_again(o: &O) -> Result<String, CoreError> {
                 None | Some(Value::Null) => None,
                 Some(v) => {
                     let r = obj(v, "found")?;
-                    only(r, &["mine", "plainText", "group"], "found")?;
+                    only(r, &["mine", "plainText", "file", "group"], "found")?;
                     Some(sa::Found {
                         mine: r.get("mine").and_then(Value::as_bool).ok_or_else(|| bad("mine"))?,
                         plain_text: r.get("plainText").and_then(Value::as_bool).ok_or_else(|| bad("plainText"))?,
+                        // 5743: optional — a face without it parks no file anew
+                        file: match r.get("file") { None => false, Some(v) => v.as_bool().ok_or_else(|| bad("file"))? },
                         group: opt_text(r, "group")?,
                     })
                 }

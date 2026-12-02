@@ -48,6 +48,12 @@ fn only_my_own_plain_text_is_parked_anew() {
     assert_eq!(left(json!({ "mine": true, "plainText": false, "group": null })), json!([]), "a file or a medium");
     assert_eq!(left(json!({ "mine": true, "plainText": true, "group": "g" })), json!([]), "a group I left");
     assert_eq!(left(Value::Null), json!([]), "not in any history");
+    // 5743: my own file whose bytes are still here is parked anew; theirs, or into a group I left, not
+    assert_eq!(left(json!({ "mine": true, "plainText": false, "file": true, "group": null })), json!(["b"]), "my file, bytes here");
+    assert_eq!(left(json!({ "mine": false, "plainText": false, "file": true, "group": null })), json!([]), "their file");
+    assert_eq!(left(json!({ "mine": true, "plainText": false, "file": true, "group": "g" })), json!([]), "a file into a group I left");
+    assert_eq!(left(json!({ "mine": true, "plainText": false, "file": false, "group": null })), json!([]), "a file whose bytes are gone");
+    assert!(ask(&m, json!({ "q": "sa", "part": "leftText", "record": rec, "found": { "mine": true, "plainText": false, "file": "yes", "group": null }, "ended": [] })).is_err(), "a file flag that is no flag");
 }
 
 /// The invitation give-up takes only the group's own invitation.

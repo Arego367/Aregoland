@@ -596,7 +596,8 @@ export default function ChatScreen({
   );
   const sending = useSendingRead<ChatSendingStates>(
     `${roomId}|${ownSendingIds.join(',')}`,
-    (now) => readChatSendingStates(ownSendingIds, now),
+    // 5743: a file whose ended order left asks its bytes at the message's own medium.
+    (now) => readChatSendingStates(ownSendingIds, now, (id) => messages.find((m) => m.id === id)),
     EMPTY_SENDING_STATES,
   );
   const sendingStateOf = (msg: Message): SendingState | null =>

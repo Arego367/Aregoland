@@ -23,8 +23,13 @@
  * ({@link endedOrderKeepMs}) — the same code path, only the time differs: its
  * devices send all day to partners that come and go.
  *
- * NOT HERE: the file queue (family `file`, in the pot since 4352b; it stays
- * as before — its bytes are the message's own media) and the circle queues — neither was the cost. 4349:
+ * 5743: the file queue (family `file`, in the pot since 4352b) leaves the same
+ * way. It stayed for good until then and grew without bound — 433 of 783
+ * orders on kind2, the oldest 32 days past its end. Only the ORDER leaves: the
+ * bytes stay in the media store with the message, and „Erneut senden“ parks
+ * the file anew from there (`sending-resend.ts`).
+ *
+ * NOT HERE: the circle queues — they were not the cost. 4349:
  * the chat signals (family `chat`) leave like a text — a correction or a
  * deletion that ended for a week is no Sendung anyone still waits on. 4350a:
  * the Haus booking and absence (family `house`) leave the same way — the next

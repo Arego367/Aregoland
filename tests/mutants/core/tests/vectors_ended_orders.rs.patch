@@ -1,12 +1,12 @@
 diff --git a/core/src/transport/delivery/ended.rs b/core/src/transport/delivery/ended.rs
 --- a/core/src/transport/delivery/ended.rs
 +++ b/core/src/transport/delivery/ended.rs
-@@ -24,7 +24,7 @@
- /// The queues the sweep reads (`FAMILIES`): 4349 the chat signals leave like
- /// a text, 4350a the Haus booking and absence the same way (4454s brought
- /// the core level with the web). Not the circle queues, not the file queue.
--pub const FAMILIES: &[&str] = &["text", "task", "calendar", "chat", "house"];
-+pub const FAMILIES: &[&str] = &["text", "task", "calendar", "chat"]; // mutant 4454s: the Haus queue is not swept
+@@ -27,7 +27,7 @@
+ /// order stayed for good — 433 of 783 orders on kind2, the oldest 32 days
+ /// past its end; the bytes stay in the media store with the message, and
+ /// „Erneut senden" parks the file anew from there). Not the circle queues.
+-pub const FAMILIES: &[&str] = &["text", "task", "calendar", "chat", "house", "file"];
++pub const FAMILIES: &[&str] = &["text", "task", "calendar", "chat", "file"]; // mutant 4454s: the Haus queue is not swept
  
  /// `endedOrderKeepMs`.
  pub fn ended_order_keep_ms(test_world: bool) -> Millis {

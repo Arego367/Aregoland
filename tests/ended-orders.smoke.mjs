@@ -14,6 +14,10 @@
 //      message is its newest (4112: anything since, either direction, goes first)
 //   5. „Erneut senden“ parks it anew from the message: in delivery again, the mark gone
 //   6. the mark travels: a sister copy merges it; a newer re-park without it wins
+//   7. 5743: an ended FILE order leaves the same way (it stayed for good: 433 of
+//      783 orders on kind2); „Erneut senden“ parks the file anew from the
+//      message's medium; with its bytes gone the menu names that instead
+//      (needs the core with `file` in `endedFamilies` — the wasm of 5743)
 //
 // Runs as:  npx tsx tests/ended-orders.smoke.mjs
 import { webcrypto } from "node:crypto";
@@ -100,6 +104,41 @@ const marked = { ...base, ended: { [PEER]: "r1" }, updatedAt: "2026-10-23T11:00:
 ok(ledger.endedTargetsOf(ledger.mergeSendingRecords(base, marked)).join() === PEER, "6a: a sister's mark merges in");
 const reparked = { id: "invite:e1", parked: { [PEER]: "r2" }, reached: {}, updatedAt: "2026-10-23T12:00:00.000Z" };
 ok(ledger.endedTargetsOf(ledger.mergeSendingRecords(marked, reparked)).length === 0, "6b: a newer re-park with another receipt wins over the mark");
+
+// 7 — a file of mine to PEER whose trying ended
+const P3 = "cccccccccccccccccccccccc";
+const room3 = [ME, P3].sort().join(":");
+chats.savePersistedChat({ id: P3, name: "P3", avatarUrl: "", isGroup: false, lastMessage: "", time: "", sortKey: now - 10_000, unreadCount: 0, roomId: room3 });
+const fileMsg = (id) => ({ id, text: "", sender: "me", timestamp: "", at: now - 10_000, status: "pending", type: "file", mediaId: `med-${id}`, fileName: "a.pdf", fileMime: "application/pdf" });
+chats.saveHistory(room3, [fileMsg("f-1"), fileMsg("f-2")]);
+for (const id of ["f-1", "f-2"]) {
+  ok(await chats.savePendingFile(room3, { msgId: id, mediaId: `med-${id}`, fileName: "a.pdf", fileMime: "application/pdf", size: 3 }) === true, `7: the file ${id} is parked`);
+  await chats.endPendingFileTrying(room3, id, endedAt);
+}
+ok(q.loadOrdersOfFamily("file").length === 2, "7a: two ended file orders wait");
+ok(eo.sweepEndedOrders(endedAt + KEEP - 1, KEEP) === 0 && q.loadOrdersOfFamily("file").length === 2, "7b: inside the keep time no file order leaves");
+ok(eo.sweepEndedOrders(later, KEEP) === 2 && q.loadOrdersOfFamily("file").length === 0, "7c: after it the ended file orders leave the queue [core endedFamilies]");
+const fileStates = await read.readChatSendingStates(["f-1", "f-2"], later);
+ok(fileStates.states.get("f-1") === "not-delivered" && fileStates.states.get("f-2") === "not-delivered", "7d: the files still read „nicht zugestellt“");
+// No IndexedDB here: an unreadable media store answers „still there“ (a reason shown in doubt would be a false one).
+const fileRooms = await resend.resendChatSending("f-1", later);
+const again = q.loadOrdersOfFamily("file");
+ok(fileRooms.includes(room3) && again.length === 1 && again[0].receipt === "f-1" && again[0].order.mediaId === "med-f-1", "7e: „Erneut senden“ parks the file anew from the message's medium");
+ok((await read.readChatSendingStates(["f-1"], later)).states.get("f-1") === "in-delivery", "7f: the file is in delivery again");
+// Now a media store that holds nothing: f-2's bytes are gone on this device.
+globalThis.indexedDB = { open: () => {
+  const req = {};
+  const db = { objectStoreNames: { contains: () => true }, close() {}, transaction: () => {
+    const tx = { objectStore: () => ({ get: () => { const r = {}; queueMicrotask(() => { r.result = undefined; r.onsuccess?.(); }); return r; } }) };
+    return tx;
+  } };
+  queueMicrotask(() => { req.result = db; req.onsuccess?.(); });
+  return req;
+} };
+const mediumOf = (id) => chats.loadHistory(room3).find((m) => m.id === id);
+ok((await read.readChatSendingStates(["f-2"], later, mediumOf)).bytesGone.has("f-2"), "7g: its bytes gone, the menu names that instead of „Erneut senden“");
+ok(!(await read.readChatSendingStates(["f-2"], later)).bytesGone.has("f-2"), "7h: without the chat's media nothing is claimed");
+ok((await resend.resendChatSending("f-2", later)).length === 0 && !q.loadOrdersOfFamily("file").some((o) => o.receipt === "f-2"), "7i: with its bytes gone nothing is parked anew");
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log("all green");

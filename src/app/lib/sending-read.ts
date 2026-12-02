@@ -103,8 +103,18 @@ export interface ChatSendingStates {
   nextChangeAt: number | null;
 }
 
-/** The state of my own chat sendings — text and file, 1:1 and circle. */
-export async function readChatSendingStates(msgIds: readonly string[], now: number = Date.now()): Promise<ChatSendingStates> {
+/** Where a message of mine keeps its medium — what the chat already holds of it. */
+export type SendingMediumOf = (msgId: string) => { mediaId?: string; fileData?: string } | undefined;
+
+/**
+ * The state of my own chat sendings — text and file, 1:1 and circle.
+ *
+ * 5743: `mediumOf` (the open chat's messages) names the medium of a file whose
+ * ended orders already LEFT the queue — then no file entry is left to ask, and
+ * the bytes are asked at the message's own medium instead: gone there, the
+ * menu names the reason as for a waiting file.
+ */
+export async function readChatSendingStates(msgIds: readonly string[], now: number = Date.now(), mediumOf?: SendingMediumOf): Promise<ChatSendingStates> {
   const states = new Map<string, SendingState>();
   const bytesGone = new Set<string>();
   if (msgIds.length === 0) return { states, bytesGone, nextChangeAt: null };
@@ -140,6 +150,17 @@ export async function readChatSendingStates(msgIds: readonly string[], now: numb
   for (const [m, idx] of r.check) {
     const have = await Promise.all(idx.map((i) => pendingFileHasBytes(pending[i].file)));
     if (deliveryAsk<boolean>({ q: "srBytesGone", have })) bytesGone.add(m);
+  }
+  if (mediumOf) {
+    const checked = new Set(r.check.map(([m]) => m));
+    for (const [m, state] of r.states) {
+      if (state !== "not-delivered" || checked.has(m) || pending.some(({ file }) => file.msgId === m)) continue;
+      const medium = mediumOf(m);
+      if (!medium || !(medium.mediaId || medium.fileData)) continue;
+      if (endedTargetsOf(ledger.get(chatSending(m)) ?? null).length === 0) continue;
+      const have = [await pendingFileHasBytes({ ...medium, parkedHere: true })];
+      if (deliveryAsk<boolean>({ q: "srBytesGone", have })) bytesGone.add(m);
+    }
   }
   return { states, bytesGone, nextChangeAt: r.nextChangeAt };
 }

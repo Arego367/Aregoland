@@ -9,7 +9,9 @@
 //!   whose membership ended (2786e);
 //! * a text whose ended order already left the queue (3644): parked anew from
 //!   the message itself, only my own plain text (no medium, no file), not into
-//!   a group I left, to exactly the targets whose order left;
+//!   a group I left, to exactly the targets whose order left; 5743 the same
+//!   for my own file whose ended order left, while its bytes are still on
+//!   this device (the platform says so: [`Found::file`]);
 //! * the row above the group list: every ended entry of the group (not once I
 //!   left it); „Nicht mehr senden" there: every ended entry; at the invitation
 //!   row only the group's invitation (`group_announce`); at a circle object:
@@ -49,15 +51,18 @@ pub fn chat(msg: &str, orders: &[ChatItem], files: &[ChatItem], ended: &dyn Fn(&
 pub struct Found {
     pub mine: bool,
     pub plain_text: bool,
+    /// 5743: a file (or a medium) whose bytes are still on this device — it
+    /// can be parked anew from the media store like a text from the history.
+    pub file: bool,
     /// The group chat it stands in.
     pub group: Option<String>,
 }
 
-/// The targets a left text is parked anew for, or none.
+/// The targets a left text (or a left file whose bytes are here) is parked anew for, or none.
 pub fn left_text(record: Option<&Record>, found: Option<&Found>, ended: &dyn Fn(&str) -> bool) -> Vec<String> {
     let targets = ended_targets_of(record);
     let Some(f) = found else { return vec![] };
-    if targets.is_empty() || !f.mine || !f.plain_text || into_left_group(&f.group, ended) {
+    if targets.is_empty() || !f.mine || !(f.plain_text || f.file) || into_left_group(&f.group, ended) {
         return vec![];
     }
     targets

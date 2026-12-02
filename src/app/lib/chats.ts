@@ -1517,8 +1517,10 @@ export interface PendingFile {
   attempts?: number;
   /**
    * 1831: Bis wann diese Datei versucht wird (siehe {@link PendingMessage.triesUntil}).
-   * Danach endet nur das Versuchen; der Auftrag und die Bytes im
-   * Medien-Speicher bleiben liegen, weil „erneut senden" sie braucht.
+   * Danach endet nur das Versuchen; die Bytes im Medien-Speicher bleiben
+   * liegen, weil „erneut senden" sie braucht. 5743: der Auftrag selbst geht
+   * nach der Haltezeit wie ein Text (`ended-orders.ts`); „erneut senden"
+   * legt ihn dann aus dem Medium der Nachricht neu an (`sending-resend.ts`).
    */
   triesUntil?: number;
   /**

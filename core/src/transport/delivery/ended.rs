@@ -23,8 +23,11 @@ pub const FIRST_SWEEP_AFTER_MS: Millis = 60_000;
 
 /// The queues the sweep reads (`FAMILIES`): 4349 the chat signals leave like
 /// a text, 4350a the Haus booking and absence the same way (4454s brought
-/// the core level with the web). Not the circle queues, not the file queue.
-pub const FAMILIES: &[&str] = &["text", "task", "calendar", "chat", "house"];
+/// the core level with the web), 5743 the file queue too (an ended file
+/// order stayed for good — 433 of 783 orders on kind2, the oldest 32 days
+/// past its end; the bytes stay in the media store with the message, and
+/// „Erneut senden" parks the file anew from there). Not the circle queues.
+pub const FAMILIES: &[&str] = &["text", "task", "calendar", "chat", "house", "file"];
 
 /// `endedOrderKeepMs`.
 pub fn ended_order_keep_ms(test_world: bool) -> Millis {
