@@ -1362,8 +1362,10 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         // 4307j: only sealed entries land — an app from before gets 426 when
         // its batch holds nothing sealed, and nothing of it is taken.
         const result = syncStore.applyChanges(payload.changes, { sealedOnly: true });
+        // 5706: a child's place — rows of the owner's form are refused; the device seals them again.
+        if (result.applied === 0 && result.wrongForm > 0) { sendJson(res, 409, { ok: false, error: 'child_place', child: true }); return; }
         if (result.applied === 0 && result.refused > 0) { sendJson(res, 426, { ok: false, error: 'rest_required' }); return; }
-        sendJson(res, 200, { ok: true, applied: result.applied, refused: result.refused, maxSeq: result.maxSeq });
+        sendJson(res, 200, { ok: true, applied: result.applied, refused: result.refused, maxSeq: result.maxSeq, ...(syncStore.child ? { child: true } : {}) });
         return;
       }
       // 4307j: a device resealed the plain rows up to `upTo` — they go.

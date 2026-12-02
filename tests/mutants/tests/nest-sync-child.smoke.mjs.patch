@@ -1,0 +1,11 @@
+--- a/daemon/nest/sync-store.js
++++ b/daemon/nest/sync-store.js
+@@ -252,7 +252,7 @@
+           const existing = readItem.get(c.pot, c.id);
+           if (existing && (child ? tsMs(existing.updated_at) > incoming : tsMs(existing.updated_at) >= incoming)) continue;
+           // 4307j: a sealed entry keeps no clear origin (the device name is inside).
+-          upsert.run(c.pot, c.id, child ? new Date(incoming).toISOString() : (c.updatedAt || ''), !sealed && typeof c.origin === 'string' ? c.origin : null,
++          upsert.run(c.pot, c.id, (c.updatedAt || ''), !sealed && typeof c.origin === 'string' ? c.origin : null,
+             JSON.stringify(c.item), nextSeq(), sealed ? 1 : 0);
+           if (tomb > 0) clearTomb.run(c.pot, c.id);
+           applied++;

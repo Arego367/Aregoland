@@ -39,7 +39,7 @@ import { nestRestKeysFor } from "@/app/lib/nest/nest-rest-secret";
 import { sealSyncChange, openSyncChange, isSealedSyncItem } from "@/app/lib/nest/nest-sync-seal";
 import type { NestRestKeys } from "@/app/lib/nest/nest-rest-crypto";
 import { getDeviceSync, type DeviceSyncEvent, type SyncStateEvent } from "@/app/lib/device-sync";
-import { exportChangesSince, type NestChangeEntry } from "@/app/lib/sync-engine";
+import { exportChangesSince, newerOwnCopies, type NestChangeEntry } from "@/app/lib/sync-engine";
 import { deriveNestByteMaterial, sealPiece, openPiece, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
 import { getNestByteTransport, waitForNestInBrowser, type NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
@@ -142,6 +142,8 @@ export class NestSyncBridge {
   private busy = false;
   /** 4386: per marker key, when the Nest last refused this device and with which secret. */
   private readonly refused = new Map<string, { at: number; secret: string | null }>();
+  /** 5706: per marker key, the Nests that said this account's place is a child's place (rows in its form). */
+  private readonly childPlace = new Set<string>();
   private readonly onLifecycle = () => {
     if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
     void this.syncNow();
@@ -339,15 +341,15 @@ export class NestSyncBridge {
     // 4307j: sealed with this Nest's keys; without them nothing goes (it waits).
     const keys = await this.restKeys(ep);
     if (!keys) return;
-    const sealed: NestChangeEntry[] = [];
-    for (const c of changes) sealed.push(await sealSyncChange(keys, c));
-    const body = await this.encryptJson({ changes: sealed });
-    // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
-    const res = await nestFetch(ep.url.replace(/\/+$/, "") + "/nest/sync/push", {
-      method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
-      body: body as BodyInit,
-    }, authToken);
+    let res = await this.pushSealed(ep, keys, changes, authToken);
+    // 5706: a child's place refuses the owner's form — sealed again in the child's.
+    if (res.status === 409 && !this.childPlace.has(markerKey(ep))) {
+      const why = await res.clone().json().catch(() => null) as { error?: string } | null;
+      if (why?.error === "child_place") {
+        this.childPlace.add(markerKey(ep));
+        res = await this.pushSealed(ep, keys, changes, authToken);
+      }
+    }
     this.noteAnswer(ep, res.status);
     if (!res.ok) {
       logDiag("sync", "nest push failed", `status=${res.status}`);
@@ -356,6 +358,20 @@ export class NestSyncBridge {
     pushed[markerKey(ep)] = maxSeq;
     saveMarker(PUSHED_KEY, pushed);
     logDiag("sync", "nest push ok", `changes=${changes.length}`);
+  }
+
+  /** Seals the changes (5706: in the form of a child's place where the Nest said so) and pushes them. */
+  private async pushSealed(ep: NestDeviceEndpoint, keys: NestRestKeys, changes: NestChangeEntry[], authToken: string): Promise<Response> {
+    const child = this.childPlace.has(markerKey(ep));
+    const sealed: NestChangeEntry[] = [];
+    for (const c of changes) sealed.push(await sealSyncChange(keys, c, { child }));
+    const body = await this.encryptJson({ changes: sealed });
+    // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
+    return nestFetch(ep.url.replace(/\/+$/, "") + "/nest/sync/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: body as BodyInit,
+    }, authToken);
   }
 
   // ── PULL: Deltas vom Nest in die Merge-Pipeline ──────────────────────────────
@@ -404,8 +420,9 @@ export class NestSyncBridge {
     const bytes = new Uint8Array(await res.arrayBuffer());
     const plain = await this.decryptBytes(bytes);
     if (plain === null) return false;
-    let payload: { maxSeq?: number; full?: boolean; more?: boolean; storeId?: unknown; changes?: NestChangeEntry[] };
+    let payload: { maxSeq?: number; full?: boolean; more?: boolean; storeId?: unknown; child?: boolean; changes?: NestChangeEntry[] };
     try { payload = JSON.parse(plain); } catch { return false; }
+    if (payload.child === true) this.childPlace.add(key);
 
     // 2949f (M6): Another store than the markers were written against — the
     // Nest was set up anew. Its sequence is time-based, so its answer to the
@@ -440,6 +457,9 @@ export class NestSyncBridge {
     }
     if (changes.length) {
       getDeviceSync().injectEvent(this.toStateEvent(changes, !!payload.full, payload.maxSeq ?? 0), "nest");
+      // 5706: a child's place keeps the hour — there the later arrival wins; a
+      // newer own copy than the one handed back goes again (strictly newer only).
+      if (this.childPlace.has(key)) await this.pushNewerOwn(ep, keys, changes).catch(() => { /* next round */ });
       logDiag("sync", "nest pull ok", `changes=${changes.length}${payload.full ? " (voll)" : ""}`);
     }
     if (typeof payload.maxSeq === "number" && payload.maxSeq !== since) {
@@ -447,6 +467,20 @@ export class NestSyncBridge {
       saveMarker(PULLED_KEY, pulled);
     }
     return payload.more === true && typeof payload.maxSeq === "number" && payload.maxSeq > since;
+  }
+
+  /** 5706: pushes this device's own copies that are newer than what a child's place handed back. */
+  private async pushNewerOwn(ep: NestDeviceEndpoint, keys: NestRestKeys, opened: NestChangeEntry[]): Promise<void> {
+    if (!this.material) return;
+    const seen = opened.map((c) => ({
+      pot: c.pot, id: c.id,
+      at: c.op === "remove" && Number.isFinite(c.deletedAt) ? (c.deletedAt as number) : Date.parse(c.updatedAt),
+    }));
+    const again = newerOwnCopies(seen);
+    if (!again.length) return;
+    const res = await this.pushSealed(ep, keys, again, this.material.authToken);
+    this.noteAnswer(ep, res.status);
+    logDiag("sync", res.ok ? "nest child repush ok" : "nest child repush failed", `changes=${again.length}${res.ok ? "" : ` status=${res.status}`}`);
   }
 
   /** 4307j: the at-rest keys of one Nest (null while its rest secret cannot be had). */
@@ -489,7 +523,7 @@ export class NestSyncBridge {
       const rows = (Array.isArray(payload.changes) ? payload.changes : []).filter((c) => c && !isSealedSyncItem(c.item) && !/^[0-9a-f]{64}$/.test(c.pot));
       if (rows.length) {
         const sealed: NestChangeEntry[] = [];
-        for (const c of rows) sealed.push(await sealSyncChange(keys, c));
+        for (const c of rows) sealed.push(await sealSyncChange(keys, c, { child: this.childPlace.has(mk) }));
         const push = await nestFetch(`${base}/nest/sync/push`, {
           method: "POST", headers: { "Content-Type": "application/octet-stream" },
           body: (await this.encryptJson({ changes: sealed })) as BodyInit,
@@ -555,7 +589,7 @@ export class NestSyncBridge {
         const at = Date.parse(opened.updatedAt);
         if (!Number.isFinite(at)) continue;
         const { old: _old, ...entry } = opened;
-        again.push(await sealSyncChange(keys, { ...entry, updatedAt: new Date(at + 1).toISOString() }));
+        again.push(await sealSyncChange(keys, { ...entry, updatedAt: new Date(at + 1).toISOString() }, { child: this.childPlace.has(mk) }));
       }
       if (again.length) {
         const push = await nestFetch(`${base}/nest/sync/push`, {

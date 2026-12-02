@@ -189,7 +189,8 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
   let syncStore = null;
   let mailStore = null;
   try {
-    syncStore = openSyncStore(store.db);
+    // 5706: a child's place keeps its rows in the child's form (no pot groups, hour stamps).
+    syncStore = openSyncStore(store.db, { child });
     log(`[nest] Abgleich-Speicher bereit (${syncStore.itemCount()} Einträge).`);
     // 2949an: its rows count against the limit like the files do.
     // 4220bo: the kept mail counts too (mailStore is opened below; read at call time).

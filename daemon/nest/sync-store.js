@@ -33,7 +33,28 @@
 // `v=2`) until a device of the account resealed them and says so
 // (`dropPlain`); a push of plaintext is refused (`sealedOnly`).
 
+// 5706 — A CHILD'S PLACE on a guardian's Nest (plan 5593c, card 10.80). The
+// guardian is root on the host and reads nest.db. There every row but the
+// carrier's stands under one pot field, `child` (CHILD_POT): the rows cannot
+// be grouped by pot, so no count of contacts or appointments shows. The clear
+// stamps keep the hour only (CHILD_STAMP_MS, as the place's file times); the
+// exact one is sealed inside, the devices merge on it. Within one hour the
+// later arrival wins here; a device that holds a newer copy than the one it
+// pulls pushes its own again (nest-sync-bridge.ts). The sequence counts on
+// from 1 instead of the clock. A push of the owner's form (a pot tag) is
+// refused (`child_place`): the device seals it again in the child's form.
+// Rows of the owner's form found when the place opens go once, with a new
+// store id — the devices start from the beginning and push their whole stand.
+
 import { randomUUID } from 'crypto';
+
+/** 5706: the one pot field of every row at a child's place (core nest_seal.rs CHILD_POT). */
+export const CHILD_POT = 'child';
+/** 5706: the carrier's pot keeps its name everywhere (nest-carrier.js). */
+const CARRIER_POT = 'delivery_order';
+/** 5706: a child's place keeps its clear stamps to the start of the hour. */
+export const CHILD_STAMP_MS = 60 * 60 * 1000;
+const floorHour = (ms) => Math.floor(ms / CHILD_STAMP_MS) * CHILD_STAMP_MS;
 
 /** Lösch-Notizen verfallen wie in der App nach 180 Tagen (device-sync-tombstones). */
 const TOMBSTONE_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
@@ -58,7 +79,7 @@ function tsMs(iso) {
  * Öffnet den Abgleich-Speicher auf der bestehenden nest.db (`store.db` aus
  * account-store.js). Idempotent — legt die Tabellen beim ersten Aufruf an.
  */
-export function openSyncStore(db) {
+export function openSyncStore(db, { child = false } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS sync_items (
       pot        TEXT NOT NULL,
@@ -112,7 +133,8 @@ export function openSyncStore(db) {
     return Number.isFinite(v) ? v : 0;
   }
   function nextSeq() {
-    const next = Math.max(maxSeq() + 1, Date.now());
+    // 5706: a child's place counts — the clock would name each write's moment.
+    const next = child ? maxSeq() + 1 : Math.max(maxSeq() + 1, Date.now());
     setMeta('seq', next);
     return next;
   }
@@ -126,8 +148,39 @@ export function openSyncStore(db) {
     db.prepare(`DELETE FROM sync_tombstones WHERE deleted_at < ?`).run(Date.now() - TOMBSTONE_RETENTION_MS);
   }
 
+  // 5706: a child's place holds the child's form only. Rows of another form
+  // (the owner's pot tags, plain rows, clock sequences) go once; the new
+  // store id makes the devices start over and push everything again.
+  if (child && getMeta('child_form') !== '1') {
+    db.transaction(() => {
+      db.prepare(`DELETE FROM sync_items WHERE pot NOT IN (?, ?) OR sealed = 0`).run(CHILD_POT, CARRIER_POT);
+      db.prepare(`DELETE FROM sync_tombstones WHERE pot NOT IN (?, ?) OR sealed = 0`).run(CHILD_POT, CARRIER_POT);
+      let n = 0;
+      for (const r of db.prepare(`SELECT pot, id, updated_at FROM sync_items ORDER BY seq ASC`).all()) {
+        const at = tsMs(r.updated_at);
+        db.prepare(`UPDATE sync_items SET seq = ?, updated_at = ? WHERE pot = ? AND id = ?`)
+          .run(++n, at ? new Date(floorHour(at)).toISOString() : r.updated_at, r.pot, r.id);
+      }
+      for (const r of db.prepare(`SELECT pot, id, deleted_at FROM sync_tombstones ORDER BY seq ASC`).all()) {
+        db.prepare(`UPDATE sync_tombstones SET seq = ?, deleted_at = ? WHERE pot = ? AND id = ?`)
+          .run(++n, floorHour(r.deleted_at), r.pot, r.id);
+      }
+      setMeta('seq', n);
+      storeId = randomUUID();
+      setMeta('store_id', storeId);
+      setMeta('child_form', '1');
+    })();
+    try {
+      db.pragma('wal_checkpoint(TRUNCATE)');
+      db.exec('VACUUM');
+      db.pragma('wal_checkpoint(TRUNCATE)');
+    } catch { /* the rows are gone; the file is rebuilt next time */ }
+  }
+
   return {
     maxSeq,
+    /** 5706: is this a child's place (the devices seal in its form)? */
+    child,
 
     /**
      * Übernimmt einen Batch expliziter Änderungen (NestChangeEntry aus der
@@ -138,6 +191,8 @@ export function openSyncStore(db) {
     applyChanges(changes, { sealedOnly = false } = {}) {
       let applied = 0;
       let refused = 0;
+      /** 5706: refused for the owner's form at a child's place. */
+      let wrongForm = 0;
       const upsert = db.prepare(
         `INSERT INTO sync_items (pot, id, updated_at, origin, payload, seq, sealed)
          VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -166,12 +221,14 @@ export function openSyncStore(db) {
           // 4307j: from the devices only sealed entries (a remove with its sealed {pot, id}).
           const sealed = isSealedEntry(c.item);
           if (sealedOnly && !sealed) { refused++; continue; }
+          // 5706: a child's place takes its own form only (and the carrier's pot).
+          if (child && c.pot !== CHILD_POT && c.pot !== CARRIER_POT) { refused++; wrongForm++; continue; }
           if (c.op === 'remove') {
             // 2949f: a delete stamped in the far future would hide every later
             // edit of this entry for good — clamped to now.
             const now = Date.now();
             const claimed = Number.isFinite(c.deletedAt) ? c.deletedAt : (tsMs(c.updatedAt) || now);
-            const deletedAt = Math.min(claimed, now);
+            const deletedAt = child ? floorHour(Math.min(claimed, now)) : Math.min(claimed, now);
             const existing = readItem.get(c.pot, c.id);
             markTomb.run(c.pot, c.id, deletedAt, nextSeq(), sealed ? 1 : 0, sealed ? JSON.stringify({ v: 2, s: c.item.s }) : null);
             // Eintrag nur entfernen, wenn die Löschung nicht älter ist (Lösch-Bias).
@@ -182,17 +239,20 @@ export function openSyncStore(db) {
             continue;
           }
           if (c.op !== 'upsert' || c.item === undefined) continue;
-          const incoming = tsMs(c.updatedAt);
+          // 5706: a child's place keeps the hour; a row without a stamp has no place there.
+          if (child && !tsMs(c.updatedAt)) continue;
+          const incoming = child ? floorHour(tsMs(c.updatedAt)) : tsMs(c.updatedAt);
           // 2949f: same for an entry from the far future — it would win every
           // later edit. Refused; the app clamps its own stamps anyway.
           if (incoming > Date.now() + FUTURE_SLACK_MS) continue;
           // Lösch-Notiz verdeckt einen nicht-jüngeren Eintrag (Wiederbelebungs-Schutz).
+          // 5706: at a child's place one hour is a tie — the later arrival wins.
           const tomb = tombstoneAt(c.pot, c.id);
-          if (tomb > 0 && tomb >= incoming) continue;
+          if (tomb > 0 && (child ? tomb > incoming : tomb >= incoming)) continue;
           const existing = readItem.get(c.pot, c.id);
-          if (existing && tsMs(existing.updated_at) >= incoming) continue;
+          if (existing && (child ? tsMs(existing.updated_at) > incoming : tsMs(existing.updated_at) >= incoming)) continue;
           // 4307j: a sealed entry keeps no clear origin (the device name is inside).
-          upsert.run(c.pot, c.id, c.updatedAt || '', !sealed && typeof c.origin === 'string' ? c.origin : null,
+          upsert.run(c.pot, c.id, child ? new Date(incoming).toISOString() : (c.updatedAt || ''), !sealed && typeof c.origin === 'string' ? c.origin : null,
             JSON.stringify(c.item), nextSeq(), sealed ? 1 : 0);
           if (tomb > 0) clearTomb.run(c.pot, c.id);
           applied++;
@@ -200,7 +260,7 @@ export function openSyncStore(db) {
       });
       run(Array.isArray(changes) ? changes : []);
       gcTombstones();
-      return { applied, refused, maxSeq: maxSeq() };
+      return { applied, refused, wrongForm, maxSeq: maxSeq() };
     },
 
     /**
@@ -248,7 +308,7 @@ export function openSyncStore(db) {
       // On a cut page the marker may only advance to its last row — an older
       // app sets it to `maxSeq` and simply goes on from there next time.
       const upTo = more ? page[page.length - 1].r.seq : maxSeq();
-      return { maxSeq: upTo, full: s === 0, more, storeId, changes };
+      return { maxSeq: upTo, full: s === 0, more, storeId, changes, ...(child ? { child: true } : {}) };
     },
 
     /** 2949an: bytes the rows take (payload + ids), counted against the Nest's limit. */

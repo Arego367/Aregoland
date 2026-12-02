@@ -1214,6 +1214,36 @@ export function exportChangesSince(since: number | null): {
   return { maxSeq: delta.seq, full: false, changes };
 }
 
+/**
+ * 5706: this device's own copies that are strictly newer than what a Nest at
+ * a child's place handed back (`seen`: pot, id and the exact sealed stamp).
+ * There one hour is a tie and the later arrival wins; a device that holds the
+ * newer copy pushes it again. Only strictly newer — the same stamp never loops.
+ */
+export function newerOwnCopies(seen: readonly { pot: string; id: string; at: number }[]): NestChangeEntry[] {
+  const out: NestChangeEntry[] = [];
+  const home = homeMatcher();
+  const byPot = new Map<string, { id: string; at: number }[]>();
+  for (const s of seen) if (Number.isFinite(s.at)) (byPot.get(s.pot) ?? byPot.set(s.pot, []).get(s.pot)!).push(s);
+  for (const [pot, list] of byPot) {
+    const spec = pots.get(pot);
+    if (!spec || isPotSuppressed(pot)) continue;
+    const own = new Map<string, unknown>();
+    for (const item of spec.readState()) {
+      const id = spec.idOf(item);
+      if (id !== undefined && id !== null) own.set(String(id), item);
+    }
+    for (const { id, at } of list) {
+      const item = own.get(id);
+      if (item === undefined || home?.(pot, id, item)) continue;
+      const stamp = spec.updatedAtOf(item) || "";
+      if (!(Date.parse(stamp) > at)) continue;
+      out.push({ pot, id, op: "upsert", updatedAt: stamp, origin: getOwnDeviceName(), item });
+    }
+  }
+  return out;
+}
+
 /** Delta seit `since` — fällt auf den Voll-Stand zurück, wenn der Horizont fehlt. Exported for the vectors (`sync-state.ts`). */
 export function buildStateSince(since: number | null, restore?: RestoreFilter | null): SyncStateEvent {
   const home = homeMatcher();

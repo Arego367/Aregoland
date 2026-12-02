@@ -22,6 +22,12 @@
  * attemptsBy. The carrier counts its tries there; this device takes the
  * higher count of each slot.
  *
+ * 5706: at a CHILD'S PLACE on a guardian's Nest (the guardian is root on the
+ * host) every row but the carrier's stands under the one pot field `child`,
+ * so the rows cannot be grouped by pot, and the clear stamps keep only the
+ * hour; the exact stamp is the sealed `at`, and an opened entry carries it.
+ * The Nest says so (`child: true` in its sync answers).
+ *
  * Why merge stays on the Nest (card 10): moving it to the devices would make
  * every device pull every version of every entry; the stamp alone tells the
  * Nest which write is newer, and a stamp says no more than „something
@@ -50,17 +56,24 @@ export function isSealedSyncItem(item: unknown): item is SealedItem {
   return ask<boolean>("sealed", { item: jt(item) });
 }
 
-async function fields(keys: NestRestKeys, pot: string, id: string): Promise<{ potF: string; idF: string }> {
+/** 5706: the one pot field of every row at a child's place (core `CHILD_POT`). */
+export const CHILD_POT = "child";
+
+async function fields(keys: NestRestKeys, pot: string, id: string, child = false): Promise<{ potF: string; idF: string }> {
+  // 5706: at a child's place the core names the field (`child`, the carrier's pot by name).
+  const named = child
+    ? ask<string | null>("potField", { pot: String(pot), child })
+    : ask<boolean>("potPlain", { pot: String(pot) }) ? CARRIER_POT : null;
   return {
-    potF: ask<boolean>("potPlain", { pot: String(pot) }) ? CARRIER_POT : await nestRestSyncPot(keys, pot),
+    potF: named ?? await nestRestSyncPot(keys, pot),
     idF: await nestRestSyncId(keys, pot, id),
   };
 }
 
-/** One local change as the Nest keeps it. */
-export async function sealSyncChange(keys: NestRestKeys, c: NestChangeEntry): Promise<NestChangeEntry> {
+/** One local change as the Nest keeps it (5706: `child` — in the form of a child's place). */
+export async function sealSyncChange(keys: NestRestKeys, c: NestChangeEntry, opts: { child?: boolean } = {}): Promise<NestChangeEntry> {
   await whenCards();
-  const { potF, idF } = await fields(keys, c.pot, c.id);
+  const { potF, idF } = await fields(keys, c.pot, c.id, opts.child === true);
   const inner = JSON.parse(ask<string>("sealInner", { c: jt(c) })) as Inner;
   const sealed = await nestRestSyncSeal(keys, potF, idF, inner);
   return JSON.parse(ask<string>("sealOut", { c: jt(c), potF, idF, s: sealed })) as NestChangeEntry;
@@ -86,7 +99,7 @@ export async function openSyncChange(keys: NestRestKeys, c: NestChangeEntry, opt
   const inner = await nestRestSyncOpen<Inner>(keys, c.pot, c.id, (c.item as SealedItem).s);
   if (!ask<boolean>("innerOk", { inner: jt(inner) })) return null;
   // The row must be the one of this entry (the AAD binds it; this says so in names).
-  const { potF, idF } = await fields(keys, (inner as Inner).pot, (inner as Inner).id);
+  const { potF, idF } = await fields(keys, (inner as Inner).pot, (inner as Inner).id, c.pot === CHILD_POT);
   const out = ask<string | null>("openOut", { c: jt(c), inner: jt(inner), potF, idF, oldOk: opts.oldOk === true });
   return out === null ? null : (JSON.parse(out) as NestChangeEntry & { old?: true });
 }

@@ -35,6 +35,13 @@ use crate::viewmodel::CoreError;
 
 /// The pot the Nest reads by name (its carrier).
 pub const CARRIER_POT: &str = "delivery_order";
+/// 5706: the one pot field of every row at a child's place on a guardian's
+/// Nest — the rows cannot be grouped by pot there (the id tag binds the real
+/// pot, which stays sealed inside).
+pub const CHILD_POT: &str = "child";
+/// 5706: a child's place keeps its clear stamps to the start of the hour
+/// (as its file times, `daemon/nest/child-place.js`); the exact one is sealed.
+pub const CHILD_STAMP_MS: i64 = 60 * 60 * 1000;
 const CARRIER_FIELDS: [&str; 4] = ["target", "carry", "triesUntil", "attemptsBy"];
 /// How long a found R holds before the Nest's wraps are read again.
 pub const MEMO_MS: f64 = 10.0 * 60_000.0;
@@ -76,6 +83,21 @@ fn is_hex64(s: &[u16]) -> bool {
 /// `typeof v === "object" && v !== null`.
 fn is_object(v: Option<&Jv>) -> bool {
     matches!(v, Some(Jv::Obj(_) | Jv::Arr(_)))
+}
+
+/// 5706: a stamp floored to the child place's hour.
+fn child_floor(ms: i64) -> i64 {
+    ms.div_euclid(CHILD_STAMP_MS) * CHILD_STAMP_MS
+}
+
+/// 5706: an ISO stamp's milliseconds (`Date.parse` of the forms the app writes).
+fn iso_ms(v: Option<&Jv>) -> Option<i64> {
+    v.and_then(Jv::as_str).and_then(|t| crate::transport::sync::json::parse_iso(&String::from_utf16_lossy(t)))
+}
+
+/// 5706: is this the row form of a child's place?
+fn child_row(c: Option<&Jv>) -> bool {
+    get(c, "pot").is_some_and(|p| p.is_str(CHILD_POT))
 }
 
 fn answer(v: Jv) -> Value {
@@ -151,6 +173,13 @@ fn bound_ok(c: Option<&Jv>, inner: Option<&Jv>, old_ok: bool) -> bool {
     if !inner_op.is_some_and(|v| v.is_str("upsert")) {
         return false;
     }
+    if child_row(c) && !carrier {
+        // 5706: the clear stamp is the sealed one floored to the hour.
+        return match (iso_ms(get(c, "updatedAt")), iso_ms(get(inner, "at"))) {
+            (Some(clear), Some(at)) => clear == child_floor(at),
+            _ => false,
+        };
+    }
     carrier || matches!((get(c, "updatedAt"), get(inner, "at")), (Some(a), Some(b)) if a.as_str().is_some() && a.strict_eq(b))
 }
 
@@ -168,12 +197,24 @@ fn seal_out(c: Option<&Jv>, pot_f: Jv, id_f: Jv, s: Jv) -> Jv {
         }
         item.set("carrier", Jv::Obj(carrier));
     }
+    let child = pot_f.is_str(CHILD_POT);
     let mut o = Jv::obj();
     o.set("pot", pot_f);
     o.set("id", id_f);
     put(&mut o, "op", get(c, "op"));
-    put(&mut o, "updatedAt", get(c, "updatedAt"));
-    put(&mut o, "deletedAt", get(c, "deletedAt"));
+    if child {
+        // 5706: a child's place keeps the hour only; the exact stamp is inside.
+        let at = iso_ms(get(c, "updatedAt"));
+        o.set("updatedAt", at.map(|ms| Jv::s(&crate::transport::sync::json::iso(child_floor(ms)))).unwrap_or(Jv::Null));
+        if let Some(Jv::Num(n)) = get(c, "deletedAt") {
+            if n.is_finite() {
+                o.set("deletedAt", Jv::Num(child_floor(*n as i64) as f64));
+            }
+        }
+    } else {
+        put(&mut o, "updatedAt", get(c, "updatedAt"));
+        put(&mut o, "deletedAt", get(c, "deletedAt"));
+    }
     o.set("item", Jv::Obj(item));
     Jv::Obj(o)
 }
@@ -213,10 +254,20 @@ fn open_out(c: Option<&Jv>, inner: Option<&Jv>, pot_f: &Jv, id_f: &Jv, old_ok: b
     let mut o = Jv::obj();
     put(&mut o, "pot", get(inner, "pot"));
     put(&mut o, "id", get(inner, "id"));
+    // 5706: a child's place keeps the hour only — the exact stamp is the sealed one.
+    let child = child_row(c) && !get(inner, "pot").is_some_and(|p| p.is_str(CARRIER_POT));
     if get(c, "op").is_some_and(|v| v.is_str("remove")) {
         o.set("op", Jv::s("remove"));
-        put(&mut o, "updatedAt", get(c, "updatedAt"));
-        put(&mut o, "deletedAt", get(c, "deletedAt"));
+        match (child, get(inner, "at")) {
+            (true, Some(Jv::Num(at))) if at.is_finite() => {
+                o.set("updatedAt", Jv::s(&crate::transport::sync::json::iso(*at as i64)));
+                o.set("deletedAt", Jv::Num(*at));
+            }
+            _ => {
+                put(&mut o, "updatedAt", get(c, "updatedAt"));
+                put(&mut o, "deletedAt", get(c, "deletedAt"));
+            }
+        }
         return Some(Jv::Obj(o));
     }
     let mut item = get(inner, "item").cloned();
@@ -230,7 +281,7 @@ fn open_out(c: Option<&Jv>, inner: Option<&Jv>, pot_f: &Jv, id_f: &Jv, old_ok: b
         }
     }
     o.set("op", Jv::s("upsert"));
-    put(&mut o, "updatedAt", get(c, "updatedAt"));
+    put(&mut o, "updatedAt", if child { get(inner, "at") } else { get(c, "updatedAt") });
     if let Some(origin) = get(inner, "origin").filter(|v| v.truthy()) {
         o.set("origin", origin.clone());
     }
@@ -300,6 +351,19 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
     Ok(match q {
         "sealed" => Value::Bool(sealed(arg(m, "item")?.as_ref())),
         "potPlain" => Value::Bool(s(m, "pot")? == CARRIER_POT),
+        // 5706: the pot field a row is kept under by name — the carrier's
+        // pot, every other pot at a child's place `child`; null = its tag.
+        "potField" => {
+            let pot = s(m, "pot")?;
+            let child = matches!(m.value("child"), Some(Jv::Bool(true)));
+            if pot == CARRIER_POT {
+                Value::String(CARRIER_POT.into())
+            } else if child {
+                Value::String(CHILD_POT.into())
+            } else {
+                Value::Null
+            }
+        }
         "sealInner" => answer(seal_inner(arg(m, "c")?.as_ref())),
         "sealOut" => {
             let c = arg(m, "c")?;
@@ -429,4 +493,45 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
         "limits" => serde_json::json!({ "memoMs": MEMO_MS, "roundMs": ROUND_EVERY_MS, "retryFirstMs": RETRY_FIRST_MS, "checkObjects": CHECK_OBJECTS }),
         other => return Err(bad(format!("cloud nestSeal: unknown question `{other}`"))),
     })
+}
+
+#[cfg(test)]
+mod child_tests {
+    use super::*;
+
+    fn j(t: &str) -> Jv {
+        Jv::parse(t).unwrap()
+    }
+
+    #[test]
+    fn child_row_keeps_the_hour_and_opens_exact() {
+        let c = j(r#"{"pot":"contacts","id":"a","op":"upsert","updatedAt":"2026-12-02T10:37:12.345Z","item":{"x":1}}"#);
+        let out = seal_out(Some(&c), Jv::s(CHILD_POT), Jv::s("idtag"), Jv::s("S"));
+        assert!(out.get("updatedAt").unwrap().is_str("2026-12-02T10:00:00.000Z"));
+        let inner = seal_inner(Some(&c));
+        let opened = open_out(Some(&out), Some(&inner), &Jv::s(CHILD_POT), &Jv::s("idtag"), false).unwrap();
+        assert!(opened.get("updatedAt").unwrap().is_str("2026-12-02T10:37:12.345Z"));
+        // a host that moves the clear hour is refused
+        let mut moved = out.spread();
+        moved.set("updatedAt", Jv::s("2026-12-02T09:00:00.000Z"));
+        assert!(open_out(Some(&Jv::Obj(moved)), Some(&inner), &Jv::s(CHILD_POT), &Jv::s("idtag"), false).is_none());
+    }
+
+    #[test]
+    fn child_removal_floors_and_opens_exact() {
+        let c = j(r#"{"pot":"contacts","id":"a","op":"remove","updatedAt":"2026-12-02T10:37:12.345Z","deletedAt":1796207832345}"#);
+        let out = seal_out(Some(&c), Jv::s(CHILD_POT), Jv::s("idtag"), Jv::s("S"));
+        let floored = match out.get("deletedAt") { Some(Jv::Num(n)) => *n as i64, _ => panic!() };
+        assert_eq!(floored % CHILD_STAMP_MS, 0);
+        let inner = seal_inner(Some(&c));
+        let opened = open_out(Some(&out), Some(&inner), &Jv::s(CHILD_POT), &Jv::s("idtag"), false).unwrap();
+        assert!(matches!(opened.get("deletedAt"), Some(Jv::Num(n)) if *n == 1796207832345.0));
+    }
+
+    #[test]
+    fn an_owner_row_keeps_its_exact_stamp() {
+        let c = j(r#"{"pot":"contacts","id":"a","op":"upsert","updatedAt":"2026-12-02T10:37:12.345Z","item":{"x":1}}"#);
+        let out = seal_out(Some(&c), Jv::s("tag"), Jv::s("idtag"), Jv::s("S"));
+        assert!(out.get("updatedAt").unwrap().is_str("2026-12-02T10:37:12.345Z"));
+    }
 }
