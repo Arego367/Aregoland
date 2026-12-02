@@ -293,7 +293,6 @@ src/app/lib/testmode/test-world.ts	TEST	0	test mode: which world the test app is
 src/app/lib/testmode/virtual-accounts.ts	TEST	0	test mode: virtual accounts
 src/app/lib/testmode/watch.ts	TEST	0	test mode: test
 src/app/lib/text-format.ts	VIEW	0	screens: text parser for display
-src/app/lib/time-blocks-store.ts	LOGIC	60	to move: time-block migration, priority order, change stamping
 src/app/lib/transfer-gate.ts	LOGIC	200	to move: transfer priority defaults, starvation scheduling, rate limit
 src/app/lib/transfer-throttle.ts	GLUE	0	platform: token bucket
 src/app/lib/turn-credentials.ts	GLUE	0	platform: TURN fetch

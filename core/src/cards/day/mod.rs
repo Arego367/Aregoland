@@ -84,6 +84,7 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 // `rrule`, `series`, `span`. The store parts of 3897a are files of their own.
 pub mod absence;
 pub mod birthdays;
+pub mod block_list;
 pub mod blocks;
 pub mod choices;
 pub mod bookings;

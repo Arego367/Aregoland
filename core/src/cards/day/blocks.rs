@@ -629,6 +629,9 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         }
         "active" => Some(active(cx, g("date"), g("weekday"), g("minutes"))?),
         "whitelisted" => Some(Jv::Bool(whitelisted(cx, g("deviceId"), g("whitelist"))?)),
+        // 4460e: the stored list and how a whole list is stored ([`super::block_list`]).
+        "storedList" => Some(super::block_list::stored_list(g("raw"))),
+        "persistPlan" => Some(super::block_list::persist_plan(g("prev"), g("next"))?),
         other => return Err(unknown(other)),
     })
 }

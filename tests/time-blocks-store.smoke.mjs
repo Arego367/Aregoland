@@ -36,7 +36,10 @@ globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 
 const KEY = "aregoland_calendar_time_blocks";
+// 4460e: the stored list's rules are card 5's part `blocks`, in the cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const tb = await import("../src/app/lib/time-blocks-store.ts");
+const dayCore = await import("../src/app/lib/day-core.ts");
 
 // T1
 store.set(KEY, J([
@@ -85,6 +88,9 @@ function run(next) {
     cancelBlockReminder: async (id) => { rec.cancel.push(id); },
     scheduleBlockReminder: async (b) => { rec.schedule.push(b.id); },
     saveTimeBlocks: (list) => { rec.saved = list; },
+    // 4460e: the decisions are the core's (part `blocks`), asked for real.
+    askDay: dayCore.askDay,
+    askNotificationPermissionOnUse: () => {},
   };
   const out = drive(src.text, scope, { strict: true }).value(next);
   return { rec, out };

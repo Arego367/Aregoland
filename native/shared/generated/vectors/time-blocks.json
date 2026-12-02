@@ -1,0 +1,1944 @@
+{
+  "note": "Card 5 time blocks (4460e): every step is one web function of time-blocks-store.ts with its arguments as JSON text in the day border form (absent = undefined), its answer ret (JSON text, or the error it threw), the events it fired and the store key after it (put: a raw store text; full: the store refuses writes). persist: the stamp, the sending, the reminders and the permission ask stood in, calls = what they were asked in order (the reminders' plan after its cancel, a tick later).",
+  "scenarios": [
+    {
+      "name": "the stored list read",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": null
+            }
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "put",
+          "raw": null,
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": null
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": ""
+            }
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "put",
+          "raw": "",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": ""
+            }
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[]"
+            }
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "put",
+          "raw": "[]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[]"
+            }
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "x"
+            }
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "put",
+          "raw": "x",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "x"
+            }
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "{}"
+            }
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "put",
+          "raw": "{}",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "{}"
+            }
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "\"ab\""
+            }
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "put",
+          "raw": "\"ab\"",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "\"ab\""
+            }
+          },
+          "events": [],
+          "now": 1792584660000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "5"
+            }
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "put",
+          "raw": "5",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "5"
+            }
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "null"
+            }
+          },
+          "events": [],
+          "now": 1792584840000,
+          "op": "put",
+          "raw": "null",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "null"
+            }
+          },
+          "events": [],
+          "now": 1792584900000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[null]"
+            }
+          },
+          "events": [],
+          "now": 1792584960000,
+          "op": "put",
+          "raw": "[null]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[null]"
+            }
+          },
+          "events": [],
+          "now": 1792585020000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[5]"
+            }
+          },
+          "events": [],
+          "now": 1792585080000,
+          "op": "put",
+          "raw": "[5]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[5]"
+            }
+          },
+          "events": [],
+          "now": 1792585140000,
+          "op": "load",
+          "ret": "[{\"name\":\"Verfügbar\",\"daysOfWeek\":[0],\"isInterruptible\":false,\"priority\":0}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[\"x\"]"
+            }
+          },
+          "events": [],
+          "now": 1792585200000,
+          "op": "put",
+          "raw": "[\"x\"]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[\"x\"]"
+            }
+          },
+          "events": [],
+          "now": 1792585260000,
+          "op": "load",
+          "ret": "[{\"name\":\"Verfügbar\",\"daysOfWeek\":[0],\"isInterruptible\":false,\"priority\":0}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"b1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0}]"
+            }
+          },
+          "events": [],
+          "now": 1792585320000,
+          "op": "put",
+          "raw": "[{\"id\":\"b1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"b1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0}]"
+            }
+          },
+          "events": [],
+          "now": 1792585380000,
+          "op": "load",
+          "ret": "[{\"id\":\"b1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"b1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0},{\"id\":\"b2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0},{\"id\":\"b3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0}]"
+            }
+          },
+          "events": [],
+          "now": 1792585440000,
+          "op": "put",
+          "raw": "[{\"id\":\"b1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0},{\"id\":\"b2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0},{\"id\":\"b3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"b1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0},{\"id\":\"b2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0},{\"id\":\"b3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0}]"
+            }
+          },
+          "events": [],
+          "now": 1792585500000,
+          "op": "load",
+          "ret": "[{\"id\":\"b1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0},{\"id\":\"b2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1},{\"id\":\"b3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":3},{\"id\":\"b\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1},{\"id\":\"c\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2},{\"id\":\"d\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1}]"
+            }
+          },
+          "events": [],
+          "now": 1792585560000,
+          "op": "put",
+          "raw": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":3},{\"id\":\"b\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1},{\"id\":\"c\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2},{\"id\":\"d\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":3},{\"id\":\"b\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1},{\"id\":\"c\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2},{\"id\":\"d\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1}]"
+            }
+          },
+          "events": [],
+          "now": 1792585620000,
+          "op": "load",
+          "ret": "[{\"id\":\"b\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1},{\"id\":\"d\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1},{\"id\":\"c\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2},{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":3}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"o1\",\"dayOfWeek\":2,\"type\":\"work\",\"startTime\":\"08:00\",\"endTime\":\"12:00\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792585680000,
+          "op": "put",
+          "raw": "[{\"id\":\"o1\",\"dayOfWeek\":2,\"type\":\"work\",\"startTime\":\"08:00\",\"endTime\":\"12:00\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"o1\",\"dayOfWeek\":2,\"type\":\"work\",\"startTime\":\"08:00\",\"endTime\":\"12:00\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792585740000,
+          "op": "load",
+          "ret": "[{\"id\":\"o1\",\"name\":\"Arbeit\",\"daysOfWeek\":[2],\"startTime\":\"08:00\",\"endTime\":\"12:00\",\"isInterruptible\":false,\"priority\":0}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"o2\",\"type\":\"interruptible\",\"startTime\":\"08:00\",\"endTime\":\"09:00\",\"bufferBefore\":5,\"bufferAfter\":10}]"
+            }
+          },
+          "events": [],
+          "now": 1792585800000,
+          "op": "put",
+          "raw": "[{\"id\":\"o2\",\"type\":\"interruptible\",\"startTime\":\"08:00\",\"endTime\":\"09:00\",\"bufferBefore\":5,\"bufferAfter\":10}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"o2\",\"type\":\"interruptible\",\"startTime\":\"08:00\",\"endTime\":\"09:00\",\"bufferBefore\":5,\"bufferAfter\":10}]"
+            }
+          },
+          "events": [],
+          "now": 1792585860000,
+          "op": "load",
+          "ret": "[{\"id\":\"o2\",\"name\":\"Unterbrechbar\",\"daysOfWeek\":[0],\"startTime\":\"08:00\",\"endTime\":\"09:00\",\"isInterruptible\":true,\"priority\":0,\"bufferBefore\":5,\"bufferAfter\":10}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"o3\",\"type\":\"buffer\",\"daysOfWeek\":[5,6],\"startTime\":\"1\",\"endTime\":\"2\"},{\"id\":\"o4\",\"type\":\"other\",\"name\":\"Sport\",\"startTime\":\"a\",\"endTime\":\"b\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792585920000,
+          "op": "put",
+          "raw": "[{\"id\":\"o3\",\"type\":\"buffer\",\"daysOfWeek\":[5,6],\"startTime\":\"1\",\"endTime\":\"2\"},{\"id\":\"o4\",\"type\":\"other\",\"name\":\"Sport\",\"startTime\":\"a\",\"endTime\":\"b\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"o3\",\"type\":\"buffer\",\"daysOfWeek\":[5,6],\"startTime\":\"1\",\"endTime\":\"2\"},{\"id\":\"o4\",\"type\":\"other\",\"name\":\"Sport\",\"startTime\":\"a\",\"endTime\":\"b\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792585980000,
+          "op": "load",
+          "ret": "[{\"id\":\"o3\",\"name\":\"Puffer\",\"daysOfWeek\":[5,6],\"startTime\":\"1\",\"endTime\":\"2\",\"isInterruptible\":false,\"priority\":0},{\"id\":\"o4\",\"name\":\"Sport\",\"daysOfWeek\":[0],\"startTime\":\"a\",\"endTime\":\"b\",\"isInterruptible\":false,\"priority\":1}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"o5\",\"name\":\"X\",\"daysOfWeek\":[],\"priority\":2},{\"id\":\"o6\",\"name\":\"Y\",\"daysOfWeek\":[1],\"priority\":\"x\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792586040000,
+          "op": "put",
+          "raw": "[{\"id\":\"o5\",\"name\":\"X\",\"daysOfWeek\":[],\"priority\":2},{\"id\":\"o6\",\"name\":\"Y\",\"daysOfWeek\":[1],\"priority\":\"x\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"o5\",\"name\":\"X\",\"daysOfWeek\":[],\"priority\":2},{\"id\":\"o6\",\"name\":\"Y\",\"daysOfWeek\":[1],\"priority\":\"x\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792586100000,
+          "op": "load",
+          "ret": "[{\"id\":\"o5\",\"name\":\"X\",\"daysOfWeek\":[],\"priority\":2},{\"id\":\"o6\",\"name\":\"Y\",\"daysOfWeek\":[1],\"priority\":\"x\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedMessagers\":[\"p1\",\"p2\"],\"allowedCallers\":[\"p2\",\"p3\"],\"notificationMode\":\"silent\"}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586160000,
+          "op": "put",
+          "raw": "[{\"id\":\"d1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedMessagers\":[\"p1\",\"p2\"],\"allowedCallers\":[\"p2\",\"p3\"],\"notificationMode\":\"silent\"}}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedMessagers\":[\"p1\",\"p2\"],\"allowedCallers\":[\"p2\",\"p3\"],\"notificationMode\":\"silent\"}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586220000,
+          "op": "load",
+          "ret": "[{\"id\":\"d1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedContacts\":[\"p1\",\"p2\",\"p3\"],\"notificationMode\":\"silent\"}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":false,\"allowedContacts\":[\"p9\"]}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586280000,
+          "op": "put",
+          "raw": "[{\"id\":\"d2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":false,\"allowedContacts\":[\"p9\"]}}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":false,\"allowedContacts\":[\"p9\"]}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586340000,
+          "op": "load",
+          "ret": "[{\"id\":\"d2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":false,\"allowedContacts\":[\"p9\"]}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedContacts\":[\"p9\"],\"allowedCallers\":[\"p1\"]}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586400000,
+          "op": "put",
+          "raw": "[{\"id\":\"d3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedContacts\":[\"p9\"],\"allowedCallers\":[\"p1\"]}}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedContacts\":[\"p9\"],\"allowedCallers\":[\"p1\"]}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586460000,
+          "op": "load",
+          "ret": "[{\"id\":\"d3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedContacts\":[\"p1\"]}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d4\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedMessagers\":\"ab\"}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586520000,
+          "op": "put",
+          "raw": "[{\"id\":\"d4\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedMessagers\":\"ab\"}}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d4\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedMessagers\":\"ab\"}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586580000,
+          "op": "load",
+          "ret": "[{\"id\":\"d4\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedContacts\":[\"a\",\"b\"]}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d5\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":null},{\"id\":\"d6\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586640000,
+          "op": "put",
+          "raw": "[{\"id\":\"d5\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":null},{\"id\":\"d6\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true}}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d5\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":null},{\"id\":\"d6\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586700000,
+          "op": "load",
+          "ret": "[{\"id\":\"d5\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0},{\"id\":\"d6\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"doNotDisturb\":{\"enabled\":true,\"allowedContacts\":[]}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d7\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedMessagers\":5}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586760000,
+          "op": "put",
+          "raw": "[{\"id\":\"d7\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedMessagers\":5}}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"d7\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"doNotDisturb\":{\"enabled\":true,\"allowedMessagers\":5}}]"
+            }
+          },
+          "events": [],
+          "now": 1792586820000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"p1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":null},{\"id\":\"p2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":\"1\"},{\"id\":\"p3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2}]"
+            }
+          },
+          "events": [],
+          "now": 1792586880000,
+          "op": "put",
+          "raw": "[{\"id\":\"p1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":null},{\"id\":\"p2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":\"1\"},{\"id\":\"p3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"p1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":null},{\"id\":\"p2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":\"1\"},{\"id\":\"p3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2}]"
+            }
+          },
+          "events": [],
+          "now": 1792586940000,
+          "op": "load",
+          "ret": "[{\"id\":\"p1\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":null},{\"id\":\"p2\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":\"1\"},{\"id\":\"p3\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"n\",\"daysOfWeek\":[1],\"priority\":1}]"
+            }
+          },
+          "events": [],
+          "now": 1792587000000,
+          "op": "put",
+          "raw": "[{\"id\":\"n\",\"daysOfWeek\":[1],\"priority\":1}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"n\",\"daysOfWeek\":[1],\"priority\":1}]"
+            }
+          },
+          "events": [],
+          "now": 1792587060000,
+          "op": "load",
+          "ret": "[{\"id\":\"n\",\"name\":\"Verfügbar\",\"daysOfWeek\":[1],\"isInterruptible\":false,\"priority\":1}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"ext\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r\",\"offsetMinutes\":5}],\"color\":\"blue\",\"extra\":{\"a\":1}}]"
+            }
+          },
+          "events": [],
+          "now": 1792587120000,
+          "op": "put",
+          "raw": "[{\"id\":\"ext\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r\",\"offsetMinutes\":5}],\"color\":\"blue\",\"extra\":{\"a\":1}}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"ext\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r\",\"offsetMinutes\":5}],\"color\":\"blue\",\"extra\":{\"a\":1}}]"
+            }
+          },
+          "events": [],
+          "now": 1792587180000,
+          "op": "load",
+          "ret": "[{\"id\":\"ext\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r\",\"offsetMinutes\":5}],\"color\":\"blue\",\"extra\":{\"a\":1}}]"
+        }
+      ]
+    },
+    {
+      "name": "stored anew: unchanged, changed, added, removed",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "cancel",
+              "a"
+            ],
+            [
+              "cancel",
+              "b"
+            ],
+            [
+              "schedule",
+              "a"
+            ],
+            [
+              "schedule",
+              "b"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]",
+          "now": 1792584060000,
+          "op": "persist",
+          "ret": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "load",
+          "ret": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Uni\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "b"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"b\",\"name\":\"Uni\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}",
+              "update"
+            ],
+            [
+              "cancel",
+              "a"
+            ],
+            [
+              "cancel",
+              "b"
+            ],
+            [
+              "schedule",
+              "a"
+            ],
+            [
+              "schedule",
+              "b"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Uni\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]",
+          "now": 1792584180000,
+          "op": "persist",
+          "ret": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Uni\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Uni\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "load",
+          "ret": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Uni\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"},{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "b"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}",
+              "update"
+            ],
+            [
+              "stamp",
+              "a"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}",
+              "update"
+            ],
+            [
+              "cancel",
+              "b"
+            ],
+            [
+              "cancel",
+              "a"
+            ],
+            [
+              "schedule",
+              "b"
+            ],
+            [
+              "schedule",
+              "a"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]",
+          "now": 1792584300000,
+          "op": "persist",
+          "ret": "[{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"},{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"},{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "load",
+          "ret": "[{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"},{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"},{\"id\":\"c\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "a"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}",
+              "update"
+            ],
+            [
+              "stamp",
+              "b"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}",
+              "update"
+            ],
+            [
+              "stamp",
+              "c"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"c\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}",
+              "add"
+            ],
+            [
+              "cancel",
+              "a"
+            ],
+            [
+              "cancel",
+              "b"
+            ],
+            [
+              "cancel",
+              "c"
+            ],
+            [
+              "schedule",
+              "a"
+            ],
+            [
+              "schedule",
+              "b"
+            ],
+            [
+              "schedule",
+              "c"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"c\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":7}]",
+          "now": 1792584420000,
+          "op": "persist",
+          "ret": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"},{\"id\":\"c\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"},{\"id\":\"c\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "load",
+          "ret": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"},{\"id\":\"c\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":2,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "cancel",
+              "b"
+            ],
+            [
+              "remove",
+              "b"
+            ],
+            [
+              "cancel",
+              "c"
+            ],
+            [
+              "remove",
+              "c"
+            ],
+            [
+              "cancel",
+              "a"
+            ],
+            [
+              "schedule",
+              "a"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]",
+          "now": 1792584540000,
+          "op": "persist",
+          "ret": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "load",
+          "ret": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[]"
+            }
+          },
+          "calls": [
+            [
+              "cancel",
+              "a"
+            ],
+            [
+              "remove",
+              "a"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[]",
+          "now": 1792584660000,
+          "op": "persist",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[]"
+            }
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "load",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r1\",\"offsetMinutes\":10}],\"updatedAt\":\"2026-10-21T12:13:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "x"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r1\",\"offsetMinutes\":10}],\"updatedAt\":\"2026-10-21T12:13:00.000Z\"}",
+              "add"
+            ],
+            [
+              "cancel",
+              "x"
+            ],
+            [
+              "askPermission"
+            ],
+            [
+              "schedule",
+              "x"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r1\",\"offsetMinutes\":10}]}]",
+          "now": 1792584780000,
+          "op": "persist",
+          "ret": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r1\",\"offsetMinutes\":10}],\"updatedAt\":\"2026-10-21T12:13:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r1\",\"offsetMinutes\":10}],\"updatedAt\":\"2026-10-21T12:13:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584840000,
+          "op": "load",
+          "ret": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r1\",\"offsetMinutes\":10}],\"updatedAt\":\"2026-10-21T12:13:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r1\",\"offsetMinutes\":10}],\"updatedAt\":\"2026-10-21T12:13:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "cancel",
+              "x"
+            ],
+            [
+              "schedule",
+              "x"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r1\",\"offsetMinutes\":10}]}]",
+          "now": 1792584900000,
+          "op": "persist",
+          "ret": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r1\",\"offsetMinutes\":10}],\"updatedAt\":\"2026-10-21T12:13:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r1\",\"offsetMinutes\":10}],\"updatedAt\":\"2026-10-21T12:13:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584960000,
+          "op": "load",
+          "ret": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r1\",\"offsetMinutes\":10}],\"updatedAt\":\"2026-10-21T12:13:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"},{\"id\":\"y\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"reminders\":[{\"id\":\"r2\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "x"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}",
+              "update"
+            ],
+            [
+              "stamp",
+              "y"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"y\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"reminders\":[{\"id\":\"r2\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}",
+              "add"
+            ],
+            [
+              "cancel",
+              "x"
+            ],
+            [
+              "cancel",
+              "y"
+            ],
+            [
+              "askPermission"
+            ],
+            [
+              "schedule",
+              "x"
+            ],
+            [
+              "schedule",
+              "y"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[]},{\"id\":\"y\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[{\"id\":\"r2\"}]}]",
+          "now": 1792585020000,
+          "op": "persist",
+          "ret": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"},{\"id\":\"y\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"reminders\":[{\"id\":\"r2\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"},{\"id\":\"y\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"reminders\":[{\"id\":\"r2\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792585080000,
+          "op": "load",
+          "ret": "[{\"id\":\"x\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"},{\"id\":\"y\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"reminders\":[{\"id\":\"r2\"}],\"updatedAt\":\"2026-10-21T12:17:00.000Z\"}]"
+        }
+      ]
+    },
+    {
+      "name": "member order and the stamp",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+            }
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+            }
+          },
+          "calls": [
+            [
+              "cancel",
+              "m"
+            ],
+            [
+              "schedule",
+              "m"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1]}]",
+          "now": 1792584060000,
+          "op": "persist",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+            }
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "load",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+            }
+          },
+          "calls": [
+            [
+              "cancel",
+              "m"
+            ],
+            [
+              "schedule",
+              "m"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"other\",\"daysOfWeek\":[1]}]",
+          "now": 1792584180000,
+          "op": "persist",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+            }
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "load",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+            }
+          },
+          "calls": [
+            [
+              "cancel",
+              "m"
+            ],
+            [
+              "schedule",
+              "m"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"updatedAt\":\"x\",\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1]}]",
+          "now": 1792584300000,
+          "op": "persist",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+            }
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "load",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"updatedAt\":\"old\",\"daysOfWeek\":[1]}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"daysOfWeek\":[1],\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "m"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"m\",\"name\":\"A\",\"daysOfWeek\":[1],\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}",
+              "update"
+            ],
+            [
+              "cancel",
+              "m"
+            ],
+            [
+              "schedule",
+              "m"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"m\",\"name\":\"A\",\"daysOfWeek\":[1],\"priority\":0}]",
+          "now": 1792584420000,
+          "op": "persist",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"daysOfWeek\":[1],\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"daysOfWeek\":[1],\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "load",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"daysOfWeek\":[1],\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1],\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "m"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1],\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}",
+              "update"
+            ],
+            [
+              "cancel",
+              "m"
+            ],
+            [
+              "schedule",
+              "m"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1],\"bufferBefore\":{\"\\u0000u\":1}}]",
+          "now": 1792584540000,
+          "op": "persist",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1],\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1],\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "load",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1],\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1],\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "cancel",
+              "m"
+            ],
+            [
+              "schedule",
+              "m"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":5,\"daysOfWeek\":[1]}]",
+          "now": 1792584660000,
+          "op": "persist",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1],\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1],\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "load",
+          "ret": "[{\"id\":\"m\",\"name\":\"A\",\"priority\":0,\"daysOfWeek\":[1],\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+        }
+      ]
+    },
+    {
+      "name": "odd lists",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": null
+            }
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "put",
+          "raw": null,
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":\"abc\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "q"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":\"abc\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}",
+              "add"
+            ],
+            [
+              "cancel",
+              "q"
+            ],
+            [
+              "askPermission"
+            ],
+            [
+              "schedule",
+              "q"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":\"abc\"}]",
+          "now": 1792584060000,
+          "op": "persist",
+          "ret": "[{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":\"abc\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":\"abc\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "load",
+          "ret": "[{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":\"abc\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":null,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "q"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":null,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}",
+              "update"
+            ],
+            [
+              "cancel",
+              "q"
+            ],
+            [
+              "schedule",
+              "q"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":null}]",
+          "now": 1792584180000,
+          "op": "persist",
+          "ret": "[{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":null,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":null,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "load",
+          "ret": "[{\"id\":\"q\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":null,\"updatedAt\":\"2026-10-21T12:03:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"r\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[1],\"updatedAt\":\"2026-10-21T12:05:00.000Z\"},{\"id\":\"r\",\"name\":\"twice\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "r"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"r\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[1],\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}",
+              "add"
+            ],
+            [
+              "stamp",
+              "r"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"r\",\"name\":\"twice\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}",
+              "add"
+            ],
+            [
+              "cancel",
+              "q"
+            ],
+            [
+              "remove",
+              "q"
+            ],
+            [
+              "cancel",
+              "r"
+            ],
+            [
+              "cancel",
+              "r"
+            ],
+            [
+              "askPermission"
+            ],
+            [
+              "schedule",
+              "r"
+            ],
+            [
+              "schedule",
+              "r"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"r\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[1]},{\"id\":\"r\",\"name\":\"twice\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0}]",
+          "now": 1792584300000,
+          "op": "persist",
+          "ret": "[{\"id\":\"r\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[1],\"updatedAt\":\"2026-10-21T12:05:00.000Z\"},{\"id\":\"r\",\"name\":\"twice\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"r\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[1],\"updatedAt\":\"2026-10-21T12:05:00.000Z\"},{\"id\":\"r\",\"name\":\"twice\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "load",
+          "ret": "[{\"id\":\"r\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"reminders\":[1],\"updatedAt\":\"2026-10-21T12:05:00.000Z\"},{\"id\":\"r\",\"name\":\"twice\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:05:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"\",\"name\":\"\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              ""
+            ],
+            [
+              "upsert",
+              "{\"id\":\"\",\"name\":\"\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}",
+              "add"
+            ],
+            [
+              "cancel",
+              "r"
+            ],
+            [
+              "remove",
+              "r"
+            ],
+            [
+              "cancel",
+              "r"
+            ],
+            [
+              "remove",
+              "r"
+            ],
+            [
+              "cancel",
+              ""
+            ],
+            [
+              "schedule",
+              ""
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"\",\"name\":\"\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0}]",
+          "now": 1792584420000,
+          "op": "persist",
+          "ret": "[{\"id\":\"\",\"name\":\"\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"\",\"name\":\"\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "load",
+          "ret": "[{\"id\":\"\",\"name\":\"\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:07:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":5,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:09:00.000Z\"},{\"id\":null,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              5
+            ],
+            [
+              "upsert",
+              "{\"id\":5,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}",
+              "add"
+            ],
+            [
+              "stamp",
+              null
+            ],
+            [
+              "upsert",
+              "{\"id\":null,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}",
+              "add"
+            ],
+            [
+              "cancel",
+              ""
+            ],
+            [
+              "remove",
+              ""
+            ],
+            [
+              "cancel",
+              5
+            ],
+            [
+              "cancel",
+              null
+            ],
+            [
+              "schedule",
+              5
+            ],
+            [
+              "schedule",
+              null
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":5,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0},{\"id\":null,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0}]",
+          "now": 1792584540000,
+          "op": "persist",
+          "ret": "[{\"id\":5,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:09:00.000Z\"},{\"id\":null,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":5,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:09:00.000Z\"},{\"id\":null,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "load",
+          "ret": "[{\"id\":5,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:09:00.000Z\"},{\"id\":null,\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-10-21T12:09:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"u\",\"name\":\"\\ud800\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:11:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "u"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"u\",\"name\":\"\\ud800\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:11:00.000Z\"}",
+              "add"
+            ],
+            [
+              "cancel",
+              5
+            ],
+            [
+              "remove",
+              5
+            ],
+            [
+              "cancel",
+              null
+            ],
+            [
+              "remove",
+              null
+            ],
+            [
+              "cancel",
+              "u"
+            ],
+            [
+              "schedule",
+              "u"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"u\",\"name\":\"\\ud800\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0}]",
+          "now": 1792584660000,
+          "op": "persist",
+          "ret": "[{\"id\":\"u\",\"name\":\"\\ud800\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:11:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"u\",\"name\":\"\\ud800\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:11:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "load",
+          "ret": "[{\"id\":\"u\",\"name\":\"\\ud800\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:11:00.000Z\"}]"
+        }
+      ]
+    },
+    {
+      "name": "a refusing store",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}]"
+            },
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+            }
+          },
+          "calls": [
+            [
+              "stamp",
+              "b"
+            ],
+            [
+              "upsert",
+              "{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}",
+              "update"
+            ],
+            [
+              "cancel",
+              "a"
+            ],
+            [
+              "remove",
+              "a"
+            ],
+            [
+              "cancel",
+              "b"
+            ],
+            [
+              "schedule",
+              "b"
+            ]
+          ],
+          "events": [
+            "aregoland-calendar-time-blocks-changed"
+          ],
+          "next": "[{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]",
+          "now": 1792584120000,
+          "op": "persist",
+          "ret": "[{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}]"
+            },
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "load",
+          "ret": "[{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584240000,
+          "on": false,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_calendar_time_blocks": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+            }
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "load",
+          "ret": "[{\"id\":\"a\",\"name\":\"Arbeit\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":0,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"},{\"id\":\"b\",\"name\":\"Schule\",\"daysOfWeek\":[0,1,2,3,4],\"startTime\":\"09:00\",\"endTime\":\"17:00\",\"isInterruptible\":false,\"priority\":1,\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}]"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/time-blocks-store.ts"
+  ]
+}

@@ -1,11 +1,15 @@
---- a/src/app/lib/time-blocks-store.ts
-+++ b/src/app/lib/time-blocks-store.ts
-@@ -79,7 +79,7 @@
-   // `saveTimeBlocks` sie ablegt. Vorher zählte erst das Speichern um, der
-   // Vergleich sah beim Umsortieren keine Änderung, und die anderen Geräte
-   // erfuhren die neue Reihenfolge nie.
--  const stamped = next.map((b, i) => ({ ...b, priority: i })).map((b) => {
-+  const stamped = next.map((b) => {  // mutant 3372f: compare before re-indexing (pre-2944b #15)
-     const before = prevById.get(b.id);
-     if (before && JSON.stringify({ ...before, updatedAt: undefined }) === JSON.stringify({ ...b, updatedAt: undefined })) {
-       return before;
+--- a/core/src/cards/day/block_list.rs
++++ b/core/src/cards/day/block_list.rs
+@@ -226,9 +226,9 @@
+     let mut items = Vec::new();
+     let mut ask = false;
+     for (i, b) in next.iter().enumerate() {
+-        let mut x = spread(b);
+-        x.set("priority", Jv::Num(i as f64));
+-        let x = Jv::Obj(x);
++        // mutant 3372f/4460e: compare before re-indexing (pre-2944b #15)
++        let _ = i;
++        let x = Jv::Obj(spread(b));
+         let id = id_of(&x)?;
+         let before = before_of(&id)?;
+         if let Some(p) = before {
