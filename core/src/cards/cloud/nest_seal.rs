@@ -42,6 +42,14 @@ pub const CHILD_POT: &str = "child";
 /// 5706: a child's place keeps its clear stamps to the start of the hour
 /// (as its file times, `daemon/nest/child-place.js`); the exact one is sealed.
 pub const CHILD_STAMP_MS: i64 = 60 * 60 * 1000;
+/// 5718: at a child's place a sealed entry's text is padded to one of these
+/// sizes (bytes), larger ones to the next multiple of `PAD_STEP` — as the
+/// Nest's kept mail (5672, `daemon/nest/nest-mail-seal.js` `padBucket`), so
+/// a row's length no longer tells a contact from a calendar row.
+pub const PAD_BUCKETS: [usize; 4] = [1024, 4096, 16384, 65536];
+pub const PAD_STEP: usize = 65536;
+/// `,"pad":""` — what the pad field adds besides its spaces.
+const PAD_FIELD: usize = 9;
 const CARRIER_FIELDS: [&str; 4] = ["target", "carry", "triesUntil", "attemptsBy"];
 /// How long a found R holds before the Nest's wraps are read again.
 pub const MEMO_MS: f64 = 10.0 * 60_000.0;
@@ -118,11 +126,46 @@ fn put(o: &mut crate::transport::sync::json::JsObject<Jv>, k: &str, v: Option<&J
 /// The inner form that binds op and stamp (5128): `v: 3`.
 const INNER_BOUND: f64 = 3.0;
 
+/// 5718: the size a sealed entry's text is padded to.
+pub fn pad_bucket(n: usize) -> usize {
+    for b in PAD_BUCKETS {
+        if n <= b {
+            return b;
+        }
+    }
+    n.div_ceil(PAD_STEP) * PAD_STEP
+}
+
+/// 5718: the inner with a last field `pad` of spaces, so its JSON text
+/// (`JSON.stringify`, UTF-8) is exactly `pad_bucket` bytes long. Opening
+/// drops it: `open_out` takes only the fields it names.
+fn padded(inner: Jv) -> Jv {
+    let len = inner.text().len() + PAD_FIELD;
+    match inner {
+        Jv::Obj(mut o) => {
+            o.set("pad", Jv::s(&" ".repeat(pad_bucket(len) - len)));
+            Jv::Obj(o)
+        }
+        other => other,
+    }
+}
+
 /// What a change seals: `{v: 3, pot, id, op, at}` — `at` the upsert's
 /// `updatedAt` text, a removal's `deletedAt` ms (null without one) — and for
 /// an upsert also origin and entry. Op and stamp stand clear beside the
 /// sealed row on the Nest; inside, the host cannot change them (5128).
-fn seal_inner(c: Option<&Jv>) -> Jv {
+/// 5718: at a child's place (`child`) padded to its size bucket — but the
+/// carrier's orders, whose clear part shows their size anyway.
+fn seal_inner(c: Option<&Jv>, child: bool) -> Jv {
+    let inner = seal_inner_plain(c);
+    if child && !get(c, "pot").is_some_and(|p| p.is_str(CARRIER_POT)) {
+        padded(inner)
+    } else {
+        inner
+    }
+}
+
+fn seal_inner_plain(c: Option<&Jv>) -> Jv {
     let mut o = Jv::obj();
     o.set("v", Jv::Num(INNER_BOUND));
     put(&mut o, "pot", get(c, "pot"));
@@ -364,7 +407,11 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
                 Value::Null
             }
         }
-        "sealInner" => answer(seal_inner(arg(m, "c")?.as_ref())),
+        "sealInner" => {
+            let c = arg(m, "c")?;
+            let child = matches!(m.value("child"), Some(Jv::Bool(true)));
+            answer(seal_inner(c.as_ref(), child))
+        }
         "sealOut" => {
             let c = arg(m, "c")?;
             let (pot_f, id_f, sealed_text) = (s(m, "potF")?, s(m, "idF")?, s(m, "s")?);
@@ -508,7 +555,7 @@ mod child_tests {
         let c = j(r#"{"pot":"contacts","id":"a","op":"upsert","updatedAt":"2026-12-02T10:37:12.345Z","item":{"x":1}}"#);
         let out = seal_out(Some(&c), Jv::s(CHILD_POT), Jv::s("idtag"), Jv::s("S"));
         assert!(out.get("updatedAt").unwrap().is_str("2026-12-02T10:00:00.000Z"));
-        let inner = seal_inner(Some(&c));
+        let inner = seal_inner(Some(&c), true);
         let opened = open_out(Some(&out), Some(&inner), &Jv::s(CHILD_POT), &Jv::s("idtag"), false).unwrap();
         assert!(opened.get("updatedAt").unwrap().is_str("2026-12-02T10:37:12.345Z"));
         // a host that moves the clear hour is refused
@@ -523,7 +570,7 @@ mod child_tests {
         let out = seal_out(Some(&c), Jv::s(CHILD_POT), Jv::s("idtag"), Jv::s("S"));
         let floored = match out.get("deletedAt") { Some(Jv::Num(n)) => *n as i64, _ => panic!() };
         assert_eq!(floored % CHILD_STAMP_MS, 0);
-        let inner = seal_inner(Some(&c));
+        let inner = seal_inner(Some(&c), true);
         let opened = open_out(Some(&out), Some(&inner), &Jv::s(CHILD_POT), &Jv::s("idtag"), false).unwrap();
         assert!(matches!(opened.get("deletedAt"), Some(Jv::Num(n)) if *n == 1796207832345.0));
     }
@@ -533,5 +580,41 @@ mod child_tests {
         let c = j(r#"{"pot":"contacts","id":"a","op":"upsert","updatedAt":"2026-12-02T10:37:12.345Z","item":{"x":1}}"#);
         let out = seal_out(Some(&c), Jv::s("tag"), Jv::s("idtag"), Jv::s("S"));
         assert!(out.get("updatedAt").unwrap().is_str("2026-12-02T10:37:12.345Z"));
+    }
+
+    #[test]
+    fn child_entries_pad_to_their_bucket_and_open_without_it() {
+        let small = j(r#"{"pot":"contacts","id":"a","op":"upsert","updatedAt":"2026-12-02T10:37:12.345Z","item":{"name":"Änne"}}"#);
+        let big_item = format!(r#"{{"pot":"calendar","id":"b","op":"upsert","updatedAt":"2026-12-02T10:37:12.345Z","item":{{"t":"{}"}}}}"#, "x".repeat(2000));
+        let big = j(&big_item);
+        let huge_item = format!(r#"{{"pot":"calendar","id":"c","op":"upsert","updatedAt":"2026-12-02T10:37:12.345Z","item":{{"t":"{}"}}}}"#, "y".repeat(70000));
+        let huge = j(&huge_item);
+        assert_eq!(seal_inner(Some(&small), true).text().len(), 1024);
+        assert_eq!(seal_inner(Some(&big), true).text().len(), 4096);
+        assert_eq!(seal_inner(Some(&huge), true).text().len(), 131072);
+        let removal = j(r#"{"pot":"contacts","id":"a","op":"remove","deletedAt":1796207832345}"#);
+        assert_eq!(seal_inner(Some(&removal), true).text().len(), 1024);
+        // opened: the pad is gone, the entry as it was
+        let inner = seal_inner(Some(&small), true);
+        let out = seal_out(Some(&small), Jv::s(CHILD_POT), Jv::s("idtag"), Jv::s("S"));
+        let opened = open_out(Some(&out), Some(&inner), &Jv::s(CHILD_POT), &Jv::s("idtag"), false).unwrap();
+        assert!(opened.get("pad").is_none());
+        assert_eq!(opened.get("item").unwrap().text(), r#"{"name":"Änne"}"#);
+    }
+
+    #[test]
+    fn owner_and_carrier_entries_stay_unpadded() {
+        let c = j(r#"{"pot":"contacts","id":"a","op":"upsert","updatedAt":"2026-12-02T10:37:12.345Z","item":{"x":1}}"#);
+        assert!(seal_inner(Some(&c), false).get("pad").is_none());
+        let order = j(r#"{"pot":"delivery_order","id":"o","op":"upsert","updatedAt":"2026-12-02T10:37:12.345Z","item":{"target":"t"}}"#);
+        assert!(seal_inner(Some(&order), true).get("pad").is_none());
+    }
+
+    #[test]
+    fn buckets_follow_the_mail() {
+        assert_eq!(pad_bucket(1), 1024);
+        assert_eq!(pad_bucket(1025), 4096);
+        assert_eq!(pad_bucket(65536), 65536);
+        assert_eq!(pad_bucket(65537), 131072);
     }
 }

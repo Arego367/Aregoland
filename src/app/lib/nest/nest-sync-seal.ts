@@ -26,7 +26,10 @@
  * host) every row but the carrier's stands under the one pot field `child`,
  * so the rows cannot be grouped by pot, and the clear stamps keep only the
  * hour; the exact stamp is the sealed `at`, and an opened entry carries it.
- * The Nest says so (`child: true` in its sync answers).
+ * The Nest says so (`child: true` in its sync answers). 5718: there the
+ * sealed entry is also padded (a last field `pad` of spaces) to 1, 4, 16 or
+ * 64 KiB, larger to the next 64 KiB — as the Nest's kept mail (5672) — so a
+ * row's length does not tell a contact from a calendar row; opening drops it.
  *
  * Why merge stays on the Nest (card 10): moving it to the devices would make
  * every device pull every version of every entry; the stamp alone tells the
@@ -74,7 +77,8 @@ async function fields(keys: NestRestKeys, pot: string, id: string, child = false
 export async function sealSyncChange(keys: NestRestKeys, c: NestChangeEntry, opts: { child?: boolean } = {}): Promise<NestChangeEntry> {
   await whenCards();
   const { potF, idF } = await fields(keys, c.pot, c.id, opts.child === true);
-  const inner = JSON.parse(ask<string>("sealInner", { c: jt(c) })) as Inner;
+  // 5718: at a child's place the core pads the entry to its size bucket.
+  const inner = JSON.parse(ask<string>("sealInner", opts.child === true ? { c: jt(c), child: true } : { c: jt(c) })) as Inner;
   const sealed = await nestRestSyncSeal(keys, potF, idF, inner);
   return JSON.parse(ask<string>("sealOut", { c: jt(c), potF, idF, s: sealed })) as NestChangeEntry;
 }
