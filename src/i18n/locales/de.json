@@ -10499,6 +10499,14 @@
             "mark": "Unter dem Meldungs-Zeichen kommt eine Meldung am Block vorbei, ein ganzer Hausstand nicht"
           }
         },
+        "reports": {
+          "title": "Haus: Meldungen",
+          "steps": {
+            "role": "Eine Meldung bleibt bei den Trägern ihrer Ziel-Rolle, auch beim Melder selbst, wenn er die Rolle hat; ohne Rolle fällt sie weg",
+            "recipient": "Jeder Empfänger bekommt nur die Meldungen an seine Rollen, ein Mitglied ohne Rolle oder ein Fremder keine",
+            "message": "Die eigene Meldungs-Nachricht trägt ihr Haus, ihre Meldung und das Meldungs-Zeichen, ein ganzer Hausstand nicht"
+          }
+        },
         "version-sync": {
           "title": "Haus-Abgleich: Versionen, Zuschnitt, Entfernen",
           "steps": {

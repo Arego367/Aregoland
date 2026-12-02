@@ -277,14 +277,15 @@ import {
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { canSeeChannel, canSeeContent, filterChannelsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeSpaceChannels, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
+import { canSeeChannel, canSeeContent, filterChannelsForRecipient, filterReportsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeIncomingReports, mergeSpaceChannels, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
 import { boundedVersionMeta, MAX_PRIVILEGED_VERSION_JUMP, sanitizeIncomingVersionMeta, SPACE_VERSIONS_KEY, SpaceVersionStore, type SpaceVersionMeta } from '@/app/lib/gossip';
 import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
 import { findActiveBlock, isSelfBlockTarget, loadBlocksSetFromReports, saveBlocksSetFromReports, type SoftBlock } from '@/app/lib/soft-blocks';
 import { reportMarkCarries } from '@/app/lib/sender-key-ask';
+import { isSpaceReportMessage, spaceReportMessage } from '@/app/lib/space-report-send';
 import { admitSpaceSync } from '@/app/lib/space-sync-admission';
 import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
-import { fetchJoinRequests, initSpaceSubscription, type JoinRequest, type SpaceSyncPayload } from '@/app/lib/spaces-api';
+import { fetchJoinRequests, initSpaceSubscription, type JoinRequest, type SpaceReport, type SpaceSyncPayload } from '@/app/lib/spaces-api';
 import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
 import { decideMomentMediaReceive, loadVideoOnCellular, loadOriginalAlways, loadTakeTags, loadKeepSmallDefault, loadGiveTags, loadSendPlaceDefault } from '@/app/lib/moment-media-receive';
 import { loadMomentKeepRule, MOMENT_KEEP_AGES, MOMENT_KEEP_FREE_GB, MOMENT_KEEP_GROUP_CHOICES } from '@/app/lib/moment-keep';
@@ -11142,6 +11143,56 @@ const houseSoftBlock = scenarioOf({
 });
 
 /**
+ * 5726c (card 6.63): the reporting system on this device's core — a report
+ * belongs to the holders of its target role, nobody else. A reporter who
+ * holds that role himself keeps his own report (P1 opens it in his
+ * „Meldungen“), one without it drops his copy at the next merge; the founder
+ * is no holder of a custom role. The sync hands each recipient only the
+ * reports for his roles, and the report message of its own keeps its mark.
+ * A made-up house in memory — nothing stored or sent.
+ */
+const houseReports = scenarioOf({
+  id: 'house.reports',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const house = `testlauf-meldung-${newNonce()}`;
+    const F = 'AC-0000-0000-000F';
+    const H = 'AC-0000-0000-000H';
+    const C = 'AC-0000-0000-000C';
+    const members = [
+      { deviceId: F, role: 'founder' },
+      { deviceId: H, role: 'member', roles: ['Helfer'] },
+      { deviceId: C, role: 'member' },
+    ] as SpaceMember[];
+    const rep = (target: string, by: string): SpaceReport => ({
+      id: `rep-test-${newNonce()}`, spaceId: house, type: 'member', targetId: C, targetRoleId: target,
+      reporterId: by, reporterAnonymous: false, createdAt: new Date().toISOString(),
+    });
+    await ctx.step('role', async () => {
+      if (mergeIncomingReports([rep('Helfer', H)], [], H, members).reports.length !== 1) throw new Error('wer die Ziel-Rolle selbst hat, verliert seine eigene Meldung');
+      if (mergeIncomingReports([rep('Helfer', C)], [], C, members).reports.length !== 0) throw new Error('wer die Ziel-Rolle nicht hat, behält seine eigene Meldung');
+      if (mergeIncomingReports([], [rep('Helfer', C)], F, members).reports.length !== 0) throw new Error('der Gründer bekommt eine Meldung an eine eigene Rolle, die er nicht hat');
+      const toFounder = mergeIncomingReports([], [rep('founder', C)], F, members);
+      if (toFounder.reports.length !== 1 || toFounder.added.length !== 1) throw new Error('eine Meldung an den Gründer kommt bei ihm nicht an');
+    });
+    await ctx.step('recipient', async () => {
+      const helper = rep('Helfer', C);
+      const founder = rep('founder', C);
+      const sees = (id: string) => filterReportsForRecipient([helper, founder], id, members).map(r => r.id).join(',');
+      if (sees(H) !== helper.id) throw new Error(`der Helfer bekommt ${JSON.stringify(sees(H))} statt nur der Meldung an „Helfer“`);
+      if (sees(F) !== founder.id) throw new Error(`der Gründer bekommt ${JSON.stringify(sees(F))} statt nur der Meldung an ihn`);
+      if (sees(C) !== '' || sees('AC-0000-0000-000X') !== '') throw new Error('ein Mitglied ohne Rolle oder ein Fremder bekommt eine Meldung');
+    });
+    await ctx.step('message', async () => {
+      const msg = spaceReportMessage(house, rep('Helfer', H));
+      if (!isSpaceReportMessage(msg)) throw new Error('die eigene Meldungs-Nachricht wird nicht als Meldung erkannt');
+      if (msg.space_id !== house || msg.reports.length !== 1 || msg.versionMeta.version !== -1) throw new Error(`die Meldungs-Nachricht trägt nicht ihr Haus, ihre Meldung und die Version -1: ${JSON.stringify(msg).slice(0, 200)}`);
+      if (isSpaceReportMessage({ name: 'Testhaus', members: [] })) throw new Error('ein ganzer Hausstand gilt als Meldungs-Nachricht');
+    });
+  },
+});
+
+/**
  * 3278k (card 6.25): the house call on the device's own engine, against the
  * real server. This device founds a test house, joins its call the way the
  * house screen does (`SpaceCallManager`, the line proof as call auth, its own
@@ -13123,6 +13174,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseMlsRemove,
   houseVersionSync,
   houseSoftBlock,
+  houseReports,
   houseLine,
   houseBooking,
   houseLeave,
