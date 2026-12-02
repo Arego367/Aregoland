@@ -9579,6 +9579,14 @@
             "withdraw": "Einladung zurückgezogen, Platz ist weg"
           }
         },
+        "person-voucher": {
+          "title": "Weiteres Gerät nur mit Nachweis",
+          "steps": {
+            "key": "Konto-Rettungsschlüssel steht beim Server",
+            "vault": "Tresor trägt den Schlüssel",
+            "refused": "Gerät ohne Nachweis wird abgewiesen"
+          }
+        },
         "nest-child-place": {
           "title": "Kinder-Platz im Nest: Besitzer sieht nur den Anteil",
           "steps": {
