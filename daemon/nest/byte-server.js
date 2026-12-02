@@ -155,6 +155,7 @@ import { restMetaOk } from './nest-uploads.js';
 const HEX64 = /^[0-9a-f]{64}$/;
 import { mergePolicyPatch, normalizePolicy, readStatusFile, updateRequested, updateStateForApp, hostStateForApp, writePolicyFile, writeUpdateRequest } from './nest-update.js';
 import { mergeRelayPatch, normalizeRelay, relayStateForApp, writeRelayFile } from './nest-relay.js';
+import { GUESTS_CEILING } from './places.js';
 
 /**
  * 4225v: this program's version (`version.json` next to it, from the bundle;
@@ -396,8 +397,8 @@ function singlePlace(place) {
 
 /** 5668: what a place tag looks like in `X-Nest-Place` (the owner has none). */
 export const PLACE_TAG = /^[A-Za-z0-9_-]{8,64}$/;
-/** 5668: at most this many places share one Nest — the owner and 5 guests (5593c). */
-export const PLACES_MAX = 6;
+/** 5668: at most this many places share one Nest — the owner and the guests' ceiling (5593c; 5669 places.js). */
+export const PLACES_MAX = GUESTS_CEILING + 1;
 
 /** 4308: the largest sealed envelope either way (one-piece object, sync push), with room for the head. */
 function sealedMaxFor(cfg) {
@@ -524,7 +525,7 @@ export function startByteListener({ cfg, places, throttle = createAuthThrottle()
  * all places (one brake per address). Returns `{ handle, sealedKey(), close() }`;
  * `handle` is null when the place cannot answer (no storage or no material).
  */
-export function createPlaceHandler({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, onLineChange = null, owner = true, tag = null, sealedPlaces = null, throttle = createAuthThrottle(), log = () => {} }) {
+export function createPlaceHandler({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, onLineChange = null, owner = true, tag = null, sealedPlaces = null, throttle = createAuthThrottle(), guests = null, onAuthed = null, log = () => {} }) {
   // 4307g: the Nest holds only `material` (byte key + token). `accountSecret`
   // is for callers from before 4307g (tests): turned into the material here,
   // never kept.
@@ -646,6 +647,8 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       deviceName: (store?.get('device_name') || account?.deviceName || '').toString(),
       storageLimitRaw: (store?.get('storage_limit_raw') || '').toString(),
       limitBytes: nestStorage.limitBytes,
+      // 5669: what this place may fill — the owner's room (limit − guests' shares) or a guest's share.
+      ceilingBytes: nestStorage.ceilingBytes ?? nestStorage.limitBytes,
       usedBytes: nestStorage.usage(),
       diskFreeBytes,
     };
@@ -833,6 +836,8 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       const replayed = signed === true && signatureReused(auth, req.method || '');
       const authed = (signed === true && !replayed) || tokenMatches(authToken, given);
       if (authed) throttle.succeed(ip);
+      // 5669: „online" in the owner's guest list — the last signed-in request, memory only.
+      if (authed && onAuthed) { try { onAuthed(); } catch { /* egal */ } }
       const deny = () => {
         // Eine richtige Unterschrift mit falscher Uhr ist kein Rate-Versuch: die
         // App bekommt die Zeit des Nests und unterschreibt neu.
@@ -848,6 +853,36 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         throttle.fail(ip);
         sendJson(res, 401, { ok: false, error: 'unauthorized' });
       };
+
+      // ── The guest places (5669, places.js) — the owner's door only ─────────
+      //   GET /nest/guests → { guestsMax, ceiling, limit, shares, ownRoom,
+      //       guests: [{ id, name, child, state, space: { share, used? }, online }] }
+      //       (5148p §E: name, space, online — a child's place: share only)
+      //   PUT /nest/guests enc { guestsMax: 0..ceiling } → the same
+      if (req.url === '/nest/guests') {
+        if (!authed) { deny(); return; }
+        if (!owner || !guests) { sendJson(res, 403, { ok: false, error: 'owner_only' }); return; }
+        if (req.method === 'PUT') {
+          let body;
+          try { body = await readBody(req, SETTINGS_MAX_BYTES); }
+          catch { sendTooLarge(req, res); return; }
+          const plain = decryptUploadBody(key, body);
+          if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
+          let patch;
+          try { patch = JSON.parse(plain.toString('utf8')); } catch { patch = null; }
+          if (!patch || typeof patch !== 'object' || !guests.registry.setGuestsMax(patch.guestsMax)) {
+            sendJson(res, 400, { ok: false, error: 'bad_guests_max' });
+            return;
+          }
+          log(`[nest-byte] Gast-Plätze aus der App: höchstens ${patch.guestsMax}.`);
+        } else if (req.method !== 'GET') {
+          sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+          return;
+        }
+        const limit = await guests.splitLimit();
+        sendJson(res, 200, { ok: true, ...guests.registry.ownerView({ usedOf: guests.usedOf, limit }) });
+        return;
+      }
 
       // ── App-Einstellungen (588b): Name + Speicher-Limit über den Kanal ──────
       if (req.url === '/nest/settings') {
@@ -879,6 +914,13 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
             // 2949f (LOW): a typo or a 0 used to come out as „no limit" —
             // the opposite of what was typed. Only an EMPTY field means that.
             if (raw && bytes == null) { sendJson(res, 400, { ok: false, error: 'bad_limit' }); return; }
+            // 5669: a guest place's limit is its share — set by the owner, never by the guest.
+            if (!owner) { sendJson(res, 403, { ok: false, error: 'owner_only' }); return; }
+            // 5669: the shares together stay ≤ the limit — no limit under what the guests hold.
+            if (bytes != null && guests && bytes < guests.registry.sharesSum()) {
+              sendJson(res, 409, { ok: false, error: 'below_shares', sharesBytes: guests.registry.sharesSum() });
+              return;
+            }
             if (store) store.set('storage_limit_raw', raw);
             nestStorage.setLimit(bytes);
             log(bytes == null

@@ -64,6 +64,17 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
   // Das Limit ist zur Laufzeit änderbar (App → gekoppelter Kanal → setLimit, 588b).
   // null = kein eingetipptes Limit → es gilt der freie Platz der Platte als Decke.
   let activeLimit = limitBytes;
+  // 5669: the owner's room when guest places hold shares (limit − shares) —
+  // a second ceiling under the typed one; null = none (no guest place).
+  let room = () => null;
+  /** What this place may fill: the lower of the typed limit and its room. */
+  const ceiling = () => {
+    let r = null;
+    try { r = room(); } catch { r = null; }
+    if (r == null || !Number.isFinite(Number(r))) return activeLimit;
+    const rb = Math.max(0, Math.round(Number(r)));
+    return activeLimit == null ? rb : Math.min(activeLimit, rb);
+  };
   /** Freier Platz der Platte (Bytes) oder null (Backend ohne Platten-Begriff, z.B. S3). */
   const diskFree = async () => {
     if (typeof backend.freeBytes !== 'function') return null;
@@ -85,6 +96,17 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
     setExtraUsage(fn) {
       extraUsage = typeof fn === 'function' ? fn : () => 0;
     },
+
+    /**
+     * 5669: the owner's room (places.js `ownerRoom`) as a function read at
+     * every check; null from it = no room ceiling. A guest place has none: its
+     * share IS its limit.
+     */
+    setRoom(fn) {
+      room = typeof fn === 'function' ? fn : () => null;
+    },
+    /** 5669: the ceiling in force (typed limit or room, the lower) or null. */
+    get ceilingBytes() { return ceiling(); },
 
     /** Limit zur Laufzeit setzen (App-Einstellung, 588b). null = kein Limit (freie Platte). */
     setLimit(bytes) {
@@ -118,7 +140,7 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
 
         // Neuer Inhalt: Limit prüfen, BEVOR geschrieben wird.
         // (1) Eingetipptes Limit (falls gesetzt).
-        if (!quotaAccepts(usedNow(), activeLimit, size)) {
+        if (!quotaAccepts(usedNow(), ceiling(), size)) {
           log(`[nest-storage] Limit erreicht — Objekt ${key} (${size} B) abgelehnt`);
           return { ok: false, key, hash, size, reason: 'quota_exceeded' };
         }
@@ -153,8 +175,8 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
       const backendFree = backend.kind === 'fs' ? null : await diskFree();
       const frees = [localFreeBytes, backendFree].filter((f) => f != null).map((f) => f - DISK_SAFETY_MARGIN_BYTES);
       const freeBytes = frees.length ? Math.max(0, Math.min(...frees)) : null;
-      const state = { usedBytes, limitBytes: activeLimit, freeBytes };
-      if (!quotaAccepts(usedBytes + reservedBytes, activeLimit, size)) {
+      const state = { usedBytes, limitBytes: ceiling(), freeBytes };
+      if (!quotaAccepts(usedBytes + reservedBytes, ceiling(), size)) {
         return { ok: false, reason: 'quota_exceeded', ...state };
       }
       if (freeBytes != null && size > freeBytes) {
@@ -179,7 +201,7 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
           store.upsertObject({ key: hash, area, sizeBytes: size, contentHash: hash, name, mime });
           return { ok: true, key: hash, hash, size, deduped: true };
         }
-        if (!quotaAccepts(usedNow(), activeLimit, size)) {
+        if (!quotaAccepts(usedNow(), ceiling(), size)) {
           log(`[nest-storage] Limit erreicht — Objekt ${hash} (${size} B) abgelehnt`);
           return { ok: false, key: hash, hash, size, reason: 'quota_exceeded' };
         }
@@ -204,7 +226,7 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
           store.upsertRestObject({ addr, sizeBytes: size, ctHash, meta, pinned });
           return { ok: true, addr, size, deduped: true };
         }
-        if (!quotaAccepts(usedNow(), activeLimit, size)) {
+        if (!quotaAccepts(usedNow(), ceiling(), size)) {
           log(`[nest-storage] Limit erreicht — versiegeltes Objekt (${size} B) abgelehnt`);
           return { ok: false, addr, size, reason: 'quota_exceeded' };
         }
@@ -227,7 +249,7 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
           store.upsertRestObject({ addr, sizeBytes: size, ctHash, meta, pinned });
           return { ok: true, addr, size, deduped: true };
         }
-        if (!quotaAccepts(usedNow(), activeLimit, size)) {
+        if (!quotaAccepts(usedNow(), ceiling(), size)) {
           log(`[nest-storage] Limit erreicht — versiegeltes Objekt (${size} B) abgelehnt`);
           return { ok: false, addr, size, reason: 'quota_exceeded' };
         }
@@ -391,13 +413,14 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
      * Platten-Begriff (S3) → reine Limit-Bewertung wie bisher.
      */
     quotaStatus(freeBytes = null) {
-      if (activeLimit == null) {
+      const cap = ceiling();
+      if (cap == null) {
         if (freeBytes == null) return evaluateQuota(usedNow(), null);
         const used = usedNow();
         const diskCeiling = Math.max(used, used + Number(freeBytes) - DISK_SAFETY_MARGIN_BYTES);
         return evaluateQuota(used, diskCeiling);
       }
-      return evaluateQuota(usedNow(), activeLimit);
+      return evaluateQuota(usedNow(), cap);
     },
 
     /** Freier Platz der Platte (Bytes) oder null — für Anzeige/Default-Decke. */

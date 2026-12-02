@@ -1,0 +1,11 @@
+--- a/daemon/nest/places.js
++++ b/daemon/nest/places.js
+@@ -85,7 +85,7 @@
+     /** The owner's own room: limit − all shares (never below 0). */
+     ownerRoom(limit) {
+       if (limit == null) return null;
+-      return Math.max(0, limit - sharesSum());
++      return Math.max(0, limit);
+     },
+ 
+     /**
