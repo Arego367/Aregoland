@@ -8,22 +8,33 @@
 # with wipe=yes on the command line, so nobody runs it by accident:
 #   adb-steps devices/steps/nest-first-galaxy-1.txt a=RZGL618P50X apkg=eu.aregoland.app wipe=yes
 # Ends on the screen that waits for the 6-character code; the log line
-# `{devcode} = AG1d:...` is this device's code - paste it into the Linux app
-# (Wolke -> Geraete -> "Geraet verbinden" -> "Code einfuegen statt scannen").
+# `{devcode} = AG1d:...` is this device's code (205 characters on the Galaxy:
+# three parts). Put it on the Linux VM's clipboard with
+# `kz-device linux start <jobs> linux-clip set <code>` and PASTE it (Ctrl+V)
+# into the Linux app (Wolke -> Geraete -> "Geraet verbinden" -> "Code
+# einfuegen statt scannen") - typed key by key it arrived changed (5665d).
+# Never cut it to two parts: the Galaxy then waits forever (its hardware key
+# opens only what is sealed to the third part).
 pkg {apkg}
 on {a}
 require wipe yes
 wipe-app
 launch
-# a wiped app takes its time for the first screen (3495al)
-sleep 15
-# battery optimisation question, language, privacy consent (each only if it shows)
+# 5665d: the wiped real app shows „Optimierung des Akkuverbrauchs beenden?“
+# a few seconds AFTER its welcome - one look early, one after a pause
+sleep 6
 tap? OK
+sleep 4
+tap? OK
+sleep 5
+# language, privacy consent (each only if it shows)
 tap? Deutsch
 tap? Weiter|Continue
 tap? Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten wie dort beschrieben zu.|I have read the privacy policy and agree to my data being processed as described there.
 tap? Weiter|Continue
 tap? Erlauben|Allow
 tap~ Vorhandenes Konto hinzufügen|Assign this device to an account
-read (AG1d:[A-Za-z0-9:_-]{20,}) into devcode
+# the whole code: id, identity key, and on a hardware-key phone (the Galaxy,
+# 876y) the seal key as a third part - all of it goes to the Linux app
+read (AG1d:[0-9A-Za-z-]{8,64}:[A-Za-z0-9_-]{87}(?::[A-Za-z0-9_-]{87})?) into devcode
 shot galaxy-devcode

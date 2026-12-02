@@ -6,6 +6,10 @@
 # laptop's relay (nest-galaxy on) carries it to the first Nest.
 pkg {apkg}
 on {a}
+# 5665d: part 1's end puts the seat's test app back in front - bring the real
+# app (still on its waiting screen) forward again
+launch
+sleep 3
 tap-field~ Code vom anderen Gerät
 type {pair}
 back
