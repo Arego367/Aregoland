@@ -13,6 +13,12 @@
 //   3. `peerAudioSendState` puts the mark of the audio sender's worker after
 //      `v<n>`; a line without a frame layer (`ohneFS`) carries none.
 //
+//   4. 5705: the worker says `ready` once its handlers stand (last line of the
+//      module), and `frameWorkerReady` resolves true on it — false when the
+//      worker fails or stays silent; the page sets a transform only after it
+//      (a transform set while the worker's chunk loads loses its event: freund
+//      sent 0 B with „[aus q2 v1- sr]" right after a build switch, 2.12).
+//
 // Counter-check (tests/mutants/tests/encrypt-worker-state.smoke.mjs.patch):
 // the worker no longer tells `nokey` → 1 goes red.
 //
@@ -36,6 +42,8 @@ console.log("\n── 1: the worker tells ──");
     addEventListener: (type, fn) => { if (type === "message") listeners.push(fn); },
   };
   await import("../src/app/lib/e2ee-worker.ts");
+  ok(told.length === 1 && told[0].type === "ready" && typeof self.onrtctransform === "function", `5705: ready once the handlers stand: ${JSON.stringify(told)}`);
+  told.length = 0;
   const out = [];
   const feed = new TransformStream();
   const writer = feed.writable.getWriter();
@@ -80,7 +88,7 @@ globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
 globalThis.MediaStream = class { getTracks() { return []; } getAudioTracks() { return []; } getVideoTracks() { return []; } addTrack() {} removeTrack() {} };
 await (await import("../src/app/lib/core/app-core.ts")).whenCards?.();
-const { SpaceCallManager, encryptWorkerMark } = await import("../src/app/lib/space-call-manager.ts");
+const { SpaceCallManager, encryptWorkerMark, frameWorkerReady } = await import("../src/app/lib/space-call-manager.ts");
 
 console.log("\n── 2: the marks ──");
 ok(encryptWorkerMark("sent") === "", "sent: no mark");
@@ -110,6 +118,25 @@ console.log("\n── 3: the send state ──");
   peer.plainFrames = true;
   m.encryptWorkerState.set(worker, "error");
   ok(await m.peerAudioSendState("freund-1") === "aus q3 ohneFS sr", `without the frame layer no mark: ${await m.peerAudioSendState("freund-1")}`);
+}
+
+console.log("\n── 4: ready before the transform ──");
+{
+  const fakeWorker = () => {
+    const t = new EventTarget();
+    return t;
+  };
+  const w1 = fakeWorker();
+  const p1 = frameWorkerReady(w1, 200);
+  w1.dispatchEvent(Object.assign(new Event("message"), { data: { type: "state", state: "run" } }));
+  w1.dispatchEvent(Object.assign(new Event("message"), { data: { type: "ready" } }));
+  ok(await p1 === true, "ready: true");
+  const w2 = fakeWorker();
+  const p2 = frameWorkerReady(w2, 200);
+  w2.dispatchEvent(new Event("error"));
+  ok(await p2 === false, "worker failed: false");
+  const t0 = Date.now();
+  ok(await frameWorkerReady(fakeWorker(), 50) === false && Date.now() - t0 >= 45, "silent worker: false after the wait");
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

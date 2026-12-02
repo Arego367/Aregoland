@@ -152,3 +152,13 @@ self.addEventListener('message', async (event: MessageEvent) => {
     frameCounter = 0;
   }
 });
+
+/**
+ * 5705: the page sets `sender.transform` / `receiver.transform` only after
+ * this — the `rtctransform` event the browser fires on that worker is lost
+ * when it comes before `onrtctransform` above stands (a module worker whose
+ * chunk is still loading: freund's first call after a build switch sent 0 B
+ * with its encrypt worker silent, „[aus q2 v1- sr]"). Last line of the
+ * module: the handlers stand.
+ */
+scope.postMessage?.({ type: 'ready' });

@@ -339,6 +339,36 @@ export function encryptWorkerMark(state: EncryptWorkerState | undefined): string
   }
 }
 
+/** 5705: how long a frame worker may take to say its handlers stand before its transform is set anyway. */
+export const FRAME_WORKER_READY_MS = 5_000;
+
+/**
+ * 5705: resolves true once the frame worker (`e2ee-worker.ts`) said `ready` —
+ * its `onrtctransform` stands, so the `rtctransform` event of a transform set
+ * now reaches it. A transform set before that loses its event while the
+ * worker's chunk still loads (first call after a build switch): the transform
+ * never starts and the line sends 0 B. false when the worker failed or did not
+ * answer within `waitMs`.
+ */
+export function frameWorkerReady(worker: Worker, waitMs = FRAME_WORKER_READY_MS): Promise<boolean> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (ready: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+      resolve(ready);
+    };
+    const onMessage = (e: MessageEvent) => { if ((e.data as { type?: string } | null)?.type === 'ready') finish(true); };
+    const onError = () => finish(false);
+    const timer = setTimeout(() => finish(false), waitMs);
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+  });
+}
+
 /** 5382: how long a mesh line may stand 'disconnected' before it counts as lost (the 1:1 call's grace). */
 const MESH_SHAKY_GRACE_MS = 15_000; // as call-machine.ts RECONNECT_GRACE_MS
 
@@ -1949,11 +1979,10 @@ export class SpaceCallManager {
 
     const ownKey = this.e2ee ? await this.e2ee.loadOwnKey().catch(() => null) : null;
 
-    const senders = meshPeer.pc.getSenders();
-    for (const sender of senders) {
-      if (!sender.track) continue;
-      this.attachEncryptWorker(meshPeer, sender, ownKey);
-    }
+    // 5705: every sender's worker loads at once; each transform is set once its worker is ready.
+    const senders = meshPeer.pc.getSenders().filter((sender) => !!sender.track);
+    const workers = await Promise.all(senders.map((sender) => this.readyEncryptWorker(meshPeer, sender.track?.kind ?? '?')));
+    senders.forEach((sender, i) => this.attachEncryptWorker(meshPeer, sender, ownKey, workers[i]));
 
     console.log(
       `[SpaceCallManager] E2EE Peer ${meshPeer.deviceId}: %d sender (ownKey=%s)`,
@@ -1969,29 +1998,46 @@ export class SpaceCallManager {
    * raus, waehrend die Gegenseite jeden Receiver entschluesselt — der Frame
    * faellt die AES-GCM-Auth durch und wird verworfen (Screen-Share kaeme nie an).
    */
-  private attachEncryptWorker(meshPeer: MeshPeer, sender: RTCRtpSender, ownKey: Uint8Array | null) {
-    if (typeof RTCRtpScriptTransform === 'undefined') return;
-    if (meshPeer.plainFrames) return; // 5133: this pair runs without the frame layer
+  private attachEncryptWorker(meshPeer: MeshPeer, sender: RTCRtpSender, ownKey: Uint8Array | null, worker: Worker | null) {
+    if (!worker) return;
+    if (meshPeer.plainFrames || meshPeer.pc.signalingState === 'closed') { worker.terminate(); return; }
+    this.encryptWorkerOf.set(sender, worker);
+    if (ownKey) worker.postMessage({ type: 'setKey', keyData: ownKey });
+    sender.transform = new RTCRtpScriptTransform(worker, { operation: 'encrypt' });
+    meshPeer.encryptWorkers.push(worker);
+  }
+
+  /**
+   * 5705: an encrypt worker for a sender of this line, once its handlers stand
+   * (`frameWorkerReady`) — null when this line takes none. Its transform is set
+   * only then (`attachEncryptWorker`), else the `rtctransform` event may be
+   * lost while the chunk loads and the sender stalls at 0 B. Get it BEFORE the
+   * track goes on an already negotiated line, so no frame leaves without it.
+   */
+  private async readyEncryptWorker(meshPeer: MeshPeer, kind: string): Promise<Worker | null> {
+    if (typeof RTCRtpScriptTransform === 'undefined') return null;
+    if (meshPeer.plainFrames) return null; // 5133: this pair runs without the frame layer
     // Ohne E2EE-Hooks keinen Worker anhaengen: der Worker ist fail-closed
     // (droppt ohne Key) und wuerde sonst jeden Nicht-E2EE-Call stummschalten.
-    if (!this.e2ee) return;
+    if (!this.e2ee) return null;
     const worker = new Worker(
       new URL('./e2ee-worker.ts', import.meta.url),
       { type: 'module' },
     );
     // 5395: the worker says what its transform did; a worker that fails says so in the call diagnostics.
-    this.encryptWorkerOf.set(sender, worker);
     worker.onmessage = (e: MessageEvent) => {
       const d = e.data as { type?: string; state?: EncryptWorkerState } | null;
       if (d?.type === 'state' && d.state && this.encryptWorkerState.get(worker) !== 'error') this.encryptWorkerState.set(worker, d.state);
     };
     worker.onerror = (e: ErrorEvent) => {
       this.encryptWorkerState.set(worker, 'error');
-      logCallDiag('Haus-Anruf Verschlüsselungs-Worker fehlgeschlagen', `an=${meshPeer.deviceId.slice(0, 12)}… ${sender.track?.kind ?? '?'} ${(e.message || 'ohne Meldung').slice(0, 80)}`);
+      logCallDiag('Haus-Anruf Verschlüsselungs-Worker fehlgeschlagen', `an=${meshPeer.deviceId.slice(0, 12)}… ${kind} ${(e.message || 'ohne Meldung').slice(0, 80)}`);
     };
-    if (ownKey) worker.postMessage({ type: 'setKey', keyData: ownKey });
-    sender.transform = new RTCRtpScriptTransform(worker, { operation: 'encrypt' });
-    meshPeer.encryptWorkers.push(worker);
+    const started = Date.now();
+    if (!(await frameWorkerReady(worker)) && this.encryptWorkerState.get(worker) !== 'error') {
+      logCallDiag('Haus-Anruf Verschlüsselungs-Worker nicht bereit', `an=${meshPeer.deviceId.slice(0, 12)}… ${kind} nach ${Math.round((Date.now() - started) / 1000)} s, Umwandlung trotzdem gesetzt`);
+    }
+    return worker;
   }
 
   /**
@@ -2004,11 +2050,17 @@ export class SpaceCallManager {
     if (typeof RTCRtpScriptTransform === 'undefined') return;
     if (!this.e2ee) return;
     if (meshPeer.plainFrames) return; // 5133: this pair runs without the frame layer
-    const peerKey = this.e2ee ? await this.e2ee.loadPeerKey(meshPeer.deviceId).catch(() => null) : null;
     const worker = new Worker(
       new URL('./e2ee-worker.ts', import.meta.url),
       { type: 'module' },
     );
+    // 5705: the transform is set once the worker's handlers stand — see `frameWorkerReady`.
+    const [peerKey, ready] = await Promise.all([
+      this.e2ee.loadPeerKey(meshPeer.deviceId).catch(() => null),
+      frameWorkerReady(worker),
+    ]);
+    if (receiver.transform || meshPeer.plainFrames || meshPeer.pc.signalingState === 'closed') { worker.terminate(); return; }
+    if (!ready) logCallDiag('Haus-Anruf Entschlüsselungs-Worker nicht bereit', `von=${meshPeer.deviceId.slice(0, 12)}… ${receiver.track?.kind ?? '?'}, Umwandlung trotzdem gesetzt`);
     if (peerKey) worker.postMessage({ type: 'setKey', keyData: peerKey });
     receiver.transform = new RTCRtpScriptTransform(worker, { operation: 'decrypt' });
     meshPeer.decryptWorkers.push(worker);
@@ -2184,14 +2236,16 @@ export class SpaceCallManager {
           if (peer.pc.signalingState === 'closed') continue;
           const tx = this.cameraTransceiver(peer, old);
           if (track) {
+            // 5705: the worker is ready before the camera goes on the line — no frame leaves without it.
+            const worker = !tx?.sender.transform ? await this.readyEncryptWorker(peer, 'video') : null;
             if (tx) {
+              if (worker) this.attachEncryptWorker(peer, tx.sender, ownKey, worker);
               await tx.sender.replaceTrack(track);
               tx.sender.setStreams?.(stream);
-              if (!tx.sender.transform) this.attachEncryptWorker(peer, tx.sender, ownKey);
               tx.direction = 'sendrecv';
             } else {
               const sender = peer.pc.addTrack(track, stream);
-              this.attachEncryptWorker(peer, sender, ownKey);
+              this.attachEncryptWorker(peer, sender, ownKey, worker);
             }
           } else if (tx) {
             await tx.sender.replaceTrack(null);
@@ -2414,11 +2468,14 @@ export class SpaceCallManager {
   private async addScreenTrackToMesh(screenTrack: MediaStreamTrack): Promise<void> {
     const ownKey = this.e2ee ? await this.e2ee.loadOwnKey().catch(() => null) : null;
     for (const [, peer] of this.meshPeers) {
-      const sender = peer.pc.addTrack(screenTrack, this.screenStream!);
+      // 5705: the worker is ready before the track goes on the line.
+      const worker = await this.readyEncryptWorker(peer, 'screen');
+      if (!this.screenStream) { worker?.terminate(); return; }
+      const sender = peer.pc.addTrack(screenTrack, this.screenStream);
       // Spaeter hinzugefuegter Track braucht denselben Encrypt-Worker wie die
       // PC-Aufbau-Sender — sonst geht er unverschluesselt raus und die Gegenseite
       // verwirft den Frame (AES-GCM-Auth-Fehler).
-      this.attachEncryptWorker(peer, sender, ownKey);
+      this.attachEncryptWorker(peer, sender, ownKey, worker);
       // Renegotiation noetig — neuen Offer erstellen (448bs: SDP versiegelt),
       // in derselben Reihenfolge je Peer wie eingehende SDP.
       this.queueSdpTask(peer.deviceId, () => this.sendMeshOffer(peer));
