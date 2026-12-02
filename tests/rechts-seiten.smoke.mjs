@@ -266,6 +266,11 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
   pruefe(['lesen kann dein Nest sie nur, während es sie annimmt', 'mit einem Schlüssel, den nur deine Geräte haben', 'auch sein Nest liest sie nur, während es sie annimmt'].every((w) => de.officialPrivacyS4P5?.includes(w) && html.includes(w))
     && !de.officialPrivacyS4P5.includes('so lange ist sie für dein Nest'),
     '§4 says mail lies at the Nest only locked — app and static page');
+  // 5594e: a place on someone else's Nest — the host's machine, what the host sees, the child's narrower place, 30 days.
+  pruefe(['Platz auf dem Nest eines anderen', 'dein verschlossener Wiederherstellungs-Tresor', 'er gehört weder uns noch dir', 'nur der Tag', 'über unsere Weiterleitung', 'noch 30 Tage lesen'].every((w) => de.officialPrivacyS4P6?.includes(w) && html.includes(w)),
+    '§4 names the guest place on another person\'s Nest, the host\'s view and the child\'s place — app and static page');
+  const ohneGastPlatz = sprachen.filter((name) => !/Nest/.test(JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS4P6 ?? ''));
+  pruefe(ohneGastPlatz.length === 0, `§4 names the guest place in every language${ohneGastPlatz.length ? ' — not in ' + ohneGastPlatz.join(', ') : ''}`);
   pruefe(ohneNestRuhe.length === 0, `§4 and §7 name the locked Nest in every language${ohneNestRuhe.length ? ' — not in ' + ohneNestRuhe.join(', ') : ''}`);
 }
 
