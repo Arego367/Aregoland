@@ -44,8 +44,9 @@ import { deriveDeviceIdFromJwk, nestKeyHalf, storageProofOf } from './account-cr
 import { deriveNestByteMaterial, materialFromWire } from './nest-byte-crypto.js';
 import { linkAsStorageDevice, unlinkStorageSelf } from './account-pairing.js';
 
-/** How long an invitation can be claimed. */
-export const CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
+/** How long an invitation can be claimed — 7 days (5736), as long as the
+ *  invitation may lie unread in the guest's mailbox before it is delivered. */
+export const CLAIM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const EUDI_HASH_RE = /^[A-Za-z0-9+/=_.:-]{8,256}$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 /** 5675: what a wiped place keeps until its identity is unlinked at our server. */

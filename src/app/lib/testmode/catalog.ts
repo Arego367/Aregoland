@@ -5892,7 +5892,9 @@ const nestGuestPlace = scenarioOf({
         if (!p.publicKeyJwk || (await deriveDeviceIdFromJwk(p.publicKeyJwk)) !== p.deviceId) throw new Error('die Geräte-ID des Platzes kommt nicht aus seinem Schlüssel');
         if (p.deviceId === ep.deviceId) throw new Error('der Platz trägt die Identität des Nests selbst');
         const left = (p.until ?? 0) - Date.now();
-        if (left < 23 * 3600_000 || left > 25 * 3600_000) throw new Error(`die Einladung gilt ${Math.round(left / 60_000)} min statt 24 h`);
+        // 5736: 7 days from Nest 1.58; a Nest not yet updated still answers 24 h.
+        const near = (h: number) => Math.abs(left - h * 3600_000) <= 3600_000;
+        if (!near(7 * 24) && !near(24)) throw new Error(`die Einladung gilt ${Math.round(left / 60_000)} min statt 7 Tagen`);
         return;
       }
     });
