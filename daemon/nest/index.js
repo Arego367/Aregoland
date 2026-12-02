@@ -47,6 +47,8 @@ import { deriveDeviceIdFromJwk, buildDeviceAddCode } from './account-crypto.js';
 import { startNestLine } from './nest-line.js';
 import { createNestMesh, nestChannelId } from './nest-mesh.js';
 import { createIceSource } from './nest-ice.js';
+import { createRelayReach } from './nest-relay.js';
+import { readStatusFile } from './nest-update.js';
 import { listOwnDevices } from './nest-peers.js';
 import { createNestAttention, nestAttentionState } from './nest-attention.js';
 import { createLineHttp } from './nest-line-http.js';
@@ -233,12 +235,14 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
   let mailbox = null;
   // 4220cn: and it sends for its owner — the waiting orders the owner's devices left behind.
   let carrier = null;
+  // 5679: the relay's outside check (set below, read by onOnline).
+  let relayReach = null;
   // 4353c: the direct line contact ↔ this Nest (knock in the inbox, `ncl:` rooms) — declared above the byte server.
   const line = cfg.wsUrl
     ? startNestLine({
       wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log,
       onMessage: (msg) => { if (!attention?.handle(msg) && !contactLine?.handle(msg) && !mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
-      onOnline: () => { void mailbox?.lineUp(); void contactLine?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); void attention?.round(); },
+      onOnline: () => { void mailbox?.lineUp(); void contactLine?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); void attention?.round(); void relayReach?.tick(); },
     })
     : null;
   async function refreshPeers() {
@@ -254,6 +258,16 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     });
   }
   if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, inboxClosed: child, log });
+  // 5679: the relay's outside check — the owner's place only (the relay is the
+  // machine's), asked over the line's proven session; the root updater has none.
+  let reachTimer = null;
+  relayReach = owner && line && store && cfg.updateStatusDir
+    ? createRelayReach({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken(), readStatus: () => readStatusFile(cfg.updateStatusDir), store, log })
+    : null;
+  if (relayReach) {
+    reachTimer = setInterval(() => { void relayReach.tick(); }, 60_000);
+    reachTimer.unref?.();
+  }
   let carrierTimer = null;
   if (line && syncStore) {
     // 4354g: a body goes over the contact line (made below), read from the sealed objects.
@@ -319,6 +333,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
       flattener?.stop();
       if (peerTimer) clearInterval(peerTimer);
       if (carrierTimer) clearInterval(carrierTimer);
+      if (reachTimer) clearInterval(reachTimer);
       mesh?.close();
       contactLine?.close();
       line?.close();

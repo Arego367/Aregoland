@@ -231,9 +231,10 @@ export function turnUnit({ turnserver = '/usr/bin/turnserver' } = {}) {
 //   active   coturn runs (systemctl is-active) — true/false
 //   publicIp the address STUN saw from outside, or null (not asked / no answer)
 //   error    why the last apply failed, or null
-//   reachable  (5679) the outside check: our server knocked back on the ports —
-//            true / false / null (not checked); closedPort the first port that
-//            did not answer, or null
+//
+// The outside check (5679) is NOT in status.json: the root updater has no
+// session on our server. The Nest service asks (createRelayReach below) and
+// keeps the answer in its own store (`relay_reach`); relayStateForApp joins it.
 
 /**
  * The `relay` block the app gets on GET /nest/settings.
@@ -244,15 +245,16 @@ export function turnUnit({ turnserver = '/usr/bin/turnserver' } = {}) {
  *              outside check (5679) did not find a port closed.
  *   reachable  true/false/null — the outside check; closedPort the port that did not answer.
  */
-export function relayStateForApp({ choice, status }) {
+export function relayStateForApp({ choice, status, reach = null }) {
   const c = normalizeRelay(choice);
   const r = status?.relay && typeof status.relay === 'object' ? status.relay : null;
   const applied = !!r && r.want === c.choice
     && (c.choice !== 'use' || (r.port === c.port && r.tlsPort === c.tlsPort && r.minPort === c.minPort && r.maxPort === c.maxPort));
   const running = applied && c.choice === 'use' && r.active === true;
-  // 5679: the outside check — only for the ports that run now.
-  const reachable = running && typeof r.reachable === 'boolean' ? r.reachable : null;
-  const closedPort = reachable === false && Number.isInteger(r.closedPort) && r.closedPort >= 1 && r.closedPort <= 65535 ? r.closedPort : null;
+  // 5679: the outside check — only an answer for the ports and the address that run now.
+  const fits = running && reachFits(reach, r);
+  const reachable = fits && typeof reach.reachable === 'boolean' ? reach.reachable : null;
+  const closedPort = reachable === false && isPort(reach.closedPort) ? reach.closedPort : null;
   return {
     installed: !!status,
     choice: c.choice,
@@ -273,6 +275,84 @@ export function relayStateForApp({ choice, status }) {
     error: applied && typeof r.error === 'string' && r.error ? r.error.slice(0, 200) : null,
     at: typeof r?.at === 'string' ? r.at.slice(0, 64) : null,
   };
+}
+
+// ── The outside check (5679) ─────────────────────────────────────────────────
+//
+// Our server (POST /relay-reach, signaling-server/relay-reach.js) knocks back
+// on the Nest's own address: STUN over UDP on `port`, a TCP connect on
+// `tlsPort`. Only a device with a proven line may ask (x-session-token), the
+// server knocks only on the address the request comes from and keeps nothing.
+// The media range cannot be knocked on (coturn opens it per call only).
+
+/** How often the same answer is asked again, and how soon after a failed ask. */
+export const RELAY_REACH_RENEW_MS = 6 * 60 * 60 * 1000;
+export const RELAY_REACH_RETRY_MS = 10 * 60 * 1000;
+export const RELAY_REACH_STORE_KEY = 'relay_reach';
+
+/** What an answer was asked for: the running ports and the address STUN saw. */
+function reachKeyOf(r) {
+  return `${isIpv4(r.publicIp) ? r.publicIp : '-'}|${r.port}|${r.tlsPort}`;
+}
+
+/** Is the kept answer one for what runs now (same ports, same public address)? */
+export function reachFits(reach, r) {
+  return !!reach && typeof reach === 'object' && !!r && typeof reach.key === 'string' && reach.key === reachKeyOf(r);
+}
+
+/**
+ * The Nest service's side of the check. `tick()` reads the updater's
+ * status.json; when the relay runs and no fitting answer is kept (new ports,
+ * a new public address — i.e. after a relay apply — or older than
+ * RELAY_REACH_RENEW_MS), it asks the server once and keeps the answer in the
+ * store. A failed ask keeps nothing and is tried again after
+ * RELAY_REACH_RETRY_MS. Never throws.
+ *   serverUrl, getToken() → the line's session token or null
+ *   readStatus() → status.json or null;  store { get, set }
+ */
+export function createRelayReach({ serverUrl, getToken, readStatus, store, fetchImpl = fetch, now = () => Date.now(), log = () => {} }) {
+  let lastFail = 0;
+  let busy = false;
+  const kept = () => { try { return JSON.parse(store.get(RELAY_REACH_STORE_KEY) || 'null'); } catch { return null; } };
+  async function tick() {
+    if (busy) return 'busy';
+    const r = readStatus()?.relay;
+    if (!r || r.want !== 'use' || r.active !== true || !isPort(r.port) || !isPort(r.tlsPort)) return 'not-running';
+    const k = kept();
+    if (reachFits(k, r) && Number.isFinite(k.checkedAt) && now() - k.checkedAt < RELAY_REACH_RENEW_MS) return 'kept';
+    if (lastFail && now() - lastFail < RELAY_REACH_RETRY_MS) return 'wait';
+    const token = getToken();
+    if (!token) return 'no-line';
+    busy = true;
+    try {
+      const res = await fetchImpl(`${serverUrl}/relay-reach`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-session-token': token },
+        body: JSON.stringify({ port: r.port, tlsPort: r.tlsPort }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const a = await res.json().catch(() => null);
+      if (!res.ok || typeof a?.reachable !== 'boolean') {
+        lastFail = now();
+        log(`[nest-relay] outside check not answered (${res.status}${a?.error ? ` ${a.error}` : ''}).`);
+        return 'failed';
+      }
+      const closedPort = a.reachable === false && isPort(a.closedPort) ? a.closedPort : null;
+      store.set(RELAY_REACH_STORE_KEY, JSON.stringify({
+        key: reachKeyOf(r), reachable: a.reachable, closedPort, family: a.family === 'ipv6' ? 'ipv6' : 'ipv4', checkedAt: now(),
+      }));
+      lastFail = 0;
+      if (!a.reachable) log(`[nest-relay] not reachable from outside: port ${closedPort ?? '?'} closed.`);
+      return a.reachable ? 'reachable' : 'closed';
+    } catch (err) {
+      lastFail = now();
+      log(`[nest-relay] outside check failed: ${err?.message ?? err}`);
+      return 'failed';
+    } finally {
+      busy = false;
+    }
+  }
+  return { tick, kept };
 }
 
 // ── STUN: under which address the Nest looks from outside ────────────────────

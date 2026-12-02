@@ -13,7 +13,12 @@
 //      with nothing changed restarts nothing; a failing step is the error.
 //      And the updater carries the block into status.json on every run.
 //   3. The byte server: `relay` on GET /nest/settings (default „use", 5584n),
-//      PUT relay stored + laid as relay.json, a bad one 400 bad_relay.
+//      PUT relay stored + laid as relay.json, a bad one 400 bad_relay; the
+//      outside check's answer (5679) shows as reachable/closedPort and „Nein".
+//   4. The outside check, Nest side (5679, `createRelayReach`): asks
+//      POST /relay-reach with the line's token only while the relay runs, once
+//      per ports + public address, again after a new apply; a failed ask keeps
+//      nothing and waits; no line → no ask.
 //
 // Mutant (tests/mutants/tests/nest-relay.smoke.mjs.patch): „off" is treated
 // like „use" — coturn installed and started against the person's choice; 2 goes red.
@@ -27,7 +32,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  normalizeRelay, mergeRelayPatch, neededPorts, coturnConf, turnUnit, relayStateForApp, runRelay,
+  normalizeRelay, mergeRelayPatch, neededPorts, coturnConf, turnUnit, relayStateForApp, runRelay, createRelayReach,
+  RELAY_REACH_RENEW_MS, RELAY_REACH_RETRY_MS, RELAY_REACH_STORE_KEY,
   writeRelayFile, readRelayFile, stunBindingRequest, stunMappedAddress, STUN_MAGIC, RELAY_DEFAULT_PORTS,
 } from '../daemon/nest/nest-relay.js';
 import { writeStatusFile, readStatusFile, writePolicyFile } from '../daemon/nest/nest-update.js';
@@ -131,12 +137,20 @@ await check('1 app block: pending until applied, through only when it runs with 
   assert.strictEqual(moved.pending, true, 'new ports not applied yet');
   assert.strictEqual(moved.through, false);
   assert.strictEqual(on.reachable, null, 'not checked yet');
-  const closed = relayStateForApp({ choice: use, status: { relay: { ...runBlock, reachable: false, closedPort: 49152 } } });
+  const reachKey = `198.51.100.4|${D.port}|${D.tlsPort}`;
+  const closed = relayStateForApp({ choice: use, status: { relay: runBlock }, reach: { key: reachKey, reachable: false, closedPort: 5349 } });
   assert.strictEqual(closed.through, false, '5679: a closed port → Nein');
-  assert.strictEqual(closed.closedPort, 49152);
-  const open = relayStateForApp({ choice: use, status: { relay: { ...runBlock, reachable: true, closedPort: 3478 } } });
+  assert.strictEqual(closed.reachable, false);
+  assert.strictEqual(closed.closedPort, 5349);
+  const open = relayStateForApp({ choice: use, status: { relay: runBlock }, reach: { key: reachKey, reachable: true, closedPort: 3478 } });
   assert.strictEqual(open.through, true);
+  assert.strictEqual(open.reachable, true);
   assert.strictEqual(open.closedPort, null, 'no closed port when reachable');
+  const stale = relayStateForApp({ choice: use, status: { relay: { ...runBlock, publicIp: '198.51.100.9' } }, reach: { key: reachKey, reachable: false, closedPort: 5349 } });
+  assert.strictEqual(stale.reachable, null, 'an answer for another address does not count');
+  assert.strictEqual(stale.through, true);
+  const fromStatus = relayStateForApp({ choice: use, status: { relay: { ...runBlock, reachable: false, closedPort: 5349 } } });
+  assert.strictEqual(fromStatus.reachable, null, 'status.json carries no outside answer');
   const down = relayStateForApp({ choice: use, status: { relay: { ...runBlock, active: false, error: 'relay did not start' } } });
   assert.strictEqual(down.through, false);
   assert.strictEqual(down.error, 'relay did not start');
@@ -304,11 +318,75 @@ await check('3 relay on /nest/settings: default use, PUT stored + laid, bad refu
     s = await settings();
     assert.strictEqual(s.relay.through, true, 'Anrufe laufen über dein Nest: ja');
     assert.strictEqual(s.relay.publicIp, '198.51.100.4');
+    assert.strictEqual(s.relay.reachable, null, 'not checked yet');
+
+    // 5679: the Nest service's outside check lays its answer where the page reads it.
+    const reach = createRelayReach({
+      serverUrl: 'https://server.test', getToken: () => 'tok', readStatus: () => readStatusFile(statusDir), store,
+      fetchImpl: async () => new Response(JSON.stringify({ reachable: false, closedPort: 15349, family: 'ipv4' }), { status: 200 }),
+    });
+    assert.strictEqual(await reach.tick(), 'closed');
+    s = await settings();
+    assert.strictEqual(s.relay.reachable, false, 'reachable false on the page');
+    assert.strictEqual(s.relay.closedPort, 15349, 'the closed port on the page');
+    assert.strictEqual(s.relay.through, false, 'Anrufe laufen über dein Nest: Nein');
   } finally {
     handle.close?.();
     handle.server?.close();
     store.close();
   }
+});
+
+await check('4 outside check: asks while running, once per ports + address, waits after a failure', async () => {
+  const kv = new Map();
+  const store = { get: (k) => kv.get(k) ?? null, set: (k, v) => kv.set(k, v) };
+  let status = { relay: { want: 'off', ...D, active: false } };
+  let clock = 1_000_000;
+  let token = 'tok';
+  const calls = [];
+  let answer = { status: 200, body: { reachable: true, closedPort: null, family: 'ipv4' } };
+  const reach = createRelayReach({
+    serverUrl: 'https://server.test', getToken: () => token, readStatus: () => status, store, now: () => clock,
+    fetchImpl: async (url, init) => {
+      calls.push({ url, token: init.headers['x-session-token'], body: JSON.parse(init.body) });
+      return new Response(JSON.stringify(answer.body), { status: answer.status });
+    },
+  });
+  assert.strictEqual(await reach.tick(), 'not-running', '„off" → no ask');
+  status = { relay: { want: 'use', ...D, active: false } };
+  assert.strictEqual(await reach.tick(), 'not-running', 'not active → no ask');
+  assert.strictEqual(calls.length, 0);
+
+  status = { relay: { want: 'use', ...D, active: true, publicIp: '198.51.100.4' } };
+  token = null;
+  assert.strictEqual(await reach.tick(), 'no-line', 'no proven line → no ask');
+  token = 'tok';
+  assert.strictEqual(await reach.tick(), 'reachable');
+  assert.deepStrictEqual(calls[0], { url: 'https://server.test/relay-reach', token: 'tok', body: { port: D.port, tlsPort: D.tlsPort } },
+    'only the two ports go out — no address');
+  assert.strictEqual(JSON.parse(kv.get(RELAY_REACH_STORE_KEY)).reachable, true);
+  assert.strictEqual(await reach.tick(), 'kept', 'same ports + address → no second ask');
+  assert.strictEqual(calls.length, 1);
+
+  // A new apply with new ports → asked again; a new public address too.
+  status = { relay: { want: 'use', ...D, port: 13478, active: true, publicIp: '198.51.100.4' } };
+  answer = { status: 200, body: { reachable: false, closedPort: 13478, family: 'ipv4' } };
+  assert.strictEqual(await reach.tick(), 'closed');
+  assert.strictEqual(calls[1].body.port, 13478);
+  assert.strictEqual(JSON.parse(kv.get(RELAY_REACH_STORE_KEY)).closedPort, 13478);
+  status = { relay: { ...status.relay, publicIp: '198.51.100.9' } };
+  answer = { status: 429, body: { error: 'rate_limited' } };
+  assert.strictEqual(await reach.tick(), 'failed');
+  assert.strictEqual(relayStateForApp({ choice: { choice: 'use', ...D, port: 13478 }, status, reach: reach.kept() }).reachable, null,
+    'the old answer does not count for the new address');
+  assert.strictEqual(await reach.tick(), 'wait', 'a failed ask waits');
+  assert.strictEqual(calls.length, 3);
+  clock += RELAY_REACH_RETRY_MS;
+  answer = { status: 200, body: { reachable: true, closedPort: null, family: 'ipv4' } };
+  assert.strictEqual(await reach.tick(), 'reachable', 'asked again after the wait');
+  clock += RELAY_REACH_RENEW_MS;
+  assert.strictEqual(await reach.tick(), 'reachable', 'renewed after its time');
+  assert.strictEqual(calls.length, 5);
 });
 
 for (const d of roots) rmSync(d, { recursive: true, force: true });

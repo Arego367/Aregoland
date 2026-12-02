@@ -158,7 +158,7 @@ import { restMetaOk } from './nest-uploads.js';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 import { mergePolicyPatch, normalizePolicy, readStatusFile, updateRequested, updateStateForApp, hostStateForApp, writePolicyFile, writeUpdateRequest } from './nest-update.js';
-import { mergeRelayPatch, normalizeRelay, relayStateForApp, writeRelayFile } from './nest-relay.js';
+import { RELAY_REACH_STORE_KEY, mergeRelayPatch, normalizeRelay, relayStateForApp, writeRelayFile } from './nest-relay.js';
 import { GUESTS_CEILING } from './places.js';
 
 /**
@@ -641,6 +641,9 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   }
   // 5584: the call relay — the person's choice of ports, kept here and laid
   // as relay.json for the root updater (at every start too, like the policy).
+  const relayReach = () => {
+    try { return JSON.parse(store?.get(RELAY_REACH_STORE_KEY) || 'null'); } catch { return null; }
+  };
   const relayChoice = () => {
     try { return normalizeRelay(JSON.parse(store?.get('relay_choice') || 'null')); }
     catch { return normalizeRelay(null); }
@@ -677,7 +680,8 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       // 5352: what the machine under the Nest says of itself (root updater's status.json).
       host: owner ? hostStateForApp(cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null) : null,
       // 5584: „Anrufe laufen über dein Nest" — the choice and what really runs.
-      relay: owner ? relayStateForApp({ choice: relayChoice(), status: cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null }) : null,
+      // 5679: with the outside check the Nest service keeps (createRelayReach, index.js).
+      relay: owner ? relayStateForApp({ choice: relayChoice(), status: cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null, reach: relayReach() }) : null,
       areas,
       // 4307h: the sealed objects — count and sealed bytes only; per area the
       // app counts itself from the sealed metas it opens.

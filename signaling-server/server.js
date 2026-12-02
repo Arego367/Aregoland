@@ -105,6 +105,7 @@
  */
 
 import { totalmem } from 'node:os';
+import { knockRelay, publicAddress, readReachPorts } from './relay-reach.js';
 import { createServer } from 'http';
 import { WebSocketServer, PreparedFrame, FanOutBudget, ReceiveBudget } from './websocket-server.js';
 import { readFileSync, existsSync, statSync } from 'fs';
@@ -7606,6 +7607,12 @@ const shortCodeCreateIpRateLimit = new Map(); // ip → [timestamp, ...] — POS
 const SHORT_CODE_CREATES_PER_MINUTE = 20;
 const SHORT_CODES_MAX = 50_000;
 const attestationChallengeIpRateLimit = new Map(); // ip → [timestamp, ...]
+// 5679: POST /relay-reach — a knock costs the server up to 3 s and two
+// sockets; a Nest asks after a relay apply or an address change, not more.
+const relayReachIpRateLimit = new Map();     // ip → [timestamp, ...]
+const relayReachDeviceRateLimit = new Map(); // device id → [timestamp, ...]
+const RELAY_REACH_PER_WINDOW = 6;
+const RELAY_REACH_WINDOW_MS = 10 * 60_000;
 const ATTESTATION_CHALLENGES_PER_MINUTE = 20;
 const ATTESTATION_CHALLENGES_MAX = 20_000;
 
@@ -9629,6 +9636,8 @@ setInterval(() => {
   pruneStampMap(shortCodeLookupIpRateLimit, 60_000, now);
   pruneStampMap(shortCodeCreateIpRateLimit, 60_000, now);
   pruneStampMap(attestationChallengeIpRateLimit, 60_000, now);
+  pruneStampMap(relayReachIpRateLimit, RELAY_REACH_WINDOW_MS, now);
+  pruneStampMap(relayReachDeviceRateLimit, RELAY_REACH_WINDOW_MS, now);
   const minuteAgo  = now - 60_000;
   const hourAgo    = now - 3_600_000;
   const dayAgo     = now - 24 * 60 * 60 * 1000;
@@ -17284,6 +17293,48 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const urls = turnUrlsFor(TURN_HOSTS, TURN_443_HOSTS);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ username, credential, ttl: TURN_TTL, urls, stunUrls }));
+    return;
+  }
+
+  // 5679: POST /relay-reach {port, tlsPort} — the outside check of a
+  // Nest's call relay (card 10.74). Knocks once on the CALLER's own public
+  // address (STUN over UDP on `port`, TCP connect on `tlsPort`) and answers
+  // {reachable, closedPort, family}. Only a proven device (x-session-token from
+  // the signed WS login, like /turn-credentials), never an address from the
+  // body, never a private one; nothing stored, no address logged
+  // (relay-reach.js).
+  if (req.method === 'POST' && req.url === '/relay-reach') {
+    const deviceId = provenCallerFromSession(req);
+    if (!deviceId) {
+      req.resume();
+      res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'session_required' }));
+      return;
+    }
+    // Every proven ask counts, a refused one too.
+    if (!takeRateSlot(relayReachDeviceRateLimit, deviceId, RELAY_REACH_PER_WINDOW, RELAY_REACH_WINDOW_MS)
+        || !takeRateSlot(relayReachIpRateLimit, callerIp(req), RELAY_REACH_PER_WINDOW, RELAY_REACH_WINDOW_MS)) {
+      req.resume();
+      res.writeHead(429, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'rate_limited' }));
+      return;
+    }
+    let ports = null;
+    try { ports = readReachPorts(JSON.parse(await readBody(req, 1024))); } catch { ports = null; }
+    if (!ports) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'bad_ports' }));
+      return;
+    }
+    const addr = publicAddress(callerIp(req));
+    if (!addr) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'not_public' }));
+      return;
+    }
+    const answer = await knockRelay({ ip: addr.ip, family: addr.family, ...ports });
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ...answer, family: addr.family === 6 ? 'ipv6' : 'ipv4' }));
     return;
   }
 
