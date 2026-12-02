@@ -9578,6 +9578,14 @@
             "withdraw": "Einladung zurückgezogen, Platz ist weg"
           }
         },
+        "nest-child-place": {
+          "title": "Kinder-Platz im Nest: Besitzer sieht nur den Anteil",
+          "steps": {
+            "open": "Nest öffnet einen Kinder-Platz",
+            "list": "Gästeliste zeigt beim Kind nur den Anteil, keine Zahlen",
+            "withdraw": "Einladung zurückgezogen"
+          }
+        },
         "nest-sign-in": {
           "title": "Anmeldung beim Nest ohne Konto-Token",
           "steps": {
