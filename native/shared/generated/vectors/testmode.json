@@ -34503,13 +34503,15 @@
         "4.4",
         "4.5",
         "4.16",
-        "2.4"
+        "2.4",
+        "4.9"
       ],
       "steps": [
         "tabs",
         "sort",
         "search",
         "add",
+        "pairing",
         "visibility"
       ]
     },
