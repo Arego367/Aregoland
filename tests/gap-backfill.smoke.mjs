@@ -50,6 +50,9 @@ import {
   heldIdSet,
   somethingArrivedSince,
   gapStillMissing,
+  askerHoldsWhatIMiss,
+  AskBackGate,
+  ASK_BACK_GAP_MS,
 } from "../src/app/lib/gossip.ts";
 
 // `space-chat-unread.ts` liegt am localStorage — ein Minimal-Ersatz genuegt, das
@@ -776,6 +779,35 @@ const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
   expect("Auskunft: beides", gapStillMissing(true, 3), true);
 }
 
+// ── 5724: the ask back — the asker holds what I miss ─────────────────────────
+//
+// Measured on dev (5724): B and C sit in „Global" without A's post; A comes back
+// into „Global". A's join digest asks for what A lacks (nothing), B and C were
+// not alone, so nobody asked — the post moved only at a reload. Now a line that
+// reads in an asker's `have` a post it lacks asks once itself (`back: true`).
+{
+  const post = { id: "msg-a-global", timestamp: "2026-12-02T07:43:12.000Z" };
+  const older = { id: "msg-old", timestamp: "2026-12-02T07:00:00.000Z" };
+  const aHave = parseHaveSketch(buildHaveSketch([older, post]));
+  // The roles as in SpacesScreen: B holds only the older post, A holds both.
+  expect("ask back: B lacks A's post, so B asks", askerHoldsWhatIMiss(aHave, [older]), true);
+  expect("ask back: B holding everything asks nothing", askerHoldsWhatIMiss(aHave, [older, post]), false);
+  expect("ask back: B holding more than A asks nothing", askerHoldsWhatIMiss(parseHaveSketch(buildHaveSketch([older])), [older, post]), false);
+  expect("ask back: an empty line lacks what A has", askerHoldsWhatIMiss(aHave, []), true);
+  expect("ask back: a digest without a have list asks nothing", askerHoldsWhatIMiss(null, []), false);
+  expect("ask back: an empty have list asks nothing", askerHoldsWhatIMiss(new Set(), []), false);
+
+  // Once per asker per gap; another asker is its own; after the gap again.
+  const g = new AskBackGate();
+  expect("ask back gate: the first is due", g.due("dev-a", 1_000), true);
+  expect("ask back gate: the same asker again within the gap is not", g.due("dev-a", 1_000 + ASK_BACK_GAP_MS - 1), false);
+  expect("ask back gate: another asker is due", g.due("dev-b", 2_000), true);
+  expect("ask back gate: after the gap the same asker is due again", g.due("dev-a", 1_000 + ASK_BACK_GAP_MS), true);
+  // Bounded: a flood of askers does not grow it without end, and the oldest goes.
+  for (let i = 0; i < 300; i++) g.due(`flood-${i}`, 10_000);
+  expect("ask back gate: the oldest asker was forgotten", g.due("dev-b", 10_001), true);
+}
+
 // ── Was dieser Nachbau NICHT deckt ───────────────────────────────────────────
 //
 // * Die VERDRAHTUNG des Ausloesers. Gefahren ist die Entscheidung („fragen? und
@@ -798,6 +830,9 @@ const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
 // * Die Anwesenheitszahl selbst. Dass `joined.peers` / `peer_joined.peers` die
 //   Leitungen des Raums zaehlen (einschliesslich der eigenen), ist im Server
 //   GELESEN (`raumAnwesenheit`, `meldeAbgang`), nicht am Draht gemessen.
+// * 5724: the wiring of the ask back — that the digest handler asks with
+//   `back: true` and never asks back on a marked digest — sits in
+//   `SpacesScreen.tsx`; driven here are the decision and the gate.
 
 console.log(failed ? "\nFEHLGESCHLAGEN" : "\nalle Checks gruen");
 process.exit(failed ? 1 : 0);

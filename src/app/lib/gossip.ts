@@ -688,6 +688,65 @@ export function gapStillMissing(beyond: boolean, skipped: number): boolean {
 // Die Sperrzeit-Map ist auf BACKFILL_PEER_LIMIT gedeckelt (Verdraengung in
 // Einfuege-Reihenfolge), damit gefaelschte IDs sie nicht unbegrenzt fuellen.
 export const BACKFILL_COOLDOWN_MS = 5000;
+
+// ── The ask back: the asker holds what I miss (5724) ────────────────────────
+//
+// A line asks for the history when it opens, and again only when it was alone
+// and somebody came in (`DigestTrigger`). That missed one case, measured on
+// dev (5724, P36): B and C sit in „Global" without A's post (A wrote it and
+// walked on before they came in); A comes back into „Global". A's line asks
+// for what A lacks — nothing — and B and C, who were not alone, ask nothing.
+// All three sit in the same channel, the post never moves, and it shows only
+// after a reload (whose new line asks again). Blocked or not makes no
+// difference; it was seen at a blocked member first.
+//
+// The answer is in the ask itself: A's digest lists what A HAS
+// (`have`). A line that reads in it a post it lacks asks once on its own,
+// with its digest marked `back: true`. A marked digest is never asked back
+// on, so two lines cannot ping-pong; and one line asks back on the same
+// asker at most once per `ASK_BACK_GAP_MS`. Nothing new travels: it is the
+// ordinary digest, which the server and the node pass under a posting block
+// as a reader's ask (`SOFT_BLOCK_READER_FRAMES`, daemon `READER_FRAMES`).
+// The cost stays linear: only a line that really lacks something asks, once
+// per asker's digest.
+
+/** One ask back per asker and line within this gap. */
+export const ASK_BACK_GAP_MS = 60_000;
+/** Askers a line remembers for the gap; the oldest goes first. */
+const ASK_BACK_REMEMBERED = 256;
+
+/**
+ * Does the asker's `have` list carry a post this line does not hold
+ * (history and waiting buffer, as the digest counts them)? Both sides are
+ * compared as the digest sketches them — the newest `DIGEST_HAVE_MAX` each.
+ */
+export function askerHoldsWhatIMiss(
+  theirHave: ReadonlySet<string> | null,
+  held: readonly { id: string; timestamp: string }[],
+): boolean {
+  if (!theirHave || theirHave.size === 0) return false;
+  const mine = parseHaveSketch(buildHaveSketch(held)) ?? new Set<string>();
+  for (const fp of theirHave) if (!mine.has(fp)) return true;
+  return false;
+}
+
+/** Per line: may it ask back on this asker now? Books the ask when yes. */
+export class AskBackGate {
+  private readonly last = new Map<string, number>();
+
+  due(askerId: string, now: number): boolean {
+    const at = this.last.get(askerId);
+    if (at !== undefined && now - at < ASK_BACK_GAP_MS) return false;
+    this.last.delete(askerId);
+    this.last.set(askerId, now);
+    if (this.last.size > ASK_BACK_REMEMBERED) {
+      const oldest = this.last.keys().next().value;
+      if (oldest !== undefined) this.last.delete(oldest);
+    }
+    return true;
+  }
+}
+
 /**
  * 1646be: Abstand zwischen zwei Nachfragen derselben Leitung.
  *

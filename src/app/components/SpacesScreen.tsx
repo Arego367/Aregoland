@@ -123,7 +123,7 @@ import { toDateStr, parseDate, todayLocal } from "@/app/lib/calendar-grid";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { publishSiteEvents } from "@/app/lib/space-site-node";
-import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, AskBackGate, askerHoldsWhatIMiss, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
 import CodeReadout from "./CodeReadout";
@@ -6851,6 +6851,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // 1646bf: Der Ausloeser. Die Entscheidung „jetzt noch einmal fragen?" liegt
         // in `gossip.ts` und ist dort gefahren; hier haengt nur der Zeitgeber dran.
         const digestTrigger = new DigestTrigger();
+        // 5724: one ask back per asker that holds what this line misses.
+        const askBackGate = new AskBackGate();
         let lonelyRetryTimer: ReturnType<typeof setTimeout> | null = null;
         // 1646bg: Was die Mitglieder in DIESER Runde ueber „da ist noch mehr"
         // gesagt haben. `null` = niemand hat etwas dazu gesagt — dann bleibt der
@@ -6859,7 +6861,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // jede Entwarnung daneben.
         let roundGapKnown: boolean | null = null;
 
-        const sendDigest = () => {
+        // 5724: `back` marks an ask back (gossip.ts `AskBackGate`) — never asked back on.
+        const sendDigest = (opts?: { back?: boolean }) => {
           if (!identity || ws.readyState !== WebSocket.OPEN) return;
           const held = heldForDigest();
           // 869: Die vom Nutzer gewaehlte Verlaufs-Grenze. Sie ist jetzt `wantFrom` —
@@ -6877,7 +6880,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           }
           digestHeldIds = heldIdSet(held);
           roundGapKnown = null; // 1646bg: neue Runde, neue Auskunft
-          ws.send(JSON.stringify({ type: "space-chat-digest", ...digest }));
+          ws.send(JSON.stringify({ type: "space-chat-digest", ...digest, ...(opts?.back === true ? { back: true } : {}) }));
           // 1646bf: erst NACH dem wirklichen Senden — solange nichts hinausging,
           // braucht auch niemand nachzufragen.
           digestTrigger.noteAsked(Date.now());
@@ -7073,6 +7076,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     // dort ist es unbekannt, und eine Unbekannte als Entwarnung zu
                     // schicken waere genau die Luege, um die es geht (**S10**).
                     const haveSet = parseHaveSketch(data.have);
+                    // 5724: the asker holds a post this line lacks (it came back
+                    // into the channel with it while we sat here) — ask once on
+                    // our own; without it the post moved only at a reload.
+                    if (data.back !== true && askerHoldsWhatIMiss(haveSet, heldForDigest())
+                      && askBackGate.due(requesterId, Date.now())) {
+                      setTimeout(() => sendDigest({ back: true }), randomBackfillDelay());
+                    }
                     const answer = haveSet
                       ? computeGapAnswer(myMsgs, haveSet, parseWantFrom(data.wantFrom), BACKFILL_MAX)
                       : { send: computeBackfill(myMsgs, data.lastMessageTimestamp), beyond: null };
