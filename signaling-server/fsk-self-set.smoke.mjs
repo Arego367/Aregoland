@@ -60,6 +60,9 @@
 //     eigene Zeile nur `AND fsk_stufe < ?`        -> Halt 5 (das Runter)
 //     Weitergabe nur `AND fsk_stufe < ?`          -> Halt 6 (Zweitgerät nach unten)
 //     Verwalter-Ausnahme entfernt                 -> Halt 7, 5/5 rot
+//       (5685: seit 0 keine eigene Wahl ist, fängt die Stufen-Prüfung die 0
+//       schon vorher ab; die Ausnahme ist ein Riegel für eine wachsende Liste
+//       und dieser Mutant bleibt heute grün — gemessen ist Halt 4/7 an der 0)
 //     Hebel fest auf `true`                       -> Halt 8
 //   Und einer, der GRÜN bleiben muss: die interne Funktion umbenannt und alle
 //     Grund-Texte umformuliert -> ALL PASS. Der Lauf hängt an der FORM (Status,
@@ -229,6 +232,11 @@ try {
   const sechs = await post('/fsk/self-set', await signSelfSet(allein, 6));
   assertEq(sechs.status, 400, '4 Stufe 6 ist keine Wahl mehr → 400 (5022)');
   assertEq(sechs.json?.error, 'fsk_level_invalid', '4 die 6: Fehlercode fsk_level_invalid');
+  // 5685 (Vision 1B.2B.3C, ceo 5685b): 0 is the start level, no own choice.
+  const null0 = await post('/fsk/self-set', await signSelfSet(allein, 0));
+  assertEq(null0.status, 400, '4 Stufe 0 ist keine eigene Wahl → 400 (5685)');
+  assertEq(null0.json?.error, 'fsk_level_invalid', '4 die 0: Fehlercode fsk_level_invalid');
+  assertEq(await stufe(allein), 0, '4 die Startstufe 0 bleibt stehen');
 
   // ── 5) Hoch und runter ───────────────────────────────────────────────────
   const hoch = await post('/fsk/self-set', await signSelfSet(allein, 21));
@@ -255,9 +263,11 @@ try {
   // ── 7) Verwalter-Ausnahme (2990) ─────────────────────────────────────────
   await post('/child-link', await signChildLink(kind, verwalter));
   assertEq(await stufe(kind), 0, '7 Vorbedingung: das betreute Kind steht auf 0');
+  // 5685: 0 is nobody's own choice — the level check refuses it before the
+  // guardian exception is asked.
   const kindSechs = await post('/fsk/self-set', await signSelfSet(kind, 0));
-  assertEq(kindSechs.status, 403, '7 betreutes Kind unter 12 setzt 0 nicht selbst');
-  assertEq(kindSechs.json?.error, 'guardian_sets_fsk', '7 Fehlercode guardian_sets_fsk');
+  assertEq(kindSechs.status, 400, '7 betreutes Kind unter 12 setzt 0 nicht selbst');
+  assertEq(kindSechs.json?.error, 'fsk_level_invalid', '7 Fehlercode fsk_level_invalid (5685)');
   assertEq(await stufe(kind), 0, '7 seine Stufe ist unverändert');
 
   // Der Verwalter setzt 6 — und nur 0 oder 6: die 12 ist kein Verwalter-Wert mehr.

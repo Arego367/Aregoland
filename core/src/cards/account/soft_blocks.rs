@@ -23,7 +23,7 @@
 
 use serde_json::{json, Value};
 
-use crate::cards::app::fsk::FSK_LEVELS;
+use crate::cards::app::fsk::OWN_FSK_LEVELS;
 use crate::doors::keys;
 use crate::jsv::jv::Jv;
 use crate::jsv::wire::Members;
@@ -219,8 +219,9 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
 pub fn fsk_query(q: FskQuery) -> Result<Value, CoreError> {
     Ok(match q {
         FskQuery::SelfSet { device, level, timestamp } => {
-            // `FSK_LEVELS.includes(level)`: only a number that is one of them.
-            let ok = level.as_f64().is_some_and(|l| FSK_LEVELS.iter().any(|f| *f as f64 == l));
+            // `FSK_LEVELS.includes(level)`: only a number that is one of the
+            // own choice (5685: 0 is none).
+            let ok = level.as_f64().is_some_and(|l| OWN_FSK_LEVELS.iter().any(|f| *f as f64 == l));
             if !ok {
                 json!({ "invalid": true })
             } else {

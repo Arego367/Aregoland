@@ -127,7 +127,7 @@ try {
   await login(K);
 
   console.log('--- 1: the gate is account:identity-create at 12 ---');
-  assertEq((await post('/fsk/self-set', await signFskSelfSet(K, 0))).status, 200, 'setup: K at 0 (6 is no own choice since 5022)');
+  assertEq((await post('/fsk/self-set', await signFskSelfSet(K, 0))).status, 400, 'setup: K stays at its start 0 (0 is no own choice since 5685)');
   assertEq((await post('/identity/separate', await signIdentitySeparate(K, HASH, 'create', S1))).status, 403, '1 refused at 0');
   assertEq((await post('/fsk/self-set', await signFskSelfSet(K, 12))).status, 200, 'setup: K at 12');
   assertEq((await post('/identity/separate', await signIdentitySeparate(K, HASH, 'create', S1))).status, 200, '1 accepted at 12');

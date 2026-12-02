@@ -168,8 +168,8 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
               Selbstwahl ist weg"); mit 1715 ist sie zurück, hoch wie runter.
 
               2990: Ein betreutes Kind unter 12 sieht dieselbe Karte — 0 und 6
-              stehen da und sind nicht wählbar (die setzt sein Verwalter), 12+
-              wählt es selbst. Ohne Hinweiszeile: es kann sie nicht lesen.
+              stehen nicht darin (die setzt sein Verwalter; 5685: 0 ist für
+              niemanden eine eigene Wahl), 12+ wählt es selbst. Ohne Hinweiszeile: es kann sie nicht lesen.
 
               Der Zweig ist eine Anzeige-Sache, kein Riegel (**S12**):
               entschieden wird am Server, der die Verwalter-Ausnahme selbst prüft

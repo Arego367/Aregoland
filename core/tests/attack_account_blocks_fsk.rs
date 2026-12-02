@@ -61,7 +61,7 @@ fn a_revoked_or_expired_block_never_stands() {
 #[test]
 fn only_the_five_levels_and_the_signed_string_names_the_level() {
     let (m, _) = rig();
-    for bad in [json!(7), json!("16"), json!(null), json!(16.5), json!(-0.0001)] {
+    for bad in [json!(7), json!("16"), json!(null), json!(16.5), json!(-0.0001), json!(0), json!(6)] {
         assert_eq!(ask(&m, "fskActions", json!({ "q": "selfSet", "device": "D", "level": bad, "timestamp": "t" })).unwrap(), json!({ "invalid": true }), "{bad}");
     }
     let a = ask(&m, "fskActions", json!({ "q": "selfSet", "device": "D", "level": 16, "timestamp": "T" })).unwrap();

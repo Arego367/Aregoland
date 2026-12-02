@@ -39,6 +39,8 @@ import { rememberRole } from '@/app/lib/testmode/test-mode-state';
 const WISH_KEY = 'aregoland_testeinrichten';
 const ROLE = /^[a-z][a-z0-9-]{0,29}$/;
 const TOTAL_MS = 10 * 60_000;
+/** 5685: set before the reload that passes the level step at 0; the next load skips the sign-up taps. */
+const PASSED_LEVEL_KEY = 'aregoland_testeinrichten_stufe0';
 
 /** The role names the role pick shows (de.json testmode.role.names). */
 const ROLE_NAMES: Record<string, string> = {
@@ -58,9 +60,13 @@ export function roleName(role: string): string {
  * begins (Vision 1B.2B.3C) — the own choice holds no 6 (5022b), and from 12 no
  * guardian sets a level any more (`child_self_verified`). Its guardian's code
  * links it (`server-child.mjs link`) and family.child-setup sets 6.
+ * 5685 (Aras 5685h): 0 is no own choice any more — `null` means „pick no
+ * level": the account is in already (`markOnboardingDone` runs before the
+ * level step), so the drive reloads past the step and the account keeps its
+ * start level 0.
  */
-export function roleLevel(role: string): string {
-  if (role === 'skript-kind') return 'Ab 0 — Kind';
+export function roleLevel(role: string): string | null {
+  if (role === 'skript-kind') return null;
   return role.startsWith('kind') ? 'Ab 12' : 'Ab 18 — Erwachsen';
 }
 
@@ -182,15 +188,27 @@ export function startSetupDrive(): void {
         await clearEndedAccount(wanted);
         return;
       }
+      let passedLevel = false;
+      try { passedLevel = sessionStorage.getItem(PASSED_LEVEL_KEY) === wanted; sessionStorage.removeItem(PASSED_LEVEL_KEY); } catch { /* no session storage */ }
       // The language is German already (test-start.ts); a picker still standing is passed either way.
-      if (!(await tap('Weiter', 8_000))) await tap('Continue', 2_000);
-      await tick('Ich habe die Datenschutzerkl', 30_000);
-      await tap('Weiter', 10_000);
-      if (await tap('Neues Konto anlegen', 30_000)) {
-        await waitFor(() => findText(document, 'Was willst du ausprobieren?', true)[0] ?? null, 60_000);
-        await tap(roleLevel(wanted), 10_000, true);
+      if (!passedLevel) {
+        if (!(await tap('Weiter', 8_000))) await tap('Continue', 2_000);
+        await tick('Ich habe die Datenschutzerkl', 30_000);
         await tap('Weiter', 10_000);
-        await tap('Ohne Änderung weiter', 8_000);
+        if (await tap('Neues Konto anlegen', 30_000)) {
+          await waitFor(() => findText(document, 'Was willst du ausprobieren?', true)[0] ?? null, 60_000);
+          const level = roleLevel(wanted);
+          if (level === null) {
+            // 5685: no level to pick — reload past the step; the wish stays in
+            // session storage (this run never ends, so `finally` does not drop it).
+            try { sessionStorage.setItem(PASSED_LEVEL_KEY, wanted); } catch { /* the next load taps again, slower */ }
+            location.reload();
+            await new Promise<never>(() => {});
+          }
+          await tap(level as string, 10_000, true);
+          await tap('Weiter', 10_000);
+          await tap('Ohne Änderung weiter', 8_000);
+        }
       }
       // 3522bs: a script role is hidden from the role pick — once the pick
       // stands (the account is there), the drive takes it on the server.

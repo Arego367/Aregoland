@@ -84,7 +84,13 @@ function fskAsk<T>(question: Record<string, unknown>): T {
  * (`>=`), never on this list. 6 is gone from the choice.
  */
 export type FskLevel = 0 | 12 | 14 | 16 | 18 | 21;
-export const FSK_LEVELS: FskLevel[] = [0, 12, 14, 16, 18, 21];
+/**
+ * 5685 (Vision 1B.2B.3C, ceo 5685b): the person's OWN choice — the five ages
+ * only. 0 is the start level of every new account („Noch nicht gewählt" on the
+ * FSK page until the account picks) and, with 6, the guardian's for a child;
+ * it is no card of this choice, and `/fsk/self-set` refuses it.
+ */
+export const FSK_LEVELS: FskLevel[] = [12, 14, 16, 18, 21];
 
 /**
  * Every level an account may carry: the chosen ones and the guardian's 6

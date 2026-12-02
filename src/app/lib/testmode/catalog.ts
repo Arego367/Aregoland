@@ -10095,10 +10095,10 @@ const wakeStranger = scenarioOf({
 /**
  * 2955iu (card 2.4.13): the level this device shows is the one the server
  * keeps (`/whoami` with the owner's proof), and choosing the same level again
- * through the signed `POST /fsk/self-set` is taken and changes nothing. A
- * supervised child at 0/6 gets `guardian_sets_fsk` — the guardian's door, as
- * it should. 5022: the levels are 0, 12, 14, 16, 18, 21 (step `levels`, rules
- * only); a guardian's 6 is no own choice, so the app refuses it before it asks.
+ * through the signed `POST /fsk/self-set` is taken and changes nothing. 5022 +
+ * 5685: the own choice is 12, 14, 16, 18, 21 (step `levels`, rules only); the
+ * start 0 and a guardian's 6 are no own choice, so the app refuses them before
+ * it asks.
  * 2.4.13a: a device in the app went through the doors — the marker is set (or
  * it is an older account, verified before the marker existed, 1056m), and the
  * level step offers exactly these levels.
@@ -10120,7 +10120,7 @@ const fskLevel = scenarioOf({
       if (!isOnboardingDone() && loadFsk()?.verified !== true) throw new Error('the device is in the app, but the doors are not marked as passed');
     });
     await ctx.step('levels', async () => {
-      const want = [0, 12, 14, 16, 18, 21];
+      const want = [12, 14, 16, 18, 21];
       if (JSON.stringify(FSK_LEVELS) !== JSON.stringify(want)) throw new Error(`the choice offers ${FSK_LEVELS.join(', ')}, not ${want.join(', ')}`);
       // 14 reads as 12 and 21 as 18 against a house's set (the core's rule).
       if (!fskLevelAllowed([0, 6, 12], 14)) throw new Error('a 14 is kept out of a house open to 12');
@@ -10129,7 +10129,7 @@ const fskLevel = scenarioOf({
     });
     await ctx.step('choose', async () => {
       if (!(FSK_LEVELS as number[]).includes(level)) {
-        // A guardian's 6 (5022): no own choice — refused here, nothing is sent.
+        // The start 0 (5685) or a guardian's 6 (5022): no own choice — refused here, nothing is sent.
         const r = await setOwnFskLevel(identity, level);
         if (r.ok || r.errorCode !== 'fsk_level_invalid') throw new Error(`level ${level} was offered as an own choice (${r.ok ? 'ok' : r.errorCode})`);
         return;

@@ -45,7 +45,7 @@ function reasonKey(code: string): string {
   return "settings.fskChoiceErrOther";
 }
 
-/** Nothing to save while no card of this choice is picked (a stored 6, 5022). */
+/** Nothing to save while no card of this choice is picked (the start 0, 5685; a stored 6, 5022). */
 function notChoosable(l: number): boolean {
   return !(FSK_LEVELS as readonly number[]).includes(l);
 }
@@ -68,9 +68,9 @@ interface Props {
    */
   allowContinueOnError?: boolean;
   /**
-   * 2990: Ein betreutes Kind unter Stufe 12. 0 und 6 setzt sein Verwalter — die
-   * 0 steht da, ist aber nicht wählbar (die 6 steht seit 5022 nicht mehr in
-   * dieser Wahl). 12, 14, 16, 18 und 21 wählt und speichert es
+   * 2990: Ein betreutes Kind unter Stufe 12. 0 und 6 setzt sein Verwalter —
+   * beide stehen nicht in dieser Wahl (6 seit 5022, 0 seit 5685). 12, 14, 16,
+   * 18 und 21 wählt und speichert es
    * wie jedes andere Konto: das ist der Platz des EUDI-Altersnachweises, den
    * in der Entwicklungsphase die Selbstwahl ohne Prüfung vertritt. Kommt der
    * echte Rundlauf, ändert sich hier nichts am Weg des Kindes.
@@ -91,8 +91,8 @@ interface Props {
 }
 
 export default function FskLevelChoice({ t, onDone, continueLabel, withHeading = true, allowContinueOnError = false, supervised = false, embedded = false, className }: Props) {
-  // A stored 6 (a guardian's, 5022) is no card of this choice: none stands
-  // active until the person picks one; the guardian's card holds it.
+  // A stored 0 (the start level, 5685) or 6 (a guardian's, 5022) is no card of
+  // this choice: none stands active until the person picks one.
   const [level, setLevel] = useState<AccountFskLevel>(() => loadFsk()?.level ?? 0);
   // The selection starts at the stored level and FOLLOWS it when the stored
   // level changes underneath (a link puts a child under 12 at 0, the guardian

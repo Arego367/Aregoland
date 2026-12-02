@@ -120,10 +120,16 @@ const activeLevels = (html) => {
   // the key settings.fskChoice<level> (t returns the key).
   return [...html.matchAll(/aria-checked="true"[\s\S]*?settings\.fskChoice(\d+)/g)].map((m) => Number(m[1]));
 };
+// 5022 + 5685: a guardian's 6 and the start 0 are no card of the own choice —
+// none stands active until the person picks one (and nothing offers a 0).
 world({ level: 6 });
 let html = renderToStaticMarkup(React.createElement(FskLevelChoice, { t, onDone: noop }));
 let act = activeLevels(html);
-ok("stored 6 → exactly one active card, FSK 6", act.length === 1 && act[0] === 6);
+ok("stored 6 → no active card", act.length === 0);
+world({ level: 0 });
+html = renderToStaticMarkup(React.createElement(FskLevelChoice, { t, onDone: noop }));
+act = activeLevels(html);
+ok("stored 0 → no active card, and no card for 0 at all", act.length === 0 && !html.includes("settings.fskChoice0"));
 world({ level: 16 });
 html = renderToStaticMarkup(React.createElement(FskLevelChoice, { t, onDone: noop }));
 act = activeLevels(html);

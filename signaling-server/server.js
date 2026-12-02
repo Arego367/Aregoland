@@ -377,10 +377,12 @@ const MANUAL_FSK_APPROVALS = {
 // (`spaceLevelFor`); the core holds the same rule (`cards::app::fsk`).
 const SPACE_FSK_LEVELS = [0, 6, 12, 16, 18];
 
-// 5022 (Vision 1B.2B.3C): the levels a person chooses or proves — 0 (no proof
-// yet) and the five ages the EU wallet confirms. 14 and 21 open what 12 and
-// 18 open until a feature is given to them; every gate compares on the order.
-const FSK_LEVELS = [0, 12, 14, 16, 18, 21];
+// 5022 (Vision 1B.2B.3C): the levels a person chooses or proves — the five
+// ages the EU wallet confirms. 14 and 21 open what 12 and 18 open until a
+// feature is given to them; every gate compares on the order.
+// 5685 (ceo 5685b): 0 is no own choice — it is every new account's start
+// level and, with 6, the guardian's (`/child-settings/update`).
+const FSK_LEVELS = [12, 14, 16, 18, 21];
 // Every level an account may carry: the chosen ones and the guardian's 6
 // (`/child-settings/update`), which stays until the ceo answers (5022).
 const ACCOUNT_FSK_LEVELS = [0, 6, 12, 14, 16, 18, 21];
@@ -25868,7 +25870,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const level = Number(fsk_level);
       if (!FSK_LEVELS.includes(level)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'fsk_level_invalid', message: 'Gültig sind 0, 12, 14, 16, 18, 21.' }));
+        res.end(JSON.stringify({ error: 'fsk_level_invalid', message: 'Gültig sind 12, 14, 16, 18, 21.' }));
         return;
       }
       // Frisch, wie bei /child-settings/update: eine alte Unterschrift darf nicht
@@ -25928,6 +25930,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // niemand sie für einen Riegel hält: sie hält das BESTEHENDE Konto eines
       // betreuten Kindes. Sie hindert niemanden daran, sich ein zweites Konto
       // anzulegen — ein frisches hat nie einen Verwalter. Das ist bewusst offen.
+      //
+      // 5685: since 0 is no own choice (`FSK_LEVELS`), no level below 12 gets
+      // this far; the check stays as the guard should the list ever grow.
       const { v1, v2 } = getAccountGuardians(device_id);
       if ((v1 || v2) && getAccountFsk(device_id) < SELF_DETERMINATION_FSK && level < SELF_DETERMINATION_FSK) {
         res.writeHead(403, { 'Content-Type': 'application/json' });

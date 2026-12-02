@@ -41,6 +41,9 @@ pub const ACCOUNT_FSK_LEVELS: [i64; 7] = [0, 6, 12, 14, 16, 18, 21];
 /// set is signed by its founder (`space_fsk`), so its words stay; an account
 /// of 14 or 21 is read against it as the level below ([`fsk_level_allowed`]).
 pub const SPACE_FSK_LEVELS: [i64; 5] = [0, 6, 12, 16, 18];
+/// The person's own choice (5685, ceo 5685b): the five ages only. 0 is the
+/// start level and, with 6, the guardian's; `/fsk/self-set` refuses both.
+pub const OWN_FSK_LEVELS: [i64; 5] = [12, 14, 16, 18, 21];
 /// From this level the account decides for itself (987).
 pub const SELF_DETERMINATION_FSK: i64 = 12;
 /// Ages the EU wallet confirms (3304i); since 5022 each is an FSK level of its own.

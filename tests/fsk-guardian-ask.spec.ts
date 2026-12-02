@@ -38,7 +38,7 @@ async function oeffneStufe(page: Page, mitVerwalter: boolean): Promise<void> {
 
 const GRUPPE = 'Alters-Sicht wählen';
 
-test('betreutes Kind: 0/6 stehen da, 12+ schaltet es selbst frei', async ({ page }) => {
+test('betreutes Kind: 0/6 stehen nicht da, 12+ schaltet es selbst frei', async ({ page }) => {
   test.setTimeout(90_000);
   const gesendet: Array<Record<string, unknown>> = [];
   await page.route('**/fsk/self-set', async (route) => {
@@ -48,14 +48,15 @@ test('betreutes Kind: 0/6 stehen da, 12+ schaltet es selbst frei', async ({ page
   await oeffneStufe(page, true);
 
   const gruppe = page.getByRole('radiogroup', { name: GRUPPE });
-  // 1. Alle fünf da; 0 und 6 nicht wählbar, 12/16/18 wählbar.
+  // 1. 0 und 6 setzt der Verwalter — sie stehen nicht in der Wahl (5022, 5685);
+  //    12/14/16/18/21 wählbar.
   for (const zu of ['Ab 0', 'Ab 6']) {
-    await expect(gruppe.getByRole('radio', { name: new RegExp(zu) })).toBeDisabled();
+    await expect(gruppe.getByRole('radio', { name: new RegExp(zu) })).toHaveCount(0);
   }
-  for (const frei of ['Ab 12', 'Ab 16', 'Ab 18']) {
+  for (const frei of ['Ab 12', 'Ab 14', 'Ab 16', 'Ab 18', 'Ab 21']) {
     await expect(gruppe.getByRole('radio', { name: new RegExp(frei) })).toBeEnabled();
   }
-  // Auf der Stufe des Verwalters gibt es nichts zu speichern.
+  // Auf der Stufe des Verwalters ist keine Karte gewählt — nichts zu speichern.
   await expect(page.getByRole('button', { name: 'Speichern' })).toBeDisabled();
 
   // 3. Kein Hinweis auf der Seite.
@@ -73,18 +74,20 @@ test('betreutes Kind: 0/6 stehen da, 12+ schaltet es selbst frei', async ({ page
   await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_fsk') ?? '{}').level)).toBe(12);
   const wartend = await page.evaluate(() => localStorage.getItem('aregoland_pending_guardian_relays') ?? '');
   expect(wartend, 'keine Bitte an den Verwalter').not.toContain('fsk_request');
-  console.log('✓ 0/6 gesperrt, 12 selbst gespeichert, kein Hinweis, keine Bitte');
+  console.log('✓ 0/6 nicht in der Wahl, 12 selbst gespeichert, kein Hinweis, keine Bitte');
 });
 
-test('ohne Verwalter: alle fünf wählbar, der Phasen-Satz steht da', async ({ page }) => {
+test('ohne Verwalter: die fünf Alter wählbar, keine 0, der Phasen-Satz steht da', async ({ page }) => {
   test.setTimeout(90_000);
   await oeffneStufe(page, false);
   const gruppe = page.getByRole('radiogroup', { name: GRUPPE });
-  for (const alle of ['Ab 0', 'Ab 6', 'Ab 12', 'Ab 16', 'Ab 18']) {
+  for (const alle of ['Ab 12', 'Ab 14', 'Ab 16', 'Ab 18', 'Ab 21']) {
     await expect(gruppe.getByRole('radio', { name: new RegExp(alle) })).toBeEnabled();
   }
+  // 5685 (Vision 1B.2B.3C): 0 ist die Startstufe, keine eigene Wahl.
+  await expect(gruppe.getByRole('radio', { name: /Ab 0/ })).toHaveCount(0);
   await expect(page.getByText(/Entwicklungsphase/)).toBeVisible();
-  await gruppe.getByRole('radio', { name: /Ab 0/ }).click();
+  await gruppe.getByRole('radio', { name: /Ab 12/ }).click();
   await expect(page.getByRole('button', { name: 'Speichern' })).toBeEnabled();
-  console.log('✓ ohne Verwalter: alle fünf wählbar, Phasen-Satz da');
+  console.log('✓ ohne Verwalter: fünf Alter wählbar, keine 0, Phasen-Satz da');
 });

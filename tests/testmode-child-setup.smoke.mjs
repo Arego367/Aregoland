@@ -79,7 +79,7 @@ ok("not again once linked", /if \(getVerwalter\(\)\.includes\(peer\)\) return se
 
 // 5
 const { roleLevel } = await import("../src/app/lib/testmode/setup-drive.ts");
-ok("the setup drive leaves the server child at 0", roleLevel("skript-kind") === "Ab 0 — Kind");
+ok("the setup drive leaves the server child at 0 (no level picked, 5685)", roleLevel("skript-kind") === null);
 
 if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks green");
