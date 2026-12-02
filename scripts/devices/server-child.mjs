@@ -202,12 +202,31 @@ async function leaveTestlauf(page) {
   }
 }
 
-/** Whether this account holds a mutual contact (`aregoland_contact_status`) — for skript-kind, elternteil. */
-async function mutualContact(page) {
-  return page.evaluate(() => {
-    try { return Object.values(JSON.parse(localStorage.getItem('aregoland_contact_status') ?? '{}')).includes('mutual'); } catch { return false; }
-  }).catch(() => false);
+/**
+ * 5713s: whether elternteil is a contact, as the page's own test loop judges it —
+ * its `connection.contacts` rows through the result door. A chat with elternteil
+ * is no proof (elternteil's test texts open one from a non-contact), nor is a
+ * stored status (it outlived the list entry): setup answered „contact" while the
+ * scenario said „kein Kontakt mit elternteil", and family.child-setup waited on
+ * a page that never read elternteil's code. Answers `{ ok, error }` of the newest row.
+ */
+function watchContactsVerdict(ctx) {
+  const seen = { ok: null, error: null };
+  ctx.on('request', (r) => {
+    if (r.method() !== 'POST' || !r.url().endsWith('/testgeraete/ergebnis')) return;
+    try {
+      const row = JSON.parse(r.postData() ?? '{}');
+      if (row.scenario !== 'connection.contacts') return;
+      seen.ok = row.ok === true;
+      seen.error = row.ok === true ? null : String(row.error ?? 'red');
+    } catch { /* not a row */ }
+  });
+  return seen;
 }
+
+/** 5713s: what to do when elternteil never answers this child's request. */
+const ONE_SIDED = 'elternteil still holds an older contact of this child and drops its new request (a one-sided pair): '
+  + 'free the role (`kz-host action app dev-testrolle freigeben skript-kind`) and run setup with a fresh --profile';
 
 async function heldRole(page, waitMs = 30_000) {
   const read = () => page.evaluate(() => { try { return localStorage.getItem('aregoland_testrolle'); } catch { return null; } }).catch(() => null);
@@ -293,6 +312,11 @@ async function main() {
     while (Date.now() < end && !existsSync(answer)) await new Promise((r) => setTimeout(r, 500));
     const said = existsSync(answer) ? readFileSync(answer, 'utf8') : null;
     try { unlinkSync(answer); } catch { /* none */ }
+    // 5713s: unanswered, the request must not outlive its asker — a later hold
+    // (another seat, whose /tmp cannot see this answer path) took it and died.
+    if (said === null) {
+      try { if (JSON.parse(readFileSync(SHOT_REQUEST, 'utf8')).answer === answer) unlinkSync(SHOT_REQUEST); } catch { /* taken or gone */ }
+    }
     if (said === null || !said.startsWith('ok')) { say(`FAILED: ${said ?? 'the hold page did not answer in 30 s'}`); process.exit(1); }
     if (status) { for (const line of said.split('\n').slice(1)) say(line); say('(from the hold page — the guardian link line needs `status` without a running hold)'); return; }
     say(a.cmd === 'shot' ? `screenshot ${file} (of the hold page)` : `asked „${a.text}" — screenshot ${file}`);
@@ -300,6 +324,7 @@ async function main() {
   }
   if (a.cmd === 'ask') { say('FAILED: ask needs a running `hold` (the child in the house call)'); process.exit(2); }
   let page = await open('');
+  const contacts = watchContactsVerdict(page.context());
   try {
     if (a.cmd === 'setup') {
       const end = Date.now() + 15 * 60_000;
@@ -327,23 +352,24 @@ async function main() {
             : `the role ${ROLE} was not taken (server: ${roleAnswer ?? 'never asked — the role pick did not come up'})`);
         }
       }
-      say(`role ${ROLE} held, level ${await level(page) ?? '?'}; waiting for elternteil as contact`);
+      say(`role ${ROLE} held, level ${await level(page) ?? '?'}; waiting for elternteil as contact (the page's connection.contacts)`);
+      let said = null;
       while (Date.now() < end) {
-        // 3747v: the stored pair answers first — a script role's only partner is elternteil.
-        if (await mutualContact(page)) {
-          say('contact: elternteil — next: `hold`, and family.child-setup on elternteil');
+        if (contacts.ok === true) {
+          say('contact: elternteil (connection.contacts green) — next: `hold`, and family.child-setup on elternteil');
           return;
         }
-        await leaveTestlauf(page);
-        const tile = page.getByText('Menschen', { exact: true }).first();
-        if (await tile.isVisible().catch(() => false)) await tile.click().catch(() => {});
-        if (await page.locator('[aria-label^="Chat mit "]').first().isVisible().catch(() => false)) {
-          say('contact: elternteil — next: `hold`, and family.child-setup on elternteil');
-          return;
+        if (contacts.error && contacts.error !== said) { said = contacts.error; say(`  connection.contacts: ${said}`); }
+        // 5713s: a fresh child stays at level 0 (own choice holds no 6 since 5022b) and
+        // may ask nobody — waiting cannot help; the setup path for it is 5735.
+        if (said?.includes('Stufe 0')) {
+          return fail(page, 'this child account is at level 0 and may ask nobody for contact — a fresh account cannot reach „Ab 6" by itself any more (task 5735)');
         }
         await page.waitForTimeout(5000);
       }
-      return fail(page, 'elternteil did not become a contact within 15 min (is elternteil\'s test loop running on the iPhone?)');
+      return fail(page, said?.includes('Anfrage zugestellt, keine Antwort')
+        ? `elternteil did not become a contact within 15 min — ${ONE_SIDED}`
+        : `elternteil did not become a contact within 15 min (${said ?? 'no connection.contacts result — is the page\'s test loop running?'}; is elternteil's test loop running on the iPhone?)`);
     }
     if ((await heldRole(page)) !== ROLE) return fail(page, `this profile holds no ${ROLE} role — run "setup" first`, 2);
     if (a.cmd === 'status') {
@@ -387,7 +413,9 @@ async function main() {
             try { unlinkSync(SHOT_REQUEST); } catch { /* taken */ }
             const said = await serve(page, req).catch((e) => `failed: ${e?.message ?? e}`);
             say(`  ${req.status ? 'status' : req.ask ? `asked „${req.ask}"` : 'screenshot'} → ${said.split('\n')[0]}${req.file ? ` (${req.file})` : ''}`);
-            if (req.answer) writeFileSync(req.answer, said);
+            // 5713s: an asker that gave up, or sits in another seat's /tmp, has no
+            // folder to answer into — say so and hold on, never end the hold.
+            if (req.answer) { try { writeFileSync(req.answer, said); } catch (e) { say(`  the answer could not be written (${e?.code ?? e}) — its asker is gone`); } }
           }
         }
         if (Date.now() - lastSay > 300_000) { lastSay = Date.now(); say(`  still holding, ${Math.round((until - Date.now()) / 1000)} s left`); }

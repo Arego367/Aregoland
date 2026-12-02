@@ -8,7 +8,9 @@
 //      default; a link without a child code, a shot name with a path in it and
 //      a stay out of range are refused before any browser starts;
 //   3. the script runs in that role, and `shot` beside a running `hold` asks
-//      the hold page instead of opening the profile a second time.
+//      the hold page instead of opening the profile a second time; setup
+//      takes elternteil as contact only from the page's connection.contacts
+//      verdict (5713s: a chat from a non-contact passed for one).
 //
 // Counter-check (tests/mutants/tests/server-child.smoke.mjs.patch): the link
 // code check removed → 2 goes red.
@@ -73,6 +75,11 @@ ok("3964q: a house join or call join that throws says so to the founder", (half.
 ok("ask sends through the call's „Fragen“ sheet", /getByLabel\('Deine Frage'\)\.fill\(req\.ask\)/.test(script) && /getByRole\('button', \{ name: 'Frage senden' \}\)/.test(script));
 ok("link goes through the child's code entry (the scan without a camera)", /getByRole\('button', \{ name: 'Kein QR\? Code eingeben' \}\)/.test(script)
   && /getByLabel\('Verknüpfungscode vom Elternteil'\)\.fill\(a\.code\)/.test(script));
+ok("5713s: setup takes elternteil as contact only from the page's own connection.contacts row, never a chat or a stored status",
+  /if \(contacts\.ok === true\)/.test(script) && /row\.scenario !== 'connection\.contacts'/.test(script)
+  && !/aria-label\^="Chat mit "/.test(script) && !/aregoland_contact_status/.test(script));
+ok("5713s: an unanswered status/shot/ask takes its request back; a hold that cannot answer holds on",
+  /\.answer === answer\) unlinkSync\(SHOT_REQUEST\)/.test(script) && /try \{ writeFileSync\(req\.answer, said\); \} catch/.test(script));
 
 if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks green");
