@@ -63,6 +63,8 @@ export const MAIL_MAX_ITEMS = 20_000;
 export const MAIL_SENDER_MAX_ITEMS = 1_000;
 export const MAIL_SENDER_MAX_BYTES = 256 * 1024 * 1024;
 export const MAIL_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
+/** 5673: a child's place keeps a row's plain time to this grain. */
+export const KEPT_DAY_MS = 24 * 60 * 60 * 1000;
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const DEVICE_RE = /^[A-Za-z0-9-]{8,80}$/;
 const SHA_RE = /^[0-9a-f]{64}$/;
@@ -238,7 +240,11 @@ export async function buildMailAck({ id, from, nestId, identity, at = new Date()
  * before the key (plain) are sealed by the Nest itself as soon as the key is
  * here and their plain copies wiped (`resealPlain`).
  */
-export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, log = () => {} } = {}) {
+export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, child = false, log = () => {} } = {}) {
+  // 5673: at a child's place a row's plain time is only its day (UTC) — it
+  // still expires after MAIL_KEEP_MS, but the disk names no hour of arrival
+  // (the exact `at` lies inside the sealed row).
+  const keptAt = (t) => (child ? Math.floor(t / KEPT_DAY_MS) * KEPT_DAY_MS : t);
   db.exec(`CREATE TABLE IF NOT EXISTS nest_mail (
     id TEXT PRIMARY KEY, sender TEXT NOT NULL, body TEXT NOT NULL, kept_at INTEGER NOT NULL, seq INTEGER NOT NULL
   )`);
@@ -441,7 +447,7 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
         renameSync(body.path, to);
       }
       db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size, sealed) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(item.id, key ? '' : item.from, text, t, nextSeq(), bodySize, key ? 1 : 0);
+        .run(item.id, key ? '' : item.from, text, keptAt(t), nextSeq(), bodySize, key ? 1 : 0);
       shareAdd(item.id, item.from, text.length);
       return true;
     },
@@ -495,8 +501,9 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
  * The mailbox on the Nest's line: joins `inbox:<Nest>` with the line proof on
  * every (re)login, checks and keeps `nest_mail`, answers with `nest_mail_ack`.
  * Returns `{ lineUp(), handle(msg) }` — `handle` is `true` for its own frames.
+ * 5673: `inboxClosed` (a child's place) — `nest_mail` is swallowed unkept.
  */
-export function createNestMailbox({ line, nestId, identity, mailStore, log = () => {} }) {
+export function createNestMailbox({ line, nestId, identity, mailStore, inboxClosed = false, log = () => {} }) {
   const inbox = `inbox:${nestId}`;
   const sendAck = async (item, ackTo) => {
     const ack = await buildMailAck({ id: item.id, from: item.from, nestId, identity });
@@ -542,6 +549,10 @@ export function createNestMailbox({ line, nestId, identity, mailStore, log = () 
     },
     handle(msg) {
       if (msg?.type !== 'nest_mail') return false;
+      // 5673 (5148p §F6): a child's place takes no inbox mail — only line mail
+      // after a knock under a contact's own key. No receipt: the sender keeps
+      // it and sends again over the line.
+      if (inboxClosed) return true;
       void (async () => {
         const r = await checkMail(msg, { nestId, nestPrivateJwk: identity.privateKeyJwk });
         if (!r.ok) { log(`[nest-mail] verworfen: ${r.why}`); return; }

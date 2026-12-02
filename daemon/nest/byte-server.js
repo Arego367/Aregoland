@@ -148,7 +148,7 @@ import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
 import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope } from './nest-byte-crypto.js';
 import { runHandler } from './nest-line-http.js';
-import { contactLineKey, lineBoot, lineKeysFor, dropLineRefs, lineRegistered, LINE_REFS_PER_CALL } from './nest-contact-line.js';
+import { contactLineKey, lineBoot, lineKeysFor, dropLineRefs, lineRegistered, lineVaultState, unlockLineVault, LINE_REFS_PER_CALL } from './nest-contact-line.js';
 import { checkMailKey } from './nest-mail-seal.js';
 import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
@@ -1438,6 +1438,8 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           // 5293: this Nest keeps the contacts' device ids in memory only — a new
           // `lineBoot` (after a start) has my device hand them again this round.
           ...(line ? { lineBoot: lineBoot(store) } : {}),
+          // 5673: a child's place — 'locked' = hand the vault key with the next keys call.
+          ...(line && lineVaultState(store) ? { lineVault: lineVaultState(store) } : {}),
           items,
           more: mailStore.list(items.length ? items[items.length - 1].seq : since, 1, opts).length > 0,
           // 5145: the account's mail key (public half + the wrapped private
@@ -1542,17 +1544,24 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         let payload;
         try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
         if (!payload || !Array.isArray(payload.refs) || payload.refs.length > LINE_REFS_PER_CALL) { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
+        // 5673: a child's place opens its register only with the vault key
+        // its devices hand (memory only); another key is refused, never laid.
+        if (lineVaultState(store)) {
+          const v = payload.vault == null ? (lineVaultState(store) === 'open' ? 'open' : 'missing') : unlockLineVault(store, payload.vault);
+          if (v !== 'open') { sendJson(res, v === 'bad' ? 400 : 409, { ok: false, error: v === 'missing' ? 'vault_required' : v === 'mismatch' ? 'vault_mismatch' : 'bad_request' }); return; }
+        }
+        const quiet = !!lineVaultState(store);
         if (req.url === '/nest/line/drop') {
           const dropped = dropLineRefs(store, payload.refs);
-          if (dropped) log(`[nest-line] ${dropped} Kontakt-Schlüssel entfernt.`);
+          if (dropped && !quiet) log(`[nest-line] ${dropped} Kontakt-Schlüssel entfernt.`);
           onLineChange?.();
           sendJson(res, 200, { ok: true, dropped });
           return;
         }
         const first = !lineRegistered(store);
         const r = lineKeysFor(store, payload.refs, Date.now(), { end: payload.end === true, devices: payload.devices ?? null });
-        if (r.made) log(`[nest-line] ${r.made} Kontakt-Schlüssel neu.`);
-        if (first && lineRegistered(store)) onLineChange?.();
+        if (r.made && !quiet) log(`[nest-line] ${r.made} Kontakt-Schlüssel neu.`);
+        if ((first && lineRegistered(store)) || quiet) onLineChange?.();
         const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify({ ok: true, keys: r.keys, full: r.full }), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);

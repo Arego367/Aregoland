@@ -52,9 +52,11 @@ import { createNestAttention, nestAttentionState } from './nest-attention.js';
 import { createLineHttp } from './nest-line-http.js';
 import { openMailStore, createNestMailbox } from './nest-mail.js';
 import { createNestCarrier } from './nest-carrier.js';
-import { createContactLine } from './nest-contact-line.js';
+import { createContactLine, setChildLine } from './nest-contact-line.js';
+import { startTimeFlattener } from './child-place.js';
 
-const log = (...args) => console.log(...args);
+const say = (...args) => console.log(...args);
+const log = say;
 
 const QUOTA_MONITOR_INTERVAL_MS = 5 * 60 * 1000; // alle 5 min sichtbar loggen
 
@@ -75,7 +77,7 @@ async function buildBackend(cfg) {
 }
 
 /** Loggt die Auslastung sichtbar und warnt ab 80/90/100 %. */
-async function reportQuota(nestStorage, cfg) {
+async function reportQuota(nestStorage, cfg, log = say) {
   // Ohne eingetipptes Limit ist die Decke der freie Platz der Platte (588b) —
   // den freien Platz ermitteln, damit der Default-Weg auch ohne Limit warnt.
   let diskFree = null;
@@ -111,7 +113,19 @@ async function reportQuota(nestStorage, cfg) {
  * owner's place may fill its room (limit − the guests' shares), a guest place
  * (`placeId`) its share, read at every check.
  */
-async function startPlace({ cfg, identity, store, account, owner, tag, sealedPlaces, throttle, registry, placeId = null, usedOf = () => null, placeDoors = () => null }) {
+async function startPlace({ cfg, identity, store, account, owner, tag, sealedPlaces, throttle, registry, placeId = null, child = false, usedOf = () => null, placeDoors = () => null }) {
+  // 5673: a child's place on a guardian's Nest. The guardian is root on the
+  // host: the journal, the register and the file times must say nothing of
+  // the child's contacts or of when mail comes. So it logs nothing, keeps its
+  // contact register in the vault its devices open (nest-contact-line.js),
+  // takes no inbox mail (line mail after a knock only), keeps row times to the
+  // day and lays its file times to the round (child-place.js).
+  const log = child ? () => {} : say;
+  let flattener = null;
+  if (child) {
+    setChildLine(store);
+    flattener = startTimeFlattener(cfg.dataDir);
+  }
   // Backend bauen + prüfen. Ein Fehler hier (z.B. fehlende/falsche S3-Daten,
   // DNS-Problem im SDK) darf den Dienst NICHT in eine Crash-Restart-Schleife
   // werfen — gekoppelt + erreichbar bleiben ist wertvoller; der Besitzer
@@ -148,10 +162,10 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     } else {
       log('[nest] Kein Speicher-Limit gesetzt — nutzt den freien Platz der Platte (in der App einstellbar).');
     }
-    await reportQuota(nestStorage, cfg);
+    await reportQuota(nestStorage, cfg, log);
 
     // 5563: the same round lets the Nest look for a new reason for attention.
-    quotaTimer = setInterval(() => { void reportQuota(nestStorage, cfg); void attention?.round(); }, QUOTA_MONITOR_INTERVAL_MS);
+    quotaTimer = setInterval(() => { void reportQuota(nestStorage, cfg, log); void attention?.round(); }, QUOTA_MONITOR_INTERVAL_MS);
     quotaTimer.unref?.();
   } catch (err) {
     log(`[nest] WARNUNG: Speicher-Backend konnte nicht initialisiert werden: ${err.message}. Dienst läuft weiter; bitte Konfiguration prüfen.`);
@@ -184,7 +198,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
 
   // 4220ay/ba: the mailbox's store — filled from the line, emptied by my devices over the byte server.
   try {
-    mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies'), log });
+    mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies'), child, log });
     // 5145: what lay plain before the mail key came (or a run broken off) is sealed now.
     if (mailStore.mailKey() && mailStore.plainCount() > 0) void mailStore.resealPlain();
     // 5672: body files sealed before the padding get their pad.
@@ -239,7 +253,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
       listDevices: () => listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity }),
     });
   }
-  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, log });
+  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, inboxClosed: child, log });
   let carrierTimer = null;
   if (line && syncStore) {
     // 4354g: a body goes over the contact line (made below), read from the sealed objects.
@@ -302,6 +316,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     splitLimit: () => splitLimit(),
     close() {
       if (quotaTimer) clearInterval(quotaTimer);
+      flattener?.stop();
       if (peerTimer) clearInterval(peerTimer);
       if (carrierTimer) clearInterval(carrierTimer);
       mesh?.close();
@@ -427,7 +442,8 @@ async function main() {
     const gAccount = gStore.loadAccount();
     const gTag = gStore.get('place_tag');
     if (!gAccount || !gTag || !PLACE_TAG.test(gTag)) { gStore.close(); return false; }
-    const started = await startPlace({ cfg: placeCfg, identity: gIdentity, store: gStore, account: gAccount, owner: false, tag: gTag, sealedPlaces, throttle, registry, placeId: id });
+    // 5673: a child's place (set when the owner picked one of their children).
+    const started = await startPlace({ cfg: placeCfg, identity: gIdentity, store: gStore, account: gAccount, owner: false, tag: gTag, sealedPlaces, throttle, registry, placeId: id, child: registry.get(id)?.child === true });
     places.push(started);
     byId.set(id, started);
     byTag.set(gTag, started);

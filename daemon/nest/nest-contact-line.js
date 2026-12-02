@@ -16,7 +16,7 @@
 //     it (part 2, `4353c`): a device that does not hold my card cannot name the
 //     room nor prove a knock.
 
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash, createHmac, createCipheriv, createDecipheriv, timingSafeEqual } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readdirSync, statSync, writeFileSync, readFileSync, unlinkSync, truncateSync, openSync, writeSync, fsyncSync, closeSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -104,8 +104,133 @@ export function lineBoot(store) {
   return b;
 }
 
-/** The register on disk `{ref: {key, at}}` — only well-formed rows. 5293: device ids a register from before kept are moved into memory and wiped from the disk. */
+// ── 5673: a child's place — the register only the child's devices open ──────
+//
+// On a guardian's Nest the host's root reads the disk. The plain register
+// would tell it how many contacts the child has, when each came (`at`), and —
+// since the shared key lies on the same disk and a ref is HMAC(shared key,
+// anchor id) — whether a contact it can name is among them. So a child's
+// place (`setChildLine`, index.js) keeps it otherwise:
+//   * on disk only `contact_line_vault`: ALWAYS CHILD_LINE_ROWS rows, each
+//     b64url(iv ‖ AES-GCM(vault key, {r, k} padded to VAULT_ROW_PLAIN)) — a
+//     free row is random bytes of the same length. Every write seals every
+//     row anew and shuffles them: the rows say neither how many nor which one
+//     is new; no time is kept;
+//   * the VAULT KEY (32 bytes, b64url) comes from the child's devices with
+//     each keys/drop call (`vault`, POST /nest/line/keys|drop) and lies in
+//     MEMORY only, like the 5293 ids. After a start the register is locked
+//     until a device hands it again (the mail answer says `lineVault:
+//     'locked'`); meanwhile no knock under a contact's key is taken (the
+//     contact tries again later). `contact_line_vault_check` (an HMAC under
+//     the key) only refuses another key, so a wrong key never overwrites;
+//   * the shared key never opens a line here (`lineRegistered` is true): only
+//     a contact's own key does — the allow-list of 5148p §F6.
+export const CONTACT_LINE_VAULT = 'contact_line_vault';
+export const CONTACT_LINE_VAULT_CHECK = 'contact_line_vault_check';
+/** A child's register always holds this many rows (free ones are random). */
+export const CHILD_LINE_ROWS = 1000;
+/** Every row's plain text is padded to this many bytes before sealing. */
+const VAULT_ROW_PLAIN = 96;
+const VAULT_ROW_SEALED = 12 + VAULT_ROW_PLAIN + 16;
+const VAULT_KEY_RE = /^[A-Za-z0-9_-]{43}$/;
+/** store → { key: Buffer|null, reg: { ref: key } | null } — only a child's place has one. */
+const vaults = new WeakMap();
+
+/** 5673: this store is a child's place — its register goes into the vault. */
+export function setChildLine(store) {
+  if (!store || typeof store !== 'object') return;
+  if (!vaults.has(store)) vaults.set(store, { key: null, reg: null });
+  try { store.db?.pragma?.('secure_delete = ON'); } catch { /* none */ }
+}
+/** 5673: is this a child's place? */
+export function isChildLine(store) { return !!store && typeof store === 'object' && vaults.has(store); }
+/** 5673: 'open' | 'locked' for a child's place, null for any other. */
+export function lineVaultState(store) {
+  const v = isChildLine(store) ? vaults.get(store) : null;
+  return v ? (v.reg ? 'open' : 'locked') : null;
+}
+const vaultCheck = (key) => createHmac('sha256', key).update('aregoland/nest-line-vault/v1|check').digest('base64url');
+function sealVaultRow(key, ref, lineKey) {
+  const plain = Buffer.from(JSON.stringify({ r: ref, k: lineKey }).padEnd(VAULT_ROW_PLAIN, ' '), 'utf8');
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  return Buffer.concat([iv, c.update(plain), c.final(), c.getAuthTag()]).toString('base64url');
+}
+function openVaultRow(key, row) {
+  try {
+    const b = Buffer.from(String(row), 'base64url');
+    if (b.length !== VAULT_ROW_SEALED) return null;
+    const d = createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
+    d.setAuthTag(b.subarray(12 + VAULT_ROW_PLAIN));
+    const o = JSON.parse(Buffer.concat([d.update(b.subarray(12, 12 + VAULT_ROW_PLAIN)), d.final()]).toString('utf8'));
+    return LINE_REF_RE.test(String(o?.r ?? '')) && LINE_KEY_RE.test(String(o?.k ?? '')) ? o : null;
+  } catch { return null; }
+}
+/** Seals the whole register anew: CHILD_LINE_ROWS rows, shuffled, free ones random. */
+function writeVault(store, v) {
+  const rows = Object.entries(v.reg).slice(0, CHILD_LINE_ROWS).map(([ref, k]) => sealVaultRow(v.key, ref, k));
+  while (rows.length < CHILD_LINE_ROWS) rows.push(randomBytes(VAULT_ROW_SEALED).toString('base64url'));
+  for (let i = rows.length - 1; i > 0; i--) {
+    const j = randomBytes(4).readUInt32BE(0) % (i + 1);
+    [rows[i], rows[j]] = [rows[j], rows[i]];
+  }
+  store.set(CONTACT_LINE_VAULT, JSON.stringify(rows));
+}
+/**
+ * 5673: a child's device hands the vault key. `'open'` (now or already open
+ * with it), `'mismatch'` (another key laid it — nothing changes), `'bad'`.
+ * The first key lays the vault; a plain register from before moves in and is
+ * wiped from the disk.
+ */
+export function unlockLineVault(store, keyB64) {
+  const v = isChildLine(store) ? vaults.get(store) : null;
+  if (!v || typeof keyB64 !== 'string' || !VAULT_KEY_RE.test(keyB64)) return 'bad';
+  const key = Buffer.from(keyB64, 'base64url');
+  if (key.length !== 32) return 'bad';
+  const check = vaultCheck(key);
+  const had = store.get(CONTACT_LINE_VAULT_CHECK);
+  if (had) {
+    const a = Buffer.from(String(had));
+    const b = Buffer.from(check);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return 'mismatch';
+  }
+  if (v.reg && v.key && v.key.equals(key)) return 'open';
+  const reg = {};
+  let rows = [];
+  try { rows = JSON.parse(store.get(CONTACT_LINE_VAULT) || '[]'); } catch { rows = []; }
+  if (Array.isArray(rows)) for (const row of rows) { const o = openVaultRow(key, row); if (o) reg[o.r] = o.k; }
+  // A plain register from before (a place made before 5673) moves in.
+  const plain = plainRegister(store);
+  for (const [ref, row] of Object.entries(plain)) if (!reg[ref] && Object.keys(reg).length < CHILD_LINE_ROWS) reg[ref] = row.key;
+  v.key = key;
+  v.reg = reg;
+  if (!had) store.set(CONTACT_LINE_VAULT_CHECK, check);
+  if (!had || Object.keys(plain).length || !Array.isArray(rows) || rows.length !== CHILD_LINE_ROWS) writeVault(store, v);
+  if (store.get(CONTACT_LINE_REFS)) store.set(CONTACT_LINE_REFS, '');
+  return 'open';
+}
+
+/** The register on disk `{ref: {key, at}}` — only well-formed rows. 5293: device ids a register from before kept are moved into memory and wiped from the disk. 5673: a child's place reads its open vault (nothing while locked). */
 function readRegister(store) {
+  const v = isChildLine(store) ? vaults.get(store) : null;
+  if (v) {
+    const out = {};
+    for (const [ref, key] of Object.entries(v.reg ?? {})) out[ref] = { key, at: '' };
+    return out;
+  }
+  return plainRegister(store);
+}
+
+/** 5673: a register as the given rows — into the vault at a child's place, else plain. */
+function writeRegister(store, reg) {
+  const v = isChildLine(store) ? vaults.get(store) : null;
+  if (!v) { store.set(CONTACT_LINE_REFS, JSON.stringify(reg)); return; }
+  if (!v.reg) return;
+  v.reg = Object.fromEntries(Object.entries(reg).map(([ref, row]) => [ref, row.key]));
+  writeVault(store, v);
+}
+
+function plainRegister(store) {
   let raw = null;
   try { raw = JSON.parse(store?.get?.(CONTACT_LINE_REFS) || '{}'); } catch { raw = null; }
   const out = {};
@@ -162,6 +287,8 @@ export function lineKeyOf(store, ref) {
 
 /** Has one of my devices registered its contacts? Then the shared key opens no line. */
 export function lineRegistered(store) {
+  // 5673: at a child's place the shared key never opens a line.
+  if (isChildLine(store)) return true;
   return !!store?.get?.(CONTACT_LINE_REGISTERED);
 }
 
@@ -177,13 +304,16 @@ export function lineKeysFor(store, refs, now = Date.now(), { end = false, device
   let made = 0;
   let full = 0;
   if (!store?.get || !store?.set || !Array.isArray(refs)) return { keys, made, full };
+  // 5673: a child's register stays shut until a device handed the vault key.
+  if (lineVaultState(store) === 'locked') return { keys, made, full, locked: true };
+  const max = isChildLine(store) ? CHILD_LINE_ROWS : MAX_LINE_REFS;
   const reg = readRegister(store);
   const mem = held(store);
-  const at = new Date(now).toISOString();
+  const at = isChildLine(store) ? '' : new Date(now).toISOString();
   for (const ref of refs.slice(0, LINE_REFS_PER_CALL)) {
     if (typeof ref !== 'string' || !LINE_REF_RE.test(ref)) continue;
     if (!reg[ref]) {
-      if (Object.keys(reg).length >= MAX_LINE_REFS) { full++; continue; }
+      if (Object.keys(reg).length >= max) { full++; continue; }
       reg[ref] = { key: newLineKey(), at };
       made++;
     }
@@ -195,7 +325,7 @@ export function lineKeysFor(store, refs, now = Date.now(), { end = false, device
     }
     keys[ref] = reg[ref].key;
   }
-  if (made) store.set(CONTACT_LINE_REFS, JSON.stringify(reg));
+  if (made) writeRegister(store, reg);
   if (end && !lineRegistered(store)) store.set(CONTACT_LINE_REGISTERED, at);
   return { keys, made, full };
 }
@@ -203,6 +333,7 @@ export function lineKeysFor(store, refs, now = Date.now(), { end = false, device
 /** Forgets the keys of `refs`. Answers how many were known. */
 export function dropLineRefs(store, refs) {
   if (!store?.get || !store?.set || !Array.isArray(refs)) return 0;
+  if (lineVaultState(store) === 'locked') return 0;
   const reg = readRegister(store);
   const mem = held(store);
   let n = 0;
@@ -211,7 +342,7 @@ export function dropLineRefs(store, refs) {
     mem.delete(ref);
     if (reg[ref]) { delete reg[ref]; n++; }
   }
-  if (n) store.set(CONTACT_LINE_REFS, JSON.stringify(reg));
+  if (n) writeRegister(store, reg);
   return n;
 }
 
@@ -414,7 +545,7 @@ export const PART_STALE_MS = 7 * 24 * 60 * 60_000;
  * sealed row); a transfer broken off resumes from memory, after a restart it
  * starts again at 0. `finish` then answers `rest: { key, size }` too.
  */
-export function createFsBodies(dir, { now = () => Date.now(), seal = () => false } = {}) {
+export function createFsBodies(dir, { now = () => Date.now(), seal = () => false, hideNames = false } = {}) {
   mkdirSync(dir, { recursive: true });
   try {
     for (const f of readdirSync(dir)) {
@@ -423,7 +554,11 @@ export function createFsBodies(dir, { now = () => Date.now(), seal = () => false
       try { if (now() - statSync(p).mtimeMs > PART_STALE_MS) unlinkSync(p); } catch { /* gone */ }
     }
   } catch { /* unreadable: nothing swept */ }
-  const base = (peerId, id) => join(dir, `${idHex(peerId)}-${id}`);
+  // 5673: at a child's place a file name never names the contact's device —
+  // a hash of (device, mail id), stable for the resume, linking nothing.
+  const base = hideNames
+    ? (peerId, id) => join(dir, createHash('sha256').update(`aregoland/nest-line-part/v1|${idHex(peerId)}|${id}`, 'utf8').digest('hex').slice(0, 40))
+    : (peerId, id) => join(dir, `${idHex(peerId)}-${id}`);
   /** 5145: `<base>` → { meta, sealer } of a body sealed as it comes. */
   const sealing = new Map();
   /** A plain `.part` from before the mail key: overwritten with zeros, not just cut. */
@@ -767,7 +902,7 @@ export function createContactLine({
       onTransfer: async (t) => (laneOf(t.peerId) ? onTransfer(t) : { ok: false, why: 'gone' }),
       sendRaw: (peerId, raw) => { touch(peerId); const l = laneOf(peerId); return l ? l.mesh.send(peerId, raw) : false; },
       peerJwk: (peerId) => peers.get(peerId)?.jwk ?? null,
-      bodies: createFsBodies(join(dataDir, 'contact-line'), { seal: sealBodies }),
+      bodies: createFsBodies(join(dataDir, 'contact-line'), { seal: sealBodies, hideNames: isChildLine(store) }),
     });
     // The shared lane stands from the start while it is open (as before 5146).
     if (sharedOpen()) await openLane('');
