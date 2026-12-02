@@ -2800,6 +2800,24 @@
       "declaredIn": "src/app/lib/nest/nest-endpoints-sync.ts"
     },
     {
+      "name": "aregoland_nest_invites",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "nest_invite"
+      },
+      "declaredIn": "src/app/lib/nest/nest-invite.ts"
+    },
+    {
+      "name": "aregoland_nest_invites_sent",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "nest_invite_sent"
+      },
+      "declaredIn": "src/app/lib/nest/nest-invite.ts"
+    },
+    {
       "name": "aregoland_nest_placements",
       "family": false,
       "reach": {

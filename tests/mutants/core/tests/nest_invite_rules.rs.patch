@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/cloud/nest_invite.rs b/core/src/cards/cloud/nest_invite.rs
+--- a/core/src/cards/cloud/nest_invite.rs
++++ b/core/src/cards/cloud/nest_invite.rs
+@@ -123,7 +123,7 @@
+         && text(o, "keyHalf", 256).is_some()
+         && text(o, "tag", 24).is_some_and(|t| token(t, 24, 24))
+         && text(o, "claim", 43).is_some_and(|c| token(c, 43, 43))
+-        && until.is_some_and(|u| u.is_finite() && u > now && u <= now + MAX_LIFETIME_MS)
++        && until.is_some_and(|u| u.is_finite() && u > now)
+         && share_ok
+         && o.get("child").is_some_and(Value::is_boolean)
+         && o.get("ownerName").and_then(Value::as_str).is_some_and(|n| n.chars().count() <= 200)
