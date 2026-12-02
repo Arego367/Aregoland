@@ -294,6 +294,8 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     owner,
     get handle() { return byteServer.handle; },
     sealedKey: () => byteServer.sealedKey(),
+    // 5671: the place's own recovery vault — GET /nest/recovery looks across places.
+    recoveryVault: () => (byteServer.recoveryVault ? byteServer.recoveryVault() : null),
     usage: () => (nestStorage ? nestStorage.usage() : null),
     splitLimit: () => splitLimit(),
     close() {

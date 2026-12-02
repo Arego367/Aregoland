@@ -111,6 +111,10 @@
 //     Konto-Bearer: das wiederherstellende Gerät hat das Konto-Geheimnis ja
 //     gerade nicht. → 200 { ok, sealed, storedAt } | 401 falsche Marke |
 //     404 kein Tresor hinterlegt
+//     5671: every place (owner and guests) keeps its own vault; GET finds it
+//     by the recoveryId across all places, with or without `X-Nest-Place`.
+//     PUT/DELETE/state touch only the signed-in place's own vault, so the
+//     owner can neither read nor reset a guest's.
 //   DELETE /nest/recovery  Authorization: Bearer (Konto) → 200 { ok }
 //   GET    /nest/recovery/state  Authorization: Bearer (Konto) →
 //     200 { ok, hasVault, recoveryId, storedAt } — damit die App ihre Anzeige am
@@ -737,7 +741,9 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   // 4308: the largest envelope either way — the one-piece object (its body
   // whole in RAM, as on the plain route), with room for the head.
   const sealedMax = sealedMaxFor(cfg);
-  const self = { handle: null, sealedKey: () => sealedKey(authToken) };
+  // 5671: this place's own recovery vault (each place keeps one; 5593c).
+  const recoveryVault = () => (store && store.loadRecoveryVault ? store.loadRecoveryVault() : null);
+  const self = { handle: null, sealedKey: () => sealedKey(authToken), recoveryVault };
 
   const handle = async (req, res) => {
     // ── CORS (2098br) ────────────────────────────────────────────────────────
@@ -1263,14 +1269,30 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
 
       if (req.url === '/nest/recovery') {
         if (req.method === 'GET') {
-          const vault = store && store.loadRecoveryVault ? store.loadRecoveryVault() : null;
-          if (!vault) { sendJson(res, 404, { ok: false, error: 'no_vault' }); return; }
-          // Konstantzeit-Vergleich wie beim Konto-Bearer (kein Timing-Leck).
-          if (!tokenMatches(vault.recoveryId, given)) {
+          // 5671: every place keeps its own vault; the recovering device may
+          // not know its place's tag any more, so the vault is found by its
+          // recoveryId across all places of this Nest. Each one is compared
+          // in constant time and the loop never stops early, so the answer
+          // time says nothing about which place (or whether a guest) holds it.
+          // Only the bearer's own vault comes back — the owner's mark opens
+          // no guest's vault and the other way round (5148p §F2).
+          const vaults = [];
+          for (const p of [self, ...((sealedPlaces?.() ?? []).filter((q) => q && q.handle !== handle))].slice(0, PLACES_MAX)) {
+            let v = null;
+            try { v = p.recoveryVault ? p.recoveryVault() : null; } catch { v = null; }
+            if (v) vaults.push(v);
+          }
+          if (vaults.length === 0) { sendJson(res, 404, { ok: false, error: 'no_vault' }); return; }
+          let found = null;
+          for (const v of vaults) {
+            // Konstantzeit-Vergleich wie beim Konto-Bearer (kein Timing-Leck).
+            if (tokenMatches(v.recoveryId, given) && !found) found = v;
+          }
+          if (!found) {
             deny();
             return;
           }
-          sendJson(res, 200, { ok: true, sealed: vault.sealed, storedAt: vault.storedAt });
+          sendJson(res, 200, { ok: true, sealed: found.sealed, storedAt: found.storedAt });
           return;
         }
         if (!authed) { deny(); return; }
@@ -1746,5 +1768,5 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   };
 
   self.handle = handle;
-  return { handle, tag, owner, sealedKey: self.sealedKey, close() { uploads?.close(); } };
+  return { handle, tag, owner, sealedKey: self.sealedKey, recoveryVault, close() { uploads?.close(); } };
 }
