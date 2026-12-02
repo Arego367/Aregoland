@@ -142,7 +142,7 @@ try {
     assert.deepStrictEqual(anna.space, { share: 600, used: 550 });
     assert.strictEqual(anna.online, false);
     assert.deepStrictEqual(kind.space, { share: 400 }, 'a child: no used figure');
-    assert.deepStrictEqual(Object.keys(kind).sort(), ['child', 'id', 'name', 'online', 'space', 'state']);
+    assert.deepStrictEqual(Object.keys(kind).sort(), ['child', 'id', 'leavingUntil', 'name', 'online', 'space', 'state']);
     const g = await call('GET', '/nest/settings', gMat.authToken, { tag: GUEST_TAG });
     assert.strictEqual(g.status, 200);
     j = await (await call('GET', '/nest/guests', ownMat.authToken)).json();

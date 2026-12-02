@@ -13,6 +13,9 @@
 //   reboot            the host needs a reboot
 //   noUpdater         this Nest has no updater
 //   full              the Nest's storage is full
+//   leaving:<until>   5675: the owner removed this guest place — read-only
+//                     until <until> (ms), then wiped. A guest place carries
+//                     only `full` and this: nothing of the owner's machine.
 // (`rest` never comes from here: this Nest always seals at rest, `rest: 1`.)
 // The last set lies in nest.db (the first round only lays it down). When a key appears that was not in it, every
 // own device of the account (the server's device list) gets a content-free
@@ -43,10 +46,16 @@ export const KEY_OWED = 'attention_wake_owed';
  * The attention keys of this Nest, in the app's order. Pure: `update` and
  * `host` are the blocks GET /nest/settings carries, `full` the storage level.
  */
-export function attentionKeys({ update, host, full }, now = Date.now()) {
+export function attentionKeys({ update, host, full, guest = false, leaving = null }, now = Date.now()) {
+  const out = [];
+  // 5675: a guest place — its devices hear of its space and of its end, never of the owner's machine.
+  if (guest) {
+    if (full) out.push('full');
+    if (leaving != null) out.push(`leaving:${leaving}`);
+    return out;
+  }
   const up = update ?? null;
   const updating = up?.state === 'updating' || up?.state === 'requested';
-  const out = [];
   if (up?.state === 'failed') out.push(`failed:${up.lastError ?? ''}`);
   if (up?.installed && up.mode === 'nie' && up.available && !updating) out.push(`never:${up.available}`);
   if (host?.securityPending && host.securitySince) {
@@ -108,7 +117,8 @@ export function createNestAttention({
       const last = readList(store, KEY_LAST_SET);
       // The very first round only lays the set down: what stands already when
       // this version starts is not new (the page shows it when opened).
-      const fresh = last === null ? [] : newKeys(current, last);
+      // 5675: a place's end is told even then — its 30 days must not pass unheard.
+      const fresh = last === null ? current.filter((k) => k.startsWith('leaving:')) : newKeys(current, last);
       store.set(KEY_LAST_SET, JSON.stringify(current));
       let owed = readList(store, KEY_OWED) ?? [];
       if (fresh.length > 0) {
@@ -164,7 +174,7 @@ export function createNestAttention({
 }
 
 /** What index.js reads each round: the same blocks GET /nest/settings carries, and the storage level. */
-export async function nestAttentionState({ cfg, store, nestStorage }) {
+export async function nestAttentionState({ cfg, store, nestStorage, guest = false, leaving = null }) {
   const status = cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null;
   let policy = null;
   try { policy = normalizePolicy(JSON.parse(store.get('update_policy') || 'null')); } catch { policy = normalizePolicy(null); }
@@ -176,5 +186,5 @@ export async function nestAttentionState({ cfg, store, nestStorage }) {
     try { free = await nestStorage.diskFreeBytes(); } catch { free = null; }
     try { full = nestStorage.quotaStatus(free).level === 'full'; } catch { full = false; }
   }
-  return { update, host, full };
+  return { update, host, full, guest, leaving };
 }

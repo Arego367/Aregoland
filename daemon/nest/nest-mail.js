@@ -502,8 +502,9 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
  * every (re)login, checks and keeps `nest_mail`, answers with `nest_mail_ack`.
  * Returns `{ lineUp(), handle(msg) }` — `handle` is `true` for its own frames.
  * 5673: `inboxClosed` (a child's place) — `nest_mail` is swallowed unkept.
+ * 5675: `takesNew()` false (a leaving place) — inbox and line mail are refused, no receipt.
  */
-export function createNestMailbox({ line, nestId, identity, mailStore, inboxClosed = false, log = () => {} }) {
+export function createNestMailbox({ line, nestId, identity, mailStore, inboxClosed = false, takesNew = () => true, log = () => {} }) {
   const inbox = `inbox:${nestId}`;
   const sendAck = async (item, ackTo) => {
     const ack = await buildMailAck({ id: item.id, from: item.from, nestId, identity });
@@ -526,6 +527,8 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
      * rides back on the line's receipt, which is the sender's „delivered".
      */
     async takeLine({ peerId, head, body, size, sha }) {
+      // 5675: a leaving place takes nothing new — the sender keeps it.
+      if (!takesNew()) return { ok: false, why: 'leaving' };
       // 4354g: v1 = carried by the author's Nest (sealed to me); v2 = from the author's device.
       let v = 0;
       try { v = JSON.parse(head)?.v; } catch { v = 0; }
@@ -553,6 +556,8 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
       // after a knock under a contact's own key. No receipt: the sender keeps
       // it and sends again over the line.
       if (inboxClosed) return true;
+      // 5675: a leaving place (read-only until its wipe) — swallowed unkept, no receipt.
+      if (!takesNew()) return true;
       void (async () => {
         const r = await checkMail(msg, { nestId, nestPrivateJwk: identity.privateKeyJwk });
         if (!r.ok) { log(`[nest-mail] verworfen: ${r.why}`); return; }

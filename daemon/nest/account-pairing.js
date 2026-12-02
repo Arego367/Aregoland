@@ -507,6 +507,33 @@ function sendPairAck({ wsUrl, scannerId, deviceId, ackNonce, log }) {
  * Konto-Bindung im Nest-Store. Gibt das Konto-Snapshot zurück, oder null, wenn die
  * Bestätigung (Code A) fehlschlug/abgebrochen wurde.
  */
+/**
+ * 5675: a storage device takes ITSELF out of its account — a guest place at
+ * its wipe (place-claim.js). One self-signed /identity/unlink with itself as
+ * the target (`<id>identity_unlink<hash><id><ts>`); the server lets a storage
+ * device remove only itself. Done = 200, or the link is gone already (403
+ * `caller_not_linked_under_eudi` — e.g. the guest removed it from a device
+ * first; 404 `target_not_linked`). Anything else throws; the caller tries
+ * again later.
+ */
+export async function unlinkStorageSelf({ serverUrl, eudiHash, identity, deviceId }) {
+  const privateKey = await importPrivateKey(identity.privateKeyJwk);
+  const timestamp = new Date().toISOString();
+  const signature = await signWithKey(privateKey, `${deviceId}identity_unlink${eudiHash}${deviceId}${timestamp}`);
+  const r = await postJson(serverUrl, '/identity/unlink', {
+    eudi_hash: eudiHash,
+    device_id: deviceId,
+    target_device_id: deviceId,
+    public_key_jwk: identity.publicKeyJwk,
+    signature,
+    timestamp,
+  });
+  const gone = (r.status === 404 && r.json?.error === 'target_not_linked')
+    || (r.status === 403 && r.json?.error === 'caller_not_linked_under_eudi');
+  if (r.ok || gone) return true;
+  throw new Error(`identity/unlink fehlgeschlagen (HTTP ${r.status}): ${r.json?.error ?? r.text}`);
+}
+
 export async function runNestPairing({ cfg, identity, store, log }) {
   const deviceId = await deriveDeviceIdFromJwk(identity.publicKeyJwk);
 

@@ -26,6 +26,9 @@
 //   2b. (5670b) Ohne Gutschein eines Personen-Geräts des Kontos → 403
 //      storage_proof_required; fremdes Konto, alt, für ein anderes Gerät oder
 //      von einem Speicher-Gerät zählt nicht.
+//   3b. (5675) Ein Speicher-Gerät nimmt sich SELBST aus dem Konto (ein Gast-
+//      Platz bei seiner Löschung) → 200; ein anderes Gerät (Person oder Nest)
+//      darf es nicht werfen → 403 device_not_verified.
 //   4. Auto-Promote nach Unlink des Personen-Geräts befördert das Nest NICHT —
 //      es bleibt Speicher-Gerät (kein eudi_verified, keine AL-ID).
 //
@@ -152,6 +155,23 @@ try {
   ).get(EUDI, person.id);
   assertEq(personRow?.is_storage_device, 0, '3 Personen-Gerät ist KEIN Speicher-Gerät');
   sdb.close();
+
+  // ── 3b) 5675: a storage device takes only itself out. ─────────────────────
+  const leaving = await makeIdentity();
+  assertEq((await post('/identity/link', await signStorageLink(leaving, EUDI, person))).status, 200, '3b zweites Nest verknüpft');
+  const throwPerson = await post('/identity/unlink', await signIdentityUnlink(leaving, EUDI, person.id));
+  assertEq(throwPerson.status, 403, '3b Nest wirft kein Personen-Gerät hinaus');
+  assertEq(throwPerson.json?.error, 'device_not_verified', '3b Fehlercode device_not_verified');
+  assertEq((await post('/identity/unlink', await signIdentityUnlink(leaving, EUDI, nest.id))).status, 403,
+    '3b Nest wirft kein anderes Nest hinaus');
+  const selfLeave = await post('/identity/unlink', await signIdentityUnlink(leaving, EUDI, leaving.id));
+  assertEq(selfLeave.status, 200, '3b Nest nimmt sich selbst heraus');
+  const sdb3 = new Database(TEST_DB);
+  const leftRow = sdb3.prepare(`SELECT 1 AS x FROM eudi_identity_link WHERE device_id = ?`).get(leaving.id);
+  assertEq(leftRow, undefined, '3b seine Verknüpfung ist weg');
+  const nestStill = sdb3.prepare(`SELECT 1 AS x FROM eudi_identity_link WHERE device_id = ?`).get(nest.id);
+  assertEq(nestStill?.x, 1, '3b das andere Nest bleibt');
+  sdb3.close();
 
   // ── 4) Auto-Promote nach Unlink befördert das Nest NICHT zum Personen-Gerät. ─
   // Personen-Gerät entfernen → es bleibt nur das Nest. Es bleibt Speicher-Gerät

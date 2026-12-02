@@ -23,21 +23,34 @@
 // mesh, mailbox, contact line and carrier.
 //
 // The owner may withdraw an invitation not yet claimed; an expired one goes by
-// itself (sweep). Removing an ACTIVE place is task 5675 (30 days read-only,
-// Aras 5593f) — refused here.
+// itself (sweep).
+//
+// 5675 (Aras 5593f): removing an ACTIVE place — by the owner's DELETE, or by
+// lowering guests_max below the places there (`trim`) — starts its leaving
+// (places.js): 30 days read-only with a notice to the guest's devices
+// (`onLeaving`, index.js wakes them), then the sweep wipes it. The wipe stops
+// the place (`onStop`), keeps only what the unlink needs (identity.json and
+// leave.json: the guest's eudi_hash and the place's device id), drops the
+// registry row (the share is free) and lets the place's own identity unlink
+// itself at our server (account-pairing.js unlinkStorageSelf). Only then the
+// folder goes; an unlink the server did not take is tried again each sweep.
 
 import { join } from 'node:path';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, rmSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { loadOrCreateIdentity } from '../identity.js';
 import { openNestStore } from './account-store.js';
 import { deriveDeviceIdFromJwk, nestKeyHalf, storageProofOf } from './account-crypto.js';
 import { deriveNestByteMaterial, materialFromWire } from './nest-byte-crypto.js';
-import { linkAsStorageDevice } from './account-pairing.js';
+import { linkAsStorageDevice, unlinkStorageSelf } from './account-pairing.js';
 
 /** How long an invitation can be claimed. */
 export const CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
 const EUDI_HASH_RE = /^[A-Za-z0-9+/=_.:-]{8,256}$/;
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** 5675: what a wiped place keeps until its identity is unlinked at our server. */
+const LEAVE_FILE = 'leave.json';
+const KEEP_AT_WIPE = new Set(['identity.json', LEAVE_FILE]);
 
 const b64url = (n) => randomBytes(n).toString('base64url');
 
@@ -45,9 +58,12 @@ const b64url = (n) => randomBytes(n).toString('base64url');
  * `registry` (places.js), `splitLimit()` → the limit the shares split,
  * `onClaimed({ id, dir, tag })` starts the claimed place. `hostable` false
  * (an S3 backend) opens none.
- * `link` is the storage link at our server (tests put their own).
+ * `link` is the storage link at our server (tests put their own), `unlink`
+ * the place's own unlink at its wipe (5675).
+ * 5675: `onLeaving({ id, until })` — a place started leaving (index.js wakes
+ * its devices); `onStop(id)` — stop a running place before its wipe.
  */
-export function createPlaceDoors({ dataDir, registry, splitLimit, serverUrl, deviceName = '', hostable = true, onClaimed = async () => {}, link = linkAsStorageDevice, now = () => Date.now(), log = () => {} }) {
+export function createPlaceDoors({ dataDir, registry, splitLimit, serverUrl, deviceName = '', hostable = true, onClaimed = async () => {}, onLeaving = () => {}, onStop = async () => {}, link = linkAsStorageDevice, unlink = unlinkStorageSelf, now = () => Date.now(), log = () => {} }) {
   const root = join(dataDir, 'places');
   /** tag → { id, dir, tag, identity, deviceId, store, key, until, taking } — invitations not yet claimed. */
   const pending = new Map();
@@ -57,6 +73,67 @@ export function createPlaceDoors({ dataDir, registry, splitLimit, serverUrl, dev
     try { entry.store.close(); } catch { /* egal */ }
     if (wipe) rmSync(entry.dir, { recursive: true, force: true });
   }
+
+  /** 5675: starts an active place's leaving; tells index.js the first time. */
+  function leave(row) {
+    const was = row.leavingUntil;
+    const r = registry.leave(row.id);
+    if (!r.ok) return r;
+    if (was == null) {
+      log(`[nest-place] Gast-Platz ${row.id} wird entfernt — nur noch lesbar bis ${new Date(r.until).toISOString()}.`);
+      try { onLeaving({ id: row.id, until: r.until }); } catch (err) { log(`[nest-place] Hinweis an ${row.id}: ${err.message}`); }
+    }
+    return { ok: true, until: r.until };
+  }
+
+  /**
+   * 5675: the wipe of a place whose end has come. Stops it, keeps only what
+   * the unlink needs, frees its row, then unlinks (`tryUnlink`).
+   */
+  async function wipe(row) {
+    const dir = join(root, row.id);
+    try { await onStop(row.id); } catch (err) { log(`[nest-place] Gast-Platz ${row.id} nicht anhaltbar: ${err.message}`); return; }
+    const leaveFile = join(dir, LEAVE_FILE);
+    if (existsSync(join(dir, 'nest.db')) && !existsSync(leaveFile)) {
+      const store = openNestStore(dir);
+      let acct = null;
+      try { acct = store.loadAccount(); } finally { store.close(); }
+      if (acct?.eudiHash && acct?.deviceId) {
+        writeFileSync(leaveFile, JSON.stringify({ eudiHash: acct.eudiHash, deviceId: acct.deviceId }), { mode: 0o600 });
+      }
+    }
+    if (existsSync(dir)) {
+      for (const name of readdirSync(dir)) {
+        if (!KEEP_AT_WIPE.has(name)) rmSync(join(dir, name), { recursive: true, force: true });
+      }
+    }
+    registry.remove(row.id);
+    log(`[nest-place] Gast-Platz ${row.id} nach 30 Tagen gelöscht.`);
+    await tryUnlink(row.id);
+  }
+
+  /** 5675: a wiped place's identity unlinks itself; then its folder goes. Again next sweep if refused. */
+  async function tryUnlink(id) {
+    const dir = join(root, id);
+    const leaveFile = join(dir, LEAVE_FILE);
+    if (!existsSync(leaveFile) || !existsSync(join(dir, 'identity.json'))) {
+      rmSync(dir, { recursive: true, force: true });
+      return true;
+    }
+    try {
+      const { eudiHash, deviceId } = JSON.parse(readFileSync(leaveFile, 'utf8'));
+      const identity = await loadOrCreateIdentity(dir, { fromCredentials: false });
+      await unlink({ serverUrl, eudiHash, identity, deviceId, log });
+    } catch (err) {
+      log(`[nest-place] Gast-Platz ${id}: Abmelden beim Server noch offen (${err.message}) — nächste Runde.`);
+      return false;
+    }
+    rmSync(dir, { recursive: true, force: true });
+    log(`[nest-place] Gast-Platz ${id}: Identität beim Server abgemeldet, Ordner entfernt.`);
+    return true;
+  }
+
+  let wiping = false;
 
   async function loadEntry(id, dir) {
     const store = openNestStore(dir);
@@ -125,7 +202,31 @@ export function createPlaceDoors({ dataDir, registry, splitLimit, serverUrl, dev
       }
     },
 
-    /** Withdraws an invitation not yet claimed. An active place is 5675's (`active`). */
+    /**
+     * 5675: the owner's removal (DELETE /nest/places/<id>). An invitation is
+     * withdrawn (`{ ok }`); an active place starts leaving (`{ ok, until }`).
+     */
+    remove(id) {
+      const row = registry.get(id);
+      if (!row) return { ok: false, error: 'not_found' };
+      if (row.state === 'invited') return this.withdraw(id);
+      return leave(row);
+    },
+
+    /**
+     * 5675: after guests_max went down — the places over it go (invitations
+     * withdrawn, active places leaving). → `[{ id, until? }]`.
+     */
+    trim() {
+      const out = [];
+      for (const row of registry.overMax()) {
+        const r = row.state === 'invited' ? this.withdraw(row.id) : leave(row);
+        if (r.ok) out.push(r.until ? { id: row.id, until: r.until } : { id: row.id });
+      }
+      return out;
+    },
+
+    /** Withdraws an invitation not yet claimed. An active place leaves through `remove` (`active`). */
     withdraw(id) {
       const row = registry.get(id);
       if (!row) return { ok: false, error: 'not_found' };
@@ -139,13 +240,32 @@ export function createPlaceDoors({ dataDir, registry, splitLimit, serverUrl, dev
       return { ok: true };
     },
 
-    /** Expired invitations go by themselves (their share is free again). */
-    sweep() {
+    /**
+     * Expired invitations go by themselves (their share is free again).
+     * 5675: and a leaving place whose 30 days are over is wiped; a wiped one
+     * whose unlink is still open is tried again. The promise ends with the wipes.
+     */
+    async sweep() {
       for (const e of [...pending.values()]) {
         if (e.taking || e.until > now()) continue;
         forget(e, { wipe: true });
         registry.remove(e.id);
         log(`[nest-place] Einladung ${e.id} abgelaufen — entfernt.`);
+      }
+      if (wiping) return;
+      wiping = true;
+      try {
+        for (const row of registry.due()) await wipe(row);
+        if (existsSync(root)) {
+          for (const d of readdirSync(root, { withFileTypes: true })) {
+            if (!d.isDirectory() || !ID_RE.test(d.name) || registry.get(d.name)) continue;
+            if (existsSync(join(root, d.name, LEAVE_FILE))) await tryUnlink(d.name);
+          }
+        }
+      } catch (err) {
+        log(`[nest-place] Aufräumen: ${err.message}`);
+      } finally {
+        wiping = false;
       }
     },
 

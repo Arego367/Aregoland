@@ -28481,7 +28481,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Aufgabe 593a: kritische Aktion — andere Geräte aus dem Konto werfen darf
       // nur ein EUDI-bestätigtes Gerät (Caller). Sonst könnte ein neu angehängtes,
       // unbestätigtes Gerät die anderen (bestätigten) Geräte aussperren.
-      if (!isDeviceEudiVerified(device_id)) {
+      // 5675: a storage device (a Nest, a guest place) is never EUDI-confirmed —
+      // it may take ONLY ITSELF out. A guest place wiped after its 30 days
+      // read-only unlinks its own identity this way; it throws nobody else out.
+      const selfStorageLeave = device_id === target_device_id && isStorageDeviceId(device_id);
+      if (!selfStorageLeave && !isDeviceEudiVerified(device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;

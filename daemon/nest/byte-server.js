@@ -571,7 +571,20 @@ async function claimDoor(req, res, { entry, claims, cfg, throttle }) {
  * all places (one brake per address). Returns `{ handle, sealedKey(), close() }`;
  * `handle` is null when the place cannot answer (no storage or no material).
  */
-export function createPlaceHandler({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, onLineChange = null, owner = true, tag = null, sealedPlaces = null, throttle = createAuthThrottle(), guests = null, onAuthed = null, log = () => {} }) {
+/**
+ * 5675: does this request lay something NEW on a place? A leaving place
+ * refuses it. Reads (GET/HEAD) and deletions pass, and the few POSTs that
+ * only take away: a mail taken out, a contact key dropped, plain rows done.
+ */
+const LEAVING_ALLOWED_POSTS = new Set(['/nest/mail/taken', '/nest/line/drop', '/nest/sync/plain-done']);
+export function takesNew(method, url) {
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || method === 'DELETE') return false;
+  // The envelope and the hand-over are no content: the request inside the envelope meets this check itself.
+  if (url === '/nest/sealed' || url === '/nest/rotate') return false;
+  return !(method === 'POST' && LEAVING_ALLOWED_POSTS.has(url));
+}
+
+export function createPlaceHandler({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, onLineChange = null, owner = true, tag = null, sealedPlaces = null, throttle = createAuthThrottle(), guests = null, onAuthed = null, leaving = null, log = () => {} }) {
   // 4307g: the Nest holds only `material` (byte key + token). `accountSecret`
   // is for callers from before 4307g (tests): turned into the material here,
   // never kept.
@@ -701,6 +714,8 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       limitBytes: nestStorage.limitBytes,
       // 5669: what this place may fill — the owner's room (limit − guests' shares) or a guest's share.
       ceilingBytes: nestStorage.ceilingBytes ?? nestStorage.limitBytes,
+      // 5675: a guest place the owner removed — read-only until `until` (ms), then wiped.
+      leaving: leavingNow() != null ? { until: leavingNow() } : null,
       usedBytes: nestStorage.usage(),
       diskFreeBytes,
     };
@@ -748,6 +763,11 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   // 5671: this place's own recovery vault (each place keeps one; 5593c).
   const recoveryVault = () => (store && store.loadRecoveryVault ? store.loadRecoveryVault() : null);
   const self = { handle: null, sealedKey: () => sealedKey(authToken), recoveryVault };
+  // 5675: ms of the wipe while this (guest) place leaves, else null.
+  const leavingNow = () => {
+    if (owner || typeof leaving !== 'function') return null;
+    try { return leaving() ?? null; } catch { return null; }
+  };
 
   const handle = async (req, res) => {
     // ── CORS (2098br) ────────────────────────────────────────────────────────
@@ -908,6 +928,16 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         sendJson(res, 401, { ok: false, error: 'unauthorized' });
       };
 
+      // ── 5675: a leaving place is read-only (Aras 5593f) ─────────────────────
+      // Its guest still fetches everything (GET), may delete and take mail
+      // out; nothing new is taken: every other write answers 409
+      // `place_leaving` with the end. Only after the sign-in — a stranger
+      // learns nothing of the place's state.
+      if (authed && leavingNow() != null && takesNew(req.method || '', req.url || '')) {
+        sendJson(res, 409, { ok: false, error: 'place_leaving', until: leavingNow() });
+        return;
+      }
+
       // ── The guest places (5669, places.js) — the owner's door only ─────────
       //   GET /nest/guests → { guestsMax, ceiling, limit, shares, ownRoom,
       //       guests: [{ id, name, child, state, space: { share, used? }, online }] }
@@ -929,6 +959,9 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
             return;
           }
           log(`[nest-byte] Gast-Plätze aus der App: höchstens ${patch.guestsMax}.`);
+          // 5675: below the places there — the newest go (invitations withdrawn, active ones leave).
+          const gone = guests.doors?.trim?.() ?? [];
+          if (gone.length) log(`[nest-byte] ${gone.length} Gast-Platz/Plätze über der neuen Zahl — werden entfernt.`);
         } else if (req.method !== 'GET') {
           sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
           return;
@@ -943,8 +976,9 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       //          { id, tag, claim, deviceId, publicKeyJwk, keyHalf, share, until } }
       //          (the claim goes to the guest sealed end to end, never in clear)
       //   PUT    /nest/places/<id> enc { share } → { ok, place }
-      //   DELETE /nest/places/<id> → { ok } — an invitation not yet claimed;
-      //          an active place 409 `active` (its removal is task 5675)
+      //   DELETE /nest/places/<id> → { ok } — an invitation not yet claimed is
+      //          withdrawn; 5675: an active place starts leaving → { ok, until }
+      //          (read-only 30 days, then wiped)
       if (req.url === '/nest/places' || req.url.startsWith('/nest/places/')) {
         if (!authed) { deny(); return; }
         if (!owner || !guests?.doors) { sendJson(res, 403, { ok: false, error: 'owner_only' }); return; }
@@ -967,7 +1001,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           res.end(enc);
           return;
         }
-        if (id != null && req.method === 'DELETE') { answer(guests.doors.withdraw(id)); return; }
+        if (id != null && req.method === 'DELETE') { answer(guests.doors.remove(id)); return; }
         if (id != null && req.method === 'PUT') {
           let patch;
           try { patch = await readPatch(); } catch { sendTooLarge(req, res); return; }

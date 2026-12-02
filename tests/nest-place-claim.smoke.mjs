@@ -15,8 +15,9 @@
 //   4. the claim: the place links ITS OWN id under the GUEST's hash with the
 //      guest's voucher, keeps the guest's material (never a secret), is
 //      `active` and started; the claim is single use
-//   5. the owner withdraws an invitation (folder and row gone); an active
-//      place is refused (409 — removal is task 5675); a guest has no such door
+//   5. the owner withdraws an invitation (folder and row gone); withdrawing
+//      an active place is refused (`active` — it leaves through the removal,
+//      5675, tests/nest-place-leave.smoke.mjs); a guest has no such door
 //   6. an invitation past its time is refused (410) and swept with its folder
 //   7. the owner sets a place's share (PUT /nest/places/<id>), never past the limit
 //   8. the claimed place's settings show none of the owner's machine (update,
@@ -170,7 +171,7 @@ try {
     throttle.succeed('127.0.0.1'); throttle.succeed('::ffff:127.0.0.1');
   });
 
-  await check('5. withdraw an invitation; an active place is refused', async () => {
+  await check('5. withdraw an invitation; an active place is not withdrawn', async () => {
     const j = await opened(await call('POST', '/nest/places', { body: { name: 'Bert' } }));
     const dir = join(root, 'places', j.place.id);
     assert.ok(existsSync(dir));
@@ -179,9 +180,8 @@ try {
     assert.ok(!existsSync(dir), 'its folder is gone');
     assert.strictEqual(registry.get(j.place.id), null);
     assert.strictEqual(doors.pendingByTag(j.place.tag), null);
-    r = await call('DELETE', `/nest/places/${anna.id}`);
-    assert.strictEqual(r.status, 409);
-    assert.strictEqual((await r.json()).error, 'active');
+    assert.deepStrictEqual(doors.withdraw(anna.id), { ok: false, error: 'active' });
+    assert.strictEqual(registry.get(anna.id).state, 'active');
     r = await call('DELETE', '/nest/places/nope');
     assert.strictEqual(r.status, 404);
     r = await call('POST', '/nest/places', { token: 'wrong', body: { name: 'X' } });

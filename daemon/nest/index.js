@@ -116,6 +116,8 @@ async function reportQuota(nestStorage, cfg, log = say) {
  * (`placeId`) its share, read at every check.
  */
 async function startPlace({ cfg, identity, store, account, owner, tag, sealedPlaces, throttle, registry, placeId = null, child = false, usedOf = () => null, placeDoors = () => null }) {
+  // 5675: a guest place the owner removed is read-only until its wipe (ms), else null.
+  const leaving = () => (owner ? null : registry.leavingUntil(placeId));
   // 5673: a child's place on a guardian's Nest. The guardian is root on the
   // host: the journal, the register and the file times must say nothing of
   // the child's contacts or of when mail comes. So it logs nothing, keeps its
@@ -217,6 +219,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     // 5670: and to open, share and withdraw a place (place-claim.js).
     guests: owner ? { registry, usedOf, splitLimit: () => splitLimit(), get doors() { return placeDoors(); } } : null,
     onAuthed: owner ? null : () => registry.touch(placeId),
+    leaving,
   });
   if (!byteServer.handle) {
     log('[nest] Bereit (Byte-Empfang aus — Speicher nicht bereit oder Konto-Geheimnis fehlt).');
@@ -256,11 +259,13 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
   if (line && account.eudiHash) {
     attention = createNestAttention({
       store, line, nestId: account.deviceId, log,
-      readState: () => nestAttentionState({ cfg, store, nestStorage }),
+      // 5675: a guest place hears nothing of the owner's machine, only of itself (full, leaving).
+      readState: () => nestAttentionState({ cfg, store, nestStorage, guest: !owner, leaving: leaving() }),
       listDevices: () => listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity }),
     });
   }
-  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, inboxClosed: child, log });
+  // 5675: a leaving place takes no new mail either — no receipt, the sender keeps it.
+  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, inboxClosed: child, takesNew: () => leaving() == null, log });
   // 5679: the relay's outside check — the owner's place only (the relay is the
   // machine's), asked over the line's proven session; the root updater has none.
   let reachTimer = null;
@@ -308,7 +313,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
         sealBodies: () => !!mailStore?.sealsBodies(),
         // Limits only for the disk (the storage limit and the free space), never per item.
         mayTake: async (_peer, size, reservedBytes = 0) => {
-          if (!nestStorage) return false;
+          if (!nestStorage || leaving() != null) return false;
           let free = null;
           try { free = await nestStorage.diskFreeBytes(); } catch { free = null; }
           return (await nestStorage.spaceFor(size, { reservedBytes, localFreeBytes: free })).ok;
@@ -331,6 +336,8 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     recoveryVault: () => (byteServer.recoveryVault ? byteServer.recoveryVault() : null),
     usage: () => (nestStorage ? nestStorage.usage() : null),
     splitLimit: () => splitLimit(),
+    // 5675: the notice that this place leaves — a round of its attention now, not in 5 min.
+    wake: () => attention?.round(),
     close() {
       if (quotaTimer) clearInterval(quotaTimer);
       flattener?.stop();
@@ -481,13 +488,26 @@ async function main() {
     hostable: cfg.backend !== 's3',
     splitLimit: () => places[0].splitLimit(),
     onClaimed: async (p) => { if (!(await startGuest(p))) throw new Error('nicht gestartet'); },
+    // 5675: a removed place tells its guest's devices at once (attention `leaving:<until>`).
+    onLeaving: ({ id }) => { void byId.get(id)?.wake?.(); },
+    // 5675: before the wipe the place stops; its tag answers nobody any more.
+    onStop: async (id) => {
+      const p = byId.get(id);
+      if (!p) return;
+      byId.delete(id);
+      if (p.tag) byTag.delete(p.tag);
+      const at = places.indexOf(p);
+      if (at > 0) places.splice(at, 1);
+      p.close();
+    },
     log,
   });
   await doors.loadPending();
   // An invitation not claimed in time goes by itself (its share is free again).
-  const sweepTimer = setInterval(() => doors.sweep(), 5 * 60 * 1000);
+  // 5675: the same sweep wipes a removed place after its 30 days.
+  const sweepTimer = setInterval(() => { void doors.sweep(); }, 5 * 60 * 1000);
   sweepTimer.unref?.();
-  doors.sweep();
+  void doors.sweep();
   const door = places[0].handle
     ? startByteListener({ cfg, places: { owner: () => places[0], byTag: (t) => byTag.get(t) ?? null, all: () => places, claims: doors }, throttle, log })
     : { server: null, close() {} };
