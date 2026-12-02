@@ -22,6 +22,7 @@
 import { WebSocket } from '../websocket-client.js';
 import { importPrivateKey, signWithKey } from '../identity.js';
 import { askLineNonce } from './account-pairing.js';
+import { randomBytes, randomInt } from 'node:crypto';
 
 export const HEARTBEAT_MS = 30_000;
 export const PONG_TIMEOUT_MS = 15_000;
@@ -29,6 +30,29 @@ export const RECONNECT_BASE_MS = 5_000;
 export const RECONNECT_MAX_MS = 5 * 60_000;
 /** After a refused proof (revoked, clock wrong) the Nest does not hammer the server. */
 export const AUTH_ERROR_DELAY_MS = 15 * 60_000;
+
+// 5674: cover traffic of a child's place on a guardian's Nest. Root on the
+// host sees the line's frames come and go (sizes and times, not content). The
+// server sends a line that asks (`cover: true` in its `auth`) `cover` frames at
+// random times, padded like the knocks it relays to it
+// (`signaling-server/line-cover.js`). The line answers each one the way the
+// place answers a knock: a moment later one frame out, the size of the `join`
+// of a pair room. So both the knock coming in and the join going out happen
+// at times that say nothing. The join itself is padded to the same size.
+/** Outward frames of a cover line that must look alike are padded to multiples of this. */
+export const COVER_ANSWER_BYTES = 1024;
+/** The answer to a cover frame comes this long after it (the knock's check and the join's proof take as long). */
+export const COVER_ANSWER_DELAY_MS = [40, 400];
+
+/** `text` (a JSON object) padded with `_pad` (random letters) to a multiple of `bucket` bytes. */
+export function padLineFrame(text, bucket = COVER_ANSWER_BYTES) {
+  if (typeof text !== 'string' || !text.endsWith('}')) return text;
+  const head = text.length > 2 ? `${text.slice(0, -1)},"_pad":"` : '{"_pad":"';
+  const base = Buffer.byteLength(head) + 2;
+  const n = Math.ceil(base / bucket) * bucket - base;
+  const pad = randomBytes(Math.ceil(n * 3 / 4) + 3).toString('base64').replace(/[+/=]/g, 'A').slice(0, n);
+  return `${head}${pad}"}`;
+}
 
 /**
  * The `auth` frame for THIS line: the same two signatures as the app's
@@ -72,6 +96,7 @@ export function startNestLine({
   wsUrl, deviceId, identity, store = null, log = () => {}, onMessage = null, onOnline = null,
   WebSocketImpl = WebSocket, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS,
   baseDelayMs = RECONNECT_BASE_MS, authErrorDelayMs = AUTH_ERROR_DELAY_MS,
+  cover = false, coverDelay = () => randomInt(COVER_ANSWER_DELAY_MS[0], COVER_ANSWER_DELAY_MS[1]),
 }) {
   let ws = null;
   let stopped = false;
@@ -126,7 +151,8 @@ export function startNestLine({
           deviceId, publicKeyJwk: identity.publicKeyJwk, privateKeyJwk: identity.privateKeyJwk, nonce,
         });
         if (line !== ws || line.readyState !== 1) return;
-        line.send(JSON.stringify(frame));
+        // 5674: a child's place asks the server for cover frames (inside TLS, root does not see it).
+        line.send(JSON.stringify(cover ? { ...frame, cover: true } : frame));
       } catch (err) {
         log(`[nest-line] Anmeldung nicht möglich: ${err.message}`);
         try { line.close(); } catch { /* gone */ }
@@ -170,6 +196,17 @@ export function startNestLine({
         if (online) markOk();
         return;
       }
+      if (msg.type === 'cover') {
+        // 5674: answered like a knock, never handed on.
+        if (cover && online) {
+          const t = setTimeout(() => {
+            if (line !== ws || line.readyState !== 1) return;
+            try { line.send(padLineFrame('{"type":"cover"}')); } catch { /* gone */ }
+          }, coverDelay());
+          t.unref?.();
+        }
+        return;
+      }
       if (msg.type === 'auth_error') {
         authRefused = true;
         log(`[nest-line] Anmeldung abgelehnt: ${msg.error ?? 'unbekannt'}`);
@@ -210,7 +247,9 @@ export function startNestLine({
     lastOkAt: () => lastOk,
     send(frame) {
       if (!online || !ws || ws.readyState !== 1) return false;
-      try { ws.send(JSON.stringify(frame)); return true; } catch { return false; }
+      // 5674: on a cover line a room's join (the answer to a real knock) is as big as a cover answer.
+      const text = JSON.stringify(frame);
+      try { ws.send(cover && frame?.type === 'join' ? padLineFrame(text) : text); return true; } catch { return false; }
     },
   };
 }

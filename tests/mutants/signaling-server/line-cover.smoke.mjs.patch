@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -35642,7 +35642,7 @@
+           if (taggedFrame === null) taggedFrame = new PreparedFrame(taggedText);
+           ziele.push({ peer, frame: inboxZiel !== null && peer._cover ? coverFrameOf(taggedText) : taggedFrame });
+         } else {
+-          ziele.push({ peer, frame: inboxZiel !== null && peer._cover ? coverFrameOf(text) : textFrameOf() });
++          ziele.push({ peer, frame: textFrameOf() }); // mutant 5674a: a real knock goes unpadded
+         }
+         delivered++;
+       }

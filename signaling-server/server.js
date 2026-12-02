@@ -108,6 +108,8 @@ import { totalmem } from 'node:os';
 import { knockRelay, publicAddress, readReachPorts } from './relay-reach.js';
 import { createServer } from 'http';
 import { WebSocketServer, PreparedFrame, FanOutBudget, ReceiveBudget } from './websocket-server.js';
+// 5674: cover frames for a line that asks (a child's place on a guardian's Nest).
+import { startLineCover, padFrameText } from './line-cover.js';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
 import { signiereFreigabe } from './transfer-approval.js';
@@ -32276,6 +32278,10 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // 5674: a line's answer to a cover frame (`line-cover.js`) is only there to
+    // be seen on the wire — dropped unread, never relayed.
+    if (msg.type === 'cover') return;
+
     // ── Leave Room (740 Multiplex) ─────────────────────────────────────────────
     // Gegenstück zu `join` für die gemeinsame Leitung: EINEN Room verlassen, ohne
     // die WS (und damit die übrigen Rooms) zu schließen. Ein Legacy-Client (ein
@@ -33994,6 +34000,21 @@ wss.on('connection', (ws, req) => {
         } : {}),
       }));
 
+      // 5674: a proven line that asks for cover (a child's place on a
+      // guardian's Nest) gets cover frames at random times, and its inbox
+      // frames padded to their size (relay below). Once per line.
+      if (authOwner && msg.cover === true && !ws._cover) {
+        ws._cover = startLineCover({
+          // The smoke runs the dice faster; the live server never reads it.
+          ...(process.env.NODE_ENV === 'test' && Number(process.env.LINE_COVER_MEAN_MS) > 0 ? { meanMs: Number(process.env.LINE_COVER_MEAN_MS) } : {}),
+          send: (text) => {
+            if (ws.readyState !== 1) return false;
+            ws.send(text);
+            return true;
+          },
+        });
+      }
+
       return;
     }
 
@@ -35583,6 +35604,9 @@ wss.on('connection', (ws, req) => {
     // `send()` did before — it goes out as soon as it fits.
     let textFrame = null;
     const textFrameOf = () => (textFrame ??= new PreparedFrame(text));
+    // 5674: an inbox frame to a line with cover goes padded to the cover
+    // frame's size (`line-cover.js`) — fresh random pad per copy.
+    const coverFrameOf = (t) => new PreparedFrame(padFrameText(t));
     const ziele = [];
     //
     // A sender that asks (`ack`, a short id of its own) is told either way:
@@ -35790,9 +35814,9 @@ wss.on('connection', (ws, req) => {
         if (!hasRoomTag && (peer._isMux || weitereIdentitaet)) {
           if (taggedText === null) taggedText = JSON.stringify({ ...msg, room: relayRoom });
           if (taggedFrame === null) taggedFrame = new PreparedFrame(taggedText);
-          ziele.push({ peer, frame: taggedFrame });
+          ziele.push({ peer, frame: inboxZiel !== null && peer._cover ? coverFrameOf(taggedText) : taggedFrame });
         } else {
-          ziele.push({ peer, frame: textFrameOf() });
+          ziele.push({ peer, frame: inboxZiel !== null && peer._cover ? coverFrameOf(text) : textFrameOf() });
         }
         delivered++;
       }
@@ -35821,6 +35845,9 @@ wss.on('connection', (ws, req) => {
   }));
 
   ws.on('close', () => {
+    // 5674: the line's cover ends with it.
+    ws._cover?.stop();
+    ws._cover = null;
     // ── Room Cleanup ─────────────────────────────────────────────────────────
     // 740 (Multiplex): Eine WS kann MEHRERE Rooms tragen — ALLE abräumen. Pro Room:
     //  - peer_left NUR bei echter Mitgliedschaft (`room.delete(ws)` wahr) — ein nie

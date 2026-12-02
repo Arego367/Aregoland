@@ -242,6 +242,8 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
   const line = cfg.wsUrl
     ? startNestLine({
       wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log,
+      // 5674: a child's place asks the server for cover frames (nest-line.js, card 10.80).
+      cover: child,
       onMessage: (msg) => { if (!attention?.handle(msg) && !contactLine?.handle(msg) && !mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
       onOnline: () => { void mailbox?.lineUp(); void contactLine?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); void attention?.round(); void relayReach?.tick(); },
     })
