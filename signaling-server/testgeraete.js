@@ -571,6 +571,12 @@ function cut(v, max) {
   return t ? t.slice(0, max) : null;
 }
 
+/** 5742: the card sections a result names — the fitting ones, at most 20; never a refusal. */
+export function readResultSections(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((x) => typeof x === 'string' && x.length <= 24 && SECTION_RE.test(x)).slice(0, 20);
+}
+
 /** Reads one result body; `{error}` names the first field that does not fit. */
 export function readResult(body) {
   if (!body || typeof body !== 'object') return { error: 'bad_body' };
@@ -583,10 +589,12 @@ export function readResult(body) {
   if (!Number.isInteger(durationMs) || durationMs < 0 || durationMs > 3_600_000) return { error: 'bad_duration' };
   const at = Number(body.at);
   if (!Number.isFinite(at) || at <= 0) return { error: 'bad_at' };
-  const sections = body.sections === undefined ? [] : body.sections;
-  if (!Array.isArray(sections) || sections.length > 20 || !sections.every((x) => typeof x === 'string' && /^\d{1,2}(\.\d{1,3}){0,3}(\.\*)?$/.test(x))) {
-    return { error: 'bad_sections' };
-  }
+  // 5742: a card section may end in a letter (2.5.3a, 10.15a) — the same
+  // pattern as the queue and the priority door. A name that still does not
+  // fit never refuses the result: the device drops a refused row without a
+  // trace, and family.child-setup and six more scenarios reported nothing for
+  // weeks while they ran. Only the unfit name goes, as with the steps (4355s).
+  const sections = readResultSections(body.sections);
   const metrics = readMetrics(body.metrics);
   if (metrics.error) return { error: metrics.error };
   const steps = readSteps(body.steps); // never refuses the result (4355s)

@@ -18,13 +18,13 @@
 // Run: `node signaling-server/testgeraete.smoke.mjs`.
 
 import { spawn } from 'child_process';
-import { unlinkSync, existsSync } from 'fs';
+import { unlinkSync, existsSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, ensureTestgeraeteResultTable, storeResult, resultsAfter, RESULTS_KEPT_MS, listTombstones, roleInUse, ROLE_IN_USE_MS, createTestgeraeteRoutes } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, ensureTestgeraeteResultTable, storeResult, readResult, readResultSections, resultsAfter, RESULTS_KEPT_MS, listTombstones, roleInUse, ROLE_IN_USE_MS, createTestgeraeteRoutes } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -89,6 +89,22 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(setVorrang(db, ['4.30'], 'x').error, 'bad_at', 'bad time');
     eq(setVorrang(db, ['6.91'], 1000 + VORRANG_KEPT_MS + 1).ok, true, 'a month later');
     eq(listVorrang(db), { '6.91': 1000 + VORRANG_KEPT_MS + 1 }, 'the old ones are gone');
+  });
+  await check('5742: every scenario of the core table keeps all its card sections at the result door', async () => {
+    // A row the door refused was dropped by the device without a trace: seven
+    // scenarios whose sections end in a letter (2.5.3a) never reported.
+    const table = readFileSync(resolve(__dirname, '../core/src/testmode/table.rs'), 'utf8');
+    const rows = [...table.matchAll(/row\(\s*"([a-z]+\.[a-z0-9-]+)",\s*"([a-z]*)",\s*&\[[^\]]*\],\s*&\[([^\]]*)\]/g)];
+    truthy(rows.length > 150, `the table's rows were found (${rows.length})`);
+    for (const [, id, category, list] of rows) {
+      const sections = [...list.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+      const r = readResult({ scenario: id, category, ok: false, failedStep: 'x', error: 'y', durationMs: 600_000, at: 1, sections });
+      eq(r.error, undefined, `${id} is taken`);
+      eq(r.value.sections, sections, `${id} keeps its sections`);
+    }
+    eq(readResultSections(['2.5.3a', '10.15a', '4.*', '2.4.13c']), ['2.5.3a', '10.15a', '4.*', '2.4.13c'], 'sections with a letter stay');
+    const odd = readResult({ scenario: 'chat.text', category: 'chat', ok: true, durationMs: 1, at: 1, sections: ['4.41', "4.30'; DROP", 7] });
+    eq([odd.error, odd.value?.sections], [undefined, ['4.41']], 'an unfit section name goes, the result stays');
   });
   await check('3976c: a result and a figures row go after 14 days, the younger stay', async () => {
     ensureTestgeraeteResultTable(db);
