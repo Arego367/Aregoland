@@ -7,7 +7,8 @@
 # WIPES the app on the Galaxy first (its own account there is gone) - only
 # with wipe=yes on the command line, so nobody runs it by accident:
 #   adb-steps devices/steps/nest-first-galaxy-1.txt a=RZGL618P50X apkg=eu.aregoland.app wipe=yes
-# Ends on the screen that waits for the 6-character code; the log line
+# Ends on the screen that waits for the 6-character code, the real app left
+# IN FRONT (keep-front); the log line
 # `{devcode} = AG1d:...` is this device's code (205 characters on the Galaxy:
 # three parts). Put it on the Linux VM's clipboard with
 # `kz-device linux start <jobs> linux-clip set <code>` and PASTE it (Ctrl+V)
@@ -20,21 +21,28 @@ on {a}
 require wipe yes
 wipe-app
 launch
-# 5665d: the wiped real app shows „Optimierung des Akkuverbrauchs beenden?“
-# a few seconds AFTER its welcome - one look early, one after a pause
 sleep 6
-tap? OK
-sleep 4
-tap? OK
-sleep 5
 # language, privacy consent (each only if it shows)
+tap? OK
 tap? Deutsch
 tap? Weiter|Continue
 tap? Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten wie dort beschrieben zu.|I have read the privacy policy and agree to my data being processed as described there.
 tap? Weiter|Continue
+# 5665g: the wiped real app asks „Optimierung des Akkuverbrauchs beenden?“
+# only AFTER the consent, not at launch
+sleep 3
+tap? OK
 tap? Erlauben|Allow
+sleep 3
 tap~ Vorhandenes Konto hinzufügen|Assign this device to an account
 # the whole code: id, identity key, and on a hardware-key phone (the Galaxy,
 # 876y) the seal key as a third part - all of it goes to the Linux app
 read (AG1d:[0-9A-Za-z-]{8,64}:[A-Za-z0-9_-]{87}(?::[A-Za-z0-9_-]{87})?) into devcode
 shot galaxy-devcode
+# 5665g: the anchor comes live only - the real app must stay in front and
+# awake until part 2 (else the seat test app is brought back and the Galaxy
+# never gets the Linux app's delivery). The role's test loop is silent until
+# the test app is launched again after the pairing. The screen stays on
+# meanwhile (no sleep, no PIN lock); part 2 puts the setting back.
+stay-awake on
+keep-front

@@ -111,6 +111,7 @@ import SettingsCard from '@/app/components/SettingsCard';
 import { Group } from '@/app/components/settings/SettingsGroup';
 import { NestRecoveryCard, NestStorageAddCard } from '@/app/components/settings/NestSection';
 import { normalizeNestEndpointUrl } from '@/app/lib/nest/nest-byte-transport';
+import { nestToOpenOnTap } from '@/app/lib/nest/nest-attention-notice';
 import { getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNCED_EVENT, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { formatBytes } from "@/app/lib/storage-limit";
@@ -290,7 +291,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     stopNestBoxWait.current?.();
     const { nestId } = nestDeepLink;
     const eps = isTauri() ? getNestByteTransport().getEndpoints() : [];
-    const ep = nestId ? eps.find((e) => e.deviceId === nestId || `url:${e.url}` === nestId) : null;
+    // 5665i: the coarse notice of a Nest's wake names no Nest — open the one
+    // it most likely means (the only one, or the one with an open reason).
+    const ep = nestId ? eps.find((e) => e.deviceId === nestId || `url:${e.url}` === nestId) : nestToOpenOnTap(eps);
     if (!ep) return;
     setPhoneView(false); setNestView(null); setNestRescueFrom(null); setNestArea(null);
     setNestPageUrl(ep.url);

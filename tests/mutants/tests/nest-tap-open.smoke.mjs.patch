@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-attention-notice.ts
++++ b/src/app/lib/nest/nest-attention-notice.ts
+@@ -90,7 +90,7 @@
+  * (the Wolke list stays, the person picks).
+  */
+ export function nestToOpenOnTap(endpoints: readonly NestDeviceEndpoint[]): NestDeviceEndpoint | null {
+-  if (endpoints.length === 1) return endpoints[0];
++  // mutant: no single-Nest pick
+   const byKey = (nestKey: string) => endpoints.find((e) => nestAttentionKey(e.deviceId, e.url) === nestKey) ?? null;
+   for (const [nestKey, k] of known) {
+     const hidden = readNestHidden(nestKey, k.url);

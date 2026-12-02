@@ -83,6 +83,25 @@ function anyOpen(): boolean {
   return false;
 }
 
+/**
+ * 5665i: the Nest a tapped COARSE notice (the wake knows no Nest) should open.
+ * The only Nest entered, else the one this device last saw with a reason not
+ * hidden here, else the one it last announced; null = several and none known
+ * (the Wolke list stays, the person picks).
+ */
+export function nestToOpenOnTap(endpoints: readonly NestDeviceEndpoint[]): NestDeviceEndpoint | null {
+  if (endpoints.length === 1) return endpoints[0];
+  const byKey = (nestKey: string) => endpoints.find((e) => nestAttentionKey(e.deviceId, e.url) === nestKey) ?? null;
+  for (const [nestKey, k] of known) {
+    const hidden = readNestHidden(nestKey, k.url);
+    if (k.keys.some((x) => !hidden.includes(x)) && byKey(nestKey)) return byKey(nestKey);
+  }
+  for (const [nestKey, list] of Object.entries(readAnnouncedAll())) {
+    if (list.length && byKey(nestKey)) return byKey(nestKey);
+  }
+  return null;
+}
+
 /** Take the shell's coarse `nest` notice back (web: its tag; Android: the kind's notice; iPhone: its delivered `nest` notices, 5662). */
 function closeCoarse(): void {
   closeAppNotifications(COARSE_TAG);

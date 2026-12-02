@@ -96,6 +96,11 @@
 #                          picker is open: only what comes after the send counts)
 #   mark-at <epoch ms>     notices posted after that moment count as new (a send in
 #                          another job or by the server sender, handed over as a value)
+#   stay-awake on|off      the screen stays on while plugged in, beyond the job's end
+#                          (`off` puts the former setting back) - 5665g
+#   keep-front             the app in front stays there when the job ends: the seat
+#                          test app is not brought back (5666) - for a pairing whose
+#                          next part needs the other app awake (5665g)
 #   keep-paused            the test loop this job paused stays paused when it ends
 #                          (a later job resumes it with Testlauf ansehen / Weiter)
 #   expect-none <s> [label]  no NEW message notice of the app for <s> seconds
@@ -1653,6 +1658,37 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$script:markOf[$script:dev] = [long]$rest - 10000
 			$script:markSeen[$script:dev] = @()
 			Say "  notices posted after $([DateTimeOffset]::FromUnixTimeMilliseconds([long]$rest).ToLocalTime().ToString('HH:mm:ss')) count as new"
+		}
+		'stay-awake' {
+			# 5665g: `stay-awake on` keeps the screen on while the phone is plugged
+			# in (global stay_on_while_plugged_in = 7), across the job's end - so
+			# a pairing waiting between two jobs is not put to sleep (and the PIN
+			# lock does not come). The former value is kept on the phone and put
+			# back by `stay-awake off`.
+			Need-Dev
+			$was = '/data/local/tmp/kz-stayon-was'
+			if ($rest -eq 'on') {
+				$old = (Adb shell settings get global stay_on_while_plugged_in).Trim()
+				$saved = (Adb shell "cat $was 2>/dev/null").Trim()
+				if (-not $saved) { Adb shell "echo '$old' > $was" | Out-Null }
+				Adb shell settings put global stay_on_while_plugged_in 7 | Out-Null
+				Say "  screen stays on while plugged in on $($script:dev) (was $(if ($saved) { $saved } else { $old }))"
+			} elseif ($rest -eq 'off') {
+				$saved = (Adb shell "cat $was 2>/dev/null").Trim()
+				if ($saved -notmatch '^\d+$') { $saved = '0' }
+				Adb shell settings put global stay_on_while_plugged_in $saved | Out-Null
+				Adb shell "rm -f $was" | Out-Null
+				Say "  stay_on_while_plugged_in back to $saved on $($script:dev)"
+			} else { Fail "stay-awake wants on | off" }
+		}
+		'keep-front' {
+			# 5665g: the app in front now stays in front when the job ends - the
+			# seat test app is NOT brought back (5666). For a pairing whose next
+			# part needs this app awake: its delivery is live only. The role's
+			# test loop is silent until the test app is launched again.
+			Need-Dev
+			$script:frontAtStart[$script:dev] = $null  # kept as a key: a later `on` does not lay it anew
+			Say "  $(Front-Pkg) stays in front on $($script:dev) after this job (the test app is not brought back)"
 		}
 		'keep-paused' {
 			# 3522bs: the test loop this job paused stays paused when the job ends -

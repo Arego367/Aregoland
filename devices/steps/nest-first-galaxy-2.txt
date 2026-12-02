@@ -1,13 +1,16 @@
 # 5665, part 2 of 2: the 6-character code the Linux app showed after
-# "Geraet verbinden" goes into the Galaxy (part 1 left it on that screen).
+# "Geraet verbinden" goes into the Galaxy (part 1 left it on that screen, in
+# front). Press "Geraet verbinden" on Linux only while the Galaxy's real app is
+# in front: the delivery is live only, and every press makes a NEW 6-character
+# code - give part 2 the one standing on the Linux screen now.
 #   adb-steps devices/steps/nest-first-galaxy-2.txt a=RZGL618P50X apkg=eu.aregoland.app pair=<6 characters>
 # Afterwards the Galaxy is a device of the live account: the Nest's address
 # (http://127.0.0.1:8765, set on the Linux app) comes to it by itself, and the
 # laptop's relay (nest-galaxy on) carries it to the first Nest.
 pkg {apkg}
 on {a}
-# 5665d: part 1's end puts the seat's test app back in front - bring the real
-# app (still on its waiting screen) forward again
+# part 1 left the real app in front (keep-front, 5665g); `launch` only makes
+# sure of it (an app already in front keeps its screen)
 launch
 sleep 3
 tap-field~ Code vom anderen Gerät
@@ -30,3 +33,5 @@ tap Wolke|Cloud
 sleep 20
 screen
 shot galaxy-wolke
+# the screen setting part 1 changed goes back
+stay-awake off
