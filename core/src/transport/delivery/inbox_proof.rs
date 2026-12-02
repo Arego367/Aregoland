@@ -116,6 +116,10 @@ pub const TABLE: &[(&str, Kind)] = &[
     ("guardian_audit_note", Kind::BranchVerifies),
     ("guardian_audit_rebind", Kind::LocalAnchor),
     ("contact_request", Kind::ServerAttested),
+    // 5725: a wake-up only — the house screen asks its own blocks again with
+    // the signed list (`/soft-blocks`); nothing of the frame is taken.
+    ("soft_block_set", Kind::None),
+    ("soft_block_revoked", Kind::None),
 ];
 
 /// The kind a message type needs, if the inbox handles it.

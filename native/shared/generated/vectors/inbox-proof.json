@@ -3812,6 +3812,118 @@
     {
       "ctx": "none",
       "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_set"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_set"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_set"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_set"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_set"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_set"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_set"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_revoked"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_revoked"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_revoked"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_revoked"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_revoked"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_revoked"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "soft_block_revoked"
+    },
+    {
+      "ctx": "none",
+      "ret": {
         "pass": false,
         "reason": "no-entry"
       },
@@ -4864,6 +4976,16 @@
     [
       "contact_request",
       "server-attested",
+      null
+    ],
+    [
+      "soft_block_set",
+      "none",
+      null
+    ],
+    [
+      "soft_block_revoked",
+      "none",
       null
     ]
   ]

@@ -388,6 +388,12 @@ export const INBOX_PROOF_WHY = {
     why: 'Legt eine Anfrage mit Namen in die Menschen-Liste. Anfragen von Unbekannten sind gewollt — aber nur durch die Tür, die Unterschrift, Mindestabstand, Sperre und den Schalter „keine Anfragen von Unbekannten“ prüft. Über den Relay ginge jede Kennung samt fremdem Namen an allen vier vorbei.',
     where: '/contact-request in server.js baut den Rahmen erst nach allen vier Prüfungen (1859a)',
   },
+  soft_block_set: {
+    why: '5725: a wake-up only — a house set a time block on me. Nothing of the frame is taken: the house screen asks its own blocks again with the signed list (/soft-blocks), which hands the full rows to the blocked person alone. A forged frame costs one extra question.',
+  },
+  soft_block_revoked: {
+    why: '5725: the same wake-up when a house lifts a time block — the input frees itself without a reload, read from the signed list, never from the frame.',
+  },
 } as const satisfies Record<string, Pick<InboxProofEntry, 'why' | 'where'>>;
 
 export type InboxAdmission = {

@@ -20110,13 +20110,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       );
       // Online-Empfang: dem Betroffenen Bescheid geben, damit seine UI live
       // den neuen Block anzeigt (und ggf. laufende Aktionen zurückzieht).
-      const userSockets = onlineUsers.get(String(device_id));
-      if (userSockets) {
-        const msg = JSON.stringify({ type: 'soft_block_set', id, scope, scope_target, expires_at: expiresAt.toISOString(), reason: '', reason_sealed: storedReason || null });
-        for (const ws of userSockets) {
-          if (ws.readyState === 1) ws.send(msg);
-        }
-      }
+      // 5725: through deliverLiveOnly — a member in a house under a house
+      // profile (3301, the default) has no own socket in `onlineUsers`; its
+      // identity line carries it (`for_identity`). The app takes the frame as
+      // a wake-up and asks the signed list again.
+      deliverLiveOnly(String(device_id), JSON.stringify({ type: 'soft_block_set', id, scope, scope_target, expires_at: expiresAt.toISOString(), reason: '', reason_sealed: storedReason || null }), { attest: true });
       // 5686a: … and the house's node, whose line carries posts and calls too.
       sendSoftBlocksToNodes(String(scope_target));
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -20307,13 +20305,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       // Push: den Betroffenen über den Widerruf informieren.
-      const userSockets = onlineUsers.get(String(deviceId));
-      if (userSockets) {
-        const msg = JSON.stringify({ type: 'soft_block_revoked', id, scope, scope_target: scopeTarget });
-        for (const ws of userSockets) {
-          if (ws.readyState === 1) ws.send(msg);
-        }
-      }
+      // 5725: the same way as the set (house-profile lines included).
+      deliverLiveOnly(String(deviceId), JSON.stringify({ type: 'soft_block_revoked', id, scope, scope_target: scopeTarget }), { attest: true });
       sendSoftBlocksToNodes(String(scopeTarget)); // 5686a
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, id, status: 'revoked', revoked_at: now }));

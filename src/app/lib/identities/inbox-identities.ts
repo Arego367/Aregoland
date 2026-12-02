@@ -111,6 +111,8 @@ export const IDENTITY_INBOX_TYPES: ReadonlySet<unknown> = new Set([
   'contact_request', 'sym_pairing',
   // 2826m: the knock on its pair room with someone it has not opened.
   'pair_knock',
+  // 5725: a house's time block on this identity, set or lifted (a wake-up).
+  'soft_block_set', 'soft_block_revoked',
 ]);
 
 /** The line and the attested sender a frame for another identity came with. */

@@ -3059,6 +3059,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     void refreshMySoftBlocks();
   }, [selectedSpace?.id, refreshMySoftBlocks]);
 
+  // 5725: a house set or lifted a block on me while this house is open — ask
+  // again at once, so the input closes or frees itself without a reload. The
+  // event is a wake-up from the server's push (`use-inbox-listener.ts`).
+  useEffect(() => {
+    const spaceId = selectedSpace?.id;
+    if (!spaceId) return;
+    const onChanged = (ev: Event) => {
+      const target = (ev as CustomEvent<{ space_id?: string | null }>).detail?.space_id;
+      if (target && target !== spaceId) return;
+      void refreshMySoftBlocks();
+    };
+    window.addEventListener('aregoland-soft-blocks-changed', onChanged);
+    return () => window.removeEventListener('aregoland-soft-blocks-changed', onChanged);
+  }, [selectedSpace?.id, refreshMySoftBlocks]);
+
   /** Meine laufende Sperre für eine Aktion in DIESEM Haus (null = frei). */
   const myPostBlock = useMemo(
     () => (selectedSpace ? findActiveSoftBlock(mySoftBlocks, 'space-post', selectedSpace.id) : null),

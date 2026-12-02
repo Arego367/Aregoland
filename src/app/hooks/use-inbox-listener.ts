@@ -2260,6 +2260,18 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 5725: a house set or lifted a time block on this identity. A wake-up
+        // only, like the node frames above: the house screen asks its own
+        // blocks again with the signed list (`/soft-blocks`), so the input
+        // closes and frees itself without a reload. Nothing of the frame is
+        // taken but the house id it names, to skip houses not open.
+        if (msg.type === 'soft_block_set' || msg.type === 'soft_block_revoked') {
+          window.dispatchEvent(new CustomEvent('aregoland-soft-blocks-changed', {
+            detail: { space_id: typeof msg.scope_target === 'string' ? msg.scope_target : null, identity: identity.deviceId },
+          }));
+          return;
+        }
+
         // 1197: Der Live-Hinweis „du wurdest gesperrt/entsperrt" ist weg. Er
         // versorgte allein den Bildschirm „Aktive Sperren", und der ist genau
         // die Anzeige, die es nicht mehr geben soll: wer dauerhaft ausgesperrt
