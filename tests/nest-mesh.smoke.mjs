@@ -11,6 +11,9 @@
 //          stand-in server, open a real werift data channel, and a frame of
 //          150 000 characters crosses it in pieces and arrives whole — both ways
 //   [core] a relay frame `{_dsrelay}` is taken like a channel frame
+//   [core] 5723: a relay-only mesh (a child's place) builds its connection
+//          with `iceTransportPolicy: 'relay'` and only our TURN entry, and
+//          builds none at all while no TURN entry with credentials is there
 //
 // Runs as:  node tests/nest-mesh.smoke.mjs   (from the repo root; werift in daemon/)
 
@@ -21,6 +24,7 @@ import { nestChannelId, nestPairRoom, buildRoomJoin, splitFrame, createPieceJoin
 import { loadOrCreateIdentity } from '../daemon/identity.js';
 import { deriveDeviceIdFromJwk } from '../daemon/nest/account-crypto.js';
 import { createRequire } from 'node:module';
+import { relayOnlyServers } from '../daemon/nest/nest-ice.js';
 
 const require = createRequire(new URL('../daemon/package.json', import.meta.url));
 const { RTCPeerConnection } = await import(require.resolve('werift'));
@@ -128,6 +132,41 @@ ok(gotNest.some((g) => g.raw === 'over-the-relay'), '[core] a relay frame is tak
 ok(sides.nest.send('AC-UNKNOWN', 'x') === false, '[core] no channel, nothing sent');
 sides.nest.close();
 sides.phone.close();
+
+// 5723: relay-only. A stand-in RTCPeerConnection records what it was built with.
+{
+  const TURN = { urls: ['turn:relay.example:3478', 'turn:relay.example:3478?transport=tcp', 'turns:relay.example:5349'], username: '1:n', credential: 'c' };
+  const STUN = { urls: ['stun:relay.example:3478'] };
+  ok(JSON.stringify(relayOnlyServers([STUN, TURN])) === JSON.stringify([{ urls: ['turn:relay.example:3478', 'turn:relay.example:3478?transport=tcp'], username: '1:n', credential: 'c' }]), '[core] 5723: relayOnlyServers keeps only the TURN entry, its plain turn: URLs');
+  ok(relayOnlyServers([STUN, { urls: TURN.urls }]).length === 0, '[core] 5723: …a TURN entry without credentials is no relay');
+  const built = [];
+  class FakePc {
+    constructor(cfg) { built.push(cfg); this.localDescription = { sdp: 'v=0' }; }
+    createDataChannel() { return { readyState: 'connecting', close() {} }; }
+    async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+    async setLocalDescription() {}
+    close() {}
+  }
+  const meshWith = (servers) => createNestMesh({
+    line: { nonce: () => 'n', send: () => true }, deviceId: 'AC-AAAA', identity: nestId_, channelId, RTCPeerConnection: FakePc,
+    iceServers: async () => servers, relayOnly: true, retryMs: 60_000,
+  });
+  const peer = 'AC-ZZZZ';
+  const room = nestPairRoom(channelId, 'AC-AAAA', peer);
+  const none = meshWith([STUN]);
+  none.setPeers([peer]);
+  none.handle({ type: 'peer_joined', room });
+  await wait(50);
+  ok(built.length === 0, '[core] 5723: relay-only without a TURN entry builds no connection (werift would gather host candidates)');
+  none.close();
+  const withTurn = meshWith([STUN, TURN]);
+  withTurn.setPeers([peer]);
+  withTurn.handle({ type: 'peer_joined', room });
+  await wait(50);
+  ok(built.length === 1 && built[0].iceTransportPolicy === 'relay', '[core] 5723: relay-only builds with iceTransportPolicy relay');
+  ok(built[0]?.iceServers?.length === 1 && built[0].iceServers[0].urls.every((u) => u.startsWith('turn:')), '[core] 5723: …and only our TURN, no STUN');
+  withTurn.close();
+}
 
 console.log(failed ? `\n${failed} checks failed.` : '\nall checks passed.');
 process.exit(failed ? 1 : 0);

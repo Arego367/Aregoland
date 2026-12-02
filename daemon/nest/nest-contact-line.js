@@ -846,6 +846,9 @@ export function createContactLine({
 }) {
   const lineKey = contactLineKey(store);
   if (!lineKey) return null;
+  // 5723: at a child's place every lane and every carry to another Nest goes
+  // over our TURN only — root on the guardian's host sees no contact's address.
+  const relayOnly = isChildLine(store);
   // 5293: a register from before still holding device ids loses them on the disk now (memory keeps them).
   lineRefs(store);
   // 5146: one LANE per key — '' = the shared key (only until my devices
@@ -872,7 +875,7 @@ export function createContactLine({
     const l = { d, key, mesh: null };
     l.mesh = createNestMesh({
       line, deviceId: nestId, identity, channelId: d.channelId, RTCPeerConnection, iceServers,
-      prefix: LINE_ROOM_PREFIX, relay: false, log, joinerMaxChars: LINE_JOINER_MAX_CHARS,
+      prefix: LINE_ROOM_PREFIX, relay: false, relayOnly, log, joinerMaxChars: LINE_JOINER_MAX_CHARS,
       onFrame: (raw, peerId) => { if (peers.get(peerId)?.lane !== lane) return; touch(peerId); void engine.take(raw, peerId); },
       onPeerReachable: (peerId) => { if (peers.get(peerId)?.lane !== lane) return; for (const r of waiting.get(peerId) ?? []) r(true); waiting.delete(peerId); },
     });
@@ -1053,7 +1056,7 @@ export function createContactLine({
         const client = c;
         client.mesh = createNestMesh({
           line, deviceId: nestId, identity, channelId: d.channelId, RTCPeerConnection, iceServers,
-          prefix: LINE_ROOM_PREFIX, relay: false, log, joinerMaxChars: LINE_JOINER_MAX_CHARS,
+          prefix: LINE_ROOM_PREFIX, relay: false, relayOnly, log, joinerMaxChars: LINE_JOINER_MAX_CHARS,
           onFrame: (raw, peerId) => { client.at = now(); void client.engine.take(raw, peerId); },
           onPeerReachable: () => { for (const r of client.waiting.splice(0)) r(true); },
         });

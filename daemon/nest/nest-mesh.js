@@ -25,6 +25,7 @@
 
 import { hkdfSync, createHash, randomUUID } from 'node:crypto';
 import { importPrivateKey, signWithKey } from '../identity.js';
+import { relayOnlyServers } from './nest-ice.js';
 
 export const NEST_ROOM_PREFIX = 'nbrtc:';
 export const CHUNK_SIZE = 48_000;
@@ -147,6 +148,9 @@ export function createNestMesh({
   prefix = NEST_ROOM_PREFIX, relay = true,
   // 5126: what one link may hold of frames still in pieces (see createPieceJoiner).
   joinerMaxChars = MAX_CHUNKS * CHUNK_SIZE,
+  // 5723: a child's place — ICE only over our TURN (`iceTransportPolicy: 'relay'`);
+  // without a TURN entry no connection is built (nest-ice.js `relayOnlyServers`).
+  relayOnly = false,
 }) {
   const links = new Map(); // peerId → link
   const byRoom = new Map(); // room → link
@@ -220,7 +224,17 @@ export function createNestMesh({
     const gen = l.gen;
     let pc;
     try {
-      pc = new RTCPeerConnection({ iceServers: await iceServers() });
+      const servers = await iceServers();
+      if (relayOnly) {
+        const turn = relayOnlyServers(servers);
+        if (!turn.length) {
+          if (gen === l.gen && !stopped) { log('[nest-mesh] Kein Relay erreichbar, neuer Versuch später.'); armRetry(l); }
+          return;
+        }
+        pc = new RTCPeerConnection({ iceServers: turn, iceTransportPolicy: 'relay' });
+      } else {
+        pc = new RTCPeerConnection({ iceServers: servers });
+      }
     } catch (err) {
       log(`[nest-mesh] Verbindung nicht aufbaubar: ${err.message}`);
       armRetry(l);

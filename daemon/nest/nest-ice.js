@@ -36,3 +36,20 @@ export function createIceSource({ serverUrl, getToken, fetchImpl = fetch, now = 
     }
   };
 }
+
+// 5723: a child's place on a guardian's Nest talks to its contacts only over
+// our TURN, so root on the host sees our relay's address and never a
+// contact's. werift gathers host candidates after all when it finds no
+// usable TURN entry (`forceTurn` needs server, user and password), so the
+// mesh starts no connection at all without one (`relayOnlyServers` → []).
+
+/** Only the TURN entries with credentials, each cut to its plain `turn:` URLs (UDP/TCP). */
+export function relayOnlyServers(servers) {
+  const out = [];
+  for (const s of Array.isArray(servers) ? servers : []) {
+    if (!s || typeof s.username !== 'string' || !s.username || typeof s.credential !== 'string' || !s.credential) continue;
+    const urls = (Array.isArray(s.urls) ? s.urls : [s.urls]).filter((u) => typeof u === 'string' && u.startsWith('turn:'));
+    if (urls.length) out.push({ urls, username: s.username, credential: s.credential });
+  }
+  return out;
+}

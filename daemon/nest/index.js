@@ -289,6 +289,10 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
       mesh = createNestMesh({
         line, deviceId: account.deviceId, identity, channelId: nestChannelId(account.eudiHash), RTCPeerConnection,
         iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
+        // 5723: a child's place reaches its own devices over our TURN only, too —
+        // root on the guardian's host sees no device's address (the contact line
+        // decides the same by the store, nest-contact-line.js).
+        relayOnly: child,
         // The app's requests to this Nest over the line, run through the same
         // HTTP handler as on its address (`nest-line-http.js`).
         onFrame: (raw, peerId) => { void lineHttp(raw, peerId); },
