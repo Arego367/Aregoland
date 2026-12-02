@@ -12,6 +12,8 @@
 //     my roles are kept, `added` = new AND kept (what gets announced).
 //   • Without an own member entry nothing is emptied (old rule of the merge).
 //   • Garbage entries (no id) never land.
+//   • 5726: the reporter's own copy follows the same role rule — kept when he
+//     holds the target role, dropped when not.
 //   • The listener merges reports in the not-newer branch too, before the
 //     roster bypass returns — and only from a sender the roster knows.
 //
@@ -79,6 +81,17 @@ const rep = (id, targetRoleId, note) => ({ id, spaceId: "s1", type: "member", ta
   check("entries without id never land", out.reports.length === 1 && out.reports[0].id === "r4");
   const notArray = mergeIncomingReports([rep("r1", "founder")], { r: 1 }, "A", members);
   check("non-array remote is no statement", notArray.reports.length === 1 && notArray.added.length === 0);
+}
+// 5726: the rule is the role, not who reported. A reporter who holds the
+// target role himself is one of its recipients and keeps his own report (card
+// 6.63, checklist P1 opens it in his „Meldungen“); a reporter without the role
+// drops his own copy at his next merge.
+{
+  const own = { ...rep("r5", "moderator"), reporterId: "M" };
+  const holder = mergeIncomingReports([own], [], "M", members);
+  check("reporter holding the target role keeps his own report", holder.reports.length === 1 && holder.reports[0].id === "r5");
+  const notHolder = mergeIncomingReports([{ ...rep("r6", "moderator"), reporterId: "B" }], [], "B", members);
+  check("reporter without the target role drops his own report", notHolder.reports.length === 0);
 }
 
 // 2961ax: the report message of its own (passes a soft block on the server).
