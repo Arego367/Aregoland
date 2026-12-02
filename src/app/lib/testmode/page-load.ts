@@ -90,6 +90,13 @@ export const BLOCK_MS = 3_000;
 const BIG_PARSE = 10_000;
 /** How many of the newest large reads a parse is matched against. */
 const RECENT_READS = 16;
+/**
+ * 5700: a key read this often in one window names the code reading it (its
+ * caller at this read, once per key and window). The kind2 PC read its
+ * ~480 k delivery queue ~1,300 times in a start minute (a 9 s block), three
+ * times over three days, and the text never said who asked.
+ */
+const HOT_READS = 200;
 /** What the server keeps of a result's text (signaling-server/testgeraete.js). */
 const ERROR_MAX = 500;
 /** A pulse that waited less than this was taken by a free page. */
@@ -116,6 +123,8 @@ export interface PageLoadWindow {
   /** How long the longest block's first pulse waited, and the accesses before it was taken (3852). */
   longestBlockFirst: { waitMs: number; calls: number } | null;
   gets: Map<string, Count>;
+  /** 5700: per key read {@link HOT_READS} times, the code that read it then. */
+  getFrom?: Map<string, string>;
   sets: Map<string, Count>;
   parses: Count;
   /** Per source — the key a parsed text was read from, else the parsing code. */
@@ -157,6 +166,13 @@ function top(map: Map<string, Count>, k: number): string {
 function topScripts(map: Map<string, Count>, k: number): string {
   return [...map].sort((a, b) => b[1].chars - a[1].chars || b[1].n - a[1].n).slice(0, k)
     .map(([key, c]) => `${key}×${c.n}/${(c.chars / 1000).toFixed(1)}s`).join(', ');
+}
+
+/** 5700: ` ← caller` of the most read key (by characters), where it was read often enough to be named. */
+function hotReader(w: Pick<PageLoadWindow, 'gets' | 'getFrom'>, room: number): string {
+  const first = [...w.gets].sort((a, b) => b[1].chars - a[1].chars || b[1].n - a[1].n)[0];
+  const caller = first ? w.getFrom?.get(first[0]) : undefined;
+  return caller && room > 0 ? ` (von ${caller.slice(0, room)})` : '';
 }
 
 function visibleMs(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs'> & { heldMs?: number }): number {
@@ -265,7 +281,7 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
   const busy = isBusy(w);
   const visible = visibleMs(w);
   // The server keeps 500 characters: the lists shrink until the whole text fits.
-  const textWith = (k: number): string => `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s`
+  const textWith = (k: number, room = 140): string => `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s`
     + (w.longestBlockCalls !== null && w.longestBlockMs > 0 ? `, darin ${w.longestBlockCalls} Zugriffe` : '')
     + (w.longestBlockFirst && w.longestBlockMs > 0 ? `; erster Puls wartete ${(w.longestBlockFirst.waitMs / 1000).toFixed(1)} s, bis dahin ${w.longestBlockFirst.calls} Zugriffe` : '') + '); '
     + (w.scriptFrom.size > 0 ? `lange Skripte: ${topScripts(w.scriptFrom, Math.min(k, 2))}; ` : '')
@@ -277,14 +293,20 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
     + (w.store && w.store.total.n > 0 ? `Ablage ${w.store.total.n}×/${short(w.store.total.bytes)}B hielt ${(w.store.total.heldMs / 1000).toFixed(1)} s`
       + (w.store.areas && w.store.areas.length > 0 ? ` [${w.store.areas.slice(0, Math.min(k, 3)).map(([area, c]) => `${area} ${c.n}×/${(c.heldMs / 1000).toFixed(1)}s`).join(', ')}]` : '')
       + (w.store.keys.length > 0 ? ` (Spiegel ${w.store.keys.slice(0, Math.min(k, 2)).map(([key, c]) => `${key.replace(/^aregoland_/, '')}×${c.n}/${short(c.bytes)}B/${(c.heldMs / 1000).toFixed(1)}s`).join(', ')})` : '') + '; ' : '')
-    + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, k) || '—'}; geschrieben: ${top(w.sets, k) || '—'}`
+    + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, k) || '—'}${hotReader(w, room)}; geschrieben: ${top(w.sets, k) || '—'}`
     + (w.setFrom.size > 0 ? `; große Schreiber: ${top(w.setFrom, Math.min(k, 2))}` : '') + '; '
     + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`
     + (w.parseFrom.size > 0 ? ` aus ${top(w.parseFrom, k)}` : '');
   const prefix = 'Die Seite war beschäftigt: ';
+  // 5700: the hot reader's name shrinks only after the lists, and goes last.
   let k = 4;
   let text = textWith(k);
-  while (k > 1 && prefix.length + text.length > ERROR_MAX) text = textWith(--k);
+  for (const room of [140, 60, 0]) {
+    k = 4;
+    text = textWith(k, room);
+    while (k > 1 && prefix.length + text.length > ERROR_MAX) text = textWith(--k, room);
+    if (prefix.length + text.length <= ERROR_MAX) break;
+  }
   return {
     scenario: 'connection.page-load',
     category: 'connection',
@@ -482,7 +504,7 @@ export function startPageLoad(
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), storeChars: 0, slowTicks: { n: 0, chars: 0 }, heap: null });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), getFrom: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), storeChars: 0, slowTicks: { n: 0, chars: 0 }, heap: null });
   let w = fresh();
   // 4518: the native store's calls since the window began.
   let storeAt = storeCallSnapshot();
@@ -500,6 +522,7 @@ export function startPageLoad(
     if (!measuring) {
       calls++;
       add(w.gets, String(key), v?.length ?? 0);
+      if (w.gets.get(String(key))?.n === HOT_READS && !w.getFrom?.has(String(key))) w.getFrom?.set(String(key), writeCaller(deepStack()));
       if (v && v.length >= BIG_PARSE) {
         recent.push({ key: String(key), value: v });
         if (recent.length > RECENT_READS) recent.shift();

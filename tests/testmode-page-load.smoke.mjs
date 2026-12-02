@@ -186,7 +186,7 @@ tickUntilReport(() => 200);
   const err = fromWin?.error ?? '';
   ok(fromWin?.ok === false && /aus parseFromWire testmode-page-load\.smoke\.mjs:\d+:\d+×\d+\//.test(err),
     `a parse of a text from elsewhere names its caller [core] (${/aus .*/.exec(err)?.[0]?.slice(0, 120)})`);
-  ok(err.length <= 500 && /aus .*×/.test(err), `with long names the lists shrink to fit the server (${err.length})`);
+  ok(err.length <= 500 && /aus .*×/.test(err), `with long names the lists shrink to fit the server (${err.length}: ${err})`);
   ok(!err.includes('www') && !err.includes('qqq'), 'never a value, not from the wire either');
 }
 
@@ -203,6 +203,27 @@ tickUntilReport(() => 200);
     `a large write names the code that wrote it, past door and saver [core] (${/große Schreiber: [^;]*/.exec(err)?.[0]?.slice(0, 160)})`);
   ok(!/Schreiber:[^;]*small/.test(err) && !err.includes('mmm'), 'a small write is not named, and never a value');
   ok(err.length <= 500, `the text still fits the server (${err.length})`);
+}
+
+// 5700: a key read hundreds of times in a window names the code that read it.
+function readQueue() { return localStorage.getItem('aregoland_delivery_queue'); }
+function catchUpOne() { return readQueue(); }
+tickUntilReport(() => 200);
+{
+  localStorage.setItem('aregoland_delivery_queue', JSON.stringify({ y: 'd'.repeat(30_000) }));
+  localStorage.setItem('aregoland_rarely', JSON.stringify({ y: 'r'.repeat(5_000) }));
+  n = 0;
+  tickUntilReport(() => { n++; for (let i = 0; i < 10; i++) catchUpOne(); localStorage.getItem('aregoland_rarely'); return 1_200; });
+  const err = sent[sent.length - 1]?.error ?? '';
+  ok(/gelesen: delivery_queue×\d+\/[^;]*\(von readQueue testmode-page-load\.smoke\.mjs:\d+:\d+ ← catchUpOne testmode-page-load\.smoke\.mjs:\d+:\d+/.test(err),
+    `a key read often names the code reading it [core] (${/gelesen: [^;]*/.exec(err)?.[0]?.slice(0, 200)})`);
+  ok(!/von [^)]*rarely/.test(err) && !err.includes('ddd'), 'a key read seldom is not named, and never a value');
+  ok(err.length <= 500, `the text still fits the server (${err.length})`);
+}
+tickUntilReport(() => 200);
+{
+  const quiet = sent[sent.length - 1];
+  ok(quiet?.ok === true, 'a quiet window after it is green (the reader is per window)');
 }
 // 3796d: safari-mac named `be vorstart ← Un vorstart ← z0 unterbau` — the store's door twice and
 // `saveHistory`, never its caller. The store's module (the first frame's file) is skipped.

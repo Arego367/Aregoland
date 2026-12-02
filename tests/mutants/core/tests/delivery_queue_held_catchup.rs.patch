@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/order.rs b/core/src/transport/delivery/order.rs
+--- a/core/src/transport/delivery/order.rs
++++ b/core/src/transport/delivery/order.rs
+@@ -1375,7 +1375,7 @@
+             }
+             without_old_fields(merged)
+         };
+-        if self.holding {
++        if false && self.holding { // mutant 5700: a copy of the whole list per order again
+             // 5700: in place — one copy per held burst, not one per order.
+             let all = self.held_list(store);
+             match all.iter().position(|o| get(o, "id") == get(&inc, "id")) {

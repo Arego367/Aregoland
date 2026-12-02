@@ -486,6 +486,28 @@ impl OrderQueue {
             self.waiting_me = self.me.clone();
         }
         self.waiting = Some(list);
+        self.held_written(travel, now)
+    }
+
+    /// 5700: the waiting list itself, to change in place while writes are
+    /// held — what [`Self::write_later`] would hold after a copy, without the
+    /// copy. The device sync's catch-up after a reload applies the pot one
+    /// order at a time; with ~1,300 orders on the kind2 PC each of them copied
+    /// the whole list (and the page stood still for 9 s). Only the first held
+    /// change copies the list; [`Self::held_written`] must follow the change.
+    fn held_list(&mut self, store: &dyn Store) -> &mut Vec<Obj> {
+        self.read_view(store); // a waiting list whose base changed under it goes
+        if self.waiting.is_none() {
+            let list = self.parsed.as_ref().map_or_else(Vec::new, |(_, list)| list.clone());
+            self.waiting_base = read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE);
+            self.waiting_me = self.me.clone();
+            self.waiting = Some(list);
+        }
+        self.waiting.get_or_insert_with(Vec::new)
+    }
+
+    /// The rest of a held write: what travels, the change event, the flush.
+    fn held_written(&mut self, travel: impl IntoIterator<Item = String>, now: Option<Millis>) -> bool {
         self.to_travel.extend(travel);
         self.changes += 1;
         if self.save_at.is_none() {
@@ -1129,14 +1151,20 @@ impl OrderQueue {
     /// `removeOrders`: what was REALLY removed; the removal travels as a deletion note.
     pub fn remove(&mut self, store: &dyn Store, target: &str, receipts: &[String]) -> Vec<Obj> {
         let ids: BTreeSet<String> = receipts.iter().map(|r| order_id(target, r)).collect();
-        let all = self.read(store);
         let hit = |o: &Obj| get_str(o, "id").is_some_and(|id| ids.contains(id));
-        let removed: Vec<Obj> = all.iter().filter(|o| hit(o)).cloned().collect();
+        let removed: Vec<Obj> = self.read_view(store).iter().filter(|o| hit(o)).cloned().collect();
         if removed.is_empty() {
             return vec![];
         }
-        if !self.write_burst(store, all.into_iter().filter(|o| !hit(o)).collect(), &[], None) {
-            return vec![];
+        if self.holding {
+            // 5700: in place, as `apply_upsert`.
+            self.held_list(store).retain(|o| !hit(o));
+            self.held_written(None, None);
+        } else {
+            let kept: Vec<Obj> = self.read(store).into_iter().filter(|o| !hit(o)).collect();
+            if !self.write_burst(store, kept, &[], None) {
+                return vec![];
+            }
         }
         for o in &removed {
             if order_travels(o) {
@@ -1331,27 +1359,49 @@ impl OrderQueue {
         if tombstoned(&id) {
             return false;
         }
-        let mut all = self.read(store);
-        let Some(idx) = all.iter().position(|o| get(o, "id") == get(&inc, "id")) else {
-            let mut entry = inc.clone();
-            if matches!(get(&entry, "attemptsBy"), None | Some(Json::Null)) {
-                set(&mut entry, "attemptsBy", Some(Json::Obj(vec![])));
+        // The entry as it lies after this upsert: new, or merged into mine.
+        let next = |mine: Option<&Obj>| -> Obj {
+            let Some(mine) = mine else {
+                let mut entry = inc.clone();
+                if matches!(get(&entry, "attemptsBy"), None | Some(Json::Null)) {
+                    set(&mut entry, "attemptsBy", Some(Json::Obj(vec![])));
+                }
+                return without_old_fields(entry);
+            };
+            let newer = later(get_str(&inc, "updatedAt"), get_str(mine, "updatedAt"));
+            let mut merged = if newer { inc.clone() } else { mine.clone() };
+            for (k, v) in merge_round(mine, &inc) {
+                set(&mut merged, &k, v);
             }
-            all.push(without_old_fields(entry));
-            return self.write_burst(store, all, &[], None);
+            without_old_fields(merged)
         };
-        let mine = all[idx].clone();
-        let newer = later(get_str(&inc, "updatedAt"), get_str(&mine, "updatedAt"));
-        let mut merged = if newer { inc.clone() } else { mine.clone() };
-        for (k, v) in merge_round(&mine, &inc) {
-            set(&mut merged, &k, v);
+        if self.holding {
+            // 5700: in place — one copy per held burst, not one per order.
+            let all = self.held_list(store);
+            match all.iter().position(|o| get(o, "id") == get(&inc, "id")) {
+                Some(idx) => all[idx] = next(Some(&all[idx])),
+                None => all.push(next(None)),
+            }
+            return self.held_written(None, None);
         }
-        all[idx] = without_old_fields(merged);
+        let mut all = self.read(store);
+        match all.iter().position(|o| get(o, "id") == get(&inc, "id")) {
+            Some(idx) => all[idx] = next(Some(&all[idx])),
+            None => all.push(next(None)),
+        }
         self.write_burst(store, all, &[], None)
     }
 
     /// `deliveryOrderPot.applyRemove`.
     pub fn apply_remove(&mut self, store: &dyn Store, id: &str) -> bool {
+        if self.holding {
+            // 5700: in place, as `apply_upsert`.
+            if !self.read_view(store).iter().any(|o| get_str(o, "id") == Some(id)) {
+                return false;
+            }
+            self.held_list(store).retain(|o| get_str(o, "id") != Some(id));
+            return self.held_written(None, None);
+        }
         let all = self.read(store);
         let next: Vec<Obj> = all.iter().filter(|o| get_str(o, "id") != Some(id)).cloned().collect();
         if next.len() == all.len() {
