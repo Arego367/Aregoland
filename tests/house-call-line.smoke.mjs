@@ -1,0 +1,157 @@
+// 5657a (card 6.73) — a house call's signals also over the house's node.
+//
+// The real node door (`daemon/house-line-server.js`) with the real hand-over
+// (`daemon/house-call-line.js`, its call roster as the server's frames left
+// it), the real app line (`src/app/lib/house-line.ts`, founder key,
+// line-bound proof, core) and the app's piece (`src/app/lib/house-call-line.ts`).
+// A second member is a raw line logged in with its own key.
+//
+//   1. the app's SDP goes to the node as well, and the node hands it to the
+//      participant it is for, as the server writes it, from the app's line
+//   2. what is not copied: another kind, another house, another identity than
+//      the line's, a house without a line
+//   3. the node's frames for this device reach the call: an ICE candidate, a
+//      leave of the other; one for another target does not
+//   4. the founder (the call's moderator) mutes and removes the member over the node
+//   5. each frame once: the copy over the other way is dropped
+//
+// Run: `npx tsx tests/house-call-line.smoke.mjs`.
+
+const env = await import("./olm-test-env.mjs");
+const { ok, finish } = env;
+
+const { exportKeyPairAsJWK, deriveDeviceIdFromJwk, generateIdentityKeyPair } = await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { createNodeGrant } = await import("../src/app/lib/node-grant.ts");
+const line = await import("../src/app/lib/house-line.ts");
+const call = await import("../src/app/lib/house-call-line.ts");
+const { startHouseLineServer } = await import("../daemon/house-line-server.js");
+const { createHouseCallLine } = await import("../daemon/house-call-line.js");
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms = 8000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (fn()) return true; await wait(25); }
+  return fn();
+}
+const { subtle } = globalThis.crypto;
+const b64 = (buf) => Buffer.from(buf).toString("base64");
+
+// ── the founder's device (this app) ──────────────────────────────────────────
+const pair = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+const F = { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), displayName: "Fritz", publicKeyJwk, privateKeyJwk, createdAt: "2026-12-01T00:00:00Z", keyType: "jwk", keyMaterial: "software" };
+localStorage.setItem("aregoland_identity", JSON.stringify(F));
+const K = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+localStorage.setItem("aregoland_account_key", JSON.stringify({ publicKeyJwk: K.publicKeyJwk, privateKeyJwk: K.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z" }));
+await ensureAccountKeyCert({ allowTouch: false });
+
+const SPACE = "space-5657-call";
+const NODE = "node-BBBBBBBBBBBBBBBBBBBBBB";
+const nodeKp = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+const grant = await createNodeGrant({ spaceId: SPACE, founderId: F.deviceId, nodeId: NODE, nodeKeyJwk: { kty: "EC", crv: "P-256", x: nodeKp.publicKeyJwk.x, y: nodeKp.publicKeyJwk.y }, active: true });
+ok(!!grant, "setup: the founder grants the node");
+localStorage.setItem("aregoland_spaces", JSON.stringify([{ id: SPACE, founderId: F.deviceId, name: "Haus", channels: [], rooms: [], removedMembers: [], nodeGrants: [grant],
+  members: [{ deviceId: F.deviceId, displayName: "Fritz", role: "founder", roles: ["founder"], joinedAt: "2026-12-01T00:00:00Z" }] }]));
+
+// ── a second member: a raw line with its own key ─────────────────────────────
+const bKp = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+const bJwk = await subtle.exportKey("jwk", bKp.publicKey);
+const B = { kp: bKp, jwk: { kty: bJwk.kty, crv: bJwk.crv, x: bJwk.x, y: bJwk.y } };
+B.id = await deriveDeviceIdFromJwk(B.jwk);
+async function bAuth(nonce) {
+  const session = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const sj = await subtle.exportKey("jwk", session.publicKey);
+  const ts = Date.now();
+  const cert = await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, B.kp.privateKey, new TextEncoder().encode(`aregoland/ws-session/v1|${B.id}|${sj.x}|${sj.y}|${ts}`));
+  const binding = await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, session.privateKey, new TextEncoder().encode(`aregoland/ws-bind/v1|${B.id}|${nonce}|auth|`));
+  return { type: "auth", deviceId: B.id, publicKeyJwk: B.jwk, auth_v: 3, signature: b64(cert), timestamp: ts, session_jwk: { kty: "EC", crv: "P-256", x: sj.x, y: sj.y }, binding: b64(binding) };
+}
+async function bLine(url) {
+  const ws = new WebSocket(url);
+  const raw = [];
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  ws.onmessage = (e) => raw.push(e.data);
+  ws.send(JSON.stringify({ type: "auth_challenge_request" }));
+  await until(() => raw.length === 1);
+  ws.send(JSON.stringify(await bAuth(JSON.parse(raw[0]).nonce)));
+  await until(() => raw.length === 2);
+  ok(JSON.parse(raw[1]).type === "auth_ok", "setup: the second member is on the node");
+  raw.length = 0;
+  return { ws, raw };
+}
+
+// ── the node: its door, the call roster, the hand-over ────────────────────────
+const state = { founderId: F.deviceId, members: [{ deviceId: F.deviceId, roles: ["founder"] }, { deviceId: B.id, roles: ["member"] }], content: { channels: [] } };
+const OTHER = "AC-0000-0000-0000-0000-0000-00A1"; // a third participant without a line
+let roster = { participants: [F.deviceId, B.id, OTHER], moderatorId: F.deviceId, moderatorIds: [F.deviceId], guestIds: [], mode: "mesh" };
+let srv = null;
+const handOver = createHouseCallLine({ spaceId: SPACE, linesOf: (id) => srv.linesOf(id), callRoster: () => roster });
+srv = startHouseLineServer({ port: 0, host: "127.0.0.1", spaceId: SPACE, nodeId: NODE,
+  houseState: () => state, anchor: () => null,
+  onFrame: (id, msg, l, text) => { handOver.onFrame(id, msg, l, text); } });
+await new Promise((r) => srv.server.once("listening", r));
+const url = `ws://127.0.0.1:${srv.server.address().port}`;
+localStorage.setItem(`aregoland_house_lines_${SPACE}`, JSON.stringify([{ nodeId: NODE, url }]));
+await line.reconcileHouseLines();
+ok(await until(() => line.houseLineOpen(SPACE)), "setup: the app's house line is open");
+const b = await bLine(url);
+const bGot = (type) => b.raw.map((t) => JSON.parse(t)).filter((m) => m.type === type);
+const sealed = (tag) => ({ v: 1, iv: `iv-${tag}`, ct: `ct-${tag}` });
+
+console.log("1. the app's SDP goes to the node as well");
+const sdp = { type: "space_call_sdp", spaceId: SPACE, targetId: B.id, sealedSdp: sealed("1"), sdpType: "offer" };
+ok(call.copyCallFrameToHouseLine(SPACE, F.deviceId, sdp), "1 the SDP went on the house line");
+ok(await until(() => bGot("space_call_sdp").length === 1), "1 the node handed it to the participant it is for");
+const s1 = bGot("space_call_sdp")[0];
+ok(s1.fromId === F.deviceId && s1.targetId === B.id && JSON.stringify(s1.sealedSdp) === JSON.stringify(sdp.sealedSdp)
+  && Object.keys(s1).join() === "type,spaceId,fromId,targetId,sealedSdp,sdpType", "1 as the server writes it, from the app's line");
+b.raw.length = 0;
+
+console.log("2. what is not copied");
+ok(!call.copyCallFrameToHouseLine(SPACE, F.deviceId, { type: "space_call_qa_sync", spaceId: SPACE }), "2 another kind (questions stay with the server for now)");
+ok(!call.copyCallFrameToHouseLine(SPACE, F.deviceId, { ...sdp, spaceId: "another-house" }), "2 a frame naming another house");
+ok(!call.copyCallFrameToHouseLine(SPACE, B.id, sdp), "2 another identity than the one the line logged in as");
+ok(!call.copyCallFrameToHouseLine("no-line-house", F.deviceId, { ...sdp, spaceId: "no-line-house" }), "2 a house without a line: false, the server way alone");
+
+console.log("3. the node's frames for this device");
+const got = [];
+const off = call.onHouseCallFrame(SPACE, F.deviceId, (f) => got.push(f));
+const ice = { type: "space_call_ice", spaceId: SPACE, targetId: F.deviceId, sealedCandidate: sealed("3") };
+b.ws.send(JSON.stringify(ice));
+ok(await until(() => got.length === 1), "3 an ICE candidate for this device reaches the call");
+ok(got[0].type === "space_call_ice" && got[0].fromId === B.id && JSON.stringify(got[0].sealedCandidate) === JSON.stringify(ice.sealedCandidate), "3 as the server's frame, from the member's line");
+b.ws.send(JSON.stringify({ ...ice, targetId: OTHER, sealedCandidate: sealed("3b") }));
+await wait(250);
+ok(got.length === 1, "3 one for another participant does not reach this device");
+b.ws.send(JSON.stringify({ type: "space_call_leave", spaceId: SPACE }));
+ok(await until(() => got.length === 2), "3 the member's leave reaches the call");
+ok(got[1].type === "space_call_participant_left" && got[1].deviceId === B.id && got[1].participantCount === 2
+  && JSON.stringify(got[1].moderatorIds) === JSON.stringify([F.deviceId]), "3 as the server's participant_left");
+off();
+roster = { ...roster, participants: [F.deviceId, B.id, OTHER] };
+b.ws.send(JSON.stringify({ ...ice, sealedCandidate: sealed("3c") }));
+await wait(250);
+ok(got.length === 2, "3 unsubscribed: nothing more");
+
+console.log("4. the moderator mutes and removes over the node");
+ok(call.copyCallFrameToHouseLine(SPACE, F.deviceId, { type: "space_call_mute_remote", spaceId: SPACE, targetId: B.id, track: "audio" }), "4 the mute went on the house line");
+ok(await until(() => bGot("space_call_muted_by_moderator").length === 1) && bGot("space_call_muted_by_moderator")[0].moderatorId === F.deviceId, "4 the member is muted, by the founder's line");
+ok(call.copyCallFrameToHouseLine(SPACE, F.deviceId, { type: "space_call_kick", spaceId: SPACE, targetId: B.id }), "4 the kick went on the house line");
+ok(await until(() => bGot("space_call_kicked").length === 1) && bGot("space_call_kicked")[0].moderatorId === F.deviceId, "4 the member is removed");
+
+console.log("5. each frame once");
+const d = new call.HouseCallDedupe();
+const f5 = { type: "space_call_sdp", spaceId: SPACE, fromId: B.id, targetId: F.deviceId, sealedSdp: sealed("5"), sdpType: "answer" };
+ok(d.pass("house", f5) && !d.pass("server", JSON.parse(JSON.stringify(f5))), "5 an SDP over the node first: the server's copy is dropped");
+const l5 = { type: "space_call_participant_left", spaceId: SPACE, deviceId: B.id, participantCount: 1, moderatorId: F.deviceId, moderatorIds: [F.deviceId], guestIds: [], mode: "mesh" };
+ok(d.pass("server", l5) && !d.pass("house", { ...l5, moderatorId: undefined }), "5 a leave over the server first: the node's copy is dropped (the server's richer frame was taken)");
+ok(d.pass("server", l5), "5 … and a repeat over the same way passes");
+ok(d.pass("house", { ...f5, sealedSdp: sealed("5b") }), "5 another SDP passes");
+ok(d.pass("server", { type: "space_call_joined", spaceId: SPACE }) && d.pass("server", { type: "space_call_joined", spaceId: SPACE }), "5 a frame only the server sends is never held back");
+ok(call.callFrameKey({ type: "space_call_kicked", targetId: B.id, moderatorId: F.deviceId }) !== call.callFrameKey({ type: "space_call_kicked", targetId: F.deviceId, moderatorId: F.deviceId }), "5 kicks of two devices are two frames");
+
+line.stopHouseLines();
+b.ws.close();
+await srv.close();
+finish();

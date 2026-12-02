@@ -73,6 +73,7 @@ import {
 // N2 (3851k): the call's states, modes and roster constants are the machine's.
 import { houseRoles, houseText } from "@/app/lib/core/house-core";
 import { holdIce } from "@/app/lib/core/ice-hold-core";
+import { HouseCallDedupe, copyCallFrameToHouseLine, onHouseCallFrame } from '@/app/lib/house-call-line';
 export type { SpaceCallState, SpaceCallMode, CallMediaType, SpaceCallError } from '@/app/lib/space-call-machine';
 export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
 /**
@@ -400,6 +401,9 @@ export class SpaceCallManager {
   // E2EE: synth. Channel call:<spaceId> ueber distributeOwnSenderKey
   private e2ee: SpaceCallE2EE | null = null;
   private e2eeUnsubscribe: (() => void) | null = null;
+  /** 5657a: the call's frames from the house's node line, and which copy of a frame is taken. */
+  private houseCallOff: (() => void) | null = null;
+  private houseDedupe: HouseCallDedupe | null = null;
   /** 556: the questions of this call, while it runs (only with `onQuestionsChange`). */
   private questions: CallQuestions | null = null;
 
@@ -845,6 +849,15 @@ export class SpaceCallManager {
     this.receiveVideo = opts?.receiveVideo === true;
     this.act({ e: 'join', spaceId, deviceId, mediaType, e2ee: !!this.e2ee });
 
+    // 5657a: the node's copies of the call frames over the house line (house-call-line.ts);
+    // whichever way brings a frame first is taken, the other copy dropped.
+    this.houseDedupe = new HouseCallDedupe();
+    this.houseCallOff?.();
+    this.houseCallOff = onHouseCallFrame(spaceId, deviceId, (frame) => {
+      if (this.state === 'idle' || !this.houseDedupe?.pass('house', frame)) return;
+      this.act({ e: 'frame', frame });
+    });
+
     if (this.e2ee) {
       const myChannel = this.callChannelId();
       this.e2eeUnsubscribe = this.e2ee.subscribeKeyChanges((changedChannel) => {
@@ -1005,6 +1018,8 @@ export class SpaceCallManager {
         return;
       }
       if (msg?.type === 'space_call_error') console.error('[SpaceCallManager] Server-Fehler:', msg.error);
+      // 5657a: the house line brought this one first.
+      if (msg && this.houseDedupe && !this.houseDedupe.pass('server', msg)) return;
 
       this.act({ e: 'frame', frame: msg });
       if (msg?.type === 'space_call_joined') resolveJoin?.();
@@ -2390,6 +2405,10 @@ export class SpaceCallManager {
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
     }
+    // 5657a: SDP/ICE, leave, mute and kick also over the house's node line —
+    // also when the server's line is down (house-call-line.ts).
+    const frame = msg as { type?: unknown; spaceId?: unknown };
+    if (typeof frame.spaceId === 'string') copyCallFrameToHouseLine(frame.spaceId, this.myDeviceId, frame);
   }
 
   /** Like `wsSend`, and says whether the frame went out (556). */
@@ -2440,6 +2459,13 @@ export class SpaceCallManager {
       this.questions = null;
       this.callbacks.onQuestionsChange?.(EMPTY_CALL_QUESTIONS);
     }
+
+    // 5657a: the house line's call frames end with the call.
+    if (this.houseCallOff) {
+      try { this.houseCallOff(); } catch { /* ok */ }
+      this.houseCallOff = null;
+    }
+    this.houseDedupe = null;
 
     // E2EE Subscription aufloesen
     if (this.e2eeUnsubscribe) {

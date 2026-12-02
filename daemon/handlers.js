@@ -43,6 +43,15 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
     return r ? JSON.parse(JSON.stringify(r)) : null;
   };
   const writeCallRoster = (spaceId, roster) => { callRosters.set(spaceId, roster); };
+  // 5657a: a list of ids from a server frame (null: the frame names none).
+  const idList = (v) => (Array.isArray(v) ? v.map(String) : null);
+  // 5657a: the moderator set and the guests a server frame names, kept as it names them.
+  const takeCallSets = (roster, msg) => {
+    const mods = idList(msg.moderatorIds);
+    if (mods) roster.moderatorIds = mods;
+    const guests = idList(msg.guestIds);
+    if (guests) roster.guestIds = guests;
+  };
   return {
     /**
      * Eingehende Server-WS-Nachricht dispatchen. Liefert true wenn ein
@@ -293,6 +302,9 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
           writeCallRoster(spaceId, {
             participants,
             moderatorId: msg.moderatorId ?? null,
+            // 5657a: the server's moderator set and guests, for the call frames on the house line.
+            moderatorIds: idList(msg.moderatorIds),
+            guestIds: idList(msg.guestIds) ?? [],
             startTime: msg.startTime ?? null,
             mode: msg.mode ?? 'mesh',
             mutedBy: {},
@@ -306,6 +318,7 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
             };
             if (!roster.participants.includes(deviceId)) roster.participants.push(deviceId);
             roster.mode = msg.mode ?? roster.mode ?? 'mesh';
+            takeCallSets(roster, msg); // 5657a
             roster.updatedAt = new Date().toISOString();
             writeCallRoster(spaceId, roster);
           }
@@ -315,6 +328,9 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
           if (roster) {
             roster.participants = (roster.participants ?? []).filter((id) => id !== deviceId);
             if (msg.moderatorId !== undefined) roster.moderatorId = msg.moderatorId;
+            takeCallSets(roster, msg); // 5657a
+            if (Array.isArray(roster.guestIds)) roster.guestIds = roster.guestIds.filter((id) => id !== deviceId);
+            if (Array.isArray(roster.moderatorIds)) roster.moderatorIds = roster.moderatorIds.filter((id) => id !== deviceId);
             if (roster.mutedBy && deviceId) delete roster.mutedBy[deviceId];
             roster.updatedAt = new Date().toISOString();
             if (roster.participants.length === 0) {

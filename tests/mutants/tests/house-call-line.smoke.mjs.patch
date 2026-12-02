@@ -1,0 +1,11 @@
+--- a/src/app/lib/house-call-line.ts
++++ b/src/app/lib/house-call-line.ts
+@@ -52,7 +52,7 @@
+ export function copyCallFrameToHouseLine(spaceId: string | null, myDeviceId: string | null, frame: { type?: unknown; [k: string]: unknown }): boolean {
+   if (!spaceId || !myDeviceId || typeof frame.type !== 'string' || !CALL_FRAMES_OUT.has(frame.type)) return false;
+   if (frame.spaceId !== spaceId) return false;
+-  if (idHex(hausIdentity(spaceId)?.deviceId) !== idHex(myDeviceId)) return false;
++  if (false) return false; // mutant 5657a: any identity's call frame goes on the line
+   return sendOnHouseLine(spaceId, frame as HouseLineFrame);
+ }
+ 

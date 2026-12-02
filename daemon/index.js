@@ -57,6 +57,7 @@ import { createHouseRooms, restrictedReaders } from './house-rooms.js';
 import { createHouseSyncLine } from './house-sync-line.js';
 import { createHouseKeysLine } from './house-keys-line.js';
 import { createHouseNodeLine } from './house-node-line.js';
+import { createHouseCallLine } from './house-call-line.js';
 import { computeRestrictedChannelAcls } from './house-lists.js';
 
 /** 3510as: `DAEMON_UPKEEP_MS` only for test runs; a number ≥ 1 s, else twice a day. */
@@ -331,6 +332,7 @@ async function main() {
     // 5643a: … and the house sync's envelopes, handed to the lines they are sealed for.
     let houseSyncLine = null;
     let houseKeysLine = null;
+    let houseCallLine = null;
     houseLine = startHouseLineServer({
       port: cfg.houseLine.port, host: cfg.houseLine.host, tls: cfg.houseLine.tls,
       spaceId: pairing.space_id, nodeId: pairing.node_id,
@@ -340,6 +342,8 @@ async function main() {
         if (houseSyncLine?.onFrame(deviceId, msg, line, text)) return;
         // 5644a: a channel key to its reader's lines, a sync ask to the founder's.
         if (houseKeysLine?.onFrame(deviceId, msg, line, text)) return;
+        // 5657a: a house call's SDP/ICE to its target's lines, a leave/mute/kick to whom it concerns.
+        if (houseCallLine?.onFrame(deviceId, msg, line, text)) return;
         // 5645a: a Wünsche/page packet or an Olm message to this node itself.
         if (houseNodeLine?.onFrame(deviceId, msg, line, text)) return;
         if (houseRooms.onFrame(deviceId, msg, line, text)) houseNodeLine?.onRoomFrame(deviceId, msg);
@@ -360,6 +364,13 @@ async function main() {
       founderSide: () => founderSideOf(heldHouseState),
       // No founder line open: the node answers with the asker's view, as for the server's node_sync_request.
       answerSelf: (id) => houseSync ? houseSync.answer({ requester_id: id, space_id: pairing.space_id }) : Promise.resolve({ sent: false }),
+    });
+    // 5657a: … the house call's signals, under the server's gates, asked of the node's call roster (house-call-line.js).
+    houseCallLine = createHouseCallLine({
+      spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), log,
+      callRoster: (id) => handlersRef?.callRoster(id) ?? null,
+      // What it handed on goes into the node's own roster and SFU, as the server's copy would.
+      note: (frame) => handlersRef?.dispatch(frame, () => {}),
     });
     // 5645a: … and the node's own frames with the members, under the server's gates (house-node-line.js).
     houseNodeLine = createHouseNodeLine({
