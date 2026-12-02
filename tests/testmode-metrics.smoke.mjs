@@ -52,6 +52,18 @@ ok(countStart('b4', 200_500, null, 200_000) === 2, 'a killed run that began righ
 markHidden('b4', 2, 300_000);
 ok(countStart('b4', 300_500, null, 100_000) === 3, "the page's own hiddenAt wins over the driver's time");
 ok(countStart('b5', 400_000, null, 100_000) === 1, 'a new build starts at 1, killed run or not');
+// 5733: a script run waits CLOSED_GAP_MS after closing its page — the next run chained by hand must start past the line.
+{
+  const { CLOSED_GAP_MS } = await import('../scripts/devices/killed-run.mjs');
+  ok(CLOSED_GAP_MS > CLOSED_HIDDEN_MS, 'the drivers wait longer after a close than the closed-hidden line (5733)');
+  markHidden('b5733', 1, 500_000);
+  ok(countStart('b5733', 500_000 + CLOSED_GAP_MS + 1_000) === 1, 'a run chained right after the gap is no restart (5733)');
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['scripts/devices/server-child.mjs', 'scripts/devices/server-sender.mjs']) {
+    const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    ok((src.match(/await afterClose\(\)/g) ?? []).length >= 2, `${f} waits after its close and after a signal's close (5733)`);
+  }
+}
 
 // 5272: browser-roles.ps1 renew opens the page as #testwelt=1&erneuert=<ms>, the time it ended the old browser.
 const { renewedAtFromHash, RENEWED_MAX_AGE_MS } = await import('../src/app/lib/testmode/metrics.ts');

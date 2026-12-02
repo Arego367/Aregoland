@@ -45,3 +45,15 @@ export async function closeKilledPage(page, at) {
     } catch { /* no session storage: the start counts, as before */ }
   }, { at });
 }
+
+/**
+ * 5733: the gap a script run leaves after it closed its page, before it ends
+ * and frees the profile. The test mode lets off a start only when the page
+ * before went hidden at least CLOSED_HIDDEN_MS (3 s, metrics.ts) earlier —
+ * a reload comes back faster. Runs chained by hand (`status`, then `setup`,
+ * then `hold`, seconds apart on 2.12 for P152) started the next page under
+ * 3 s after the last close, and skript-kind counted 3 starts (card 0.130).
+ * Waiting here keeps every next run of the same profile past that line.
+ */
+export const CLOSED_GAP_MS = 3_500;
+export const afterClose = () => new Promise((r) => setTimeout(r, CLOSED_GAP_MS));

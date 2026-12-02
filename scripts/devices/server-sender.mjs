@@ -56,7 +56,7 @@ import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { closeKilledPage, killedRunAt } from './killed-run.mjs';
+import { afterClose, closeKilledPage, killedRunAt } from './killed-run.mjs';
 
 const ROLE = 'skript-sender';
 const args = process.argv.slice(2);
@@ -79,6 +79,7 @@ const shut = async (page) => {
   if (!page) return;
   await page.close().catch(() => {});
   await page.context().close().catch(() => {});
+  await afterClose(); // 5733: the next run's page not within 3 s of this close
 };
 /**
  * 3982: a run ended by a signal (a seat's timeout, Ctrl-C, a kill) shuts the
@@ -101,6 +102,7 @@ const shutOnSignal = (ctx) => {
       stopping = (async () => {
         for (const p of ctx.pages()) await p.close().catch(() => {});
         await ctx.close().catch(() => {});
+        await afterClose(); // 5733
       })();
       await stopping;
       process.exit(sig === 'SIGINT' ? 130 : 143);
