@@ -58,7 +58,9 @@ export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "
 export type ChatPotQueue = "edit" | "delete" | "clear" | "restore-ask" | "restore-grant" | "resync";
 
 /** 4350a: the Haus syncs' queues — their orders are of the family `house`. */
-export type HousePotQueue = "booking" | "absence" | "room-task" | "shopping" | "pocket-money" | "family-round";
+export type HousePotQueue = "booking" | "absence" | "room-task" | "shopping" | "pocket-money" | "family-round"
+  // 5737: the Nest invitation and its answer.
+  | "nest-invite" | "nest-invite-answer";
 
 /** The family a queue's orders lie under. */
 /*

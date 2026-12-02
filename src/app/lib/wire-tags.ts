@@ -72,6 +72,9 @@ export type WireTag =
   | "pocket_money_entry"
   | "pocket_money_request"
   | "family_round"
+  // 5737: the Nest invitation and its answer.
+  | "nest_invite"
+  | "nest_invite_answer"
   | "family_reward"
   | "group_areas"
   | "pinboard_post"

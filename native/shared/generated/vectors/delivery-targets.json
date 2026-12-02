@@ -2668,6 +2668,292 @@
       "anchors": [
         "eb8967066743e5424fa6f0e3"
       ],
+      "kind": "nest-invite",
+      "result": [
+        {
+          "deviceId": "eb8967066743e5424fa6f0e3",
+          "isAnchor": true,
+          "isMain": true,
+          "roomId": "ca7a54a32f4dc7f050c9cd92:eb8967066743e5424fa6f0e3"
+        },
+        {
+          "deviceId": "6391d84855260c8a235b26d8",
+          "isAnchor": false,
+          "isMain": false,
+          "roomId": "6391d84855260c8a235b26d8:ca7a54a32f4dc7f050c9cd92"
+        }
+      ]
+    },
+    {
+      "anchors": [
+        "4a81ea3651c5a1c52b1dacd8"
+      ],
+      "kind": "nest-invite",
+      "result": [
+        {
+          "deviceId": "4a81ea3651c5a1c52b1dacd8",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "4a81ea3651c5a1c52b1dacd8:ca7a54a32f4dc7f050c9cd92"
+        }
+      ]
+    },
+    {
+      "anchors": [
+        "6391d84855260c8a235b26d8",
+        "19fbab48ca142099e94f5db8"
+      ],
+      "kind": "nest-invite",
+      "result": [
+        {
+          "deviceId": "6391d84855260c8a235b26d8",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "6391d84855260c8a235b26d8:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "eb8967066743e5424fa6f0e3",
+          "isAnchor": false,
+          "isMain": true,
+          "roomId": "ca7a54a32f4dc7f050c9cd92:eb8967066743e5424fa6f0e3"
+        },
+        {
+          "deviceId": "19fbab48ca142099e94f5db8",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "19fbab48ca142099e94f5db8:ca7a54a32f4dc7f050c9cd92"
+        }
+      ]
+    },
+    {
+      "anchors": [
+        "007c3a51e6f6e575a32e981d",
+        "5781a059a7e17e65dde7d4d2",
+        "6a4f00301d8558f0bcc4d432",
+        "ca7a54a32f4dc7f050c9cd92"
+      ],
+      "kind": "nest-invite",
+      "result": [
+        {
+          "deviceId": "007c3a51e6f6e575a32e981d",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "007c3a51e6f6e575a32e981d:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "5781a059a7e17e65dde7d4d2",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "5781a059a7e17e65dde7d4d2:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "6a4f00301d8558f0bcc4d432",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "6a4f00301d8558f0bcc4d432:ca7a54a32f4dc7f050c9cd92"
+        }
+      ]
+    },
+    {
+      "anchors": [
+        "eb8967066743e5424fa6f0e3",
+        "4a81ea3651c5a1c52b1dacd8",
+        "19fbab48ca142099e94f5db8",
+        "6a4f00301d8558f0bcc4d432"
+      ],
+      "kind": "nest-invite",
+      "result": [
+        {
+          "deviceId": "eb8967066743e5424fa6f0e3",
+          "isAnchor": true,
+          "isMain": true,
+          "roomId": "ca7a54a32f4dc7f050c9cd92:eb8967066743e5424fa6f0e3"
+        },
+        {
+          "deviceId": "6391d84855260c8a235b26d8",
+          "isAnchor": false,
+          "isMain": false,
+          "roomId": "6391d84855260c8a235b26d8:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "4a81ea3651c5a1c52b1dacd8",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "4a81ea3651c5a1c52b1dacd8:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "19fbab48ca142099e94f5db8",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "19fbab48ca142099e94f5db8:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "6a4f00301d8558f0bcc4d432",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "6a4f00301d8558f0bcc4d432:ca7a54a32f4dc7f050c9cd92"
+        }
+      ]
+    },
+    {
+      "anchors": [],
+      "kind": "nest-invite",
+      "result": []
+    },
+    {
+      "anchors": [
+        ""
+      ],
+      "kind": "nest-invite",
+      "result": []
+    },
+    {
+      "anchors": [
+        "eb8967066743e5424fa6f0e3"
+      ],
+      "kind": "nest-invite-answer",
+      "result": [
+        {
+          "deviceId": "eb8967066743e5424fa6f0e3",
+          "isAnchor": true,
+          "isMain": true,
+          "roomId": "ca7a54a32f4dc7f050c9cd92:eb8967066743e5424fa6f0e3"
+        },
+        {
+          "deviceId": "6391d84855260c8a235b26d8",
+          "isAnchor": false,
+          "isMain": false,
+          "roomId": "6391d84855260c8a235b26d8:ca7a54a32f4dc7f050c9cd92"
+        }
+      ]
+    },
+    {
+      "anchors": [
+        "4a81ea3651c5a1c52b1dacd8"
+      ],
+      "kind": "nest-invite-answer",
+      "result": [
+        {
+          "deviceId": "4a81ea3651c5a1c52b1dacd8",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "4a81ea3651c5a1c52b1dacd8:ca7a54a32f4dc7f050c9cd92"
+        }
+      ]
+    },
+    {
+      "anchors": [
+        "6391d84855260c8a235b26d8",
+        "19fbab48ca142099e94f5db8"
+      ],
+      "kind": "nest-invite-answer",
+      "result": [
+        {
+          "deviceId": "6391d84855260c8a235b26d8",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "6391d84855260c8a235b26d8:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "eb8967066743e5424fa6f0e3",
+          "isAnchor": false,
+          "isMain": true,
+          "roomId": "ca7a54a32f4dc7f050c9cd92:eb8967066743e5424fa6f0e3"
+        },
+        {
+          "deviceId": "19fbab48ca142099e94f5db8",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "19fbab48ca142099e94f5db8:ca7a54a32f4dc7f050c9cd92"
+        }
+      ]
+    },
+    {
+      "anchors": [
+        "007c3a51e6f6e575a32e981d",
+        "5781a059a7e17e65dde7d4d2",
+        "6a4f00301d8558f0bcc4d432",
+        "ca7a54a32f4dc7f050c9cd92"
+      ],
+      "kind": "nest-invite-answer",
+      "result": [
+        {
+          "deviceId": "007c3a51e6f6e575a32e981d",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "007c3a51e6f6e575a32e981d:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "5781a059a7e17e65dde7d4d2",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "5781a059a7e17e65dde7d4d2:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "6a4f00301d8558f0bcc4d432",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "6a4f00301d8558f0bcc4d432:ca7a54a32f4dc7f050c9cd92"
+        }
+      ]
+    },
+    {
+      "anchors": [
+        "eb8967066743e5424fa6f0e3",
+        "4a81ea3651c5a1c52b1dacd8",
+        "19fbab48ca142099e94f5db8",
+        "6a4f00301d8558f0bcc4d432"
+      ],
+      "kind": "nest-invite-answer",
+      "result": [
+        {
+          "deviceId": "eb8967066743e5424fa6f0e3",
+          "isAnchor": true,
+          "isMain": true,
+          "roomId": "ca7a54a32f4dc7f050c9cd92:eb8967066743e5424fa6f0e3"
+        },
+        {
+          "deviceId": "6391d84855260c8a235b26d8",
+          "isAnchor": false,
+          "isMain": false,
+          "roomId": "6391d84855260c8a235b26d8:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "4a81ea3651c5a1c52b1dacd8",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "4a81ea3651c5a1c52b1dacd8:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "19fbab48ca142099e94f5db8",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "19fbab48ca142099e94f5db8:ca7a54a32f4dc7f050c9cd92"
+        },
+        {
+          "deviceId": "6a4f00301d8558f0bcc4d432",
+          "isAnchor": true,
+          "isMain": false,
+          "roomId": "6a4f00301d8558f0bcc4d432:ca7a54a32f4dc7f050c9cd92"
+        }
+      ]
+    },
+    {
+      "anchors": [],
+      "kind": "nest-invite-answer",
+      "result": []
+    },
+    {
+      "anchors": [
+        ""
+      ],
+      "kind": "nest-invite-answer",
+      "result": []
+    },
+    {
+      "anchors": [
+        "eb8967066743e5424fa6f0e3"
+      ],
       "kind": "task",
       "result": [
         {

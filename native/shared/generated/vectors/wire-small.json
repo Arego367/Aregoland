@@ -372,6 +372,24 @@
     },
     {
       "args": {
+        "t": "\"nest_invite\""
+      },
+      "calls": "[]",
+      "fn": "internal",
+      "name": "internal: \"nest_invite\"",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "t": "\"nest_invite_answer\""
+      },
+      "calls": "[]",
+      "fn": "internal",
+      "name": "internal: \"nest_invite_answer\"",
+      "ret": "true"
+    },
+    {
+      "args": {
         "t": "\"family_group\""
       },
       "calls": "[]",

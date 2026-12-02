@@ -51,6 +51,8 @@ pub const INTERNAL_CONTROL_TYPES: &[&str] = &[
     "pocket_money_config", "pocket_money_entry", "pocket_money_request",
     "family_reward",
     "family_round",
+    // 5737: a place on a Nest offered to a contact, and the contact's answer.
+    "nest_invite", "nest_invite_answer",
     // Retired kind (Aras 1039b): no longer sent, still in the net.
     "family_group",
     "group_areas",

@@ -2152,6 +2152,188 @@
       "threw": null
     },
     {
+      "log": "[[\"handler\",\"nestInviteCb\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"nest_invite\",\"id\":\"p1\",\"a\":1,\"invite\":\"r1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"ob-1\"],\"door-ack\",true]]",
+      "name": "nest_invite: with a receipt id",
+      "t": "nest_invite",
+      "text": "{\"_t\":\"nest_invite\",\"id\":\"p1\",\"a\":1,\"invite\":\"r1\",\"_ob\":\"ob-1\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"handler\",\"nestInviteCb\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"nest_invite\",\"id\":\"p1\",\"a\":1,\"invite\":\"r1\"}]]",
+      "name": "nest_invite: a receipt id that is a number",
+      "t": "nest_invite",
+      "text": "{\"_t\":\"nest_invite\",\"id\":\"p1\",\"a\":1,\"invite\":\"r1\",\"_ob\":7}",
+      "threw": null
+    },
+    {
+      "log": "[[\"handler\",\"nestInviteCb\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"nest_invite\",\"id\":\"p1\",\"a\":1,\"invite\":\"r1\"}]]",
+      "name": "nest_invite: an empty receipt id",
+      "t": "nest_invite",
+      "text": "{\"_t\":\"nest_invite\",\"id\":\"p1\",\"a\":1,\"invite\":\"r1\",\"_ob\":\"\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"handler\",\"nestInviteCb\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"nest_invite\",\"id\":\"p1\",\"a\":1,\"invite\":\"r1\"}]]",
+      "name": "nest_invite: no receipt id",
+      "t": "nest_invite",
+      "text": "{\"_t\":\"nest_invite\",\"id\":\"p1\",\"a\":1,\"invite\":\"r1\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"handler\",\"nestInviteCb\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"nest_invite\",\"id\":\"p1\",\"a\":1,\"invite\":\"r1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"ob-2\"],\"door-ack\",true]]",
+      "name": "nest_invite: the receipt id first",
+      "t": "nest_invite",
+      "text": "{\"_ob\":\"ob-2\",\"_t\":\"nest_invite\",\"id\":\"p1\",\"a\":1,\"invite\":\"r1\"}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite: another inner type",
+      "t": "nest_invite",
+      "text": "{\"_t\":\"x\",\"id\":\"p1\",\"a\":1,\"invite\":\"r1\",\"_ob\":\"ob-1\"}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite: no inner type",
+      "t": "nest_invite",
+      "text": "{\"id\":\"p1\",\"_ob\":\"ob-1\"}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite: not JSON",
+      "t": "nest_invite",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite: null",
+      "t": "nest_invite",
+      "text": "null",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite: a list",
+      "t": "nest_invite",
+      "text": "[1]",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite: no invite",
+      "t": "nest_invite",
+      "text": "{\"_t\":\"nest_invite\",\"id\":\"p1\",\"_ob\":\"ob-1\"}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite: an empty invite",
+      "t": "nest_invite",
+      "text": "{\"_t\":\"nest_invite\",\"id\":\"p1\",\"a\":1,\"invite\":\"\",\"_ob\":\"ob-1\"}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite: only the receipt id",
+      "t": "nest_invite",
+      "text": "{\"_t\":\"nest_invite\",\"_ob\":\"ob-3\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"handler\",\"nestInviteAnswerCb\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"a\":1,\"answer\":\"r1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"ob-1\"],\"door-ack\",true]]",
+      "name": "nest_invite_answer: with a receipt id",
+      "t": "nest_invite_answer",
+      "text": "{\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"a\":1,\"answer\":\"r1\",\"_ob\":\"ob-1\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"handler\",\"nestInviteAnswerCb\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"a\":1,\"answer\":\"r1\"}]]",
+      "name": "nest_invite_answer: a receipt id that is a number",
+      "t": "nest_invite_answer",
+      "text": "{\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"a\":1,\"answer\":\"r1\",\"_ob\":7}",
+      "threw": null
+    },
+    {
+      "log": "[[\"handler\",\"nestInviteAnswerCb\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"a\":1,\"answer\":\"r1\"}]]",
+      "name": "nest_invite_answer: an empty receipt id",
+      "t": "nest_invite_answer",
+      "text": "{\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"a\":1,\"answer\":\"r1\",\"_ob\":\"\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"handler\",\"nestInviteAnswerCb\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"a\":1,\"answer\":\"r1\"}]]",
+      "name": "nest_invite_answer: no receipt id",
+      "t": "nest_invite_answer",
+      "text": "{\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"a\":1,\"answer\":\"r1\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"handler\",\"nestInviteAnswerCb\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"a\":1,\"answer\":\"r1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"ob-2\"],\"door-ack\",true]]",
+      "name": "nest_invite_answer: the receipt id first",
+      "t": "nest_invite_answer",
+      "text": "{\"_ob\":\"ob-2\",\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"a\":1,\"answer\":\"r1\"}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite_answer: another inner type",
+      "t": "nest_invite_answer",
+      "text": "{\"_t\":\"x\",\"id\":\"p1\",\"a\":1,\"answer\":\"r1\",\"_ob\":\"ob-1\"}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite_answer: no inner type",
+      "t": "nest_invite_answer",
+      "text": "{\"id\":\"p1\",\"_ob\":\"ob-1\"}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite_answer: not JSON",
+      "t": "nest_invite_answer",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite_answer: null",
+      "t": "nest_invite_answer",
+      "text": "null",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite_answer: a list",
+      "t": "nest_invite_answer",
+      "text": "[1]",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite_answer: no answer",
+      "t": "nest_invite_answer",
+      "text": "{\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"_ob\":\"ob-1\"}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite_answer: an empty answer",
+      "t": "nest_invite_answer",
+      "text": "{\"_t\":\"nest_invite_answer\",\"id\":\"p1\",\"a\":1,\"answer\":\"\",\"_ob\":\"ob-1\"}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "nest_invite_answer: only the receipt id",
+      "t": "nest_invite_answer",
+      "text": "{\"_t\":\"nest_invite_answer\",\"_ob\":\"ob-3\"}",
+      "threw": null
+    },
+    {
       "log": "[[\"handler\",\"taskInviteCb\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"task_invite\",\"id\":\"p1\",\"a\":1,\"_ob\":\"ob-1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"ob-1\"],\"door-ack\",true]]",
       "name": "task_invite: with a receipt id",
       "t": "task_invite",
@@ -3529,6 +3711,18 @@
       "familyRoundCb",
       "split",
       null
+    ],
+    [
+      "nest_invite",
+      "nestInviteCb",
+      "split",
+      "invite"
+    ],
+    [
+      "nest_invite_answer",
+      "nestInviteAnswerCb",
+      "split",
+      "answer"
     ],
     [
       "task_invite",

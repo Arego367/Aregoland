@@ -41,7 +41,7 @@ pub enum Receipt {
 }
 
 /// Envelope type, handler, receipt, a field that must be set.
-pub const TABLE: [(&str, &str, Receipt, Option<&str>); 46] = [
+pub const TABLE: [(&str, &str, Receipt, Option<&str>); 48] = [
     ("calendar_invite", "calendarInviteCb", Receipt::AsSet, None),
     ("calendar_invite_cancel", "calendarInviteCancelCb", Receipt::AsSet, None),
     ("calendar_rsvp", "calendarRsvpCb", Receipt::AsSet, None),
@@ -72,6 +72,9 @@ pub const TABLE: [(&str, &str, Receipt, Option<&str>); 46] = [
     ("pocket_money_request", "pocketMoneyRequestCb", Receipt::SplitText, None),
     ("family_reward", "familyRewardCb", Receipt::AsSet, None),
     ("family_round", "familyRoundCb", Receipt::SplitText, None),
+    // 5737: the Nest invitation and its answer.
+    ("nest_invite", "nestInviteCb", Receipt::SplitText, Some("invite")),
+    ("nest_invite_answer", "nestInviteAnswerCb", Receipt::SplitText, Some("answer")),
     ("task_invite", "taskInviteCb", Receipt::AsSet, None),
     ("task_status_update", "taskStatusUpdateCb", Receipt::AsSet, None),
     ("task_list_invite", "taskListInviteCb", Receipt::AsSet, None),

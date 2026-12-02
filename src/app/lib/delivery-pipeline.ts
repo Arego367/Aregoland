@@ -331,7 +331,11 @@ export type DeliveryKind =
   // 4351k: the contact request and the recommendation (4.36) — rows since the
   // send box holds for them too (card 0.57 „The contact request has a row").
   | "contact-request"
-  | "contact-share";
+  | "contact-share"
+  // 5737: a place on my Nest offered to a contact (10.77), and the contact's
+  // answer back (declined: my device withdraws the place).
+  | "nest-invite"
+  | "nest-invite-answer";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -1004,6 +1008,18 @@ const FAMILY_ROUND_ACK_WHY =
   "An app version before 4350e does not acknowledge the family round (`familyRoundAckCapable` absent from its handshake). Towards it the send success clears the entry, as before; towards a device that acknowledges, only its receipt does — it comes once the round was judged (taken in, or for good refused: not from the child, or the child is none of mine).";
 const FAMILY_ROUND_MIRROR_WHY =
   "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The round itself reaches my other devices through its own pot (`family_round`); this row adds no second copy.";
+
+/** 5737: the Nest invitation and its answer — who gets them, what clears them. */
+const NEST_INVITE_TARGETS_WHY =
+  "Every device of the invited person (`person-devices`): the invitation shows on each of them (its pot `nest_invite` keeps it there), and whichever answers first answers for all. Never my own devices — they learn the open place from the Nest's own guest list (`GET /nest/guests`).";
+const NEST_INVITE_ANSWER_TARGETS_WHY =
+  "Every device of the owner (`person-devices`): any of them can withdraw the place on the owner's Nest (`DELETE /nest/places/<id>`) — the Nest's key is the account's, not one device's. Withdrawing twice finds nothing the second time (404), so a second device doing it costs nothing.";
+const NEST_INVITE_ACK_WHY =
+  "Cleared only by the receipt (`clearedBy: \"ack\"`), from every target — there is no capability to ask for: a device that does not know the invitation cannot take the place either, so its silence keeps the order until that device is updated or the deadline ends it. The invitation carries the place's one-time claim and key half; it lies in the order and in the pot only on own devices, sealed by the line.";
+const NEST_INVITE_WAKE_WHY =
+  "The silent wake (`revoke`): the woken app fetches the invitation over the line and shows it on the Wolke itself (5592). A visible wake text for it is not drawn; one would be a new interface text and is the designer's.";
+const NEST_INVITE_MIRROR_WHY =
+  "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The receiver keeps the invitation in its own pot (`nest_invite`); this row adds no second copy.";
 
 /** Warum eine Sorte ohne eigenen Spiegel nie stoppt. */
 const NO_MIRROR_SPREAD_WHY =
@@ -2186,6 +2202,57 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    * recipient's Nest. The wake is the family's (`family`); a silent round (the
    * reconcile at app start) wakes nobody.
    */
+  /**
+   * 5737: the Nest invitation (10.77, design 5592, ceo 5594d D1) — the owner
+   * opened a place on the own Nest (`POST /nest/places`) and offers it to a
+   * contact: Nest address, place id, the place's device id and key, its key
+   * half, tag, one-time claim, `until`, the share, whether it is a child
+   * place, the owner's name. Device to device over the pair rooms (house
+   * queue `nest-invite`, travelling pot); no server sees it. The deadline is
+   * the claim's lifetime (seven days, 5736): after it the place is gone on
+   * the Nest anyway.
+   */
+  "nest-invite": {
+    targets: {
+      why: NEST_INVITE_TARGETS_WHY,
+    },
+    wake: {
+      why: NEST_INVITE_WAKE_WHY,
+    },
+    durability: {
+      why: NEST_INVITE_ACK_WHY,
+    },
+    mirror: {
+      why: NEST_INVITE_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
+  },
+  /**
+   * 5737: the invited person's answer — only „declined": accepting needs no
+   * answer (the owner sees the row turn active in `GET /nest/guests`). The
+   * owner's device that takes it withdraws the place at once.
+   */
+  "nest-invite-answer": {
+    targets: {
+      why: NEST_INVITE_ANSWER_TARGETS_WHY,
+    },
+    wake: {
+      why: NEST_INVITE_WAKE_WHY,
+    },
+    durability: {
+      why: NEST_INVITE_ACK_WHY,
+    },
+    mirror: {
+      why: NEST_INVITE_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
+  },
   "family-round": {
     targets: {
       why: FAMILY_ROUND_ANCHOR_WHY,

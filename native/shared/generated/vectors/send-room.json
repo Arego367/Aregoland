@@ -349,6 +349,18 @@
       }
     },
     {
+      "key": "nest_invite",
+      "rule": {
+        "row": "nest-invite"
+      }
+    },
+    {
+      "key": "nest_invite_answer",
+      "rule": {
+        "row": "nest-invite-answer"
+      }
+    },
+    {
       "key": "msg_ack",
       "rule": {
         "waits": "never"

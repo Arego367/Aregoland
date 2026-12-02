@@ -67,6 +67,8 @@ pub const OUTBOUND: &[(&str, &str)] = &[
     ("pocket_money_entry", "{\"row\":\"pocket-money\"}"),
     ("pocket_money_request", "{\"row\":\"pocket-money\"}"),
     ("family_round", "{\"row\":\"family-round\"}"),
+    ("nest_invite", "{\"row\":\"nest-invite\"}"),
+    ("nest_invite_answer", "{\"row\":\"nest-invite-answer\"}"),
     ("msg_ack", "{\"waits\":\"never\"}"),
     ("pkt_ack", "{\"waits\":\"never\"}"),
     ("delivery_state_request", "{\"waits\":\"never\"}"),

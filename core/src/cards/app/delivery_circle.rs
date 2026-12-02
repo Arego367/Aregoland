@@ -25,7 +25,7 @@ use crate::viewmodel::CoreError;
 type O = serde_json::Map<String, Value>;
 
 const CHAT_QUEUES: &[&str] = &["edit", "delete", "clear", "restore-ask", "restore-grant", "resync"];
-const HOUSE_QUEUES: &[&str] = &["booking", "absence", "room-task", "shopping", "pocket-money", "family-round"];
+const HOUSE_QUEUES: &[&str] = &["booking", "absence", "room-task", "shopping", "pocket-money", "family-round", "nest-invite", "nest-invite-answer"];
 const SHELF_IS_NOT_HELD: &[&str] = &["timeline", "moment"];
 const ORDER_MARK: &str = "order";
 

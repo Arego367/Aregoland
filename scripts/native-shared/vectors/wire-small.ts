@@ -55,7 +55,7 @@ export async function build() {
       'task_approval_report', 'task_approval_decision', 'moment_start', 'moment_chunk', 'moment_revoke',
       'moment_react', 'moment_comment', 'moment_media_hold', 'moment_media_request', 'group_call_ring',
       'group_call_cancel', 'group_call_key', 'group_call_live', 'pocket_money_config', 'pocket_money_entry',
-      'pocket_money_request', 'family_reward', 'family_round', 'family_group', 'group_areas', 'pinboard_post',
+      'pocket_money_request', 'family_reward', 'family_round', 'nest_invite', 'nest_invite_answer', 'family_group', 'group_areas', 'pinboard_post',
       'bring_list_post', 'food_offer_post', 'meal_suggestion_post', 'shopping_list_post', 'poll_post',
       'timetable_plan', 'cost_item', 'budget_item', 'attachment_start', 'attachment_chunk', 'room_task_upsert',
       'room_task_remove', 'room_task_comment', 'group_event', 'mls_welcome', 'group_file_start',

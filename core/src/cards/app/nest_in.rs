@@ -36,7 +36,7 @@ pub const FRAMES_TAG: &str = "nest:frames";
 pub const FRAME_TAGS: [&str; 6] = ["file", "file:group", "moment_start", "moment_chunk", "attachment_start", "attachment_chunk"];
 
 /// 4220ba: the send tags a sender hands to a Nest and a device takes back.
-pub const INGEST_TAGS: [&str; 48] = [
+pub const INGEST_TAGS: [&str; 50] = [
     "untagged:message", "untagged:group-message", "group_event",
     "calendar_invite", "calendar_invite_cancel", "calendar_rsvp", "calendar_proposal", "calendar_proposal_response", "event_alternative_proposal",
     "task_invite", "task_invite_revoke", "task_list_invite", "task_list_invite_revoke", "task_status_update", "task_list_item_status",
@@ -52,6 +52,7 @@ pub const INGEST_TAGS: [&str; 48] = [
     "shopping_list_post", // 4350c
     "pocket_money_config", "pocket_money_entry", "pocket_money_request", // 4350d
     "family_round", // 4350e
+    "nest_invite", "nest_invite_answer", // 5737
     "mls_welcome", // 4354m
 ];
 

@@ -190,6 +190,8 @@ const KIND_LABEL: Record<DeliveryKind, string> = {
   "shopping-list": "Einkaufsliste",
   "pocket-money": "Taschengeld",
   "family-round": "Familien-Runde",
+  "nest-invite": "Nest-Einladung",
+  "nest-invite-answer": "Antwort auf eine Nest-Einladung",
   "space-file-copy": "Haus-Datei an ein Mitglied",
   "profile-share": "Profil an einen Kontakt",
   "device-roster": "Geräte-Liste an einen Kontakt",
