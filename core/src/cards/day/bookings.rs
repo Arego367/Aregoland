@@ -630,6 +630,15 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "actor" => Some(actor(g("msg"))),
         "fromPeer" => Some(Jv::Bool(from_peer(g("msg"), g("peerId")))),
         "pendingKey" => pending_key(g("msg"))?,
+        "counterSlot" => Some(super::booking_flow::counter_slot(g("request"))?),
+        "deviceMembers" => Some(super::booking_flow::device_members(g("members"))?),
+        "memberSigs" => Some(super::booking_flow::member_sigs(g("members"))),
+        "changed" => Some(super::booking_flow::changed(g("before"), g("now"), g("myId"))),
+        "emptyView" => Some(super::booking_flow::empty_view(g("spaceId"), g("moderatorId"))),
+        "forViewers" => Some(super::booking_flow::for_viewers(a)?),
+        "relayTo" => Some(Jv::Bool(super::booking_flow::relay_to(g("target")))),
+        "moderates" => Some(Jv::Bool(super::booking_flow::moderates(g("template"), g("memberId"))?)),
+        "relayPlan" => Some(super::booking_flow::relay_plan(a)?),
         other => return Err(unknown(other)),
     })
 }
@@ -672,6 +681,8 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             None
         }
         "relay" => Some(Jv::Bool(relay(cx, g("msg"), g("myId"))?)),
+        "settleCounter" => Some(Jv::Bool(super::booking_flow::settle_counter(cx, g("templateId"), g("slotId"), g("memberId"))?)),
+        "cancelRequestOfSlot" => Some(Jv::Bool(super::booking_flow::cancel_request_of_slot(cx, g("templateId"), g("slotId"), g("memberId"))?)),
         other => return Err(unknown(other)),
     })
 }

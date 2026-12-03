@@ -45,6 +45,9 @@ const ok = (c, m) => { console.log(`${c ? "ok" : "FAIL"}: ${m}`); if (!c) fails+
 const ME = "me00000000000000";
 const OTHER = "other00000000000";
 
+// Since 4460av the booking relay asks card 5 (`relayTo`): the core is loaded first.
+const { whenCards } = await import("../src/app/lib/core/app-core.ts");
+await whenCards();
 const { requestBookingSyncFrom } = await import("../src/app/lib/booking-sync.ts");
 const { requestAbsenceSyncFrom } = await import("../src/app/lib/absence-sync.ts");
 

@@ -1,11 +1,11 @@
 diff --git a/src/app/lib/booking-sync.ts b/src/app/lib/booking-sync.ts
 --- a/src/app/lib/booking-sync.ts
 +++ b/src/app/lib/booking-sync.ts
-@@ -45,7 +45,7 @@
-   if (typeof window === "undefined") return;
+@@ -46,7 +46,7 @@
    // 4720c: „aregoland" is the house's placeholder member, no device (3886b) —
-   // a relay to it waited „keine Leitung" on every start (#224/#226).
--  if (targetUserId === "aregoland") return;
+   // a relay to it waited „keine Leitung" on every start (#224/#226). 4460av:
+   // the core's rule (`booking_flow.rs`).
+-  if (!askDay<boolean>("bookings", "relayTo", { target: targetUserId })) return;
 +  // mutant 4720c: the placeholder guard gone
    window.dispatchEvent(new CustomEvent("aregoland-send-booking-relay", {
      detail: { targetUserId, message },

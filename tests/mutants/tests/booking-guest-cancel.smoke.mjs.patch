@@ -1,12 +1,12 @@
 diff --git a/src/app/lib/booking-sync.ts b/src/app/lib/booking-sync.ts
 --- a/src/app/lib/booking-sync.ts
 +++ b/src/app/lib/booking-sync.ts
-@@ -141,7 +141,7 @@
-   moderatorId: string,
+@@ -142,7 +142,7 @@
    msgs: { to: string; message: BookingRelayMessage }[],
  ): { to: string; message: BookingRelayMessage }[] {
--  return msgs.map((m) => (bookingVisibleTo(spaceId, m.to) ? m : { to: m.to, message: emptyView(spaceId, moderatorId) }));
-+  return msgs; // mutant 4913e: every member gets the core's view, Gast or not
+   // 4460av: who sees what is card 6's (asked here), the empty view the core's.
+-  const visible = msgs.map((m) => bookingVisibleTo(spaceId, m.to));
++  const visible = msgs.map(() => true); // mutant 4913e: every member gets the core's view, Gast or not
+   return askDay("bookings", "forViewers", { spaceId, moderatorId, msgs, visible });
  }
  
- /** The messages of {@link distributeBookingState}: one filtered view per member, in member order (the core's; {@link forViewers} empties a Gast's). */

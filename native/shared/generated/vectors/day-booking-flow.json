@@ -1,0 +1,1363 @@
+{
+  "note": "Card 5 booking flow (4460av): each scenario starts on its seed; each step is act or question k, name q of part bookings, the argument text a and the answer text r the core must give (src/app/lib/day-core.ts marks undefined and non-finite numbers), the web events ev and the whole store after.",
+  "scenarios": [
+    {
+      "name": "settle: the counter slot booked by the member",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed"
+          ],
+          "k": "a",
+          "q": "settleCounter",
+          "r": "{\"v\":true}"
+        }
+      ]
+    },
+    {
+      "name": "settle: booked by someone else",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "a",
+          "q": "settleCounter",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "settle: the slot still free",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "a",
+          "q": "settleCounter",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "settle: another slot proposed",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "a",
+          "q": "settleCounter",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "settle: the request already accepted",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "a",
+          "q": "settleCounter",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "settle: no such template",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t9\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "a",
+          "q": "settleCounter",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "settle: the first of two requests",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r0\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"},{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r0\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"},{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed"
+          ],
+          "k": "a",
+          "q": "settleCounter",
+          "r": "{\"v\":true}"
+        }
+      ]
+    },
+    {
+      "name": "cancel request: the request bound to that slot",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s1\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s1\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"cancelled\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed"
+          ],
+          "k": "a",
+          "q": "cancelRequestOfSlot",
+          "r": "{\"v\":true}"
+        }
+      ]
+    },
+    {
+      "name": "cancel request: an old one without a slot, no booking left",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"cancelled\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed"
+          ],
+          "k": "a",
+          "q": "cancelRequestOfSlot",
+          "r": "{\"v\":true}"
+        }
+      ]
+    },
+    {
+      "name": "cancel request: an old one without a slot, a booking left",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "a",
+          "q": "cancelRequestOfSlot",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "cancel request: nothing accepted",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "a",
+          "q": "cancelRequestOfSlot",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "cancel request: another member",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "a",
+          "q": "cancelRequestOfSlot",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "cancel request: no template, an unbound one",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+        "aregoland_booking_templates": "[]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"cancelled\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+            "aregoland_booking_templates": "[]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed"
+          ],
+          "k": "a",
+          "q": "cancelRequestOfSlot",
+          "r": "{\"v\":true}"
+        }
+      ]
+    },
+    {
+      "name": "take counter counter s2",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"request\":{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "counterSlot",
+          "r": "{\"v\":\"s2\"}"
+        },
+        {
+          "a": "{\"template\":{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]},\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed",
+            "aregoland-send-booking-relay {\"targetUserId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"message\":{\"kind\":\"book_slot\",\"spaceId\":\"h1\",\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}}",
+            "aregoland:booking-changed"
+          ],
+          "k": "q",
+          "q": "moderates",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "take counter counter -",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"request\":{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "counterSlot",
+          "r": "{\"v\":null}"
+        },
+        {
+          "a": "{\"template\":{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]},\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "moderates",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "take counter pending s2",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"request\":{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "counterSlot",
+          "r": "{\"v\":null}"
+        },
+        {
+          "a": "{\"template\":{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]},\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "moderates",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "take counter counter s9",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s9\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"request\":{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s9\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s9\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "counterSlot",
+          "r": "{\"v\":\"s9\"}"
+        },
+        {
+          "a": "{\"template\":{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]},\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s9\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "moderates",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "member actions as member",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"template\":{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]},\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed",
+            "aregoland-send-booking-relay {\"targetUserId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"message\":{\"kind\":\"book_slot\",\"spaceId\":\"h1\",\"templateId\":\"t1\",\"slotId\":\"s1\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}}"
+          ],
+          "k": "q",
+          "q": "moderates",
+          "r": "{\"v\":false}"
+        },
+        {
+          "a": "{\"template\":{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]},\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"cancelled\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed",
+            "aregoland:booking-changed",
+            "aregoland-send-booking-relay {\"targetUserId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"message\":{\"kind\":\"cancel_slot\",\"spaceId\":\"h1\",\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}}"
+          ],
+          "k": "q",
+          "q": "moderates",
+          "r": "{\"v\":false}"
+        },
+        {
+          "a": "{\"template\":{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]},\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"cancelled\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland-send-booking-relay {\"targetUserId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"message\":{\"kind\":\"submit_request\",\"spaceId\":\"h1\",\"request\":{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}}}"
+          ],
+          "k": "q",
+          "q": "moderates",
+          "r": "{\"v\":false}"
+        }
+      ]
+    },
+    {
+      "name": "member actions as moderator",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"template\":{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]},\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed",
+            "aregoland-send-booking-relay {\"targetUserId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\"}]}],\"requests\":[]}}",
+            "aregoland-send-booking-relay {\"targetUserId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"templates\":[],\"requests\":[]}}"
+          ],
+          "k": "q",
+          "q": "moderates",
+          "r": "{\"v\":true}"
+        },
+        {
+          "a": "{\"template\":{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]},\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"cancelled\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed",
+            "aregoland:booking-changed",
+            "aregoland-send-booking-relay {\"targetUserId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}],\"requests\":[]}}",
+            "aregoland-send-booking-relay {\"targetUserId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"templates\":[],\"requests\":[]}}"
+          ],
+          "k": "q",
+          "q": "moderates",
+          "r": "{\"v\":true}"
+        },
+        {
+          "a": "{\"template\":{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]},\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"cancelled\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland-send-booking-relay {\"targetUserId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}],\"requests\":[]}}",
+            "aregoland-send-booking-relay {\"targetUserId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"templates\":[],\"requests\":[]}}"
+          ],
+          "k": "q",
+          "q": "moderates",
+          "r": "{\"v\":true}"
+        }
+      ]
+    },
+    {
+      "name": "a moderator template in the hand of aregoland",
+      "seed": {
+        "aregoland_booking_requests": "[]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"aregoland\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"target\":\"aregoland\"}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"aregoland\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed"
+          ],
+          "k": "q",
+          "q": "relayTo",
+          "r": "{\"v\":false}"
+        },
+        {
+          "a": "{\"target\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"aregoland\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "relayTo",
+          "r": "{\"v\":true}"
+        },
+        {
+          "a": "{\"target\":\"\"}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"aregoland\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "relayTo",
+          "r": "{\"v\":true}"
+        }
+      ]
+    },
+    {
+      "name": "members with a device",
+      "seed": {
+        "aregoland_booking_requests": "[]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "deviceMembers",
+          "r": "{\"v\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"}]}"
+        },
+        {
+          "a": "{\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "memberSigs",
+          "r": "{\"v\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern,lehrer\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"]]}"
+        },
+        {
+          "a": "{\"members\":[]}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "deviceMembers",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"members\":[]}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "memberSigs",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"members\":null}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "deviceMembers",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"members\":null}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "memberSigs",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"members\":{\"\\u0000u\":1}}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "deviceMembers",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"members\":{\"\\u0000u\":1}}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "memberSigs",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"members\":[{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":null,\"roles\":[\"b\",\"a\",\"B\",\"ä\",3]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"x\"},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":7,\"roles\":\"x\"}]}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "deviceMembers",
+          "r": "{\"v\":[{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":null,\"roles\":[\"b\",\"a\",\"B\",\"ä\",3]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"x\"},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":7,\"roles\":\"x\"}]}"
+        },
+        {
+          "a": "{\"members\":[{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":null,\"roles\":[\"b\",\"a\",\"B\",\"ä\",3]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"x\"},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":7,\"roles\":\"x\"}]}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "memberSigs",
+          "r": "{\"v\":[[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"x|\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"7|\"]]}"
+        },
+        {
+          "a": "{\"before\":null,\"now\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern,lehrer\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"]],\"myId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "changed",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"before\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern,lehrer\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"]],\"now\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern,lehrer\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"]],\"myId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "changed",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"before\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern,lehrer\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"]],\"now\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"],[\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"member|\"]],\"myId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "changed",
+          "r": "{\"v\":[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"d1d1d1d1d1d1d1d1d1d1d1d1\"]}"
+        },
+        {
+          "a": "{\"before\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern,lehrer\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"]],\"now\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"],[\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"member|\"]],\"myId\":\"d1d1d1d1d1d1d1d1d1d1d1d1\"}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "changed",
+          "r": "{\"v\":[\"b1b1b1b1b1b1b1b1b1b1b1b1\"]}"
+        },
+        {
+          "a": "{\"before\":[],\"now\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"],[\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"member|\"]],\"myId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "changed",
+          "r": "{\"v\":[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"aregoland\",\"d1d1d1d1d1d1d1d1d1d1d1d1\"]}"
+        },
+        {
+          "a": "{\"before\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"],[\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"member|\"]],\"now\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern,lehrer\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"]],\"myId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "changed",
+          "r": "{\"v\":[\"b1b1b1b1b1b1b1b1b1b1b1b1\"]}"
+        }
+      ]
+    },
+    {
+      "name": "views for viewers",
+      "seed": {
+        "aregoland_booking_requests": "[]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"spaceId\":\"h1\",\"moderatorId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"msgs\":[{\"to\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}],\"requests\":[]}},{\"to\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}],\"requests\":[]}}],\"visible\":[true,false]}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "forViewers",
+          "r": "{\"v\":[{\"to\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}],\"requests\":[]}},{\"to\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}}]}"
+        },
+        {
+          "a": "{\"spaceId\":\"h1\",\"moderatorId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"msgs\":[{\"to\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}],\"requests\":[]}},{\"to\":\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}],\"requests\":[]}},{\"to\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}],\"requests\":[]}}],\"visible\":[false,false,true]}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "forViewers",
+          "r": "{\"v\":[{\"to\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}},{\"to\":\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}},{\"to\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}],\"requests\":[]}}]}"
+        },
+        {
+          "a": "{\"spaceId\":\"h1\",\"moderatorId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"msgs\":[],\"visible\":[]}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "forViewers",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"spaceId\":\"h1\",\"moderatorId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "emptyView",
+          "r": "{\"v\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}}"
+        }
+      ]
+    },
+    {
+      "name": "views after a member change",
+      "seed": {
+        "aregoland_booking_requests": "[]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\"]},{\"deviceId\":\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"role\":\"guest\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "memberSigs",
+          "r": "{\"v\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern,lehrer\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"]]}"
+        },
+        {
+          "a": "{\"before\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern,lehrer\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"guest|guest\"],[\"aregoland\",\"member|\"]],\"now\":[[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"founder|founder\"],[\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"lehrer|eltern,lehrer\"],[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"lehrer|lehrer\"],[\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"guest|\"]],\"myId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}",
+          "after": {
+            "aregoland_booking_requests": "[]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\"]},{\"deviceId\":\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"role\":\"guest\"}]}]"
+          },
+          "ev": [
+            "aregoland-send-booking-relay {\"targetUserId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}],\"requests\":[]}}",
+            "aregoland-send-booking-relay {\"targetUserId\":\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}}"
+          ],
+          "k": "q",
+          "q": "changed",
+          "r": "{\"v\":[\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"d1d1d1d1d1d1d1d1d1d1d1d1\"]}"
+        }
+      ]
+    },
+    {
+      "name": "relay: a sync",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"templates\":[],\"requests\":[]}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed"
+          ],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"do\":\"incoming\"}}"
+        }
+      ]
+    },
+    {
+      "name": "relay: a member pulls",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"kind\":\"request_sync\",\"spaceId\":\"h1\",\"requesterId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"need\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"facts\":[\"member\",\"visible\"]}}"
+        },
+        {
+          "a": "{\"msg\":{\"kind\":\"request_sync\",\"spaceId\":\"h1\",\"requesterId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"},\"member\":true,\"visible\":true}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland-send-booking-relay {\"targetUserId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}],\"requests\":[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]}}"
+          ],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"do\":\"answer\",\"empty\":false}}"
+        }
+      ]
+    },
+    {
+      "name": "relay: a Gast pulls",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"kind\":\"request_sync\",\"spaceId\":\"h1\",\"requesterId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"need\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"facts\":[\"member\",\"visible\"]}}"
+        },
+        {
+          "a": "{\"msg\":{\"kind\":\"request_sync\",\"spaceId\":\"h1\",\"requesterId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"},\"member\":true,\"visible\":false}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland-send-booking-relay {\"targetUserId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}}"
+          ],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"do\":\"answer\",\"empty\":true}}"
+        }
+      ]
+    },
+    {
+      "name": "relay: a stranger pulls",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"kind\":\"request_sync\",\"spaceId\":\"h1\",\"requesterId\":\"d1d1d1d1d1d1d1d1d1d1d1d1\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"need\":\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"facts\":[\"member\",\"visible\"]}}"
+        },
+        {
+          "a": "{\"msg\":{\"kind\":\"request_sync\",\"spaceId\":\"h1\",\"requesterId\":\"d1d1d1d1d1d1d1d1d1d1d1d1\"},\"member\":false,\"visible\":false}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"do\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "relay: a member books",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"kind\":\"book_slot\",\"spaceId\":\"h1\",\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"need\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"facts\":[\"visible\"]}}"
+        },
+        {
+          "a": "{\"msg\":{\"kind\":\"book_slot\",\"spaceId\":\"h1\",\"templateId\":\"t1\",\"slotId\":\"s2\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"},\"visible\":true}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed",
+            "aregoland:booking-changed",
+            "aregoland-send-booking-relay {\"targetUserId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"bookedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}],\"requests\":[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]}}",
+            "aregoland-send-booking-relay {\"targetUserId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}}"
+          ],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"do\":\"apply\",\"follow\":\"settle\"}}"
+        }
+      ]
+    },
+    {
+      "name": "relay: a Gast books",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"kind\":\"book_slot\",\"spaceId\":\"h1\",\"templateId\":\"t1\",\"slotId\":\"s1\",\"memberId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"need\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"facts\":[\"visible\"]}}"
+        },
+        {
+          "a": "{\"msg\":{\"kind\":\"book_slot\",\"spaceId\":\"h1\",\"templateId\":\"t1\",\"slotId\":\"s1\",\"memberId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"},\"visible\":false}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland-send-booking-relay {\"targetUserId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}],\"requests\":[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]}}",
+            "aregoland-send-booking-relay {\"targetUserId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}}"
+          ],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"do\":\"distribute\"}}"
+        }
+      ]
+    },
+    {
+      "name": "relay: a Gast asks",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"kind\":\"submit_request\",\"spaceId\":\"h1\",\"request\":{\"id\":\"r5\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"need\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"facts\":[\"visible\"]}}"
+        },
+        {
+          "a": "{\"msg\":{\"kind\":\"submit_request\",\"spaceId\":\"h1\",\"request\":{\"id\":\"r5\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}},\"visible\":false}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland-send-booking-relay {\"targetUserId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}],\"requests\":[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]}}",
+            "aregoland-send-booking-relay {\"targetUserId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}}"
+          ],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"do\":\"distribute\"}}"
+        }
+      ]
+    },
+    {
+      "name": "relay: a member asks",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"kind\":\"submit_request\",\"spaceId\":\"h1\",\"request\":{\"id\":\"r5\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"need\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"facts\":[\"visible\"]}}"
+        },
+        {
+          "a": "{\"msg\":{\"kind\":\"submit_request\",\"spaceId\":\"h1\",\"request\":{\"id\":\"r5\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}},\"visible\":true}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"},{\"id\":\"r5\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed",
+            "aregoland-send-booking-relay {\"targetUserId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}],\"requests\":[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"},{\"id\":\"r5\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"pending\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"}]}}",
+            "aregoland-send-booking-relay {\"targetUserId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}}"
+          ],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"do\":\"apply\"}}"
+        }
+      ]
+    },
+    {
+      "name": "relay: a member cancels",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"kind\":\"cancel_slot\",\"spaceId\":\"h1\",\"templateId\":\"t1\",\"slotId\":\"s3\",\"memberId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"cancelled\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed",
+            "aregoland:booking-changed",
+            "aregoland-send-booking-relay {\"targetUserId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"}]}],\"requests\":[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"cancelled\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]}}",
+            "aregoland-send-booking-relay {\"targetUserId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}}"
+          ],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"do\":\"apply\",\"follow\":\"cancelRequest\"}}"
+        }
+      ]
+    },
+    {
+      "name": "relay: a Gast cancels",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"kind\":\"cancel_slot\",\"spaceId\":\"h1\",\"templateId\":\"t1\",\"slotId\":\"s1\",\"memberId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [
+            "aregoland:booking-changed",
+            "aregoland-send-booking-relay {\"targetUserId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}],\"requests\":[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]}}",
+            "aregoland-send-booking-relay {\"targetUserId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"message\":{\"kind\":\"sync\",\"spaceId\":\"h1\",\"senderId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"templates\":[],\"requests\":[]}}"
+          ],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"do\":\"apply\",\"follow\":\"cancelRequest\"}}"
+        }
+      ]
+    },
+    {
+      "name": "relay: an unknown kind",
+      "seed": {
+        "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+        "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+        "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+        "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"kind\":\"other\",\"spaceId\":\"h1\"}}",
+          "after": {
+            "aregoland_booking_requests": "[{\"id\":\"r1\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"counter\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s2\"},{\"id\":\"r2\",\"templateId\":\"t1\",\"spaceId\":\"h1\",\"requestedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"message\":\"bitte\",\"status\":\"accepted\",\"createdAt\":\"2026-11-01T10:00:00.000Z\",\"counterSlotId\":\"s3\"}]",
+            "aregoland_booking_templates": "[{\"id\":\"t1\",\"spaceId\":\"h1\",\"title\":\"Sprechtag\",\"createdBy\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"slotDuration\":15,\"slotFlex\":\"flexible\",\"breakBetween\":0,\"maxBookingsPerMember\":2,\"slots\":[{\"id\":\"s1\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s2\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"free\"},{\"id\":\"s3\",\"templateId\":\"t1\",\"startTime\":\"10:00\",\"endTime\":\"10:15\",\"status\":\"booked\",\"bookedBy\":\"b1b1b1b1b1b1b1b1b1b1b1b1\"}]}]",
+            "aregoland_identity": "{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"displayName\":\"Ich\"}",
+            "aregoland_spaces": "[{\"id\":\"h1\",\"members\":[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"role\":\"lehrer\",\"roles\":[\"lehrer\",\"eltern\"]},{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"aregoland\",\"role\":\"member\"},{\"deviceId\":\"\"},null,{\"name\":\"no id\"}]}]"
+          },
+          "ev": [],
+          "k": "q",
+          "q": "relayPlan",
+          "r": "{\"v\":{\"do\":\"apply\"}}"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/booking-sync.ts",
+    "src/app/lib/day-core.ts"
+  ]
+}

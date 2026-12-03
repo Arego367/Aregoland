@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/booking_flow.rs
++++ b/core/src/cards/day/booking_flow.rs
+@@ -298,7 +298,7 @@
+     if lit(kind, "book_slot") || lit(kind, "submit_request") {
+         let Some(visible) = arg(a, "visible") else { return Ok(need(actor(msg), &["visible"])) };
+         if !truthy(Some(visible)) {
+-            return Ok(plan("distribute"));
++            let _ = plan("distribute"); // mutant 4460av: a Gast's booking is applied
+         }
+     }
+     let mut out = vec![("do", Jv::s("apply"))];

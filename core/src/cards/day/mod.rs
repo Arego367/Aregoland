@@ -63,7 +63,10 @@
 //! (`proposalAnswer`) — [`answers`]. Since 4460au part `taskinvites` answers
 //! too what a deleted shared task or list sends, an invite's recipient
 //! groups, a list's peer proofs, a leave's end state and a received task's
-//! nudge — [`task_messages`].
+//! nudge — [`task_messages`]. Since 4460av part `bookings` holds the booking
+//! flow too (counter proposals settled, a cancelled booking's request, the
+//! Gast's empty view, the views due after a member change, what a relay
+//! message does) — [`booking_flow`].
 //!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
@@ -92,6 +95,7 @@ pub mod absence;
 pub mod birthdays;
 pub mod block_list;
 pub mod blocks;
+pub mod booking_flow;
 pub mod choices;
 pub mod bookings;
 pub mod events;

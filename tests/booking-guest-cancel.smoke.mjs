@@ -76,10 +76,17 @@ ok(forMem?.kind === "sync" && forMem.templates.length === 1, "1: the member's vi
 ok(forGast?.kind === "sync" && forGast.senderId === MOD && forGast.spaceId === "h1" && forGast.templates.length === 0 && forGast.requests.length === 0,
   "1: the Gast's view is empty — and still a sync, so an old stand goes");
 // A Gast's own pull: the moderator's answer over the line (handleBookingRelay needs
-// the Haus identity, so the pull's rule is read where it stands).
+// the Haus identity). Since 4460av the rule is the core's relayPlan, the adapter
+// sends the empty view on its `empty` — both read where they stand.
+const { askDay } = await import("../src/app/lib/day-core.ts");
+const pull = { kind: "request_sync", spaceId: "h1", requesterId: GAST };
+const gastPlan = askDay("bookings", "relayPlan", { msg: pull, member: true, visible: sync.bookingVisibleTo("h1", GAST) });
+ok(gastPlan.do === "answer" && gastPlan.empty === true, "1: a Gast's own pull is answered empty");
+const memPlan = askDay("bookings", "relayPlan", { msg: { ...pull, requesterId: MEM }, member: true, visible: sync.bookingVisibleTo("h1", MEM) });
+ok(memPlan.do === "answer" && memPlan.empty === false, "1: a member's pull gets the view");
 const { readFileSync } = await import("node:fs");
 const src = readFileSync(new URL("../src/app/lib/booking-sync.ts", import.meta.url), "utf8");
-ok(/bookingVisibleTo\(msg\.spaceId, msg\.requesterId\) \? reply : emptyView\(msg\.spaceId, myId\)/.test(src), "1: a Gast's own pull is answered empty");
+ok(/plan\.empty \? emptyView\(m\.spaceId, myId\) : reply/.test(src), "1: the adapter sends the empty view on the core's word");
 ok(sync.answerRequestSync("h1", MEM, MOD)?.templates.length === 1, "1: a member's pull gets the template");
 
 // ── 2 ──

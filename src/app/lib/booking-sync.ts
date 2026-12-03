@@ -28,7 +28,7 @@ import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { actDay, askDay } from "@/app/lib/day-core";
 import { canSeeContent, findSpaceMember, isSpaceMemberDevice, memberRoleList, type MemberDeviceRef, type SpaceMember } from "@/app/lib/spaces-domain";
-import { BOOKING_REQUESTS_KEY, BOOKING_TEMPLATES_KEY, getTemplatesBySpace, loadRequests, loadTemplates, saveRequests, updateRequestStatus } from "@/app/lib/booking";
+import { BOOKING_REQUESTS_KEY, BOOKING_TEMPLATES_KEY, getTemplatesBySpace, updateRequestStatus } from "@/app/lib/booking";
 
 // ── P2P-Versand (379c) ──
 // Seit dem Server-Teardown läuft der Buchungs-Sync rein P2P über den DataChannel
@@ -44,8 +44,9 @@ function relayBooking(
 ): void {
   if (typeof window === "undefined") return;
   // 4720c: „aregoland" is the house's placeholder member, no device (3886b) —
-  // a relay to it waited „keine Leitung" on every start (#224/#226).
-  if (targetUserId === "aregoland") return;
+  // a relay to it waited „keine Leitung" on every start (#224/#226). 4460av:
+  // the core's rule (`booking_flow.rs`).
+  if (!askDay<boolean>("bookings", "relayTo", { target: targetUserId })) return;
   window.dispatchEvent(new CustomEvent("aregoland-send-booking-relay", {
     detail: { targetUserId, message },
   }));
@@ -93,9 +94,8 @@ function loadSpaceMembers(spaceId: string): MemberDeviceRef[] {
   try {
     const spaces = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
     const sp = spaces.find((s: any) => s.id === spaceId);
-    return ((sp?.members ?? []) as any[]).filter(
-      (m): m is MemberDeviceRef => typeof m?.deviceId === "string" && m.deviceId.length > 0,
-    );
+    // 4460av: which members count (a device id) is the core's.
+    return askDay<MemberDeviceRef[]>("bookings", "deviceMembers", { members: sp?.members });
   } catch {
     return [];
   }
@@ -132,7 +132,7 @@ export function bookingVisibleTo(spaceId: string, deviceId: string | null | unde
 }
 
 function emptyView(spaceId: string, moderatorId: string): BookingRelayMessage {
-  return { kind: "sync", spaceId, senderId: moderatorId, templates: [], requests: [] };
+  return askDay("bookings", "emptyView", { spaceId, moderatorId });
 }
 
 /** Every message as it may go: a Gast's view replaced by the empty one. */
@@ -141,7 +141,9 @@ export function forViewers(
   moderatorId: string,
   msgs: { to: string; message: BookingRelayMessage }[],
 ): { to: string; message: BookingRelayMessage }[] {
-  return msgs.map((m) => (bookingVisibleTo(spaceId, m.to) ? m : { to: m.to, message: emptyView(spaceId, moderatorId) }));
+  // 4460av: who sees what is card 6's (asked here), the empty view the core's.
+  const visible = msgs.map((m) => bookingVisibleTo(spaceId, m.to));
+  return askDay("bookings", "forViewers", { spaceId, moderatorId, msgs, visible });
 }
 
 /** The messages of {@link distributeBookingState}: one filtered view per member, in member order (the core's; {@link forViewers} empties a Gast's). */
@@ -151,6 +153,11 @@ export function distributionMessages(
   memberIds: string[],
 ): { to: string; message: BookingRelayMessage }[] {
   return askDay("bookings", "distribute", { spaceId, moderatorId, memberIds });
+}
+
+/** Whether I am the template's moderator (4460av: the core's). */
+function moderates(template: BookingTemplate, memberId: string): boolean {
+  return askDay<boolean>("bookings", "moderates", { template, memberId });
 }
 
 // ── Pull (Mitglied bittet einen Moderator um den aktuellen Stand) ──
@@ -215,7 +222,7 @@ export async function bookSlotAsMember(
   slotId: string,
   memberId: string,
 ): Promise<ApplyResult> {
-  if (template.createdBy === memberId) {
+  if (moderates(template, memberId)) {
     const r = applyBookSlot(template.id, slotId, memberId);
     if (r.ok) await distributeBookingState(spaceId, memberId);
     return r;
@@ -245,7 +252,7 @@ export async function cancelSlotAsMember(
   if (!r.ok) return r;
   // 4913e: lokal schon so, wie der Moderator es gleich setzt.
   cancelRequestOfSlot(template.id, slotId, memberId);
-  if (template.createdBy === memberId) {
+  if (moderates(template, memberId)) {
     await distributeBookingState(spaceId, memberId);
     return r;
   }
@@ -271,8 +278,9 @@ export async function takeCounterProposal(
   request: BookingRequest,
   memberId: string,
 ): Promise<ApplyResult> {
-  if (request.status !== "counter" || !request.counterSlotId) return { ok: false, reason: "no_slot" };
-  const r = await bookSlotAsMember(spaceId, template, request.counterSlotId, memberId);
+  const counterSlotId = askDay<string | null>("bookings", "counterSlot", { request });
+  if (counterSlotId === null) return { ok: false, reason: "no_slot" };
+  const r = await bookSlotAsMember(spaceId, template, counterSlotId, memberId);
   if (r.ok) {
     updateRequestStatus(request.id, "accepted");
     notifyBookingChanged();
@@ -286,15 +294,10 @@ export async function takeCounterProposal(
  * Nur, wenn der Slot jetzt wirklich diesem Mitglied gehört.
  */
 export function settleCounterRequest(templateId: string, slotId: string, memberId: string): boolean {
-  const tmpl = loadTemplates().find((t) => t.id === templateId);
-  const slot = tmpl?.slots.find((s) => s.id === slotId);
-  if (!slot || slot.status !== "booked" || slot.bookedBy !== memberId) return false;
-  const req = loadRequests().find((r) =>
-    r.templateId === templateId && r.requestedBy === memberId && r.status === "counter" && r.counterSlotId === slotId);
-  if (!req) return false;
-  updateRequestStatus(req.id, "accepted");
-  notifyBookingChanged();
-  return true;
+  // 4460av: the core's (`booking_flow.rs`).
+  const settled = actDay<boolean>("bookings", "settleCounter", { templateId, slotId, memberId });
+  if (settled) notifyBookingChanged();
+  return settled;
 }
 
 /**
@@ -308,20 +311,10 @@ export function settleCounterRequest(templateId: string, slotId: string, memberI
  * Buchung mehr hält — sonst bliebe unklar, welche gemeint ist.
  */
 export function cancelRequestOfSlot(templateId: string, slotId: string, memberId: string): boolean {
-  const all = loadRequests();
-  const accepted = all.filter((r) => r.templateId === templateId && r.requestedBy === memberId && r.status === "accepted");
-  let target = accepted.find((r) => r.counterSlotId === slotId);
-  if (!target) {
-    const tmpl = loadTemplates().find((t) => t.id === templateId);
-    const stillHolds = tmpl?.slots.some((s) => s.status === "booked" && s.bookedBy === memberId) ?? false;
-    const unbound = accepted.filter((r) => !r.counterSlotId);
-    if (!stillHolds && unbound.length > 0) target = unbound[0];
-  }
-  if (!target) return false;
-  const id = target.id;
-  saveRequests(all.map((r) => (r.id === id ? { ...r, status: "cancelled" as const } : r)));
-  notifyBookingChanged();
-  return true;
+  // 4460av: the core's (`booking_flow.rs`).
+  const ended = actDay<boolean>("bookings", "cancelRequestOfSlot", { templateId, slotId, memberId });
+  if (ended) notifyBookingChanged();
+  return ended;
 }
 
 // ── 4882f: Verteilung bei Beitritt / Rollenwechsel ──
@@ -336,24 +329,13 @@ const seenMembers = new Map<string, Map<string, string>>();
 
 type SpaceShape = { id?: unknown; members?: unknown };
 
-function memberSignature(m: { role?: unknown; roles?: unknown }): string {
-  const roles = Array.isArray(m.roles) ? [...m.roles].map(String).sort() : [];
-  return `${String(m.role ?? "")}|${roles.join(",")}`;
-}
-
-/** The members whose view is due: new ones and those whose role changed (never me). */
+/** The members whose view is due: new ones and those whose role changed (never me) — the core's (4460av). */
 export function changedMembers(
   before: ReadonlyMap<string, string> | undefined,
   now: ReadonlyMap<string, string>,
   myId: string,
 ): string[] {
-  if (!before) return [];
-  const out: string[] = [];
-  for (const [id, sig] of now) {
-    if (id === myId) continue;
-    if (before.get(id) !== sig) out.push(id);
-  }
-  return out;
+  return askDay("bookings", "changed", { before: before ? [...before] : null, now: [...now], myId });
 }
 
 export function distributeOnMemberChange(): void {
@@ -367,10 +349,8 @@ export function distributeOnMemberChange(): void {
   if (!Array.isArray(spaces)) return;
   for (const sp of spaces) {
     if (typeof sp?.id !== "string") continue;
-    const now = new Map<string, string>();
-    for (const m of (Array.isArray(sp.members) ? sp.members : []) as any[]) {
-      if (typeof m?.deviceId === "string" && m.deviceId) now.set(m.deviceId, memberSignature(m));
-    }
+    // 4460av: each member's role signature is the core's.
+    const now = new Map<string, string>(askDay<[string, string][]>("bookings", "memberSigs", { members: sp.members }));
     const before = seenMembers.get(sp.id);
     seenMembers.set(sp.id, now);
     const identity = hausIdentity(sp.id);
@@ -392,7 +372,7 @@ export async function submitRequestAsMember(
   request: BookingRequest,
   memberId: string,
 ): Promise<void> {
-  if (template.createdBy === memberId) {
+  if (moderates(template, memberId)) {
     await distributeBookingState(spaceId, memberId);
     return;
   }
@@ -435,35 +415,43 @@ export async function handleBookingRelay(msg: BookingRelayMessage, receivingIden
   // 4025: the decisions run in the core's cards module.
   await whenCards();
 
-  if (msg.kind === "sync") {
-    applyIncomingSync(msg.spaceId, msg.senderId, msg.templates ?? [], msg.requests ?? [], myId);
-    return;
+  // 4460av: what the message does is the core's (`booking_flow.rs`); whether
+  // its sender is a member and may see templates is card 6's, asked here.
+  type Plan = { need?: string; facts?: ("member" | "visible")[]; do?: "incoming" | "none" | "answer" | "distribute" | "apply"; empty?: boolean; follow?: "settle" | "cancelRequest" };
+  let plan = askDay<Plan>("bookings", "relayPlan", { msg });
+  if (plan.need !== undefined) {
+    const id = plan.need;
+    const facts: { member?: boolean; visible?: boolean } = {};
+    if (plan.facts?.includes("member")) facts.member = isSpaceMemberDevice(loadSpaceMembers(msg.spaceId), id);
+    if (plan.facts?.includes("visible")) facts.visible = bookingVisibleTo(msg.spaceId, id);
+    plan = askDay<Plan>("bookings", "relayPlan", { msg, ...facts });
   }
-
-  if (msg.kind === "request_sync") {
-    // 3005x: only to a member of this Haus — as `distributeBookingState`, which
-    // sends to the member list only. Until 3005x anyone got the templates.
-    if (!isSpaceMemberDevice(loadSpaceMembers(msg.spaceId), msg.requesterId)) return;
-    const reply = answerRequestSync(msg.spaceId, msg.requesterId, myId);
-    // 4913e: a Gast's pull is answered empty.
-    if (reply) relayBooking(myId, msg.requesterId, bookingVisibleTo(msg.spaceId, msg.requesterId) ? reply : emptyView(msg.spaceId, myId));
-    return;
+  switch (plan.do) {
+    case "incoming": {
+      const m = msg as Extract<BookingRelayMessage, { kind: "sync" }>;
+      applyIncomingSync(m.spaceId, m.senderId, m.templates ?? [], m.requests ?? [], myId);
+      return;
+    }
+    case "none":
+      return;
+    case "answer": {
+      const m = msg as Extract<BookingRelayMessage, { kind: "request_sync" }>;
+      const reply = answerRequestSync(m.spaceId, m.requesterId, myId);
+      // 4913e: a Gast's pull is answered empty.
+      if (reply) relayBooking(myId, m.requesterId, plan.empty ? emptyView(m.spaceId, myId) : reply);
+      return;
+    }
+    case "distribute":
+      // 4913e: a Gast books and asks nothing; he gets the (empty) view.
+      await distributeBookingState(msg.spaceId, myId);
+      return;
   }
-
-  // 4913e: ein Gast bucht und fragt nicht an; er bekommt die (leere) Sicht.
-  // Absagen darf er — einen Slot freigeben schadet niemandem.
-  if ((msg.kind === "book_slot" || msg.kind === "submit_request") && !bookingVisibleTo(msg.spaceId, bookingRelayActor(msg))) {
-    await distributeBookingState(msg.spaceId, myId);
-    return;
-  }
-
   if (!applyRelayAction(msg, myId)) return;
-  // 4882f: eine Buchung auf den Slot eines Gegenvorschlags nimmt ihn an.
-  if (msg.kind === "book_slot") settleCounterRequest(msg.templateId, msg.slotId, msg.memberId);
-  // 4913e: eine Absage beendet die Anfrage, aus der die Buchung kam.
-  if (msg.kind === "cancel_slot") cancelRequestOfSlot(msg.templateId, msg.slotId, msg.memberId);
-  // In jedem Fall neu verteilen — auch bei Ablehnung, damit der Sender die
-  // korrigierte (autoritative) Sicht erhält.
+  const act = msg as unknown as { templateId: string; slotId: string; memberId: string };
+  if (plan.follow === "settle") settleCounterRequest(act.templateId, act.slotId, act.memberId);
+  if (plan.follow === "cancelRequest") cancelRequestOfSlot(act.templateId, act.slotId, act.memberId);
+  // Always distribute again — a refusal too, so the sender gets the
+  // corrected (authoritative) view.
   await distributeBookingState(msg.spaceId, myId);
 }
 
