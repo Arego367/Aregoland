@@ -26269,6 +26269,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.ended-orders",
+            "st": "reihe"
+          },
+          {
             "id": "connection.p2p-frames",
             "st": "reihe"
           },
@@ -27232,6 +27236,10 @@
           },
           {
             "id": "connection.delivery-queue",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.ended-orders",
             "st": "reihe"
           },
           {
@@ -28226,6 +28234,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.ended-orders",
+            "st": "reihe"
+          },
+          {
             "id": "connection.p2p-frames",
             "st": "reihe"
           },
@@ -29199,6 +29211,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.ended-orders",
+            "st": "reihe"
+          },
+          {
             "id": "connection.p2p-frames",
             "st": "reihe"
           },
@@ -30155,6 +30171,10 @@
           },
           {
             "id": "connection.delivery-queue",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.ended-orders",
             "st": "reihe"
           },
           {
@@ -30737,6 +30757,7 @@
           "connection.provider-chain",
           "connection.app-core",
           "connection.delivery-queue",
+          "connection.ended-orders",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -30928,6 +30949,7 @@
           "connection.provider-chain",
           "connection.app-core",
           "connection.delivery-queue",
+          "connection.ended-orders",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -31119,6 +31141,7 @@
           "connection.provider-chain",
           "connection.app-core",
           "connection.delivery-queue",
+          "connection.ended-orders",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -31321,6 +31344,7 @@
           "connection.provider-chain",
           "connection.app-core",
           "connection.delivery-queue",
+          "connection.ended-orders",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -31536,6 +31560,7 @@
           "connection.provider-chain",
           "connection.app-core",
           "connection.delivery-queue",
+          "connection.ended-orders",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -33573,6 +33598,20 @@
         "park",
         "reads",
         "remove"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.ended-orders",
+      "needs": [],
+      "sections": [
+        "0.80"
+      ],
+      "steps": [
+        "keep",
+        "families",
+        "due",
+        "resend"
       ]
     },
     {
