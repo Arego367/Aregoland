@@ -77,6 +77,9 @@
 //! Since 4460bq part `reminders` answers too what the local runner's round
 //! does and a fired reminder's words — [`reminder_tick`] — and its block
 //! planner looks the days ahead itself.
+//! Since 4460br it answers the sync's rules too — the immediate sync's gap,
+//! the quiet deferrals, a server answer's next step, the empty plans and the
+//! remembered stamp — [`reminder_sync`].
 //!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
@@ -118,6 +121,7 @@ pub mod invitations;
 pub mod layout;
 pub mod members;
 pub mod received;
+pub mod reminder_sync;
 pub mod reminder_tick;
 pub mod reminders;
 pub mod rewards;

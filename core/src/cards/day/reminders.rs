@@ -1473,6 +1473,13 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         // 4460bq: the local runner's round the web still decided.
         "tickPlan" => Some(super::reminder_tick::tick_plan(a)?),
         "shownText" => Some(super::reminder_tick::shown_text(a)?),
+        // 4460br: the sync (`reminder_sync.rs`).
+        "immediateSync" => Some(super::reminder_sync::immediate_sync(a)),
+        "quietDeferrals" => Some(super::reminder_sync::quiet_deferrals(a)?),
+        "retryStep" => Some(super::reminder_sync::retry_step(a)?),
+        "passPlan" => Some(super::reminder_sync::pass_plan(a)),
+        "serverWay" => Some(super::reminder_sync::server_way(a)),
+        "lastStamp" => Some(super::reminder_sync::last_stamp(a)),
         _ => return Err(CoreError::Format(format!("day reminders: unknown question `{q}`"))),
     })
 }

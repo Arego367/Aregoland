@@ -58,10 +58,13 @@ import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 
 // The rules of what leaves the plan — the shell's entries, the server's
 // times (an opaque hash and the instant), whether a set goes out, the stamp —
-// are card 5's core (`core/src/cards/day/reminders.rs`, cover 4021). Here:
-// the shell bridge, the signed request and its answers, the pacing of the
-// sync (a timer), the quiet periods' end (`reminder-quiet.ts`, shared with
-// the service worker, which has no core).
+// are card 5's core (`core/src/cards/day/reminders.rs`, cover 4021); since
+// 4460br also the immediate sync's gap, the quiet deferrals and their
+// grouping, what a server answer leads to, the empty plans and the remembered
+// stamp (`core/src/cards/day/reminder_sync.rs`). Here: the shell bridge, the
+// signed request and the reading of its answer, the timers, the in-memory
+// memory of the last set sent, the quiet periods' end (`reminder-quiet.ts`,
+// shared with the service worker, which has no core).
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
@@ -70,17 +73,10 @@ const NOTIF_KEY = 'aregoland_notifications';
 // Abgelaufene Einträge im lokalen Plan wegräumen, sobald sie älter als ein Tag
 // sind (der Wecker/Läufer hat sie dann längst abgearbeitet).
 const PRUNE_AFTER_MS = 24 * 60 * 60_000;
-// 1243: Mindestpause zwischen zwei SOFORTIGEN (nicht entprellten) Abgleichen —
-// die Untergrenze, die dem Weg beim Verstecken bisher fehlte.
-export const MIN_IMMEDIATE_SYNC_INTERVAL_MS = 5_000;
 
-/** Master-Push-Schalter aus den Benachrichtigungs-Einstellungen (Default an). */
-function isMasterPushOn(): boolean {
-  try {
-    return JSON.parse(localStorage.getItem(NOTIF_KEY) ?? '{}').push ?? defaultPushEnabled();
-  } catch {
-    return defaultPushEnabled();
-  }
+/** Was der Kern für den Master-Push-Schalter liest (der Text, die Vorgabe). */
+function pushInputs(): { notif: string | null; pushDefault: boolean } {
+  return { notif: localStorage.getItem(NOTIF_KEY), pushDefault: defaultPushEnabled() };
 }
 
 /**
@@ -220,12 +216,8 @@ export function planImmediateSync(opts: {
   lastSyncAt: number;
   trailingPending: boolean;
 }): number | null {
-  const since = opts.now - opts.lastSyncAt;
-  if (since >= MIN_IMMEDIATE_SYNC_INTERVAL_MS) return 0;
-  if (opts.trailingPending) return null;
-  // Uhr-Sprung rückwärts (`since` negativ) darf den Nachlauf nicht ins Weite
-  // schieben — länger als die Pause selbst wartet er nie.
-  return Math.min(MIN_IMMEDIATE_SYNC_INTERVAL_MS - since, MIN_IMMEDIATE_SYNC_INTERVAL_MS);
+  // Uhr-Sprung rückwärts: länger als die Pause selbst wartet er nie (der Kern).
+  return askDay<number | null>('reminders', 'immediateSync', opts);
 }
 
 /**
@@ -257,8 +249,7 @@ export const REMINDER_SYNC_STAMP_KEY = localKey('aregoland_reminder_sync_stamp',
 });
 
 function loadLastStamp(): number {
-  const n = Number(readLocal(REMINDER_SYNC_STAMP_KEY));
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  return askDay<number>('reminders', 'lastStamp', { text: readLocal(REMINDER_SYNC_STAMP_KEY) });
 }
 
 /** Den nächsten Stempel vergeben und merken. */
@@ -283,22 +274,32 @@ export function selectQuietDeferrals(
   now: number,
   catchUpMs = PRUNE_AFTER_MS,
 ): { entry: StoredReminder; until: number }[] {
-  const out: { entry: StoredReminder; until: number }[] = [];
-  if (windows.length === 0) return out;
-  for (const r of all) {
-    if (typeof r?.fireAt !== 'number' || r.fireAt > now || r.fireAt < now - catchUpMs) continue;
-    const end = quietEndAt(windows, r.fireAt);
-    if (end !== null && end > now) out.push({ entry: r, until: end });
-  }
-  return out;
+  return askQuietDeferrals(all, windows, now, catchUpMs).picks;
+}
+
+type QuietDeferrals = {
+  picks: { entry: StoredReminder; until: number }[];
+  groups: { until: number; entries: StoredReminder[] }[];
+};
+
+/** Die Kandidaten sagt der Kern, das Ende ihrer Ruhezeit diese Seite (2944d #10). */
+function askQuietDeferrals(
+  all: readonly StoredReminder[],
+  windows: readonly QuietWindowLite[],
+  now: number,
+  catchUpMs: number,
+): QuietDeferrals {
+  const args = { all, windowCount: windows.length, now, catchUp: catchUpMs };
+  const first = askDay<QuietDeferrals | { need: number[] }>('reminders', 'quietDeferrals', args);
+  if (!('need' in first)) return first;
+  const ends = first.need.map((at) => quietEndAt(windows, at));
+  return askDay<QuietDeferrals>('reminders', 'quietDeferrals', { ...args, ends });
 }
 
 /** Die Verschiebung schreiben — gruppiert nach Ende (meist eins). */
 async function applyQuietDeferrals(now: number): Promise<void> {
-  const picks = selectQuietDeferrals(await readAllReminders(), armedQuietWindows(), now);
-  const byEnd = new Map<number, StoredReminder[]>();
-  for (const p of picks) byEnd.set(p.until, [...(byEnd.get(p.until) ?? []), p.entry]);
-  for (const [until, entries] of byEnd) await deferReminders(entries, until);
+  const { groups } = askQuietDeferrals(await readAllReminders(), armedQuietWindows(), now, PRUNE_AFTER_MS);
+  for (const { until, entries } of groups) await deferReminders(entries, until);
 }
 
 /** Antwort des Servers auf einen Satz, so weit sie hier zählt. */
@@ -368,23 +369,31 @@ async function postWithRetry(
   let expiredRetried = false;
   for (let attempt = 0; attempt < 5; attempt++) {
     const outcome = await postReminders(deviceId, signingKey, list, ts, publicKeyJwk);
-    if (outcome === 'ok') return true;
-    if (outcome === 'stale') return 'stale';
-    // Der gemerkte Stempel liegt weit vor der Uhr (die Uhr ging einmal vor und
-    // wurde zurückgestellt) → jeder weitere Stempel wäre „abgelaufen". Einmal
-    // auf die jetzige Uhr zurücksetzen und erneut.
-    if (outcome === 'expired' && !expiredRetried && ts > Date.now() + 60_000) {
+    // Was die Antwort heißt, sagt der Kern: fertig, neu lesen, den gemerkten
+    // Stempel einmal auf die Uhr zurück, die nähere Hälfte, abgewiesen.
+    const step = askDay<
+      | { do: 'ok' }
+      | { do: 'stale' }
+      | { do: 'reset'; stampTo: number; again: boolean }
+      | { do: 'halve'; list: { id: string; fireAt: number }[]; again: boolean }
+      | { do: 'refused'; reason: string }
+    >('reminders', 'retryStep', { outcome, attempt, expiredRetried, ts, now: Date.now(), list });
+    if (step.do === 'ok') return true;
+    if (step.do === 'stale') return 'stale';
+    if (step.do === 'reset') {
       expiredRetried = true;
-      writeLocal(REMINDER_SYNC_STAMP_KEY, String(Date.now() - 1));
+      writeLocal(REMINDER_SYNC_STAMP_KEY, String(step.stampTo));
       ts = takeStamp();
-      continue;
+      if (step.again) continue;
+      return false;
     }
-    if (outcome === 'tooLarge' && list.length > 1) {
-      list = [...list].sort((a, b) => a.fireAt - b.fireAt).slice(0, Math.ceil(list.length / 2));
+    if (step.do === 'halve') {
+      list = step.list;
       ts = takeStamp();
-      continue;
+      if (step.again) continue;
+      return false;
     }
-    logDiag('day', 'reminder times → server abgewiesen', `grund=${outcome}`);
+    logDiag('day', 'reminder times → server abgewiesen', `grund=${step.reason}`);
     return false;
   }
   return false;
@@ -481,18 +490,22 @@ async function syncPass(deviceId: string, signingKey: SigningKey, publicKeyJwk?:
     // spiegelt der nächste Abgleich ihn wieder. Ans Netz geht nichts (der
     // Netz-Riegel der Sperre ließe es ohnehin nicht durch).
     if (!cardsReady()) await whenCards();
-    if (isDeviceLocked()) {
+    const pass = askDay<{ do: 'locked' | 'plan' } | { do: 'pushOff'; note: string }>('reminders', 'passPlan', {
+      locked: isDeviceLocked(),
+      ...pushInputs(),
+    });
+    if (pass.do === 'locked') {
       await syncReminderTitlesToNative([]);
       return false;
     }
     // Der Stempel wird vergeben, BEVOR der Plan gelesen wird (siehe
     // `nextReminderStamp`).
     const stamp = takeStamp();
-    if (!isMasterPushOn()) {
+    if (pass.do === 'pushOff') {
       // Push aus → beide Ziele räumen: der Server soll nicht mehr wecken, und
       // die Hülle braucht keinen Plan mehr vorzuhalten.
       await syncReminderTitlesToNative([]);
-      return await sendReminderSet(deviceId, signingKey, [], 'push=off', stamp, publicKeyJwk);
+      return await sendReminderSet(deviceId, signingKey, [], pass.note, stamp, publicKeyJwk);
     }
     const now = Date.now();
     // Abgelaufenes wegräumen, bevor gelesen wird — in den eigenen Apps löscht
@@ -513,13 +526,13 @@ async function syncPass(deviceId: string, signingKey: SigningKey, publicKeyJwk?:
 
     // 2. AN DEN SERVER: nur, wenn dieses Gerät sonst gar nicht geweckt würde.
     //    Sonst geht ein LEERER Satz raus — der Server räumt seine Liste damit.
-    const wantServer = needsServerSchedule({
+    const way = askDay<{ server: boolean; note: string }>('reminders', 'serverWay', {
       nativeLocal,
       androidShell: hasTauriAndroidShell(),
       webPush: isWebPushSupported(),
     });
-    if (!wantServer) {
-      return await sendReminderSet(deviceId, signingKey, [], `lokal=${nativeLocal ? 'huelle' : 'geraet'}`, stamp, publicKeyJwk);
+    if (!way.server) {
+      return await sendReminderSet(deviceId, signingKey, [], way.note, stamp, publicKeyJwk);
     }
 
     // An opaque SHA-256 of each id and the instant, each id once, at most 500.
