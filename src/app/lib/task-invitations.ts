@@ -257,14 +257,8 @@ export function taskInviteFor<M extends TaskInviteMessage | TaskListInviteMessag
  * outbox delivers each group on its own; an empty group is left out.
  */
 export function taskInviteGroups<M extends TaskInviteMessage | TaskListInviteMessage>(msg: M, recipientDeviceIds: string[]): Array<{ msg: M; recipientDeviceIds: string[] }> {
-  const groups: Array<{ msg: M; recipientDeviceIds: string[] }> = [];
-  for (const to of recipientDeviceIds) {
-    const wire = taskInviteFor(msg, to);
-    const g = groups.find((x) => !!x.msg.viewer === !!wire.viewer);
-    if (g) g.recipientDeviceIds.push(to);
-    else groups.push({ msg: wire, recipientDeviceIds: [to] });
-  }
-  return groups;
+  // 4460au: the grouping is the core's (`task_messages.rs`).
+  return askTasks<Array<{ msg: M; recipientDeviceIds: string[] }>>("groups", { msg, recipients: recipientDeviceIds });
 }
 
 /**
@@ -845,6 +839,8 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
     }
     // Sent a moment ago and waiting for its receipt: not again yet. It already
     // went out once, so nothing behind it overtakes it — `continue`.
+    // (4460au: the loop's own control — next entry or stop the room — stays
+    // here with the sends; what clears an entry is the core's `after`.)
     if (ok === "not-due") continue;
     if (!ok) break;
     // 1975: WAS DEN EINTRAG RÄUMT, WIRD JE ZIEL UND BEI JEDEM DURCHLAUF NEU
@@ -1182,9 +1178,12 @@ export function isListPeer(
   list: { invitedBy?: string; invitedMembers?: { deviceId: string }[] } | undefined,
   transportPeerId: string | null,
 ): boolean {
-  if (!list || !transportPeerId) return false;
-  if (list.invitedBy && isSenderAccountProven(list.invitedBy, transportPeerId)) return true;
-  return (list.invitedMembers ?? []).some((m) => isSenderAccountProven(m.deviceId, transportPeerId));
+  // 4460au: whose proof counts is the core's (owner first, then the
+  // members); the proofs are card 4's, asked in that order.
+  const { ids, broken } = askTasks<{ ids: string[]; broken?: true }>("listPeerIds", { list, peer: transportPeerId });
+  if (ids.some((id) => isSenderAccountProven(id, transportPeerId as string))) return true;
+  if (broken) throw new TypeError("isListPeer: a member that cannot be read");
+  return false;
 }
 
 /**
@@ -1305,7 +1304,7 @@ export type DeclineOutcome = DeclineApplied | "unproven";
 
 /** Whether a leave's outcome is an end state the receipt may confirm (5314). */
 export function declineFiled(outcome: DeclineOutcome): boolean {
-  return outcome !== "unproven" && outcome !== "absent";
+  return askTasks<boolean>("declineFiled", { outcome });
 }
 
 /**

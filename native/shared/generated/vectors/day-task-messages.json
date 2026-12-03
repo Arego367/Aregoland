@@ -1,0 +1,711 @@
+{
+  "me": "me0me0me0me0me0me0me0me0",
+  "note": "Card 5 task messages (4460au): each scenario starts on an empty store with seed; each step is question q of part taskinvites, the argument text a and the answer text r the core must give (src/app/lib/day-core.ts marks undefined and non-finite numbers), the web events ev and the whole store after.",
+  "scenarios": [
+    {
+      "name": "removal: own task to its members",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t1\",\"title\":\"T t1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t1\",\"title\":\"T t1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"}]},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed",
+            "aregoland-withdrawal-echo-changed",
+            "aregoland-send-task-invite-revoke {\"msg\":{\"_t\":\"task_invite_revoke\",\"taskId\":\"t1\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"revoke\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"],\"echo\":{\"listId\":{\"\\u0000u\":1},\"dueDate\":{\"\\u0000u\":1},\"recurring\":false,\"color\":{\"\\u0000u\":1}}}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: own task with viewers",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t2\",\"title\":\"T t2\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"}],\"viewers\":[\"vvvv3333vvvv3333vvvv3333\",\"aaaa1111aaaa1111aaaa1111\",\"me0me0me0me0me0me0me0me0\",\"\",\"vvvv3333vvvv3333vvvv3333\",\"wwww4444wwww4444wwww4444\"]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t2\",\"title\":\"T t2\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"}],\"viewers\":[\"vvvv3333vvvv3333vvvv3333\",\"aaaa1111aaaa1111aaaa1111\",\"me0me0me0me0me0me0me0me0\",\"\",\"vvvv3333vvvv3333vvvv3333\",\"wwww4444wwww4444wwww4444\"]},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed",
+            "aregoland-withdrawal-echo-changed",
+            "aregoland-send-task-invite-revoke {\"msg\":{\"_t\":\"task_invite_revoke\",\"taskId\":\"t2\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\",\"vvvv3333vvvv3333vvvv3333\",\"wwww4444wwww4444wwww4444\"]}"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"revoke\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"vvvv3333vvvv3333vvvv3333\",\"wwww4444wwww4444wwww4444\"],\"echo\":{\"listId\":{\"\\u0000u\":1},\"dueDate\":{\"\\u0000u\":1},\"recurring\":false,\"color\":{\"\\u0000u\":1}}}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: own group task, viewers only",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t3\",\"title\":\"T t3\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"viewers\":[\"vvvv3333vvvv3333vvvv3333\",\"wwww4444wwww4444wwww4444\"]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t3\",\"title\":\"T t3\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"viewers\":[\"vvvv3333vvvv3333vvvv3333\",\"wwww4444wwww4444wwww4444\"]},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed",
+            "aregoland-withdrawal-echo-changed",
+            "aregoland-send-task-invite-revoke {\"msg\":{\"_t\":\"task_invite_revoke\",\"taskId\":\"t3\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"vvvv3333vvvv3333vvvv3333\",\"wwww4444wwww4444wwww4444\"]}"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"revoke\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"recipients\":[\"vvvv3333vvvv3333vvvv3333\",\"wwww4444wwww4444wwww4444\"],\"echo\":{\"listId\":{\"\\u0000u\":1},\"dueDate\":{\"\\u0000u\":1},\"recurring\":false,\"color\":{\"\\u0000u\":1}}}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: own task sent as its invitedBy",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t4\",\"title\":\"T t4\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"me0me0me0me0me0me0me0me0\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"}],\"listId\":\"l9\",\"dueDate\":\"2026-10-30\",\"recurrence\":{\"freq\":\"weekly\"},\"color\":\"blue\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t4\",\"title\":\"T t4\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"me0me0me0me0me0me0me0me0\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"}],\"listId\":\"l9\",\"dueDate\":\"2026-10-30\",\"recurrence\":{\"freq\":\"weekly\"},\"color\":\"blue\"},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed",
+            "aregoland-withdrawal-echo-changed",
+            "aregoland-send-task-invite-revoke {\"msg\":{\"_t\":\"task_invite_revoke\",\"taskId\":\"t4\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\"]}"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"revoke\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"recipients\":[\"aaaa1111aaaa1111aaaa1111\"],\"echo\":{\"listId\":\"l9\",\"dueDate\":\"2026-10-30\",\"recurring\":true,\"color\":\"blue\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: own task, only me",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t5\",\"title\":\"T t5\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t5\",\"title\":\"T t5\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"}]},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: no members, no viewers",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t6\",\"title\":\"T t6\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t6\",\"title\":\"T t6\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\"},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: empty members, empty viewers",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t7\",\"title\":\"T t7\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[],\"viewers\":[]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t7\",\"title\":\"T t7\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[],\"viewers\":[]},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: invited, my entry named",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t8\",\"title\":\"T t8\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\",\"name\":\"Ich\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t8\",\"title\":\"T t8\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\",\"name\":\"Ich\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed",
+            "aregoland-send-task-invite-decline {\"msg\":{\"_t\":\"task_invite_decline\",\"taskId\":\"t8\",\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"decline\",\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\",\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: invited, my entry without a name",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t9\",\"title\":\"T t9\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t9\",\"title\":\"T t9\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed",
+            "aregoland-send-task-invite-decline {\"msg\":{\"_t\":\"task_invite_decline\",\"taskId\":\"t9\",\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Mia\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"decline\",\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"nameOf\":\"me0me0me0me0me0me0me0me0\",\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: invited, no entry of mine",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t10\",\"title\":\"T t10\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"},{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t10\",\"title\":\"T t10\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"},{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"}]},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed",
+            "aregoland-send-task-invite-decline {\"msg\":{\"_t\":\"task_invite_decline\",\"taskId\":\"t10\",\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Mia\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"decline\",\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"nameOf\":{\"\\u0000u\":1},\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: invited, an entry without device",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t11\",\"title\":\"T t11\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\",\"name\":null}]}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t11\",\"title\":\"T t11\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\",\"name\":null}]},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed",
+            "aregoland-send-task-invite-decline {\"msg\":{\"_t\":\"task_invite_decline\",\"taskId\":\"t11\",\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Mia\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"decline\",\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"nameOf\":\"me0me0me0me0me0me0me0me0\",\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: a task I only look at",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t12\",\"title\":\"T t12\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"}],\"viewer\":true}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t12\",\"title\":\"T t12\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"}],\"viewer\":true},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "removal: viewer of my own group task",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_tasks": "[{\"id\":\"t13\",\"title\":\"T t13\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"viewers\":[\"vvvv3333vvvv3333vvvv3333\"],\"viewer\":true}]"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"t13\",\"title\":\"T t13\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"viewers\":[\"vvvv3333vvvv3333vvvv3333\"],\"viewer\":true},\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-tasks-changed"
+          ],
+          "q": "removal",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "list: own shared list",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_task_lists": "[{\"id\":\"l1\",\"title\":\"Einkauf\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]}]",
+        "aregoland_tasks": "[{\"id\":\"i1\",\"title\":\"T i1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"listId\":\"l1\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"list\":{\"id\":\"l1\",\"title\":\"Einkauf\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"origin\":\"deleted\",\"ids\":[\"aaaa1111aaaa1111aaaa1111\",\"me0me0me0me0me0me0me0me0\",\"bbbb2222bbbb2222bbbb2222\"],\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-task-lists-changed",
+            "aregoland-tasks-changed",
+            "aregoland-withdrawal-echo-changed",
+            "aregoland-send-task-list-invite-revoke {\"msg\":{\"_t\":\"task_list_invite_revoke\",\"listId\":\"l1\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}"
+          ],
+          "q": "listRevoke",
+          "r": "{\"v\":{\"way\":\"revoke\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"],\"echo\":true}}"
+        }
+      ]
+    },
+    {
+      "name": "list: own list with viewers",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_task_lists": "[{\"id\":\"l2\",\"title\":\"Ferien\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"}],\"viewers\":[\"vvvv3333vvvv3333vvvv3333\",\"aaaa1111aaaa1111aaaa1111\",\"\"]}]",
+        "aregoland_tasks": "[{\"id\":\"i1\",\"title\":\"T i1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"listId\":\"l2\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"list\":{\"id\":\"l2\",\"title\":\"Ferien\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"}],\"viewers\":[\"vvvv3333vvvv3333vvvv3333\",\"aaaa1111aaaa1111aaaa1111\",\"\"]},\"origin\":\"deleted\",\"ids\":[\"aaaa1111aaaa1111aaaa1111\",\"vvvv3333vvvv3333vvvv3333\"],\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-task-lists-changed",
+            "aregoland-tasks-changed",
+            "aregoland-withdrawal-echo-changed",
+            "aregoland-send-task-list-invite-revoke {\"msg\":{\"_t\":\"task_list_invite_revoke\",\"listId\":\"l2\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\",\"vvvv3333vvvv3333vvvv3333\"]}"
+          ],
+          "q": "listRevoke",
+          "r": "{\"v\":{\"way\":\"revoke\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"vvvv3333vvvv3333vvvv3333\"],\"echo\":true}}"
+        }
+      ]
+    },
+    {
+      "name": "list: own group list, viewers only",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_task_lists": "[{\"id\":\"l3\",\"title\":\"Gruppe\",\"viewers\":[\"vvvv3333vvvv3333vvvv3333\"]}]",
+        "aregoland_tasks": "[{\"id\":\"i1\",\"title\":\"T i1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"listId\":\"l3\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"list\":{\"id\":\"l3\",\"title\":\"Gruppe\",\"viewers\":[\"vvvv3333vvvv3333vvvv3333\"]},\"origin\":\"deleted\",\"ids\":[\"vvvv3333vvvv3333vvvv3333\"],\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-task-lists-changed",
+            "aregoland-tasks-changed",
+            "aregoland-withdrawal-echo-changed",
+            "aregoland-send-task-list-invite-revoke {\"msg\":{\"_t\":\"task_list_invite_revoke\",\"listId\":\"l3\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"vvvv3333vvvv3333vvvv3333\"]}"
+          ],
+          "q": "listRevoke",
+          "r": "{\"v\":{\"way\":\"revoke\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"recipients\":[\"vvvv3333vvvv3333vvvv3333\"],\"echo\":true}}"
+        }
+      ]
+    },
+    {
+      "name": "list: a list I was invited to",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_task_lists": "[{\"id\":\"l4\",\"title\":\"Fremd\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"}]}]",
+        "aregoland_tasks": "[{\"id\":\"i1\",\"title\":\"T i1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"listId\":\"l4\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"list\":{\"id\":\"l4\",\"title\":\"Fremd\",\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"}]},\"origin\":\"deleted\",\"ids\":[\"aaaa1111aaaa1111aaaa1111\",\"me0me0me0me0me0me0me0me0\"],\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-task-lists-changed",
+            "aregoland-tasks-changed"
+          ],
+          "q": "listRevoke",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "list: own list, created here as me",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_task_lists": "[{\"id\":\"l5\",\"title\":\"Ich\",\"invitedBy\":\"me0me0me0me0me0me0me0me0\",\"invitedMembers\":[{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]}]",
+        "aregoland_tasks": "[{\"id\":\"i1\",\"title\":\"T i1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"listId\":\"l5\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"list\":{\"id\":\"l5\",\"title\":\"Ich\",\"invitedBy\":\"me0me0me0me0me0me0me0me0\",\"invitedMembers\":[{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"origin\":\"deleted\",\"ids\":[\"bbbb2222bbbb2222bbbb2222\"],\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-task-lists-changed",
+            "aregoland-tasks-changed",
+            "aregoland-withdrawal-echo-changed",
+            "aregoland-send-task-list-invite-revoke {\"msg\":{\"_t\":\"task_list_invite_revoke\",\"listId\":\"l5\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-21T12:00:00.000Z\"},\"recipientDeviceIds\":[\"bbbb2222bbbb2222bbbb2222\"]}"
+          ],
+          "q": "listRevoke",
+          "r": "{\"v\":{\"way\":\"revoke\",\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"recipients\":[\"bbbb2222bbbb2222bbbb2222\"],\"echo\":true}}"
+        }
+      ]
+    },
+    {
+      "name": "list: own list, only me",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_task_lists": "[{\"id\":\"l6\",\"title\":\"Allein\",\"invitedMembers\":[{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"}]}]",
+        "aregoland_tasks": "[{\"id\":\"i1\",\"title\":\"T i1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"listId\":\"l6\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"list\":{\"id\":\"l6\",\"title\":\"Allein\",\"invitedMembers\":[{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"status\":\"open\"}]},\"origin\":\"deleted\",\"ids\":[\"me0me0me0me0me0me0me0me0\"],\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-task-lists-changed",
+            "aregoland-tasks-changed"
+          ],
+          "q": "listRevoke",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "list: a private list",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}",
+        "aregoland_task_lists": "[{\"id\":\"l7\",\"title\":\"Privat\"}]",
+        "aregoland_tasks": "[{\"id\":\"i1\",\"title\":\"T i1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"listId\":\"l7\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"list\":{\"id\":\"l7\",\"title\":\"Privat\"},\"origin\":\"deleted\",\"ids\":[],\"me\":\"me0me0me0me0me0me0me0me0\",\"own\":[\"me0me0me0me0me0me0me0me0\"]}",
+          "after": {},
+          "ev": [
+            "aregoland-task-lists-changed",
+            "aregoland-tasks-changed"
+          ],
+          "q": "listRevoke",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "invite groups",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}"
+      },
+      "steps": [
+        {
+          "a": "{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}],\"viewers\":[]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\"},\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}",
+          "after": {},
+          "ev": [],
+          "q": "groups",
+          "r": "{\"v\":[{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}]}"
+        },
+        {
+          "a": "{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}],\"viewers\":[\"vvvv3333vvvv3333vvvv3333\"]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\"},\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"vvvv3333vvvv3333vvvv3333\",\"bbbb2222bbbb2222bbbb2222\"]}",
+          "after": {},
+          "ev": [],
+          "q": "groups",
+          "r": "{\"v\":[{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]},{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"viewer\":true},\"recipientDeviceIds\":[\"vvvv3333vvvv3333vvvv3333\"]}]}"
+        },
+        {
+          "a": "{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}],\"viewers\":[\"vvvv3333vvvv3333vvvv3333\",\"wwww4444wwww4444wwww4444\"]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\"},\"recipients\":[\"vvvv3333vvvv3333vvvv3333\",\"aaaa1111aaaa1111aaaa1111\",\"wwww4444wwww4444wwww4444\"]}",
+          "after": {},
+          "ev": [],
+          "q": "groups",
+          "r": "{\"v\":[{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"viewer\":true},\"recipientDeviceIds\":[\"vvvv3333vvvv3333vvvv3333\",\"wwww4444wwww4444wwww4444\"]},{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\"]}]}"
+        },
+        {
+          "a": "{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}],\"viewers\":[\"vvvv3333vvvv3333vvvv3333\"]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\"},\"recipients\":[\"vvvv3333vvvv3333vvvv3333\"]}",
+          "after": {},
+          "ev": [],
+          "q": "groups",
+          "r": "{\"v\":[{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"viewer\":true},\"recipientDeviceIds\":[\"vvvv3333vvvv3333vvvv3333\"]}]}"
+        },
+        {
+          "a": "{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}],\"viewers\":[]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\"},\"recipients\":[]}",
+          "after": {},
+          "ev": [],
+          "q": "groups",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}],\"viewers\":[\"vvvv3333vvvv3333vvvv3333\"]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\"},\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"aaaa1111aaaa1111aaaa1111\",\"vvvv3333vvvv3333vvvv3333\",\"vvvv3333vvvv3333vvvv3333\"]}",
+          "after": {},
+          "ev": [],
+          "q": "groups",
+          "r": "{\"v\":[{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\"},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\",\"aaaa1111aaaa1111aaaa1111\"]},{\"msg\":{\"_t\":\"task_invite\",\"taskId\":\"g1\",\"task\":{\"id\":\"g1\",\"title\":\"T g1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"aaaa1111aaaa1111aaaa1111\",\"status\":\"open\"},{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"senderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"viewer\":true},\"recipientDeviceIds\":[\"vvvv3333vvvv3333vvvv3333\",\"vvvv3333vvvv3333vvvv3333\"]}]}"
+        },
+        {
+          "a": "{\"msg\":{\"_t\":\"task_list_invite\",\"listId\":\"l1\",\"list\":{\"id\":\"l1\",\"viewers\":[\"vvvv3333vvvv3333vvvv3333\"]}},\"recipients\":[\"vvvv3333vvvv3333vvvv3333\",\"aaaa1111aaaa1111aaaa1111\"]}",
+          "after": {},
+          "ev": [],
+          "q": "groups",
+          "r": "{\"v\":[{\"msg\":{\"_t\":\"task_list_invite\",\"listId\":\"l1\",\"list\":{\"id\":\"l1\"},\"viewer\":true},\"recipientDeviceIds\":[\"vvvv3333vvvv3333vvvv3333\"]},{\"msg\":{\"_t\":\"task_list_invite\",\"listId\":\"l1\",\"list\":{\"id\":\"l1\"}},\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\"]}]}"
+        },
+        {
+          "a": "{\"msg\":null,\"recipients\":[\"aaaa1111aaaa1111aaaa1111\"]}",
+          "after": {},
+          "ev": [],
+          "q": "groups",
+          "r": "{\"v\":[{\"msg\":null,\"recipientDeviceIds\":[\"aaaa1111aaaa1111aaaa1111\"]}]}"
+        },
+        {
+          "a": "{\"msg\":null,\"recipients\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}",
+          "after": {},
+          "ev": [],
+          "q": "groups",
+          "r": "{\"throws\":\"TypeError\"}"
+        }
+      ]
+    },
+    {
+      "name": "list peers",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}"
+      },
+      "steps": [
+        {
+          "a": "{\"list\":{\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"peer\":\"aaaa1111aaaa1111aaaa1111\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"peer\":\"bbbb2222bbbb2222bbbb2222\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"}]},\"peer\":\"wwww4444wwww4444wwww4444\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"]}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedMembers\":[{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"},{\"deviceId\":\"vvvv3333vvvv3333vvvv3333\",\"status\":\"open\"}]},\"peer\":\"vvvv3333vvvv3333vvvv3333\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[\"bbbb2222bbbb2222bbbb2222\",\"vvvv3333vvvv3333vvvv3333\"]}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedBy\":\"\",\"invitedMembers\":[]},\"peer\":\"aaaa1111aaaa1111aaaa1111\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[]}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\"},\"peer\":\"aaaa1111aaaa1111aaaa1111\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[\"aaaa1111aaaa1111aaaa1111\"]}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[null]},\"peer\":\"aaaa1111aaaa1111aaaa1111\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[\"aaaa1111aaaa1111aaaa1111\"],\"broken\":true}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[null]},\"peer\":\"bbbb2222bbbb2222bbbb2222\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[\"aaaa1111aaaa1111aaaa1111\"],\"broken\":true}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":[{\"deviceId\":\"bbbb2222bbbb2222bbbb2222\",\"status\":\"open\"},null,{\"deviceId\":\"vvvv3333vvvv3333vvvv3333\",\"status\":\"open\"}]},\"peer\":\"bbbb2222bbbb2222bbbb2222\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[\"aaaa1111aaaa1111aaaa1111\",\"bbbb2222bbbb2222bbbb2222\"],\"broken\":true}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":\"xy\"},\"peer\":\"bbbb2222bbbb2222bbbb2222\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[\"aaaa1111aaaa1111aaaa1111\"],\"broken\":true}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\",\"invitedMembers\":{\"length\":1}},\"peer\":\"bbbb2222bbbb2222bbbb2222\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[\"aaaa1111aaaa1111aaaa1111\"],\"broken\":true}}"
+        },
+        {
+          "a": "{\"list\":{\"\\u0000u\":1},\"peer\":\"aaaa1111aaaa1111aaaa1111\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[]}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\"},\"peer\":null}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[]}}"
+        },
+        {
+          "a": "{\"list\":{\"invitedBy\":\"aaaa1111aaaa1111aaaa1111\"},\"peer\":\"\"}",
+          "after": {},
+          "ev": [],
+          "q": "listPeerIds",
+          "r": "{\"v\":{\"ids\":[]}}"
+        }
+      ]
+    },
+    {
+      "name": "decline filed",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}"
+      },
+      "steps": [
+        {
+          "a": "{\"outcome\":\"applied\"}",
+          "after": {},
+          "ev": [],
+          "q": "declineFiled",
+          "r": "{\"v\":true}"
+        },
+        {
+          "a": "{\"outcome\":\"already\"}",
+          "after": {},
+          "ev": [],
+          "q": "declineFiled",
+          "r": "{\"v\":true}"
+        },
+        {
+          "a": "{\"outcome\":\"stale\"}",
+          "after": {},
+          "ev": [],
+          "q": "declineFiled",
+          "r": "{\"v\":true}"
+        },
+        {
+          "a": "{\"outcome\":\"gone\"}",
+          "after": {},
+          "ev": [],
+          "q": "declineFiled",
+          "r": "{\"v\":true}"
+        },
+        {
+          "a": "{\"outcome\":\"absent\"}",
+          "after": {},
+          "ev": [],
+          "q": "declineFiled",
+          "r": "{\"v\":false}"
+        },
+        {
+          "a": "{\"outcome\":\"unproven\"}",
+          "after": {},
+          "ev": [],
+          "q": "declineFiled",
+          "r": "{\"v\":false}"
+        },
+        {
+          "a": "{\"outcome\":{\"\\u0000u\":1}}",
+          "after": {},
+          "ev": [],
+          "q": "declineFiled",
+          "r": "{\"v\":true}"
+        },
+        {
+          "a": "{\"outcome\":\"x\"}",
+          "after": {},
+          "ev": [],
+          "q": "declineFiled",
+          "r": "{\"v\":true}"
+        }
+      ]
+    },
+    {
+      "name": "nudge",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me0me0me0me0me0me0me0me0\",\"displayName\":\"Mia\"}"
+      },
+      "steps": [
+        {
+          "a": "{\"task\":{\"id\":\"n1\",\"title\":\"T n1\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\"}}",
+          "after": {},
+          "ev": [],
+          "q": "nudge",
+          "r": "{\"v\":\"schedule\"}"
+        },
+        {
+          "a": "{\"task\":{\"id\":\"n2\",\"title\":\"T n2\",\"status\":\"done\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\"}}",
+          "after": {},
+          "ev": [],
+          "q": "nudge",
+          "r": "{\"v\":\"cancel\"}"
+        },
+        {
+          "a": "{\"task\":{\"id\":\"n3\",\"title\":\"T n3\",\"status\":\"snoozed\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\"}}",
+          "after": {},
+          "ev": [],
+          "q": "nudge",
+          "r": "{\"v\":\"cancel\"}"
+        },
+        {
+          "a": "{\"task\":{\"id\":\"n4\",\"title\":\"T n4\",\"status\":\"done\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"recurrence\":{\"freq\":\"daily\"}}}",
+          "after": {},
+          "ev": [],
+          "q": "nudge",
+          "r": "{\"v\":\"keep\"}"
+        },
+        {
+          "a": "{\"task\":{\"id\":\"n5\",\"title\":\"T n5\",\"status\":\"open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"recurrence\":{\"freq\":\"daily\"}}}",
+          "after": {},
+          "ev": [],
+          "q": "nudge",
+          "r": "{\"v\":\"schedule\"}"
+        },
+        {
+          "a": "{\"task\":{\"id\":\"n6\",\"title\":\"T n6\",\"status\":\"done\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\",\"recurrence\":null}}",
+          "after": {},
+          "ev": [],
+          "q": "nudge",
+          "r": "{\"v\":\"cancel\"}"
+        },
+        {
+          "a": "{\"task\":{\"id\":\"n7\",\"title\":\"T n7\",\"status\":\"Open\",\"createdAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-01T08:00:00.000Z\"}}",
+          "after": {},
+          "ev": [],
+          "q": "nudge",
+          "r": "{\"v\":\"cancel\"}"
+        },
+        {
+          "a": "{\"task\":null}",
+          "after": {},
+          "ev": [],
+          "q": "nudge",
+          "r": "{\"throws\":\"TypeError\"}"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/tasks.ts",
+    "src/app/lib/task-invitations.ts",
+    "src/app/lib/tasks-sync.ts",
+    "src/app/lib/day-core.ts"
+  ]
+}

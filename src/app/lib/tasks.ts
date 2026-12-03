@@ -109,7 +109,7 @@ import { noteWithdrawalEcho } from "@/app/lib/withdrawal-echo";
 // here in turn — the cycle is not new (this file already reaches it over
 // `calendar-events-store.ts`) and it carries: nothing below runs at load time,
 // only inside functions.
-import { isSenderAccountProven, taskAnswerSilenced, taskViewerTargets } from "@/app/lib/task-invitations";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 
 // Handed on as bindings, not copied at load: `tasks-sync.ts` sits in this
 // file's import cycle, and loaded first it is not evaluated yet here (3421).
@@ -261,6 +261,8 @@ function tasksCall<T>(act: boolean, q: string, args: Record<string, unknown>, pr
 }
 
 const tasksAsk = <T>(q: string, args: Record<string, unknown> = {}): T => tasksCall<T>(false, q, args);
+/** A question of part `taskinvites` (the messages of shared tasks, 4460au). */
+const taskInvitesAsk = <T>(q: string, args: Record<string, unknown>): T => askDay<T>("taskinvites", q, args);
 
 /** A question of a part that runs in the tasks' session (the widget, 4027). */
 export function askInTaskSession<T>(part: DayPart, q: string, args: Record<string, unknown>): T {
@@ -345,65 +347,51 @@ function removeTaskInternal(id: string, notifyInvitees: boolean): void {
  */
 function dispatchInviteRemovalMessages(task: Task): void {
   if (typeof window === "undefined") return;
-  const members = task.invitedMembers ?? [];
-  // 4115t: a group task's viewers hear of the deletion like its members.
-  if (members.length === 0 && !(task.viewers?.length)) return;
   const me = loadIdentity();
   if (!me) return;
-  // 4115t: I only looked at it — nothing of mine goes out, deleting is mine alone.
-  if (taskAnswerSilenced("task_invite_decline", task)) return;
-  // Geteilte Aufgaben replizieren via Geräte-Sync mitsamt `invitedBy`/
-  // `invitedMembers` auf alle eigenen Geräte — die Rollen-Entscheidung und die
-  // gemeldete Identität müssen deshalb KONTO-weit gedacht sein, nicht pro Gerät:
-  // Lösche ich auf dem Zweitgerät, ist `invitedBy` bzw. mein Mitglieder-Eintrag
-  // die deviceId des Erstgeräts, nicht meine eigene.
-  const myIds = new Set<string>([me.deviceId, ...ownDeviceIds()]); // 3301 (H5c): profiles too
-  const others = members
-    .map((m) => m.deviceId)
-    .filter((d) => d && !myIds.has(d));
-  if (task.invitedBy && !myIds.has(task.invitedBy)) {
-    // Ich bin Empfänger: als DER Mitglieder-Eintrag austragen, der mein Konto
-    // vertritt — sonst läuft der Austrag beim Sender ins Leere (kein Eintrag
-    // mit der Zweitgeräte-ID vorhanden).
-    const myEntry = members.find((m) => myIds.has(m.deviceId));
+  // 4460au: who hears of it and how is the core's (part `taskinvites`,
+  // `task_messages.rs`): nothing without members and viewers or for a task I
+  // only looked at (4115t); the roles account-wide (3301 H5c: my devices and
+  // profiles too); a recipient leaves as the member entry of their account;
+  // the creator withdraws as the task's `invitedBy`. Stamping, naming, the
+  // withdrawal's snapshot (2076) and sending stay here.
+  const plan = taskInvitesAsk<
+    | { way: "none" }
+    | { way: "decline"; deviceId: string; name?: ShareableName; nameOf?: string; recipients: string[] }
+    | { way: "revoke"; senderDeviceId: string; recipients: string[]; echo: { listId?: string; dueDate?: string; recurring: boolean; color?: Task["color"] } }
+  >("removal", { task, me: me.deviceId, own: [...ownDeviceIds()] });
+  if (plan.way === "decline") {
     const msg: TaskInviteDeclineMessage = {
       _t: "task_invite_decline",
       taskId: task.id,
-      deviceId: myEntry?.deviceId ?? me.deviceId,
-      name: myEntry?.name ?? ownShareableNameAs(myEntry?.deviceId),
+      deviceId: plan.deviceId,
+      name: "name" in plan ? (plan.name as ShareableName) : ownShareableNameAs(plan.nameOf),
       updatedAt: nowIso(),
     };
-    const recipients = Array.from(new Set([task.invitedBy, ...others]));
     window.dispatchEvent(new CustomEvent("aregoland-send-task-invite-decline", {
-      detail: { msg, recipientDeviceIds: recipients },
+      detail: { msg, recipientDeviceIds: plan.recipients },
     }));
-  } else {
-    others.push(...taskViewerTargets(task, me.deviceId).filter((v) => !others.includes(v)));
-    if (others.length === 0) return;
-    // `senderDeviceId` muss dem `invitedBy` der Empfänger-Kopien entsprechen,
-    // sonst weist `applyRemoteInviteRevoke` den Rückzug als fremd ab.
+  } else if (plan.way === "revoke") {
     const msg: TaskInviteRevokeMessage = {
       _t: "task_invite_revoke",
       taskId: task.id,
-      senderDeviceId: task.invitedBy ?? me.deviceId,
+      senderDeviceId: plan.senderDeviceId,
       origin: "deleted",
       deletedAt: nowIso(),
     };
-    // 2076 (0.1.68): the withdrawn task stays at its place, struck through,
-    // until the withdrawal is over there — the snapshot is what it stands on.
     noteWithdrawalEcho({
       object: "task",
       id: task.id,
       title: task.title,
       at: Date.now(),
-      listId: task.listId,
-      dueDate: task.dueDate,
-      recurring: !!task.recurrence,
-      color: task.color,
+      listId: plan.echo.listId,
+      dueDate: plan.echo.dueDate,
+      recurring: plan.echo.recurring,
+      color: plan.echo.color,
       msg,
     });
     window.dispatchEvent(new CustomEvent("aregoland-send-task-invite-revoke", {
-      detail: { msg, recipientDeviceIds: others },
+      detail: { msg, recipientDeviceIds: plan.recipients },
     }));
   }
 }
@@ -428,28 +416,24 @@ function dispatchListRevokeMessages(
   if (typeof window === "undefined") return;
   const me = loadIdentity();
   if (!me) return;
-  const myIds = new Set<string>([me.deviceId, ...ownDeviceIds()]); // 3301 (H5c): profiles too
-  // Nur der Ersteller darf zurückziehen. Eine selbst angelegte Liste trägt kein
-  // `invitedBy`; eine eingeladene trägt das fremde Ersteller-Konto → dann bin ich
-  // nur Empfänger und schicke nichts.
-  if (list.invitedBy && !myIds.has(list.invitedBy)) return;
-  const others = recipientIds.filter((d) => d && !myIds.has(d));
-  if (others.length === 0) return;
+  // 4460au: only the creator withdraws, never to my own devices — the core's
+  // (`task_messages.rs`); the snapshot (2076) only for a deleted list.
+  const plan = taskInvitesAsk<{ way: "none" } | { way: "revoke"; senderDeviceId: string; recipients: string[]; echo: boolean }>(
+    "listRevoke", { list, origin, ids: recipientIds, me: me.deviceId, own: [...ownDeviceIds()] },
+  );
+  if (plan.way !== "revoke") return;
   const msg: TaskListInviteRevokeMessage = {
     _t: "task_list_invite_revoke",
     listId: list.id,
-    senderDeviceId: list.invitedBy ?? me.deviceId,
+    senderDeviceId: plan.senderDeviceId,
     origin,
     deletedAt: nowIso(),
   };
-  // 2076 (0.1.68): a deleted list stays at its bubble head until its
-  // withdrawal is over there. An un-invitation leaves the list standing — no
-  // snapshot for that.
-  if (origin === "deleted") {
+  if (plan.echo) {
     noteWithdrawalEcho({ object: "task-list", id: list.id, title: list.title, at: Date.now(), msg });
   }
   window.dispatchEvent(new CustomEvent("aregoland-send-task-list-invite-revoke", {
-    detail: { msg, recipientDeviceIds: others },
+    detail: { msg, recipientDeviceIds: plan.recipients },
   }));
 }
 
@@ -606,6 +590,8 @@ export function taskTicksNeeded(task: Pick<Task, "allowMultiTap" | "timesPerDay"
  * 1155b / 5267: the card counts taps (the „2×" pill) — a series with
  * „Mehrmals am Tag erledigen", or a one-off task with „Wie oft am Tag".
  * Shared tasks never count (their state lives in each member's entry).
+ * Kept on the web (4460au): a render-loop twin, asked per card while it
+ * draws; the stored state is the core's `ticks_needed`.
  */
 export function isMultiTapTask(master: Task): boolean {
   if (master.allowMultiTap !== true || (master.invitedMembers?.length ?? 0) > 0) return false;
@@ -618,7 +604,8 @@ export function isMultiTapTask(master: Task): boolean {
  * done by those who do it (moved with „Verschieben": its new day). Only the
  * creator's card shows it („Nicht bis {Uhrzeit} erledigt"); nothing ends by
  * itself. The same rule as the core's `task_deadline` (reminders.rs), which
- * plans the creator's notice; a series gets the notice only (Q1111).
+ * plans the creator's notice; a series gets the notice only (Q1111). Kept on
+ * the web (4460au): a render-loop twin, asked per card while it draws.
  */
 export function taskDeadlinePassed(task: Task, now: Date = new Date()): boolean {
   const bis = task.dueTime;
@@ -730,7 +717,8 @@ function localTodayIso(): string {
 
 /**
  * True, wenn die Aufgabe ein kollaboratives Objekt mit Mitgliedern ist —
- * unabhängig davon, ob ich Sender oder Empfänger bin.
+ * unabhängig davon, ob ich Sender oder Empfänger bin. Kept on the web
+ * (4460au): a render-loop twin of the core's `is_invited`.
  */
 export function isInvitedTask(task: Task): boolean {
   return Array.isArray(task.invitedMembers) && task.invitedMembers.length > 0;

@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/task_messages.rs
++++ b/core/src/cards/day/task_messages.rs
+@@ -124,7 +124,7 @@
+     let mut others: Vec<Jv> = Vec::new();
+     for m in &members {
+         let d = get(Some(m), "deviceId")?;
+-        if truthy(d) && !mine(&ids, d) {
++        if truthy(d) { // mutant 4460au: my own devices hear it too
+             others.push(or_undef(d.cloned()));
+         }
+     }

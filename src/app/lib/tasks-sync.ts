@@ -25,7 +25,7 @@ import {
   cancelTaskReminder,
 } from "@/app/lib/reminder-scheduler";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
-import { afterCards, callSync, removeAfterCards } from "@/app/lib/day-core";
+import { afterCards, askDay, callSync, removeAfterCards } from "@/app/lib/day-core";
 import { cardsReady } from "@/app/lib/core/app-core";
 import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
 import { readLocal, type LocalKey, localKey } from "@/app/lib/local-store";
@@ -189,9 +189,11 @@ export function broadcastTaskListRemove(listId: string): void {
 function reconcileNudge(task: Task) {
   // Snooze/Done sollen den Push abbestellen, offene Tasks bekommen einen frischen Plan.
   // scheduleTaskNudge ruft intern erst cancelTaskNudge — daher idempotent für Updates.
-  if (task.status === 'open') {
+  // 4460au: which of the two is the core's (`task_messages.rs`).
+  const nudge = askDay<"schedule" | "cancel" | "keep">("taskinvites", "nudge", { task });
+  if (nudge === "schedule") {
     scheduleTaskNudge(task).catch(() => {});
-  } else if (!task.recurrence) {
+  } else if (nudge === "cancel") {
     cancelTaskNudge(task.id).catch(() => {});
   }
   // Echter Reminder: Reschedule für jeden Empfangs-Update, sodass

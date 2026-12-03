@@ -1017,7 +1017,7 @@ fn member_ids(item: Option<&Jv>) -> Vec<Jv> {
 /// The group members who may look at the item without being invited: its
 /// `viewers` that are no member and not its owner, each once, without `me`
 /// and my own devices (`own`). An absent or foreign field is none.
-fn viewer_ids(item: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> Vec<Jv> {
+pub(super) fn viewer_ids(item: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> Vec<Jv> {
     let Some(Jv::Arr(l)) = field(item, "viewers") else { return Vec::new() };
     let invited = member_ids(item);
     let owner = field(item, "invitedBy");
@@ -1152,6 +1152,12 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "wire" => Some(wire(a)),
         "viewOnly" => Some(Jv::Bool(view_only(g("item")))),
         "silent" => Some(Jv::Bool(silent(a))),
+        "removal" => Some(super::task_messages::removal(a)?),
+        "listRevoke" => Some(super::task_messages::list_revoke(a)?),
+        "groups" => Some(super::task_messages::groups(a)?),
+        "listPeerIds" => Some(super::task_messages::list_peer_ids(a)?),
+        "declineFiled" => Some(Jv::Bool(super::task_messages::decline_filed(a))),
+        "nudge" => Some(super::task_messages::nudge(a)?),
         other => return Err(CoreError::Format(format!("day taskinvites question: unknown variant `{other}`"))),
     })
 }
