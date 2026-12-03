@@ -427,8 +427,10 @@ export default function OnboardingScreen({ onComplete }: Props) {
   // 1301ab: Beitreten mit dem getippten Kurzcode. Nur der Anker, dessen Code
   // passt, wird genommen; ohne passenden Anker bleibt alles, wie es ist.
   const joinWithDeviceCode = useCallback(() => {
-    if (deviceProcessed.current) return;
+    // 5689r: content-free — which way the tap took (on the phone console).
+    if (deviceProcessed.current) { nativeDeviceLog("pairing: join tapped, already running"); return; }
     const wahl = deviceInbox.current.pick(deviceCode);
+    nativeDeviceLog(`pairing: join tapped pick=${wahl.kind} typed=${deviceCode.length}`);
     if (wahl.kind === "empty") return;
     if (wahl.kind === "only-legacy") { setDeviceLegacySeen(true); return; }
     if (wahl.kind === "no-match") { setDeviceCodeError(t("onboarding.deviceCodeWrong")); return; }
@@ -480,6 +482,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
           // dem Boot so lange einen Erst-Schnappschuss anfordert, bis er ankommt —
           // nicht nur EIN Versuch direkt nach dem Reload.
           markDeviceNeedsInitialSnapshot();
+          nativeDeviceLog(`pairing: linked, confirming to the other device ack=${typeof from === "string" && from ? 1 : 0}`);
           // 602: Dieses Gerät trägt jetzt eine NEUE Identität UND den Konto-Anker
           // (eudi_hash). Die beim App-Start einmalig hochgefahrene Boot-Kette lief
           // aber noch mit dem leeren Einzelkonto (ohne eudi_hash) — der P2P-Geräte-

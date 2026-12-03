@@ -119,6 +119,25 @@ console_show() {
 	echo "— the real app's console lines (AregoPage):"
 	tr -d '\r' <"$CONSOLE" | grep -a '^AregoPage' | grep -av 'Brücke verbunden' | tail -30 | cut -c1-200
 }
+# 5689r: wait until the page wrote a console line matching <regex> (after
+# the line count <from>), at most <secs> seconds; prints the line found.
+console_count() { tr -d '\r' <"$CONSOLE" 2>/dev/null | grep -ac '^AregoPage' || true; }
+console_wait() {
+	local re=$1 secs=$2 from=${3:-0} i line
+	for i in $(seq 1 "$secs"); do
+		line=$(tr -d '\r' <"$CONSOLE" 2>/dev/null | grep -a '^AregoPage' | tail -n +"$((from + 1))" | grep -aE "$re" | tail -1)
+		[ -n "$line" ] && { printf '%s\n' "$line" | cut -c1-200; return 0; }
+		sleep 1
+	done
+	return 1
+}
+fail() {
+	say "FAILED: $*"
+	shot failed
+	h screen --no-shot | head -60
+	console_show
+	exit 1
+}
 shot() {
 	xcrun devicectl device capture screenshot --device "$udid" --destination "$RESULT/iphone-$1.png" >/dev/null 2>&1 &&
 		say "  picture: iphone-$1.png" || say "  no picture ($1)"
@@ -330,7 +349,31 @@ case "$part" in
 		fi
 		must type "$pair" --into "~Code vom anderen Gerät|~Code from the other device"
 		sleep 1
+		# 5689r: the keyboard stays up after typing and covers the lower half of
+		# the SE — a tap on „Verbinden" by its label then landed on the keyboard,
+		# the page never saw it. The keyboard goes first, and the page's own line
+		# („pairing: join tapped …") says whether the tap arrived.
+		try tap "Fertig|Done"
+		sleep 1
+		seen=$(console_count)
 		must tap "Verbinden|Connect"
+		if ! line=$(console_wait 'pairing: join tapped' 15 "$seen"); then
+			say "  the page saw no tap on „Verbinden\" — once more after the enter key"
+			h key enter >/dev/null || true
+			sleep 1
+			try tap "Verbinden|Connect"
+			line=$(console_wait 'pairing: join tapped' 15 "$seen") || fail "the page never saw the tap on „Verbinden\" (no „pairing: join tapped“)"
+		fi
+		say "  page: ${line#AregoPage }"
+		case "$line" in *pick=match*) ;; *) fail "the typed code took no anchor ($line) — take the 6 characters the Linux app shows NOW" ;; esac
+		line=$(console_wait 'pairing: linked|pairing: join failed' 60 "$seen") || fail "no „pairing: linked“ 60 s after the tap"
+		say "  page: ${line#AregoPage }"
+		case "$line" in *'join failed'*) fail "the link failed on the iPhone" ;; esac
+		# the page reloads as a device of the account: the pairing screen must be
+		# GONE — „Menschen" alone proves nothing, the start page lies in the
+		# element tree under the pairing overlay (5689r: a false green)
+		h wait "~Code vom anderen Gerät|~Code from the other device" --gone --secs 60 >/dev/null ||
+			fail "the code screen is still there after „pairing: linked“"
 		# „Neues Gerät — was soll zurückkommen?": everything comes back (3495as)
 		sleep 3
 		try tap "Zurückholen"
