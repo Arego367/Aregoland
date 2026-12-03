@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/answers.rs
++++ b/core/src/cards/day/answers.rs
+@@ -68,7 +68,7 @@
+             for i in iterate(Some(inv))? {
+                 if truthy(me) {
+                     let id = get(Some(&i), "deviceId")?;
+-                    if !same(id, me) {
++                    if true { // mutant 4460j: the decline goes to me too
+                         targets.push(or_undef(id.cloned()));
+                     }
+                 }

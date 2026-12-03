@@ -1,0 +1,990 @@
+{
+  "keys": [
+    "aregoland_calendar_events",
+    "aregoland_calendar_invitations",
+    "aregoland_calendar_proposals_outbox"
+  ],
+  "note": "Card 5 answers (4460j): each scenario starts on an empty store with seed; each step is question q of part alt, the argument text a and the answer text r the core must give (src/app/lib/day-core.ts marks undefined and non-finite numbers), the web events ev (the adapter sends them) and the stored texts after.",
+  "peer": "f00df00df00df00df00df00d",
+  "scenarios": [
+    {
+      "name": "decline 1",
+      "seed": {
+        "aregoland_calendar_invitations": "[{\"eventId\":\"ev-7\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"organizerDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"organizerName\":\"Ute\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-20T10:00:00.000Z\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"invite-ev-7\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"organizerDeviceId\":\"beefbeefbeefbeefbeefbeef\"},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": "[{\"eventId\":\"ev-7\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"organizerDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"organizerName\":\"Ute\",\"myStatus\":\"declined\",\"receivedAt\":\"2026-10-20T10:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [
+            "aregoland-calendar-invitations-changed",
+            "aregoland-send-calendar-rsvp {\"eventId\":\"ev-7\",\"organizerDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"status\":\"declined\"}"
+          ],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"answer\",\"id\":\"ev-7\"}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 2",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"invite-ev-7\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"organizerDeviceId\":\"beefbeefbeefbeefbeefbeef\"},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"answer\",\"id\":\"ev-7\"}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 3",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"invite-ev-7\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"organizerDeviceId\":\"beefbeefbeefbeefbeefbeef\"},\"me\":{\"\\u0000u\":1}}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"answer\",\"id\":\"ev-7\"}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 4",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"ev-invite-invite-9\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"organizerDeviceId\":\"beefbeefbeefbeefbeefbeef\"},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"answer\",\"id\":\"ev-invite-9\"}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 5",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"plain\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"organizerDeviceId\":\"beefbeefbeefbeefbeefbeef\"},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"answer\",\"id\":\"plain\"}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 6",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"invite-ev-7\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\"},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 7",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"invitees\":[{\"deviceId\":\"beefbeefbeefbeefbeefbeef\",\"displayName\":\"X\",\"status\":\"pending\"},{\"deviceId\":\"abcabcabcabcabcabcabcabc\",\"displayName\":\"X\",\"status\":\"pending\"},{\"deviceId\":\"f00df00df00df00df00df00d\",\"displayName\":\"X\",\"status\":\"pending\"}]},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [
+            "aregoland-send-event-alternative-proposal {\"targetDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"eventId\":\"cal-1\",\"proposalId\":\"alt-7\",\"kind\":\"decline\"}",
+            "aregoland-send-event-alternative-proposal {\"targetDeviceId\":\"f00df00df00df00df00df00d\",\"eventId\":\"cal-1\",\"proposalId\":\"alt-7\",\"kind\":\"decline\"}"
+          ],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"to-invitees\",\"targets\":[\"beefbeefbeefbeefbeefbeef\",\"f00df00df00df00df00df00d\"]}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 8",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":[{\"deviceId\":\"beefbeefbeefbeefbeefbeef\",\"displayName\":\"X\",\"status\":\"pending\"},{\"deviceId\":\"f00df00df00df00df00df00d\",\"displayName\":\"X\",\"status\":\"pending\"}]},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [
+            "aregoland-send-event-alternative-proposal {\"targetDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"eventId\":\"cal-1\",\"proposalId\":\"alt-8\",\"kind\":\"decline\"}",
+            "aregoland-send-event-alternative-proposal {\"targetDeviceId\":\"f00df00df00df00df00df00d\",\"eventId\":\"cal-1\",\"proposalId\":\"alt-8\",\"kind\":\"decline\"}"
+          ],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"to-invitees\",\"targets\":[\"beefbeefbeefbeefbeefbeef\",\"f00df00df00df00df00df00d\"]}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 9",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":[{\"deviceId\":\"beefbeefbeefbeefbeefbeef\",\"displayName\":\"X\",\"status\":\"pending\"},{\"deviceId\":\"f00df00df00df00df00df00d\",\"displayName\":\"X\",\"status\":\"pending\"}]},\"me\":{\"\\u0000u\":1}}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"to-invitees\",\"targets\":[]}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 10",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":[{\"deviceId\":\"beefbeefbeefbeefbeefbeef\",\"displayName\":\"X\",\"status\":\"pending\"},{\"deviceId\":\"f00df00df00df00df00df00d\",\"displayName\":\"X\",\"status\":\"pending\"}]},\"me\":\"\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"to-invitees\",\"targets\":[]}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 11",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":[{\"deviceId\":\"abcabcabcabcabcabcabcabc\",\"displayName\":\"X\",\"status\":\"pending\"}]},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"to-invitees\",\"targets\":[]}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 12",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":[]},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 13",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":null},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 14",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"organizerDeviceId\":\"\",\"invitees\":[{\"deviceId\":\"beefbeefbeefbeefbeefbeef\",\"displayName\":\"X\",\"status\":\"pending\"}]},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [
+            "aregoland-send-event-alternative-proposal {\"targetDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"eventId\":\"cal-1\",\"proposalId\":\"alt-14\",\"kind\":\"decline\"}"
+          ],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"to-invitees\",\"targets\":[\"beefbeefbeefbeefbeefbeef\"]}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 15",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":[{\"displayName\":\"no id\"},{\"deviceId\":\"beefbeefbeefbeefbeefbeef\",\"displayName\":\"X\",\"status\":\"pending\"}]},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [
+            "aregoland-send-event-alternative-proposal {\"eventId\":\"cal-1\",\"proposalId\":\"alt-15\",\"kind\":\"decline\"}",
+            "aregoland-send-event-alternative-proposal {\"targetDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"eventId\":\"cal-1\",\"proposalId\":\"alt-15\",\"kind\":\"decline\"}"
+          ],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"to-invitees\",\"targets\":[{\"\\u0000u\":1},\"beefbeefbeefbeefbeefbeef\"]}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 16",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":\"ab\"},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [
+            "aregoland-send-event-alternative-proposal {\"eventId\":\"cal-1\",\"proposalId\":\"alt-16\",\"kind\":\"decline\"}",
+            "aregoland-send-event-alternative-proposal {\"eventId\":\"cal-1\",\"proposalId\":\"alt-16\",\"kind\":\"decline\"}"
+          ],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"to-invitees\",\"targets\":[{\"\\u0000u\":1},{\"\\u0000u\":1}]}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 17",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":{\"length\":2}},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"throws\":\"TypeError\"}"
+        }
+      ]
+    },
+    {
+      "name": "decline 18",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":{\"length\":0}},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 19",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":[null]},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"throws\":\"TypeError\"}"
+        }
+      ]
+    },
+    {
+      "name": "decline 20",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"invitees\":[null]},\"me\":{\"\\u0000u\":1}}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"to-invitees\",\"targets\":[]}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 21",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cal-1\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\"},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"v\":{\"way\":\"none\"}}"
+        }
+      ]
+    },
+    {
+      "name": "decline 22",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":5,\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"organizerDeviceId\":\"beefbeefbeefbeefbeefbeef\"},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"throws\":\"TypeError\"}"
+        }
+      ]
+    },
+    {
+      "name": "decline 23",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":{\"\\u0000u\":1},\"title\":\"Zahnarzt\",\"date\":\"2026-10-22\",\"startTime\":\"09:00\",\"duration\":\"1h\",\"reminder\":\"none\",\"organizerDeviceId\":\"beefbeefbeefbeefbeefbeef\"},\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"throws\":\"TypeError\"}"
+        }
+      ]
+    },
+    {
+      "name": "decline 24",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":null,\"me\":\"abcabcabcabcabcabcabcabc\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": null
+          },
+          "ev": [],
+          "q": "declineWay",
+          "r": "{\"throws\":\"TypeError\"}"
+        }
+      ]
+    },
+    {
+      "name": "answer: no outbox entry",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p0\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p0\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p0\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"never\"}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: no line",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true},\"peer\":null}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"notYet\"}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: an empty line",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true},\"peer\":\"\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"notYet\"}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: the line is not the asked guardian",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true},\"peer\":\"beefbeefbeefbeefbeefbeef\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true},\"peer\":\"beefbeefbeefbeefbeefbeef\",\"proven\":false}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"notYet\"}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: a decline with a note",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":false,\"declineNote\":\"Schule\"},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":false,\"declineNote\":\"Schule\"},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"declined\",\"resolvedAt\":\"2026-10-21T12:00:00.000Z\",\"declineNote\":\"Schule\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"declined\"}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: a decline without a note",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":false},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":false},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"declined\",\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"declined\"}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: a decline after an approval",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":0},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":0},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"declined\",\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"declined\"}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: a repeated approval",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-1\"},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-1\"},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\"}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: the first approval with an appointment",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-1\"},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-1\"},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": "[{\"eventId\":\"ev-1\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Mama\",\"note\":\"mit Lea\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"g\",\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"},{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-invitations-changed",
+            "aregoland-calendar-invitations-changed",
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"approved\",\"invitation\":{\"eventId\":\"ev-1\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Mama\",\"note\":\"mit Lea\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: with an appointment and its own minutes",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":50}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":50}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":7,\"approved\":true,\"eventId\":\"ev-2\"},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":50}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":50}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":7,\"approved\":true,\"eventId\":\"ev-2\"},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": "[{\"eventId\":\"ev-2\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"customDurationMinutes\":50,\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"\",\"note\":\"mit Lea\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"customDurationMinutes\":50,\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-invitations-changed",
+            "aregoland-calendar-invitations-changed",
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"approved\",\"invitation\":{\"eventId\":\"ev-2\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"customDurationMinutes\":50,\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"\",\"note\":\"mit Lea\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: with an appointment, minutes 0",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":0}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":0}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":{\"\\u0000u\":1},\"approved\":true,\"eventId\":\"ev-3\"},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":0}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":0}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":{\"\\u0000u\":1},\"approved\":true,\"eventId\":\"ev-3\"},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": "[{\"eventId\":\"ev-3\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"customDurationMinutes\":0,\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-invitations-changed",
+            "aregoland-calendar-invitations-changed",
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"approved\",\"invitation\":{\"eventId\":\"ev-3\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"custom\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"\",\"note\":{\"\\u0000u\":1}}}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: with an appointment already filed",
+      "seed": {
+        "aregoland_calendar_invitations": "[{\"eventId\":\"ev-1\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Mama\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-20T10:00:00.000Z\"}]",
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-1\"},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": "[{\"eventId\":\"ev-1\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Mama\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-20T10:00:00.000Z\"}]",
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-1\"},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": "[{\"eventId\":\"ev-1\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Mama\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-20T10:00:00.000Z\"}]",
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"approved\"}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: a guardian before 2944",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": "[{\"id\":\"cal-f9b035a1-95ff-4b1e-8352-aea8a5a2c569\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"reminder\":\"none\",\"reminders\":[],\"color\":\"pink\",\"note\":\"mit Lea\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\",\"displayName\":\"Mama\",\"status\":\"accepted\"}],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-events-changed",
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"approved\",\"copy\":{\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"customDurationMinutes\":{\"\\u0000u\":1},\"reminder\":\"none\",\"reminders\":[],\"color\":\"pink\",\"note\":\"mit Lea\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\",\"displayName\":\"Mama\",\"status\":\"accepted\"}]}}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: before 2944 with its own minutes",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":50,\"proposalGroupId\":\"\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":50,\"proposalGroupId\":\"\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":null,\"approved\":true,\"eventId\":\"\"},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":50,\"proposalGroupId\":\"\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"customDurationMinutes\":50,\"proposalGroupId\":\"\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":null,\"approved\":true,\"eventId\":\"\"},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": "[{\"id\":\"cal-7a3a4d73-8c61-4118-958a-60fc80ab030e\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"customDurationMinutes\":50,\"reminder\":\"none\",\"reminders\":[],\"color\":\"pink\",\"note\":\"mit Lea\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\",\"displayName\":\"\",\"status\":\"accepted\"}],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"customDurationMinutes\":50,\"proposalGroupId\":\"\",\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-events-changed",
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"approved\",\"copy\":{\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"customDurationMinutes\":50,\"reminder\":\"none\",\"reminders\":[],\"color\":\"pink\",\"note\":\"mit Lea\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\",\"displayName\":\"\",\"status\":\"accepted\"}]}}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: a sibling approved first",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-1\"},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-1\"},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"g\",\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"approved\"}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: a sibling only declined",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"declined\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"declined\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"declined\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"declined\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": "[{\"id\":\"cal-c2c3c081-cc7b-4a33-bc5e-3ef5fba3fae9\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"reminder\":\"none\",\"reminders\":[],\"color\":\"pink\",\"note\":\"mit Lea\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\",\"displayName\":\"Mama\",\"status\":\"accepted\"}],\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"declined\",\"proposalGroupId\":\"g\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"g\",\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-events-changed",
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"approved\",\"copy\":{\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"customDurationMinutes\":{\"\\u0000u\":1},\"reminder\":\"none\",\"reminders\":[],\"color\":\"pink\",\"note\":\"mit Lea\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\",\"displayName\":\"Mama\",\"status\":\"accepted\"}]}}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: another group approved",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"h\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"h\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-4\"},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"h\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"h\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\",\"proposalGroupId\":\"g\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"beefbeefbeefbeefbeefbeef\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-4\"},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": "[{\"eventId\":\"ev-4\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Mama\",\"note\":\"mit Lea\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p2\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"h\"},{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"proposalGroupId\":\"g\",\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-invitations-changed",
+            "aregoland-calendar-invitations-changed",
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"approved\",\"invitation\":{\"eventId\":\"ev-4\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Mama\",\"note\":\"mit Lea\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "answer: the packet names another organiser",
+      "seed": {
+        "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+      },
+      "steps": [
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-5\"},\"peer\":\"f00df00df00df00df00df00d\"}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": null,
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}]"
+          },
+          "ev": [],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"need\":[\"f00df00df00df00df00df00d\"]}}"
+        },
+        {
+          "a": "{\"outbox\":[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"pending\"}],\"res\":{\"proposalId\":\"p1\",\"parentDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentName\":\"Mama\",\"approved\":true,\"eventId\":\"ev-5\"},\"peer\":\"f00df00df00df00df00df00d\",\"proven\":true}",
+          "after": {
+            "aregoland_calendar_events": null,
+            "aregoland_calendar_invitations": "[{\"eventId\":\"ev-5\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Mama\",\"note\":\"mit Lea\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+            "aregoland_calendar_proposals_outbox": "[{\"proposalId\":\"p1\",\"childDeviceId\":\"abcabcabcabcabcabcabcabc\",\"parentDeviceId\":\"f00df00df00df00df00df00d\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"note\":\"mit Lea\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"status\":\"approved\",\"resolvedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+          },
+          "ev": [
+            "aregoland-calendar-invitations-changed",
+            "aregoland-calendar-invitations-changed",
+            "aregoland-calendar-proposals-outbox-changed"
+          ],
+          "q": "proposalAnswer",
+          "r": "{\"v\":{\"verdict\":\"filed\",\"status\":\"approved\",\"invitation\":{\"eventId\":\"ev-5\",\"title\":\"Kino\",\"date\":\"2026-10-24\",\"startTime\":\"18:00\",\"duration\":\"2h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Mama\",\"note\":\"mit Lea\"}}}"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/calendar-conflict-actions.ts",
+    "src/app/lib/calendar-events-store.ts",
+    "src/app/lib/day-core.ts"
+  ]
+}

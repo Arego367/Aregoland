@@ -58,6 +58,9 @@
 //! Since 4460c part `triggers`: the push triggers of shared tasks and lists
 //! (5.41, 5.60) — the switches, the fire dialogue, what they show and the
 //! Alltag wake notice's words (the rules: `crate::cards::app::push_triggers`).
+//! Since 4460j part `alt` answers too which way a conflict's decline goes
+//! (`declineWay`) and what a guardian's answer to a child's proposal files
+//! (`proposalAnswer`) — [`answers`].
 //!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
@@ -89,6 +92,7 @@ pub mod blocks;
 pub mod choices;
 pub mod bookings;
 pub mod events;
+pub mod answers;
 pub mod frame;
 pub mod ics;
 pub mod invitations;
@@ -405,6 +409,8 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Labels, "load") => Some(list(frame::labels_load(cx))),
         (Part::Alt, "load") => Some(list(frame::alt_load(cx))),
         (Part::Alt, "applyState") => Some(frame::alt_apply_state(g("events"), g("prop"), g("proven"))?),
+        (Part::Alt, "declineWay") => Some(answers::decline_way(g("ev"), g("me"))?),
+        (Part::Alt, "proposalAnswer") => Some(answers::proposal_answer(cx, g("outbox"), g("res"), g("peer"), g("proven"))?),
         (Part::Layout, "load") => Some(layout::load(cx)),
         (Part::Layout, "normalize") => Some(layout::normalize(cx, g("raw"))),
         (Part::Layout, "cookingShops") => Some(layout::cooking_shops(cx, g("layout"))?),

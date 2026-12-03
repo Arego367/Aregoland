@@ -26,10 +26,9 @@ import type { CalendarRsvpMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { FILED, neverFiled, notYetFiled, SENDER_UNPROVEN_WHY, type ReceiptVerdict } from "@/app/lib/receipt-verdict";
 import { loadOutbox, setOutboxStatus } from "@/app/lib/calendar-proposals";
-import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { scheduleReminder } from "@/app/lib/reminder-scheduler";
 import { generateId } from "@/app/lib/random-id";
-import { addInvitation, loadInvitations, updateRsvp } from "@/app/lib/calendar-invitations";
+import { addInvitation, updateRsvp } from "@/app/lib/calendar-invitations";
 
 export const CALENDAR_EVENTS_KEY = CAL_EVENTS_KEY;
 
@@ -176,83 +175,45 @@ export function applyReceivedProposalResponse(res: {
   /** 2944c #6: die Kennung des Termins, den der Verwalter angelegt hat. */
   eventId?: string;
 }, transportPeerId: string | null): ReceiptVerdict {
-  const outbox = loadOutbox();
-  const entry = outbox.find((o) => o.proposalId === res.proposalId);
-  if (!entry) return neverFiled(PROPOSAL_NO_OUTBOX_WHY);
-  // 2944c #5: DIE ANTWORT GILT NUR VOM GEFRAGTEN VERWALTER — an der Leitung
-  // belegt, nicht am Paket behauptet. Der Wunsch ging an genau ein Gerät
-  // (`entry.parentDeviceId`); vorher setzte jeder Kontakt, der die Kennung
-  // kannte, den Wunsch auf „angenommen", und die behauptete `parentDeviceId`
-  // wurde Organisator des Termins. `not-yet`, weil die Geräte-Liste des
-  // Verwalters noch ankommen kann (sein Zweitgerät antwortet).
-  if (!transportPeerId || !isSenderAccountProven(entry.parentDeviceId, transportPeerId)) {
-    return notYetFiled(SENDER_UNPROVEN_WHY);
+  // 4460j: what the answer files is the core's (card 5 part `alt`,
+  // `answers.rs`): 2944c #5 the answer counts only from the asked guardian,
+  // proven on the line (`not-yet`: his device list may still come); the
+  // organizer is the asked guardian from the own outbox, never the packet's
+  // id; a repeat builds no second appointment; the first approval of a group
+  // files the guardian's appointment as his invitation, already accepted
+  // (2944c #6), or — from a guardian before 2944 — an own copy. The writes
+  // stay here.
+  type Plan = {
+    need?: string[];
+    verdict?: "never" | "notYet" | "filed";
+    status?: "declined" | "approved";
+    invitation?: Parameters<typeof addInvitation>[0];
+    copy?: Omit<CalendarEvent, "id">;
+  };
+  const args = { outbox: loadOutbox(), res, peer: transportPeerId };
+  let plan = askDay<Plan>("alt", "proposalAnswer", args);
+  if (plan.need) {
+    const proven = isSenderAccountProven(plan.need[0], transportPeerId as string);
+    plan = askDay<Plan>("alt", "proposalAnswer", { ...args, proven });
   }
-  // Organisator ist der gefragte Verwalter aus der eigenen Outbox — nie die
-  // Kennung, die im Paket steht.
-  const parentDeviceId = entry.parentDeviceId;
-  if (!res.approved) {
+  if (plan.verdict === "never") return neverFiled(PROPOSAL_NO_OUTBOX_WHY);
+  if (plan.verdict === "notYet") return notYetFiled(SENDER_UNPROVEN_WHY);
+  if (plan.status === "declined") {
     setOutboxStatus(res.proposalId, "declined", res.declineNote);
     return FILED;
   }
-  // Schon angenommen — die Wiederholung bringt nichts Neues und darf vor allem
-  // keinen zweiten Termin bauen.
-  if (entry.status === "approved") return FILED;
-  const geschwisterAngenommen = entry.proposalGroupId
-    ? outbox.some((o) =>
-        o.proposalGroupId === entry.proposalGroupId &&
-        o.proposalId !== entry.proposalId &&
-        o.status === "approved")
-    : false;
-  if (!geschwisterAngenommen && res.eventId) {
-    // 2944c #6: DER TERMIN DES VERWALTERS, NICHT EINE ZWEITE KOPIE. Er hat ihn
-    // mit mir als zugesagtem Eingeladenen angelegt; hier liegt er darum als seine
-    // Einladung unter seiner Kennung — genau wie jeder andere Termin, zu dem er
-    // mich einlädt. Ändert oder streicht er ihn später, trifft seine Einladung
-    // bzw. Absage diesen Eintrag, statt einen zweiten danebenzulegen.
-    if (!loadInvitations().some((i) => i.eventId === res.eventId)) {
-      addInvitation({
-        eventId: res.eventId,
-        title: entry.title,
-        date: entry.date,
-        startTime: entry.startTime,
-        duration: entry.duration,
-        ...(entry.customDurationMinutes ? { customDurationMinutes: entry.customDurationMinutes } : {}),
-        organizerDeviceId: parentDeviceId,
-        organizerName: res.parentName === undefined ? NO_NAME : wireName(res.parentName),
-        note: entry.note,
-      });
-      // Zugesagt ist er schon (der Verwalter führt mich als `accepted`) — nur
-      // ablegen, keine Antwort hinterherschicken.
-      updateRsvp(res.eventId, "accepted");
-    }
-  } else if (!geschwisterAngenommen) {
-    // Antwort eines Verwalters von vor 2944 (ohne Termin-Kennung): wie bisher
-    // eine eigene Kopie.
-    const neu = stampUpdatedAt<CalendarEvent>({
-      id: generateId("cal"),
-      title: entry.title,
-      date: entry.date,
-      startTime: entry.startTime,
-      duration: entry.duration,
-      customDurationMinutes: entry.customDurationMinutes,
-      reminder: "none",
-      reminders: [],
-      color: "pink",
-      note: entry.note,
-      organizerDeviceId: parentDeviceId,
-      invitees: [{
-        deviceId: parentDeviceId,
-        displayName: res.parentName === undefined ? NO_NAME : wireName(res.parentName),
-        status: "accepted",
-      }],
-    });
+  if (plan.invitation) {
+    addInvitation(plan.invitation);
+    updateRsvp(plan.invitation.eventId, "accepted");
+  }
+  if (plan.copy) {
+    const neu = stampUpdatedAt<CalendarEvent>({ id: generateId("cal"), ...plan.copy });
     saveCalendarEvents([...loadCalendarEvents(), neu]);
     notifyChange();
     void scheduleReminder(neu).catch(() => undefined);
     broadcastEventUpsert(neu, "add");
   }
-  setOutboxStatus(res.proposalId, "approved");
+  if (plan.status === "approved") setOutboxStatus(res.proposalId, "approved");
   return FILED;
 }
 

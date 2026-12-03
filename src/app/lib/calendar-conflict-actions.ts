@@ -21,29 +21,23 @@ export function declineConflictEvent(
   myDeviceId: string | undefined,
   newId: () => string,
 ): ConflictDeclineWay {
-  // Invited appointment (another organizer) → answer `declined`.
-  if (ev.organizerDeviceId && ev.organizerDeviceId !== myDeviceId) {
-    answerInvitation(ev.id.replace("invite-", ""), "declined");
-    return "answer";
+  // 4460j: which way the decline goes is the core's (card 5 part `alt`,
+  // `answers.rs`) — another organizer's appointment is answered under its bare
+  // id; my own with invitees goes to every invitee but me. Sending stays here.
+  const plan = askDay<{ way: ConflictDeclineWay; id?: string; targets?: string[] }>("alt", "declineWay", { ev, me: myDeviceId });
+  if (plan.way === "answer") answerInvitation(plan.id as string, "declined");
+  for (const targetDeviceId of plan.targets ?? []) {
+    window.dispatchEvent(new CustomEvent("aregoland-send-event-alternative-proposal", {
+      detail: {
+        targetDeviceId,
+        eventId: ev.id,
+        proposalId: newId(),
+        kind: "decline",
+        note: undefined,
+      },
+    }));
   }
-  // Own appointment with invitees → the decline packet to every invitee.
-  if (ev.invitees && ev.invitees.length > 0) {
-    for (const inv of ev.invitees) {
-      if (myDeviceId && inv.deviceId !== myDeviceId) {
-        window.dispatchEvent(new CustomEvent("aregoland-send-event-alternative-proposal", {
-          detail: {
-            targetDeviceId: inv.deviceId,
-            eventId: ev.id,
-            proposalId: newId(),
-            kind: "decline",
-            note: undefined,
-          },
-        }));
-      }
-    }
-    return "to-invitees";
-  }
-  return "none";
+  return plan.way;
 }
 
 /**
