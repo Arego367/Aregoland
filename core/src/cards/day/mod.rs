@@ -104,6 +104,7 @@ pub mod store;
 pub mod sync;
 pub mod tasks;
 pub mod task_invitations;
+pub mod week_plan;
 pub mod widget;
 pub mod wire;
 
@@ -140,6 +141,7 @@ pub enum Part {
     Widget,
     Choices,
     Triggers,
+    WeekPlan,
 }
 
 impl Part {
@@ -171,6 +173,7 @@ impl Part {
             "widget" => Part::Widget,
             "choices" => Part::Choices,
             "triggers" => Part::Triggers,
+            "weekPlan" => Part::WeekPlan,
             _ => return None,
         })
     }
@@ -203,6 +206,7 @@ impl Part {
             Part::Widget => "widget",
             Part::Choices => "choices",
             Part::Triggers => "triggers",
+            Part::WeekPlan => "weekPlan",
         }
     }
 }
@@ -384,6 +388,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Choices {
         return choices::query(q, a);
+    }
+    if part == Part::WeekPlan {
+        return week_plan::query(q, a);
     }
     if part == Part::Triggers {
         return crate::cards::app::push_triggers::day_query(q, a);

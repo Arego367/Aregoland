@@ -1,0 +1,3120 @@
+{
+  "note": "Card 5 Wochenplan helper (4460v): every step is one web function of week-plan.ts with its arguments as JSON text in the day border form (absent = undefined), its answer ret (JSON text, or the error it threw), the events it fired and the two store keys after it (put: a raw store text; full: the store refuses writes). mark without today takes the step clock's day; copy adds through meal-plan.ts (ids from the seeded crypto).",
+  "scenarios": [
+    {
+      "name": "the week",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-13\"",
+          "events": [],
+          "now": 1792584000000,
+          "op": "weekStart",
+          "ret": "\"2026-07-13\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-13\"",
+          "events": [],
+          "now": 1792584060000,
+          "op": "weekDays",
+          "ret": "[\"2026-07-13\",\"2026-07-14\",\"2026-07-15\",\"2026-07-16\",\"2026-07-17\",\"2026-07-18\",\"2026-07-19\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-13\"",
+          "events": [],
+          "now": 1792584120000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-07-06\",\"2026-07-07\",\"2026-07-08\",\"2026-07-09\",\"2026-07-10\",\"2026-07-11\",\"2026-07-12\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584180000,
+          "op": "weekStart",
+          "ret": "\"2026-07-13\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584240000,
+          "op": "weekDays",
+          "ret": "[\"2026-07-13\",\"2026-07-14\",\"2026-07-15\",\"2026-07-16\",\"2026-07-17\",\"2026-07-18\",\"2026-07-19\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584300000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-07-06\",\"2026-07-07\",\"2026-07-08\",\"2026-07-09\",\"2026-07-10\",\"2026-07-11\",\"2026-07-12\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-19\"",
+          "events": [],
+          "now": 1792584360000,
+          "op": "weekStart",
+          "ret": "\"2026-07-13\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-19\"",
+          "events": [],
+          "now": 1792584420000,
+          "op": "weekDays",
+          "ret": "[\"2026-07-13\",\"2026-07-14\",\"2026-07-15\",\"2026-07-16\",\"2026-07-17\",\"2026-07-18\",\"2026-07-19\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-19\"",
+          "events": [],
+          "now": 1792584480000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-07-06\",\"2026-07-07\",\"2026-07-08\",\"2026-07-09\",\"2026-07-10\",\"2026-07-11\",\"2026-07-12\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-20\"",
+          "events": [],
+          "now": 1792584540000,
+          "op": "weekStart",
+          "ret": "\"2026-07-20\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-20\"",
+          "events": [],
+          "now": 1792584600000,
+          "op": "weekDays",
+          "ret": "[\"2026-07-20\",\"2026-07-21\",\"2026-07-22\",\"2026-07-23\",\"2026-07-24\",\"2026-07-25\",\"2026-07-26\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-20\"",
+          "events": [],
+          "now": 1792584660000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-07-13\",\"2026-07-14\",\"2026-07-15\",\"2026-07-16\",\"2026-07-17\",\"2026-07-18\",\"2026-07-19\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2027-01-01\"",
+          "events": [],
+          "now": 1792584720000,
+          "op": "weekStart",
+          "ret": "\"2026-12-28\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2027-01-01\"",
+          "events": [],
+          "now": 1792584780000,
+          "op": "weekDays",
+          "ret": "[\"2026-12-28\",\"2026-12-29\",\"2026-12-30\",\"2026-12-31\",\"2027-01-01\",\"2027-01-02\",\"2027-01-03\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2027-01-01\"",
+          "events": [],
+          "now": 1792584840000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-12-21\",\"2026-12-22\",\"2026-12-23\",\"2026-12-24\",\"2026-12-25\",\"2026-12-26\",\"2026-12-27\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-12-31\"",
+          "events": [],
+          "now": 1792584900000,
+          "op": "weekStart",
+          "ret": "\"2026-12-28\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-12-31\"",
+          "events": [],
+          "now": 1792584960000,
+          "op": "weekDays",
+          "ret": "[\"2026-12-28\",\"2026-12-29\",\"2026-12-30\",\"2026-12-31\",\"2027-01-01\",\"2027-01-02\",\"2027-01-03\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-12-31\"",
+          "events": [],
+          "now": 1792585020000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-12-21\",\"2026-12-22\",\"2026-12-23\",\"2026-12-24\",\"2026-12-25\",\"2026-12-26\",\"2026-12-27\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2024-02-29\"",
+          "events": [],
+          "now": 1792585080000,
+          "op": "weekStart",
+          "ret": "\"2024-02-26\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2024-02-29\"",
+          "events": [],
+          "now": 1792585140000,
+          "op": "weekDays",
+          "ret": "[\"2024-02-26\",\"2024-02-27\",\"2024-02-28\",\"2024-02-29\",\"2024-03-01\",\"2024-03-02\",\"2024-03-03\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2024-02-29\"",
+          "events": [],
+          "now": 1792585200000,
+          "op": "previousWeekDays",
+          "ret": "[\"2024-02-19\",\"2024-02-20\",\"2024-02-21\",\"2024-02-22\",\"2024-02-23\",\"2024-02-24\",\"2024-02-25\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2025-03-02\"",
+          "events": [],
+          "now": 1792585260000,
+          "op": "weekStart",
+          "ret": "\"2025-02-24\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2025-03-02\"",
+          "events": [],
+          "now": 1792585320000,
+          "op": "weekDays",
+          "ret": "[\"2025-02-24\",\"2025-02-25\",\"2025-02-26\",\"2025-02-27\",\"2025-02-28\",\"2025-03-01\",\"2025-03-02\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2025-03-02\"",
+          "events": [],
+          "now": 1792585380000,
+          "op": "previousWeekDays",
+          "ret": "[\"2025-02-17\",\"2025-02-18\",\"2025-02-19\",\"2025-02-20\",\"2025-02-21\",\"2025-02-22\",\"2025-02-23\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-03-29\"",
+          "events": [],
+          "now": 1792585440000,
+          "op": "weekStart",
+          "ret": "\"2026-03-23\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-03-29\"",
+          "events": [],
+          "now": 1792585500000,
+          "op": "weekDays",
+          "ret": "[\"2026-03-23\",\"2026-03-24\",\"2026-03-25\",\"2026-03-26\",\"2026-03-27\",\"2026-03-28\",\"2026-03-29\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-03-29\"",
+          "events": [],
+          "now": 1792585560000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-03-16\",\"2026-03-17\",\"2026-03-18\",\"2026-03-19\",\"2026-03-20\",\"2026-03-21\",\"2026-03-22\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-03-30\"",
+          "events": [],
+          "now": 1792585620000,
+          "op": "weekStart",
+          "ret": "\"2026-03-30\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-03-30\"",
+          "events": [],
+          "now": 1792585680000,
+          "op": "weekDays",
+          "ret": "[\"2026-03-30\",\"2026-03-31\",\"2026-04-01\",\"2026-04-02\",\"2026-04-03\",\"2026-04-04\",\"2026-04-05\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-03-30\"",
+          "events": [],
+          "now": 1792585740000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-03-23\",\"2026-03-24\",\"2026-03-25\",\"2026-03-26\",\"2026-03-27\",\"2026-03-28\",\"2026-03-29\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-10-25\"",
+          "events": [],
+          "now": 1792585800000,
+          "op": "weekStart",
+          "ret": "\"2026-10-19\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-10-25\"",
+          "events": [],
+          "now": 1792585860000,
+          "op": "weekDays",
+          "ret": "[\"2026-10-19\",\"2026-10-20\",\"2026-10-21\",\"2026-10-22\",\"2026-10-23\",\"2026-10-24\",\"2026-10-25\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-10-25\"",
+          "events": [],
+          "now": 1792585920000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-10-12\",\"2026-10-13\",\"2026-10-14\",\"2026-10-15\",\"2026-10-16\",\"2026-10-17\",\"2026-10-18\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-10-26\"",
+          "events": [],
+          "now": 1792585980000,
+          "op": "weekStart",
+          "ret": "\"2026-10-26\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-10-26\"",
+          "events": [],
+          "now": 1792586040000,
+          "op": "weekDays",
+          "ret": "[\"2026-10-26\",\"2026-10-27\",\"2026-10-28\",\"2026-10-29\",\"2026-10-30\",\"2026-10-31\",\"2026-11-01\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-10-26\"",
+          "events": [],
+          "now": 1792586100000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-10-19\",\"2026-10-20\",\"2026-10-21\",\"2026-10-22\",\"2026-10-23\",\"2026-10-24\",\"2026-10-25\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-01-01\"",
+          "events": [],
+          "now": 1792586160000,
+          "op": "weekStart",
+          "ret": "\"2025-12-29\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-01-01\"",
+          "events": [],
+          "now": 1792586220000,
+          "op": "weekDays",
+          "ret": "[\"2025-12-29\",\"2025-12-30\",\"2025-12-31\",\"2026-01-01\",\"2026-01-02\",\"2026-01-03\",\"2026-01-04\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-01-01\"",
+          "events": [],
+          "now": 1792586280000,
+          "op": "previousWeekDays",
+          "ret": "[\"2025-12-22\",\"2025-12-23\",\"2025-12-24\",\"2025-12-25\",\"2025-12-26\",\"2025-12-27\",\"2025-12-28\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-02-30\"",
+          "events": [],
+          "now": 1792586340000,
+          "op": "weekStart",
+          "ret": "\"2026-03-02\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-02-30\"",
+          "events": [],
+          "now": 1792586400000,
+          "op": "weekDays",
+          "ret": "[\"2026-03-02\",\"2026-03-03\",\"2026-03-04\",\"2026-03-05\",\"2026-03-06\",\"2026-03-07\",\"2026-03-08\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-02-30\"",
+          "events": [],
+          "now": 1792586460000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-02-23\",\"2026-02-24\",\"2026-02-25\",\"2026-02-26\",\"2026-02-27\",\"2026-02-28\",\"2026-03-01\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-13-01\"",
+          "events": [],
+          "now": 1792586520000,
+          "op": "weekStart",
+          "ret": "\"2026-12-28\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-13-01\"",
+          "events": [],
+          "now": 1792586580000,
+          "op": "weekDays",
+          "ret": "[\"2026-12-28\",\"2026-12-29\",\"2026-12-30\",\"2026-12-31\",\"2027-01-01\",\"2027-01-02\",\"2027-01-03\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-13-01\"",
+          "events": [],
+          "now": 1792586640000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-12-21\",\"2026-12-22\",\"2026-12-23\",\"2026-12-24\",\"2026-12-25\",\"2026-12-26\",\"2026-12-27\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-7-5\"",
+          "events": [],
+          "now": 1792586700000,
+          "op": "weekStart",
+          "ret": "\"2026-06-29\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-7-5\"",
+          "events": [],
+          "now": 1792586760000,
+          "op": "weekDays",
+          "ret": "[\"2026-06-29\",\"2026-06-30\",\"2026-07-01\",\"2026-07-02\",\"2026-07-03\",\"2026-07-04\",\"2026-07-05\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-7-5\"",
+          "events": [],
+          "now": 1792586820000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-06-22\",\"2026-06-23\",\"2026-06-24\",\"2026-06-25\",\"2026-06-26\",\"2026-06-27\",\"2026-06-28\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"0099-01-07\"",
+          "events": [],
+          "now": 1792586880000,
+          "op": "weekStart",
+          "ret": "\"0099-01-05\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"0099-01-07\"",
+          "events": [],
+          "now": 1792586940000,
+          "op": "weekDays",
+          "ret": "[\"0099-01-05\",\"0099-01-06\",\"0099-01-07\",\"0099-01-08\",\"0099-01-09\",\"0099-01-10\",\"0099-01-11\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"0099-01-07\"",
+          "events": [],
+          "now": 1792587000000,
+          "op": "previousWeekDays",
+          "ret": "[\"0098-12-29\",\"0098-12-30\",\"0098-12-31\",\"0099-01-01\",\"0099-01-02\",\"0099-01-03\",\"0099-01-04\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"0001-01-01\"",
+          "events": [],
+          "now": 1792587060000,
+          "op": "weekStart",
+          "ret": "\"0001-01-01\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"0001-01-01\"",
+          "events": [],
+          "now": 1792587120000,
+          "op": "weekDays",
+          "ret": "[\"0001-01-01\",\"0001-01-02\",\"0001-01-03\",\"0001-01-04\",\"0001-01-05\",\"0001-01-06\",\"0001-01-07\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"0001-01-01\"",
+          "events": [],
+          "now": 1792587180000,
+          "op": "previousWeekDays",
+          "ret": "[\"0000-12-25\",\"0000-12-26\",\"0000-12-27\",\"0000-12-28\",\"0000-12-29\",\"0000-12-30\",\"0000-12-31\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"10000-01-01\"",
+          "events": [],
+          "now": 1792587240000,
+          "op": "weekStart",
+          "ret": "\"9999-12-27\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"10000-01-01\"",
+          "events": [],
+          "now": 1792587300000,
+          "op": "weekDays",
+          "ret": "[\"9999-12-27\",\"9999-12-28\",\"9999-12-29\",\"9999-12-30\",\"9999-12-31\",\"10000-01-01\",\"10000-01-02\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"10000-01-01\"",
+          "events": [],
+          "now": 1792587360000,
+          "op": "previousWeekDays",
+          "ret": "[\"9999-12-20\",\"9999-12-21\",\"9999-12-22\",\"9999-12-23\",\"9999-12-24\",\"9999-12-25\",\"9999-12-26\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"-001-01-01\"",
+          "events": [],
+          "now": 1792587420000,
+          "op": "weekStart",
+          "ret": "\"00-1-12-27\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"-001-01-01\"",
+          "events": [],
+          "now": 1792587480000,
+          "op": "weekDays",
+          "ret": "[\"0000-01-12\",\"0000-01-13\",\"0000-01-14\",\"0000-01-15\",\"0000-01-16\",\"0000-01-17\",\"0000-01-18\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"-001-01-01\"",
+          "events": [],
+          "now": 1792587540000,
+          "op": "previousWeekDays",
+          "ret": "[\"0000-01-05\",\"0000-01-06\",\"0000-01-07\",\"0000-01-08\",\"0000-01-09\",\"0000-01-10\",\"0000-01-11\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-13T10:00\"",
+          "events": [],
+          "now": 1792587600000,
+          "op": "weekStart",
+          "ret": "\"0NaN-NaN-NaN\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-13T10:00\"",
+          "events": [],
+          "now": 1792587660000,
+          "op": "weekDays",
+          "ret": "[\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-13T10:00\"",
+          "events": [],
+          "now": 1792587720000,
+          "op": "previousWeekDays",
+          "ret": "[\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07\"",
+          "events": [],
+          "now": 1792587780000,
+          "op": "weekStart",
+          "ret": "\"0NaN-NaN-NaN\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07\"",
+          "events": [],
+          "now": 1792587840000,
+          "op": "weekDays",
+          "ret": "[\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07\"",
+          "events": [],
+          "now": 1792587900000,
+          "op": "previousWeekDays",
+          "ret": "[\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"x\"",
+          "events": [],
+          "now": 1792587960000,
+          "op": "weekStart",
+          "ret": "\"0NaN-NaN-NaN\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"x\"",
+          "events": [],
+          "now": 1792588020000,
+          "op": "weekDays",
+          "ret": "[\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"x\"",
+          "events": [],
+          "now": 1792588080000,
+          "op": "previousWeekDays",
+          "ret": "[\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"\"",
+          "events": [],
+          "now": 1792588140000,
+          "op": "weekStart",
+          "ret": "\"0NaN-NaN-NaN\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"\"",
+          "events": [],
+          "now": 1792588200000,
+          "op": "weekDays",
+          "ret": "[\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"\"",
+          "events": [],
+          "now": 1792588260000,
+          "op": "previousWeekDays",
+          "ret": "[\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\",\"0NaN-NaN-NaN\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\" 2026-07-13\"",
+          "events": [],
+          "now": 1792588320000,
+          "op": "weekStart",
+          "ret": "\"2026-07-13\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\" 2026-07-13\"",
+          "events": [],
+          "now": 1792588380000,
+          "op": "weekDays",
+          "ret": "[\"2026-07-13\",\"2026-07-14\",\"2026-07-15\",\"2026-07-16\",\"2026-07-17\",\"2026-07-18\",\"2026-07-19\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\" 2026-07-13\"",
+          "events": [],
+          "now": 1792588440000,
+          "op": "previousWeekDays",
+          "ret": "[\"2026-07-06\",\"2026-07-07\",\"2026-07-08\",\"2026-07-09\",\"2026-07-10\",\"2026-07-11\",\"2026-07-12\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "5",
+          "events": [],
+          "now": 1792588500000,
+          "op": "weekStart",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "5",
+          "events": [],
+          "now": 1792588560000,
+          "op": "weekDays",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "5",
+          "events": [],
+          "now": 1792588620000,
+          "op": "previousWeekDays",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "null",
+          "events": [],
+          "now": 1792588680000,
+          "op": "weekStart",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "null",
+          "events": [],
+          "now": 1792588740000,
+          "op": "weekDays",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "null",
+          "events": [],
+          "now": 1792588800000,
+          "op": "previousWeekDays",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "{\"\\u0000u\":1}",
+          "events": [],
+          "now": 1792588860000,
+          "op": "weekStart",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "{\"\\u0000u\":1}",
+          "events": [],
+          "now": 1792588920000,
+          "op": "weekDays",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "{\"\\u0000u\":1}",
+          "events": [],
+          "now": 1792588980000,
+          "op": "previousWeekDays",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "[\"2026-07-13\"]",
+          "events": [],
+          "now": 1792589040000,
+          "op": "weekStart",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "[\"2026-07-13\"]",
+          "events": [],
+          "now": 1792589100000,
+          "op": "weekDays",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "[\"2026-07-13\"]",
+          "events": [],
+          "now": 1792589160000,
+          "op": "previousWeekDays",
+          "ret": {
+            "throws": "TypeError"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the marker read",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": null,
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "handled",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584120000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-06\"",
+          "events": [],
+          "now": 1792584180000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": ""
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792584240000,
+          "op": "put",
+          "raw": "",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": ""
+            }
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "handled",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": ""
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584360000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": ""
+            }
+          },
+          "day": "\"2026-07-06\"",
+          "events": [],
+          "now": 1792584420000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "x"
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792584480000,
+          "op": "put",
+          "raw": "x",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "x"
+            }
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "handled",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "x"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584600000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "x"
+            }
+          },
+          "day": "\"2026-07-06\"",
+          "events": [],
+          "now": 1792584660000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "{}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792584720000,
+          "op": "put",
+          "raw": "{}",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "{}"
+            }
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "handled",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "{}"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584840000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "{}"
+            }
+          },
+          "day": "\"2026-07-06\"",
+          "events": [],
+          "now": 1792584900000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "\"2026-07-13\""
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792584960000,
+          "op": "put",
+          "raw": "\"2026-07-13\"",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "\"2026-07-13\""
+            }
+          },
+          "events": [],
+          "now": 1792585020000,
+          "op": "handled",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "\"2026-07-13\""
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792585080000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "\"2026-07-13\""
+            }
+          },
+          "day": "\"2026-07-06\"",
+          "events": [],
+          "now": 1792585140000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "5"
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792585200000,
+          "op": "put",
+          "raw": "5",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "5"
+            }
+          },
+          "events": [],
+          "now": 1792585260000,
+          "op": "handled",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "5"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792585320000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "5"
+            }
+          },
+          "day": "\"2026-07-06\"",
+          "events": [],
+          "now": 1792585380000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792585440000,
+          "op": "put",
+          "raw": "[]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[]"
+            }
+          },
+          "events": [],
+          "now": 1792585500000,
+          "op": "handled",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792585560000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[]"
+            }
+          },
+          "day": "\"2026-07-06\"",
+          "events": [],
+          "now": 1792585620000,
+          "op": "isHandled",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\",5,null,\"x\",{\"a\":1},\"2026-07-06\"]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792585680000,
+          "op": "put",
+          "raw": "[\"2026-07-13\",5,null,\"x\",{\"a\":1},\"2026-07-06\"]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\",5,null,\"x\",{\"a\":1},\"2026-07-06\"]"
+            }
+          },
+          "events": [],
+          "now": 1792585740000,
+          "op": "handled",
+          "ret": "[\"2026-07-13\",\"x\",\"2026-07-06\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\",5,null,\"x\",{\"a\":1},\"2026-07-06\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792585800000,
+          "op": "isHandled",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\",5,null,\"x\",{\"a\":1},\"2026-07-06\"]"
+            }
+          },
+          "day": "\"2026-07-06\"",
+          "events": [],
+          "now": 1792585860000,
+          "op": "isHandled",
+          "ret": "true"
+        }
+      ]
+    },
+    {
+      "name": "marking weeks",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584000000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\"]"
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "handled",
+          "ret": "[\"2026-07-13\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\"]"
+            }
+          },
+          "day": "\"2026-07-19\"",
+          "events": [],
+          "now": 1792584120000,
+          "op": "isHandled",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\"]"
+            }
+          },
+          "day": "\"2026-07-13\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584180000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-05-18\",\"2026-07-13\"]"
+            }
+          },
+          "day": "\"2026-05-20\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584240000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-05-18\",\"2026-07-13\"]"
+            }
+          },
+          "day": "\"2026-05-17\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584300000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-05-18\",\"2026-07-13\",\"2027-03-01\"]"
+            }
+          },
+          "day": "\"2027-03-01\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584360000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-05-18\",\"2026-07-13\",\"2027-03-01\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584420000,
+          "op": "isHandled",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-20\",\"2027-03-01\"]"
+            }
+          },
+          "day": "\"2026-07-20\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584480000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"2026-09-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-12-28\",\"2027-03-01\"]"
+            }
+          },
+          "day": "\"2026-12-30\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584540000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"2026-12-30\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-12-28\",\"2027-03-01\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584600000,
+          "op": "mark",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-12-28\",\"2027-03-01\"]"
+            }
+          },
+          "day": "\"x\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584660000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\",\"2026-12-28\",\"2027-03-01\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584720000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"x\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\",\"2026-12-28\",\"2027-03-01\"]"
+            }
+          },
+          "day": "5",
+          "events": [],
+          "now": 1792584780000,
+          "op": "mark",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\",\"2026-12-28\",\"2027-03-01\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584840000,
+          "op": "mark",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "today": "null"
+        }
+      ]
+    },
+    {
+      "name": "marking over odd lists",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"x\",\"2026-07-06\",5,\"2026-07-06\",\"2025-01-06\",\"2026-05-18\",\"2026-05-11\",\"2026-05-25\",\"A\",\"\"]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[\"x\",\"2026-07-06\",5,\"2026-07-06\",\"2025-01-06\",\"2026-05-18\",\"2026-05-11\",\"2026-05-25\",\"A\",\"\"]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-05-18\",\"2026-05-25\",\"2026-07-06\",\"2026-07-13\",\"A\",\"x\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584060000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "{\"a\":1}"
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792584120000,
+          "op": "put",
+          "raw": "{\"a\":1}",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584180000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"2026-07-15\""
+        }
+      ]
+    },
+    {
+      "name": "a refusing store",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-06\"]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[\"2026-07-06\"]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-06\"]"
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_week_plan_handled": "[\"2026-07-06\",\"2026-07-13\"]"
+            },
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-06\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-week-plan-changed"
+          ],
+          "now": 1792584120000,
+          "op": "mark",
+          "ret": null,
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_week_plan_handled": "[\"2026-07-06\",\"2026-07-13\"]"
+            },
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-06\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584180000,
+          "op": "isHandled",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_week_plan_handled": "[\"2026-07-06\",\"2026-07-13\"]"
+            },
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-06\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584240000,
+          "op": "due",
+          "ret": "false",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-06\"]"
+            }
+          },
+          "events": [],
+          "now": 1792584300000,
+          "on": false,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-06\"]"
+            }
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "handled",
+          "ret": "[\"2026-07-06\"]"
+        }
+      ]
+    },
+    {
+      "name": "the weekly impulse",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-13\"",
+          "events": [],
+          "now": 1792584000000,
+          "op": "due",
+          "ret": "true",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-19\"",
+          "events": [],
+          "now": 1792584060000,
+          "op": "due",
+          "ret": "true",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-20\"",
+          "events": [],
+          "now": 1792584120000,
+          "op": "due",
+          "ret": "true",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-26\"",
+          "events": [],
+          "now": 1792584180000,
+          "op": "due",
+          "ret": "true",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-27\"",
+          "events": [],
+          "now": 1792584240000,
+          "op": "due",
+          "ret": "false",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-12\"",
+          "events": [],
+          "now": 1792584300000,
+          "op": "due",
+          "ret": "false",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-06-01\"",
+          "events": [],
+          "now": 1792584360000,
+          "op": "due",
+          "ret": "false",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"x\"",
+          "events": [],
+          "now": 1792584420000,
+          "op": "due",
+          "ret": "false",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-12-28\"",
+          "events": [],
+          "now": 1792584480000,
+          "op": "due",
+          "ret": "true",
+          "today": "\"2026-12-31\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2027-01-04\"",
+          "events": [],
+          "now": 1792584540000,
+          "op": "due",
+          "ret": "true",
+          "today": "\"2026-12-31\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"x\"",
+          "events": [],
+          "now": 1792584600000,
+          "op": "due",
+          "ret": "true",
+          "today": "\"x\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584660000,
+          "op": "due",
+          "ret": "false",
+          "today": "\"x\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\"]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792584720000,
+          "op": "put",
+          "raw": "[\"2026-07-13\"]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584780000,
+          "op": "due",
+          "ret": "false",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-13\"]"
+            }
+          },
+          "day": "\"2026-07-21\"",
+          "events": [],
+          "now": 1792584840000,
+          "op": "due",
+          "ret": "true",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-20\"]"
+            }
+          },
+          "events": [],
+          "key": "aregoland_week_plan_handled",
+          "now": 1792584900000,
+          "op": "put",
+          "raw": "[\"2026-07-20\"]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-20\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584960000,
+          "op": "due",
+          "ret": "true",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-20\"]"
+            }
+          },
+          "day": "\"2026-07-21\"",
+          "events": [],
+          "now": 1792585020000,
+          "op": "due",
+          "ret": "false",
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-20\"]"
+            }
+          },
+          "day": "5",
+          "events": [],
+          "now": 1792585080000,
+          "op": "due",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "today": "\"2026-07-15\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": "[\"2026-07-20\"]"
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792585140000,
+          "op": "due",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "today": "5"
+        }
+      ]
+    },
+    {
+      "name": "copied, then not again",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"recipeId\":\"r1\"},{\"id\":\"m-2026-07-06-Brot\",\"date\":\"2026-07-06\",\"title\":\"Brot\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"dinner\"},{\"id\":\"m-2026-07-08-Suppe\",\"date\":\"2026-07-08\",\"title\":\"Suppe\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":\"tb1\"},{\"id\":\"m-2026-07-12-Pizza\",\"date\":\"2026-07-12\",\"title\":\"Pizza\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"\"},{\"id\":\"m-2026-07-13-heute\",\"date\":\"2026-07-13\",\"title\":\"heute\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-01-älter\",\"date\":\"2026-07-01\",\"title\":\"älter\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"recipeId\":\"r1\"},{\"id\":\"m-2026-07-06-Brot\",\"date\":\"2026-07-06\",\"title\":\"Brot\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"dinner\"},{\"id\":\"m-2026-07-08-Suppe\",\"date\":\"2026-07-08\",\"title\":\"Suppe\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":\"tb1\"},{\"id\":\"m-2026-07-12-Pizza\",\"date\":\"2026-07-12\",\"title\":\"Pizza\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"\"},{\"id\":\"m-2026-07-13-heute\",\"date\":\"2026-07-13\",\"title\":\"heute\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-01-älter\",\"date\":\"2026-07-01\",\"title\":\"älter\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"recipeId\":\"r1\"},{\"id\":\"m-2026-07-06-Brot\",\"date\":\"2026-07-06\",\"title\":\"Brot\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"dinner\"},{\"id\":\"m-2026-07-08-Suppe\",\"date\":\"2026-07-08\",\"title\":\"Suppe\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":\"tb1\"},{\"id\":\"m-2026-07-12-Pizza\",\"date\":\"2026-07-12\",\"title\":\"Pizza\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"\"},{\"id\":\"m-2026-07-13-heute\",\"date\":\"2026-07-13\",\"title\":\"heute\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-01-älter\",\"date\":\"2026-07-01\",\"title\":\"älter\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"Spaghetti\",\"recipeId\":\"r1\",\"meal\":\"lunch\",\"id\":\"032d973b-3aa7-4f86-a984-0ef1558e3dca\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-13\",\"title\":\"Brot\",\"meal\":\"dinner\",\"id\":\"46489c54-534e-4352-a784-9fed47ced09c\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-15\",\"title\":\"Suppe\",\"timeBlockId\":\"tb1\",\"id\":\"9154a0aa-04ba-4093-b62c-89f131233aa6\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-19\",\"title\":\"Pizza\",\"id\":\"d1efa02e-12f6-4a09-8f9f-8d9fc15addc8\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed"
+          ],
+          "now": 1792584060000,
+          "op": "copy",
+          "ret": "4"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"recipeId\":\"r1\"},{\"id\":\"m-2026-07-06-Brot\",\"date\":\"2026-07-06\",\"title\":\"Brot\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"dinner\"},{\"id\":\"m-2026-07-08-Suppe\",\"date\":\"2026-07-08\",\"title\":\"Suppe\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":\"tb1\"},{\"id\":\"m-2026-07-12-Pizza\",\"date\":\"2026-07-12\",\"title\":\"Pizza\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"\"},{\"id\":\"m-2026-07-13-heute\",\"date\":\"2026-07-13\",\"title\":\"heute\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-01-älter\",\"date\":\"2026-07-01\",\"title\":\"älter\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"Spaghetti\",\"recipeId\":\"r1\",\"meal\":\"lunch\",\"id\":\"032d973b-3aa7-4f86-a984-0ef1558e3dca\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-13\",\"title\":\"Brot\",\"meal\":\"dinner\",\"id\":\"46489c54-534e-4352-a784-9fed47ced09c\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-15\",\"title\":\"Suppe\",\"timeBlockId\":\"tb1\",\"id\":\"9154a0aa-04ba-4093-b62c-89f131233aa6\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-19\",\"title\":\"Pizza\",\"id\":\"d1efa02e-12f6-4a09-8f9f-8d9fc15addc8\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584120000,
+          "op": "copy",
+          "ret": "0"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"recipeId\":\"r1\"},{\"id\":\"m-2026-07-06-Brot\",\"date\":\"2026-07-06\",\"title\":\"Brot\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"dinner\"},{\"id\":\"m-2026-07-08-Suppe\",\"date\":\"2026-07-08\",\"title\":\"Suppe\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":\"tb1\"},{\"id\":\"m-2026-07-12-Pizza\",\"date\":\"2026-07-12\",\"title\":\"Pizza\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"\"},{\"id\":\"m-2026-07-13-heute\",\"date\":\"2026-07-13\",\"title\":\"heute\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-01-älter\",\"date\":\"2026-07-01\",\"title\":\"älter\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"Spaghetti\",\"recipeId\":\"r1\",\"meal\":\"lunch\",\"id\":\"032d973b-3aa7-4f86-a984-0ef1558e3dca\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-13\",\"title\":\"Brot\",\"meal\":\"dinner\",\"id\":\"46489c54-534e-4352-a784-9fed47ced09c\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-15\",\"title\":\"Suppe\",\"timeBlockId\":\"tb1\",\"id\":\"9154a0aa-04ba-4093-b62c-89f131233aa6\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-19\",\"title\":\"Pizza\",\"id\":\"d1efa02e-12f6-4a09-8f9f-8d9fc15addc8\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-19\"",
+          "events": [],
+          "now": 1792584180000,
+          "op": "copy",
+          "ret": "0"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"recipeId\":\"r1\"},{\"id\":\"m-2026-07-06-Brot\",\"date\":\"2026-07-06\",\"title\":\"Brot\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"dinner\"},{\"id\":\"m-2026-07-08-Suppe\",\"date\":\"2026-07-08\",\"title\":\"Suppe\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":\"tb1\"},{\"id\":\"m-2026-07-12-Pizza\",\"date\":\"2026-07-12\",\"title\":\"Pizza\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"\"},{\"id\":\"m-2026-07-13-heute\",\"date\":\"2026-07-13\",\"title\":\"heute\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-01-älter\",\"date\":\"2026-07-01\",\"title\":\"älter\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"Spaghetti\",\"recipeId\":\"r1\",\"meal\":\"lunch\",\"id\":\"032d973b-3aa7-4f86-a984-0ef1558e3dca\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-13\",\"title\":\"Brot\",\"meal\":\"dinner\",\"id\":\"46489c54-534e-4352-a784-9fed47ced09c\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-15\",\"title\":\"Suppe\",\"timeBlockId\":\"tb1\",\"id\":\"9154a0aa-04ba-4093-b62c-89f131233aa6\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-19\",\"title\":\"Pizza\",\"id\":\"d1efa02e-12f6-4a09-8f9f-8d9fc15addc8\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-20\",\"title\":\"heute\",\"id\":\"84734866-7194-40f7-ad4c-94456890055d\",\"createdAt\":\"2026-10-21T12:04:00.000Z\",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"},{\"date\":\"2026-07-20\",\"title\":\"Spaghetti\",\"recipeId\":\"r1\",\"meal\":\"lunch\",\"id\":\"9b9494e8-f00c-4d6f-95f8-8e13838471cd\",\"createdAt\":\"2026-10-21T12:04:00.000Z\",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"},{\"date\":\"2026-07-20\",\"title\":\"Brot\",\"meal\":\"dinner\",\"id\":\"84178db5-6538-4e70-b18d-82326a87da84\",\"createdAt\":\"2026-10-21T12:04:00.000Z\",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"},{\"date\":\"2026-07-22\",\"title\":\"Suppe\",\"timeBlockId\":\"tb1\",\"id\":\"0d3b58bb-b4c2-4239-89a7-1b090a3e7089\",\"createdAt\":\"2026-10-21T12:04:00.000Z\",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"},{\"date\":\"2026-07-26\",\"title\":\"Pizza\",\"id\":\"0c7ddc5a-8a64-4909-a651-9cf24524ff38\",\"createdAt\":\"2026-10-21T12:04:00.000Z\",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-22\"",
+          "events": [
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed"
+          ],
+          "now": 1792584240000,
+          "op": "copy",
+          "ret": "5"
+        }
+      ]
+    },
+    {
+      "name": "doubles by name, block and slot",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\"},{\"id\":\"m-2026-07-06- spaghetti \",\"date\":\"2026-07-06\",\"title\":\" spaghetti \",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\"},{\"id\":\"m-2026-07-06-SPAGHETTI\",\"date\":\"2026-07-06\",\"title\":\"SPAGHETTI\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"dinner\"},{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":\"tb\"},{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":null},{\"id\":\"m-2026-07-13-spaghetti\",\"date\":\"2026-07-13\",\"title\":\"spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":\"\"},{\"id\":\"m-2026-07-07-ÄPFEL\",\"date\":\"2026-07-07\",\"title\":\"ÄPFEL\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-14-äpfel\",\"date\":\"2026-07-14\",\"title\":\"äpfel\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-08-Reis\",\"date\":\"2026-07-08\",\"title\":\"Reis\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":0},{\"id\":\"m-2026-07-15-Reis\",\"date\":\"2026-07-15\",\"title\":\"Reis\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"\"},{\"id\":\"m-2026-07-09-Nudeln\",\"date\":\"2026-07-09\",\"title\":\"Nudeln\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":1},{\"id\":\"m-2026-07-16-Nudeln\",\"date\":\"2026-07-16\",\"title\":\"Nudeln\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"1\"},{\"id\":\"m-2026-07-10-Tee\",\"date\":\"2026-07-10\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-17-Tee\",\"date\":\"2026-07-17\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-10-Tee\",\"date\":\"2026-07-10\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-11-Kaffee\",\"date\":\"2026-07-11\",\"title\":\"Kaffee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":5},{\"id\":\"m-2026-07-11-Kaffee\",\"date\":\"2026-07-11\",\"title\":\"Kaffee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":5},{\"id\":\"m-2026-07-12-ﬀ \",\"date\":\"2026-07-12\",\"title\":\"ﬀ \",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-12-FF\",\"date\":\"2026-07-12\",\"title\":\"FF\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\"},{\"id\":\"m-2026-07-06- spaghetti \",\"date\":\"2026-07-06\",\"title\":\" spaghetti \",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\"},{\"id\":\"m-2026-07-06-SPAGHETTI\",\"date\":\"2026-07-06\",\"title\":\"SPAGHETTI\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"dinner\"},{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":\"tb\"},{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":null},{\"id\":\"m-2026-07-13-spaghetti\",\"date\":\"2026-07-13\",\"title\":\"spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":\"\"},{\"id\":\"m-2026-07-07-ÄPFEL\",\"date\":\"2026-07-07\",\"title\":\"ÄPFEL\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-14-äpfel\",\"date\":\"2026-07-14\",\"title\":\"äpfel\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-08-Reis\",\"date\":\"2026-07-08\",\"title\":\"Reis\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":0},{\"id\":\"m-2026-07-15-Reis\",\"date\":\"2026-07-15\",\"title\":\"Reis\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"\"},{\"id\":\"m-2026-07-09-Nudeln\",\"date\":\"2026-07-09\",\"title\":\"Nudeln\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":1},{\"id\":\"m-2026-07-16-Nudeln\",\"date\":\"2026-07-16\",\"title\":\"Nudeln\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"1\"},{\"id\":\"m-2026-07-10-Tee\",\"date\":\"2026-07-10\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-17-Tee\",\"date\":\"2026-07-17\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-10-Tee\",\"date\":\"2026-07-10\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-11-Kaffee\",\"date\":\"2026-07-11\",\"title\":\"Kaffee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":5},{\"id\":\"m-2026-07-11-Kaffee\",\"date\":\"2026-07-11\",\"title\":\"Kaffee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":5},{\"id\":\"m-2026-07-12-ﬀ \",\"date\":\"2026-07-12\",\"title\":\"ﬀ \",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-12-FF\",\"date\":\"2026-07-12\",\"title\":\"FF\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\"},{\"id\":\"m-2026-07-06- spaghetti \",\"date\":\"2026-07-06\",\"title\":\" spaghetti \",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\"},{\"id\":\"m-2026-07-06-SPAGHETTI\",\"date\":\"2026-07-06\",\"title\":\"SPAGHETTI\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"dinner\"},{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":\"tb\"},{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":null},{\"id\":\"m-2026-07-13-spaghetti\",\"date\":\"2026-07-13\",\"title\":\"spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":\"\"},{\"id\":\"m-2026-07-07-ÄPFEL\",\"date\":\"2026-07-07\",\"title\":\"ÄPFEL\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-14-äpfel\",\"date\":\"2026-07-14\",\"title\":\"äpfel\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-08-Reis\",\"date\":\"2026-07-08\",\"title\":\"Reis\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":0},{\"id\":\"m-2026-07-15-Reis\",\"date\":\"2026-07-15\",\"title\":\"Reis\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"\"},{\"id\":\"m-2026-07-09-Nudeln\",\"date\":\"2026-07-09\",\"title\":\"Nudeln\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":1},{\"id\":\"m-2026-07-16-Nudeln\",\"date\":\"2026-07-16\",\"title\":\"Nudeln\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"1\"},{\"id\":\"m-2026-07-10-Tee\",\"date\":\"2026-07-10\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-17-Tee\",\"date\":\"2026-07-17\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-10-Tee\",\"date\":\"2026-07-10\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-11-Kaffee\",\"date\":\"2026-07-11\",\"title\":\"Kaffee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":5},{\"id\":\"m-2026-07-11-Kaffee\",\"date\":\"2026-07-11\",\"title\":\"Kaffee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":5},{\"id\":\"m-2026-07-12-ﬀ \",\"date\":\"2026-07-12\",\"title\":\"ﬀ \",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-12-FF\",\"date\":\"2026-07-12\",\"title\":\"FF\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"SPAGHETTI\",\"meal\":\"dinner\",\"id\":\"d40aef38-b7d6-4a73-9b54-de5b3bcbd684\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-13\",\"title\":\"Spaghetti\",\"timeBlockId\":\"tb\",\"meal\":\"lunch\",\"id\":\"c12151b8-10dd-413f-b74f-57f9b6d23a3b\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-15\",\"title\":\"Reis\",\"id\":\"57e86520-2957-46ed-8349-b482109bdc1e\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-16\",\"title\":\"Nudeln\",\"meal\":1,\"id\":\"cadf5e86-1181-43b7-9d33-6faf16988948\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-17\",\"title\":\"Tee\",\"timeBlockId\":{\"a\":1},\"id\":\"8e6cf0e6-6a6e-4129-80d0-78c83398c44d\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-17\",\"title\":\"Tee\",\"timeBlockId\":{\"a\":1},\"id\":\"cadaba05-682d-4f6a-b9b7-19ecb828463c\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-18\",\"title\":\"Kaffee\",\"timeBlockId\":5,\"id\":\"69ed9a82-79fe-4513-b346-7b932b2225b2\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-19\",\"title\":\"ﬀ \",\"id\":\"4b0fb6e6-ea47-4bee-8303-256b069d7cbd\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-19\",\"title\":\"FF\",\"id\":\"911e3d31-c381-4034-8fe7-0f972596c9aa\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-13\"",
+          "events": [
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed"
+          ],
+          "now": 1792584060000,
+          "op": "copy",
+          "ret": "9"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\"},{\"id\":\"m-2026-07-06- spaghetti \",\"date\":\"2026-07-06\",\"title\":\" spaghetti \",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\"},{\"id\":\"m-2026-07-06-SPAGHETTI\",\"date\":\"2026-07-06\",\"title\":\"SPAGHETTI\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"dinner\"},{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":\"tb\"},{\"id\":\"m-2026-07-06-Spaghetti\",\"date\":\"2026-07-06\",\"title\":\"Spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":null},{\"id\":\"m-2026-07-13-spaghetti\",\"date\":\"2026-07-13\",\"title\":\"spaghetti\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"lunch\",\"timeBlockId\":\"\"},{\"id\":\"m-2026-07-07-ÄPFEL\",\"date\":\"2026-07-07\",\"title\":\"ÄPFEL\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-14-äpfel\",\"date\":\"2026-07-14\",\"title\":\"äpfel\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-08-Reis\",\"date\":\"2026-07-08\",\"title\":\"Reis\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":0},{\"id\":\"m-2026-07-15-Reis\",\"date\":\"2026-07-15\",\"title\":\"Reis\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"\"},{\"id\":\"m-2026-07-09-Nudeln\",\"date\":\"2026-07-09\",\"title\":\"Nudeln\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":1},{\"id\":\"m-2026-07-16-Nudeln\",\"date\":\"2026-07-16\",\"title\":\"Nudeln\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"1\"},{\"id\":\"m-2026-07-10-Tee\",\"date\":\"2026-07-10\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-17-Tee\",\"date\":\"2026-07-17\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-10-Tee\",\"date\":\"2026-07-10\",\"title\":\"Tee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-2026-07-11-Kaffee\",\"date\":\"2026-07-11\",\"title\":\"Kaffee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":5},{\"id\":\"m-2026-07-11-Kaffee\",\"date\":\"2026-07-11\",\"title\":\"Kaffee\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":5},{\"id\":\"m-2026-07-12-ﬀ \",\"date\":\"2026-07-12\",\"title\":\"ﬀ \",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-12-FF\",\"date\":\"2026-07-12\",\"title\":\"FF\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"SPAGHETTI\",\"meal\":\"dinner\",\"id\":\"d40aef38-b7d6-4a73-9b54-de5b3bcbd684\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-13\",\"title\":\"Spaghetti\",\"timeBlockId\":\"tb\",\"meal\":\"lunch\",\"id\":\"c12151b8-10dd-413f-b74f-57f9b6d23a3b\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-15\",\"title\":\"Reis\",\"id\":\"57e86520-2957-46ed-8349-b482109bdc1e\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-16\",\"title\":\"Nudeln\",\"meal\":1,\"id\":\"cadf5e86-1181-43b7-9d33-6faf16988948\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-17\",\"title\":\"Tee\",\"timeBlockId\":{\"a\":1},\"id\":\"8e6cf0e6-6a6e-4129-80d0-78c83398c44d\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-17\",\"title\":\"Tee\",\"timeBlockId\":{\"a\":1},\"id\":\"cadaba05-682d-4f6a-b9b7-19ecb828463c\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-18\",\"title\":\"Kaffee\",\"timeBlockId\":5,\"id\":\"69ed9a82-79fe-4513-b346-7b932b2225b2\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-19\",\"title\":\"ﬀ \",\"id\":\"4b0fb6e6-ea47-4bee-8303-256b069d7cbd\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-19\",\"title\":\"FF\",\"id\":\"911e3d31-c381-4034-8fe7-0f972596c9aa\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-15\",\"title\":\"Reis\",\"id\":\"66d95017-f0ed-42e1-8803-5a4bf6b18333\",\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"date\":\"2026-07-17\",\"title\":\"Tee\",\"timeBlockId\":{\"a\":1},\"id\":\"f59b6f67-93f9-4c5b-accb-bf23177a3bf5\",\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"date\":\"2026-07-17\",\"title\":\"Tee\",\"timeBlockId\":{\"a\":1},\"id\":\"e47a96d3-9514-40b3-8b2f-1d4c14a96260\",\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-13\"",
+          "events": [
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed"
+          ],
+          "now": 1792584120000,
+          "op": "copy",
+          "ret": "3"
+        }
+      ]
+    },
+    {
+      "name": "odd plans",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": null,
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": null,
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584060000,
+          "op": "copy",
+          "ret": "0"
+        }
+      ]
+    },
+    {
+      "name": "a plan that is no list",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "{\"a\":1}",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "{\"a\":1}",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "{\"a\":1}",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584060000,
+          "op": "copy",
+          "ret": "0"
+        }
+      ]
+    },
+    {
+      "name": "odd members",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[5,\"x\",[1],{\"date\":\"2026-07-06\"},{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"extra\":{\"z\":1},\"recipeId\":null},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"snack\",\"recipeId\":7}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[5,\"x\",[1],{\"date\":\"2026-07-06\"},{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"extra\":{\"z\":1},\"recipeId\":null},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"snack\",\"recipeId\":7}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[5,\"x\",[1],{\"date\":\"2026-07-06\"},{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"extra\":{\"z\":1},\"recipeId\":null},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"meal\":\"snack\",\"recipeId\":7},{\"date\":\"2026-07-13\",\"id\":\"a332708a-a7c9-4e72-8ed4-d489126f3008\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-meal-plan-changed"
+          ],
+          "now": 1792584060000,
+          "op": "copy",
+          "ret": {
+            "throws": "TypeError"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a null in the plan",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},null]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},null]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},null]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584060000,
+          "op": "copy",
+          "ret": {
+            "throws": "TypeError"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a name that is no text on the target day",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-B\",\"date\":\"2026-07-06\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-C\",\"date\":\"2026-07-07\",\"title\":\"C\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-14-7\",\"date\":\"2026-07-14\",\"title\":7,\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-B\",\"date\":\"2026-07-06\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-C\",\"date\":\"2026-07-07\",\"title\":\"C\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-14-7\",\"date\":\"2026-07-14\",\"title\":7,\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-B\",\"date\":\"2026-07-06\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-C\",\"date\":\"2026-07-07\",\"title\":\"C\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-14-7\",\"date\":\"2026-07-14\",\"title\":7,\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"A\",\"id\":\"46978f63-117e-4be5-b5c7-b2d1928abdc0\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"},{\"date\":\"2026-07-13\",\"title\":\"B\",\"id\":\"684a71bb-11db-4e80-aa77-466b43db7309\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed"
+          ],
+          "now": 1792584060000,
+          "op": "copy",
+          "ret": {
+            "throws": "TypeError"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a source name that is no text",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-5\",\"date\":\"2026-07-06\",\"title\":5,\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-5\",\"date\":\"2026-07-06\",\"title\":5,\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-5\",\"date\":\"2026-07-06\",\"title\":5,\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-5\",\"date\":\"2026-07-06\",\"title\":5,\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-5\",\"date\":\"2026-07-06\",\"title\":5,\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-5\",\"date\":\"2026-07-06\",\"title\":5,\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"A\",\"id\":\"2082fb74-df70-4c4f-8566-8290168b332b\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-meal-plan-changed"
+          ],
+          "now": 1792584060000,
+          "op": "copy",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-5\",\"date\":\"2026-07-06\",\"title\":5,\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-5\",\"date\":\"2026-07-06\",\"title\":5,\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"A\",\"id\":\"2082fb74-df70-4c4f-8566-8290168b332b\",\"createdAt\":\"2026-10-21T12:01:00.000Z\",\"updatedAt\":\"2026-10-21T12:01:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584120000,
+          "op": "copy",
+          "ret": {
+            "throws": "TypeError"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a source name that is no text, target taken",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-5\",\"date\":\"2026-07-06\",\"title\":5,\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-13-X\",\"date\":\"2026-07-13\",\"title\":\"X\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"m-2026-07-06-5\",\"date\":\"2026-07-06\",\"title\":5,\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-13-X\",\"date\":\"2026-07-13\",\"title\":\"X\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-5\",\"date\":\"2026-07-06\",\"title\":5,\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-13-X\",\"date\":\"2026-07-13\",\"title\":\"X\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584060000,
+          "op": "copy",
+          "ret": {
+            "throws": "TypeError"
+          }
+        }
+      ]
+    },
+    {
+      "name": "unreadable days",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-0NaN-NaN-NaN-A\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-0NaN-NaN-NaN-B\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":[1]},{\"id\":\"m-0NaN-NaN-NaN-B\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":[1]}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"m-0NaN-NaN-NaN-A\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-0NaN-NaN-NaN-B\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":[1]},{\"id\":\"m-0NaN-NaN-NaN-B\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":[1]}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-0NaN-NaN-NaN-A\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-0NaN-NaN-NaN-B\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":[1]},{\"id\":\"m-0NaN-NaN-NaN-B\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":[1]}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"x\"",
+          "events": [],
+          "now": 1792584060000,
+          "op": "copy",
+          "ret": "0"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-0NaN-NaN-NaN-A\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":{\"a\":1}},{\"id\":\"m-0NaN-NaN-NaN-B\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":[1]},{\"id\":\"m-0NaN-NaN-NaN-B\",\"date\":\"0NaN-NaN-NaN\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\",\"timeBlockId\":[1]}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"x\"",
+          "events": [],
+          "now": 1792584120000,
+          "op": "copy",
+          "ret": "0"
+        }
+      ]
+    },
+    {
+      "name": "a day that is no text",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "5",
+          "events": [],
+          "now": 1792584060000,
+          "op": "copy",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "null",
+          "events": [],
+          "now": 1792584120000,
+          "op": "copy",
+          "ret": {
+            "throws": "TypeError"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a refusing store",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"A\",\"id\":\"6ff10a31-e19d-4e45-988f-de34da75bfca\",\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"date\":\"2026-07-13\",\"title\":\"A\",\"id\":\"01edb13e-f9b1-4658-a7c9-ebd62e4491e7\",\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"date\":\"2026-07-14\",\"title\":\"B\",\"id\":\"5bf4781a-0fcd-45c1-9aa3-5f84f87f3568\",\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}]"
+            },
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed"
+          ],
+          "now": 1792584120000,
+          "op": "copy",
+          "ret": "0"
+        }
+      ]
+    },
+    {
+      "name": "a store that refuses, then takes",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_meal_plan",
+          "now": 1792584000000,
+          "op": "put",
+          "raw": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "on": true,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"A\",\"id\":\"366096bc-a8ea-4d93-a4f1-26b9e1042889\",\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"},{\"date\":\"2026-07-14\",\"title\":\"B\",\"id\":\"9d6a1a76-1001-484b-8c6a-3880b75fcbaa\",\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"updatedAt\":\"2026-10-21T12:02:00.000Z\"}]"
+            },
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed"
+          ],
+          "now": 1792584120000,
+          "op": "copy",
+          "ret": "0"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "events": [],
+          "now": 1792584180000,
+          "on": false,
+          "op": "full",
+          "ret": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"A\",\"id\":\"33134e46-f6f3-4a32-ad0b-a30680e109aa\",\"createdAt\":\"2026-10-21T12:04:00.000Z\",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"},{\"date\":\"2026-07-14\",\"title\":\"B\",\"id\":\"08d03673-7b15-4781-af50-ecafc5e43001\",\"createdAt\":\"2026-10-21T12:04:00.000Z\",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [
+            "aregoland-meal-plan-changed",
+            "aregoland-meal-plan-changed"
+          ],
+          "now": 1792584240000,
+          "op": "copy",
+          "ret": "2"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_meal_plan": "[{\"id\":\"m-2026-07-06-A\",\"date\":\"2026-07-06\",\"title\":\"A\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"id\":\"m-2026-07-07-B\",\"date\":\"2026-07-07\",\"title\":\"B\",\"createdAt\":\"c\",\"updatedAt\":\"u\"},{\"date\":\"2026-07-13\",\"title\":\"A\",\"id\":\"33134e46-f6f3-4a32-ad0b-a30680e109aa\",\"createdAt\":\"2026-10-21T12:04:00.000Z\",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"},{\"date\":\"2026-07-14\",\"title\":\"B\",\"id\":\"08d03673-7b15-4781-af50-ecafc5e43001\",\"createdAt\":\"2026-10-21T12:04:00.000Z\",\"updatedAt\":\"2026-10-21T12:04:00.000Z\"}]",
+              "aregoland_week_plan_handled": null
+            }
+          },
+          "day": "\"2026-07-15\"",
+          "events": [],
+          "now": 1792584300000,
+          "op": "copy",
+          "ret": "0"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/week-plan.ts"
+  ]
+}

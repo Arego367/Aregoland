@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/week_plan.rs
++++ b/core/src/cards/day/week_plan.rs
+@@ -155,7 +155,7 @@
+ fn same_meal(x: (usize, &Jv), src: (usize, &Jv)) -> R<bool> {
+     let a = name_key(x.1)?;
+     let b = name_key(src.1)?;
+-    Ok(a == b && same_member(x, src, "timeBlockId")? && same_member(x, src, "meal")?)
++    Ok(a == b && same_member(x, src, "timeBlockId")?) // mutant 4460v: the slot no longer counts
+ }
+ 
+ /// What `addMeal` is handed for a source meal: `{date, title, recipeId,
