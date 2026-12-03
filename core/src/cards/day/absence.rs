@@ -398,6 +398,14 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "actor" => Some(actor(g("msg"))),
         "fromPeer" => Some(Jv::Bool(from_peer(g("msg"), g("peerId")))),
         "pendingKey" => pending_key(g("msg"))?,
+        // 4460bg: the flow absence-sync.ts and member-absence.ts kept.
+        "relayTo" => Some(Jv::Bool(super::absence_flow::relay_to(g("target")))),
+        "pullTargets" => Some(super::absence_flow::pull_targets(a)?),
+        "sickConsented" => Some(Jv::Bool(super::absence_flow::sick_consented(g("record"))?)),
+        "route" => Some(super::absence_flow::route(a)?),
+        "relayPlan" => Some(super::absence_flow::relay_plan(a)?),
+        "shownType" => Some(super::absence_flow::shown_type(g("absence"))?),
+        "labelKey" => Some(super::absence_flow::label_key(g("type"))?),
         other => return Err(unknown(other)),
     })
 }

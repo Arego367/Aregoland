@@ -67,6 +67,10 @@
 //! flow too (counter proposals settled, a cancelled booking's request, the
 //! Gast's empty view, the views due after a member change, what a relay
 //! message does) — [`booking_flow`].
+//! Since 4460bg part `absence` answers too whom a pull and a member's report
+//! or withdrawal go to, that „Krank" needs its consent, what an incoming
+//! absence message does and the shown type with its label key —
+//! [`absence_flow`].
 //!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
@@ -92,6 +96,7 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 // (one file kept 3770's change within 40 files, Tasks.md 3170): `js`,
 // `rrule`, `series`, `span`. The store parts of 3897a are files of their own.
 pub mod absence;
+pub mod absence_flow;
 pub mod birthdays;
 pub mod block_list;
 pub mod blocks;

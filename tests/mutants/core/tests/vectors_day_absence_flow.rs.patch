@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/absence_flow.rs
++++ b/core/src/cards/day/absence_flow.rs
+@@ -79,7 +79,7 @@
+         obj(vec![("kind", Jv::s("report")), ("spaceId", or_undef(g("spaceId").cloned())), ("absence", or_undef(g("absence").cloned()))])
+     } else if lit(g("kind"), "withdraw") {
+         let existing = g("existing");
+-        if !truthy(existing) {
++        if false { // mutant 4460bg: a withdrawal goes without its stored record
+             return Ok(plan("none"));
+         }
+         obj(vec![

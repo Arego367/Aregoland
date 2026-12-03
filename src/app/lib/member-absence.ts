@@ -138,10 +138,10 @@ export type ShownAbsenceType = AbsenceStatusType | "unstated";
  * shows as plain „Abwesend".
  */
 export function shownAbsenceType(a: Pick<MemberAbsenceStatus, "type" | "sickConsentAt">): ShownAbsenceType {
-  return a.type === "sick" && !a.sickConsentAt ? "unstated" : a.type;
+  return askDay("absence", "shownType", { absence: a }); // 4460bg: the core's rule
 }
 
-/** The i18n key of a shown type (`spaces.absenceTypeSick` …). */
+/** The i18n key of a shown type (`spaces.absenceTypeSick` …; the core's, 4460bg). */
 export function absenceTypeLabelKey(type: ShownAbsenceType): string {
-  return `spaces.absenceType${type.charAt(0).toUpperCase() + type.slice(1)}`;
+  return askDay("absence", "labelKey", { type });
 }
