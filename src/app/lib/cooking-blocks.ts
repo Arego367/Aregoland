@@ -10,7 +10,8 @@
  * („Stift an der Mahlzeit"), which is what the Wochenansicht says next to them.
  *
  * 3642aa: the plan runs in the core (card 14, `core/src/cards/cooking/blocks.rs`);
- * reading and storing Alltag's blocks and the names stay here.
+ * reading and storing Alltag's blocks and the names stay here. 4460ci: whether
+ * a block is Kochen's is the core's too (its id prefix lives there once).
  */
 
 import type { TimeBlock } from "@/app/types";
@@ -18,15 +19,9 @@ import { loadTimeBlocks, persistTimeBlockList } from "@/app/lib/time-blocks-stor
 import type { CookingMeal, CookingSettings } from "@/app/lib/cooking-settings";
 import { cookingAsk } from "@/app/lib/core/cooking-core";
 
-const PREFIX = "cooking-meal-";
-
-export function mealBlockId(mealId: string): string {
-  return PREFIX + mealId;
-}
-
 /** Is this block one that Kochen keeps? */
 export function isCookingMealBlock(block: Pick<TimeBlock, "id">): boolean {
-  return block.id.startsWith(PREFIX);
+  return cookingAsk<boolean>("blocks", { q: "isMeal", id: JSON.stringify(block.id) });
 }
 
 /**

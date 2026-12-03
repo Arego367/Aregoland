@@ -127,11 +127,7 @@ export function removeRecipe(id: string): boolean {
 
 /** The ids of a recipe's media in the device's store (`recipe-media.ts`). */
 export function recipeMediaIds(r: Recipe): string[] {
-  return [
-    ...(r.photoVideo ? [r.photoVideo] : []),
-    ...(r.media ?? []).map((m) => m.id),
-    ...(r.stepDetails ?? []).flatMap((d) => (d.media ?? []).map((m) => m.id)),
-  ];
+  return JSON.parse(cookingAsk<string>("rules", { q: "mediaIds", recipe: JSON.stringify(r) })) as string[];
 }
 
 async function dropRecipeMedia(r: Recipe): Promise<void> {

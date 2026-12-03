@@ -93,8 +93,9 @@ export const ALL_RECIPES_FILTER_ID = "all";
 export const COOKING_SETTINGS_KEY = localKey("aregoland_cooking_settings", { travels: "pot", pot: "setting_cooking" });
 export const COOKING_SETTINGS_EVENT = "aregoland-cooking-settings-changed";
 
+/** A new filter's shape — the core's (4460ci), the same it fills a stored filter from. */
 export function emptyFilter(id: string): CookingFilter {
-  return { id, meals: [], sorts: [], favoritesOnly: false, withoutMyAllergens: false, origin: "any" };
+  return JSON.parse(cookingAsk<string>("settings", { q: "emptyFilter", id: JSON.stringify(id) })) as CookingFilter;
 }
 
 /**

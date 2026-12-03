@@ -84,6 +84,20 @@ pub enum SuggestionsQuery {
     Build { meals: Option<String>, id: String, device_id: Option<String>, name: Option<String> },
     /// `suggestionBlocksPlan(current, suggestion)` (JSON text in and out).
     Plan { current: Option<String>, suggestion: Option<String> },
+    /// `mealSuggestionRecipients` (4460ci): the candidate ids (the picked
+    /// groups' members, then the picked contacts), my own device ids and each
+    /// candidate's devices from the delivery index (`of`, in the same order),
+    /// all JSON text: `{devices, persons}` as JSON text.
+    Recipients { ids: Option<String>, own: Option<String>, of: Option<String> },
+    /// `isMealSuggestionSenderKnown(sender)` (4460ci): the contacts' device
+    /// ids and the chats (`isGroup`, the members' device ids) as JSON text;
+    /// `{need}` until every account proof it reads is answered, then `{known}`.
+    SenderKnown { sender: Option<String>, contacts: Option<String>, chats: Option<String>, answers: Vec<(String, Value)> },
+    /// `removeMealSuggestionPending(room, id)` (4460ci): the line's waiting
+    /// suggestions without `id` as JSON text, `null` = nothing to write.
+    PendingRest { items: Option<String>, id: Option<String> },
+    /// The pot's last-write anchor (4460ci): `s?.decidedAt || s?.sentAt || ""` as JSON text.
+    Anchor { suggestion: Option<String> },
 }
 
 /// Why a merge stopped before its end.
@@ -457,7 +471,102 @@ pub fn query(cx: &Context, q: SuggestionsQuery) -> Result<Value, CoreError> {
         SuggestionsQuery::Plan { current, suggestion } => {
             Value::String(plan(jsx::parse_opt(current.as_deref())?.as_ref(), jsx::parse_opt(suggestion.as_deref())?.as_ref())?.text())
         }
+        SuggestionsQuery::Recipients { ids, own, of } => {
+            let p = |t: Option<String>| jsx::parse_opt(t.as_deref());
+            recipients(p(ids)?.as_ref(), p(own)?.as_ref(), p(of)?.as_ref())?
+        }
+        SuggestionsQuery::SenderKnown { sender, contacts, chats, answers } => {
+            let p = |t: Option<String>| jsx::parse_opt(t.as_deref());
+            sender_known(p(sender)?.as_ref(), p(contacts)?.as_ref(), p(chats)?.as_ref(), answers)?
+        }
+        SuggestionsQuery::PendingRest { items, id } => {
+            let items = jsx::parse_opt(items.as_deref())?;
+            let id = jsx::parse_opt(id.as_deref())?;
+            let all = list_of(items.as_ref())?;
+            let mut rest = Vec::new();
+            for s in &all {
+                if !jsx::same(jsx::prop(Some(s), "id")?, id.as_ref()) {
+                    rest.push(s.clone());
+                }
+            }
+            if rest.len() == all.len() { Value::Null } else { Value::String(Jv::Arr(rest).text()) }
+        }
+        SuggestionsQuery::Anchor { suggestion } => {
+            let s = jsx::parse_opt(suggestion.as_deref())?;
+            let s = match &s {
+                None | Some(Jv::Null) => None,
+                x => x.as_ref(),
+            };
+            let at = [jsx::get(s, "decidedAt"), jsx::get(s, "sentAt")].into_iter().flatten().find(|v| v.truthy()).cloned();
+            Value::String(at.unwrap_or_else(|| Jv::s("")).text())
+        }
     })
+}
+
+/// An array's elements (`.filter`/`.some` throw on anything else).
+fn list_of(v: Option<&Jv>) -> Result<Vec<Jv>, CoreError> {
+    match v {
+        Some(Jv::Arr(a)) => Ok(a.clone()),
+        _ => Err(jsx::type_err()),
+    }
+}
+
+/// `mealSuggestionRecipients`: every device of every candidate, never mine;
+/// a person is the sorted set of their devices, counted once.
+fn recipients(ids: Option<&Jv>, own: Option<&Jv>, of: Option<&Jv>) -> Result<Value, CoreError> {
+    let own = list_of(own)?;
+    let of = list_of(of)?;
+    let mine = |x: &Jv| own.iter().any(|o| o.strict_eq(x));
+    let mut devices: Vec<Jv> = Vec::new();
+    let mut people: Vec<Vec<u16>> = Vec::new();
+    for (i, id) in list_of(ids)?.iter().enumerate() {
+        if !id.truthy() || mine(id) {
+            continue;
+        }
+        let all: Vec<Jv> = list_of(of.get(i))?.into_iter().filter(|d| !mine(d)).collect();
+        if all.is_empty() {
+            continue;
+        }
+        let mut names: Vec<Vec<u16>> = all.iter().map(|d| jsx::to_js_string(Some(d))).collect();
+        names.sort();
+        let person = names.join(&[b',' as u16][..]);
+        if !people.contains(&person) {
+            people.push(person);
+        }
+        for d in all {
+            if !devices.iter().any(|x| x.strict_eq(&d)) {
+                devices.push(d);
+            }
+        }
+    }
+    let mut o = JsObject::new();
+    o.set("devices", Jv::Arr(devices));
+    o.set("persons", Jv::Num(people.len() as f64));
+    Ok(Value::String(Jv::Obj(o).text()))
+}
+
+/// `isMealSuggestionSenderKnown`: a contact, or a member of a group chat, of
+/// one account with the sender. Every proof it reads is asked in one round.
+fn sender_known(sender: Option<&Jv>, contacts: Option<&Jv>, chats: Option<&Jv>, answers: Vec<(String, Value)>) -> Result<Value, CoreError> {
+    if !jsx::truthy(sender) {
+        return Ok(json!({ "known": false }));
+    }
+    let mut o = Oracle { answers, need: Vec::new(), now: 0.0 };
+    let mut candidates = list_of(contacts)?;
+    for chat in list_of(chats)? {
+        if jsx::truthy(jsx::prop(Some(&chat), "isGroup")?) {
+            candidates.extend(list_of(jsx::prop(Some(&chat), "members")?)?);
+        }
+    }
+    let mut asked = false;
+    for c in &candidates {
+        match o.same_account(Some(c), sender) {
+            Some(true) => return Ok(json!({ "known": true })),
+            Some(false) => {}
+            None => asked = true,
+        }
+    }
+    Ok(if asked { json!({ "need": o.need }) } else { json!({ "known": false }) })
 }
 
 /// `openMealSuggestions()`: the cards not answered yet, newest first.

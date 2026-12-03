@@ -72,6 +72,8 @@ pub enum SettingsQuery {
     Defaults { recipes: Option<String> },
     /// `normalizeCookingSettings(raw, recipes)` (JSON text).
     Normalize { raw: Option<String>, recipes: Option<String> },
+    /// `emptyFilter(id)` — a new filter's shape (4460ci; JSON text).
+    EmptyFilter { id: Option<String> },
 }
 
 fn s(text: &str) -> Jv {
@@ -389,6 +391,8 @@ pub fn query(cx: &Context, q: SettingsQuery) -> Result<Value, CoreError> {
         SettingsQuery::Load => load(cx)?,
         SettingsQuery::Defaults { recipes } => Jv::Obj(defaults(&recipes_of(recipes.as_deref())?)?),
         SettingsQuery::Normalize { raw, recipes } => normalize(jsx::parse_opt(raw.as_deref())?.as_ref(), &recipes_of(recipes.as_deref())?)?,
+        // Every caller hands in a new id; a missing one stands as `null`.
+        SettingsQuery::EmptyFilter { id } => Jv::Obj(empty_filter(jsx::parse_opt(id.as_deref())?.unwrap_or(Jv::Null))),
     };
     Ok(Value::String(v.text()))
 }

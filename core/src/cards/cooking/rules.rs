@@ -49,6 +49,8 @@ pub const MAX_SERVINGS: f64 = 24.0;
 
 #[derive(Debug, Clone)]
 pub enum RulesQuery {
+    /// `recipeMediaIds(r)` (4460ci): the photo or video, the media, each step's media.
+    MediaIds { recipe: Option<String> },
     Servings { recipe: Option<String> },
     Mine { recipe: Option<String>, mine: Option<String> },
     Fits { recipe: Option<String>, filter: Option<String>, mine: Option<String> },
@@ -721,6 +723,37 @@ fn arg(t: &Option<String>) -> R<Option<Jv>> {
     jsx::parse_opt(t.as_deref())
 }
 
+/// `(list ?? []).map((m) => m.id)` onto `out` (`undefined` written as `null`).
+fn ids_of(list: Option<&Jv>, out: &mut Vec<Jv>) -> R<()> {
+    let list = match list {
+        None | Some(Jv::Null) => None,
+        x => x,
+    };
+    for m in elements(list)? {
+        out.push(prop(Some(m), "id")?.cloned().unwrap_or(Jv::Null));
+    }
+    Ok(())
+}
+
+/// `recipeMediaIds(r)`: the ids of a recipe's media in the device's store.
+fn media_ids(r: Option<&Jv>) -> R<Jv> {
+    let mut out = Vec::new();
+    if let Some(pv) = prop(r, "photoVideo")? {
+        if pv.truthy() {
+            out.push(pv.clone());
+        }
+    }
+    ids_of(prop(r, "media")?, &mut out)?;
+    let steps = match prop(r, "stepDetails")? {
+        None | Some(Jv::Null) => None,
+        x => x,
+    };
+    for d in elements(steps)? {
+        ids_of(prop(Some(d), "media")?, &mut out)?;
+    }
+    Ok(Jv::Arr(out))
+}
+
 /// The answer: the value's JSON text, `null` for `undefined`.
 fn answer(v: Option<Jv>) -> Value {
     v.map_or(Value::Null, |v| Value::String(v.text()))
@@ -757,5 +790,6 @@ pub fn query(q: RulesQuery) -> R<Value> {
         Q::Kcal { recipe } => answer(Some(kcal(arg(&recipe)?.as_ref())?.map_or(Jv::Null, Jv::Num))),
         Q::AddDays { iso, days } => answer(Some(add_days(arg(&iso)?.as_ref(), arg(&days)?.as_ref())?)),
         Q::Effect { recipes, stocked } => answer(Some(effect(arg(&recipes)?.as_ref(), arg(&stocked)?.as_ref())?)),
+        Q::MediaIds { recipe } => answer(Some(media_ids(arg(&recipe)?.as_ref())?)),
     })
 }

@@ -1,0 +1,567 @@
+{
+  "note": "Card 14 share rules (4460ci): each step is card 14's query — the part, its body as the adapter sends it — and the answer ret the core must give ({throws: \"TypeError\"} where the web threw). The pot's order ids are c-<n>.",
+  "scenarios": [
+    {
+      "name": "a new filter",
+      "steps": [
+        {
+          "body": {
+            "id": "\"f1\"",
+            "q": "emptyFilter"
+          },
+          "part": "settings",
+          "ret": "{\"id\":\"f1\",\"meals\":[],\"sorts\":[],\"favoritesOnly\":false,\"withoutMyAllergens\":false,\"origin\":\"any\"}"
+        },
+        {
+          "body": {
+            "id": "\"\"",
+            "q": "emptyFilter"
+          },
+          "part": "settings",
+          "ret": "{\"id\":\"\",\"meals\":[],\"sorts\":[],\"favoritesOnly\":false,\"withoutMyAllergens\":false,\"origin\":\"any\"}"
+        },
+        {
+          "body": {
+            "id": "\"ä-ß\"",
+            "q": "emptyFilter"
+          },
+          "part": "settings",
+          "ret": "{\"id\":\"ä-ß\",\"meals\":[],\"sorts\":[],\"favoritesOnly\":false,\"withoutMyAllergens\":false,\"origin\":\"any\"}"
+        },
+        {
+          "body": {
+            "id": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+            "q": "emptyFilter"
+          },
+          "part": "settings",
+          "ret": "{\"id\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"meals\":[],\"sorts\":[],\"favoritesOnly\":false,\"withoutMyAllergens\":false,\"origin\":\"any\"}"
+        }
+      ]
+    },
+    {
+      "name": "a block Kochen keeps",
+      "steps": [
+        {
+          "body": {
+            "id": "\"cooking-meal-1\"",
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": true
+        },
+        {
+          "body": {
+            "id": "\"cooking-meal-\"",
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": true
+        },
+        {
+          "body": {
+            "id": "\"cooking-meal\"",
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": false
+        },
+        {
+          "body": {
+            "id": "\"Cooking-meal-1\"",
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": false
+        },
+        {
+          "body": {
+            "id": "\" cooking-meal-1\"",
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": false
+        },
+        {
+          "body": {
+            "id": "\"shared-meal-1\"",
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": false
+        },
+        {
+          "body": {
+            "id": "\"work\"",
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": false
+        },
+        {
+          "body": {
+            "id": "\"\"",
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": false
+        },
+        {
+          "body": {
+            "id": "5",
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "body": {
+            "id": "null",
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "body": {
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "body": {
+            "id": "[\"cooking-meal-1\"]",
+            "q": "isMeal"
+          },
+          "part": "blocks",
+          "ret": {
+            "throws": "TypeError"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a recipe's media",
+      "steps": [
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\"}"
+          },
+          "part": "rules",
+          "ret": "[]"
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\",\"photoVideo\":\"pv1\"}"
+          },
+          "part": "rules",
+          "ret": "[\"pv1\"]"
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\",\"photoVideo\":\"\",\"media\":[{\"id\":\"m1\"},{\"id\":\"m2\"}]}"
+          },
+          "part": "rules",
+          "ret": "[\"m1\",\"m2\"]"
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\",\"photoVideo\":\"pv\",\"media\":[{\"id\":\"m1\"}],\"stepDetails\":[{\"media\":[{\"id\":\"s1\"},{\"id\":\"s2\"}]},{},{\"media\":[]},{\"media\":null},{\"media\":[{\"id\":\"s3\"}]}]}"
+          },
+          "part": "rules",
+          "ret": "[\"pv\",\"m1\",\"s1\",\"s2\",\"s3\"]"
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\",\"media\":null,\"stepDetails\":null}"
+          },
+          "part": "rules",
+          "ret": "[]"
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\",\"media\":[{}]}"
+          },
+          "part": "rules",
+          "ret": "[null]"
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\",\"photoVideo\":7,\"media\":[{\"id\":8}]}"
+          },
+          "part": "rules",
+          "ret": "[7,8]"
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\",\"media\":[null]}"
+          },
+          "part": "rules",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\",\"media\":\"x\"}"
+          },
+          "part": "rules",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\",\"stepDetails\":[null]}"
+          },
+          "part": "rules",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\",\"stepDetails\":[{\"media\":\"x\"}]}"
+          },
+          "part": "rules",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "{\"id\":\"r1\",\"stepDetails\":\"ab\"}"
+          },
+          "part": "rules",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "body": {
+            "q": "mediaIds",
+            "recipe": "null"
+          },
+          "part": "rules",
+          "ret": {
+            "throws": "TypeError"
+          }
+        }
+      ]
+    },
+    {
+      "name": "whom a suggestion goes to",
+      "steps": [
+        {
+          "body": {
+            "ids": "[\"lena1\",\"karin1\",\"me1\",\"\",\"karin1\",\"otto1\"]",
+            "of": "[[\"lena1\"],[\"karin1\"],[\"me1\"],[],[\"karin1\"],[\"otto1\"]]",
+            "own": "[\"me1\",\"me2\"]",
+            "q": "recipients"
+          },
+          "part": "suggestions",
+          "ret": "{\"devices\":[\"lena1\",\"karin1\",\"otto1\"],\"persons\":3}"
+        },
+        {
+          "body": {
+            "ids": "[\"lena1\",\"karin1\",\"me1\",\"\",\"zora1\"]",
+            "of": "[[\"lena1\"],[\"karin1\"],[\"me1\"],[],[\"zora1\"]]",
+            "own": "[\"me1\"]",
+            "q": "recipients"
+          },
+          "part": "suggestions",
+          "ret": "{\"devices\":[\"lena1\",\"karin1\",\"zora1\"],\"persons\":3}"
+        },
+        {
+          "body": {
+            "ids": "[\"otto1\",\"otto1\",\"\",\"me2\"]",
+            "of": "[[\"otto1\"],[\"otto1\"],[],[\"me2\"]]",
+            "own": "[\"me2\"]",
+            "q": "recipients"
+          },
+          "part": "suggestions",
+          "ret": "{\"devices\":[\"otto1\"],\"persons\":1}"
+        },
+        {
+          "body": {
+            "ids": "[\"fremd1\"]",
+            "of": "[[\"fremd1\"]]",
+            "own": "[]",
+            "q": "recipients"
+          },
+          "part": "suggestions",
+          "ret": "{\"devices\":[\"fremd1\"],\"persons\":1}"
+        },
+        {
+          "body": {
+            "ids": "[]",
+            "of": "[]",
+            "own": "[\"me1\"]",
+            "q": "recipients"
+          },
+          "part": "suggestions",
+          "ret": "{\"devices\":[],\"persons\":0}"
+        }
+      ]
+    },
+    {
+      "name": "who may send a suggestion",
+      "steps": [
+        {
+          "body": {
+            "answers": {
+              "[\"accountProven\",\"\\\"lena1\\\"\",\"\\\"karin1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"me1\\\"\",\"\\\"karin1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"me2\\\"\",\"\\\"karin1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"otto1\\\"\",\"\\\"karin1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"paul1\\\"\",\"\\\"karin1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"zora1\\\"\",\"\\\"karin1\\\"\"]": false
+            },
+            "chats": "[{\"isGroup\":false,\"members\":[\"paul1\"]},{\"isGroup\":true,\"members\":[\"zora1\"]},{\"isGroup\":true,\"members\":[\"lena1\",\"karin1\",\"me1\",\"\"]}]",
+            "contacts": "[\"karin1\",\"otto1\",\"me2\"]",
+            "q": "senderKnown",
+            "sender": "\"karin1\""
+          },
+          "part": "suggestions",
+          "ret": {
+            "known": true
+          }
+        },
+        {
+          "body": {
+            "answers": {
+              "[\"accountProven\",\"\\\"karin1\\\"\",\"\\\"lena1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"me1\\\"\",\"\\\"lena1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"me2\\\"\",\"\\\"lena1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"otto1\\\"\",\"\\\"lena1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"paul1\\\"\",\"\\\"lena1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"zora1\\\"\",\"\\\"lena1\\\"\"]": false
+            },
+            "chats": "[{\"isGroup\":false,\"members\":[\"paul1\"]},{\"isGroup\":true,\"members\":[\"zora1\"]},{\"isGroup\":true,\"members\":[\"lena1\",\"karin1\",\"me1\",\"\"]}]",
+            "contacts": "[\"karin1\",\"otto1\",\"me2\"]",
+            "q": "senderKnown",
+            "sender": "\"lena1\""
+          },
+          "part": "suggestions",
+          "ret": {
+            "known": true
+          }
+        },
+        {
+          "body": {
+            "answers": {
+              "[\"accountProven\",\"\\\"karin1\\\"\",\"\\\"zora1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"lena1\\\"\",\"\\\"zora1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"me1\\\"\",\"\\\"zora1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"me2\\\"\",\"\\\"zora1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"otto1\\\"\",\"\\\"zora1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"paul1\\\"\",\"\\\"zora1\\\"\"]": false
+            },
+            "chats": "[{\"isGroup\":false,\"members\":[\"paul1\"]},{\"isGroup\":true,\"members\":[\"zora1\"]},{\"isGroup\":true,\"members\":[\"lena1\",\"karin1\",\"me1\",\"\"]}]",
+            "contacts": "[\"karin1\",\"otto1\",\"me2\"]",
+            "q": "senderKnown",
+            "sender": "\"zora1\""
+          },
+          "part": "suggestions",
+          "ret": {
+            "known": true
+          }
+        },
+        {
+          "body": {
+            "answers": {
+              "[\"accountProven\",\"\\\"karin1\\\"\",\"\\\"paul1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"lena1\\\"\",\"\\\"paul1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"me1\\\"\",\"\\\"paul1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"me2\\\"\",\"\\\"paul1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"otto1\\\"\",\"\\\"paul1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"zora1\\\"\",\"\\\"paul1\\\"\"]": false
+            },
+            "chats": "[{\"isGroup\":false,\"members\":[\"paul1\"]},{\"isGroup\":true,\"members\":[\"zora1\"]},{\"isGroup\":true,\"members\":[\"lena1\",\"karin1\",\"me1\",\"\"]}]",
+            "contacts": "[\"karin1\",\"otto1\",\"me2\"]",
+            "q": "senderKnown",
+            "sender": "\"paul1\""
+          },
+          "part": "suggestions",
+          "ret": {
+            "known": false
+          }
+        },
+        {
+          "body": {
+            "answers": {
+              "[\"accountProven\",\"\\\"karin1\\\"\",\"\\\"fremd1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"lena1\\\"\",\"\\\"fremd1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"me1\\\"\",\"\\\"fremd1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"me2\\\"\",\"\\\"fremd1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"otto1\\\"\",\"\\\"fremd1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"paul1\\\"\",\"\\\"fremd1\\\"\"]": false,
+              "[\"accountProven\",\"\\\"zora1\\\"\",\"\\\"fremd1\\\"\"]": false
+            },
+            "chats": "[{\"isGroup\":false,\"members\":[\"paul1\"]},{\"isGroup\":true,\"members\":[\"zora1\"]},{\"isGroup\":true,\"members\":[\"lena1\",\"karin1\",\"me1\",\"\"]}]",
+            "contacts": "[\"karin1\",\"otto1\",\"me2\"]",
+            "q": "senderKnown",
+            "sender": "\"fremd1\""
+          },
+          "part": "suggestions",
+          "ret": {
+            "known": false
+          }
+        },
+        {
+          "body": {
+            "answers": {},
+            "chats": "[{\"isGroup\":false,\"members\":[\"paul1\"]},{\"isGroup\":true,\"members\":[\"zora1\"]},{\"isGroup\":true,\"members\":[\"lena1\",\"karin1\",\"me1\",\"\"]}]",
+            "contacts": "[\"karin1\",\"otto1\",\"me2\"]",
+            "q": "senderKnown",
+            "sender": "\"\""
+          },
+          "part": "suggestions",
+          "ret": {
+            "known": false
+          }
+        },
+        {
+          "body": {
+            "answers": {
+              "[\"accountProven\",\"\\\"karin1\\\"\",\"\\\"me2\\\"\"]": false,
+              "[\"accountProven\",\"\\\"lena1\\\"\",\"\\\"me2\\\"\"]": false,
+              "[\"accountProven\",\"\\\"me1\\\"\",\"\\\"me2\\\"\"]": false,
+              "[\"accountProven\",\"\\\"otto1\\\"\",\"\\\"me2\\\"\"]": false,
+              "[\"accountProven\",\"\\\"paul1\\\"\",\"\\\"me2\\\"\"]": false,
+              "[\"accountProven\",\"\\\"zora1\\\"\",\"\\\"me2\\\"\"]": false
+            },
+            "chats": "[{\"isGroup\":false,\"members\":[\"paul1\"]},{\"isGroup\":true,\"members\":[\"zora1\"]},{\"isGroup\":true,\"members\":[\"lena1\",\"karin1\",\"me1\",\"\"]}]",
+            "contacts": "[\"karin1\",\"otto1\",\"me2\"]",
+            "q": "senderKnown",
+            "sender": "\"me2\""
+          },
+          "part": "suggestions",
+          "ret": {
+            "known": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "what a sent suggestion leaves",
+      "steps": [
+        {
+          "body": {
+            "id": "\"a\"",
+            "items": "[{\"id\":\"a\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-0\"}}]",
+            "q": "pendingRest"
+          },
+          "part": "suggestions",
+          "ret": "[]"
+        },
+        {
+          "body": {
+            "id": "\"b\"",
+            "items": "[{\"id\":\"a\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-1\"}}]",
+            "q": "pendingRest"
+          },
+          "part": "suggestions",
+          "ret": null
+        },
+        {
+          "body": {
+            "id": "\"a\"",
+            "items": "[]",
+            "q": "pendingRest"
+          },
+          "part": "suggestions",
+          "ret": null
+        },
+        {
+          "body": {
+            "id": "\"a\"",
+            "items": "[{\"id\":\"a\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-2\"}},{\"id\":\"b\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-3\"}},{\"id\":\"a\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-4\"}}]",
+            "q": "pendingRest"
+          },
+          "part": "suggestions",
+          "ret": "[{\"id\":\"b\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-3\"}}]"
+        },
+        {
+          "body": {
+            "id": "\"c\"",
+            "items": "[{\"id\":\"a\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-5\"}},{\"id\":\"b\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-6\"}}]",
+            "q": "pendingRest"
+          },
+          "part": "suggestions",
+          "ret": null
+        },
+        {
+          "body": {
+            "id": "\"\"",
+            "items": "[{\"id\":\"a\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-7\"}}]",
+            "q": "pendingRest"
+          },
+          "part": "suggestions",
+          "ret": null
+        }
+      ]
+    },
+    {
+      "name": "the last-write anchor",
+      "steps": [
+        {
+          "body": {
+            "q": "anchor",
+            "suggestion": "{\"id\":\"a\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\",\"decision\":\"taken\",\"decidedAt\":\"2026-10-22T08:00:00.000Z\"}"
+          },
+          "part": "suggestions",
+          "ret": "\"2026-10-22T08:00:00.000Z\""
+        },
+        {
+          "body": {
+            "q": "anchor",
+            "suggestion": "{\"id\":\"a\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\"}"
+          },
+          "part": "suggestions",
+          "ret": "\"2026-10-21T12:00:00.000Z\""
+        },
+        {
+          "body": {
+            "q": "anchor",
+            "suggestion": "{\"id\":\"a\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-21T12:00:00.000Z\",\"decidedAt\":\"\"}"
+          },
+          "part": "suggestions",
+          "ret": "\"2026-10-21T12:00:00.000Z\""
+        },
+        {
+          "body": {
+            "q": "anchor",
+            "suggestion": "{\"id\":\"a\",\"fromDeviceId\":\"me\",\"meals\":[{\"name\":\"Mittag\",\"from\":\"12:00\",\"to\":\"13:00\"}],\"sentAt\":\"2026-10-20T08:00:00.000Z\",\"decidedAt\":\"2026-10-19T08:00:00.000Z\"}"
+          },
+          "part": "suggestions",
+          "ret": "\"2026-10-19T08:00:00.000Z\""
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/meal-suggestions.ts",
+    "src/app/lib/cooking-blocks.ts",
+    "src/app/lib/cooking-settings.ts",
+    "src/app/lib/recipes.ts"
+  ]
+}

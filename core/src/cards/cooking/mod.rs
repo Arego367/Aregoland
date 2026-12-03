@@ -315,6 +315,7 @@ fn read_settings_query(v: Value) -> Result<settings::SettingsQuery, String> {
         "load" => settings::SettingsQuery::Load,
         "defaults" => settings::SettingsQuery::Defaults { recipes: opt_text(&mut m, "recipes")? },
         "normalize" => settings::SettingsQuery::Normalize { raw: opt_text(&mut m, "raw")?, recipes: opt_text(&mut m, "recipes")? },
+        "emptyFilter" => settings::SettingsQuery::EmptyFilter { id: opt_text(&mut m, "id")? },
         other => return Err(format!("cooking settings query: unknown variant `{other}`")),
     };
     m.done()?;
@@ -325,16 +326,7 @@ fn read_suggestions_action(v: Value) -> Result<suggestions::SuggestionsAction, S
     let (op, mut m) = Members::tagged(v, "op", "meal suggestions action")?;
     let a = match op.as_str() {
         "received" | "synced" => {
-            let mut answers = Vec::new();
-            if let Some(Value::Object(o)) = m.opt_value("answers") {
-                for (k, v) in o {
-                    // A rule's yes/no, or what `Date.parse` made of a stamp (`null` = NaN).
-                    if !matches!(v, Value::Bool(_) | Value::Number(_) | Value::Null) {
-                        return Err("an answer is no boolean, number or null".into());
-                    }
-                    answers.push((k, v));
-                }
-            }
+            let answers = read_answers(&mut m)?;
             suggestions::SuggestionsAction::Merge {
                 received: op == "received",
                 incoming: opt_text(&mut m, "incoming")?,
@@ -349,6 +341,21 @@ fn read_suggestions_action(v: Value) -> Result<suggestions::SuggestionsAction, S
     Ok(a)
 }
 
+/// The web's answers to what the core asked (`{need}`): a rule's yes/no, or
+/// what `Date.parse` made of a stamp (`null` = NaN).
+fn read_answers(m: &mut Members) -> Result<Vec<(String, Value)>, String> {
+    let mut answers = Vec::new();
+    if let Some(Value::Object(o)) = m.opt_value("answers") {
+        for (k, v) in o {
+            if !matches!(v, Value::Bool(_) | Value::Number(_) | Value::Null) {
+                return Err("an answer is no boolean, number or null".into());
+            }
+            answers.push((k, v));
+        }
+    }
+    Ok(answers)
+}
+
 fn read_suggestions_query(v: Value) -> Result<suggestions::SuggestionsQuery, String> {
     use suggestions::SuggestionsQuery as Q;
     let (q, mut m) = Members::tagged(v, "q", "meal suggestions query")?;
@@ -359,6 +366,13 @@ fn read_suggestions_query(v: Value) -> Result<suggestions::SuggestionsQuery, Str
         "clean" => Q::Clean { meals: opt_text(&mut m, "meals")? },
         "build" => Q::Build { meals: opt_text(&mut m, "meals")?, id: m.string("id")?, device_id: opt_text(&mut m, "deviceId")?, name: opt_text(&mut m, "name")? },
         "plan" => Q::Plan { current: opt_text(&mut m, "current")?, suggestion: opt_text(&mut m, "suggestion")? },
+        "recipients" => Q::Recipients { ids: opt_text(&mut m, "ids")?, own: opt_text(&mut m, "own")?, of: opt_text(&mut m, "of")? },
+        "senderKnown" => {
+            let (sender, contacts, chats) = (opt_text(&mut m, "sender")?, opt_text(&mut m, "contacts")?, opt_text(&mut m, "chats")?);
+            Q::SenderKnown { sender, contacts, chats, answers: read_answers(&mut m)? }
+        }
+        "pendingRest" => Q::PendingRest { items: opt_text(&mut m, "items")?, id: opt_text(&mut m, "id")? },
+        "anchor" => Q::Anchor { suggestion: opt_text(&mut m, "suggestion")? },
         other => return Err(format!("meal suggestions query: unknown variant `{other}`")),
     };
     m.done()?;
@@ -453,6 +467,7 @@ fn read_rules_query(v: Value) -> Result<rules::RulesQuery, String> {
         "kcal" => Q::Kcal { recipe: t("recipe")? },
         "addDays" => Q::AddDays { iso: t("iso")?, days: t("days")? },
         "effect" => Q::Effect { recipes: t("recipes")?, stocked: t("stocked")? },
+        "mediaIds" => Q::MediaIds { recipe: t("recipe")? },
         other => return Err(format!("cooking rules query: unknown variant `{other}`")),
     };
     m.done()?;
@@ -476,6 +491,7 @@ fn read_blocks_query(v: Value) -> Result<blocks::BlocksQuery, String> {
             }
             blocks::BlocksQuery::Plan { current: opt_text(&mut m, "current")?, settings: opt_text(&mut m, "settings")?, names }
         }
+        "isMeal" => blocks::BlocksQuery::IsMeal { id: opt_text(&mut m, "id")? },
         other => return Err(format!("meal blocks query: unknown variant `{other}`")),
     };
     m.done()?;

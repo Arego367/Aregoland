@@ -21,7 +21,11 @@
  * needs (account proof) and `Date.parse` of a stamp in a form the core does
  * not read itself are answered here when the core asks; whether a stamp is
  * acceptable or newer is the core's (`cards::circle::stamp`, 4928d).
- * Nothing here calls the core while modules load.
+ * Nothing here calls the core while modules load. 4460ci: whom a suggestion
+ * goes to, who may send one, what a sent one leaves of a line's queue and a
+ * stored one's last-write anchor are the core's too; the delivery index, the
+ * contacts, the chats and their members come in, card 4's account proof is
+ * asked back (`{need}`).
  */
 import { announceCirclePending, stampReceipt } from "@/app/lib/circle-receipts";
 import type { AckId } from "@/app/lib/delivery-pipeline";
@@ -29,7 +33,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { localKey, localKeyFamily } from "@/app/lib/local-store";
 import { loadCircleQueue, writeCircleQueue, circleQueueRooms, moveLegacyCircleQueue } from "@/app/lib/circle-pot";
-import { cookingAct, cookingActAsking, cookingAsk } from "@/app/lib/core/cooking-core";
+import { cookingAct, cookingActAsking, cookingAsk, type CookingNeed } from "@/app/lib/core/cooking-core";
 import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { loadTimeBlocks, persistTimeBlockList } from "@/app/lib/time-blocks-store";
@@ -80,11 +84,6 @@ function readAll(): MealSuggestion[] {
   return JSON.parse(cookingAsk<string>("suggestions", { q: "list" })) as MealSuggestion[];
 }
 
-/** One account: the same id, or proven one (used by who may send; the core asks the same). */
-function sameAccount(a: string | undefined, b: string | undefined): boolean {
-  return !!a && !!b && (a === b || isSenderAccountProven(a, b));
-}
-
 function rid(): string {
   const r = crypto.getRandomValues(new Uint8Array(8));
   return `meals-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
@@ -103,6 +102,7 @@ export function cleanMeals(v: unknown): SuggestedMeal[] {
 
 /** The suggestion I send — `null` when no meal has a time. */
 export function buildMealSuggestion(meals: { name: string; from?: string; to?: string }[], me: { deviceId: string; name: ShareableName }): MealSuggestion | null {
+  // No id is drawn when no meal has a time (the draw is a visible effect).
   if (cleanMeals(meals).length === 0) return null;
   const id = rid();
   const made = cookingAsk<string | null>("suggestions", {
@@ -126,19 +126,10 @@ export function announceMealSuggestion(suggestion: MealSuggestion, recipientDevi
  */
 export function mealSuggestionRecipients(groupIds: readonly string[], contactIds: readonly string[], ownDeviceIds: ReadonlySet<string>): { devices: string[]; persons: number } {
   const index = buildDeliveryIndex();
-  // A person is the set of their devices — two ids of one person count once.
-  const people = new Set<string>();
-  const devices = new Set<string>();
-  const add = (id: string) => {
-    if (!id || ownDeviceIds.has(id)) return;
-    const all = index.devicesOf(id).filter((d) => !ownDeviceIds.has(d));
-    if (all.length === 0) return;
-    people.add([...all].sort().join(","));
-    for (const d of all) devices.add(d);
-  };
-  for (const g of groupIds) for (const m of loadGroupMembers(g)) add(m.deviceId);
-  for (const c of contactIds) add(c);
-  return { devices: [...devices], persons: people.size };
+  const ids = [...groupIds.flatMap((g) => loadGroupMembers(g).map((m) => m.deviceId)), ...contactIds];
+  return JSON.parse(cookingAsk<string>("suggestions", {
+    q: "recipients", ids: JSON.stringify(ids), own: JSON.stringify([...ownDeviceIds]), of: JSON.stringify(ids.map((id) => index.devicesOf(id))),
+  })) as { devices: string[]; persons: number };
 }
 
 /** Open cards: not answered yet, the newest per person. */
@@ -162,10 +153,17 @@ function merge(action: Record<string, unknown>): Merged {
 
 /** Shared meals are taken only from a contact or from someone in a group with me. */
 export function isMealSuggestionSenderKnown(senderDeviceId: string): boolean {
-  if (!senderDeviceId) return false;
-  if (loadContacts().some((c) => sameAccount(c.deviceId, senderDeviceId))) return true;
-  return loadPersistedChats().some((chat) => chat.isGroup
-    && loadGroupMembers(chat.id).some((m) => sameAccount(m.deviceId, senderDeviceId)));
+  const question = {
+    q: "senderKnown", sender: JSON.stringify(senderDeviceId),
+    contacts: JSON.stringify(loadContacts().map((c) => c.deviceId)),
+    chats: JSON.stringify(loadPersistedChats().map((chat) => ({ isGroup: chat.isGroup, members: loadGroupMembers(chat.id).map((m) => m.deviceId) }))),
+  };
+  const answers: Record<string, boolean | number> = {};
+  for (;;) {
+    const done = cookingAsk<{ known: boolean } | { need: CookingNeed[] }>("suggestions", { ...question, answers });
+    if (!("need" in done)) return done.known;
+    for (const n of done.need) answers[n.key] = RULES[n.fn](...n.args.map((a) => (a === null ? undefined : JSON.parse(a))));
+  }
 }
 
 /** From a contact or co-member (sender proven to the line by the caller, use-p2p-handlers). */
@@ -217,9 +215,8 @@ export function addMealSuggestionPending(roomId: string, suggestion: MealSuggest
 }
 
 export function removeMealSuggestionPending(roomId: string, id: string): void {
-  const items = loadMealSuggestionPending(roomId);
-  const rest = items.filter((s) => s.id !== id);
-  if (rest.length !== items.length) writeMealSuggestionPending(roomId, rest);
+  const rest = cookingAsk<string | null>("suggestions", { q: "pendingRest", items: JSON.stringify(loadMealSuggestionPending(roomId)), id: JSON.stringify(id) });
+  if (rest !== null) writeMealSuggestionPending(roomId, JSON.parse(rest) as MealSuggestion[]);
 }
 
 export function listMealSuggestionPendingRooms(): string[] {
@@ -241,7 +238,7 @@ export function initMealSuggestionSync(): void {
   registerSyncPot<MealSuggestion>({
     pot: POT,
     idOf: (s) => s?.id ?? "",
-    updatedAtOf: (s) => s?.decidedAt || s?.sentAt || "",
+    updatedAtOf: (s) => JSON.parse(cookingAsk<string>("suggestions", { q: "anchor", suggestion: JSON.stringify(s) })) as string,
     applyUpsert: (s) => applySyncedMealSuggestion(s),
     applyRemove: () => false,
     readState: () => readAll(),

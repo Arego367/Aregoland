@@ -30,6 +30,9 @@ pub enum BlocksQuery {
     /// as JSON text, `names` the answers of `nameOf` so far, by meal index
     /// (JSON text; `None` = `undefined`).
     Plan { current: Option<String>, settings: Option<String>, names: Vec<(usize, Option<String>)> },
+    /// `isCookingMealBlock(block)` with `block.id` as JSON text (4460ci):
+    /// whether Kochen keeps the block; an id that is no text throws.
+    IsMeal { id: Option<String> },
 }
 
 /// `mealBlockId(m.id)` — `"cooking-meal-" + id` as JavaScript joins it.
@@ -118,5 +121,9 @@ pub fn query(q: BlocksQuery) -> Result<Value, CoreError> {
                 Err(need) => json!({ "need": need }),
             })
         }
+        BlocksQuery::IsMeal { id } => match jsx::parse_opt(id.as_deref())? {
+            Some(Jv::Str(s)) => Ok(Value::Bool(s.starts_with(&u16s(PREFIX)))),
+            _ => Err(jsx::type_err()),
+        },
     }
 }
