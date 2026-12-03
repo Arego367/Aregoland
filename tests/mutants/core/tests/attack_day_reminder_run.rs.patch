@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/reminder_tick.rs
++++ b/core/src/cards/day/reminder_tick.rs
+@@ -74,7 +74,7 @@
+     let named = truthy(g("named"));
+     let text = g("text");
+     let title = if named { or_undef(get(text, "title")?.cloned()) } else { or_undef(g("generic").cloned()) };
+-    let body = if named { or_undef(get(text, "body")?.cloned()) } else { Jv::s("") };
++    let body = or_undef(get(text, "body")?.cloned()); // mutant 4460bq: the hidden title's text leaks
+     let toast = if body.truthy() {
+         let mut t = to_str(Some(&title));
+         t.extend(" — ".encode_utf16());

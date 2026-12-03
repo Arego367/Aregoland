@@ -74,6 +74,9 @@
 //! Since 4460aw part `blocks` answers too the do-not-disturb at a local clock,
 //! for a sender and over all three quiet sources, and a block type's label —
 //! [`block_dnd`].
+//! Since 4460bq part `reminders` answers too what the local runner's round
+//! does and a fired reminder's words — [`reminder_tick`] — and its block
+//! planner looks the days ahead itself.
 //!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
@@ -115,6 +118,7 @@ pub mod invitations;
 pub mod layout;
 pub mod members;
 pub mod received;
+pub mod reminder_tick;
 pub mod reminders;
 pub mod rewards;
 pub mod rooms;

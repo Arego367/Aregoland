@@ -187,6 +187,9 @@ export async function applyReminderChanges(change: {
   const keepDueAt = change.keepDueAt;
   if (removeIds.length === 0 && prefixes.length === 0 && puts.length === 0) return true;
   await awaitPlanClaim();
+  // Without prefixes and `keepDueAt` the core's choice (`change`) is the ids
+  // themselves — deleting them unread spares reading the plan and works before
+  // the cards module stands (platform glue; held by `day-reminders.json`).
   const choose = prefixes.length > 0 || keepDueAt !== undefined;
   if (choose) await cardsFirst();
   return write((store) => {

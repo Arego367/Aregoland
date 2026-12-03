@@ -621,7 +621,11 @@ impl<'a> Planner<'a> {
     /// on the web until then) — `{name, reminders}` or `null`.
     fn block(&self) -> R<Jv> {
         let block = self.arg("block");
-        let days = self.arg("days");
+        // 4460bq: the day's standing block is resolved here (part 8's rule)
+        // over the stored `blocks` — the web's 16-day look-ahead loop moved
+        // in; once per day.
+        let blocks = self.arg("blocks");
+        let mut resolved: std::collections::HashMap<String, Option<Jv>> = std::collections::HashMap::new();
         let id = text(get(block, "id")?);
         let prefix = s_of(&[&u16s("block:"), &id, &u16s(":")]);
         let own = get(block, "reminders")?;
@@ -662,7 +666,18 @@ impl<'a> Planner<'a> {
                         continue;
                     }
                     let key = String::from_utf16_lossy(&cand.date_str());
-                    let effective = opt_index(days, &key)?;
+                    let effective = match resolved.get(&key) {
+                        Some(e) => e.clone(),
+                        None => {
+                            // `resolveBlockOnDate`: `true` is the block itself.
+                            let e = match super::blocks::resolve(block, Some(&Jv::Str(cand.date_str())), blocks)? {
+                                Jv::Bool(true) => block.cloned(),
+                                other => Some(other),
+                            };
+                            resolved.insert(key.clone(), e.clone());
+                            e
+                        }
+                    };
                     let Some(eff) = def(effective.as_ref()).filter(|x| !matches!(x, Jv::Null)).cloned() else { continue };
                     let rems = match def(get(Some(&eff), "reminders")?) {
                         None | Some(Jv::Null) => Jv::Arr(Vec::new()),
@@ -1455,6 +1470,9 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "unitKey" => Some(unit_key(g("unit"))?),
         "unitsToMinutes" => to_minutes(g("value"), g("unit")),
         "unitsFromMinutes" => Some(from_minutes(g("minutes"))),
+        // 4460bq: the local runner's round the web still decided.
+        "tickPlan" => Some(super::reminder_tick::tick_plan(a)?),
+        "shownText" => Some(super::reminder_tick::shown_text(a)?),
         _ => return Err(CoreError::Format(format!("day reminders: unknown question `{q}`"))),
     })
 }

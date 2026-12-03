@@ -15,7 +15,6 @@
  */
 
 import type { CalendarEvent, CalendarBirthday, TimeBlock, Task } from "@/app/types";
-import { resolveBlockOnDate } from "@/app/lib/block-substitute";
 import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
 import type { BirthdayReminderRule } from "@/app/lib/day-layout";
 import { logDiag } from "@/app/lib/diagnostics";
@@ -41,8 +40,8 @@ import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 // `reminders`): `{removeIds, removePrefixes, put, keepDueAt}`, each entry
 // `{eventId, fireAt, msg}`. This file is the adapter: it hands in what only
 // the platform knows — the zone's offsets (`local-zone.ts`), my device ids,
-// the switch for nudges, a stored stamp as the engine parses it, the block
-// standing in a window on a day (`resolveBlockOnDate`, part 8's rule) — puts
+// the switch for nudges, a stored stamp as the engine parses it, the stored
+// blocks (the planner resolves a day's standing block itself, 4460bq) — puts
 // the words in the app's language to each entry (`reminder-text.ts`), writes
 // the change (IndexedDB, `reminder-store.ts`) and tells the service worker.
 
@@ -301,20 +300,13 @@ export async function replanAllBirthdayReminders(
 
 /** Cancel all scheduled reminders for a birthday (across all years and reminder indices). */
 export async function cancelBirthdayReminder(birthdayId: string): Promise<void> {
-  // Die Vorsilbe deckt jedes Jahr und jeden Index ab — unabhängig von der Anzahl.
-  await commit({ removePrefixes: [`birthday:${birthdayId}:`] });
+  // Die Vorsilbe deckt jedes Jahr und jeden Index ab — unabhängig von der Anzahl
+  // (the core's, 4460bq).
+  await cardsFirst();
+  await commitPlan(plan("cancelBirthday", { id: birthdayId }));
 }
 
 // ── Time Block Reminders ────────────────────────────────────────────────────
-
-/** How many local days the next occurrence is looked for in (the core's 14, and the day after a time that shifts past midnight). */
-const BLOCK_LOOKAHEAD_DAYS = 16;
-
-function pad2(n: number): string { return n < 10 ? `0${n}` : `${n}`; }
-
-function toDateStr(d: Date): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
 
 /**
  * Schedule the next occurrence of each weekday's reminders for a TimeBlock:
@@ -329,18 +321,9 @@ function toDateStr(d: Date): string {
  */
 export async function scheduleBlockReminder(block: TimeBlock, allBlocks?: TimeBlock[], tally?: ReminderTally): Promise<void> {
   await cardsFirst();
-  // Which block stands in this block's window on each day: part 8's rule
-  // (`block-substitute.ts`), on the web until it moves.
-  const blocks = allBlocks ?? loadTimeBlocksRaw();
-  const days: Record<string, { name: unknown; reminders: unknown } | null> = {};
-  for (let offset = 0; offset < BLOCK_LOOKAHEAD_DAYS; offset++) {
-    const d = new Date();
-    d.setDate(d.getDate() + offset);
-    const ds = toDateStr(d);
-    const eff = resolveBlockOnDate(block, ds, blocks);
-    days[ds] = eff ? { name: eff.name, reminders: eff.reminders } : null;
-  }
-  const c = plan("planBlock", { block, days });
+  // Which block stands in this block's window on each day the core looks at:
+  // part 8's rule, asked by the planner itself (4460bq).
+  const c = plan("planBlock", { block, blocks: allBlocks ?? loadTimeBlocksRaw() });
   if (c.noted !== undefined) noteScheduled("block", c.noted, tally);
   await commitPlan(c);
 }
@@ -348,7 +331,8 @@ export async function scheduleBlockReminder(block: TimeBlock, allBlocks?: TimeBl
 /** Cancel all scheduled reminders for a block across all days and reminder indices. */
 export async function cancelBlockReminder(blockId: string): Promise<void> {
   // Die Vorsilbe deckt jeden Tag und jeden Index ab — unabhängig von der Anzahl.
-  await commit({ removePrefixes: [`block:${blockId}:`] });
+  await cardsFirst();
+  await commitPlan(plan("cancelBlock", { id: blockId }));
 }
 
 // ── Task Nudges ──────────────────────────────────────────────────────────────
@@ -376,7 +360,8 @@ export async function scheduleTaskNudge(task: Task): Promise<void> {
  * ihre eigene Vorsilbe und bleibt unberührt.
  */
 export async function cancelTaskNudge(taskId: string): Promise<void> {
-  await commit({ removePrefixes: [`task:${taskId}:`] });
+  await cardsFirst();
+  await commitPlan(plan("cancelNudge", { id: taskId }));
 }
 
 /**
@@ -400,7 +385,8 @@ export async function rescheduleAllTaskNudges(tasks: Task[], tally?: ReminderTal
  * beginnen mit `task-rem:`, und `"task-rem:…".startsWith("task:")` ist falsch.
  */
 export async function cancelAllTaskNudges(): Promise<void> {
-  await commit({ removePrefixes: ["task:"] });
+  await cardsFirst();
+  await commitPlan(plan("cancelNudges", {}));
 }
 
 // ── Task Reminders (Sub c, 1108c) ───────────────────────────────────────────
@@ -429,7 +415,8 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
  * `task-rem:<id>:`, also jeden Tag statt nur das -1..HORIZON+1-Fenster.
  */
 export async function cancelTaskReminder(taskId: string): Promise<void> {
-  await commit({ removePrefixes: [`task-rem:${taskId}:`] });
+  await cardsFirst();
+  await commitPlan(plan("cancelTaskReminder", { id: taskId }));
 }
 
 /**

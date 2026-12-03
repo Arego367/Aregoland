@@ -123,30 +123,27 @@ async function tick(): Promise<void> {
     if (drop.length === 0) return;
 
     const settings = loadNotifSettings();
-    // Gleiche Tore wie im Service Worker und in der Hülle: Master-Schalter,
-    // Erinnerungs-Schalter. Abgeschaltet heißt NICHT anzeigen — aber trotzdem
-    // abhaken, sonst stauen sich die Erinnerungen und feuern beim
-    // Wieder-Einschalten alle verspätet nach.
-    if (!(settings.push && settings.reminders)) {
-      await removeReminders(drop.map((r) => r.eventId));
-      return;
-    }
-    // Ruhezeit: nicht zeigen, sondern ans Ende der Ruhezeit verschieben
-    // (Entscheidung Aras). Zu Altes (über den Nachhol-Tag hinaus) geht weg.
-    const quietEnd = quietEndAt(armedQuietWindows(), Date.now());
-    if (quietEnd !== null) {
-      const showIds = new Set(show.map((r) => r.eventId));
-      await removeReminders(drop.filter((r) => !showIds.has(r.eventId)).map((r) => r.eventId));
-      await deferReminders(show, quietEnd);
+    // 4460bq: what the round does is the core's (`tickPlan`): with the master
+    // or the reminder switch off everything leaves unshown (else it fires late
+    // when switched on again); in quiet hours what is shown moves to the end
+    // of the quiet period (Aras' decision), the rest leaves; else everything
+    // leaves and what is shown fires.
+    const round = askDay<{ do: 'none' | 'drop' | 'defer' | 'fire'; remove?: string[]; until?: number; changed?: boolean }>('reminders', 'tickPlan', {
+      show, drop, push: settings.push, reminders: settings.reminders,
+      quietEnd: quietEndAt(armedQuietWindows(), Date.now()),
+    });
+    if (round.do === 'none') return;
+    await removeReminders(round.remove ?? []);
+    if (round.do === 'defer') {
+      await deferReminders(show, round.until as number);
       logDiag('day', 'reminder deferred (quiet)', `count=${show.length}`);
       // Der Abgleich soll den neuen Zeitpunkt weitergeben.
-      if (show.length > 0) {
+      if (round.changed) {
         try { window.dispatchEvent(new Event('aregoland:reminders-changed')); } catch { /* egal */ }
       }
       return;
     }
-    await removeReminders(drop.map((r) => r.eventId));
-    if (show.length === 0) return;
+    if (round.do !== 'fire') return;
 
     // Liegt die PC-App im Hintergrund (X = „in den Hintergrund schieben"), sieht
     // niemand den Hinweis im versteckten Fenster. Also erst hervorholen, dann
@@ -158,12 +155,13 @@ async function tick(): Promise<void> {
     for (const r of show) {
       // Nennt die Meldung den Termin? Derselbe Schalter wie überall sonst —
       // aus heißt generisch, damit kein Termin-Name ungefragt sichtbar wird.
-      const text = textOf(r);
-      const title = settings.reminderTitle ? text.title : genericReminderTitle();
-      const body = settings.reminderTitle ? text.body : '';
+      // The words are the core's (`shownText`, 4460bq); the language's here.
+      const { title, body, toast } = askDay<{ title: string; body: string; toast: string }>('reminders', 'shownText', {
+        text: textOf(r), named: settings.reminderTitle, generic: genericReminderTitle(),
+      });
       const target = targetFromReminderId(r.eventId);
       showAppToast({
-        text: body ? `${title} — ${body}` : title,
+        text: toast,
         type: 'info',
         durationMs: 12_000,
       });

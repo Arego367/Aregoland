@@ -103,7 +103,6 @@ export async function build() {
     const P = await import('../../../src/app/lib/reminder-store');
     const RUN = await import('../../../src/app/lib/reminder-runner');
     const SY = await import('../../../src/app/lib/reminder-sync');
-    const { resolveBlockOnDate } = await import('../../../src/app/lib/block-substitute');
     const { ownDeviceIds } = await import('../../../src/app/lib/tasks');
     const store = await import('../../../src/app/lib/local-store');
 
@@ -229,22 +228,12 @@ export async function build() {
       K('k6', { daysOfWeek: [2], startTime: '14:05', reminders: [{ preset: '10min' }, { preset: '5min' }] }),
       K('k7', { daysOfWeek: [1], exceptions: [{ id: 'x4', startDate: '2026-10-01', endDate: '2026-11-30' }], reminders: [{ preset: '30min' }] }),
     ];
-    const localDays: string[] = [];
-    // As the adapter hands them in: 16 local days from today.
-    for (let i = 0; i < 16; i++) {
-      const d = new Date(now);
-      d.setDate(d.getDate() + i);
-      localDays.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
-    }
     for (const b of blocks) {
       if (b.id === 'k2') continue;
       await scenario(`block ${b.id}`, {}, [R(`block:${b.id}:2026-10-21:r0`, now + 3 * H), R(`block:${b.id}:2026-10-20:r0`, now - 3 * H), R(`block:${b.id}0:2026-10-22:r0`, now + D)]);
-      const days: Rec = {};
-      for (const ds of localDays) {
-        const eff = resolveBlockOnDate(b as never, ds, blocks as never) as Rec | null;
-        days[ds] = eff ? { name: eff.name, reminders: eff.reminders } : null;
-      }
-      await planStep('planBlock', { block: b, days, zone }, () => S.scheduleBlockReminder(b as never, blocks as never));
+      // As the adapter hands them in since 4460bq: the stored blocks; the core
+      // resolves each day's standing block itself.
+      await planStep('planBlock', { block: b, blocks, zone }, () => S.scheduleBlockReminder(b as never, blocks as never));
     }
     await scenario('block cancel', {}, [R('block:k1:2026-10-22:r0', now + D), R('block:k10:2026-10-22:r0', now + D)]);
     await planStep('cancelBlock', { id: 'k1' }, () => S.cancelBlockReminder('k1'));
