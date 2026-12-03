@@ -218,6 +218,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.silent-keystore", "connection", &[], &["4.36", "4.49", "2.5", "10.27", "6.100"], &["no-touch", "sign", "roster", "child-notice", "cert"], None),
     // Every run adds and removes a device in the account's list — six hours apart is enough.
     row("connection.vault-extension", "connection", &[], &["13.8", "13.9"], &["key", "link", "peers", "unlink", "removed"], Some(6.0 * HOUR)),
+    // 4460aj: which vault entry belongs to a page or an app, and the passkey site check; read only.
+    row("connection.vault-match", "connection", &[], &["13.7", "13.11"], &["domain", "match", "passkey"], None),
     row("connection.seal-key-open", "connection", &[], &["2.5.8", "6.7", "6.74"], &["target", "guardian", "join", "cloud"], None),
     row("connection.no-directory", "connection", &[], &["2.4.6"], &["bare", "search"], None),
     row("connection.request-switch", "connection", &[], &["4.30"], &["read", "gate"], None),

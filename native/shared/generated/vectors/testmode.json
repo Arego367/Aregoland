@@ -26429,6 +26429,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.vault-match",
+            "st": "reihe"
+          },
+          {
             "id": "connection.seal-key-open",
             "st": "reihe"
           },
@@ -27403,6 +27407,10 @@
           },
           {
             "id": "connection.vault-extension",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.vault-match",
             "st": "reihe"
           },
           {
@@ -28412,6 +28420,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.vault-match",
+            "st": "reihe"
+          },
+          {
             "id": "connection.seal-key-open",
             "st": "reihe"
           },
@@ -29393,6 +29405,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.vault-match",
+            "st": "reihe"
+          },
+          {
             "id": "connection.seal-key-open",
             "st": "reihe"
           },
@@ -30357,6 +30373,10 @@
           },
           {
             "id": "connection.vault-extension",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.vault-match",
             "st": "reihe"
           },
           {
@@ -30825,6 +30845,7 @@
           "connection.hardware-key",
           "connection.silent-keystore",
           "connection.vault-extension",
+          "connection.vault-match",
           "connection.seal-key-open",
           "connection.no-directory",
           "connection.request-switch",
@@ -31017,6 +31038,7 @@
           "connection.hardware-key",
           "connection.silent-keystore",
           "connection.vault-extension",
+          "connection.vault-match",
           "connection.seal-key-open",
           "connection.no-directory",
           "connection.request-switch",
@@ -31210,6 +31232,7 @@
           "connection.hardware-key",
           "connection.silent-keystore",
           "connection.vault-extension",
+          "connection.vault-match",
           "connection.seal-key-open",
           "connection.no-directory",
           "connection.request-switch",
@@ -31414,6 +31437,7 @@
           "connection.hardware-key",
           "connection.silent-keystore",
           "connection.vault-extension",
+          "connection.vault-match",
           "connection.seal-key-open",
           "connection.no-directory",
           "connection.request-switch",
@@ -31631,6 +31655,7 @@
           "connection.hardware-key",
           "connection.silent-keystore",
           "connection.vault-extension",
+          "connection.vault-match",
           "connection.seal-key-open",
           "connection.no-directory",
           "connection.request-switch",
@@ -34534,6 +34559,20 @@
         "peers",
         "unlink",
         "removed"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.vault-match",
+      "needs": [],
+      "sections": [
+        "13.7",
+        "13.11"
+      ],
+      "steps": [
+        "domain",
+        "match",
+        "passkey"
       ]
     },
     {

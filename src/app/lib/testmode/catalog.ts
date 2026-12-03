@@ -331,6 +331,8 @@ import { addPasswordEntry, countPasswordEntries, entryNameFor, getPasswordEntry,
 import { otpCode } from '@/app/lib/passwords/otp-code';
 import { buildOtpauthUri, parseOtpauthUri, type OtpAccount } from '@/app/lib/passwords/otpauth';
 import { totp } from '@/app/lib/passwords/totp';
+import { entryMatches, registrableDomain } from '@/app/lib/passwords/domain-match';
+import { rpIdAllowed } from '@/app/lib/passwords/webauthn';
 import { base32Decode } from '@/app/lib/passwords/base32';
 import { GENERATOR_DEFAULTS, generatePassword } from '@/app/lib/passwords/generator';
 import { addVaultCard, getVaultCard, normalizeCode, removeVaultCard } from '@/app/lib/passwords/cards';
@@ -6842,6 +6844,52 @@ const peopleList = scenarioOf({
 });
 
 /**
+ * 4460aj (cards 13.7, 13.11): which vault entry belongs to a page or an app,
+ * asked of this device's own core (card 13 part `domain`, 4460f) — the rule
+ * 13.7 states for the autofill (the same list and cases as `AutofillMatch.kt`)
+ * and the passkey site check of 13.11 (`rpIdAllowed`) built on it. Shared
+ * hosts are one site per person, look-alikes and bare public suffixes get
+ * nothing, an app only its own or the reversed domain. Read only: nothing is
+ * stored, nothing leaves the device.
+ */
+const vaultMatch = scenarioOf({
+  id: 'connection.vault-match',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await whenCards();
+    await ctx.step('domain', async () => {
+      for (const [host, want] of [['login.github.com', 'github.com'], ['x.alice.github.io', 'alice.github.io'], ['shop.example.co.uk', 'example.co.uk'], ['github.io', 'github.io']]) {
+        const got = registrableDomain(host);
+        if (got !== want) throw new Error(`${host} gehört zu „${got}“, erwartet „${want}“`);
+      }
+    });
+    await ctx.step('match', async () => {
+      const cases: [string, string | null, string, boolean][] = [
+        ['github.com', 'login.github.com', 'com.android.chrome', true],
+        ['github.com', 'github.com.evil.example', 'com.android.chrome', false],
+        ['alice.github.io', 'mallory.github.io', 'com.android.chrome', false],
+        ['sparkasse.de', null, 'de.sparkasse.app', true],
+        ['sparkasse.de', null, 'com.fake.sparkasse', false],
+      ];
+      for (const [entry, page, app, want] of cases) {
+        if (entryMatches(entry, page, app) !== want) throw new Error(`Eintrag ${entry} für ${page ?? app}: ${want ? 'nicht angeboten' : 'angeboten'}`);
+      }
+    });
+    await ctx.step('passkey', async () => {
+      const cases: [string, string, boolean][] = [
+        ['github.com', 'login.github.com', true],
+        ['co.uk', 'shop.example.co.uk', false],
+        ['github.io', 'alice.github.io', false],
+        ['github.com', 'github.com.evil.example', false],
+      ];
+      for (const [rp, host, want] of cases) {
+        if (rpIdAllowed(rp, host) !== want) throw new Error(`Passkey von ${rp} auf ${host}: ${want ? 'verweigert' : 'erlaubt'}`);
+      }
+    });
+  },
+});
+
+/**
  * 5181d (cards 2.2, 2.2.1a–c, 4.16): one's own contact code — what the card
  * „QR-Code zum Scannen" shows on „QR-Code" and first on „Kontakt hinzufügen".
  * The same calls as the card (`useOwnContactCode`): the server takes a fresh
@@ -13281,6 +13329,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   hardwareKey,
   silentKeystore,
   vaultExtension,
+  vaultMatch,
   sealKeyOpen,
   noDirectory,
   requestSwitch,

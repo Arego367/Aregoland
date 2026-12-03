@@ -10135,6 +10135,14 @@
             "share": "Teilen-Link trägt dieses Konto"
           }
         },
+        "vault-match": {
+          "title": "Tresor: passender Eintrag und Passkey-Seite",
+          "steps": {
+            "domain": "Seite und Website gehören zur richtigen Adresse",
+            "match": "Eintrag nur auf seiner Seite oder in seiner App",
+            "passkey": "Passkey nur auf der eigenen Website"
+          }
+        },
         "notif-switches": {
           "title": "Benachrichtigungen: Töne und Aufgaben-Schalter",
           "steps": {
