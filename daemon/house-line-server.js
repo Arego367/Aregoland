@@ -113,7 +113,7 @@ export function isHouseDevice(state, anchor, deviceId) {
 
 /**
  * Starts the house line. `tls` = { certFile, keyFile } makes it HTTPS/WSS (the
- * installer's Let's Encrypt certificate, 5566); without it the door speaks
+ * installer's certificate from the EU CA Actalis, 5566/5760); without it the door speaks
  * plain HTTP — for a TLS front on the same machine and for tests only.
  * `houseState()` gives the node's checked state (or null), `anchor()` the
  * founder named at login. `onFrame(deviceId, msg, line, text)` gets every

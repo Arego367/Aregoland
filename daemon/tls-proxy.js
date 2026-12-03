@@ -3,7 +3,7 @@
 // Browsers reach a call's server only over wss://. LiveKit itself speaks
 // plain HTTP/WebSocket on 127.0.0.1:7880; this small program — own code, no
 // web server to install — takes TLS on port 443 with the certificate the
-// installer got for the node's name (Let's Encrypt, certbot on this machine)
+// installer got for the node's name (Actalis, EU CA, 5760; certbot here)
 // and passes the bytes through to LiveKit unchanged. One TCP connection in,
 // one out; it reads nothing of what passes (WebSocket upgrade included).
 //

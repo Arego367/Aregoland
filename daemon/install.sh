@@ -25,8 +25,8 @@
 #      Hauses versiegelt, nie auf dieser Platte; leer lassen = ohne.
 #   2c. Video (3510fx): nach einem Namen für diesen Server fragen
 #      (video.mein-haus.de), prüfen, dass er auf diesen Rechner zeigt, ein
-#      Zertifikat von Let's Encrypt holen (certbot aus der Paketverwaltung,
-#      ohne E-Mail-Adresse, erneuert sich selbst), den Video-Server LiveKit in
+#      Zertifikat von Actalis holen (EU-Zertifizierungsstelle, 5760; certbot
+#      aus der Paketverwaltung, ohne E-Mail-Adresse, erneuert sich selbst), den Video-Server LiveKit in
 #      einer festen, geprüften Fassung einrichten, davor den TLS-Zugang auf 443
 #      (daemon/tls-proxy.js), und fragen, wie viele Personen er je Anruf trägt.
 #      Größere Anrufe teilt er mit den anderen Servern des Hauses über den
@@ -36,7 +36,7 @@
 #   2e. Haus-Leitung (5566, nur Haupt-Knoten): die eigene Tür des Knotens, an
 #      der sich die Mitglieder des Hauses anmelden (daemon/house-line-server.js).
 #      Ihr Name ist der Video-Name (Enter) oder ein eigener, geprüft wie oben;
-#      das Zertifikat von Let's Encrypt erneuert sich selbst (der Haken sagt es
+#      das Zertifikat von Actalis erneuert sich selbst (der Haken sagt es
 #      dem Knoten mit SIGHUP). Port 8443 (AREGOLAND_HOUSE_LINE_PORT), in der
 #      Firewall offen; am Ende fragt er die Tür unter ihrem Namen (/house-line).
 #   2f. Relay (5660, nur mit Haus-Leitung): ein eigener Relay-Server für die
@@ -52,10 +52,14 @@
 # Prüfaufbau (3741): `AREGOLAND_NODE_SERVER=https://dev.aregoland.eu` hängt den
 # Knoten an die Testwelt statt an den Live-Server; `AREGOLAND_VIDEO_CERT` und
 # `AREGOLAND_VIDEO_KEY` (PEM-Dateien) setzen ein mitgebrachtes Zertifikat ein,
-# wo Let's Encrypt den Server nicht erreicht (lokales Netz), ebenso
+# wo die Zertifizierungsstelle den Server nicht erreicht (lokales Netz), ebenso
 # `AREGOLAND_HOUSE_LINE_CERT` und `AREGOLAND_HOUSE_LINE_KEY` für die Haus-Leitung
 # (ohne sie nimmt eine Haus-Leitung unter dem Video-Namen dessen Zertifikat).
-# Es erneuert sich nicht selbst.
+# Es erneuert sich nicht selbst. `AREGOLAND_ACME_SERVER` nennt ein anderes
+# ACME-Verzeichnis; `AREGOLAND_ACME_EAB_KID` + `AREGOLAND_ACME_EAB_HMAC_KEY` geben
+# das Konto (EAB) mit, wenn die Zertifizierungsstelle eines verlangt (sonst fragt
+# er danach). Zertifikate von früher (Let's Encrypt) wechseln bei jedem Lauf,
+# auch dem täglichen, zu Actalis (5760).
 #
 # `--update` (der tägliche Lauf): nur Schritt 1 + Dienst neu starten — außer der
 # Knoten wurde aus seinem Haus entfernt: dann fällt sein versiegelter Schlüssel (3510cn).
@@ -92,6 +96,83 @@ LINE_TLS_DIR="$CONFDIR/line-tls"
 LINE_CERT_HOOK="$R/usr/local/sbin/aregoland-node-line-cert"
 
 say() { echo "$@" >&2; }
+
+ask_tty() { # $1 prompt, $2 env name, $3 = "secret" to hide the input
+  local v="${!2:-}"
+  if [[ -z "$v" && -z "${AREGOLAND_INSTALL_ROOT:-}" ]] && ( exec </dev/tty ) 2>/dev/null; then
+    if [[ "${3:-}" == "secret" ]]; then read -r -s -p "$1" v </dev/tty || true; echo >&2; else read -r -p "$1" v </dev/tty || true; fi
+  fi
+  printf '%s' "$v"
+}
+
+# 5760 (Aras, question 1300): the node's certificates come from a certificate
+# authority in the EU — Actalis (Italy; it keeps its data in the EU) — and no
+# longer from Let's Encrypt. Still ACME through certbot from the package
+# manager, no e-mail address, http-01 on port 80, renewed by certbot's own
+# timer against the server written into the certificate's renewal file.
+# AREGOLAND_ACME_SERVER names another ACME directory (a test rig).
+ACME_SERVER="${AREGOLAND_ACME_SERVER:-https://acme-api.actalis.com/acme/directory}"
+ACME_CA="Actalis"
+if [[ "$ACME_SERVER" != "https://acme-api.actalis.com/acme/directory" ]]; then
+  ACME_CA="${ACME_SERVER#https://}"; ACME_CA="${ACME_CA%%/*}"
+fi
+ACME_HOOKS=" /usr/local/sbin/aregoland-node-cert /usr/local/sbin/aregoland-node-line-cert "
+
+# One certificate for one name ($1) from $ACME_SERVER, its renewal through the
+# hook $2 (the path on the machine). Works with or without External Account
+# Binding: a CA that asks for an account (EAB) gets the key pair from
+# AREGOLAND_ACME_EAB_KID + AREGOLAND_ACME_EAB_HMAC_KEY, else asked once here
+# ($3 = "noask": never asked, the daily update). The pair goes to certbot in a
+# root-only file, never on a command line; certbot keeps the account it made,
+# so a second name and every renewal need no pair. A certificate of this name
+# from another CA (Let's Encrypt, before 5760) is replaced now, not at its
+# renewal. 0 = the certificate lies in /etc/letsencrypt/live/<name>/.
+acme_cert() {
+  local name="$1" hook="$2" mode="${3:-}" out kid hmac ini rc
+  local cmd=(certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email
+    --server "$ACME_SERVER" --preferred-challenges http --cert-name "$name" -d "$name" --deploy-hook "$hook")
+  local conf="$R/etc/letsencrypt/renewal/$name.conf"
+  if [[ -f "$conf" ]] && ! grep -qxF "server = $ACME_SERVER" "$conf"; then cmd+=(--force-renewal); fi
+  kid="${AREGOLAND_ACME_EAB_KID:-}"; hmac="${AREGOLAND_ACME_EAB_HMAC_KEY:-}"
+  if [[ -z "$kid" || -z "$hmac" ]]; then
+    rc=0; out="$("${cmd[@]}" 2>&1)" || rc=$?
+    if [[ "$rc" -eq 0 ]]; then [[ -f "$R/etc/letsencrypt/live/$name/fullchain.pem" ]]; return; fi
+    grep -qiE 'externalAccountRequired|external account' <<< "$out" || return 1
+    [[ "$mode" == "noask" ]] && return 1
+    say "Zertifikat: $ACME_CA will ein Konto (EAB). Im Kundenbereich von $ACME_CA unter „ACME Credentials“"
+    say "       stehen „Key ID“ und „HMAC Key“ — hier eingeben (leer = ohne Zertifikat weiter)."
+    kid="$(ask_tty 'EAB Key ID: ' AREGOLAND_ACME_EAB_KID)"
+    [[ -n "$kid" ]] && hmac="$(ask_tty 'EAB HMAC Key: ' AREGOLAND_ACME_EAB_HMAC_KEY secret)"
+    [[ -n "$kid" && -n "$hmac" ]] || return 1
+  fi
+  ini="$(umask 077; mktemp)"
+  printf 'eab-kid = %s\neab-hmac-key = %s\n' "$kid" "$hmac" > "$ini"
+  rc=0; "${cmd[@]}" --config "$ini" >/dev/null 2>&1 || rc=$?
+  rm -f "$ini"
+  [[ "$rc" -eq 0 && -f "$R/etc/letsencrypt/live/$name/fullchain.pem" ]]
+}
+
+# 5760: a certificate this installer got from another CA earlier (Let's
+# Encrypt) moves to $ACME_SERVER — on every run, the daily update too, so a
+# node set up before the switch follows by itself. Only the installer's own
+# (its renewal hook names one of ours); if the move fails, the old one stays
+# and keeps renewing where it came from, and the next run tries again.
+move_certs() { # $1 = "noask" on the daily update
+  local conf name hook
+  for conf in "$R"/etc/letsencrypt/renewal/*.conf; do
+    [[ -f "$conf" ]] || continue
+    grep -qxF "server = $ACME_SERVER" "$conf" && continue
+    hook="$(sed -n 's/^renew_hook = //p' "$conf")"
+    [[ -n "$hook" && "$ACME_HOOKS" == *" $hook "* ]] || continue
+    name="$(basename "$conf" .conf)"
+    if acme_cert "$name" "$hook" "${1:-}"; then
+      "$R$hook" || true
+      say "Zertifikat für $name: kommt jetzt von $ACME_CA (EU)."
+    else
+      say "Zertifikat für $name: der Wechsel zu $ACME_CA ging (noch) nicht — das bisherige bleibt und erneuert sich weiter."
+    fi
+  done
+}
 
 # 3741: the Aregoland server the node belongs to — the live one, unless
 # AREGOLAND_NODE_SERVER names another (https://dev.aregoland.eu: a test rig in
@@ -267,6 +348,7 @@ if [[ "$MODE" == "update" ]]; then
     ensure_livekit && systemctl restart aregoland-livekit 2>/dev/null || true
     systemctl restart aregoland-node-tls 2>/dev/null || true
   fi
+  move_certs noask
   systemctl start "$SERVICE"
   say "Knoten aktualisiert und neu gestartet."
   exit 0
@@ -281,13 +363,7 @@ if ! id "$NODE_USER" >/dev/null 2>&1; then
 fi
 mkdir -p "$DATADIR" "$CONFDIR" "$UNIT_DIR"
 
-ask_tty() { # $1 prompt, $2 env name, $3 = "secret" to hide the input
-  local v="${!2:-}"
-  if [[ -z "$v" && -z "${AREGOLAND_INSTALL_ROOT:-}" ]] && ( exec </dev/tty ) 2>/dev/null; then
-    if [[ "${3:-}" == "secret" ]]; then read -r -s -p "$1" v </dev/tty || true; echo >&2; else read -r -p "$1" v </dev/tty || true; fi
-  fi
-  printf '%s' "$v"
-}
+move_certs
 
 # ── 2b. 3510df: the house's S3 bucket ─────────────────────────────────────────
 # A main node keeps the house's data (posts, later state and files) sealed in
@@ -358,7 +434,7 @@ if [[ -z "$VIDEO_LINES" ]]; then
     [[ "$VC" =~ ^[0-9]+$ && "$VC" -ge 2 ]] || VC="$DEFAULT_CAP"
   fi
   # 3741: a certificate brought along (AREGOLAND_VIDEO_CERT + _KEY, PEM) instead
-  # of Let's Encrypt — for a server Let's Encrypt cannot reach (a test rig on a
+  # of one from the CA (5760: Actalis) — for a server the CA cannot reach (a test rig on a
   # local network). It does not renew itself.
   OWN_CERT="${AREGOLAND_VIDEO_CERT:-}"
   OWN_KEY="${AREGOLAND_VIDEO_KEY:-}"
@@ -369,7 +445,7 @@ if [[ -z "$VIDEO_LINES" ]]; then
   if [[ -n "$VD" && -z "$OWN_CERT" ]]; then
     command -v certbot >/dev/null 2>&1 || pkg_install certbot || true
     if ! command -v certbot >/dev/null 2>&1; then
-      say "Video: certbot (für das Zertifikat von Let's Encrypt) ließ sich nicht installieren — ohne Video weiter."
+      say "Video: certbot (für das Zertifikat von $ACME_CA) ließ sich nicht installieren — ohne Video weiter."
       VD=""
     fi
   fi
@@ -396,13 +472,11 @@ chown $NODE_USER:$NODE_USER "$TLS_DIR" "$TLS_DIR/cert.pem" "$TLS_DIR/key.pem"
 systemctl kill -s HUP aregoland-node-tls 2>/dev/null || true
 HOOK
     chmod 755 "$CERT_HOOK"
-    say "Video: hole das Zertifikat bei Let's Encrypt (ohne E-Mail-Adresse) …"
-    if certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email \
-         --preferred-challenges http -d "$VD" --deploy-hook /usr/local/sbin/aregoland-node-cert >/dev/null 2>&1 \
-       && [[ -f "$R/etc/letsencrypt/live/$VD/fullchain.pem" ]]; then
+    say "Video: hole das Zertifikat bei $ACME_CA (EU, ohne E-Mail-Adresse) …"
+    if acme_cert "$VD" /usr/local/sbin/aregoland-node-cert; then
       "$CERT_HOOK" || true
     else
-      say "Video: Let's Encrypt hat kein Zertifikat ausgestellt — ist Port 80 von außen erreichbar? Ohne Video weiter."
+      say "Video: $ACME_CA hat kein Zertifikat ausgestellt — ist Port 80 von außen erreichbar? Ohne Video weiter."
       VD=""
     fi
   fi
@@ -425,7 +499,7 @@ fi
 # (daemon/house-line-server.js, card 6.73). It needs a name in the internet
 # and a certificate for it: the video name when there is one (Enter), else a
 # name asked here, checked like the video name (name-check.js), the
-# certificate from Let's Encrypt (certbot, no e-mail address, renews itself;
+# certificate from the EU CA (acme_cert, 5760; no e-mail address, renews itself;
 # the hook hands the renewed one to the node and tells it to read it anew,
 # SIGHUP). A traffic node holds no house state and opens no house line.
 # Asked once; a second run keeps the HOUSE_LINE_ lines.
@@ -474,7 +548,7 @@ if [[ "$KIND" != "traffic" && -z "$LINE_LINES" ]]; then
     fi
   fi
   # A certificate brought along (AREGOLAND_HOUSE_LINE_CERT + _KEY, PEM), as
-  # for video — a test rig Let's Encrypt cannot reach. It does not renew itself.
+  # for video — a test rig the CA cannot reach. It does not renew itself.
   OWN_LCERT="${AREGOLAND_HOUSE_LINE_CERT:-}"
   OWN_LKEY="${AREGOLAND_HOUSE_LINE_KEY:-}"
   if [[ -n "$HD" && ( -n "$OWN_LCERT" || -n "$OWN_LKEY" ) ]] && ! [[ -s "$OWN_LCERT" && -s "$OWN_LKEY" ]]; then
@@ -502,7 +576,7 @@ if [[ "$KIND" != "traffic" && -z "$LINE_LINES" ]]; then
   elif [[ -n "$HD" ]]; then
     command -v certbot >/dev/null 2>&1 || pkg_install certbot || true
     if ! command -v certbot >/dev/null 2>&1; then
-      say "Haus-Leitung: certbot (für das Zertifikat von Let's Encrypt) ließ sich nicht installieren — ohne Haus-Leitung weiter."
+      say "Haus-Leitung: certbot (für das Zertifikat von $ACME_CA) ließ sich nicht installieren — ohne Haus-Leitung weiter."
       HD=""
     else
       # The renewal hook: copies the certificate where the node (its own
@@ -520,15 +594,13 @@ chown $NODE_USER:$NODE_USER "$LINE_TLS_DIR" "$LINE_TLS_DIR/cert.pem" "$LINE_TLS_
 systemctl kill --kill-who=main -s HUP aregoland-node 2>/dev/null || true
 HOOK
       chmod 755 "$LINE_CERT_HOOK"
-      say "Haus-Leitung: hole das Zertifikat bei Let's Encrypt (ohne E-Mail-Adresse) …"
-      if certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email \
-           --preferred-challenges http -d "$HD" --deploy-hook /usr/local/sbin/aregoland-node-line-cert >/dev/null 2>&1 \
-         && [[ -f "$R/etc/letsencrypt/live/$HD/fullchain.pem" ]]; then
+      say "Haus-Leitung: hole das Zertifikat bei $ACME_CA (EU, ohne E-Mail-Adresse) …"
+      if acme_cert "$HD" /usr/local/sbin/aregoland-node-line-cert; then
         "$LINE_CERT_HOOK" || true
         LINE_CERT_PATH="/etc/aregoland-node/line-tls"
       else
         rm -f "$LINE_CERT_HOOK"
-        say "Haus-Leitung: Let's Encrypt hat kein Zertifikat ausgestellt — ist Port 80 von außen erreichbar? Ohne Haus-Leitung weiter."
+        say "Haus-Leitung: $ACME_CA hat kein Zertifikat ausgestellt — ist Port 80 von außen erreichbar? Ohne Haus-Leitung weiter."
         HD=""
       fi
     fi
@@ -949,7 +1021,7 @@ else
 fi
 if [[ "$VIDEO_ON" -eq 1 ]]; then
   if [[ -x "$CERT_HOOK" ]]; then
-    say "Video: läuft unter $(sed -n 's/^LIVEKIT_URL=//p' <<< "$VIDEO_LINES") — das Zertifikat von Let's Encrypt erneuert sich selbst."
+    say "Video: läuft unter $(sed -n 's/^LIVEKIT_URL=//p' <<< "$VIDEO_LINES") — das Zertifikat von $ACME_CA erneuert sich selbst."
   else
     say "Video: läuft unter $(sed -n 's/^LIVEKIT_URL=//p' <<< "$VIDEO_LINES") — mit dem mitgebrachten Zertifikat. Es erneuert sich NICHT selbst:"
     say "       vor seinem Ablauf neu nach $TLS_DIR legen (cert.pem, key.pem) und  systemctl restart aregoland-node-tls"
@@ -988,7 +1060,7 @@ if [[ -n "$LINE_URL" ]]; then
     say "       Ihr Zertifikat ist mitgebracht und erneuert sich NICHT selbst: vor seinem Ablauf neu ablegen"
     say "       ($LINE_CERT_NOW, Schlüssel daneben) und  systemctl kill -s HUP --kill-who=main $SERVICE"
   else
-    say "       Ihr Zertifikat von Let's Encrypt erneuert sich selbst."
+    say "       Ihr Zertifikat von $ACME_CA erneuert sich selbst."
   fi
   if [[ "$RELAY_ON" -eq 1 ]]; then
     say "Relay: die Anrufe des Hauses laufen über diesen Server ($RELAY_NAME, Ports 3478, 5349, 49152–49251)."

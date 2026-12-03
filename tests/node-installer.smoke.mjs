@@ -27,7 +27,7 @@
 //      `revoked`): the sealed key is deleted, the service switched off, no new
 //      program fetched
 //   8. (3510fx) video: a name given that points here → the certificate asked
-//      of Let's Encrypt without an e-mail address, the pinned video server
+//      of Actalis (5760) without an e-mail address, the pinned video server
 //      checked and set up (its output nowhere), its API on this machine only,
 //      the name's address announced, the TLS front on 443, the capacity from
 //      the cores, the forwarder of this machine's kind next to index.js, the
@@ -41,7 +41,7 @@
 //      says so
 //   9. (3741) a test rig: AREGOLAND_NODE_SERVER points the node at the test
 //      world (kept on a second run, live by default, a non-https value
-//      refused); a certificate brought along is set in without Let's Encrypt,
+//      refused); a certificate brought along is set in without the CA,
 //      no renewal hook, and the installer says it does not renew itself; only
 //      half of it given → no video
 //  10. (5566) the house line: no name → off and said so, no port opened;
@@ -49,7 +49,7 @@
 //      renewal hook also telling the node (main process only), port 8443 in
 //      the firewall and the four HOUSE_LINE_ settings the node accepts
 //      (houseLineConfig), the door asked under its name; an own name → checked,
-//      its own Let's Encrypt certificate and hook, kept on a second run; a
+//      its own Actalis certificate and hook, kept on a second run; a
 //      name pointing elsewhere, a traffic node, half a brought-along
 //      certificate → no house line; a brought-along one → set in, no
 //      renewal, said so; a port on another door → 8443, said so; a door
@@ -63,6 +63,12 @@
 //      firewall, said so; a second run keeps the secret; coturn not
 //      installable → no relay settings, said so; no house line → no relay;
 //      the house line never on a relay port
+//  12. (5760) the EU CA: a CA wanting an account (EAB) and none given → no
+//      certificate, said where the pair stands; the pair given → handed to
+//      certbot in a file, never on a command line; a certificate the
+//      installer got from Let's Encrypt before moves to Actalis on the daily
+//      update (forced, through its own hook), one not ours stays; a failed
+//      move keeps the old one and says so
 //
 // Runs as:  node tests/node-installer.smoke.mjs
 import { spawnSync } from "node:child_process";
@@ -174,9 +180,17 @@ with tarfile.open(f, "r:gz") as t:
     stub("uname", "echo x86_64");
     stub("nproc", "echo 2");
     stub("sleep", "exit 0");
-    // certbot: the certificate as Let's Encrypt leaves it, for the -d name.
-    stub("certbot", `d=""; while [ $# -gt 0 ]; do [ "$1" = -d ] && d="$2"; shift; done
-mkdir -p "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d"; echo CERT > "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d/fullchain.pem"; echo KEY > "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d/privkey.pem"`);
+    // certbot: the certificate as the CA leaves it, for the -d name, and the
+    // renewal file certbot writes (server, hook). 5760: STUB_CERTBOT_EAB=1 —
+    // a CA that wants an account (EAB): without --config it refuses as
+    // certbot words it; the --config file it got is copied next to the log.
+    stub("certbot", `d=""; srv=""; hook=""; ini=""; while [ $# -gt 0 ]; do case "$1" in -d) d="$2";; --server) srv="$2";; --deploy-hook) hook="$2";; --config) ini="$2";; esac; shift; done
+if [ "\${STUB_CERTBOT_EAB:-}" = 1 ]; then
+  if [ -z "$ini" ]; then echo "An unexpected error occurred: urn:ietf:params:acme:error:externalAccountRequired" >&2; exit 1; fi
+  cat "$ini" > "${dir}/eab.seen"
+fi
+mkdir -p "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d" "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/renewal"; echo CERT > "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d/fullchain.pem"; echo KEY > "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/live/$d/privkey.pem"
+printf '[renewalparams]\nserver = %s\nrenew_hook = %s\n' "$srv" "$hook" > "$AREGOLAND_INSTALL_ROOT/etc/letsencrypt/renewal/$d.conf"`);
     stub("node", `if [ "$1" = "-p" ]; then echo 22; exit 0; fi
 if [ "$1" = "name-check.js" ]; then echo "${nameCheck}"; exit 0; fi
 if [ "\${DAEMON_PAIR_ONLY:-}" = "1" ]; then echo pair >> "${log}"; [ -f "$DAEMON_DATA_DIR/identity.json" ] || echo '{"publicKeyJwk":{},"privateKeyJwk":{"d":"x"}}' > "$DAEMON_DATA_DIR/identity.json"; exit 0; fi
@@ -280,8 +294,9 @@ exit 0`);
   const secret = (venvFile.match(/^LIVEKIT_API_SECRET=([0-9a-f]{64})$/m) ?? [])[1];
   ok(v.res.status === 0 && /^LIVEKIT_URL=wss:\/\/video\.example\.org$/m.test(venvFile) && /^LIVEKIT_API_URL=http:\/\/127\.0\.0\.1:7880$/m.test(venvFile)
     && /^LIVEKIT_API_KEY=aregoland$/m.test(venvFile) && !!secret && /^LIVEKIT_CAPACITY=24$/m.test(venvFile), `the node's settings: wss address, local API, a fresh secret, capacity 2 cores × 12 ${v.res.status ? v.out.slice(-600) : ""}`);
-  ok(/^certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email --preferred-challenges http -d video\.example\.org --deploy-hook \/usr\/local\/sbin\/aregoland-node-cert$/m.test(v.calls),
-    "the certificate asked of Let's Encrypt for the name, without an e-mail address, renewed through the hook");
+  ok(/^certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email --server https:\/\/acme-api\.actalis\.com\/acme\/directory --preferred-challenges http --cert-name video\.example\.org -d video\.example\.org --deploy-hook \/usr\/local\/sbin\/aregoland-node-cert$/m.test(v.calls),
+    "the certificate asked of Actalis (EU CA, 5760) for the name, without an e-mail address, renewed through the hook");
+  ok(v.out.includes("hole das Zertifikat bei Actalis (EU, ohne E-Mail-Adresse)") && !/Let's Encrypt/.test(v.out), "said: Actalis, Let's Encrypt nowhere");
   ok(read(path.join(v.R, "etc/aregoland-node/tls/cert.pem")) === "CERT\n" && read(path.join(v.R, "etc/aregoland-node/tls/key.pem")) === "KEY\n", "the hook put the certificate where the TLS front reads it");
   const lkconf = read(path.join(v.R, "etc/aregoland-node/livekit.yaml"));
   ok(/bind_addresses:\n  - 127\.0\.0\.1/.test(lkconf) && /node_ip: 198\.51\.100\.7/.test(lkconf) && lkconf.includes(`aregoland: ${secret}`) && /port_range_start: 7881/.test(lkconf),
@@ -333,7 +348,7 @@ exit 0`);
   writeFileSync(path.join(certDir, "privkey.pem"), "OWNKEY\n");
   const oc = run({ name: "owncert", env: { ...venv, AREGOLAND_VIDEO_CERT: path.join(certDir, "fullchain.pem"), AREGOLAND_VIDEO_KEY: path.join(certDir, "privkey.pem") } });
   ok(oc.res.status === 0 && /^LIVEKIT_URL=wss:\/\/video\.example\.org$/m.test(envOf(oc)) && !/^certbot /m.test(oc.calls) && !/^apt-get .*certbot/m.test(oc.calls),
-    `a certificate brought along: video on, no Let's Encrypt ${oc.res.status ? oc.out.slice(-400) : ""}`);
+    `a certificate brought along: video on, no CA asked ${oc.res.status ? oc.out.slice(-400) : ""}`);
   ok(read(path.join(oc.R, "etc/aregoland-node/tls/cert.pem")) === "OWNCERT\n" && read(path.join(oc.R, "etc/aregoland-node/tls/key.pem")) === "OWNKEY\n"
     && !existsSync(path.join(oc.R, "usr/local/sbin/aregoland-node-cert")), "it lies where the TLS front reads it, no renewal hook");
   ok(oc.out.includes("Es erneuert sich NICHT selbst") && !oc.out.includes("erneuert sich selbst."), "and the installer says it does not renew itself");
@@ -353,7 +368,7 @@ exit 0`);
     && !existsSync(path.join(v.R, "usr/local/sbin/aregoland-node-line-cert")), "one certificate; its renewal hook tells the node's main process too");
   ok(/tcp dport 8443 accept/.test(read(path.join(v.R, "etc/aregoland-node/firewall.nft"))) && v.out.includes("Firewall: herein nur SSH (2222), 80/443 und 7881 und 8443 (Haus-Leitung)."), "port 8443 open in the firewall, said so");
   ok(/^curl -fsS --max-time 5 https:\/\/video\.example\.org:8443\/house-line$/m.test(v.calls) && v.out.includes("Haus-Leitung: antwortet unter wss://video.example.org:8443.")
-    && v.out.includes("Ihr Zertifikat von Let's Encrypt erneuert sich selbst."), "the door asked under its name, it answers, renews itself");
+    && v.out.includes("Ihr Zertifikat von Actalis erneuert sich selbst."), "the door asked under its name, it answers, renews itself");
   ok((read(path.join(v.R, "usr/local/sbin/aregoland-node-cert")).match(/aregoland-node 2>/g) ?? []).length === 1, "the second run adds the node to the hook no second time");
 
   const lenv = { AREGOLAND_HOUSE_LINE_DOMAIN: "Haus.Example.org" };
@@ -362,8 +377,8 @@ exit 0`);
   const hook = read(path.join(hl.R, "usr/local/sbin/aregoland-node-line-cert"));
   ok(hl.res.status === 0 && hlv.HOUSE_LINE_URL === "wss://haus.example.org:8443" && hlv.HOUSE_LINE_TLS_CERT === "/etc/aregoland-node/line-tls/cert.pem"
     && houseLineConfig(hlv)?.tls?.keyFile === "/etc/aregoland-node/line-tls/key.pem", `an own name: its own certificate place, settings the node accepts ${hl.res.status ? hl.out.slice(-400) : ""}`);
-  ok(/^node name-check\.js haus\.example\.org --shell$/m.test(hl.calls) && /^certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email --preferred-challenges http -d haus\.example\.org --deploy-hook \/usr\/local\/sbin\/aregoland-node-line-cert$/m.test(hl.calls),
-    "the name checked, its certificate asked of Let's Encrypt without an e-mail address, renewed through its own hook");
+  ok(/^node name-check\.js haus\.example\.org --shell$/m.test(hl.calls) && /^certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email --server https:\/\/acme-api\.actalis\.com\/acme\/directory --preferred-challenges http --cert-name haus\.example\.org -d haus\.example\.org --deploy-hook \/usr\/local\/sbin\/aregoland-node-line-cert$/m.test(hl.calls),
+    "the name checked, its certificate asked of Actalis without an e-mail address, renewed through its own hook");
   ok(read(path.join(hl.R, "etc/aregoland-node/line-tls/cert.pem")) === "CERT\n" && read(path.join(hl.R, "etc/aregoland-node/line-tls/key.pem")) === "KEY\n"
     && /systemctl kill --kill-who=main -s HUP aregoland-node /.test(hook) && /live\/haus\.example\.org\/fullchain\.pem/.test(hook), "the hook put it where the node reads it and tells the node's main process");
   const hl2 = run({ name: "line", root: hl.R });
@@ -377,7 +392,7 @@ exit 0`);
   const hlo = run({ name: "lineown", env: { ...lenv, AREGOLAND_HOUSE_LINE_CERT: path.join(certDir, "fullchain.pem"), AREGOLAND_HOUSE_LINE_KEY: path.join(certDir, "privkey.pem") } });
   ok(hlo.res.status === 0 && envOf(hlo).includes("HOUSE_LINE_TLS_CERT=/etc/aregoland-node/line-tls/cert.pem") && read(path.join(hlo.R, "etc/aregoland-node/line-tls/cert.pem")) === "OWNCERT\n"
     && !/^certbot /m.test(hlo.calls) && !existsSync(path.join(hlo.R, "usr/local/sbin/aregoland-node-line-cert")) && hlo.out.includes("erneuert sich NICHT selbst"),
-    "a certificate brought along: set in, no Let's Encrypt, no hook, said it does not renew");
+    "a certificate brought along: set in, no CA asked, no hook, said it does not renew");
   ok(oc.res.status === 0 && envOf(oc).includes("HOUSE_LINE_TLS_CERT=/etc/aregoland-node/tls/cert.pem") && oc.out.includes("Ihr Zertifikat ist mitgebracht"),
     "the video name with a brought-along video certificate: that one, said it does not renew");
   const hlh = run({ name: "linehalf", env: { ...lenv, AREGOLAND_HOUSE_LINE_CERT: path.join(certDir, "fullchain.pem") } });
@@ -416,6 +431,37 @@ exit 0`);
   ok(!/^HOUSE_RELAY_/m.test(envOf(a)) && !existsSync(path.join(a.R, "etc/aregoland-node/turn/turnserver.conf")), "no house line: no relay");
   const rlp = run({ name: "relayport", env: { ...lenv, AREGOLAND_HOUSE_LINE_PORT: "5349" } });
   ok(envOf(rlp).includes("HOUSE_LINE_PORT=8443") && rlp.out.includes("Port „5349“ geht nicht"), "the house line never on a relay port");
+
+  console.log("12. the EU CA (5760)");
+  const eabNo = run({ name: "eabnone", env: { ...venv, STUB_CERTBOT_EAB: "1" } });
+  ok(eabNo.res.status === 0 && !/^LIVEKIT_/m.test(envOf(eabNo)) && eabNo.out.includes("Actalis will ein Konto (EAB)") && eabNo.out.includes("Actalis hat kein Zertifikat ausgestellt"),
+    `a CA wanting an account and none given: no video, said where the pair stands ${eabNo.res.status ? eabNo.out.slice(-400) : ""}`);
+  const eab = run({ name: "eab", env: { ...venv, STUB_CERTBOT_EAB: "1", AREGOLAND_ACME_EAB_KID: "kid-4711", AREGOLAND_ACME_EAB_HMAC_KEY: "hmac-secret-0815" } });
+  ok(eab.res.status === 0 && /^LIVEKIT_URL=wss:\/\/video\.example\.org$/m.test(envOf(eab)) && read(path.join(work, "eab", "eab.seen")) === "eab-kid = kid-4711\neab-hmac-key = hmac-secret-0815\n",
+    `the pair given: the certificate issued, the pair handed over in a file ${eab.res.status ? eab.out.slice(-400) : ""}`);
+  ok(!eab.calls.includes("hmac-secret-0815") && !eab.calls.includes("kid-4711") && /^certbot .* --config \S+$/m.test(eab.calls), "the pair on no command line");
+  // A node set up before the switch: its certificates from Let's Encrypt.
+  const mv = run({ name: "move", env: { ...venv, ...lenv } });
+  const renewal = (r, n) => path.join(r.R, "etc/letsencrypt/renewal", `${n}.conf`);
+  const leConf = (hook) => `[renewalparams]\nserver = https://acme-v02.api.letsencrypt.org/directory\nrenew_hook = ${hook}\n`;
+  writeFileSync(renewal(mv, "haus.example.org"), leConf("/usr/local/sbin/aregoland-node-line-cert"));
+  writeFileSync(renewal(mv, "video.example.org"), leConf("/usr/local/sbin/aregoland-node-cert"));
+  writeFileSync(renewal(mv, "other.example.org"), leConf("/usr/local/sbin/someone-else"));
+  writeFileSync(path.join(mv.R, "etc/aregoland-node/line-tls/cert.pem"), "OLD\n");
+  const certsBefore = (mv.calls.match(/^certbot /gm) ?? []).length;
+  const mvu = run({ name: "move", root: mv.R, args: ["--update"], env: { AREGOLAND_TEST_LIVEKIT_SHA256: lkSha } });
+  const moved = mvu.calls.split("\n").filter((l) => l.startsWith("certbot ")).slice(certsBefore);
+  ok(mvu.res.status === 0 && moved.length === 2 && moved.every((l) => l.includes("--server https://acme-api.actalis.com/acme/directory") && l.endsWith("--force-renewal"))
+    && moved.some((l) => l.includes("--cert-name haus.example.org")) && moved.some((l) => l.includes("--cert-name video.example.org")) && !moved.some((l) => l.includes("other.example.org")),
+    `the daily update moves the installer's own two to Actalis, forced; a stranger's stays ${mvu.res.status ? mvu.out.slice(-400) : moved.join(" | ")}`);
+  ok(read(renewal(mv, "haus.example.org")).includes("server = https://acme-api.actalis.com/acme/directory") && read(path.join(mv.R, "etc/aregoland-node/line-tls/cert.pem")) === "CERT\n"
+    && mvu.out.includes("Zertifikat für haus.example.org: kommt jetzt von Actalis (EU)."), "renewed there from now on, the new one handed to the node, said so");
+  const mvu2 = run({ name: "move", root: mv.R, args: ["--update"], env: { AREGOLAND_TEST_LIVEKIT_SHA256: lkSha } });
+  ok((mvu2.calls.match(/^certbot /gm) ?? []).length === certsBefore + 2, "moved once: the next update asks for nothing");
+  writeFileSync(renewal(mv, "haus.example.org"), leConf("/usr/local/sbin/aregoland-node-line-cert"));
+  const mvf = run({ name: "move", root: mv.R, args: ["--update"], env: { AREGOLAND_TEST_LIVEKIT_SHA256: lkSha, STUB_CERTBOT_EAB: "1" } });
+  ok(mvf.res.status === 0 && mvf.out.includes("der Wechsel zu Actalis ging (noch) nicht — das bisherige bleibt") && !mvf.out.includes("will ein Konto"),
+    "a move the CA refuses on the daily update: the old one stays, nothing asked, said so");
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

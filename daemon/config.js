@@ -146,7 +146,7 @@ export function loadConfig() {
   // 5523a: the house line — the node's own door where the house's members
   // log in (house-line-server.js). Off unless `HOUSE_LINE_PORT` is set.
   // `HOUSE_LINE_TLS_CERT` + `HOUSE_LINE_TLS_KEY` (PEM files, the installer's
-  // Let's Encrypt certificate, 5566) make it speak HTTPS/WSS itself — both or
+  // certificate from the EU CA Actalis, 5566/5760) make it speak HTTPS/WSS itself — both or
   // neither. `HOUSE_LINE_URL` is the wss address members use (no path); it
   // goes into the house record (5567).
   const houseLine = houseLineConfig(process.env);

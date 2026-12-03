@@ -40,8 +40,10 @@ Er fragt nach einem **Namen** für den Server (z. B. `video.mein-haus.de`) — d
 legst du vorher beim Anbieter deiner Domain als A-Eintrag auf die Adresse des
 Servers an. Der Installer prüft, dass der Name auf diesen Rechner zeigt, und
 sagt sonst, welche Adresse einzutragen ist. Dann holt er ein Zertifikat bei
-Let's Encrypt (certbot aus der Paketverwaltung, ohne E-Mail-Adresse, erneuert
-sich selbst), richtet LiveKit in einer festen, gegen ihre Prüfsumme geprüften
+Actalis, einer Zertifizierungsstelle in der EU (5760; certbot aus der
+Paketverwaltung, ohne E-Mail-Adresse, erneuert sich selbst; verlangt Actalis
+ein Konto, fragt er nach „Key ID“ und „HMAC Key“ aus dessen Kundenbereich oder
+nimmt `AREGOLAND_ACME_EAB_KID` und `AREGOLAND_ACME_EAB_HMAC_KEY`), richtet LiveKit in einer festen, gegen ihre Prüfsumme geprüften
 Fassung ein (seine API nur auf `127.0.0.1:7880`, seine Ausgabe geht nirgendwohin)
 und davor den TLS-Zugang auf Port 443 (`daemon/tls-proxy.js`, eigener Code).
 Zuletzt fragt er, wie viele Personen der Server je Anruf trägt (Vorschlag:
@@ -68,7 +70,7 @@ einem Laptop, für die Prüfpunkte P187–P191 (Karte 6.73):
   externer Switch, nicht der Default Switch mit NAT), mit fester Adresse. Die
   Geräte erreichen die Server direkt: TCP 443 (TLS-Zugang) und TCP+UDP 7881
   (Bild und Ton); nach außen brauchen die Server nur 443 zum Aregoland-Server.
-  Port 80 und Let's Encrypt werden nicht gebraucht.
+  Port 80 und die Zertifizierungsstelle werden nicht gebraucht.
 * **Namen:** je Server ein A-Eintrag in einer Domain, die du verwaltest, auf
   seine lokale Adresse (z. B. `vk1.…` → 192.168.1.51, `vk2.…` → 192.168.1.52).
   Manche Router verwerfen öffentliche Namen mit lokaler Adresse
