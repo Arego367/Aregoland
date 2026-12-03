@@ -131,7 +131,8 @@ pub fn to_js_string(v: Option<&Jv>) -> U16 {
     }
 }
 
-fn num_string(n: f64) -> String {
+/// `String(n)` (Number::toString, NaN and the infinities too).
+pub fn num_string(n: f64) -> String {
     if n.is_nan() {
         "NaN".into()
     } else if n.is_infinite() {

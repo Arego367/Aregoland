@@ -15,7 +15,7 @@
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 
 /** The parts of card 14. */
-export type CookingPart = "recipes" | "mealPlan" | "settings" | "suggestions" | "blocks" | "text";
+export type CookingPart = "recipes" | "mealPlan" | "settings" | "suggestions" | "blocks" | "text" | "rules";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "cooking-type-error") {

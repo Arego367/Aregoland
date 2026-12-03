@@ -1,0 +1,11 @@
+--- a/core/src/cards/cooking/rules.rs
++++ b/core/src/cards/cooking/rules.rs
+@@ -337,7 +337,7 @@
+         return Ok(Vec::new());
+     }
+     let mut names = Vec::new();
+-    for i in elements(or_empty(prop(recipe, "ingredients")?))? {
++    for i in elements(or_empty(prop(recipe, "ingredients")?))?.iter().take(1) { // mutant 4460h: only the first ingredient is read
+         names.push(prop(Some(i), "name")?.cloned().ok_or_else(jsx::type_err)?);
+     }
+     let mut out = Vec::new();

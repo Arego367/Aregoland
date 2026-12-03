@@ -1,48 +1,63 @@
 /**
  * Kochen (0.1.106) — the pure rules behind the recipe list, the recipe page and
  * the saved filters. No storage, no UI: `CookingScreen` and the tests call these.
+ *
+ * Since 4460h the rules are card 14's part `rules` in the core
+ * (`core/src/cards/cooking/rules.rs`); this file keeps the types and constants
+ * and asks the core. The order by name is the locale's collation, which only
+ * the web has: it hands in each recipe's rank in that order.
  */
 
 import type { Recipe, RecipeIngredient } from "@/app/types";
-import { allergensOfIngredients, type AllergenKey } from "@/app/lib/allergens";
+import type { AllergenKey } from "@/app/lib/allergens";
 import type { CookingFilter, CookingMeal, CookingSettings } from "@/app/lib/cooking-settings";
+import { cookingAsk } from "@/app/lib/core/cooking-core";
 
 /** For how many persons a recipe is written when it does not say. */
 export const DEFAULT_SERVINGS = 4;
 export const MAX_SERVINGS = 24;
 
+/** One rule asked of the core: arguments as JSON text, the answer back as a value (`null` = `undefined`). */
+function ask<T>(q: string, args: Record<string, unknown>): T {
+  const question: Record<string, unknown> = { q };
+  for (const [k, v] of Object.entries(args)) question[k] = JSON.stringify(v);
+  const answer = cookingAsk<string | null>("rules", question);
+  return (answer === null ? undefined : JSON.parse(answer)) as T;
+}
+
 export function servingsOf(recipe: Recipe): number {
-  const n = recipe.servings;
-  return typeof n === "number" && Number.isFinite(n) && n >= 1 ? Math.min(MAX_SERVINGS, Math.round(n)) : DEFAULT_SERVINGS;
+  return ask("servings", { recipe });
 }
 
 /** The person's allergens this recipe holds, read from its ingredient names. */
 export function myAllergensIn(recipe: Recipe, mine: readonly AllergenKey[]): AllergenKey[] {
-  if (mine.length === 0) return [];
-  return allergensOfIngredients((recipe.ingredients ?? []).map((i) => i.name)).filter((a) => mine.includes(a));
+  return ask("mine", { recipe, mine });
 }
 
 /** Does a recipe fit a saved filter? `null` = „Alle Rezepte". */
 export function recipeFits(recipe: Recipe, filter: CookingFilter | null, mine: readonly AllergenKey[]): boolean {
-  if (!filter) return true;
-  if (filter.favoritesOnly && !recipe.favorite) return false;
-  const meals = recipe.meals ?? [];
-  if (filter.meals.length > 0 && !filter.meals.some((id) => meals.includes(id))) return false;
-  const sorts = recipe.sorts ?? [];
-  if (!filter.sorts.every((id) => sorts.includes(id))) return false;
-  if (filter.withoutMyAllergens && myAllergensIn(recipe, mine).length > 0) return false;
-  // „Nur eigene" = written by hand; „Nur aus dem Netz" = from a link or a collection.
-  if (filter.origin === "own" && recipe.source) return false;
-  if (filter.origin === "net" && !recipe.source) return false;
-  return true;
+  return ask("fits", { recipe, filter, mine });
 }
 
 /** Name or ingredient holds the search word (case and accents as typed, locale-aware lower case). */
 export function recipeMatches(recipe: Recipe, query: string): boolean {
-  const q = query.trim().toLocaleLowerCase();
-  if (!q) return true;
-  if (recipe.name.toLocaleLowerCase().includes(q)) return true;
-  return (recipe.ingredients ?? []).some((i) => i.name.toLocaleLowerCase().includes(q));
+  return ask("matches", { recipe, query });
+}
+
+/** Each recipe's place by name in the locale's order (equal names, equal places). */
+function nameRanks(recipes: readonly Recipe[], locale?: string): number[] {
+  const names = recipes.map((r) => String(r?.name));
+  if (names.length < 2) return names.map(() => 0);
+  const collator = new Intl.Collator(locale);
+  const rank = new Map<string, number>();
+  let place = -1;
+  let prev = "";
+  [...new Set(names)].sort(collator.compare).forEach((n, i) => {
+    if (i === 0 || collator.compare(prev, n) !== 0) place++;
+    rank.set(n, place);
+    prev = n;
+  });
+  return names.map((n) => rank.get(n) as number);
 }
 
 /** The list as the person sees it: filter, search, then favourites first (if wanted) and by name. */
@@ -53,11 +68,9 @@ export function visibleRecipes(
   query: string,
   locale?: string,
 ): Recipe[] {
-  const list = recipes.filter((r) => recipeFits(r, filter, settings.allergens) && recipeMatches(r, query));
-  return list.sort((a, b) => {
-    if (settings.view.favoritesFirst && !!a.favorite !== !!b.favorite) return a.favorite ? -1 : 1;
-    return a.name.localeCompare(b.name, locale);
-  });
+  const question: Record<string, unknown> = { q: "visible", ranks: nameRanks(recipes, locale) };
+  for (const [k, v] of Object.entries({ recipes, filter, settings, query })) question[k] = JSON.stringify(v);
+  return JSON.parse(cookingAsk<string>("rules", question)) as Recipe[];
 }
 
 export interface MealSection {
@@ -71,44 +84,7 @@ export interface MealSection {
  * two meals stands under both; one without a known meal stands last.
  */
 export function sectionsByMeal(list: readonly Recipe[], meals: readonly CookingMeal[]): MealSection[] {
-  const known = new Set(meals.map((m) => m.id));
-  const out: MealSection[] = [];
-  for (const meal of meals) {
-    const inIt = list.filter((r) => (r.meals ?? []).includes(meal.id));
-    if (inIt.length > 0) out.push({ meal, recipes: inIt });
-  }
-  const none = list.filter((r) => !(r.meals ?? []).some((id) => known.has(id)));
-  if (none.length > 0) out.push({ meal: null, recipes: none });
-  return out;
-}
-
-/** Small units that roll over to the next one from 1000 up („1000 ml" → „1 l"). */
-const UNIT_ROLLOVER: Record<string, string> = { ml: "l", g: "kg" };
-
-/**
- * Count units whose word changes with the number („1 Prise", „2 Prisen"). The
- * amount is free text in the person's own words, so only the common German and
- * English words are known; units that keep their form („2 Bund", „2 Stück",
- * „2 Blatt", „2 EL") are not listed and stay as typed.
- */
-const UNIT_PLURALS: ReadonlyArray<readonly [string, string]> = [
-  ["Prise", "Prisen"], ["Zehe", "Zehen"], ["Scheibe", "Scheiben"], ["Dose", "Dosen"],
-  ["Packung", "Packungen"], ["Tasse", "Tassen"], ["Flasche", "Flaschen"], ["Knolle", "Knollen"],
-  ["Stange", "Stangen"], ["Tüte", "Tüten"], ["Messerspitze", "Messerspitzen"], ["Kugel", "Kugeln"],
-  ["Schote", "Schoten"], ["Zweig", "Zweige"], ["Staude", "Stauden"], ["Handvoll", "Handvoll"],
-  ["pinch", "pinches"], ["clove", "cloves"], ["slice", "slices"], ["can", "cans"], ["tin", "tins"],
-  ["cup", "cups"], ["bunch", "bunches"], ["sprig", "sprigs"], ["stalk", "stalks"], ["packet", "packets"],
-  ["pack", "packs"], ["bottle", "bottles"], ["tablespoon", "tablespoons"], ["teaspoon", "teaspoons"],
-];
-
-/** The unit word in the form the scaled number wants, first letter's case kept; unknown words unchanged. */
-function unitForCount(word: string, n: number): string {
-  const w = word.toLocaleLowerCase();
-  const pair = UNIT_PLURALS.find(([one, many]) => one.toLocaleLowerCase() === w || many.toLocaleLowerCase() === w);
-  if (!pair) return word;
-  const form = n > 1 ? pair[1] : pair[0];
-  const upper = word[0] !== word[0].toLocaleLowerCase();
-  return (upper ? form[0].toLocaleUpperCase() : form[0].toLocaleLowerCase()) + form.slice(1);
+  return ask("sections", { list, meals });
 }
 
 /**
@@ -118,28 +94,8 @@ function unitForCount(word: string, n: number): string {
  * Amounts without a leading number („eine Prise") stay as they are.
  */
 export function scaleAmount(amount: string, factor: number): string {
-  if (factor === 1) return amount;
-  const m = /^\s*(\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+))?/.exec(amount);
-  if (!m) return amount;
-  let n = parseFloat(m[1].replace(",", "."));
-  if (m[2]) n = n / Number(m[2]);
-  if (!Number.isFinite(n)) return amount;
-  let scaled = n * factor;
-  let rest = amount.slice(m[0].length);
-  const unit = /^(\s*)(\p{L}+)(?!\p{L})/u.exec(rest);
-  const bigger = unit && UNIT_ROLLOVER[unit[2]];
-  if (bigger && scaled >= 1000) {
-    scaled /= 1000;
-    rest = `${unit[1]}${bigger}${rest.slice(unit[0].length)}`;
-    return `${formatAmount(Math.round(scaled * 100) / 100)}${rest}`;
-  }
-  const shown = Math.round(scaled * 10) / 10;
-  if (unit) rest = `${unit[1]}${unitForCount(unit[2], shown)}${rest.slice(unit[0].length)}`;
-  return `${formatAmount(shown)}${rest}`;
-}
-
-function formatAmount(n: number): string {
-  return String(n).replace(".", ",");
+  const answer = cookingAsk<string | null>("rules", { q: "scale", amount: JSON.stringify(amount), factor: String(factor) });
+  return (answer === null ? undefined : JSON.parse(answer)) as string;
 }
 
 /** The units every ingredient offers, in the form's order (5262); labels in `cooking.unit.<key>`. */
@@ -152,14 +108,12 @@ export type RecipeUnitKey = (typeof RECIPE_UNIT_KEYS)[number];
  * without a leading number is all unit („eine Prise") — nothing is lost.
  */
 export function splitAmount(amount: string | undefined): { number: string; unit: string } {
-  const m = /^\s*(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?)\s*(.*)$/s.exec(amount ?? "");
-  if (!m) return { number: "", unit: (amount ?? "").trim() };
-  return { number: m[1].replace(/\s+/g, ""), unit: m[2].trim() };
+  return ask("split", { amount });
 }
 
 /** Number and unit back into the one amount text („500 g"); both empty = no amount. */
 export function joinAmount(number: string, unit: string): string {
-  return [number.trim(), unit.trim()].filter(Boolean).join(" ");
+  return ask("join", { number, unit });
 }
 
 export interface ShopGroup {
@@ -170,42 +124,22 @@ export interface ShopGroup {
 
 /** Ingredients grouped by shop in the order of „Meine Läden"; unknown shops after, „Egal wo" last. */
 export function ingredientsByShop(ingredients: readonly RecipeIngredient[], shops: readonly string[]): ShopGroup[] {
-  const groups = new Map<string, RecipeIngredient[]>();
-  for (const ing of ingredients) {
-    const shop = ing.store?.trim() ?? "";
-    const key = shops.find((s) => s.toLocaleLowerCase() === shop.toLocaleLowerCase()) ?? shop;
-    const g = groups.get(key);
-    if (g) g.push(ing);
-    else groups.set(key, [ing]);
-  }
-  const rank = (shop: string) => {
-    if (!shop) return Number.MAX_SAFE_INTEGER;
-    const i = shops.indexOf(shop);
-    return i < 0 ? shops.length : i;
-  };
-  return [...groups.entries()]
-    .sort((a, b) => rank(a[0]) - rank(b[0]))
-    .map(([shop, list]) => ({ shop, ingredients: list }));
+  return ask("shops", { ingredients, shops });
 }
 
 /** kcal for one serving, rounded to tens — `null` when no ingredient carries kcal. */
 export function kcalPerServing(recipe: Recipe): number | null {
-  const parts = (recipe.ingredients ?? []).map((i) => i.kcal).filter((k): k is number => typeof k === "number" && k > 0);
-  if (parts.length === 0) return null;
-  const total = parts.reduce((s, k) => s + k, 0);
-  return Math.round(total / servingsOf(recipe) / 10) * 10;
+  return ask("kcal", { recipe });
 }
 
 /** How many recipes fit a filter — the count in the filter sheet and the editor. */
 export function countFitting(recipes: readonly Recipe[], filter: CookingFilter | null, mine: readonly AllergenKey[]): number {
-  return recipes.filter((r) => recipeFits(r, filter, mine)).length;
+  return ask("count", { recipes, filter, mine });
 }
 
-/** `YYYY-MM-DD` shifted by whole days (local calendar). */
+/** `YYYY-MM-DD` shifted by whole days (calendar days). */
 export function addDaysIso(iso: string, days: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const dt = new Date(y, m - 1, d + days);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  return ask("addDays", { iso, days });
 }
 
 /**
@@ -215,15 +149,5 @@ export function addDaysIso(iso: string, days: number): string {
  * and „Zutaten der Woche einkaufen".
  */
 export function shoppingEffect(recipes: readonly Recipe[], stocked: ReadonlySet<string>): { onList: number; inStock: number } {
-  const onList = new Set<string>();
-  const inStock = new Set<string>();
-  for (const r of recipes) {
-    for (const ing of r.ingredients ?? []) {
-      const key = ing.name.trim().toLowerCase();
-      if (!key) continue;
-      if (stocked.has(key)) inStock.add(key);
-      else onList.add(key);
-    }
-  }
-  return { onList: onList.size, inStock: inStock.size };
+  return ask("effect", { recipes, stocked: stocked == null ? stocked : [...stocked] });
 }

@@ -61,7 +61,6 @@ src/app/lib/contact-request-answer-route.ts	GLUE	0	platform: SW-to-app message r
 src/app/lib/contact-request-notice.ts	GLUE	0	platform: SW notification + answer bridge
 src/app/lib/cooking-labels.ts	VIEW	0	screens: labels
 src/app/lib/cooking-nav.ts	GLUE	0	platform: window events
-src/app/lib/cooking.ts	LOGIC	150	to move: recipe filter/allergen fit, servings scaling, shop grouping
 src/app/lib/date-field-format.ts	VIEW	0	screens: date input masks
 src/app/lib/day-wake-notice.ts	GLUE	0	platform: posts the Alltag wake notice through the Android shell (words: push-triggers)
 src/app/lib/delivery-diag.ts	TEST	0	test mode: delivery probe diagnostics

@@ -9,7 +9,10 @@
 //! * `blocks` — the meals as time blocks in Alltag ([`blocks`]);
 //! * `text` — what Kochen reads out of plain text: the allergens of an
 //!   ingredient name, an ingredient line's amount and name, a recipe from a
-//!   photo's text ([`text`], 4460g).
+//!   photo's text ([`text`], 4460g);
+//! * `rules` — the rules behind the list, the recipe page and the saved
+//!   filters: servings, filter, search, order, meal sections, amounts scaled
+//!   and split, shops, kcal, a day shifted ([`rules`], 4460h).
 //!
 //! Across the border an action, a question and an answer name their part:
 //! `{"recipes": {"op": "add", …}}`, `{"mealPlan": {"q": "day", "day": "…"}}`.
@@ -19,9 +22,7 @@
 //! Where today's JavaScript threw a `TypeError`, the core refuses with
 //! [`jsx::TYPE_ERROR`] and the adapter throws the `TypeError`.
 //!
-//! Not in the core yet (card 14's rest): the list rules of `cooking.ts`
-//! (filter, search and sort use the locale's collation), the recipe import
-//! parsers, labels and navigation; the Wochenplan
+//! Not in the core yet (card 14's rest): the recipe import parsers, labels and navigation; the Wochenplan
 //! helper and the pantry are card 5's.
 
 use serde::de::Error as _;
@@ -37,6 +38,7 @@ pub mod letters;
 pub mod records;
 pub mod settings;
 pub mod suggestions;
+pub mod rules;
 pub mod text;
 
 use records::{Book, RecordAction, RecordQuery};
@@ -75,6 +77,7 @@ pub enum CookingQuery {
     Suggestions(suggestions::SuggestionsQuery),
     Blocks(blocks::BlocksQuery),
     Text(text::TextQuery),
+    Rules(rules::RulesQuery),
 }
 
 impl ViewModel for Cooking {
@@ -101,6 +104,7 @@ impl ViewModel for Cooking {
             CookingQuery::Suggestions(q) => suggestions::query(cx, q),
             CookingQuery::Blocks(q) => blocks::query(q),
             CookingQuery::Text(q) => text::query(q),
+            CookingQuery::Rules(q) => rules::query(q),
         }
     }
 
@@ -235,6 +239,7 @@ fn read_query(v: Value) -> Result<CookingQuery, String> {
         "suggestions" => CookingQuery::Suggestions(read_suggestions_query(body)?),
         "blocks" => CookingQuery::Blocks(read_blocks_query(body)?),
         "text" => CookingQuery::Text(read_text_query(body)?),
+        "rules" => CookingQuery::Rules(read_rules_query(body)?),
         other => return Err(format!("cooking query: unknown variant `{other}`")),
     })
 }
@@ -372,6 +377,41 @@ fn read_text_query(v: Value) -> Result<text::TextQuery, String> {
             text::TextQuery::Photo { result: opt_text(&mut m, "result")?, ids }
         }
         other => return Err(format!("cooking text query: unknown variant `{other}`")),
+    };
+    m.done()?;
+    Ok(a)
+}
+
+fn read_rules_query(v: Value) -> Result<rules::RulesQuery, String> {
+    use rules::RulesQuery as Q;
+    let (q, mut m) = Members::tagged(v, "q", "cooking rules query")?;
+    let mut t = |k: &str| opt_text(&mut m, k);
+    let a = match q.as_str() {
+        "servings" => Q::Servings { recipe: t("recipe")? },
+        "mine" => Q::Mine { recipe: t("recipe")?, mine: t("mine")? },
+        "fits" => Q::Fits { recipe: t("recipe")?, filter: t("filter")?, mine: t("mine")? },
+        "count" => Q::Count { recipes: t("recipes")?, filter: t("filter")?, mine: t("mine")? },
+        "matches" => Q::Matches { recipe: t("recipe")?, query: t("query")? },
+        "visible" => {
+            let (recipes, filter, settings, query) = (t("recipes")?, t("filter")?, t("settings")?, t("query")?);
+            let ranks = match m.opt_value("ranks") {
+                Some(Value::Array(a)) => a.into_iter().map(|v| v.as_f64().ok_or("a rank is no number")).collect::<Result<_, _>>()?,
+                _ => return Err("`ranks` is no list".into()),
+            };
+            Q::Visible { recipes, filter, settings, query, ranks }
+        }
+        "sections" => Q::Sections { list: t("list")?, meals: t("meals")? },
+        "scale" => {
+            let amount = t("amount")?;
+            Q::Scale { amount, factor: m.string("factor")? }
+        }
+        "split" => Q::Split { amount: t("amount")? },
+        "join" => Q::Join { number: t("number")?, unit: t("unit")? },
+        "shops" => Q::Shops { ingredients: t("ingredients")?, shops: t("shops")? },
+        "kcal" => Q::Kcal { recipe: t("recipe")? },
+        "addDays" => Q::AddDays { iso: t("iso")?, days: t("days")? },
+        "effect" => Q::Effect { recipes: t("recipes")?, stocked: t("stocked")? },
+        other => return Err(format!("cooking rules query: unknown variant `{other}`")),
     };
     m.done()?;
     Ok(a)

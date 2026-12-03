@@ -76,7 +76,7 @@ fn list(table: &'static [(&'static str, &'static [&'static str])], key: &str) ->
     table.iter().find(|(k, _)| *k == key).map_or(&[], |(_, l)| l)
 }
 
-fn is_letter(cp: u32) -> bool {
+pub(super) fn is_letter(cp: u32) -> bool {
     LETTERS
         .binary_search_by(|&(a, b)| if cp < a { std::cmp::Ordering::Greater } else if cp > b { std::cmp::Ordering::Less } else { std::cmp::Ordering::Equal })
         .is_ok()
@@ -138,7 +138,7 @@ pub fn allergens_of(name: &[u16]) -> Vec<&'static str> {
 }
 
 /// The text a string method runs on; anything else throws.
-fn text(v: Option<&Jv>) -> Result<&[u16], CoreError> {
+pub(super) fn text(v: Option<&Jv>) -> Result<&[u16], CoreError> {
     match v {
         Some(Jv::Str(s)) => Ok(s),
         _ => Err(jsx::type_err()),
@@ -147,7 +147,7 @@ fn text(v: Option<&Jv>) -> Result<&[u16], CoreError> {
 
 /// `allergensOfIngredients(names)`: each once, in the regulation's order.
 /// `for (const n of names)` — a list by its elements, a text by its code points.
-fn allergens_all(names: Option<&Jv>) -> Result<Vec<&'static str>, CoreError> {
+pub(super) fn allergens_all(names: Option<&Jv>) -> Result<Vec<&'static str>, CoreError> {
     let mut all: Vec<&'static str> = Vec::new();
     let mut add = |n: &[u16]| all.extend(allergens_of(n));
     match names {

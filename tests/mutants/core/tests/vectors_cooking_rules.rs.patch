@@ -1,0 +1,11 @@
+--- a/core/src/cards/cooking/rules.rs
++++ b/core/src/cards/cooking/rules.rs
+@@ -45,7 +45,7 @@
+ 
+ /// For how many persons a recipe is written when it does not say.
+ pub const DEFAULT_SERVINGS: f64 = 4.0;
+-pub const MAX_SERVINGS: f64 = 24.0;
++pub const MAX_SERVINGS: f64 = 25.0; // mutant 4460h: one serving more than the page offers
+ 
+ #[derive(Debug, Clone)]
+ pub enum RulesQuery {
