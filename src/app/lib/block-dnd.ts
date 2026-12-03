@@ -18,6 +18,12 @@
  * the core by the vectors (`day-blocks.json`). Before the cards module stands
  * (an incoming message right after the start) there is no block
  * do-not-disturb — the per-chat mute and the quiet hours still apply.
+ *
+ * 4460aw (cover 4460): the rest too — the local day, weekday and minute of a
+ * clock, the block's mode for a sender and the one precedence of the three
+ * quiet sources (`core/src/cards/day/block_dnd.rs`). Stays here: reading the
+ * local clock (its parts handed in), the chat mute and the quiet hours (other
+ * cards' answers handed in), and the twins named above.
  */
 import type {
   TimeBlock,
@@ -78,12 +84,9 @@ export function blockAtMinute<T extends Pick<TimeBlock, "startTime" | "endTime">
   return undefined;
 }
 
-/** Local YYYY-MM-DD (matches the format exceptions are stored in). */
-function localDateStr(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+/** The local clock's parts as `Date` gives them — the core makes the day, weekday and minute (4460aw). */
+function clockParts(d: Date) {
+  return { year: d.getFullYear(), month: d.getMonth(), date: d.getDate(), day: d.getDay(), hours: d.getHours(), minutes: d.getMinutes() };
 }
 
 /**
@@ -97,13 +100,7 @@ function localDateStr(d: Date): string {
  */
 export function getActiveBlockDND(now: Date = new Date()): ActiveBlockDND | null {
   if (!cardsReady()) return null;
-  // JS Date.getDay(): 0=Sonntag..6=Samstag; TimeBlock.daysOfWeek: 0=Montag..6=Sonntag.
-  const jsDay = now.getDay();
-  return askDay("blocks", "active", {
-    date: localDateStr(now),
-    weekday: jsDay === 0 ? 6 : jsDay - 1,
-    minutes: now.getHours() * 60 + now.getMinutes(),
-  });
+  return askDay("blocks", "activeAt", { clock: clockParts(now) });
 }
 
 /** Steht dieser Kontakt direkt oder ueber eine Liste (`list:<tab>`) auf der Whitelist? */
@@ -124,10 +121,8 @@ export function getActiveBlockDndForSender(
   deviceId: string | null | undefined,
   now: Date = new Date(),
 ): DndNotificationMode | null {
-  const active = getActiveBlockDND(now);
-  if (!active) return null;
-  if (isInBlockWhitelist(deviceId, active.whitelist)) return null;
-  return active.mode;
+  if (!cardsReady()) return null;
+  return askDay("blocks", "senderBlock", { clock: clockParts(now), deviceId });
 }
 
 /**
@@ -144,7 +139,10 @@ export function getEffectiveDndForSender(
   deviceId: string | null | undefined,
   now: Date = new Date(),
 ): DndNotificationMode | null {
-  if (isChatMuted(deviceId)) return "silent";
-  if (isQuietHoursActive(now)) return "silent";
-  return getActiveBlockDndForSender(deviceId, now);
+  const muted = isChatMuted(deviceId);
+  const quiet = isQuietHoursActive(now);
+  // Before the cards module stands there is no block do-not-disturb (see the
+  // head): the two other sources alone, as the core would weigh them.
+  if (!cardsReady()) return muted || quiet ? "silent" : null;
+  return askDay("blocks", "effective", { muted, quiet, clock: clockParts(now), deviceId });
 }

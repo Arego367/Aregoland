@@ -71,6 +71,9 @@
 //! or withdrawal go to, that „Krank" needs its consent, what an incoming
 //! absence message does and the shown type with its label key —
 //! [`absence_flow`].
+//! Since 4460aw part `blocks` answers too the do-not-disturb at a local clock,
+//! for a sender and over all three quiet sources, and a block type's label —
+//! [`block_dnd`].
 //!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
@@ -98,6 +101,7 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 pub mod absence;
 pub mod absence_flow;
 pub mod birthdays;
+pub mod block_dnd;
 pub mod block_list;
 pub mod blocks;
 pub mod booking_flow;

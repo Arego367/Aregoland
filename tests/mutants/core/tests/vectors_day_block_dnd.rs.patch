@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/block_dnd.rs
++++ b/core/src/cards/day/block_dnd.rs
+@@ -48,7 +48,7 @@
+     text.extend(pad2(month + 1.0));
+     text.push(u16::from(b'-'));
+     text.extend(pad2(date));
+-    let weekday = if day == 0.0 { 6.0 } else { day - 1.0 };
++    let weekday = day - 1.0; // mutant 4460aw: Sunday is no longer the week's last day
+     let minutes = part(clock, "hours")? * 60.0 + part(clock, "minutes")?;
+     Ok((Jv::Str(text), Jv::Num(weekday), Jv::Num(minutes)))
+ }

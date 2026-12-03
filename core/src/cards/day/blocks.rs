@@ -629,6 +629,11 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         }
         "active" => Some(active(cx, g("date"), g("weekday"), g("minutes"))?),
         "whitelisted" => Some(Jv::Bool(whitelisted(cx, g("deviceId"), g("whitelist"))?)),
+        // 4460aw: the do-not-disturb the web still decided, and a type's label.
+        "activeAt" => Some(super::block_dnd::active_at(cx, g("clock"))?),
+        "senderBlock" => Some(super::block_dnd::sender_block(cx, g("clock"), g("deviceId"))?),
+        "effective" => Some(super::block_dnd::effective(cx, a)?),
+        "typeLabel" => Some(super::block_dnd::type_label(g("def"))?),
         // 4460e: the stored list and how a whole list is stored ([`super::block_list`]).
         "storedList" => Some(super::block_list::stored_list(g("raw"))),
         "persistPlan" => Some(super::block_list::persist_plan(g("prev"), g("next"))?),

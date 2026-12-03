@@ -160,14 +160,13 @@ export function getBlockTypeDef(
   return askDay("blocks", "type", { id, stored });
 }
 
-/** Angezeigter Name eines Typs — eigener Name gewinnt, sonst i18n-Label. */
+/** Angezeigter Name eines Typs — eigener Name gewinnt, sonst i18n-Label (the core's rule, 4460aw; `t` translates here). */
 export function blockTypeLabel(
   def: BlockTypeDef,
   t: (key: string) => string,
 ): string {
-  if (def.name && def.name.trim()) return def.name.trim();
-  if (def.i18nKey) return t(def.i18nKey);
-  return def.id;
+  const shown = askDay<{ text?: string; key?: string }>("blocks", "typeLabel", { def });
+  return "key" in shown ? t(shown.key as string) : (shown.text as string);
 }
 
 /** Trägt der Typ Vorrang-Verhalten? (Termin wird bei Überschneidung 'fixed'.) */
