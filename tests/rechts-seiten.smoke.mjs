@@ -118,7 +118,7 @@ pruefe(ohneAnbieter.length === 0, `§11 names Claude/Anthropic PBC and keeps rep
   const de = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces;
   for (const k of ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f', 'officialPrivacyS11P4g', 'officialPrivacyS10P2']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
   // 3400by: the page lies on the node, not with us — no 182-day rest, no own-address imprint.
-  pruefe(!de.officialPrivacyS4P3.includes('182') && !html.includes('182 Tage ruht') && !de.officialPrivacyS10P2.includes('Haus-Adresse') && html.split("Let's Encrypt").length - 1 === de.officialPrivacyS7Li3.split("Let's Encrypt").length - 1, '§4/§7/§10 no longer place the house page or its address with us (Let\'s Encrypt only at the node, §7 — 5607)');
+  pruefe(!de.officialPrivacyS4P3.includes('182') && !html.includes('182 Tage ruht') && !de.officialPrivacyS10P2.includes('Haus-Adresse') && html.split('Actalis').length - 1 === de.officialPrivacyS7Li3.split('Actalis').length - 1 && !html.includes("Let's Encrypt"), '§4/§7/§10 no longer place the house page or its address with us (the node\'s CA Actalis only at the node, §7 — 5607/5760)');
   const weg = ['eigenen Rechner von Aregoland', 'kein externer KI-Anbieter', 'nicht deine Anhänge', 'Deine Anhänge sieht nur unser Team'];
   pruefe(weg.every((w) => !html.includes(w) && !de.officialPrivacyS11P4.includes(w)), '§11 no longer says „own computer", „no external AI provider" or „not your attachments"');
   // 3504o — since 3504i there is no sender block, since 3504h the support answers nothing (SUPPORT_ANTWORTET=false).
@@ -150,15 +150,17 @@ for (const name of sprachen) {
     // 3400du: a member's node serves the house page (sees IP), keeps page reports
     // 90 days and channel posts 7 days. 3400dt: reports from our own house's page
     // (aregoland.eu) lie on our server 90 days, read by people, never an AI.
-    // 5607: the node installer's Let's Encrypt certificates (node's name and IP, ISRG, USA), asked by the node's operator.
-    // Aras 5607g: stay with Let's Encrypt and name it honestly — do not drop this sentence to avoid naming the USA.
-    ['officialPrivacyS7Li3', ['IP', '90', '7', "Let's Encrypt", 'ISRG']],
+    // 5607: the node installer's certificates (node's name and IP), asked by the node's operator — name the CA honestly.
+    // 5760 (Aras question 1300): the CA is Actalis (Italy, EU) since the installer switched; Let's Encrypt/ISRG must not stand there any more (helfer round 5760y).
+    ['officialPrivacyS7Li3', ['IP', '90', '7', 'Actalis']],
     ['officialPrivacyS4P3', ['aregoland.eu', '90', 'Claude']],
     // 4387: the call relays (our coturn) see the IP during a connection and keep none.
     ['officialPrivacyS2P2Relay', ['STUN/TURN', 'app.aregoland.eu', 'relay.aregoland.eu', 'IP']],
     // 3400by: a report from a house's page to us, without an account — 90 days, never an AI.
     ['officialPrivacyS11P4g', ['Claude', '90']],
   ].filter(([k, namen]) => !namen.every((n) => (s[k] ?? '').includes(n))).map(([k]) => k);
+  // 5760: the old CA stands nowhere in §7 after the installer's switch to Actalis.
+  if (/Let.s Encrypt|ISRG/.test(s.officialPrivacyS7Li3 ?? '')) fehlt.push('officialPrivacyS7Li3 still names Let\'s Encrypt');
   if (fehlt.length) ohneDienst.push(`${name}: ${fehlt.join(', ')}`);
 }
 pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo in all 27 languages${ohneDienst.length ? ' — not in ' + ohneDienst.join('; ') : ''}`);
