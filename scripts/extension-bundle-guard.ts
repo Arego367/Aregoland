@@ -21,6 +21,7 @@ export const EXTENSION_STAND_INS: Readonly<Record<string, string>> = {
   "src/app/lib/diagnostics.ts": "extension/src/stand-ins/diagnostics.ts",
   "src/app/lib/identities/haus-identity.ts": "extension/src/stand-ins/haus-identity.ts",
   "src/app/lib/learned-identity-keys.ts": "extension/src/stand-ins/learned-identity-keys.ts",
+  "src/app/lib/passwords/domain-match.ts": "extension/src/stand-ins/domain-match.ts",
   "src/app/lib/native/bridge.ts": "extension/src/stand-ins/native-bridge.ts",
 };
 

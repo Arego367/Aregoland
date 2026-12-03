@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Refreshes the vendored public suffix list (3005aa) for the password vault's
-// site matching — `src/app/lib/passwords/public-suffix-data.ts` (app + browser
-// extension) and the Android autofill's `PublicSuffixData.kt`. A new list
+// site matching — `src/app/lib/passwords/public-suffix-data.ts` (the browser
+// extension's stand-in), the core's `public_suffix_list.txt` (card 13 part
+// `domain`, 4460f) and the Android autofill's `PublicSuffixData.kt`. A new list
 // version goes out as an ordinary app update (ceo 3004ap).
 //
 //   node scripts/update-public-suffix-list.mjs            # download from publicsuffix.org
@@ -16,6 +17,7 @@ import { domainToASCII } from 'node:url';
 
 const SOURCE = 'https://publicsuffix.org/list/public_suffix_list.dat';
 const TS_OUT = 'src/app/lib/passwords/public-suffix-data.ts';
+const RS_OUT = 'core/src/cards/passwords/public_suffix_list.txt';
 const KT_OUT = 'desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/autofill/PublicSuffixData.kt';
 const KT_CHUNK = 15000; // chars per Kotlin string: a JVM constant holds at most 65535 UTF-8 bytes
 
@@ -52,6 +54,9 @@ writeFileSync(TS_OUT, `${notice.map((l) => `// ${l}`).join('\n')}\n\n`
   + '/** One rule per line: `name`, `*.name` (wildcard) or `!name` (exception). */\n'
   + `export const PUBLIC_SUFFIX_RULES = ${JSON.stringify(joined)};\n`);
 
+// The core reads it with `include_str!`: the notice as `//` lines, then one rule per line.
+writeFileSync(RS_OUT, `${notice.map((l) => `// ${l}`).join('\n')}\n${joined}\n`);
+
 const chunks = [];
 for (let i = 0; i < joined.length; i += KT_CHUNK) chunks.push(joined.slice(i, i + KT_CHUNK));
 const ktString = (s) => JSON.stringify(s).replace(/\$/g, '\\$');
@@ -62,4 +67,4 @@ writeFileSync(KT_OUT, `${notice.map((l) => `// ${l}`).join('\n')}\n\n`
   + chunks.map((c) => `    ${ktString(c)},`).join('\n')
   + '\n)\n');
 
-console.log(`public suffix list: ${list.length} rules → ${TS_OUT}, ${KT_OUT} (${chunks.length} chunks)`);
+console.log(`public suffix list: ${list.length} rules → ${TS_OUT}, ${RS_OUT}, ${KT_OUT} (${chunks.length} chunks)`);

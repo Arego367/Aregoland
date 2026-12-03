@@ -10,9 +10,14 @@
 // subdomain; ICANN two-label endings (co.uk) behave as before; wildcard and
 // exception rules follow the list's algorithm.
 //
+// 4460f: the rules are card 13's in the core (part `domain`); this file asks
+// them through the adapter, and the core's own copy of the list
+// (`core/src/cards/passwords/public_suffix_list.txt`) must hold the same rules.
+//
 // Runs as:  npx tsx tests/domain-match.smoke.mjs
 
-import { entryMatches, hostOf, registrableDomain } from "../src/app/lib/passwords/domain-match.ts";
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+const { entryMatches, hostOf, registrableDomain } = await import("../src/app/lib/passwords/domain-match.ts");
 
 let fail = 0;
 const ok = (cond, msg) => { if (cond) console.log(`  ✓ ${msg}`); else { fail++; console.log(`  ✗ ${msg}`); } };
@@ -75,6 +80,9 @@ check("co.kr", registrableDomain("www.naver.co.kr"), "naver.co.kr");
   const ktCheck = readFileSync(new URL("../desktop/tauri-plugin-aregolandnative/android/src/test/java/eu/aregoland/plugin/nativebridge/autofill/AutofillLogicCheck.kt", import.meta.url), "utf8");
   check("AutofillLogicCheck holds the shared-host cases", /mallory\.github\.io/.test(ktCheck) && /"herokuapp\.com"/.test(ktCheck) && /foo\.com\.cn/.test(ktCheck), true);
   const am = readFileSync(new URL("../desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/autofill/AutofillMatch.kt", import.meta.url), "utf8");
+  const core = readFileSync(new URL("../core/src/cards/passwords/public_suffix_list.txt", import.meta.url), "utf8")
+    .split("\n").filter((l) => l && !l.startsWith("//")).join("\n");
+  ok(core === PUBLIC_SUFFIX_RULES, `core list = TypeScript list (4460f) [core]`);
   check("AutofillMatch has no hand list left", /TWO_LABEL_SUFFIXES/.test(am), false);
 }
 

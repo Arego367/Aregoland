@@ -34,7 +34,7 @@ const LEDGER = 'scripts/lib-core-ledger.tsv';
 export const CLASSES = new Set(['GLUE', 'VIEW', 'TEST', 'ADAPTER', 'LOGIC', 'MIXED']);
 export const OPEN = new Set(['LOGIC', 'MIXED']);
 /** The LOGIC/MIXED rows of the audit (3998, 07.11.2026). Only ever lowered, with the row it drops. */
-export const OPEN_LOGIC_MAX = 20;
+export const OPEN_LOGIC_MAX = 19;
 const REASON_MIN = 12;
 
 const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"]([^'"]+)['"]/g;

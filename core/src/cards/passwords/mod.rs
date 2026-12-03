@@ -21,6 +21,11 @@
 //! * `feed` — what the vault devices get (the snapshot), may say (`want`)
 //!   and are declared as (the server's list, the pairing code's label)
 //!   (13.8, 3828e).
+//! * `domain` — which entries belong to the page or app asking: the host of
+//!   a text, the registrable domain by the public suffix list, the match
+//!   (13.8, 597aw/597ax, 3005aa; 4460f). The browser extension carries no
+//!   core: its stand-in `extension/src/stand-ins/domain-match.ts` is held
+//!   against the same vectors.
 //!
 //! Still on the web, and why (card 13 13.12/13.13): what needs the device or
 //! the app language (today's date in the device's zone, the search and the
@@ -44,10 +49,12 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod autofill;
 pub mod cards;
+pub mod domain;
 pub mod entries;
 pub mod feed;
 pub mod filters;
 pub mod generator;
+pub mod host_chars;
 pub mod otp;
 pub mod otpauth;
 pub mod passkeys;
@@ -96,6 +103,7 @@ pub enum PasswordsQuery {
     Pkpass(pkpass::PkpassQuery),
     Autofill(autofill::AutofillQuery),
     Feed(feed::FeedQuery),
+    Domain(domain::DomainQuery),
 }
 
 /// `{"<part>": {…}}` — exactly one member.
@@ -137,6 +145,7 @@ impl<'de> Deserialize<'de> for PasswordsQuery {
             "pkpass" => pkpass::PkpassQuery::from_json(v).map(PasswordsQuery::Pkpass),
             "autofill" => autofill::AutofillQuery::from_json(v).map(PasswordsQuery::Autofill),
             "feed" => feed::FeedQuery::from_json(v).map(PasswordsQuery::Feed),
+            "domain" => domain::DomainQuery::from_json(v).map(PasswordsQuery::Domain),
             other => Err(format!("passwords query: unknown variant `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -166,6 +175,7 @@ impl ViewModel for Passwords {
             PasswordsQuery::Pkpass(q) => q.answer(),
             PasswordsQuery::Autofill(q) => autofill::query(cx, q),
             PasswordsQuery::Feed(q) => q.answer(cx),
+            PasswordsQuery::Domain(q) => q.answer(),
         }
     }
 

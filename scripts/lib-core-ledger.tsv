@@ -180,7 +180,6 @@ src/app/lib/page-report-net.ts	GLUE	0	platform: network
 src/app/lib/palette-color.ts	VIEW	0	screens: hex to palette tone
 src/app/lib/parent-inbox.ts	GLUE	0	platform: types, door keys, shared bounds, re-exports; rules in core parentInbox (4456i, aa-ae)
 src/app/lib/passwords/base32.ts	GLUE	0	platform: codec
-src/app/lib/passwords/domain-match.ts	LOGIC	50	to move: vault entry-domain matching (PSL)
 src/app/lib/passwords/public-suffix-data.ts	GLUE	0	platform: generated data
 src/app/lib/passwords/totp.ts	GLUE	0	platform: OTP crypto
 src/app/lib/passwords/vault-material.ts	MIXED	30	to move: frame parse/validation, snapshot filters

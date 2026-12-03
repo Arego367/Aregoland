@@ -2,7 +2,7 @@
 
 The extension runs a few app modules as they are (`device-sync-mesh.ts`,
 `signaling-mux.ts`, `ownership-proof.ts`, `crypto.ts`)
-so it speaks exactly the protocol the own devices speak. Nine modules those
+so it speaks exactly the protocol the own devices speak. Ten modules those
 import are hubs of the whole app — each one leads, import by import, into
 nearly all of it (identities, profiles, guardian outboxes, every locale, the
 core's WebAssembly). The extension has its own, much smaller truth for each,
@@ -19,6 +19,7 @@ their place:
 | `src/app/lib/diagnostics.ts` | `diagnostics.ts` | no diagnostic log — nobody could read it |
 | `src/app/lib/identities/haus-identity.ts` | `haus-identity.ts` | one identity: the extension's own device |
 | `src/app/lib/learned-identity-keys.ts` | `learned-identity-keys.ts` | learns no keys — a parcel is sealed to the key it names |
+| `src/app/lib/passwords/domain-match.ts` | `domain-match.ts` | which vault entries belong to the page asking (`entryMatches`, and `registrableDomain` for the passkey rpId rule of `webauthn.ts`) — the app's module asks the core since 4460f; the rule of `core/src/cards/passwords/domain.rs` in plain TS with the vendored public suffix list, held against the core's vectors (`tests/extension-domain-match.smoke.mjs`) |
 | `src/app/lib/native/bridge.ts` | `native-bridge.ts` | no native shell — no hardware key, `isNativeShell` false |
 
 A stand-in exports only what the bundled modules import; a new import of
