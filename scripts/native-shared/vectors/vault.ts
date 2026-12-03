@@ -15,8 +15,10 @@ import { bytesToDense, denseToBytes } from '../../../src/app/lib/vault/dense';
 import { decryptStringFromSender } from '../../../src/app/lib/cross-owner-crypto';
 import { headerMacValid, signHeader, vaultSubkey, type VaultKeyLabel } from '../../../src/app/lib/vault/header';
 import {
-  deriveVaultChannelId, deriveVaultKeyBytes, keyFromText, openSnapshot, parseVaultFrame, sealSnapshot, type VaultSnapshot,
+  deriveVaultChannelId, deriveVaultKeyBytes, sealSnapshot, type VaultSnapshot,
 } from '../../../src/app/lib/passwords/vault-material';
+// 4460ab: what the vault device reads lives in the extension (it carries no core).
+import { keyFromText, openSnapshot, parseVaultFrame } from '../../../extension/src/vault-frames';
 import { b64, hex, installEnv, pattern, unhex, utf8 } from './env';
 
 const SEED = 'vault';

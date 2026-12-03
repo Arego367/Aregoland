@@ -182,7 +182,7 @@ src/app/lib/parent-inbox.ts	GLUE	0	platform: types, door keys, shared bounds, re
 src/app/lib/passwords/base32.ts	GLUE	0	platform: codec
 src/app/lib/passwords/public-suffix-data.ts	GLUE	0	platform: generated data
 src/app/lib/passwords/totp.ts	GLUE	0	platform: OTP crypto
-src/app/lib/passwords/vault-material.ts	MIXED	30	to move: frame parse/validation, snapshot filters
+src/app/lib/passwords/vault-material.ts	GLUE	0	platform: WebCrypto HKDF derivations and AES-GCM sealing of the vault feed, wire constants and types; the snapshot and the want-only gate are card 13 part feed (3828e), the vault device's frame reading moved to extension/src/vault-frames.ts, which has no core (4460ab)
 src/app/lib/passwords/webauthn.ts	GLUE	0	platform: CBOR/WebAuthn crypto
 src/app/lib/paste-notation.ts	VIEW	0	screens: html to notation
 src/app/lib/pdf-text.ts	GLUE	0	platform: PDF text wrapper (pdf.js on the device, 5186)

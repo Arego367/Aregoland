@@ -19,6 +19,12 @@
  *   full → vault  `snap`  the whole vault minus notes, AES-GCM with the vault key
  *   vault → full  `want`  „send me key and snapshot" — the ONLY thing a vault
  *                         device may say; everything else from it is dropped.
+ *
+ * Glue only (4460ab): the derivations and the sealing (WebCrypto), the wire's
+ * constants and types. What the snapshot holds and the `want`-only gate are
+ * card 13's part `feed` in the core (3828e, `vault-feed.ts` asks it); what the
+ * extension reads from `key` and `snap` frames is its own,
+ * `extension/src/vault-frames.ts` — it carries no core.
  */
 
 import type { PasswordEntry } from "./entries";
@@ -56,13 +62,6 @@ function b64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-function unb64(text: string): Uint8Array {
-  const s = atob(text);
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out;
-}
-
 export async function deriveVaultChannelId(eudiHash: string): Promise<string> {
   const bytes = await hkdf(eudiHash, "aregoland-vault-feed-channel", 256);
   return b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 32);
@@ -95,40 +94,10 @@ export interface VaultSnapshot {
   passkeys?: VaultPasskey[];
 }
 
-export function vaultItems(entries: PasswordEntry[]): VaultItem[] {
-  return entries.map(({ note: _note, ...rest }) => rest);
-}
-
-/** The own filters for the snapshot: only the picked ids that are password entries (cards stay on the phone). */
-export function snapshotFilters(filters: { id: string; name: string; entryIds: string[] }[], entryIds: ReadonlySet<string>): VaultSnapshotFilter[] {
-  return filters.map((f) => ({ id: f.id, name: f.name, entryIds: f.entryIds.filter((id) => entryIds.has(id)) }));
-}
-
 export type VaultFrame =
   | { v: 1; t: "key"; env: string }
   | { v: 1; t: "snap"; iv: string; ct: string }
   | { v: 1; t: "want" };
-
-export function parseVaultFrame(raw: string): VaultFrame | null {
-  try {
-    const f = JSON.parse(raw) as Record<string, unknown>;
-    if (f?.v !== VAULT_FRAME_VERSION) return null;
-    if (f.t === "want") return { v: 1, t: "want" };
-    if (f.t === "key" && typeof f.env === "string") return { v: 1, t: "key", env: f.env };
-    if (f.t === "snap" && typeof f.iv === "string" && typeof f.ct === "string") return { v: 1, t: "snap", iv: f.iv, ct: f.ct };
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * What a vault device may say: `want`, and nothing else. Everything the feed
- * receives from one goes through here first — read-only by construction.
- */
-export function acceptFromVaultDevice(raw: string): boolean {
-  return parseVaultFrame(raw)?.t === "want";
-}
 
 async function aesKey(keyBytes: Uint8Array, use: KeyUsage): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", keyBytes as BufferSource, { name: "AES-GCM" }, false, [use]);
@@ -140,30 +109,6 @@ export async function sealSnapshot(keyBytes: Uint8Array, snapshot: VaultSnapshot
   return { v: 1, t: "snap", iv: b64(iv), ct: b64(new Uint8Array(ct)) };
 }
 
-/** `null` for a frame sealed with another key (rotated secret, foreign account). */
-export async function openSnapshot(keyBytes: Uint8Array, frame: { iv: string; ct: string }): Promise<VaultSnapshot | null> {
-  try {
-    const plain = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: unb64(frame.iv) as BufferSource },
-      await aesKey(keyBytes, "decrypt"),
-      unb64(frame.ct) as BufferSource,
-    );
-    const snap = JSON.parse(new TextDecoder().decode(plain)) as VaultSnapshot;
-    return snap?.v === 1 && Array.isArray(snap.items) ? snap : null;
-  } catch {
-    return null;
-  }
-}
-
 export function keyToText(keyBytes: Uint8Array): string {
   return b64(keyBytes);
-}
-
-export function keyFromText(text: string): Uint8Array | null {
-  try {
-    const k = unb64(text);
-    return k.length === 32 ? k : null;
-  } catch {
-    return null;
-  }
 }

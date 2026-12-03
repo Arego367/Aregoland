@@ -26,6 +26,11 @@ globalThis.localStorage = {
 globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
 
 const m = await import("../src/app/lib/passwords/vault-material.ts");
+// 4460ab: the vault device's reading is the extension's own; the full device's gate is card 13's `feed` in the core.
+const x = await import("../extension/src/vault-frames.ts");
+const core = await import("../src/app/lib/core/app-core.ts");
+await core.whenCards();
+const accept = (raw) => core.queryCard(core.CoreCard.Passwords, { feed: { q: "accept", frame: raw } });
 const { buildVaultDeviceQr, parseVaultDeviceQr, vaultDeviceBrowser } = await import("../src/app/lib/passwords/vault-pairing.ts");
 const { parseDeviceAddQrPayload } = await import("../src/app/lib/device-pairing.ts");
 const { deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
@@ -47,21 +52,25 @@ ok(ch.length === 32 && !ch.includes("eudi") && ch === (await m.deriveVaultChanne
 
 // snapshot
 const entries = [{ id: "a", name: "GitHub", password: "pw", note: "SECRET NOTE", tone: "violet", createdAt: "x", updatedAt: "x" }];
-const items = m.vaultItems(entries);
-ok(!("note" in items[0]) && items[0].password === "pw", "the note never travels");
+// The note never travels: the core's snapshot (vault-feed F2, vault-feed.json) — here an item as it comes.
+const items = entries.map(({ note: _n, ...rest }) => rest);
 const frame = await m.sealSnapshot(k1, { v: 1, at: 5, items });
 ok(!JSON.stringify(frame).includes("GitHub") && !JSON.stringify(frame).includes("pw\""), "sealed: nothing readable on the wire");
-const opened = await m.openSnapshot(k1, frame);
+const opened = await x.openSnapshot(k1, frame);
 ok(opened?.items?.[0]?.name === "GitHub" && opened.at === 5, "opens with the right key");
-ok((await m.openSnapshot(await m.deriveVaultKeyBytes("secret-two"), frame)) === null, "not with another key");
-ok(m.keyFromText(m.keyToText(k1)) && hex(m.keyFromText(m.keyToText(k1))) === hex(k1), "key text round trip");
+ok((await x.openSnapshot(await m.deriveVaultKeyBytes("secret-two"), frame)) === null, "not with another key");
+ok(x.keyFromText(m.keyToText(k1)) && hex(x.keyFromText(m.keyToText(k1))) === hex(k1), "key text round trip");
+ok(x.keyFromText(m.keyToText(k1.slice(0, 31))) === null && x.keyFromText("not base64!") === null, "a key of another length or no key is none");
 
 // frames
-ok(m.acceptFromVaultDevice(JSON.stringify({ v: 1, t: "want" })), "a vault device may say want");
-ok(!m.acceptFromVaultDevice(JSON.stringify(frame)), "it may not send a snapshot");
-ok(!m.acceptFromVaultDevice(JSON.stringify({ v: 1, t: "key", env: "x" })), "nor a key");
-ok(!m.acceptFromVaultDevice(JSON.stringify({ type: "sync_change", pot: "password_entry" })), "nor a device-sync change");
-ok(!m.acceptFromVaultDevice(JSON.stringify({ v: 2, t: "want" })) && !m.acceptFromVaultDevice("garbage"), "nor another version or garbage");
+ok(accept(JSON.stringify({ v: 1, t: "want" })), "a vault device may say want");
+ok(!accept(JSON.stringify(frame)), "it may not send a snapshot");
+ok(!accept(JSON.stringify({ v: 1, t: "key", env: "x" })), "nor a key");
+ok(!accept(JSON.stringify({ type: "sync_change", pot: "password_entry" })), "nor a device-sync change");
+ok(!accept(JSON.stringify({ v: 2, t: "want" })) && !accept("garbage"), "nor another version or garbage");
+// What the vault device reads (extension/src/vault-frames.ts).
+ok(x.parseVaultFrame(JSON.stringify(frame))?.t === "snap" && x.parseVaultFrame(JSON.stringify({ v: 1, t: "key", env: "e" }))?.env === "e", "the vault device reads a snapshot and a key frame");
+ok(x.parseVaultFrame(JSON.stringify({ v: 2, t: "snap", iv: "a", ct: "b" })) === null && x.parseVaultFrame(JSON.stringify({ v: 1, t: "key", env: 5 })) === null && x.parseVaultFrame("garbage") === null, "the vault device drops another version, a broken frame and garbage");
 
 // pairing code
 const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);

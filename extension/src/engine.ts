@@ -19,7 +19,8 @@
 import { dropEverything, holdIdentity } from "./storage-shim";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { decryptStringFromSender, isEncryptedRecipientName } from "@/app/lib/cross-owner-crypto";
-import { VAULT_ANCHOR_TYPE, VAULT_ROOM_PREFIX, keyFromText, openSnapshot, parseVaultFrame, type VaultAnchor, type VaultSnapshot } from "@/app/lib/passwords/vault-material";
+import { VAULT_ANCHOR_TYPE, VAULT_ROOM_PREFIX, type VaultAnchor, type VaultSnapshot } from "@/app/lib/passwords/vault-material";
+import { keyFromText, openSnapshot, parseVaultFrame } from "./vault-frames";
 import { SERVER_HTTP, SERVER_WS } from "./config";
 import type { DeviceKey } from "./sealed-store";
 

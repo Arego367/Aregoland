@@ -18,7 +18,10 @@
  * Since 3828e the snapshot's content, the gate and the declarations run on
  * the core; `check` builds every snapshot again through the core and the file
  * must stay the web app's behaviour from before the switch
- * (`core/tests/vectors_vault_feed.rs`).
+ * (`core/tests/vectors_vault_feed.rs`). Since 4460ab `vaultItems` and
+ * `snapshotFilters` stand below as the oracle, verbatim, and the gate reads
+ * the frames with the extension's `parseVaultFrame` (`extension/src/
+ * vault-frames.ts`) — so the core holds the extension's reading too.
  */
 import { deriveDeviceIdFromJwk } from '../../../src/app/auth/crypto';
 import { FIXED_NOW, installEnv, p256FromScalar, pattern } from './env';
@@ -128,6 +131,18 @@ const LABELS: Array<string | number[]> = [
 
 const BROWSER_LABELS = ['Chrome auf Windows', 'FIREFOX', 'firefox chrome', 'Edge', 'microsoft edge chromium', 'Brave', 'Safari', '', 'chromium', 'ﬁrefox', 'Fırefox', 'CHROME'];
 
+/**
+ * The web's snapshot pieces as `vault-material.ts` held them until 4460ab
+ * (the app has asked card 13's part `feed` since 3828e; these are the
+ * vectors' oracle, kept verbatim).
+ */
+function vaultItems<T extends { note?: unknown }>(entries: T[]): Omit<T, 'note'>[] {
+  return entries.map(({ note: _note, ...rest }) => rest);
+}
+function snapshotFilters(filters: { id: string; name: string; entryIds: string[] }[], entryIds: ReadonlySet<string>) {
+  return filters.map((f) => ({ id: f.id, name: f.name, entryIds: f.entryIds.filter((id) => entryIds.has(id)) }));
+}
+
 export async function build() {
   const env = installEnv('vault-feed-vectors-3828e');
   const g = globalThis as Record<string, unknown>;
@@ -142,7 +157,9 @@ export async function build() {
     const E = await import('../../../src/app/lib/passwords/entries');
     const F = await import('../../../src/app/lib/passwords/vault-filters');
     const P = await import('../../../src/app/lib/passwords/passkeys');
-    const M = await import('../../../src/app/lib/passwords/vault-material');
+    // 4460ab: the gate as the extension's frame reader sees it (`acceptFromVaultDevice`
+    // left the app, which asks the core) — the same body: only a `want` frame.
+    const { parseVaultFrame } = await import('../../../extension/src/vault-frames');
     const api = await import('../../../src/app/lib/passwords/vault-device-api');
     const pairing = await import('../../../src/app/lib/passwords/vault-pairing');
     const token = await import('../../../src/app/auth/session-token');
@@ -164,8 +181,8 @@ export async function build() {
       const snapshot = {
         v: 1,
         at: AT,
-        items: M.vaultItems(entries),
-        filters: M.snapshotFilters(F.loadVaultFilters(), new Set(entries.map((e) => e.id))),
+        items: vaultItems(entries),
+        filters: snapshotFilters(F.loadVaultFilters(), new Set(entries.map((e) => e.id))),
         hiddenFilters: F.loadFilterMenu().hidden,
         passkeys: P.loadPasskeys(),
       };
@@ -174,7 +191,7 @@ export async function build() {
     storage.clear();
     resetLocalWriteState();
 
-    const frames = FRAMES.map((f) => ({ frame: f, accepted: M.acceptFromVaultDevice(f) }));
+    const frames = FRAMES.map((f) => ({ frame: f, accepted: parseVaultFrame(f)?.t === 'want' }));
 
     storage.setItem('aregoland_eudi_hash', EUDI);
     token.setSessionToken(TOKEN);

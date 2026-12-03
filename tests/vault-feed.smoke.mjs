@@ -78,7 +78,9 @@ await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 addPasswordEntry({ name: "Sparkasse", username: "mia", password: "geheim-1", url: "sparkasse.de", note: "PIN 1234" });
 
 const { ensureAccountSecret } = await import("../src/app/auth/account-secret.ts");
-const { deriveVaultKeyBytes, openSnapshot, VAULT_ROOM_PREFIX } = await import("../src/app/lib/passwords/vault-material.ts");
+const { deriveVaultKeyBytes, VAULT_ROOM_PREFIX } = await import("../src/app/lib/passwords/vault-material.ts");
+// 4460ab: the snapshot is opened as the vault device opens it.
+const { openSnapshot } = await import("../extension/src/vault-frames.ts");
 const { getVaultFeed, VAULT_DEVICE_READY_EVENT, VAULT_DEVICES_CHANGED_EVENT } = await import("../src/app/lib/passwords/vault-feed.ts");
 // 3435b: the list asks only with this run's session token (the line's auth_ok).
 globalThis.CustomEvent ??= class extends Event { constructor(t, o) { super(t); this.detail = o?.detail; } };
