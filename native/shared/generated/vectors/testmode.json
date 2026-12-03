@@ -26799,6 +26799,13 @@
             "st": "nicht"
           },
           {
+            "id": "connection.nest-invite",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "connection.child-anchor-gate",
             "needs": [
               "partner"
@@ -27774,6 +27781,13 @@
             "st": "nicht"
           },
           {
+            "id": "connection.nest-invite",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "connection.child-anchor-gate",
             "needs": [
               "partner"
@@ -28359,6 +28373,10 @@
           },
           {
             "id": "connection.nest-guest-place",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-invite",
             "st": "reihe"
           },
           {
@@ -29339,6 +29357,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-invite",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-place-recovery",
             "st": "reihe"
           },
@@ -30299,6 +30321,10 @@
           },
           {
             "id": "connection.nest-guest-place",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-invite",
             "st": "reihe"
           },
           {
@@ -31174,6 +31200,7 @@
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
           "connection.nest-guest-place",
+          "connection.nest-invite",
           "connection.nest-place-recovery",
           "connection.nest-child-place",
           "connection.person-voucher",
@@ -31377,6 +31404,7 @@
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
           "connection.nest-guest-place",
+          "connection.nest-invite",
           "connection.nest-place-recovery",
           "connection.nest-child-place",
           "connection.person-voucher",
@@ -31593,6 +31621,7 @@
           "connection.nest-at-rest",
           "connection.nest-mail-padded",
           "connection.nest-guest-place",
+          "connection.nest-invite",
           "connection.nest-place-recovery",
           "connection.nest-child-place",
           "connection.person-voucher",
@@ -34178,6 +34207,23 @@
         "voucher",
         "open",
         "withdraw"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-invite",
+      "needs": [
+        "partner"
+      ],
+      "sections": [
+        "10.77"
+      ],
+      "steps": [
+        "partner",
+        "offer",
+        "declined",
+        "gone",
+        "cleared"
       ]
     },
     {

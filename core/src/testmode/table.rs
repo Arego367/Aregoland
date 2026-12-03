@@ -170,6 +170,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.nest-mail-padded", "connection", &[], &["10.79", "10.64"], &["row", "plan", "open"], None),
     // 5670: a guest place — this device's storage voucher; on a Nest here, open + withdraw (10.77, 10.75).
     row("connection.nest-guest-place", "connection", &[], &["10.77", "10.75"], &["voucher", "open", "withdraw"], None),
+    // 5737: a Nest invitation to a partner over the pair line; its decline withdraws the place (10.77).
+    row("connection.nest-invite", "connection", &["partner"], &["10.77"], &["partner", "offer", "declined", "gone", "cleared"], None),
     // 5671: the rescue found by its mark alone, without a place tag; a foreign mark refused (10.78, 10.22).
     row("connection.nest-place-recovery", "connection", &[], &["10.78", "10.22"], &["state", "fetch", "foreign"], None),
     // 5673: a child's place — opened on a Nest here, shown to the owner with its share only, withdrawn (10.80, 10.75).

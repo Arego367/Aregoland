@@ -73,7 +73,7 @@ import { definePot, potTravels, snapshotPots, SYNC_HISTORY_KEY } from '@/app/lib
 import { loadLabels, removeLabel, saveLabels } from '@/app/lib/calendar-labels';
 import { formatDurationClock, formatDurationWords } from '@/app/lib/duration-presets';
 import type { CalendarEvent, Task, TimeBlock } from '@/app/types';
-import { resolvePeerName } from '@/app/lib/app-helpers';
+import { ownShareableName, resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
 import { callDiagnosticsTrail, callKeyLinesSince, getCallDiagnosticsText, iceTallySince, isCallDiagnosticsEnabled, logCallDiag, setCallDiagnosticsEnabled, trailTail } from '@/app/lib/call-diagnostics';
@@ -105,6 +105,8 @@ import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { folderLevel } from '@/app/lib/nest/folder-tree';
 import { getNestByteTransport } from '@/app/lib/nest/nest-byte-transport';
 import { nestFetch } from '@/app/lib/nest/nest-auth';
+import { inviteToNest, loadNestInvitePending, NEST_INVITES_SENT_EVENT, sentNestInvites, nestInviteId } from '@/app/lib/nest/nest-invite';
+import { CIRCLE_PENDING_CHANGED } from '@/app/lib/circle-receipts';
 import { matchesOrder } from '@/app/lib/file-order-fetch';
 import { getChatMediaBlob } from '@/app/lib/chat-media';
 import { nestRestKeys, nestRestNewSecret, nestRestOpenBlob, nestRestOpenMeta, nestRestOpenObject, nestRestSealMeta, nestRestSealObject, nestRestSealPiece, nestRestUnwrap, nestRestWrap } from '@/app/lib/nest/nest-rest-crypto';
@@ -6076,6 +6078,81 @@ const nestChildPlace = scenarioOf({
         const first = await call(`${base}/nest/places/${encodeURIComponent(id)}`, 'DELETE');
         if (first.status !== 200) throw new Error(`Zurückziehen antwortet ${first.status}`);
       });
+    }
+  },
+});
+
+/**
+ * 5737 (card 10 10.77): a Nest invitation over the pair line. `offer`: this
+ * device's own Nest opens a place for the partner (`inviteToNest`, as the
+ * owner's form will) — the offer has the carrier's shape and the claim's 7
+ * days. The partner's half declines every open invitation from a partner
+ * device (partner-half.ts). `declined`: the decline came back and this
+ * account withdrew the place — the owner's note is gone. `gone`: the Nest's
+ * guest list no longer has the place. `cleared`: the invitation's receipt
+ * came, nothing waits for the partner any more. No own Nest reachable, or
+ * none with room for a guest now: only `partner` and `offer`. A red leaves no
+ * open place behind (withdrawn at the end).
+ */
+const nestInvite = scenarioOf({
+  id: 'connection.nest-invite',
+  timeoutMs: 300_000,
+  async run(ctx) {
+    await whenCards();
+    const p = await ctx.step('partner', () => partnerContact());
+    const { identity } = getTestBridge();
+    let offered: { nest: string; placeId: string } | null = null;
+    await ctx.step('offer', async () => {
+      const r = await inviteToNest({
+        contactDeviceId: p.deviceId, name: 'Testlauf', child: false, share: null,
+        ownerName: ownShareableName(), ownerDeviceId: identity.deviceId,
+      });
+      if (!r.ok) {
+        if (r.reason === 'no_nest' || r.reason === 'full' || r.reason === 'over_limit' || r.reason === 'no_limit' || r.reason === 'no_own_disk') return;
+        throw new Error(`das eigene Nest öffnet keinen Platz: ${r.reason}`);
+      }
+      offered = { nest: r.invite.nest, placeId: r.invite.placeId };
+      const left = r.invite.until - Date.now();
+      if (left < 6 * 86_400_000 || left > 7 * 86_400_000 + 3_600_000) throw new Error(`die Einladung gilt ${Math.round(left / 3_600_000)} h statt 7 Tage`);
+    });
+    if (!offered) return;
+    const { nest, placeId } = offered as { nest: string; placeId: string };
+    const id = nestInviteId(nest, placeId);
+    const room = deriveRoomId(identity.deviceId, p.deviceId);
+    const waiting = () => loadNestInvitePending(room).some((x) => x.placeId === placeId);
+    const secret = getAccountSecret();
+    const eudiHash = getEudiHash();
+    const call = async (url: string, method: string) => {
+      if (!secret || !eudiHash) throw new Error('dieses Gerät hat kein Konto-Geheimnis');
+      const mat = await deriveNestByteMaterial(eudiHash, secret);
+      return nestFetch(url, { method, signal: AbortSignal.timeout(15_000) }, mat.authToken);
+    };
+    const base = nest.replace(/\/+$/, '');
+    try {
+      await ctx.step('declined', async () => {
+        try {
+          await waitFor(() => !sentNestInvites().some((s) => s.id === id), [NEST_INVITES_SENT_EVENT], 180_000, ctx.signal,
+            `${p.role} hat die Nest-Einladung nicht abgelehnt`);
+        } catch (err) {
+          if (ctx.signal.aborted) throw err;
+          const failed = err instanceof Error ? err.message : String(err);
+          throw new Error(`${failed} — ${waiting() ? 'die Einladung liegt noch im Ausgang (nicht zugestellt)' : 'die Einladung wurde zugestellt, die Absage kam nicht zurück'}`);
+        }
+      });
+      await ctx.step('gone', async () => {
+        const res = await call(`${base}/nest/guests`, 'GET');
+        if (!res.ok) throw new Error(`die Gästeliste des Nests antwortet ${res.status}`);
+        const view = await res.json() as { guests?: { id?: string; state?: string }[] };
+        const row = view.guests?.find((g) => g.id === placeId);
+        if (row) throw new Error(`der Platz steht nach der Absage noch im Nest (${row.state ?? '?'})`);
+      });
+      await ctx.step('cleared', () =>
+        waitFor(() => !waiting(), [CIRCLE_PENDING_CHANGED], 60_000, ctx.signal, 'die Einladung wartet noch im Ausgang auf ihre Quittung'));
+    } finally {
+      // Never an open test place left behind: withdraw it (a gone one answers 404).
+      if (sentNestInvites().some((s) => s.id === id)) {
+        await call(`${base}/nest/places/${encodeURIComponent(placeId)}`, 'DELETE').catch(() => null);
+      }
     }
   },
 });
@@ -13182,6 +13259,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nestAtRest,
   nestMailPadded,
   nestGuestPlace,
+  nestInvite,
   nestPlaceRecovery,
   nestChildPlace,
   personVoucher,

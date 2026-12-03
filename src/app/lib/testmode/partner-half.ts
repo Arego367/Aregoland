@@ -21,6 +21,8 @@
  *     house screen and hold it for the tester → house-partner.ts.
  *   * `[Testlauf-Kind] <nonce> <code>` (3964i, family.child-setup): ask to be
  *     the partner's child with its code → child-link-partner.ts.
+ *   * a Nest invitation from a partner device (5737, connection.nest-invite)
+ *     → declined.
  */
 
 import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-requests';
@@ -41,6 +43,7 @@ import { deriveRoomId } from '@/app/auth/share';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
 import type { TestGroupCall } from '@/app/lib/testmode/app-bridge';
 import { giveCameraLease, takeCameraLease } from '@/app/lib/testmode/camera-lease';
+import { answerNestInvite, NEST_INVITES_EVENT, openNestInvites } from '@/app/lib/nest/nest-invite';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
 const INVITATIONS_EVENT = 'aregoland-calendar-invitations-changed';
@@ -1025,6 +1028,22 @@ async function answerInvitations(): Promise<void> {
   }
 }
 
+/**
+ * 5737: an open Nest invitation from a partner device (connection.nest-invite)
+ * → declined, as „Ablehnen" will: the decline goes back to the owner, who
+ * withdraws the place. Test devices get Nest invitations only from that
+ * scenario; a person's would never come from a partner role.
+ */
+async function answerNestInvites(): Promise<void> {
+  if (!cardsReady()) await whenCards();
+  const open = openNestInvites();
+  if (!open.length) return;
+  const ids = await partnerIds();
+  for (const inv of open) {
+    if (ids.has(inv.ownerDeviceId)) answerNestInvite(inv.id, 'declined');
+  }
+}
+
 /** The shortest time between two passes over the partners' chats (3796). */
 const ANSWER_PASS_MS = 1_000;
 
@@ -1045,6 +1064,7 @@ export function startPartnerHalf(): () => void {
     if (wait <= 0) pass(); else passTimer = setTimeout(pass, wait);
   };
   const onInvitations = () => { void answerInvitations(); };
+  const onNestInvites = () => { void answerNestInvites().catch(() => {}); };
   // 3511: a joined test house arrived, or a partner's test house was closed.
   const onSpaces = () => { void reportArrivals(); void partnerIds().then(clearClosedTestHouses); checkHouseCallHold(); };
   const onCall = (e: Event) => {
@@ -1055,9 +1075,10 @@ export function startPartnerHalf(): () => void {
   window.addEventListener(CONTACT_REQUESTS_EVENT, onRequests);
   window.addEventListener(CHATS_CHANGED_EVENT, onChats);
   window.addEventListener(INVITATIONS_EVENT, onInvitations);
+  window.addEventListener(NEST_INVITES_EVENT, onNestInvites);
   window.addEventListener(PENDING_SHARES_EVENT, onInvitations);
   window.addEventListener(SPACES_CHANGED_EVENT, onSpaces);
-  const tick = setInterval(() => { onRequests(); onChats(); onInvitations(); onSpaces(); void leaveStrayChat().catch(() => {}); }, 30_000);
+  const tick = setInterval(() => { onRequests(); onChats(); onInvitations(); onNestInvites(); onSpaces(); void leaveStrayChat().catch(() => {}); }, 30_000);
   let clock: CallClock = { since: null, turn: callTurn };
   const callTick = setInterval(() => {
     const o = { turn: callTurn, held: pausedByPerson || ownCall === 'calling' || servingGroup };
@@ -1066,6 +1087,7 @@ export function startPartnerHalf(): () => void {
   onRequests();
   onChats();
   onInvitations();
+  onNestInvites();
   return () => {
     running = false;
     clearInterval(tick);
@@ -1074,6 +1096,7 @@ export function startPartnerHalf(): () => void {
     window.removeEventListener(CONTACT_REQUESTS_EVENT, onRequests);
     window.removeEventListener(CHATS_CHANGED_EVENT, onChats);
     window.removeEventListener(INVITATIONS_EVENT, onInvitations);
+  window.removeEventListener(NEST_INVITES_EVENT, onNestInvites);
     window.removeEventListener(PENDING_SHARES_EVENT, onInvitations);
     window.removeEventListener(SPACES_CHANGED_EVENT, onSpaces);
     window.removeEventListener(TEST_INCOMING_CALL_EVENT, onCall);

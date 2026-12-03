@@ -9602,6 +9602,16 @@
             "withdraw": "Einladung zurückgezogen"
           }
         },
+        "nest-invite": {
+          "title": "Nest-Einladung an einen Kontakt, Absage zieht den Platz zurück",
+          "steps": {
+            "partner": "Partner-Gerät ist Kontakt",
+            "offer": "eigenes Nest öffnet einen Platz für den Kontakt",
+            "declined": "Kontakt lehnt ab, die Absage kommt zurück",
+            "gone": "der Platz ist im Nest nicht mehr",
+            "cleared": "die Einladung wartet nicht mehr im Ausgang"
+          }
+        },
         "nest-sign-in": {
           "title": "Anmeldung beim Nest ohne Konto-Token",
           "steps": {
