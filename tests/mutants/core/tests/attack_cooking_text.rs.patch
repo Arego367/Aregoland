@@ -1,0 +1,11 @@
+--- a/core/src/cards/cooking/text.rs
++++ b/core/src/cards/cooking/text.rs
+@@ -463,7 +463,7 @@
+             step_lines.push(t.to_vec());
+         }
+     }
+-    if ids.len() < ingredient_lines.len() {
++    if ids.is_empty() { // mutant 4460g: too few ids still make a recipe
+         return Ok(Photo::Need(ingredient_lines.len()));
+     }
+     let mut uncertain = Vec::new();

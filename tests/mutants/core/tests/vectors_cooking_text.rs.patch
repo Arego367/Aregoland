@@ -1,0 +1,11 @@
+--- a/core/src/cards/cooking/text.rs
++++ b/core/src/cards/cooking/text.rs
+@@ -333,7 +333,7 @@
+ /// `/^\d{1,2}\s*[.)]\s+/`: the length of the step number, if one stands there.
+ fn step_number(t: &[u16]) -> Option<usize> {
+     let d = skip_digits(t, 0);
+-    if d == 0 || d > 2 {
++    if d == 0 || d > 3 { // mutant 4460g: a three-digit number starts a step
+         return None;
+     }
+     let i = skip_space(t, d);

@@ -2,7 +2,8 @@
  * The web side of card 14 (Kochen) in the core (N2, 3642aa;
  * `core/src/cards/cooking/`): how the cooking adapters (`recipes.ts`,
  * `meal-plan.ts`, `cooking-settings.ts`, `meal-suggestions.ts`,
- * `cooking-blocks.ts`) ask and act.
+ * `cooking-blocks.ts`, `allergens.ts`, `recipe-from-text.ts` and
+ * `recipe-import.ts`'s `splitIngredientLine`) ask and act.
  *
  * Values cross as JSON text — the stored records keep the member order and
  * the exact strings the caller gave. A caller's object crosses as its own
@@ -14,7 +15,7 @@
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 
 /** The parts of card 14. */
-export type CookingPart = "recipes" | "mealPlan" | "settings" | "suggestions" | "blocks";
+export type CookingPart = "recipes" | "mealPlan" | "settings" | "suggestions" | "blocks" | "text";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "cooking-type-error") {

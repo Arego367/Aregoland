@@ -6,7 +6,10 @@
 //! * `settings` — Settings › Kochen `aregoland_cooking_settings` ([`settings`]);
 //! * `suggestions` — shared meals on the receiver's side
 //!   `aregoland_meal_suggestions` ([`suggestions`]);
-//! * `blocks` — the meals as time blocks in Alltag ([`blocks`]).
+//! * `blocks` — the meals as time blocks in Alltag ([`blocks`]);
+//! * `text` — what Kochen reads out of plain text: the allergens of an
+//!   ingredient name, an ingredient line's amount and name, a recipe from a
+//!   photo's text ([`text`], 4460g).
 //!
 //! Across the border an action, a question and an answer name their part:
 //! `{"recipes": {"op": "add", …}}`, `{"mealPlan": {"q": "day", "day": "…"}}`.
@@ -17,8 +20,8 @@
 //! [`jsx::TYPE_ERROR`] and the adapter throws the `TypeError`.
 //!
 //! Not in the core yet (card 14's rest): the list rules of `cooking.ts`
-//! (filter, search and sort use the locale's collation), the allergen word
-//! match, the recipe import parsers, labels and navigation; the Wochenplan
+//! (filter, search and sort use the locale's collation), the recipe import
+//! parsers, labels and navigation; the Wochenplan
 //! helper and the pantry are card 5's.
 
 use serde::de::Error as _;
@@ -30,9 +33,11 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod blocks;
 pub mod jsx;
+pub mod letters;
 pub mod records;
 pub mod settings;
 pub mod suggestions;
+pub mod text;
 
 use records::{Book, RecordAction, RecordQuery};
 
@@ -69,6 +74,7 @@ pub enum CookingQuery {
     Settings(settings::SettingsQuery),
     Suggestions(suggestions::SuggestionsQuery),
     Blocks(blocks::BlocksQuery),
+    Text(text::TextQuery),
 }
 
 impl ViewModel for Cooking {
@@ -94,6 +100,7 @@ impl ViewModel for Cooking {
             CookingQuery::Settings(q) => settings::query(cx, q),
             CookingQuery::Suggestions(q) => suggestions::query(cx, q),
             CookingQuery::Blocks(q) => blocks::query(q),
+            CookingQuery::Text(q) => text::query(q),
         }
     }
 
@@ -227,6 +234,7 @@ fn read_query(v: Value) -> Result<CookingQuery, String> {
         "settings" => CookingQuery::Settings(read_settings_query(body)?),
         "suggestions" => CookingQuery::Suggestions(read_suggestions_query(body)?),
         "blocks" => CookingQuery::Blocks(read_blocks_query(body)?),
+        "text" => CookingQuery::Text(read_text_query(body)?),
         other => return Err(format!("cooking query: unknown variant `{other}`")),
     })
 }
@@ -341,6 +349,29 @@ fn read_suggestions_query(v: Value) -> Result<suggestions::SuggestionsQuery, Str
         "build" => Q::Build { meals: opt_text(&mut m, "meals")?, id: m.string("id")?, device_id: opt_text(&mut m, "deviceId")?, name: opt_text(&mut m, "name")? },
         "plan" => Q::Plan { current: opt_text(&mut m, "current")?, suggestion: opt_text(&mut m, "suggestion")? },
         other => return Err(format!("meal suggestions query: unknown variant `{other}`")),
+    };
+    m.done()?;
+    Ok(a)
+}
+
+fn read_text_query(v: Value) -> Result<text::TextQuery, String> {
+    let (q, mut m) = Members::tagged(v, "q", "cooking text query")?;
+    let a = match q.as_str() {
+        "allergens" => text::TextQuery::Allergens { name: opt_text(&mut m, "name")? },
+        "allergensAll" => text::TextQuery::AllergensAll { names: opt_text(&mut m, "names")? },
+        "split" => text::TextQuery::Split { line: opt_text(&mut m, "line")? },
+        "photo" => {
+            let ids = match m.opt_value("ids") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::Array(a)) => a.into_iter().map(|v| match v {
+                    Value::String(t) => Ok(t),
+                    _ => Err("an id is no text".to_string()),
+                }).collect::<Result<_, _>>()?,
+                Some(_) => return Err("`ids` is no list".into()),
+            };
+            text::TextQuery::Photo { result: opt_text(&mut m, "result")?, ids }
+        }
+        other => return Err(format!("cooking text query: unknown variant `{other}`")),
     };
     m.done()?;
     Ok(a)

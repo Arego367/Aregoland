@@ -8,6 +8,8 @@
  * that would be plainly wrong („Kokosmilch") stand in `NOT`.
  */
 
+import { cookingAsk } from "@/app/lib/core/cooking-core";
+
 export type AllergenKey =
   | "gluten"
   | "crustaceans"
@@ -30,65 +32,18 @@ export const ALLERGEN_KEYS: readonly AllergenKey[] = [
   "nuts", "celery", "mustard", "sesame", "sulphites", "lupin", "molluscs",
 ];
 
-export function isAllergenKey(v: unknown): v is AllergenKey {
-  return typeof v === "string" && (ALLERGEN_KEYS as readonly string[]).includes(v);
-}
-
-/** Stems that mark an ingredient when a word of its name contains them. */
-const STEMS: Record<AllergenKey, readonly string[]> = {
-  gluten: ["mehl", "weizen", "dinkel", "roggen", "gerste", "hafer", "grieß", "griess", "couscous", "bulgur", "nudel", "pasta", "spaghetti", "spätzle", "maultasche", "brot", "brötchen", "semmel", "toast", "paniermehl", "lasagne", "tortellini", "gnocchi", "seitan"],
-  crustaceans: ["garnele", "krabbe", "shrimp", "scampi", "hummer", "languste", "krebs", "flusskrebs"],
-  egg: ["eigelb", "eiweiß", "eiweiss", "mayonnaise", "mayo"],
-  fish: ["fisch", "lachs", "thunfisch", "kabeljau", "seelachs", "forelle", "hering", "makrele", "sardelle", "sardine", "scholle", "dorsch", "zander", "pangasius"],
-  peanuts: ["erdnuss", "erdnüsse"],
-  soy: ["soja", "tofu", "tempeh", "edamame", "miso"],
-  milk: ["milch", "joghurt", "jogurt", "käse", "sahne", "butter", "quark", "parmesan", "mozzarella", "schmand", "frischkäse", "mascarpone", "ricotta", "feta", "gouda", "creme fraiche", "crème fraîche", "kefir", "molke"],
-  nuts: ["nuss", "nüsse", "mandel", "cashew", "pistazie", "pekan", "macadamia", "paranuss"],
-  celery: ["sellerie"],
-  mustard: ["senf"],
-  sesame: ["sesam", "tahin"],
-  sulphites: ["wein", "sulfit", "trockenobst"],
-  lupin: ["lupine"],
-  molluscs: ["muschel", "miesmuschel", "tintenfisch", "kalmar", "oktopus", "schnecke", "auster", "jakobsmuschel"],
-};
-
-/** Whole words that mark — too short to be a stem without catching „Eis", „Reis" … */
-const WORDS: Partial<Record<AllergenKey, readonly string[]>> = {
-  egg: ["ei", "eier"],
-};
-
-/** Compounds a stem would catch but that do not carry the allergen. */
-const NOT: Partial<Record<AllergenKey, readonly string[]>> = {
-  milk: ["kokosmilch", "hafermilch", "sojamilch", "mandelmilch", "reismilch", "erdnussbutter", "kakaobutter", "butterbohne"],
-  nuts: ["muskatnuss", "kokosnuss", "kokosnüsse", "erdnuss", "erdnüsse"],
-  gluten: ["buchweizenmehl", "reismehl", "maismehl", "kartoffelmehl", "mandelmehl", "kichererbsenmehl", "glutenfrei"],
-  sulphites: ["weintraube", "weinstein", "weinbeere"],
-};
-
-function words(name: string): string[] {
-  return name.toLocaleLowerCase("de").split(/[^\p{L}]+/u).filter(Boolean);
-}
+/**
+ * Since 4460g the word list and the match are card 14's part `text` in the
+ * core (`core/src/cards/cooking/text.rs`, its letters `letters.rs`); this file
+ * keeps the keys the settings show and asks the core.
+ */
 
 /** The allergens one ingredient name carries, as far as the list knows. */
 export function allergensOfIngredient(name: string): AllergenKey[] {
-  const ws = words(name);
-  if (ws.length === 0) return [];
-  const found: AllergenKey[] = [];
-  for (const key of ALLERGEN_KEYS) {
-    const not = NOT[key] ?? [];
-    const hit = ws.some((w) => {
-      if (not.some((n) => w.includes(n))) return false;
-      if ((WORDS[key] ?? []).includes(w)) return true;
-      return STEMS[key].some((s) => w.includes(s));
-    });
-    if (hit) found.push(key);
-  }
-  return found;
+  return JSON.parse(cookingAsk<string>("text", { q: "allergens", name: JSON.stringify(name) })) as AllergenKey[];
 }
 
 /** The allergens of a whole recipe (each once, in regulation order). */
 export function allergensOfIngredients(names: readonly string[]): AllergenKey[] {
-  const all = new Set<AllergenKey>();
-  for (const n of names) for (const a of allergensOfIngredient(n)) all.add(a);
-  return ALLERGEN_KEYS.filter((k) => all.has(k));
+  return JSON.parse(cookingAsk<string>("text", { q: "allergensAll", names: JSON.stringify(names) })) as AllergenKey[];
 }

@@ -17,6 +17,7 @@
 
 import { isNativeHttpAvailable, nativeHttpRequest } from "@/app/lib/native/http";
 import { newIngredientId } from "@/app/lib/recipes";
+import { splitIngredientLine } from "@/app/lib/ingredient-line";
 import type { RecipeIngredient, RecipeSource } from "@/app/types";
 
 /** A recipe read from outside, before the person checks it in the form. */
@@ -33,29 +34,8 @@ export interface ImportedRecipe {
 
 // ── Ingredient lines ─────────────────────────────────────────────────────────
 
-const UNITS = [
-  "kg", "g", "mg", "l", "ml", "cl", "dl", "el", "tl", "msp", "msp.", "prise", "prisen", "stück", "stk", "stk.",
-  "pck", "pck.", "päckchen", "packung", "dose", "dosen", "bund", "becher", "tasse", "tassen", "zehe", "zehen",
-  "scheibe", "scheiben", "glas", "gläser", "zweig", "zweige", "blatt", "blätter", "handvoll", "schuss", "spritzer",
-  "würfel", "liter", "gramm", "kilogramm", "esslöffel", "teelöffel",
-];
-const FRACTIONS: Record<string, string> = { "½": "1/2", "¼": "1/4", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛": "1/8" };
-
-/** „500 g Hackfleisch" → amount „500 g", name „Hackfleisch"; „Salz, Pfeffer" stays a name. */
-export function splitIngredientLine(line: string): { name: string; amount?: string } {
-  let s = line.trim().replace(/\s+/g, " ");
-  for (const [k, v] of Object.entries(FRACTIONS)) s = s.split(k).join(v);
-  const m = s.match(/^(ca\.\s*)?(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)\s*(.*)$/i);
-  if (!m) return { name: s };
-  const qty = `${m[1] ?? ""}${m[2]}`.replace(/\s+/g, "");
-  let rest = m[3];
-  const unitMatch = rest.match(/^([A-Za-zÄÖÜäöüß.]+)\s+(.+)$/);
-  if (unitMatch && UNITS.includes(unitMatch[1].toLowerCase())) {
-    return { amount: `${qty} ${unitMatch[1]}`, name: unitMatch[2].trim() };
-  }
-  rest = rest.trim();
-  return rest ? { amount: qty, name: rest } : { name: s };
-}
+// Since 4460g the line rules are card 14's in the core (`ingredient-line.ts`).
+export { splitIngredientLine };
 
 function toIngredients(lines: string[]): RecipeIngredient[] {
   return lines

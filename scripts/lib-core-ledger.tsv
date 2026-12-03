@@ -4,7 +4,6 @@
 src/app/lib/account-existence.ts	GLUE	0	platform: GET /whoami status lookup
 src/app/lib/account-farewell.ts	GLUE	0	platform: farewell channel registry + timeout
 src/app/lib/account-proof-fp-sync.ts	GLUE	0	platform: sync-pot wiring; replace rule lives in auth/account-proof-fp
-src/app/lib/allergens.ts	LOGIC	60	to move: EU allergen word-list matching of ingredient names
 src/app/lib/allow-links-sync.ts	GLUE	0	platform: sync-engine wiring
 src/app/lib/app-instance.ts	GLUE	0	platform: Web Locks single-instance
 src/app/lib/app-notification.ts	GLUE	0	platform: browser Notification posting
@@ -204,7 +203,6 @@ src/app/lib/qr-image.ts	GLUE	0	platform: PNG download
 src/app/lib/qr-picture.ts	GLUE	0	platform: QR from image
 src/app/lib/qr-scanner.ts	GLUE	0	platform: camera
 src/app/lib/random-id.ts	GLUE	0	platform: ids
-src/app/lib/recipe-from-text.ts	LOGIC	60	to move: recipe parsing from OCR text (class unsure)
 src/app/lib/recipe-import.ts	MIXED	120	to move: schema.org recipe extraction, ingredient parsing
 src/app/lib/recipe-media.ts	GLUE	0	platform: IndexedDB store of recipe media sealed with the non-extractable WebCrypto at-rest key (5262j); no app rule
 src/app/lib/reminder-quiet.ts	GLUE	0	runs in the service worker, which has no core: the end of a chain of quiet windows on the device clock and the defer/show choice for a due reminder, shared by the worker (no page alive) and the page's runner and sync so no second copy exists (4460c, as ceo 4454be option A for notification-target.ts)
