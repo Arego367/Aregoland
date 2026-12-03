@@ -12,6 +12,20 @@
 #       misread, not something to paste.
 #   kz-device linux start <folder> linux-clip get
 #       what the clipboard holds now (and its length).
+#   kz-device linux start <folder> linux-clip front [start|restart]
+#       brings the REAL app's window to the front (5689o): the VM runs two
+#       apps — the real one (~/Applications/aregoland-check.AppImage, the live
+#       account paired to the first Nest) and the test app (aregoland-test,
+#       role kind2, on dev). A code pasted into the test app goes to dev, and
+#       a phone waiting on live never gets its anchor (5689: two walks lost).
+#       Found by its process (APPIMAGE), never by the window title; `start`
+#       starts it when it does not run. Closed with X it lies hidden in the
+#       tray; then a second start of the AppImage makes it show its window.
+#       A picture of the whole screen comes back (linux-real-app.png): look
+#       at it. Shows it „Aktualisieren erforderlich“ (an old page; on 5689o
+#       the real app hung there and could send nothing), run `front restart`
+#       — the real app is ended and started fresh with the current page.
+#       Paste only into the window this put in front.
 #
 # Holds the selection with a small detached Gtk process (python3-gi, part of
 # Ubuntu's GNOME desktop) until something else takes the clipboard; xclip or
@@ -81,5 +95,78 @@ get)
 	got=$(read_back || true)
 	echo "clipboard (${#got} characters): $got"
 	;;
-*) echo "linux-clip: set <text> | get"; exit 2 ;;
+front)
+	REAL=$HOME/Applications/aregoland-check.AppImage
+	real_pids() {
+		local p
+		for p in $(pgrep -u "$(id -u)" 2>/dev/null); do
+			{ cat "/proc/$p/environ" 2>/dev/null || true; } | tr '\0' '\n' | grep -qx "APPIMAGE=$REAL" && echo "$p"
+		done
+		return 0
+	}
+	command -v xdotool >/dev/null || { echo "error: no xdotool on the VM"; exit 2; }
+	pids=$(real_pids)
+	# restart: end the real app and start it again — a stale page (e.g. an old
+	# „Aktualisieren erforderlich“ block, 5689o) is replaced at the start.
+	if [ -n "$pids" ] && [ "${2:-}" = restart ]; then
+		kill $pids 2>/dev/null || true; sleep 5
+		left=$(real_pids); [ -n "$left" ] && kill -9 $left 2>/dev/null
+		sleep 2; pids=''
+		echo "the real app was ended for a fresh start"
+	fi
+	if [ -z "$pids" ]; then
+		case "${2:-}" in start | restart) ;; *) false ;; esac || { echo "error: the real app ($REAL) does not run — linux-clip front start"; exit 2; }
+		[ -x "$REAL" ] || { echo "error: no $REAL"; exit 2; }
+		ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
+		setsid nohup "$REAL" >>"$HOME/Applications/aregoland-check.log" 2>&1 </dev/null &
+		for _ in $(seq 1 30); do sleep 2; pids=$(real_pids); [ -n "$pids" ] && break; done
+		sleep 8
+	fi
+	# The window of the real app: the biggest one of its pids (it may be hidden —
+	# unmapped —, and the 10x10 helper windows are named after the binary).
+	win='' best=0
+	for p in $pids; do
+		for w in $(xdotool search --pid "$p" 2>/dev/null); do
+			size=$(xdotool getwindowgeometry "$w" 2>/dev/null | sed -n 's/.*Geometry: \([0-9]*\)x\([0-9]*\).*/\1 \2/p')
+			set -- ${size:-0 0}
+			[ $(( $1 * $2 )) -gt "$best" ] && { best=$(( $1 * $2 )); win=$w; }
+		done
+	done
+	[ -n "$win" ] || { echo "error: the real app runs (pid $(echo $pids)) but shows no window"; exit 1; }
+	# The test app („Aregoland Test“) steps aside: its windows are minimised, so it
+	# cannot cover the real one (5689o: the paste went into the test app on dev).
+	for w in $(xdotool search --name 'Aregoland Test' 2>/dev/null); do
+		xdotool windowminimize "$w" 2>/dev/null || true
+	done
+	# Closed with X it lies hidden in the tray (close_to_tray): a second start of
+	# the same AppImage only knocks on the running one (single instance, port
+	# 47907), which shows its window itself and ends. xdotool cannot map it.
+	if xwininfo -id "$win" 2>/dev/null | grep -q 'IsUnMapped'; then
+		setsid nohup "$REAL" >/dev/null 2>&1 </dev/null &
+		for _ in $(seq 1 15); do
+			sleep 1
+			xwininfo -id "$win" 2>/dev/null | grep -q 'IsViewable' && break
+		done
+	fi
+	for _ in 1 2 3; do
+		if command -v wmctrl >/dev/null; then wmctrl -i -a "$(printf '0x%08x' "$win")" 2>/dev/null || true; fi
+		xdotool windowraise "$win" 2>/dev/null || true
+		xdotool windowactivate "$win" 2>/dev/null || true
+		xdotool windowfocus "$win" 2>/dev/null || true
+		sleep 1
+		[ "$(xdotool getactivewindow 2>/dev/null)" = "$win" ] && break
+	done
+	active=$(xdotool getactivewindow 2>/dev/null || echo '?')
+	if [ -n "${KZ_RESULT:-}" ] && command -v import >/dev/null; then
+		import -window root "$KZ_RESULT/linux-real-app.png" 2>/dev/null && echo "picture: linux-real-app.png (whole screen)"
+	elif [ -n "${KZ_RESULT:-}" ] && command -v scrot >/dev/null; then
+		scrot "$KZ_RESULT/linux-real-app.png" 2>/dev/null && echo "picture: linux-real-app.png (whole screen)"
+	fi
+	if [ "$active" != "$win" ]; then
+		echo "error: the real app (window $win „$(xdotool getwindowname "$win")“) did not come to the front — active is $active „$(xdotool getwindowname "$active" 2>/dev/null)“"
+		exit 1
+	fi
+	echo "in front: window $win „$(xdotool getwindowname "$win")“ of the real app (pid $(echo $pids))"
+	;;
+*) echo "linux-clip: set <text> | get | front [start|restart]"; exit 2 ;;
 esac
