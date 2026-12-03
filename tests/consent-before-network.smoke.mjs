@@ -15,6 +15,9 @@
 //   5. While a phone shell may not notify, the notification page says so
 //      (3547: `notification_permission_state` → `notifCapability()`).
 //
+//   6. An identity made in this very start sends no boot `/whoami` (5766c):
+//      its `user_auth` row comes only with the WS login, the ask read 404.
+//
 // Run:  npx tsx tests/consent-before-network.smoke.mjs
 
 import { readFileSync } from "node:fs";
@@ -164,6 +167,12 @@ ok("5f the phone's refusal has its own text and the way to the settings",
   && tab.includes("onClick={nativeOpenNotificationSettings}")
   && ipc.includes('case "plugin:aregolandnative|notification_permission_state":')
   && nativeKt.includes('"notification_permission_state" ->'));
+
+// ── 6. no boot /whoami for an identity made in this start (5766c) ─────────
+ok("6a the silent creation marks the identity as made in this start",
+  /existing = await createIdentity\(""\);\s*createdThisStart = true;/.test(app));
+ok("6b the boot /whoami is skipped for it",
+  app.includes("(createdThisStart ? null : buildWhoamiUrl(existing))\n        ?.then("));
 
 console.log(failed ? `\n${failed} failed` : "\nall green");
 process.exit(failed ? 1 : 0);

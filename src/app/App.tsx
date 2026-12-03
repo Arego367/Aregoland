@@ -1411,6 +1411,9 @@ export default function App() {
     let cancelled = false;
     (async () => {
       let existing = loadIdentity();
+      // 5766c: an identity made in this very start has no server row yet
+      // (guard: tests/consent-before-network.smoke.mjs part 6).
+      let createdThisStart = false;
       if (!existing) {
         // 2942: A blob that lies there but does not read is NOT "no identity".
         // Creating one here overwrote the old account; now its raw value is kept
@@ -1443,6 +1446,7 @@ export default function App() {
         if (!existing) {
           try {
             existing = await createIdentity("");
+            createdThisStart = true;
           } catch (err) {
             // 2942: no longer only the console — the person gets the reason and
             // a retry instead of a dashboard with no identity behind it.
@@ -1529,9 +1533,15 @@ export default function App() {
       // 1079: Zeitpunkt der ANFRAGE merken — die Antwort ist ein Schnappschuss von
       // vor der Anmeldung, und ob sie noch gilt, entscheidet sich weiter unten.
       // Steht NACH dem Signieren, weil die Anfrage erst dann rausgeht.
+      // 5766c: not for an identity created in this start. Its `user_auth` row
+      // comes only with the WS login, which starts at the same moment — the
+      // ask overtook it and read 404 not_found (iPhone first starts, support
+      // #349-#352), an answer this chain drops anyway. The login asks the same
+      // proven `/whoami` right after `auth_ok` (askAccountTruth in
+      // use-inbox-listener.ts: AL-ID, level), and the open line stamps contact.
       let whoamiAskedAt = Date.now();
-      buildWhoamiUrl(existing)
-        .then(url => { whoamiAskedAt = Date.now(); return fetch(url); })
+      (createdThisStart ? null : buildWhoamiUrl(existing))
+        ?.then(url => { whoamiAskedAt = Date.now(); return fetch(url); })
         .then(async r => {
           // 2941bj: only the server's own 410 (body `account_deleted`) ends the
           // account — a bare 410 from a proxy or captive portal is no proof.
