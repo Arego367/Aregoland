@@ -26,6 +26,14 @@
 #       the real app hung there and could send nothing), run `front restart`
 #       — the real app is ended and started fresh with the current page.
 #       Paste only into the window this put in front.
+#       The test app's windows are minimised for that — and the test app then
+#       runs its loop „im Hintergrund“: kind2's own calls and every partner
+#       calling kind2 go red (5767: 03.12 04:33–06:15Z after the 5689p walk).
+#       So `front` gives them back by itself after <min> minutes (default 20,
+#       `front [start|restart] [<min>]`; every `front` renews the time).
+#   kz-device linux start <folder> linux-clip back
+#       gives the front back at once: the test app's windows are restored and
+#       activated. Run it when the walk on the real app is done.
 #
 # Holds the selection with a small detached Gtk process (python3-gi, part of
 # Ubuntu's GNOME desktop) until something else takes the clipboard; xclip or
@@ -95,8 +103,37 @@ get)
 	got=$(read_back || true)
 	echo "clipboard (${#got} characters): $got"
 	;;
+back)
+	# 5767: restore the test app's windows. `due` = the timed give-back laid by
+	# `front`; it acts only when no later `front` renewed the time.
+	if [ "${2:-}" = due ]; then
+		until_s=$(cat "$DIR/linux-front-until" 2>/dev/null || echo 0)
+		[ "$(date +%s)" -ge "$until_s" ] || exit 0
+	fi
+	rm -f "$DIR/linux-front-until"
+	command -v xdotool >/dev/null || { echo "error: no xdotool on the VM"; exit 2; }
+	wins=$(xdotool search --name 'Aregoland Test' 2>/dev/null || true)
+	[ -n "$wins" ] || { echo "error: no window „Aregoland Test“ — does the test app run?"; exit 1; }
+	for w in $wins; do
+		xdotool windowmap "$w" 2>/dev/null || true
+		if command -v wmctrl >/dev/null; then wmctrl -i -a "$(printf '0x%08x' "$w")" 2>/dev/null || true; fi
+		xdotool windowactivate "$w" 2>/dev/null || true
+	done
+	sleep 1
+	active=$(xdotool getactivewindow 2>/dev/null || echo '?')
+	echo "test app given back: active window $active „$(xdotool getwindowname "$active" 2>/dev/null)“"
+	;;
 front)
 	REAL=$HOME/Applications/aregoland-check.AppImage
+	# 5767: the test app gets its windows back by itself — a walk that forgets
+	# `back` must not leave kind2 in the background for hours.
+	case "${2:-}" in start | restart) mins=${3:-20} ;; *) mins=${2:-20} ;; esac
+	[[ "$mins" =~ ^[0-9]+$ ]] || mins=20
+	mkdir -p "$DIR"
+	echo $(( $(date +%s) + mins * 60 )) > "$DIR/linux-front-until"
+	# a copy of this script: the run folder may be gone when the time is up
+	cp "$(readlink -f "$0")" "$DIR/linux-clip-back.sh" && chmod +x "$DIR/linux-clip-back.sh"
+	setsid nohup bash -c "sleep $(( mins * 60 + 5 )); exec \"\$0\" back due" "$DIR/linux-clip-back.sh" >/dev/null 2>&1 </dev/null &
 	real_pids() {
 		local p
 		for p in $(pgrep -u "$(id -u)" 2>/dev/null); do
@@ -166,7 +203,7 @@ front)
 		echo "error: the real app (window $win „$(xdotool getwindowname "$win")“) did not come to the front — active is $active „$(xdotool getwindowname "$active" 2>/dev/null)“"
 		exit 1
 	fi
-	echo "in front: window $win „$(xdotool getwindowname "$win")“ of the real app (pid $(echo $pids))"
+	echo "in front: window $win „$(xdotool getwindowname "$win")“ of the real app (pid $(echo $pids)); the test app comes back by itself in $mins min — or at once with linux-clip back"
 	;;
-*) echo "linux-clip: set <text> | get | front [start|restart]"; exit 2 ;;
+*) echo "linux-clip: set <text> | get | front [start|restart] [<min>] | back"; exit 2 ;;
 esac
