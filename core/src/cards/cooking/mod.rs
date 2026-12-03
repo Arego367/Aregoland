@@ -12,7 +12,9 @@
 //!   photo's text ([`text`], 4460g);
 //! * `rules` — the rules behind the list, the recipe page and the saved
 //!   filters: servings, filter, search, order, meal sections, amounts scaled
-//!   and split, shops, kcal, a day shifted ([`rules`], 4460h).
+//!   and split, shops, kcal, a day shifted ([`rules`], 4460h);
+//! * `import` — a recipe from a page's schema.org data and from a
+//!   Wikibooks-Kochbuch page, the search's hits ([`import`], 4460i).
 //!
 //! Across the border an action, a question and an answer name their part:
 //! `{"recipes": {"op": "add", …}}`, `{"mealPlan": {"q": "day", "day": "…"}}`.
@@ -22,7 +24,7 @@
 //! Where today's JavaScript threw a `TypeError`, the core refuses with
 //! [`jsx::TYPE_ERROR`] and the adapter throws the `TypeError`.
 //!
-//! Not in the core yet (card 14's rest): the recipe import parsers, labels and navigation; the Wochenplan
+//! Not in the core yet (card 14's rest): labels and navigation; the Wochenplan
 //! helper and the pantry are card 5's.
 
 use serde::de::Error as _;
@@ -38,6 +40,7 @@ pub mod letters;
 pub mod records;
 pub mod settings;
 pub mod suggestions;
+pub mod import;
 pub mod rules;
 pub mod text;
 
@@ -78,6 +81,7 @@ pub enum CookingQuery {
     Blocks(blocks::BlocksQuery),
     Text(text::TextQuery),
     Rules(rules::RulesQuery),
+    Import(import::ImportQuery),
 }
 
 impl ViewModel for Cooking {
@@ -105,6 +109,7 @@ impl ViewModel for Cooking {
             CookingQuery::Blocks(q) => blocks::query(q),
             CookingQuery::Text(q) => text::query(q),
             CookingQuery::Rules(q) => rules::query(q),
+            CookingQuery::Import(q) => import::query(q),
         }
     }
 
@@ -240,6 +245,7 @@ fn read_query(v: Value) -> Result<CookingQuery, String> {
         "blocks" => CookingQuery::Blocks(read_blocks_query(body)?),
         "text" => CookingQuery::Text(read_text_query(body)?),
         "rules" => CookingQuery::Rules(read_rules_query(body)?),
+        "import" => CookingQuery::Import(read_import_query(body)?),
         other => return Err(format!("cooking query: unknown variant `{other}`")),
     })
 }
@@ -377,6 +383,42 @@ fn read_text_query(v: Value) -> Result<text::TextQuery, String> {
             text::TextQuery::Photo { result: opt_text(&mut m, "result")?, ids }
         }
         other => return Err(format!("cooking text query: unknown variant `{other}`")),
+    };
+    m.done()?;
+    Ok(a)
+}
+
+fn read_ids(m: &mut Members) -> Result<Vec<String>, String> {
+    match m.opt_value("ids") {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(a)) => a
+            .into_iter()
+            .map(|v| match v {
+                Value::String(t) => Ok(t),
+                _ => Err("an id is no text".to_string()),
+            })
+            .collect(),
+        Some(_) => Err("`ids` is no list".into()),
+    }
+}
+
+fn read_import_query(v: Value) -> Result<import::ImportQuery, String> {
+    use import::ImportQuery as Q;
+    let (q, mut m) = Members::tagged(v, "q", "cooking import query")?;
+    let a = match q.as_str() {
+        "html" => {
+            let (html, url, hostname) = (opt_text(&mut m, "html")?, opt_text(&mut m, "url")?, opt_text(&mut m, "hostname")?);
+            Q::Html { html, url, hostname, ids: read_ids(&mut m)? }
+        }
+        "wikitext" => {
+            let (title, wikitext) = (opt_text(&mut m, "title")?, opt_text(&mut m, "wikitext")?);
+            Q::Wikitext { title, wikitext, ids: read_ids(&mut m)? }
+        }
+        "plain" => Q::Plain { text: opt_text(&mut m, "text")? },
+        "url" => Q::Url { title: opt_text(&mut m, "title")? },
+        "searchWord" => Q::SearchWord { query: opt_text(&mut m, "query")? },
+        "hits" => Q::Hits { search: opt_text(&mut m, "search")? },
+        other => return Err(format!("cooking import query: unknown variant `{other}`")),
     };
     m.done()?;
     Ok(a)

@@ -1,0 +1,11 @@
+--- a/core/src/cards/cooking/import.rs
++++ b/core/src/cards/cooking/import.rs
+@@ -405,7 +405,7 @@
+             }
+         }
+         let lines = ingredient_lines(&decoded);
+-        if ids.len() < lines.len() {
++        if ids.is_empty() && !lines.is_empty() { // mutant 4460i: too few ids still make a recipe
+             return Ok(Found::Need(lines.len()));
+         }
+         let ingredients = to_ingredients(&lines, ids);

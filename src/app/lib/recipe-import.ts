@@ -18,6 +18,7 @@
 import { isNativeHttpAvailable, nativeHttpRequest } from "@/app/lib/native/http";
 import { newIngredientId } from "@/app/lib/recipes";
 import { splitIngredientLine } from "@/app/lib/ingredient-line";
+import { cookingAsk } from "@/app/lib/core/cooking-core";
 import type { RecipeIngredient, RecipeSource } from "@/app/types";
 
 /** A recipe read from outside, before the person checks it in the form. */
@@ -32,97 +33,42 @@ export interface ImportedRecipe {
   source?: RecipeSource;
 }
 
-// ── Ingredient lines ─────────────────────────────────────────────────────────
+/*
+ * Since 4460i the rules are card 14's part `import` in the core
+ * (`core/src/cards/cooking/import.rs`): the schema.org data of a page, the
+ * Wikibooks page, its markup, address and the search's hits. This file keeps
+ * the requests, the URL parser (a link's host is handed in) and draws the new
+ * ingredients' ids when the core names how many it needs.
+ */
 
 // Since 4460g the line rules are card 14's in the core (`ingredient-line.ts`).
 export { splitIngredientLine };
 
-function toIngredients(lines: string[]): RecipeIngredient[] {
-  return lines
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((l) => {
-      const { name, amount } = splitIngredientLine(l);
-      return { id: newIngredientId(), name, ...(amount ? { amount } : {}) };
-    });
+function ask<T>(q: string, args: Record<string, unknown>): T {
+  const question: Record<string, unknown> = { q };
+  for (const [k, v] of Object.entries(args)) question[k] = JSON.stringify(v);
+  return JSON.parse(cookingAsk<string>("import", question)) as T;
+}
+
+/** A recipe question that may ask for ingredient ids first. */
+function askRecipe<T>(q: string, args: Record<string, unknown>): T {
+  const question: Record<string, unknown> = { q };
+  for (const [k, v] of Object.entries(args)) question[k] = JSON.stringify(v);
+  const ids: string[] = [];
+  for (;;) {
+    const done = cookingAsk<{ recipe: string } | { need: number }>("import", { ...question, ids });
+    if ("recipe" in done) return JSON.parse(done.recipe) as T;
+    while (ids.length < done.need) ids.push(newIngredientId());
+  }
 }
 
 // ── From a web page (schema.org Recipe) ──────────────────────────────────────
 
-function decodeEntities(s: string): string {
-  return s
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, "\"")
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function isRecipeType(t: unknown): boolean {
-  return t === "Recipe" || (Array.isArray(t) && t.includes("Recipe"));
-}
-
-function findRecipeNode(node: unknown): Record<string, unknown> | null {
-  if (!node || typeof node !== "object") return null;
-  if (Array.isArray(node)) {
-    for (const n of node) {
-      const hit = findRecipeNode(n);
-      if (hit) return hit;
-    }
-    return null;
-  }
-  const o = node as Record<string, unknown>;
-  if (isRecipeType(o["@type"])) return o;
-  if (o["@graph"]) return findRecipeNode(o["@graph"]);
-  return null;
-}
-
-function instructionTexts(v: unknown): string[] {
-  if (!v) return [];
-  if (typeof v === "string") return decodeEntities(v).split(/(?<=\.)\s+(?=[A-ZÄÖÜ])|\n+/).map((s) => s.trim()).filter(Boolean);
-  if (Array.isArray(v)) return v.flatMap(instructionTexts);
-  if (typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    if (o.itemListElement) return instructionTexts(o.itemListElement);
-    if (typeof o.text === "string") return [decodeEntities(o.text)].filter(Boolean);
-    if (typeof o.name === "string") return [decodeEntities(o.name)].filter(Boolean);
-  }
-  return [];
-}
-
-function servingsFrom(v: unknown): number | undefined {
-  const first = Array.isArray(v) ? v[0] : v;
-  const n = parseInt(String(first ?? ""), 10);
-  return Number.isFinite(n) && n >= 1 && n <= 99 ? n : undefined;
-}
-
 /** The recipe a page publishes for search engines, or `null` when it has none. */
 export function recipeFromHtml(html: string, url: string): ImportedRecipe | null {
-  const blocks = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) ?? [];
-  for (const block of blocks) {
-    const json = block.replace(/^<script[^>]*>/i, "").replace(/<\/script>$/i, "");
-    let data: unknown;
-    try { data = JSON.parse(json); } catch { continue; }
-    const r = findRecipeNode(data);
-    if (!r) continue;
-    const name = typeof r.name === "string" ? decodeEntities(r.name) : "";
-    const ingredients = toIngredients(
-      (Array.isArray(r.recipeIngredient) ? r.recipeIngredient : Array.isArray(r.ingredients) ? r.ingredients : [])
-        .filter((x): x is string => typeof x === "string")
-        .map(decodeEntities),
-    );
-    const steps = instructionTexts(r.recipeInstructions);
-    if (!name && ingredients.length === 0) continue;
-    let host = url;
-    try { host = new URL(url).hostname.replace(/^www\./, ""); } catch { /* keep the link */ }
-    return { name: name || host, ingredients, steps, servings: servingsFrom(r.recipeYield), source: { name: host, url } };
-  }
-  return null;
+  let hostname: string | null = null;
+  try { hostname = new URL(url).hostname; } catch { /* no URL: the link itself names it */ }
+  return askRecipe("html", { html, url, hostname });
 }
 
 export type LinkImportError = "no_native" | "bad_link" | "unreachable" | "no_recipe";
@@ -153,7 +99,6 @@ export async function importFromLink(link: string): Promise<ImportedRecipe | Lin
 export const WIKIBOOKS_SOURCE = "Wikibooks-Kochbuch";
 export const WIKIBOOKS_LICENCE = "CC BY-SA 4.0";
 const WIKIBOOKS_API = "https://de.wikibooks.org/w/api.php";
-const PREFIX = "Kochbuch/";
 
 export interface NetHit {
   /** The page title — the key to take it over. */
@@ -165,84 +110,31 @@ export interface NetHit {
 
 /** The page a Wikibooks recipe came from — also how a taken-over recipe is recognised. */
 export function wikibooksUrl(title: string): string {
-  return `https://de.wikibooks.org/wiki/${encodeURI(title.replace(/ /g, "_"))}`;
-}
-
-function hitName(title: string): string {
-  return title.startsWith(PREFIX) ? title.slice(PREFIX.length).trim() : title;
+  return ask("url", { title });
 }
 
 /** Recipe pages whose title or text holds the word. Only the word leaves the device. */
 export async function searchWikibooks(query: string, fetcher: typeof fetch = fetch): Promise<NetHit[]> {
-  const q = query.trim();
-  if (q.length < 2) return [];
+  const word = ask<string | null>("searchWord", { query });
+  if (word === null) return [];
   const params = new URLSearchParams({
-    action: "query", list: "search", srsearch: `${q} prefix:${PREFIX}`, srnamespace: "0", srlimit: "20",
+    action: "query", list: "search", srsearch: word, srnamespace: "0", srlimit: "20",
     format: "json", formatversion: "2", origin: "*",
   });
   const res = await fetcher(`${WIKIBOOKS_API}?${params}`);
   if (!res.ok) throw new Error(`wikibooks_${res.status}`);
   const data = (await res.json()) as { query?: { search?: { title: string }[] } };
-  return (data.query?.search ?? [])
-    .map((s) => s.title)
-    // Navigation and template pages live under the same prefix.
-    .filter((t) => !/\/\s*(Vorlage|Navigationsleiste|Kochkurs|Zutaten|Maßangaben|Kochtechniken|Kochzubehör|Rezepte)\b/i.test(t))
-    .map((title) => ({ title, name: hitName(title), source: WIKIBOOKS_SOURCE }));
+  return ask("hits", { search: data.query?.search ?? [] });
 }
 
 /** Wiki markup to plain text: links, bold/italic, templates, comments, refs. */
 export function wikiPlain(s: string): string {
-  return s
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<ref[^>]*\/>|<ref[^>]*>[\s\S]*?<\/ref>/gi, "")
-    .replace(/\{\{[^{}]*\}\}/g, "")
-    .replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, "$1")
-    .replace(/\[https?:\/\/\S+\s([^\]]*)\]/g, "$1")
-    .replace(/'''|''/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/<[^>]+>/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return ask("plain", { text: s });
 }
 
 /** A Wikibooks recipe page's wikitext → the recipe. Pure, testable. */
 export function recipeFromWikitext(title: string, wikitext: string): ImportedRecipe {
-  const box = wikitext.match(/\{\{:Kochbuch\/_?\s*Vorlage\/_?\s*RezeptBox([\s\S]*?)\}\}/i)?.[1] ?? "";
-  const field = (name: string) => box.match(new RegExp(`\\|\\s*${name}\\s*=\\s*([^|\\n<]*)`, "i"))?.[1]?.trim() ?? "";
-  const sections = new Map<string, string[]>();
-  let current = "";
-  for (const raw of wikitext.split("\n")) {
-    const h = raw.match(/^==+\s*(.*?)\s*==+\s*$/);
-    if (h) { current = h[1].toLowerCase(); sections.set(current, []); continue; }
-    if (current) sections.get(current)!.push(raw);
-  }
-  const sectionOf = (...names: string[]) => {
-    for (const [k, v] of sections) if (names.some((n) => k.startsWith(n))) return v;
-    return [];
-  };
-  const ingredients = sectionOf("zutaten")
-    .filter((l) => /^[*#]/.test(l))
-    .map((l) => wikiPlain(l.replace(/^[*#]+/, "")))
-    .filter(Boolean);
-  const prepLines = sectionOf("zubereitung");
-  const listed = prepLines.filter((l) => /^[*#]/.test(l)).map((l) => wikiPlain(l.replace(/^[*#]+/, ""))).filter(Boolean);
-  const steps = listed.length
-    ? listed
-    : prepLines.join("\n").split(/\n\s*\n/).map(wikiPlain).filter(Boolean);
-  const veg = field("Vegetarisch").toLowerCase();
-  const servings = parseInt(field("Portionen"), 10);
-  return {
-    name: hitName(title),
-    ingredients: toIngredients(ingredients),
-    steps,
-    ...(Number.isFinite(servings) && servings >= 1 && servings <= 99 ? { servings } : {}),
-    ...(veg === "vegan" ? { sorts: ["vegan", "vegetarian"] } : veg === "ja" ? { sorts: ["vegetarian"] } : {}),
-    source: {
-      name: WIKIBOOKS_SOURCE,
-      url: wikibooksUrl(title),
-      licence: WIKIBOOKS_LICENCE,
-    },
-  };
+  return askRecipe("wikitext", { title, wikitext });
 }
 
 /** Load one recipe page. Only its title leaves the device. */
