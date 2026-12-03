@@ -23,6 +23,12 @@
 //   8. 5714a: the join carries the identity's server-signed `capTicket` and no
 //      self-said `cap`; without a held ticket it goes bare and a new ticket is
 //      asked for on the side
+//   9. 5764a: the call's relay from the node (`house_relay_ask`, the real
+//      daemon/house-relay.js): node ICE servers kept until ttl less the margin,
+//      forgotten at a line reopen; a node without relay, a silent node → none;
+//      a house without a line → null (our relay until the cut); a broken
+//      answer is none; the call manager never takes our relay for a house with
+//      a line, the SFU gets the node's servers
 //
 // Run: `npx tsx tests/house-call-line.smoke.mjs`.
 
@@ -36,6 +42,7 @@ const line = await import("../src/app/lib/house-line.ts");
 const call = await import("../src/app/lib/house-call-line.ts");
 const { startHouseLineServer } = await import("../daemon/house-line-server.js");
 const { createHouseCallLine } = await import("../daemon/house-call-line.js");
+const { createHouseRelay } = await import("../daemon/house-relay.js");
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 8000) {
@@ -98,9 +105,17 @@ let srv = null;
 const appJoins = [];
 const handOver = createHouseCallLine({ spaceId: SPACE, linesOf: (id) => srv.linesOf(id), callRoster: () => roster,
   isMember: (id) => state.members.some((m) => m.deviceId === id) });
+// 5764a: the node's relay (a config as install.sh writes it; swapped for 9).
+let relayCfg = { secret: "ab".repeat(32), host: "house.example.eu", port: 3478, tlsPort: 5349 };
+let relayOn = true;
+let relayAsks = 0;
+const relayFor = () => createHouseRelay({ spaceId: SPACE, relay: relayCfg });
+let houseRelay = relayFor();
 srv = startHouseLineServer({ port: 0, host: "127.0.0.1", spaceId: SPACE, nodeId: NODE,
   houseState: () => state, anchor: () => null,
-  onFrame: (id, msg, l, text) => { if (msg?.type === "space_call_join" && id === F.deviceId) appJoins.push(msg); handOver.onFrame(id, msg, l, text); } });
+  onFrame: (id, msg, l, text) => {
+    if (msg?.type === "house_relay_ask") { relayAsks++; if (!relayOn) return; houseRelay.onFrame(id, msg, l); return; }
+    if (msg?.type === "space_call_join" && id === F.deviceId) appJoins.push(msg); handOver.onFrame(id, msg, l, text); } });
 await new Promise((r) => srv.server.once("listening", r));
 const url = `ws://127.0.0.1:${srv.server.address().port}`;
 localStorage.setItem(`aregoland_house_lines_${SPACE}`, JSON.stringify([{ nodeId: NODE, url }]));
@@ -225,6 +240,60 @@ console.log("8. 5714a: the join carries the cap ticket, never a self-said cap");
   await wait(100);
   ok(asked.length === 0, "8 … a ticket in its first half asks nobody");
   globalThis.fetch = realFetch;
+}
+
+console.log("9. 5764a: the call's relay from the node, never ours");
+{
+  call.forgetHouseRelays();
+  relayAsks = 0;
+  const r = await call.houseRelayFor(SPACE);
+  ok(r?.via === "node", "9 a house with a line takes the node's relay");
+  const turn = r.iceServers.find((x) => x.username);
+  ok(r.iceServers.some((x) => x.urls.includes("stun:house.example.eu:3478")) && turn?.urls.includes("turns:house.example.eu:5349?transport=tcp") && !!turn.credential,
+    "9 … its STUN and TURN with a credential, at the node's name");
+  ok(!JSON.stringify(r).includes("aregoland"), "9 … nothing of ours in it");
+  await call.houseRelayFor(SPACE);
+  ok(relayAsks === 1, "9 a second call start takes the kept answer (one ask)");
+  ok(await call.houseRelayFor("no-line-house") === null, "9 a house without a line: null (our relay until the cut)");
+  ok(await call.houseRelayFor(null) === null, "9 no house: null");
+
+  // the line comes back open: the kept answer is forgotten
+  relayCfg = null; houseRelay = relayFor();
+  line.stopHouseLines();
+  await line.reconcileHouseLines();
+  ok(await until(() => line.houseLineOpen(SPACE)), "9 the line is open again");
+  relayAsks = 0;
+  const none = await call.houseRelayFor(SPACE);
+  ok(relayAsks === 1 && none.via === "none" && none.iceServers.length === 0, "9 after the reopen asked anew: a node without relay → none, no servers at all");
+
+  // a silent node
+  call.forgetHouseRelays();
+  relayOn = false;
+  const t0 = Date.now();
+  const silent = await call.houseRelayFor(SPACE);
+  ok(silent.via === "none" && silent.iceServers.length === 0 && Date.now() - t0 >= call.HOUSE_RELAY_WAIT_MS - 50, "9 a silent node: none after the wait");
+  relayOn = true;
+  relayAsks = 0;
+  call.forgetHouseRelays();
+  await call.houseRelayFor(SPACE);
+  ok(relayAsks === 1, "9 … and the next call start asks again (a silent node is not kept)");
+
+  // the answer read strictly
+  const now = 1_000_000;
+  const keep = call.readHouseRelayAnswer({ iceServers: [{ urls: ["turn:h.eu:3478"], username: "u", credential: "c" }], ttl: 3600 }, now);
+  ok(keep.relay.via === "node" && keep.until === now + (3600 - call.HOUSE_RELAY_MARGIN_S) * 1000, "9 kept until ttl less the margin");
+  ok(call.readHouseRelayAnswer({ iceServers: [{ urls: ["turn:h.eu:3478"] }], ttl: 3600 }, now).relay.via === "none", "9 a TURN without credential is none");
+  ok(call.readHouseRelayAnswer({ iceServers: [{ urls: ["https://evil.example"], username: "u", credential: "c" }, { urls: "stun:h.eu" }], ttl: 3600 }, now).relay.via === "none", "9 no usable TURN (other schemes dropped) is none");
+  ok(call.readHouseRelayAnswer({ error: "relay_unavailable" }, now).relay.via === "none", "9 relay_unavailable is none");
+
+  // the call manager: never our relay for a house with a line; the SFU gets the node's servers
+  const { readFileSync } = await import("node:fs");
+  const mgr = readFileSync(new URL("../src/app/lib/space-call-manager.ts", import.meta.url), "utf8");
+  const mesh = mgr.slice(mgr.indexOf("private async meshConfig("), mgr.indexOf("private async sfuRtcConfig("));
+  ok(/const node = await houseRelayFor\(this\.spaceId\);\s*const iceServers = node \? node\.iceServers : await buildIceServers\(\);/.test(mesh),
+    "9 meshConfig asks the node first and our relay only without a node line");
+  ok((mgr.match(/buildIceServers\(/g) ?? []).length === 1, "9 our relay is asked nowhere else in the house call");
+  ok((mgr.match(/\.connect\(url, token, await this\.sfuRtcConfig\(\)\)/g) ?? []).length === 2, "9 both SFU connects (start and move) get the node's servers");
 }
 
 line.stopHouseLines();

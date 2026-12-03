@@ -75,7 +75,7 @@ import {
 // N2 (3851k): the call's states, modes and roster constants are the machine's.
 import { houseRoles, houseText } from "@/app/lib/core/house-core";
 import { holdIce } from "@/app/lib/core/ice-hold-core";
-import { HouseCallDedupe, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame, onHouseQuestionFrame, takeHouseQuestionFrame } from '@/app/lib/house-call-line';
+import { HouseCallDedupe, houseRelayFor, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame, onHouseQuestionFrame, takeHouseQuestionFrame } from '@/app/lib/house-call-line';
 import { houseLineOpen, onHouseLineOpen, sendOnHouseLine } from '@/app/lib/house-line';
 export type { SpaceCallState, SpaceCallMode, CallMediaType, SpaceCallError } from '@/app/lib/space-call-machine';
 export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
@@ -1189,7 +1189,7 @@ export class SpaceCallManager {
     try {
       const { url, token } = await this.requestSfuToken();
       next = await this.newLiveKit();
-      await next.connect(url, token);
+      await next.connect(url, token, await this.sfuRtcConfig());
       if (this.livekit !== old || this.state !== 'active' || this.shuttingDown) { next.disconnect(); return false; }
       try { old.disconnect(); } catch { /* ok */ }
       this.livekit = next;
@@ -1275,7 +1275,7 @@ export class SpaceCallManager {
       const { url, token } = await this.requestSfuToken();
       livekit = await this.newLiveKit();
 
-      await livekit.connect(url, token);
+      await livekit.connect(url, token, await this.sfuRtcConfig());
 
       // Wurde der Call waehrend des Token-Holens/Connects beendet, die frisch
       // verbundene SFU sofort wieder trennen — sonst bliebe eine besitzerlose
@@ -1674,10 +1674,28 @@ export class SpaceCallManager {
    * running in the call are never touched.
    */
   private async meshConfig(peerId: string): Promise<{ config: RTCConfiguration; relay: boolean }> {
-    const iceServers = await buildIceServers();
+    // 5764a: a house with a node line takes the node's relay (or none, direct
+    // only) — never ours; a house without one keeps our relay until the cut.
+    const node = await houseRelayFor(this.spaceId);
+    const iceServers = node ? node.iceServers : await buildIceServers();
+    const via = node ? node.via : 'server';
     const start = callStart(iceServers, false, loadRelayStart());
-    logCallDiag('Haus-Anruf Leitungsweg beim Start', `an=${peerId.slice(0, 12)}… ${start.why}`);
+    logCallDiag('Haus-Anruf Leitungsweg beim Start', `an=${peerId.slice(0, 12)}… relay=${via} ${start.why}`);
     return { config: { iceServers, iceTransportPolicy: start.policy }, relay: start.policy === 'relay' };
+  }
+
+  /**
+   * 5764a: the SFU connection's ICE servers. A house with a node line: the
+   * node's relay (its coturn reaches the SFU's public address; LiveKit's own
+   * TURN is off), or none at all (`[]`: the SFU's public address directly) —
+   * never ours and never what the SFU's answer names. Without a node line:
+   * undefined, LiveKit as before.
+   */
+  private async sfuRtcConfig(): Promise<RTCConfiguration | undefined> {
+    const node = await houseRelayFor(this.spaceId);
+    if (!node) return undefined;
+    logCallDiag('Haus-Anruf SFU-Leitungsweg', `relay=${node.via}`);
+    return { iceServers: node.iceServers };
   }
 
   /** A relay-only line takes all candidate types from now on. Answers whether it does. */

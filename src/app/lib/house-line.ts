@@ -292,6 +292,15 @@ export function houseLineNode(spaceId: string): string | null {
   return line?.state === 'open' ? line.nodeId : null;
 }
 
+/**
+ * 5764a: does this device dial a line to the house's node at all (open or
+ * still on its way)? A house with one takes its call relay from the node, never
+ * from our server (house-call-line.ts {@link houseRelayFor}).
+ */
+export function houseLineWanted(spaceId: string): boolean {
+  return lines.has(spaceId);
+}
+
 /** Is the house's line open now? */
 export function houseLineOpen(spaceId: string): boolean {
   return lines.get(spaceId)?.state === 'open';

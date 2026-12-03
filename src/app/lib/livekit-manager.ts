@@ -130,8 +130,9 @@ export class LiveKitManager {
   /**
    * Verbindung zur Knoten-SFU herstellen. Keys werden danach ueber
    * `setParticipantKey` gesetzt (eigener + Fremd-Sender-Keys).
+   * 5764a: `rtcConfig` = the house node's ICE servers (space-call-manager sfuRtcConfig).
    */
-  async connect(url: string, token: string): Promise<void> {
+  async connect(url: string, token: string, rtcConfig?: RTCConfiguration): Promise<void> {
     if (this.room) this.disconnect();
     this.setStatus('connecting');
 
@@ -178,7 +179,9 @@ export class LiveKitManager {
         this.handleParticipantDisconnected(participant),
       );
 
-      await room.connect(url, token);
+      // 5764a: a house with a node line hands the node's ICE servers; with
+      // them set, LiveKit takes none of the SFU's answer (makeRTCConfiguration).
+      await room.connect(url, token, rtcConfig ? { rtcConfig } : undefined);
       this.room = room;
 
       await room.setE2EEEnabled(true);

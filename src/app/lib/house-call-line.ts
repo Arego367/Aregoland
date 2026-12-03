@@ -41,16 +41,29 @@
  * rest only while the server's line is down — until the cut the server's
  * questions stand, and the node's take over when it is gone.
  *
+ * 5764a — THE CALL'S RELAY: a house whose node holds a line takes its call
+ * relay from the node ({@link houseRelayFor}: `house_relay_ask` →
+ * `house_relay` with the node's STUN/TURN and short-lived credentials,
+ * `daemon/house-relay.js`), never our relay (Aras 5660c, Q768: a house never
+ * falls back to us). The node's answer is kept until its `ttl` less
+ * {@link HOUSE_RELAY_MARGIN_S}, forgotten and asked again whenever the line
+ * comes back open. A node without a relay (`relay_unavailable`) or one that
+ * does not answer within {@link HOUSE_RELAY_WAIT_MS}: the call goes direct
+ * only (no relay at all). A house without a node line keeps our server's relay
+ * until the cut.
+ *
  * THE OLD WAY STAYS until the cut: the server's line carries every frame as
  * before, and what only the server can say (guests' seats, the end of a call
  * that only guests are left in, a soft block on the call) it alone says. A
  * house without a node line has the server alone.
  *
- * What it keeps: per call the fingerprints of the last frames, in memory.
+ * What it keeps: per call the fingerprints of the last frames, in memory;
+ * 5764a: per house the node's last relay answer, in memory, until its ttl.
  */
-import { onHouseLineFrame, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
+import { houseLineOpen, houseLineWanted, onHouseLineFrame, onHouseLineOpen, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
 import { TwoWayDedupe } from '@/app/lib/house-rooms';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { logDiag, shortId } from '@/app/lib/diagnostics';
 import { callCapTicketDue, heldCallCapTicket, renewCallCapTicket } from '@/app/lib/call-cap-ticket';
 
 /** What the app sends that also goes over the house line. */
@@ -201,4 +214,121 @@ export function onHouseQuestionFrame(
     if (typeof frame.type !== 'string' || !QA_FRAMES_IN.has(frame.type)) return;
     handler(frame as Record<string, unknown>);
   });
+}
+
+// ── 5764a: the house's own call relay on the node ────────────────────────────
+
+/** A node's relay answer is used until its `ttl` less this (a credential never runs out mid-setup). */
+export const HOUSE_RELAY_MARGIN_S = 5 * 60;
+/** How long a call start waits for the node's answer (the line coming open included). */
+export const HOUSE_RELAY_WAIT_MS = 3_000;
+/** A node that said it has no relay is asked again after this (sooner when the line reopens). */
+export const HOUSE_RELAY_NONE_KEEP_MS = 10 * 60_000;
+
+/** Which relay a house call line takes: the node's, or none (direct only). Never ours. */
+export type HouseRelayVia = 'node' | 'none';
+export interface HouseRelay { via: HouseRelayVia; iceServers: RTCIceServer[] }
+
+const relayHeld = new Map<string, { relay: HouseRelay; until: number }>();
+const relayWaiting = new Map<string, Set<(relay: HouseRelay | null) => void>>();
+let relayListening = false;
+
+const ICE_URL = /^(stun|turn|turns):[^\s]+$/i;
+
+/**
+ * The node's ICE servers as the node wrote them, kept only where they are what
+ * they claim: `stun:`/`turn:`/`turns:` addresses, a TURN entry with its
+ * username and credential. Anything else is dropped (a broken answer is none).
+ */
+export function readHouseRelayAnswer(frame: Record<string, unknown>, now = Date.now()): { relay: HouseRelay; until: number } {
+  if (frame.error || !Array.isArray(frame.iceServers)) {
+    return { relay: { via: 'none', iceServers: [] }, until: now + HOUSE_RELAY_NONE_KEEP_MS };
+  }
+  const servers: RTCIceServer[] = [];
+  let turn = false;
+  for (const raw of frame.iceServers as unknown[]) {
+    if (!raw || typeof raw !== 'object') continue;
+    const entry = raw as { urls?: unknown; username?: unknown; credential?: unknown };
+    const urls = (Array.isArray(entry.urls) ? entry.urls : [entry.urls]).filter((u): u is string => typeof u === 'string' && ICE_URL.test(u));
+    if (!urls.length) continue;
+    const needsCred = urls.some((u) => /^turns?:/i.test(u));
+    if (needsCred) {
+      if (typeof entry.username !== 'string' || typeof entry.credential !== 'string' || !entry.username || !entry.credential) continue;
+      servers.push({ urls, username: entry.username, credential: entry.credential });
+      turn = true;
+    } else {
+      servers.push({ urls });
+    }
+  }
+  if (!turn) return { relay: { via: 'none', iceServers: [] }, until: now + HOUSE_RELAY_NONE_KEEP_MS };
+  const ttlS = Number(frame.ttl);
+  const keepS = Number.isFinite(ttlS) && ttlS > HOUSE_RELAY_MARGIN_S ? ttlS - HOUSE_RELAY_MARGIN_S : 0;
+  return { relay: { via: 'node', iceServers: servers }, until: now + keepS * 1000 };
+}
+
+function askRelay(spaceId: string): void {
+  sendOnHouseLine(spaceId, { type: 'house_relay_ask', spaceId });
+}
+
+function settleRelay(spaceId: string, relay: HouseRelay | null): void {
+  const waiting = relayWaiting.get(spaceId);
+  if (!waiting) return;
+  relayWaiting.delete(spaceId);
+  for (const done of waiting) done(relay);
+}
+
+function listenForRelay(): void {
+  if (relayListening) return;
+  relayListening = true;
+  onHouseLineFrame((lineSpace, frame) => {
+    if (frame.type !== 'house_relay' || frame.spaceId !== lineSpace) return;
+    const read = readHouseRelayAnswer(frame as Record<string, unknown>);
+    relayHeld.set(lineSpace, read);
+    logDiag('connection', 'house-call:relay', `${shortId(lineSpace)} ${read.relay.via}`);
+    settleRelay(lineSpace, read.relay);
+  });
+  onHouseLineOpen((spaceId) => {
+    // A fresh line: what the node said before may be gone (new credentials, a relay switched on or off).
+    relayHeld.delete(spaceId);
+    if (relayWaiting.has(spaceId)) askRelay(spaceId);
+  });
+}
+
+/**
+ * The relay a call of `spaceId` takes, or null: this house has no node line
+ * (our server's relay until the cut). With a line: the node's ICE servers
+ * (`via: 'node'`), or none at all (`via: 'none'`: no relay on the node, no
+ * answer in time, the line not open in time) — never ours.
+ */
+export async function houseRelayFor(spaceId: string | null, now: () => number = Date.now): Promise<HouseRelay | null> {
+  if (!spaceId || !houseLineWanted(spaceId)) return null;
+  listenForRelay();
+  const held = relayHeld.get(spaceId);
+  if (held && held.until > now()) return held.relay;
+  relayHeld.delete(spaceId);
+  return new Promise<HouseRelay>((resolve) => {
+    let waiting = relayWaiting.get(spaceId);
+    const first = !waiting;
+    if (!waiting) { waiting = new Set(); relayWaiting.set(spaceId, waiting); }
+    const timer = setTimeout(() => {
+      // No answer in time: direct only for this line; a late answer still fills the cache.
+      const list = relayWaiting.get(spaceId);
+      list?.delete(done);
+      if (list && !list.size) relayWaiting.delete(spaceId);
+      logDiag('connection', 'house-call:relay', `${shortId(spaceId)} none (no answer)`);
+      resolve({ via: 'none', iceServers: [] });
+    }, HOUSE_RELAY_WAIT_MS);
+    const done = (relay: HouseRelay | null) => {
+      clearTimeout(timer);
+      resolve(relay ?? { via: 'none', iceServers: [] });
+    };
+    waiting.add(done);
+    // The line not open yet: the ask goes when it opens (listenForRelay).
+    if (first && houseLineOpen(spaceId)) askRelay(spaceId);
+  });
+}
+
+/** Test seam: forget every kept relay answer. */
+export function forgetHouseRelays(): void {
+  relayHeld.clear();
 }
