@@ -135,7 +135,7 @@ import { proofHeaders } from '@/app/lib/proof-headers';
 import { fetchChildAccountAnchor, type ChildAccountAnchorResult } from '@/app/lib/child-account-anchor';
 import { isSelfDeterminedLevel, canSelfUnlockReachability } from '@/app/lib/child-lock';
 import { isCallContact, loadUnknownCallPolicy, loadUnknownPolicy, readUnknownCallPolicySetting, readUnknownPolicySetting, shouldDropFromUnknown, shouldDropIncomingFrom, strangerCallsAllowed } from '@/app/lib/menschen-unknown';
-import { DEFAULT_COLOR_ROW, READY_COLORS, colorOfToned, eventColorPaint, eventColorTint, inkFor, shortColorName, toEventColor, toneAndColor } from '@/app/lib/event-colors';
+import { DEFAULT_COLOR_ROW, readyColors, colorOfToned, eventColorPaint, eventColorTint, inkFor, shortColorName, toEventColor, toneAndColor } from '@/app/lib/event-colors';
 import { spaceSurfacePaint } from '@/app/lib/space-text-color';
 import { sanitizeSpaceLook } from '@/app/lib/space-look';
 import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
@@ -3459,8 +3459,8 @@ const freeColour = scenarioOf({
   async run(ctx) {
     const t = (key: string, opts?: Record<string, unknown>) => String(i18n.t(key, opts));
     await ctx.step('ready', async () => {
-      if (READY_COLORS.length !== 41) throw new Error(`${READY_COLORS.length} ready colours`);
-      const strong = READY_COLORS.filter((c) => c.shade === 'strong').map((c) => c.value);
+      if (readyColors().length !== 41) throw new Error(`${readyColors().length} ready colours`);
+      const strong = readyColors().filter((c) => c.shade === 'strong').map((c) => c.value);
       const missing = DEFAULT_COLOR_ROW.filter((tone) => !strong.includes(tone));
       if (missing.length) throw new Error(`tones not among the ready colours: ${missing.join()}`);
       if (toEventColor('#d55c13') !== '#D55C13' || toEventColor('blue') !== 'blue') throw new Error('a stored colour changed on reading');

@@ -713,6 +713,9 @@ pub enum SettingsQuery {
     /// `internalApplyColorRow(value)`: the row to write (text), or `null`;
     /// `current` is the stored row's text (`null` when never changed here).
     ColorRowApply { value: Option<String>, current: Option<String> },
+    /// The colour rules (4460ax, [`super::event_color::ask`]): `ask` names
+    /// the question, `args` its members as one JSON text.
+    Color { ask: String, args: String },
 }
 
 /// Everything the settings part shows: the active look (`null` when the
@@ -768,6 +771,10 @@ impl Settings {
                 let (v, c) = (json_value(value.as_deref())?, json_value(current.as_deref())?);
                 let c = c.filter(|c| !matches!(c, Jv::Null));
                 super::color_row::apply(v.as_ref(), c.as_ref()).map_or(Value::Null, |t| json!(t))
+            }
+            SettingsQuery::Color { ask, args } => {
+                let a = Jv::parse(&args).ok_or_else(|| CoreError::Format("settings: colour arguments are not JSON".into()))?;
+                super::event_color::ask(&ask, &a)?
             }
         })
     }

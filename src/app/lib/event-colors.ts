@@ -44,12 +44,15 @@ import {
 /** A stored appointment colour: a palette tone name or `#RRGGBB`. */
 export type EventColor = PaletteTone | `#${string}`;
 
-/** The twelve hues of the ready colours, in their order on the sheet. */
-const BASES = [
-  "red", "orange", "ochre", "yellow", "yellowGreen", "green",
-  "turquoise", "skyBlue", "blue", "indigo", "violet", "pink",
-] as const;
-const GRAYS = ["white", "lightGray", "gray", "darkGray", "black"] as const;
+// Since 4460ax the colour rules are card 0's in the core
+// (`core/src/cards/app/event_color.rs`, a start-module part beside the
+// colour row): the ready colours and their names, a stored colour's value,
+// a value's facts (the ready colour it is, its hex, the nearest ready colour
+// in OKLab, the words around its name), the lettering and outline of a free
+// colour, the records that keep a tone beside a free colour. Here: the CSS
+// classes of a tone (presentation), the i18n texts, the legacy tone reading
+// (`toPaletteTone`, a VIEW helper of the screens) and a cache per value —
+// every painted appointment asks, so each value is asked once.
 
 type Shade = "light" | "strong" | "dark" | "gray";
 
@@ -63,42 +66,64 @@ export interface ReadyColor {
   baseKey: string;
 }
 
-// Measured on the sheet (dev build 9858394): Hell, Kräftig, Dunkel, Grautöne.
-const HEX: readonly string[] = [
-  "#FCA0A7", "#F9A782", "#E7B369", "#C8C26B", "#9FCE85", "#73D4AC", "#57D4D4", "#65CDF3", "#8DC1FF", "#B6B4FF", "#D9A8EF", "#F1A1CE",
-  "#D85164", "#D55C13", "#C07200", "#978900", "#559B1B", "#00A46C", "#00A3A6", "#0098D2", "#3186E9", "#7E72E7", "#AC61CB", "#CA549D",
-  "#8F2E3D", "#8D3700", "#7E4700", "#615700", "#326402", "#006A42", "#00696B", "#00618B", "#17559B", "#504799", "#703A86", "#853166",
-  "#FFFFFF", "#C8C8C8", "#8A8A8A", "#4A4A4A", "#000000",
-];
+/** How a ready colour's name is said (the core's branches). */
+type NameSpec = { tone: PaletteTone } | { of: string; word: string } | { word: string };
 
-/** The „Kräftig“ hues that ARE a palette tone (index in BASES → tone). */
-const TONE_OF_BASE: Partial<Record<(typeof BASES)[number], PaletteTone>> = {
-  yellow: "amber", green: "green", turquoise: "teal", skyBlue: "cyan",
-  blue: "blue", indigo: "indigo", violet: "violet", pink: "pink",
-};
+const askColor = <T>(ask: string, args: Record<string, unknown> = {}): T =>
+  queryCard<T>(CoreCard.App, { settings: { q: "color", ask, args: JSON.stringify(args) } });
 
-export const READY_COLORS: readonly ReadyColor[] = HEX.map((hex, i): ReadyColor => {
-  if (i >= 36) return { value: hex as EventColor, hex, shade: "gray", baseKey: `common.colors.${GRAYS[i - 36]}` };
-  const base = BASES[i % 12];
-  const shade: Shade = i < 12 ? "light" : i < 24 ? "strong" : "dark";
-  const tone = shade === "strong" ? TONE_OF_BASE[base] : undefined;
-  return { value: tone ?? (hex as EventColor), hex, shade, baseKey: `common.colors.${base}` };
-});
+/** A value as the JSON text the core reads (`undefined`: no text). */
+const asText = (v: unknown): string | undefined => (v === undefined ? undefined : JSON.stringify(v));
+
+/** A cache per asked value — bounded, a plain glue memo. */
+function memo<V>(): (key: string, make: () => V) => V {
+  const m = new Map<string, V>();
+  return (key, make) => {
+    const hit = m.get(key);
+    if (hit !== undefined || m.has(key)) return hit as V;
+    if (m.size >= 1024) m.clear();
+    const v = make();
+    m.set(key, v);
+    return v;
+  };
+}
+
+let readyTable: { colors: ReadyColor[]; names: NameSpec[] } | null = null;
+function table(): { colors: ReadyColor[]; names: NameSpec[] } {
+  if (!readyTable) {
+    const rows = askColor<Array<ReadyColor & { name: NameSpec }>>("readyColors");
+    readyTable = {
+      colors: rows.map(({ value, hex, shade, baseKey }) => ({ value, hex, shade, baseKey })),
+      names: rows.map((r) => r.name),
+    };
+  }
+  return readyTable;
+}
+
+/** The ready colours: twelve hues in Hell, Kräftig, Dunkel and five greys. */
+export function readyColors(): readonly ReadyColor[] {
+  return table().colors;
+}
 
 /** The row a person starts with: the eight palette tones. */
 export const DEFAULT_COLOR_ROW: readonly EventColor[] = PALETTE_TONES;
 
+const normalized = memo<`#${string}` | null>();
 /** `#abc`, `abc`, `#AABBCC` → `#AABBCC`; anything else `null`. */
 export function normalizeHex(raw: string): `#${string}` | null {
-  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(raw.trim());
-  if (!m) return null;
-  const h = m[1].length === 3 ? m[1].split("").map((c) => c + c).join("") : m[1];
-  return `#${h.toUpperCase()}`;
+  return normalized(raw, () => askColor<`#${string}` | null>("normalizeHex", { raw }));
+}
+
+const colorOfs = memo<{ value: EventColor; free: boolean }>();
+function colorOf(stored: unknown): { value: EventColor; free: boolean } {
+  const text = asText(stored);
+  return colorOfs(text ?? "", () =>
+    askColor("colorOf", { stored: text, tone: toPaletteTone(stored as string | null | undefined) }));
 }
 
 /** Is the stored value a free colour (hex)? Tone names and legacy forms are not. */
 export function isFreeColor(stored: string | null | undefined): boolean {
-  return typeof stored === "string" && normalizeHex(stored) !== null && stored.trim().startsWith("#");
+  return colorOf(stored).free;
 }
 
 /**
@@ -107,96 +132,68 @@ export function isFreeColor(stored: string | null | undefined): boolean {
  * gradients) goes the palette way (`toPaletteTone`).
  */
 export function toEventColor(stored: string | null | undefined): EventColor {
-  if (isPaletteTone(stored)) return stored;
-  if (isFreeColor(stored)) return normalizeHex(stored as string)!;
-  return toPaletteTone(stored);
+  return colorOf(stored).value;
 }
 
-function rgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-function lin(c: number): number {
-  const v = c / 255;
-  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-}
-
-function luminance(hex: string): number {
-  const [r, g, b] = rgb(hex).map(lin);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
+const inks = memo<{ ink: "#000000" | "#FFFFFF"; outline: boolean }>();
+const inkOf = (hex: string) => inks(hex, () => askColor("ink", { hex }));
 
 /** Lettering on a free colour: black or white, whichever has the higher contrast. */
 export function inkFor(hex: string): "#000000" | "#FFFFFF" {
-  const l = luminance(hex);
-  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.05 ? "#FFFFFF" : "#000000";
+  return inkOf(hex).ink;
 }
 
 /** Light enough that the swatch needs an outline to stand off a light surface. */
 export function needsOutline(hex: string): boolean {
-  return luminance(hex) > 0.7;
+  return inkOf(hex).outline;
 }
 
-function oklab(hex: string): [number, number, number] {
-  const [r, g, b] = rgb(hex).map(lin);
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ];
-}
+type Facts = { ready: number | null; hex: string; nearest: number; name: number; short: string | null; sentence: string };
+const factsOf = memo<Facts>();
+const facts = (value: EventColor): Facts =>
+  factsOf(value, () => askColor<Facts>("colorFacts", { value, upper: value.toUpperCase() }));
 
 /** The ready colour a free one is nearest to (OKLab, the space the palette is defined in). */
 export function nearestReady(hex: string): ReadyColor {
-  const a = oklab(hex);
-  let best = READY_COLORS[0];
-  let bestD = Infinity;
-  for (const c of READY_COLORS) {
-    const b = oklab(c.hex);
-    const d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
-    if (d < bestD) { bestD = d; best = c; }
-  }
-  return best;
+  return table().colors[facts(hex as EventColor).nearest];
 }
 
 /** The ready colour this value IS, if any. */
 export function readyColorOf(value: EventColor): ReadyColor | undefined {
-  const v = isPaletteTone(value) ? value : value.toUpperCase();
-  return READY_COLORS.find((c) => c.value === v);
+  const f = facts(value);
+  return f.ready === null ? undefined : table().colors[f.ready];
 }
 
 /** The colour as hex — a tone by its measured „Kräftig“ value. */
 export function hexOf(value: EventColor): string {
-  return readyColorOf(value)?.hex ?? value.toUpperCase();
+  return facts(value).hex;
 }
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
+function sayName(spec: NameSpec, t: T): string {
+  if ("tone" in spec) return t(PALETTE_NAME_KEYS[spec.tone]);
+  const word = t(spec.word);
+  return "of" in spec ? t(spec.of, { name: word }) : word;
+}
+
 /** „Rot hell“, „Blau“, „Grau dunkel“ — the full name of a ready colour. */
 export function readyName(c: ReadyColor, t: T): string {
-  if (c.shade === "strong" && isPaletteTone(c.value)) return t(PALETTE_NAME_KEYS[c.value]);
-  const word = t(c.baseKey);
-  if (c.shade === "light") return t("common.colors.lightOf", { name: word });
-  if (c.shade === "dark") return t("common.colors.darkOf", { name: word });
-  return word;
+  const { colors, names } = table();
+  return sayName(names[colors.findIndex((r) => r.value === c.value)], t);
 }
 
 /** The name under a swatch: the ready name, or „≈ <nearest>“ for a free colour. */
 export function shortColorName(value: EventColor, t: T): string {
-  const ready = readyColorOf(value);
-  if (ready) return readyName(ready, t);
-  return t("common.colors.near", { name: readyName(nearestReady(value), t) });
+  const f = facts(value);
+  const name = sayName(table().names[f.name], t);
+  return f.short === null ? name : t(f.short, { name });
 }
 
 /** „Farbe: Rot hell“ / „Farbe: ähnlich wie Rot hell“. */
 export function colorSentence(value: EventColor, t: T): string {
-  const ready = readyColorOf(value);
-  if (ready) return t("common.colors.colorIs", { name: readyName(ready, t) });
-  return t("common.colors.colorSimilar", { name: readyName(nearestReady(value), t) });
+  const f = facts(value);
+  return t(f.sentence, { name: sayName(table().names[f.name], t) });
 }
 
 /**
@@ -247,13 +244,14 @@ export function eventColorTextClass(stored: string | null | undefined): string {
  */
 export function toneAndColor(picked: string): { tone: PaletteTone; color: `#${string}` | undefined } {
   const value = toEventColor(picked);
-  if (isPaletteTone(value)) return { tone: value, color: undefined };
-  return { tone: toPaletteTone(value), color: value };
+  const rec = askColor<{ tone: PaletteTone; color?: `#${string}` }>("toneAndColor", { value, valueTone: toPaletteTone(value) });
+  return { tone: rec.tone, color: rec.color };
 }
 
 /** The colour such a record stands for: its free colour where valid, else its tone. */
 export function colorOfToned(rec: { tone?: string; color?: string }): EventColor {
-  return isFreeColor(rec.color) ? toEventColor(rec.color) : toEventColor(rec.tone);
+  const from = askColor<"color" | "tone">("tonedSource", { color: asText(rec.color) });
+  return toEventColor(from === "color" ? rec.color : rec.tone);
 }
 
 // ── The person's own colour row ──────────────────────────────────────────────
@@ -265,9 +263,6 @@ export const COLOR_ROW_SYNC_AT_KEY = localKey("aregoland_app_setting_at_calendar
   stays: "transport",
   why: "Änderungs-Stempel dieses Wert-Topfs; der Wert reist, der Stempel ist Buchhaltung des Verteilers auf diesem Gerät.",
 });
-
-/** A value as the JSON text the core reads (`undefined`: no text). */
-const asText = (v: unknown): string | undefined => (v === undefined ? undefined : JSON.stringify(v));
 
 /** Keep only valid, distinct values; never empty. */
 export function cleanColorRow(raw: unknown): EventColor[] {
@@ -281,8 +276,9 @@ export function readColorRowSetting(): EventColor[] | null {
   try { return cleanColorRow(JSON.parse(raw)); } catch { return null; }
 }
 
+/** The row as stored, else the core's starting row (the eight tones). */
 export function loadColorRow(): EventColor[] {
-  return readColorRowSetting() ?? [...DEFAULT_COLOR_ROW];
+  return readColorRowSetting() ?? cleanColorRow(undefined);
 }
 
 /** `false` when the store did not take it. */

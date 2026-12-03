@@ -9,7 +9,7 @@ import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import { PALETTE_SOLID_CLASS, isPaletteTone } from "@/app/lib/palette-color";
 import {
   COLOR_ROW_CHANGED_EVENT,
-  READY_COLORS,
+  readyColors,
   colorSentence,
   eventColorPaint,
   hexOf,
@@ -195,7 +195,7 @@ function EventColorSheet({
     setCode(raw);
     const hex = normalizeHex(raw);
     if (!hex) return;
-    const ready = READY_COLORS.find((c) => c.hex === hex);
+    const ready = readyColors().find((c) => c.hex === hex);
     setPicked(ready ? ready.value : hex);
     setHsv(hexToHsv(hex));
   };
@@ -306,7 +306,7 @@ function EventColorSheet({
 
         {/* The ready colours — what already stands in the row is not offered again. */}
         {SHADES.map(({ shade, key }) => {
-          const offered = READY_COLORS.filter((c) => c.shade === shade && !row.includes(c.value));
+          const offered = readyColors().filter((c) => c.shade === shade && !row.includes(c.value));
           if (offered.length === 0) return null;
           return (
             <div key={shade}>

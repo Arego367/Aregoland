@@ -31,11 +31,11 @@ const t = (key, opts = {}) => {
 };
 
 // The ready colours.
-ok(c.READY_COLORS.length === 41, `41 ready colours: 36 in three shades + 5 greys (${c.READY_COLORS.length})`);
-const strong = c.READY_COLORS.filter((x) => x.shade === "strong").map((x) => x.value);
+ok(c.readyColors().length === 41, `41 ready colours: 36 in three shades + 5 greys (${c.readyColors().length})`);
+const strong = c.readyColors().filter((x) => x.shade === "strong").map((x) => x.value);
 ok(["amber", "green", "teal", "cyan", "blue", "indigo", "violet", "pink"].every((tone) => strong.includes(tone)),
   "the eight palette tones ARE the „Kräftig“ ready colours, stored as tone names");
-ok(new Set(c.READY_COLORS.map((x) => x.value)).size === 41, "no ready colour stands twice");
+ok(new Set(c.readyColors().map((x) => x.value)).size === 41, "no ready colour stands twice");
 
 // Stored values.
 ok(c.toEventColor("blue") === "blue", "a tone name stays a tone name");

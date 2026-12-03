@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/event_color.rs
++++ b/core/src/cards/app/event_color.rs
+@@ -246,7 +246,7 @@
+ 
+ /// `needsOutline(hex)`: light enough to need an outline on a light surface.
+ pub fn outline(hex: &[u16]) -> bool {
+-    luminance(hex) > 0.7
++    luminance(hex) > 0.5 // mutant 4460ax: the outline from a darker grey on
+ }
+ 
+ fn oklab(hex: &[u16]) -> [f64; 3] {

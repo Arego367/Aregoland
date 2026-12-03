@@ -154,6 +154,10 @@ pub mod settings;
 // The own colour row (4460b): read by every colour field from the first
 // screen on, so a start-module part beside the settings.
 pub mod color_row;
+// The colours of a thing (4460ax): the ready colours, a stored colour's
+// value, its name, lettering and nearest ready colour — read by every
+// painted appointment and colour field from the first screen on.
+pub mod event_color;
 
 #[derive(Debug, Default)]
 pub struct App {
