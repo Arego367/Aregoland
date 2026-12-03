@@ -80,6 +80,11 @@
 //! Since 4460br it answers the sync's rules too — the immediate sync's gap,
 //! the quiet deferrals, a server answer's next step, the empty plans and the
 //! remembered stamp — [`reminder_sync`].
+//! Since 4460ay part `tasks` answers too the shopping list's view by store
+//! (the platform's collation handed in as places), whether a tick stands,
+//! whom an announcement reaches, the profiles' tagged pots, the waiting
+//! list's shape, what a send leaves and the move of the old waiting list —
+//! [`shopping_flow`].
 //!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
@@ -127,6 +132,7 @@ pub mod reminders;
 pub mod rewards;
 pub mod rooms;
 pub mod shopping;
+pub mod shopping_flow;
 pub mod household;
 pub mod store;
 pub mod sync;

@@ -57,11 +57,15 @@
  * household side — the roster, whether a sender belongs, the received packet,
  * the pending outbox and the device-sync pots' apply — runs there too since
  * 3897an (`household.rs`); my name in a list and the name a contact is added
- * under come in, whether a device is the sender's person is asked. What stays
- * here: `groupByStore` (it sorts with the platform's collation, `localeCompare`)
- * and the announcement itself (`announceShoppingListTo`: the own-name gate is
- * card 4's, the event the transport's) — the core says whom, the payload is its
- * `buildShoppingPayload`.
+ * under come in, whether a device is the sender's person is asked. Since
+ * 4460ay the rest of the rules are the core's too (`shopping_flow.rs`): the
+ * view by store (the platform's collation, `localeCompare`, handed in as each
+ * store's place), whether a tick stands, whom an announcement reaches with
+ * its payload and the ids that gate my name, the profiles' tagged pots, the
+ * waiting list's shape, what a send leaves of it and the move of the old one.
+ * What stays here: the facts (my device id, the collation, today's local
+ * date, the waiting list's pot) and the events — the own-name gate is card
+ * 4's, the announcement event the transport's.
  */
 
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
@@ -145,10 +149,6 @@ const POT_SHOPPING_MEMBER_ID = definePot<IdentityShoppingEntry<ShoppingMember>>(
 /** A list's scope: `null` = the page's list, else a further identity's id. */
 export type ShoppingScope = string | null | undefined;
 
-function wrap<T>(scope: string, id: string, entry: T, updatedAt: string): IdentityShoppingEntry<T> {
-  return { key: `${scope}|${id}`, identityId: scope, entry, updatedAt };
-}
-
 /** The further identities that have a list on this device (their ids). */
 export function listShoppingScopes(): string[] {
   return shopAsk<string[]>("shopScopes", {});
@@ -230,11 +230,14 @@ const SHOP_POTS: Record<string, unknown> = {
 
 /** One call of the core's shopping piece (part `tasks`), `Date.parse` answered until it stops asking. */
 function shopCall<T>(act: boolean, q: string, args: Record<string, unknown>, prove?: (id: string) => boolean): T {
-  const clock = { walls: {}, days: {}, parses: {} as Record<string, number | null>, provens: {} as Record<string, boolean> };
+  const clock = { walls: {}, days: {}, parses: {} as Record<string, number | null>, provens: {} as Record<string, boolean>, orders: {} as Record<string, number> };
   for (;;) {
     const done = (act ? actDay : askDay)<ShopAnswer<T>>("tasks", q, { ...args, clock });
     if ("need" in done) {
+      // The stores' places in the platform's collation, all asked at once.
+      Object.assign(clock.orders, collationPlaces(done.need.filter((n) => n.k === "order").map((n) => n.t)));
       for (const n of done.need) {
+        if (n.k === "order") continue;
         if (n.k === "proven") {
           clock.provens[n.t] = prove ? prove(n.t) : false;
           continue;
@@ -255,6 +258,19 @@ function shopCall<T>(act: boolean, q: string, args: Record<string, unknown>, pro
     return done.ret as T;
   }
 }
+/** Each name's place in the platform's order (`localeCompare`; equal names, equal places). */
+function collationPlaces(names: string[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  let place = -1;
+  let prev = "";
+  [...new Set(names)].sort((a, b) => a.localeCompare(b)).forEach((n, i) => {
+    if (i === 0 || prev.localeCompare(n) !== 0) place++;
+    out[n] = place;
+    prev = n;
+  });
+  return out;
+}
+
 const shopAsk = <T>(q: string, args: Record<string, unknown>): T => shopCall<T>(false, q, args);
 const shopAct = <T>(q: string, args: Record<string, unknown>): T => shopCall<T>(true, q, args);
 
@@ -414,7 +430,7 @@ export function buyers(item: ShoppingItem): ShoppingBought[] {
 
 /** Ist der Eintrag (von irgendwem) als gekauft markiert? */
 export function isBought(item: ShoppingItem): boolean {
-  return buyers(item).length > 0;
+  return shopAsk<boolean>("shopBought", { item });
 }
 
 /** Doppelkauf: mindestens zwei VERSCHIEDENE Personen haben abgehakt. */
@@ -430,20 +446,7 @@ export interface ShoppingStoreGroup {
 }
 
 export function groupByStore(items: ShoppingItem[]): ShoppingStoreGroup[] {
-  const map = new Map<string, ShoppingItem[]>();
-  for (const it of items) {
-    if (it.removed) continue;
-    const store = (it.store ?? "").trim();
-    const bucket = map.get(store);
-    if (bucket) bucket.push(it);
-    else map.set(store, [it]);
-  }
-  const stores = Array.from(map.keys()).sort((a, b) => {
-    if (a === "") return 1; // „egal"-Fach ans Ende
-    if (b === "") return -1;
-    return a.localeCompare(b);
-  });
-  return stores.map((s) => ({ store: s, items: map.get(s)! }));
+  return shopAsk<ShoppingStoreGroup[]>("shopGroups", { items });
 }
 
 // ── Projektion aus dem Essensplan ─────────────────────────────────────────────
@@ -560,10 +563,9 @@ export function announceShoppingList(opts?: { silent?: boolean; scope?: Shopping
 function announceShoppingListTo(recipientDeviceIds: string[], silent = false, scope?: ShoppingScope): void {
   if (typeof window === "undefined") return;
   const me = myDeviceId(scope);
-  // 3301 (H5c): a profile's list without its keys here goes nowhere.
-  if (scope && !me) return;
-  const recipients = recipientDeviceIds.filter((id) => id && id !== me);
-  if (recipients.length === 0) return;
+  // 3301 (H5c): a profile's list without its keys here goes nowhere (the core says).
+  const to = shopAsk<{ to: string[]; gate: string[]; payload: ShoppingListPayload } | null>("shopAudience", { scope: scope ?? null, me, recipients: recipientDeviceIds });
+  if (!to) return;
   try {
     window.dispatchEvent(
       new CustomEvent(SHOPPING_SEND_EVENT, {
@@ -571,8 +573,8 @@ function announceShoppingListTo(recipientDeviceIds: string[], silent = false, sc
         // 3005ai: the roster spreads itself to every member — my row and my
         // „gekauft" marks carry my name only if every member may see it.
         detail: {
-          payload: shoppingPayloadWithOwnNameGated(buildShoppingPayload(scope), [...recipients, ...activeMembers(scope).map((m) => m.deviceId)]),
-          recipientDeviceIds: recipients, fromDeviceId: me, ...(silent ? { silent: true } : {}),
+          payload: shoppingPayloadWithOwnNameGated(to.payload, to.gate),
+          recipientDeviceIds: to.to, fromDeviceId: me, ...(silent ? { silent: true } : {}),
         },
       }),
     );
@@ -645,8 +647,7 @@ export interface PendingShoppingList {
 }
 
 function loadQueue(roomId: string): WithReceipt<PendingShoppingList>[] {
-  return loadCircleQueue<WithReceipt<PendingShoppingList>>(roomId, "shopping")
-    .filter((e) => !!e && typeof e === "object" && !!(e as PendingShoppingList).msg);
+  return shopAsk<WithReceipt<PendingShoppingList>[]>("shopQueueKeep", { items: loadCircleQueue<unknown>(roomId, "shopping") });
 }
 
 function writeQueue(roomId: string, items: WithReceipt<PendingShoppingList>[]): boolean {
@@ -682,10 +683,8 @@ export function addShoppingPending(roomId: string, msg: ShoppingListMessage, ack
  * `sent`: bedingungslos.
  */
 export function removeShoppingPending(roomId: string, sent?: ShoppingListPayload): void {
-  const items = loadQueue(roomId);
-  if (!items.length) return;
-  if (sent !== undefined && !items.some((e) => JSON.stringify(e.msg.payload) === JSON.stringify(sent))) return;
-  writeQueue(roomId, sent === undefined ? [] : items.filter((e) => JSON.stringify(e.msg.payload) !== JSON.stringify(sent)));
+  const next = shopAsk<WithReceipt<PendingShoppingList>[] | null>("shopAfterSend", { items: loadQueue(roomId), sent });
+  if (next) writeQueue(roomId, next);
 }
 
 /** Every pair room — of THIS device — with a waiting list. */
@@ -770,14 +769,15 @@ export function migrateLegacyShoppingPending(): number {
   let moved = 0;
   for (const name of listLocalKeys(SHOPPING_PENDING_PREFIX)) {
     const roomId = name.slice(SHOPPING_PENDING_PREFIX.length);
-    const me = ownIdentityForRoom(roomId)?.deviceId;
-    if (!me || !targetOfRoom(roomId)) continue;
-    const old = readLocalList<ShoppingListPayload>(name).filter((p) => !!p && typeof p === "object");
-    const newest = old[old.length - 1];
-    if (newest && !loadQueue(roomId).length
-      && !writeQueue(roomId, [{ msg: { _t: "shopping_list_post", senderDeviceId: me, payload: newest } }])) continue;
+    const me = ownIdentityForRoom(roomId)?.deviceId ?? null;
+    const target = me ? targetOfRoom(roomId) : null;
+    const step = shopAsk<{ skip: true } | { msg?: ShoppingListMessage; moved: boolean }>("shopLegacy", {
+      me, target, old: target ? readLocalList<unknown>(name) : [], queued: target ? loadQueue(roomId).length : 0,
+    });
+    if ("skip" in step) continue;
+    if (step.msg && !writeQueue(roomId, [{ msg: step.msg }])) continue;
     dropLocal(SHOPPING_PENDING_KEY(roomId));
-    if (newest) moved++;
+    if (step.moved) moved++;
   }
   return moved;
 }
@@ -796,17 +796,6 @@ export function applyShoppingItemRemove(id: string): boolean {
 
 /** The kinds of a profile's list that travel in their own tagged pot (3301 H5c). */
 export type IdentityShoppingKind = "item" | "pantry" | "member";
-
-type IdentityKindOps = {
-  load: (scope: string) => any[];
-  idOf: (entry: any) => string;
-  stampOf: (entry: any) => string;
-};
-const IDENTITY_KINDS: Record<IdentityShoppingKind, IdentityKindOps> = {
-  item: { load: (sc) => loadShoppingItems(sc), idOf: (i: ShoppingItem) => i.id, stampOf: shoppingItemChangedAt },
-  pantry: { load: (sc) => loadPantry(sc), idOf: (e: PantryEntry) => e.id, stampOf: (e) => e.updatedAt ?? "" },
-  member: { load: (sc) => loadShoppingMembers(sc), idOf: (m: ShoppingMember) => m.deviceId, stampOf: (m) => m.updatedAt ?? "" },
-};
 
 /** A profile's entry arriving from an own device, written into that identity's list. */
 export function applyIdentityShoppingUpsert(kind: IdentityShoppingKind, w: IdentityShoppingEntry<any>): boolean {
@@ -863,13 +852,12 @@ export function initShoppingListSync(): void {
 }
 
 function registerIdentityShoppingPot<T>(pot: ReturnType<typeof definePot<IdentityShoppingEntry<T>>>, kind: IdentityShoppingKind): void {
-  const { load, idOf, stampOf } = IDENTITY_KINDS[kind];
   registerSyncPot<IdentityShoppingEntry<T>>({
     pot,
     idOf: (w) => String(w.key ?? ""),
     updatedAtOf: (w) => String(w.updatedAt ?? ""),
     applyUpsert: (w) => applyIdentityShoppingUpsert(kind, w),
     applyRemove: (key) => applyIdentityShoppingRemove(kind, key),
-    readState: () => listShoppingScopes().flatMap((sc) => load(sc).map((e) => wrap(sc, idOf(e), e, stampOf(e)))),
+    readState: () => shopAsk<IdentityShoppingEntry<T>[]>("shopIdState", { kind }),
   });
 }

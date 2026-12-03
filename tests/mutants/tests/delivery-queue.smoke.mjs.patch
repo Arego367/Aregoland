@@ -105,12 +105,13 @@ diff --git a/core/src/transport/delivery/order.rs b/core/src/transport/delivery/
    if (item.kind === 'room_task_upsert') return manager.sendRoomTaskUpsert(room, { ...item.msg, ...o });
 --- a/src/app/lib/shopping-list.ts
 +++ b/src/app/lib/shopping-list.ts
-@@ -686,4 +686,3 @@
-   if (!items.length) return;
--  if (sent !== undefined && !items.some((e) => JSON.stringify(e.msg.payload) === JSON.stringify(sent))) return;
--  writeQueue(roomId, sent === undefined ? [] : items.filter((e) => JSON.stringify(e.msg.payload) !== JSON.stringify(sent)));
+@@ -685,5 +685,5 @@
+ export function removeShoppingPending(roomId: string, sent?: ShoppingListPayload): void {
+   const next = shopAsk<WithReceipt<PendingShoppingList>[] | null>("shopAfterSend", { items: loadQueue(roomId), sent });
+-  if (next) writeQueue(roomId, next);
 +  writeQueue(roomId, []); // mutant 4350c: clearing the sent version takes a newer one along
  }
+ 
 --- a/src/app/lib/pocket-money-requests.ts
 +++ b/src/app/lib/pocket-money-requests.ts
 @@ -214,3 +214,3 @@

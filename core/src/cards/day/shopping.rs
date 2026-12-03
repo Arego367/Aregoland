@@ -19,7 +19,8 @@
 //! around the store comes back in order: `shopChanged` (the change event),
 //! `shopSync` / `shopSyncRemove` (the hand-overs to the own devices) and
 //! `shopAnnounce` (the list to the household — that side is 3897an's).
-//! Grouping by store stays on the web: it sorts with the platform's collation.
+//! Grouping by store and the rules around the announcement and the waiting
+//! list are [`super::shopping_flow`]'s (4460ay).
 
 use crate::doors::{families, keys, LocalKey};
 use crate::js::JsObject;
@@ -838,7 +839,7 @@ pub fn query(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Opti
             let pantry = super::js::iterate_or_empty(g("pantry").as_ref())?;
             list(needed(g("meals").as_ref(), g("recipes").as_ref(), &pantry, g("today").as_ref())?)
         }
-        _ => return super::household::query(s, q, g),
+        _ => return super::shopping_flow::query(s, q, g),
     }))
 }
 

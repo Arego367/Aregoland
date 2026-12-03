@@ -387,8 +387,12 @@ console.log("── 12) shopping list: the roster spreads itself ──");
   ok("… my „gekauft\" mark without it, the other's kept [core]", out.items[0].boughtBy[0].name === "" && out.items[0].boughtBy[1].name === "Fam");
   ok("… stored list untouched", payload.members[0].name === "Aras" && payload.items[0].boughtBy[0].name === "Aras");
   ok("a family-only list keeps it", shoppingPayloadWithOwnNameGated(payload, [FAMILY]) === payload);
+  // 4460ay: whom it reaches and the gate's ids are the core's (`shopAudience`):
+  // the recipients and then every active member.
+  const flow = readFileSync(new URL("../core/src/cards/day/shopping_flow.rs", import.meta.url), "utf8");
   ok("announce sends the gated payload over the active members [core]",
-    /payload: shoppingPayloadWithOwnNameGated\(buildShoppingPayload\(scope\), \[\.\.\.recipients, \.\.\.activeMembers\(scope\)\.map\(\(m\) => m\.deviceId\)\]\)/.test(src("lib/shopping-list.ts")));
+    /payload: shoppingPayloadWithOwnNameGated\(to\.payload, to\.gate\)/.test(src("lib/shopping-list.ts"))
+    && /let mut gate = to\.clone\(\);\s*for m in s\.shop_active\(scope\)\? \{\s*gate\.push\(or_undef\(get\(Some\(&m\), "deviceId"\)\?\.cloned\(\)\)\);/.test(flow));
 }
 
 console.log("── 13) moments: per recipient ──");

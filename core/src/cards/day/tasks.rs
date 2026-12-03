@@ -191,6 +191,7 @@ pub struct Clock {
     days: Vec<(U16, Option<Jv>)>,
     parses: Vec<(U16, Option<f64>)>,
     provens: Vec<(U16, bool)>,
+    orders: Vec<(U16, f64)>,
     pub need: Vec<(&'static str, U16)>,
 }
 
@@ -214,6 +215,11 @@ impl Clock {
         for (k, x) in entries(o.get("provens")) {
             c.provens.push((u16s(&k), matches!(x, Jv::Bool(true))));
         }
+        for (k, x) in entries(o.get("orders")) {
+            if let Some(n) = num(&x) {
+                c.orders.push((u16s(&k), n));
+            }
+        }
         c
     }
 
@@ -225,6 +231,18 @@ impl Clock {
             None => {
                 self.ask("proven", t);
                 false
+            }
+        }
+    }
+
+    /// A store name's place in the platform's collation (4460ay), asked back
+    /// as `order` until handed in.
+    pub(crate) fn order(&mut self, t: &[u16]) -> Option<f64> {
+        match self.orders.iter().find(|(k, _)| k.as_slice() == t) {
+            Some((_, v)) => Some(*v),
+            None => {
+                self.ask("order", t);
+                None
             }
         }
     }
