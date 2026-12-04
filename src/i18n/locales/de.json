@@ -5755,6 +5755,24 @@
     },
     "root": {
       "inNest": "Im Nest"
+    },
+    "nestInvite": {
+      "title": "Platz auf einem Nest",
+      "from": "{{name}} hat dich eingeladen.",
+      "view": "Ansehen",
+      "viewAria": "Einladung von {{name}} ansehen",
+      "dialogBody": "{{name}} bietet dir Platz auf einem Nest an. Was du dort ablegst, ist verschlossen: Nur deine Geräte können es lesen, {{name}} nicht.",
+      "nestOf": "Nest von",
+      "share": "Platz für dich",
+      "sees": "{{name}} sieht",
+      "seesWhat": "deinen Namen, deinen Platz, ob du online bist",
+      "accepted": "Du bist jetzt Gast auf dem Nest von {{name}}. Deine Geräte legen deine Sachen dort verschlossen ab.",
+      "childNotice": "{{name}} hat dir Platz auf einem Nest gegeben. Deine Sachen liegen dort verschlossen: {{name}} sieht nur deinen Namen, wie viel Platz du belegst und ob du online bist.",
+      "someone": "Jemand",
+      "failHeld": "Der Platz wartet noch auf eine Freigabe. Danach nimmt dein Gerät ihn von selbst.",
+      "failUnreachable": "Das Nest von {{name}} ist gerade nicht erreichbar. Versuch es gleich noch einmal.",
+      "failGone": "Diese Einladung gilt nicht mehr. {{name}} kann dich neu einladen.",
+      "failOther": "Das hat nicht geklappt. Versuch es gleich noch einmal."
     }
   },
   "spaceCloud": {

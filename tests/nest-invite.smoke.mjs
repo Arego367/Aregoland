@@ -15,6 +15,8 @@
 //     marked, and is taken on the retry; a gone claim adds nothing unless an
 //     own device holds the place; a child's place is taken by itself; the
 //     owner's app says yes only to the held place it opened for that child.
+//   • 5739: a child's place taken by itself shows its Wolke notice until
+//     „Ausblenden"; an adult's never does.
 //
 // Runs as:  npx tsx tests/nest-invite.smoke.mjs
 
@@ -172,6 +174,13 @@ ni.takeNestInvite(gOffer("g5", { child: true }), T);
 for (let i = 0; i < 20 && !claims.includes("g5"); i++) await new Promise((r) => setTimeout(r, 10));
 await new Promise((r) => setTimeout(r, 20));
 ok(claims.includes("g5") && own.some((e) => e.placeId === "g5"), "a child's device takes a child's place by itself");
+
+// 5739: the child's Wolke notice — stands for a place taken by itself, never for an adult's, until „Ausblenden".
+ok(ni.childNestNotices().map((h) => h.placeId).join() === "g5", "a child's place taken by itself has its notice; an adult's accepted place has none");
+ok(ni.hideChildNestNotice(gid("g1")) === false, "an adult's place has no notice to hide");
+ok(ni.hideChildNestNotice(gid("g5")) === true && ni.childNestNotices().length === 0, "„Ausblenden\" hides the child's notice");
+ok(!!ni.heldNestInvite(gid("g5"))?.noticeHiddenAt && ni.heldNestInvite(gid("g5"))?.answer === "accepted", "the hide stays on the entry (travels to the own devices), the place stays accepted");
+ok(ni.hideChildNestNotice(gid("g5")) === false, "a hidden notice is not hidden twice");
 
 // Owner as guardian (D3).
 const kid = await ni.inviteToNest({ contactDeviceId: "AL-KID-1", name: "Kid", child: true, share: null, ownerName: "Anna", ownerDeviceId: "AL-ANNA-1" });

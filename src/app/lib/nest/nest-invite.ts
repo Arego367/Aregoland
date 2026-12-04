@@ -95,6 +95,8 @@ export interface HeldNestInvite extends NestInvite {
   answer?: "accepted" | "declined";
   /** 5738: accepted, but our server holds the place's link (a child's new device waits for the guardian) — tried again. */
   heldAt?: string;
+  /** 5739: a child's place taken by itself — the child hid the Wolke's notice of it (on every own device). */
+  noticeHiddenAt?: string;
   updatedAt: string;
 }
 
@@ -249,6 +251,30 @@ export function answerNestInvite(id: string, answer: "accepted" | "declined", no
     fire(NEST_INVITE_ANSWER_SEND_EVENT, { answer: msg, ownerDeviceId: next.ownerDeviceId });
   }
   return next;
+}
+
+/**
+ * 5739: a child's places its device took by itself whose notice still stands
+ * at the top of the Wolke (the child has not hidden it), oldest first.
+ */
+export function childNestNotices(now: number = Date.now()): HeldNestInvite[] {
+  return readHeld()
+    .filter((h) => isHeld(h, now) && h.child && h.answer === "accepted" && !h.noticeHiddenAt)
+    .sort((a, b) => a.sentAt.localeCompare(b.sentAt));
+}
+
+/** 5739: „Ausblenden" of a child's place notice — here and, through the pot, on every own device. `false`: not stored. */
+export function hideChildNestNotice(id: string, now: number = Date.now()): boolean {
+  const all = readHeld();
+  const idx = all.findIndex((h) => h.id === id && isHeld(h, now) && h.child && h.answer === "accepted" && !h.noticeHiddenAt);
+  if (idx < 0) return false;
+  const at = new Date(ask<number>("stamp", { updatedMs: Date.parse(all[idx].updatedAt), now })).toISOString();
+  const next: HeldNestInvite = { ...all[idx], noticeHiddenAt: at, updatedAt: at };
+  const out = [...all];
+  out[idx] = next;
+  if (!writeHeld(out)) return false;
+  syncUpsert(POT_HELD, next);
+  return true;
 }
 
 /** Drop every held offer past its `until` — on this device only, each device does it itself. Returns how many went. */

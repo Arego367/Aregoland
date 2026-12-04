@@ -105,6 +105,7 @@ import AddNestCard from '@/app/components/settings/AddNestCard';
 import NestPage, { NestRootCard } from '@/app/components/cloud/NestPage';
 import NestAreaPage, { NestAreaRows, type NestByteArea } from '@/app/components/cloud/NestAreaPage';
 import CloudAddPage from '@/app/components/cloud/CloudAddPage';
+import NestInviteGuestView from '@/app/components/cloud/NestInviteGuestView';
 import AddEntryButton from '@/app/components/AddEntryButton';
 import ListRow from '@/app/components/ListRow';
 import SettingsCard from '@/app/components/SettingsCard';
@@ -1581,6 +1582,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           </div>
         )}
         </LiveRegion>
+
+        {/* 5739: a Nest invitation at the top of the Wolke root — the offer's
+            card and dialog, the notice after „Annehmen", a child's notice. */}
+        {owner && !showTrash && currentParentId === null && <NestInviteGuestView />}
 
         {/* 5121 (4225w): the Wolke root with a Nest — the Nest card, the groups
             „Im Nest" and „Deine Geräte", the root's own entries, Papierkorb,
