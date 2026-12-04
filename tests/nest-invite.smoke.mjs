@@ -10,6 +10,11 @@
 //     notes it, hands it to the outbox; a decline withdraws the place only
 //     from the person it went to, only while it is still an invitation —
 //     never an active place (that DELETE would start its removal).
+//   • 5738 accept: the guest's claim puts the place into the own Nest list
+//     with the guest marker and answers the offer; a held claim stays open,
+//     marked, and is taken on the retry; a gone claim adds nothing unless an
+//     own device holds the place; a child's place is taken by itself; the
+//     owner's app says yes only to the held place it opened for that child.
 //
 // Runs as:  npx tsx tests/nest-invite.smoke.mjs
 
@@ -104,6 +109,83 @@ ok(await ni.takeNestInviteAnswer(ans("place1"), "AL-BEN-1") === "withdrawn" && c
 await ni.inviteToNest({ contactDeviceId: "AL-BEN-1", name: "Ben", child: false, share: null, ownerName: "Anna", ownerDeviceId: "AL-ANNA-1" });
 state.set("place2", "active");
 ok(await ni.takeNestInviteAnswer(ans("place2"), "AL-BEN-1") === "claimed" && calls.filter((c) => c[0] === "withdraw").length === 1, "an active place is never removed by a decline");
+
+// ── 5738: accepting — the guest claims; the owner's app says yes to a child's held place ──
+const own = [{ url: "http://10.0.0.9:8765", deviceId: "AL-MYNEST" }];
+const claims = [];
+const claimAnswer = new Map();
+const approvals = [];
+let holds = [];
+let kidIsBen = true;
+const baseDoors = {
+  endpoints: () => own.map((e) => ({ url: e.url, deviceId: e.deviceId ?? null })),
+  async open(nest, body) {
+    const id = `place${++placeNo}`;
+    state.set(id, "invited");
+    return { ok: true, place: { id, tag: "t".repeat(24), claim: "k".repeat(43), deviceId: `AL-P-${id}`, publicKeyJwk: { kty: "EC" }, keyHalf: "h", share: body.share, until: Date.now() + 7 * DAY } };
+  },
+  async stateOf(_nest, placeId) { return state.get(placeId) ?? null; },
+  async withdraw(_nest, placeId) { state.delete(placeId); return true; },
+  samePerson: (deviceId, contact) => kidIsBen && contact === "AL-KID-1" && deviceId === "AL-KID-OLD",
+  async claim(invite) {
+    claims.push(invite.placeId);
+    const a = claimAnswer.get(invite.placeId);
+    if (a === "throw") throw new Error("not reached");
+    return a ?? { status: 200, ok: true, error: null };
+  },
+  addEndpoint(ep) { own.push(ep); return true; },
+  async childHolds() { return holds; },
+  async approve(hold) { approvals.push(hold.deviceId); return true; },
+};
+ni.setNestPlaceDoors(baseDoors);
+const T = Date.now();
+const gOffer = (placeId, extra = {}) => offer(placeId, { until: T + 7 * DAY, sentAt: new Date(T).toISOString(), ...extra });
+const gid = (placeId) => ni.nestInviteId("http://192.168.1.20:8765", placeId);
+
+ni.takeNestInvite(gOffer("g1"), T);
+ok(await ni.acceptNestInvite(gid("g1")) === "taken", "an accepted offer is claimed");
+const g1 = own.find((e) => e.placeId === "g1");
+ok(g1 && g1.url === "http://192.168.1.20:8765/" && g1.deviceId === "AL-PLACE-g1" && g1.guest === true && g1.ownerName === "Anna", "the place is in the own Nest list: owner's address, place's id, guest marker, owner's name");
+ok(ni.heldNestInvite(gid("g1"))?.answer === "accepted" && !ni.openNestInvites().some((h) => h.placeId === "g1"), "the offer is answered on every own device");
+ok(await ni.acceptNestInvite(gid("g1")) === "no_invite" && claims.filter((c) => c === "g1").length === 1, "an accepted offer is not claimed again");
+
+claimAnswer.set("g2", { status: 409, ok: false, error: "link_refused" });
+ni.takeNestInvite(gOffer("g2"), T);
+ok(await ni.acceptNestInvite(gid("g2")) === "held", "our server holds the place's link: held");
+ok(!!ni.heldNestInvite(gid("g2"))?.heldAt && ni.openNestInvites().some((h) => h.placeId === "g2"), "held: marked, still open, not in the list");
+ok(!own.some((e) => e.placeId === "g2"), "a held place is not in the list");
+claimAnswer.delete("g2");
+ok(await ni.retryHeldNestClaims() === 1 && own.some((e) => e.placeId === "g2"), "after the guardian's yes the held claim is tried again and taken");
+
+claimAnswer.set("g3", { status: 410, ok: false, error: "claim_gone" });
+ni.takeNestInvite(gOffer("g3"), T);
+ok(await ni.acceptNestInvite(gid("g3")) === "gone" && ni.openNestInvites().some((h) => h.placeId === "g3"), "a gone claim adds nothing");
+own.push({ url: "http://192.168.1.20:8765/", deviceId: "AL-PLACE-g3", guest: true, placeId: "g3", ownerName: "Anna" });
+ok(await ni.acceptNestInvite(gid("g3")) === "taken" && !ni.openNestInvites().some((h) => h.placeId === "g3"), "gone, but another own device already holds the place: taken");
+
+claimAnswer.set("g4", "throw");
+ni.takeNestInvite(gOffer("g4"), T);
+ok(await ni.acceptNestInvite(gid("g4")) === "unreachable" && ni.openNestInvites().some((h) => h.placeId === "g4"), "the Nest out of reach: the offer stays open");
+ok(await ni.retryHeldNestClaims() === 0 && claims.filter((c) => c === "g4").length === 1, "an adult's offer that was not held is not tried by itself");
+
+ni.takeNestInvite(gOffer("g5", { child: true }), T);
+for (let i = 0; i < 20 && !claims.includes("g5"); i++) await new Promise((r) => setTimeout(r, 10));
+await new Promise((r) => setTimeout(r, 20));
+ok(claims.includes("g5") && own.some((e) => e.placeId === "g5"), "a child's device takes a child's place by itself");
+
+// Owner as guardian (D3).
+const kid = await ni.inviteToNest({ contactDeviceId: "AL-KID-1", name: "Kid", child: true, share: null, ownerName: "Anna", ownerDeviceId: "AL-ANNA-1" });
+const adult = await ni.inviteToNest({ contactDeviceId: "AL-KID-1", name: "Kid", child: false, share: null, ownerName: "Anna", ownerDeviceId: "AL-ANNA-1" });
+ok(kid.ok && adult.ok && ni.sentNestInvites().some((s) => s.deviceId === kid.invite.deviceId && s.child === true), "the note keeps the place's id and the child flag");
+holds = [
+  { deviceId: kid.invite.deviceId, childId: "AL-KID-OLD", state: "pending" },
+  { deviceId: adult.invite.deviceId, childId: "AL-KID-OLD", state: "pending" },
+  { deviceId: "AL-SOME-PHONE", childId: "AL-KID-OLD", state: "pending" },
+];
+kidIsBen = false;
+ok(await ni.approveChildNestPlaces() === 0 && approvals.length === 0, "a hold of another person's child: no yes");
+kidIsBen = true;
+ok(await ni.approveChildNestPlaces() === 1 && approvals.join() === kid.invite.deviceId, "only the child's own place gets the yes — not an adult's place, not another device");
 
 console.log(fail ? `nest-invite: ${fail} red, ${pass} green` : `nest-invite: all ${pass} green`);
 process.exit(fail ? 1 : 0);

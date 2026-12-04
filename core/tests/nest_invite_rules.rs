@@ -50,3 +50,36 @@ fn the_id_is_the_origin_and_the_place() {
     assert_eq!(origin("file:///etc"), None);
     assert_eq!(invite_id("http://192.168.1.20:8765/", "p1"), Some("http://192.168.1.20:8765#p1".into()));
 }
+
+/// 5738: the Nest's answer to a claim.
+#[test]
+fn a_claims_answer_reads_as_one_verdict() {
+    use aregoland_core::cards::cloud::nest_invite::claim_verdict;
+    assert_eq!(claim_verdict(200.0, true, None), "taken");
+    assert_eq!(claim_verdict(200.0, false, None), "refused", "200 without ok is no place");
+    assert_eq!(claim_verdict(409.0, false, Some("link_refused")), "held", "the server holds the place's link");
+    assert_eq!(claim_verdict(409.0, false, Some("claiming")), "busy");
+    assert_eq!(claim_verdict(429.0, false, Some("too_many_auth_failures")), "busy");
+    assert_eq!(claim_verdict(410.0, false, Some("claim_expired")), "gone");
+    assert_eq!(claim_verdict(410.0, false, Some("claim_gone")), "gone");
+    assert_eq!(claim_verdict(401.0, false, Some("unauthorized")), "gone", "the claim's key is no longer there");
+    assert_eq!(claim_verdict(400.0, false, Some("storage_proof_required")), "refused");
+    assert_eq!(claim_verdict(409.0, false, Some("other")), "refused");
+}
+
+/// 5738 (D3): the owner's app says yes by itself only to the place it opened for a child.
+#[test]
+fn only_a_childs_own_place_is_approved() {
+    use aregoland_core::cards::cloud::nest_invite::approvals;
+    let note = |dev: &str, child: bool, withdrawn: bool| json!({
+        "id": format!("http://192.168.1.20:8765#{dev}"), "placeId": dev, "nest": "http://192.168.1.20:8765/",
+        "contactDeviceId": "AL-KID-1", "until": NOW + 86_400_000.0, "deviceId": format!("AL-{dev}"),
+        "child": child, "withdrawn": withdrawn, "updatedAt": "2026-12-02T20:00:00.000Z",
+    });
+    let notes = json!([note("p1", true, false), note("p2", false, false), note("p3", true, true)]);
+    let hold = |dev: &str, state: &str| json!({ "deviceId": dev, "childId": "AL-KID-OLD", "state": state });
+    let holds = json!([hold("AL-p1", "pending"), hold("AL-p2", "pending"), hold("AL-p3", "pending"), hold("AL-p1", "unconfirmed"), hold("AL-other", "pending")]);
+    assert_eq!(approvals(&holds, &notes, NOW), json!([{ "deviceId": "AL-p1", "childId": "AL-KID-OLD", "contactDeviceId": "AL-KID-1" }]));
+    assert_eq!(approvals(&holds, &notes, NOW + 2.0 * 86_400_000.0), json!([]), "a note past its until approves nothing");
+    assert_eq!(approvals(&json!(null), &notes, NOW), json!([]));
+}

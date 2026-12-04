@@ -230,6 +230,24 @@ export async function nestFetch(
 }
 
 /**
+ * 5738: the guest's claim of a place on SOMEONE ELSE's Nest
+ * (`POST /nest/place/claim`, `X-Nest-Place: <tag>`). Plain, not through
+ * {@link nestFetch}: the sealed door routes by key, and this account's key is
+ * not on that Nest before the claim; no bearer either (the claim's key opens
+ * the body, daemon byte-server.js `claimDoor`). `sealedBody` is already sealed
+ * with the claim's key by the caller (nest-invite.ts); the answer comes sealed
+ * the same way. Throws when the Nest is out of reach.
+ */
+export async function nestClaimFetch(nestUrl: string, tag: string, sealedBody: Uint8Array): Promise<Response> {
+  return fetch(`${nestUrl.replace(/\/+$/, "")}/nest/place/claim`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream", "X-Nest-Place": tag },
+    body: sealedBody as BlobPart as BodyInit,
+    signal: AbortSignal.timeout(30_000),
+  });
+}
+
+/**
  * 4354e: when a browser page holds no line to the Nest yet, the next round asks
  * again after this long (the line comes up with the byte transport's mesh).
  */

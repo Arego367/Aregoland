@@ -14,12 +14,19 @@
 //!   the same on every device whatever path or slash the address carried;
 //! * `held` / `sent` — the guest's and the owner's pot entries (the offer plus
 //!   `id`, `answer?`, `updatedAt`; the note `id`, `placeId`, `nest`,
-//!   `contactDeviceId`, `until`, `withdrawn?`, `updatedAt`), each gone at its
+//!   `contactDeviceId`, `until`, `withdrawn?`, `deviceId?` and `child?` (the
+//!   place's own id and the child flag, 5738), `updatedAt`; the guest's entry
+//!   may carry `heldAt`, a claim our server held, 5738), each gone at its
 //!   `until`;
 //! * `take` — an incoming offer against the held ids: `new`, `have` (already
 //!   held, answered or not — never opened again) or `refuse`;
 //! * `stamp` — the time of a change that must win over the entry it replaces
 //!   (strictly later than its `updatedAt`, never before now);
+//! * `claimed` — what the Nest's answer to the guest's claim means (5738):
+//!   `taken`, `held` (our server holds the place's link — a child's device
+//!   waits for the guardian), `busy`, `gone` or `refused`;
+//! * `approve` — the held devices the owner's app says yes to by itself
+//!   (5738 D3): a pending hold whose id is the place of an open child's note;
 //! * `verdict` — what becomes of a decline: `unknown` (no note of an offer),
 //!   `stranger` (not from the person it went to), `withdrawn` (done before),
 //!   then `ask` (read the place's state), and with the state: `claimed`
@@ -154,6 +161,10 @@ fn held_ok(o: &Value, now: f64) -> bool {
             None => true,
             Some(a) => matches!(a.as_str(), Some("accepted" | "declined")),
         }
+        && match o.get("heldAt") {
+            None => true,
+            Some(h) => h.as_str().is_some_and(iso),
+        }
         && updated_ok(o)
 }
 
@@ -168,7 +179,61 @@ fn sent_ok(o: &Value, now: f64) -> bool {
             None => true,
             Some(w) => w.is_boolean(),
         }
+        && match o.get("deviceId") {
+            None => true,
+            Some(_) => text(o, "deviceId", 128).is_some(),
+        }
+        && match o.get("child") {
+            None => true,
+            Some(c) => c.is_boolean(),
+        }
         && updated_ok(o)
+}
+
+/// 5738: what the Nest's answer to a claim means for the guest's entry.
+/// `taken` (200 and `ok`): the place is the guest's — add it to the own list;
+/// `held` (409 `link_refused`): our server did not take the place's link yet —
+/// a child's new storage device waits for the guardian's yes (1951b), or a
+/// stale voucher — the claim stays good, try again when the hold changes;
+/// `busy` (409 `claiming`, 429): another try is running or the brake is on —
+/// later; `gone` (410, 401: the claim's key is no longer there): claimed by
+/// another own device, withdrawn or past its time — nothing to do here;
+/// `refused`: anything else (a broken request) — the entry stays open.
+pub fn claim_verdict(status: f64, ok: bool, error: Option<&str>) -> &'static str {
+    match (status as u32, ok, error) {
+        (200, true, _) => "taken",
+        (409, _, Some("link_refused")) => "held",
+        (409, _, Some("claiming")) | (429, ..) => "busy",
+        (410, ..) | (401, ..) => "gone",
+        _ => "refused",
+    }
+}
+
+/// 5738 (D3): the held devices the owner's app may say yes to by itself —
+/// each `pending` hold whose device id is the place of an open note for a
+/// child's place (not withdrawn, not past `until`). Answers
+/// `[{ deviceId, childId, contactDeviceId }]`; the web then checks that the
+/// child is the person the place was offered to (its delivery index).
+pub fn approvals(holds: &Value, notes: &Value, now: f64) -> Value {
+    let notes: Vec<&Value> = notes
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|n| sent_ok(n, now) && n.get("withdrawn") != Some(&Value::Bool(true)) && n.get("child") == Some(&Value::Bool(true)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for h in holds.as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        if h.get("state").and_then(Value::as_str) != Some("pending") {
+            continue;
+        }
+        let (Some(dev), Some(child)) = (text(h, "deviceId", 128), text(h, "childId", 128)) else { continue };
+        if let Some(n) = notes.iter().find(|n| text(n, "deviceId", 128) == Some(dev)) {
+            out.push(serde_json::json!({ "deviceId": dev, "childId": child, "contactDeviceId": n.get("contactDeviceId").cloned().unwrap_or(Value::Null) }));
+        }
+    }
+    Value::Array(out)
 }
 
 pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
@@ -206,6 +271,18 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
                 let have = ids.as_array().is_some_and(|a| a.iter().any(|x| x.as_str() == Some(id.as_str())));
                 Value::String(if have { "have" } else { "new" }.into())
             }
+        }
+        "claimed" => {
+            let status = num(m, "status")?;
+            let ok = m.bool("ok").map_err(bad)?;
+            let error = m.opt_string("error").map_err(bad)?;
+            Value::String(claim_verdict(status, ok, error.as_deref()).into())
+        }
+        "approve" => {
+            let holds = json(m, "holds")?;
+            let notes = json(m, "notes")?;
+            let now = num(m, "now")?;
+            approvals(&holds, &notes, now)
         }
         "stamp" => {
             let updated = num(m, "updatedMs")?;

@@ -17,7 +17,8 @@
 //!   form, nothing new when it already carries it; `lineBuild`);
 //! * another device's address list, cleaned (`clean`: http(s) only — the
 //!   protocol as the platform's `new URL` reads it is handed in — each once,
-//!   at most 300 characters, a device id up to 100, at most 20).
+//!   at most 300 characters, a device id up to 100, at most 20; a guest
+//!   place's marker `guest` + `placeId` + `ownerName` kept together, 5738).
 //!
 //! What stays on the web: WebCrypto (the signatures and their checks, the
 //! device id of a key), the account key, the stores, the sync pot.
@@ -33,6 +34,13 @@ use crate::viewmodel::CoreError;
 pub const MAX_ENDPOINTS: usize = 20;
 const MAX_URL: usize = 300;
 const MAX_DEVICE_ID: usize = 100;
+/// 5738: the owner's name on a guest place's entry (as the invitation's, 200 characters).
+const MAX_OWNER_NAME: usize = 200;
+
+/// 5738: a place id on a Nest — 1 to 64 of `A-Z a-z 0-9 _ -` (as the invitation's).
+fn place_token(p: &[u16]) -> bool {
+    (1..=64).contains(&p.len()) && p.iter().all(|&c| c < 128 && ((c as u8).is_ascii_alphanumeric() || c == b'_' as u16 || c == b'-' as u16))
+}
 
 fn bad(e: String) -> CoreError {
     CoreError::Format(e)
@@ -250,6 +258,18 @@ fn clean(value: Option<&Jv>, protos: Option<&Jv>) -> Option<Jv> {
         o.set("url", Jv::Str(url.to_vec()));
         if let Some(d) = str_of(e.get("deviceId")).filter(|d| d.len() <= MAX_DEVICE_ID) {
             o.set("deviceId", Jv::Str(d.to_vec()));
+        }
+        // 5738: a place on someone else's Nest keeps its marker — `guest`, the
+        // place's id there and the owner's name — so every own device tells it
+        // from an own Nest (5740f). Only all three together, else none.
+        if let (Some(Jv::Bool(true)), Some(p), Some(n)) = (
+            e.get("guest"),
+            str_of(e.get("placeId")).filter(|p| place_token(p)),
+            str_of(e.get("ownerName")).filter(|n| n.len() <= MAX_OWNER_NAME),
+        ) {
+            o.set("guest", Jv::Bool(true));
+            o.set("placeId", Jv::Str(p.to_vec()));
+            o.set("ownerName", Jv::Str(n.to_vec()));
         }
         out.push(Jv::Obj(o));
         if out.len() >= MAX_ENDPOINTS {

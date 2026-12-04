@@ -93,6 +93,8 @@ export interface NestInviteAnswer {
 export interface HeldNestInvite extends NestInvite {
   id: string;
   answer?: "accepted" | "declined";
+  /** 5738: accepted, but our server holds the place's link (a child's new device waits for the guardian) — tried again. */
+  heldAt?: string;
   updatedAt: string;
 }
 
@@ -106,7 +108,31 @@ export interface SentNestInvite {
   until: number;
   /** Set once the place was withdrawn after a decline. */
   withdrawn?: boolean;
+  /** 5738: the place's own device id and the child flag — a child's held place is said yes to by itself (D3). */
+  deviceId?: string;
+  child?: boolean;
   updatedAt: string;
+}
+
+/**
+ * 5738: the guest place in the guest's own Nest list — the owner's Nest
+ * address and the place's own device id (requests go through the sealed door,
+ * which routes by key), with the marker the guest's view tells it by (5740f):
+ * `guest`, the place's id on that Nest and the owner's name from the offer.
+ */
+export interface GuestNestEndpoint {
+  url: string;
+  deviceId: string;
+  guest: true;
+  placeId: string;
+  ownerName: string;
+}
+
+/** A guardian's held device as the server lists it (device-hold.ts `ChildDeviceHold`). */
+export interface HeldChildDevice {
+  deviceId: string;
+  childId: string;
+  state: "pending" | "unconfirmed";
 }
 
 /** Does an offer have the shape the Nest gave it, and is it still good at `now`? */
@@ -276,6 +302,19 @@ export interface NestPlaceDoors {
   withdraw(nest: string, placeId: string): Promise<boolean>;
   /** Is `deviceId` a device of the same person as `contactDeviceId`? */
   samePerson(deviceId: string, contactDeviceId: string): boolean;
+  /**
+   * 5738, guest: `POST /nest/place/claim` on the owner's Nest (`X-Nest-Place`:
+   * the tag, the body sealed with the claim's key) carrying this account's
+   * byte material, hash and this device's storage voucher for the place's id.
+   * The Nest's answer, opened; throws when the Nest is out of reach.
+   */
+  claim(invite: NestInvite): Promise<{ status: number; ok: boolean; error: string | null }>;
+  /** 5738, guest: put the place into the own Nest list (it travels to the own devices). `false`: not stored. */
+  addEndpoint(ep: GuestNestEndpoint): boolean;
+  /** 5738, owner as guardian: the held devices of the own children (null: no answer). */
+  childHolds(): Promise<HeldChildDevice[] | null>;
+  /** 5738, owner as guardian: say yes to one. */
+  approve(hold: { childId: string; deviceId: string }): Promise<boolean>;
 }
 
 let doors: NestPlaceDoors | null = null;
@@ -287,13 +326,14 @@ export function setNestPlaceDoors(d: NestPlaceDoors | null): void {
 
 async function realDoors(): Promise<NestPlaceDoors> {
   if (doors) return doors;
-  const [{ getNestByteTransport }, { nestFetch }, crypto, { getAccountSecret }, { getEudiHash }, { buildDeliveryIndex }] = await Promise.all([
+  const [{ getNestByteTransport }, { nestFetch, nestClaimFetch }, crypto, { getAccountSecret }, { getEudiHash, loadIdentity, signStorageVoucher }, { buildDeliveryIndex }, holds] = await Promise.all([
     import("@/app/lib/nest/nest-byte-transport"),
     import("@/app/lib/nest/nest-auth"),
     import("@/app/lib/nest/nest-byte-crypto"),
     import("@/app/auth/account-secret"),
     import("@/app/auth/identity"),
     import("@/app/lib/delivery-targets"),
+    import("@/app/lib/device-hold"),
   ]);
   const material = async () => {
     const secret = getAccountSecret();
@@ -339,6 +379,42 @@ async function realDoors(): Promise<NestPlaceDoors> {
     },
     samePerson(deviceId, contactDeviceId) {
       return buildDeliveryIndex().devicesOf(contactDeviceId).includes(deviceId);
+    },
+    async claim(invite) {
+      const self = loadIdentity();
+      const secret = getAccountSecret();
+      const hash = getEudiHash();
+      if (!self || !secret || !hash) throw new Error("nest-invite: no identity, account secret or account hash on this device");
+      // The claim's key is derived from the claim as an account's from its secret (daemon deriveNestByteMaterial).
+      const claimKey = (await crypto.deriveNestByteMaterial(hash, invite.claim)).key;
+      const body = {
+        // 4307g: the place gets this account's byte key + token, never the secret.
+        ...(await crypto.nestMaterialWire(hash, secret)),
+        eudi_hash: hash,
+        // 5670b: our server links the place's own id as a storage device of
+        // this account only with a person device's voucher for that id.
+        storage_proof: await signStorageVoucher(self, invite.deviceId, hash),
+      };
+      const res = await nestClaimFetch(invite.nest, invite.tag, await crypto.sealPiece(claimKey, new TextEncoder().encode(JSON.stringify(body))));
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const plain = await crypto.openPiece(claimKey, bytes).catch(() => null);
+      let answer: { ok?: unknown; error?: unknown } | null = null;
+      try { answer = JSON.parse(new TextDecoder().decode(plain ?? bytes)) as { ok?: unknown; error?: unknown }; } catch { answer = null; }
+      return { status: res.status, ok: answer?.ok === true, error: typeof answer?.error === "string" ? answer.error : null };
+    },
+    addEndpoint(ep) {
+      const t = getNestByteTransport();
+      // An entry under the same address without a device id, or this place's, is replaced; any other stays.
+      const rest = t.getEndpoints().filter((e) => !(e.url === ep.url && (!e.deviceId || e.deviceId === ep.deviceId)));
+      if (rest.some((e) => e.url === ep.url)) return false;
+      return t.setEndpoints([...rest, ep]);
+    },
+    async childHolds() {
+      const list = await holds.fetchChildDeviceHolds();
+      return list ? list.map((h) => ({ deviceId: h.deviceId, childId: h.childId, state: h.state })) : null;
+    },
+    async approve(hold) {
+      return (await holds.answerChildDeviceHold(hold, true)).ok;
     },
   });
 }
@@ -387,7 +463,7 @@ export async function inviteToNest(opts: {
     }
     const note: SentNestInvite = {
       id: nestInviteId(ep.url, p.id), placeId: p.id, nest: ep.url, contactDeviceId: opts.contactDeviceId,
-      until: p.until, updatedAt: invite.sentAt,
+      until: p.until, deviceId: p.deviceId, child: opts.child, updatedAt: invite.sentAt,
     };
     if (!putSent(note, now)) {
       // Without the note no own device could take the answer: no offer.
@@ -434,6 +510,120 @@ export async function takeNestInviteAnswer(raw: unknown, senderDeviceId: string,
   const at = ask<number>("stamp", { updatedMs: Date.parse(note.updatedAt), now });
   putSent({ ...note, withdrawn: true, updatedAt: new Date(at).toISOString() }, now);
   return "withdrawn";
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Accepting (5738; plan 5594c, ceo 5594d D3) — the guest claims, the owner's
+ * app says yes to a child's held place by itself
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * What became of an accept: the core's reading of the Nest's answer
+ * (`taken`, `held`, `busy`, `gone`, `refused`), or `unreachable` (the Nest did
+ * not answer), `not_stored` (claimed, but the own Nest list refused it),
+ * `no_invite` (no open offer under that id).
+ */
+export type NestAcceptResult = "taken" | "held" | "busy" | "gone" | "refused" | "unreachable" | "not_stored" | "no_invite";
+
+const claiming = new Set<string>();
+
+/** The place as an entry of the guest's own Nest list. */
+export function guestEndpointOf(i: NestInvite): GuestNestEndpoint {
+  return { url: i.nest, deviceId: i.deviceId, guest: true, placeId: i.placeId, ownerName: String(i.ownerName ?? "") };
+}
+
+/** Note on the entry that our server holds the place's link — once; travels, so every own device tries again. */
+function markHeld(id: string, now: number): void {
+  const all = readHeld();
+  const idx = all.findIndex((h) => h.id === id && isHeld(h, now) && !h.answer && !h.heldAt);
+  if (idx < 0) return;
+  const at = new Date(ask<number>("stamp", { updatedMs: Date.parse(all[idx].updatedAt), now })).toISOString();
+  const next: HeldNestInvite = { ...all[idx], heldAt: at, updatedAt: at };
+  const out = [...all];
+  out[idx] = next;
+  if (writeHeld(out)) syncUpsert(POT_HELD, next);
+}
+
+/**
+ * The guest accepts an open offer: claims the place on the owner's Nest
+ * (this account's byte material and hash, this device's storage voucher for
+ * the place's own id), puts it into the own Nest list and closes the offer on
+ * every own device. A held claim (a child's new storage device waits for the
+ * guardian, 1951b) stays open, marked `heldAt`, and is tried again when the
+ * hold changes ({@link retryHeldNestClaims}).
+ */
+export async function acceptNestInvite(id: string, now: number = Date.now()): Promise<NestAcceptResult> {
+  const invite = readHeld().find((h) => h.id === id && isHeld(h, now) && !h.answer) ?? null;
+  if (!invite) return "no_invite";
+  if (claiming.has(id)) return "busy";
+  claiming.add(id);
+  try {
+    const d = await realDoors();
+    let answer: Awaited<ReturnType<NestPlaceDoors["claim"]>>;
+    try {
+      answer = await d.claim(invite);
+    } catch {
+      return "unreachable";
+    }
+    const verdict = ask<"taken" | "held" | "busy" | "gone" | "refused">("claimed", { status: answer.status, ok: answer.ok, error: answer.error });
+    const ownList = () => d.endpoints().some((e) => e.deviceId === invite.deviceId);
+    if (verdict === "taken" || (verdict === "gone" && ownList())) {
+      // `gone` with the place already in the list: another own device claimed it first.
+      if (!ownList() && !d.addEndpoint(guestEndpointOf(invite))) return "not_stored";
+      answerNestInvite(id, "accepted", Math.max(now, Date.now()));
+      return "taken";
+    }
+    if (verdict === "held") markHeld(id, now);
+    return verdict;
+  } finally {
+    claiming.delete(id);
+  }
+}
+
+/**
+ * Try again what waits: every open offer our server held (`heldAt`), and a
+ * child's place, which the child's device takes by itself (Nest decision D).
+ * `childOnly`: only a child's offers not yet tried (a new offer came in).
+ */
+const childTried = new Set<string>();
+export async function retryHeldNestClaims(opts: { childOnly?: boolean } = {}, now: number = Date.now()): Promise<number> {
+  let taken = 0;
+  for (const h of openNestInvites(now)) {
+    const due = opts.childOnly ? h.child && !h.heldAt && !childTried.has(h.id) : !!h.heldAt || h.child;
+    if (!due) continue;
+    if (h.child) childTried.add(h.id);
+    if ((await acceptNestInvite(h.id, now)) === "taken") taken++;
+  }
+  return taken;
+}
+
+/**
+ * D3, the owner's side as the child's guardian: our server holds a child's
+ * new storage device for the guardian's yes — also the place this account
+ * opened for the child. Say yes by itself to exactly those: a pending hold
+ * whose id is the place of an open note for a child's place, and whose child
+ * is the person the place went to. Any other held device stays for the
+ * guardian to decide. Asks the server only while such a note is open.
+ */
+let approving = false;
+export async function approveChildNestPlaces(now: number = Date.now()): Promise<number> {
+  const notes = readSent().filter((s) => isSent(s, now) && !s.withdrawn && s.child === true && !!s.deviceId);
+  if (!notes.length || approving) return 0;
+  approving = true;
+  try {
+    const d = await realDoors();
+    const holds = await d.childHolds();
+    if (!holds?.length) return 0;
+    const pairs = ask<{ deviceId: string; childId: string; contactDeviceId: string }[]>("approve", { holds: jt(holds), notes: jt(notes), now });
+    let said = 0;
+    for (const p of pairs) {
+      if (!d.samePerson(p.childId, p.contactDeviceId)) continue;
+      if (await d.approve({ childId: p.childId, deviceId: p.deviceId }).catch(() => false)) said++;
+    }
+    return said;
+  } finally {
+    approving = false;
+  }
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -536,5 +726,19 @@ export function initNestInviteSync(): void {
     changeEvents: [NEST_INVITES_SENT_EVENT],
     accept: async (item) => { await whenCards(); return isSent(item, Date.now()); },
   });
-  void whenCards().then(() => sweepNestInvites());
+  void whenCards().then(() => {
+    sweepNestInvites();
+    // 5738: what waited across a restart — a held claim, a child's place, a held place to say yes to.
+    void retryHeldNestClaims().catch(() => 0);
+    void approveChildNestPlaces().catch(() => 0);
+  });
+  if (typeof window === "undefined") return;
+  // A new offer: a child's device takes a child's place by itself (Nest decision D).
+  window.addEventListener(NEST_INVITES_EVENT, () => { void retryHeldNestClaims({ childOnly: true }).catch(() => 0); });
+  void import("@/app/lib/device-hold").then(({ DEVICE_HOLD_CHANGED_EVENT, CHILD_DEVICE_HOLDS_CHANGED_EVENT }) => {
+    // The guardian answered (our server's `device_hold_changed`): try the held claims again.
+    window.addEventListener(DEVICE_HOLD_CHANGED_EVENT, () => { void retryHeldNestClaims().catch(() => 0); });
+    // A child's device waits (`child_device_hold_changed`): is it a place this account opened?
+    window.addEventListener(CHILD_DEVICE_HOLDS_CHANGED_EVENT, () => { void approveChildNestPlaces().catch(() => 0); });
+  }).catch(() => { /* no hold side here */ });
 }

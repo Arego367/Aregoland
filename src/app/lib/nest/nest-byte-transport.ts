@@ -268,6 +268,15 @@ export interface NestDeviceEndpoint {
   deviceId?: string;
   /** Erreichbare Basis-Adresse, z.B. `https://nest.example.com:8443`. */
   url: string;
+  /**
+   * 5738: a place on someone else's Nest (nest-invite.ts `acceptNestInvite`):
+   * `deviceId` is the place's own id, `placeId` its id on that Nest, `ownerName`
+   * the name the owner sent with the invitation. Kept together or not at all
+   * (core `nestCard` `clean`). Absent on an own Nest.
+   */
+  guest?: true;
+  placeId?: string;
+  ownerName?: string;
 }
 
 /** Einstellungs-Stand eines Nest-Speicher-Geräts (588b, GET/PUT /nest/settings). */

@@ -93,3 +93,22 @@ fn addresses_stay_http_and_bounded() {
     let lying = json!([{ "url": "https://a.example" }]);
     assert_eq!(q(json!({ "q": "clean", "value": t(lying), "protos": "[]" })), json!([]), "no platform answer, no address");
 }
+
+/// 5738: a guest place's marker travels with the address — all three or none.
+#[test]
+fn a_guest_place_keeps_its_marker_whole() {
+    let list = json!([
+        { "url": "https://owner.example", "deviceId": "AL-PLACE-1", "guest": true, "placeId": "p_1-a", "ownerName": "Anna" },
+        { "url": "https://b.example", "guest": true, "placeId": "p2" },
+        { "url": "https://c.example", "guest": true, "placeId": "a/b", "ownerName": "Ben" },
+        { "url": "https://d.example", "guest": "yes", "placeId": "p4", "ownerName": "Cem" },
+        { "url": "https://e.example", "guest": true, "placeId": "p5", "ownerName": "x".repeat(201) },
+    ]);
+    let protos = json!(["https:", "https:", "https:", "https:", "https:"]);
+    let out = q(json!({ "q": "clean", "value": t(list), "protos": t(protos) }));
+    assert_eq!(out[0], json!({ "url": "https://owner.example", "deviceId": "AL-PLACE-1", "guest": true, "placeId": "p_1-a", "ownerName": "Anna" }));
+    for (i, why) in [(1, "no owner name"), (2, "place id no token"), (3, "guest no flag"), (4, "name too long")] {
+        assert_eq!(out[i].get("guest"), None, "{why}");
+        assert_eq!(out[i].get("placeId"), None, "{why}");
+    }
+}
