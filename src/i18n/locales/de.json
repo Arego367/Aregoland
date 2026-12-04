@@ -10203,6 +10203,14 @@
             "share": "Teilen-Link trägt dieses Konto"
           }
         },
+        "al-id": {
+          "title": "Eigene AL-ID",
+          "steps": {
+            "proven": "Der Server nennt mit Nachweis die eigene AL-ID",
+            "mirror": "Das Gerät zeigt genau diese AL-ID",
+            "bare": "Ohne Nachweis gibt der Server keine AL-ID heraus"
+          }
+        },
         "vault-match": {
           "title": "Tresor: passender Eintrag und Passkey-Seite",
           "steps": {

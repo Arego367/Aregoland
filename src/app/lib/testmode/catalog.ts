@@ -124,7 +124,7 @@ import { linkVaultDevice, unlinkVaultDevice } from '@/app/lib/passwords/vault-de
 import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { nestKeyHalf } from '@/app/lib/nest-pairing';
 import { redeemNodePairCode } from '@/app/lib/node-pairing';
-import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadIdentity, ownDeviceOrder, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
+import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
 import { checkChildNotice, signChildNotice } from '@/app/lib/child-notice-signing';
 import { getAccountPublicKeyJwk } from '@/app/lib/account-key';
@@ -7134,6 +7134,43 @@ const ownCode = scenarioOf({
 });
 
 /**
+ * 5766e (card 2.1.1): one's own AL-ID. The owner-proven `/whoami`
+ * (`askAccountTruth`, the same ask the login makes after `auth_ok`) names a
+ * person AL-ID (`AL-…`, never a house's `AL-H-…`, never the device ID); the
+ * device mirrors exactly it (`loadAlId`, what profile and QR show); the same
+ * address asked without proof answers the bare existence and no AL-ID — the
+ * „device ID → AL-ID" lookup stays closed to strangers. Read only, nothing is
+ * written.
+ */
+const ownAlId = scenarioOf({
+  id: 'connection.al-id',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const { identity } = getTestBridge();
+    const truth = await ctx.step('proven', async () => {
+      const t = await askAccountTruth(identity);
+      if (t.status !== 'ok') throw new Error(`der nachgewiesene /whoami antwortet ${t.status}`);
+      const id = t.alId ?? '';
+      if (!id) throw new Error('der nachgewiesene /whoami nennt keine AL-ID');
+      if (!id.startsWith('AL-') || id.startsWith('AL-H-')) throw new Error(`die AL-ID „${id}" hat nicht die Form einer Person (AL-…)`);
+      if (id === identity.deviceId) throw new Error('als AL-ID steht die Geräte-ID');
+      return id;
+    });
+    await ctx.step('mirror', async () => {
+      const local = loadAlId();
+      if (local !== truth) throw new Error(`das Gerät zeigt ${local ? `„${local}"` : 'keine AL-ID'} statt „${truth}"`);
+    });
+    await ctx.step('bare', async () => {
+      const r = await fetch(`/whoami/${encodeURIComponent(identity.deviceId)}`);
+      if (r.status !== 200) throw new Error(`die Frage ohne Nachweis antwortet ${r.status} statt 200`);
+      const body = await r.json() as Record<string, unknown>;
+      if ('al_id' in body) throw new Error('ohne Nachweis gibt der Server die AL-ID heraus');
+      if ('fsk_stufe' in body) throw new Error('ohne Nachweis gibt der Server die Altersstufe heraus');
+    });
+  },
+});
+
+/**
  * 5600 (cards 2.7.10, 3.17): the start check of the account anchor. Once the
  * server confirmed this device's anchor, a run of app starts asks
  * `/eudi/recover` no more (diagnose #333: 13 starts in two minutes ran into the
@@ -13527,6 +13564,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   swCallGate,
   peopleList,
   ownCode,
+  ownAlId,
   anchorStart,
   childAnchorGate,
   youngJoin,

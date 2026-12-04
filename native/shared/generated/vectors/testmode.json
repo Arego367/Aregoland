@@ -26441,6 +26441,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.al-id",
+            "st": "reihe"
+          },
+          {
             "id": "connection.anchor-start",
             "st": "reihe"
           },
@@ -27430,6 +27434,10 @@
           },
           {
             "id": "connection.no-directory",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.al-id",
             "st": "reihe"
           },
           {
@@ -28458,6 +28466,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.al-id",
+            "st": "reihe"
+          },
+          {
             "id": "connection.anchor-start",
             "st": "reihe"
           },
@@ -29451,6 +29463,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.al-id",
+            "st": "reihe"
+          },
+          {
             "id": "connection.anchor-start",
             "st": "reihe"
           },
@@ -30427,6 +30443,10 @@
           },
           {
             "id": "connection.no-directory",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.al-id",
             "st": "reihe"
           },
           {
@@ -30899,6 +30919,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.own-code",
+          "connection.al-id",
           "connection.anchor-start",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -31093,6 +31114,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.own-code",
+          "connection.al-id",
           "connection.anchor-start",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -31289,6 +31311,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.own-code",
+          "connection.al-id",
           "connection.anchor-start",
           "connection.child-anchor-gate",
           "connection.young-join",
@@ -31496,6 +31519,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.own-code",
+          "connection.al-id",
           "connection.anchor-start",
           "connection.child-anchor-gate",
           "connection.young-join",
@@ -31716,6 +31740,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.own-code",
+          "connection.al-id",
           "connection.anchor-start",
           "connection.child-anchor-gate",
           "connection.young-join",
@@ -34756,6 +34781,19 @@
         "scan",
         "used",
         "share"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.al-id",
+      "needs": [],
+      "sections": [
+        "2.1.1"
+      ],
+      "steps": [
+        "proven",
+        "mirror",
+        "bare"
       ]
     },
     {
