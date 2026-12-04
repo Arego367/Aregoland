@@ -50,11 +50,13 @@ const ok = (label, cond, extra = "") => {
 const als = new AsyncLocalStorage();
 const dev = () => als.getStore() ?? "A";
 const ls = { A: {}, B: {} };
+/** 5788: whole rewrites of the holders store, per device. */
+const holderWrites = { A: 0, B: 0 };
 globalThis.localStorage = new Proxy({}, {
   get(_t, k) {
     const t = ls[dev()];
     if (k === "getItem") return (key) => (key in t ? t[key] : null);
-    if (k === "setItem") return (key, v) => { t[key] = String(v); };
+    if (k === "setItem") return (key, v) => { if (key === "aregoland_media_holders") holderWrites[dev()]++; t[key] = String(v); };
     if (k === "removeItem") return (key) => { delete t[key]; };
     if (k === "key") return (i) => Object.keys(t)[i] ?? null;
     if (k === "length") return Object.keys(t).length;
@@ -161,7 +163,7 @@ const retrieval = await import("../src/app/lib/media-retrieval.ts");
 const { chatMirrorPot } = await import("../src/app/lib/chat-mirror-sync.ts");
 
 // Anschluss wie in `initMediaHolderSync`, ohne den Verteiler anzuwerfen.
-chatMedia.setChatMediaHoldingListener(holders.noteMediaHolding);
+chatMedia.setChatMediaHoldingListener(holders.noteMediaHoldingSoon);
 
 // ── Transport-Paar über eine Leitung im Speicher ─────────────────────────────
 const material = await deriveNestByteMaterial("e".repeat(64), "secret-1830");
@@ -275,7 +277,7 @@ link(false);
   const hiddenId = chatMedia.newChatMediaId();
   chatMedia.setChatMediaHoldingListener(null); // alte Fassung: kein Halter-Eintrag
   await on("B", () => chatMedia.putChatMedia({ id: hiddenId, kind: "photo", origin: "direct", dataUrl, storedAt: new Date().toISOString() }));
-  chatMedia.setChatMediaHoldingListener(holders.noteMediaHolding);
+  chatMedia.setChatMediaHoldingListener(holders.noteMediaHoldingSoon);
   ok("Vorbedingung: niemand meldet die Datei", on("A", () => holders.mediaHoldersOf(hiddenId)).length === 0);
 
   link(false);
@@ -407,7 +409,7 @@ link(true);
 // Halter-Topf, und dasselbe `mreq` beantwortet ihn.
 {
   const att = await import("../src/app/lib/group-attachments.ts");
-  att.setAttachmentHoldingListener(holders.noteMediaHolding);
+  att.setAttachmentHoldingListener(holders.noteMediaHoldingSoon);
   link(true);
 
   // B legt den Foto-Beweis ab; A war dabei nicht da (keine Leitung, kein Fächern).
@@ -445,7 +447,7 @@ link(true);
   const hiddenAtt = att.newAttachmentId();
   att.setAttachmentHoldingListener(null);
   await on("B", () => att.putAttachment(hiddenAtt, { dataUrl, mime: "image/jpeg", groupId: "g-1" }));
-  att.setAttachmentHoldingListener(holders.noteMediaHolding);
+  att.setAttachmentHoldingListener(holders.noteMediaHoldingSoon);
   ok("Anhang ungemeldet, eigenes Gerät erreichbar → „ask“", on("A", () => retrieval.missingMediaState(hiddenAtt)).kind === "ask");
   ok("und die Runde holt ihn wirklich",
     await on("A", () => retrieval.retrieveAttachment({ attachmentId: hiddenAtt, groupId: "g-1" })) === true
@@ -486,6 +488,32 @@ link(true);
   const handlers = fs.readFileSync(path.resolve(import.meta.dirname, "../src/app/hooks/use-p2p-handlers.ts"), "utf8");
   const recvAt = handlers.indexOf("manager.onAttachment(");
   warnPoint(recvAt > 0 && /scope: 'task' as const/.test(handlers.slice(recvAt, recvAt + 2500)), "Empfang behält `scope` am Blob (1759f)");
+}
+
+// ── 8b. 5788: a sweep's burst of notes is ONE write of the holders store ─────
+// An orphan sweep at start told 241 notes in a loop, each a whole rewrite
+// (34 MB, an 8-s block at page load). The listener gathers them per task.
+{
+  const ids = Array.from({ length: 40 }, () => chatMedia.newChatMediaId());
+  const before = holderWrites.B;
+  await on("B", async () => {
+    for (const id of ids) holders.noteMediaHoldingSoon(id, true);
+    await Promise.resolve();
+  });
+  const store = JSON.parse(ls.B.aregoland_media_holders);
+  ok("Stapel aus 40 Meldungen: der Halter-Topf wird einmal geschrieben", holderWrites.B - before === 1, `${holderWrites.B - before} Schreibvorgänge`);
+  ok("Stapel: jede Meldung steht im Topf", ids.every((id) => store[`B|${holders.mediaHolderBucketOf(id)}`]?.ids.includes(id)));
+  const mid = holderWrites.B;
+  await on("B", async () => {
+    for (const id of ids) holders.noteMediaHoldingSoon(id, false);
+    await Promise.resolve();
+  });
+  const after = JSON.parse(ls.B.aregoland_media_holders);
+  ok("Stapel aus 40 Löschungen: einmal geschrieben, keine Meldung bleibt",
+    holderWrites.B - mid === 1 && ids.every((id) => !after[`B|${holders.mediaHolderBucketOf(id)}`]?.ids.includes(id)), `${holderWrites.B - mid} Schreibvorgänge`);
+  const wiring = fs.readFileSync(path.resolve(import.meta.dirname, "../src/app/lib/media-holders.ts"), "utf8");
+  warnPoint(/setChatMediaHoldingListener\(noteMediaHoldingSoon\)/.test(wiring) && /setAttachmentHoldingListener\(noteMediaHoldingSoon\)/.test(wiring),
+    "Die Medien-Speicher melden gesammelt (`noteMediaHoldingSoon`), nicht je Medium ein Schreiben (5788)");
 }
 
 // ── 9. Quell-Riegel ──────────────────────────────────────────────────────────

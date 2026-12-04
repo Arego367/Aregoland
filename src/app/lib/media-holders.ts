@@ -103,7 +103,8 @@ const early: Array<[string, boolean]> = [];
  */
 export function noteMediaHolding(mediaId: string, held: boolean): void {
   if (!cardsReady()) {
-    if (early.push([mediaId, held]) === 1) void whenCards().then(() => { for (const [id, h] of early.splice(0)) noteMediaHolding(id, h); });
+    // 5788: replayed as one write — one note each rewrote the whole store.
+    if (early.push([mediaId, held]) === 1) void whenCards().then(() => noteMediaHoldings(early.splice(0).map(([id, h]) => ({ id, held: h }))));
     return;
   }
   const { bucket } = act<{ bucket: number | null }>({ op: "note", me: ownDeviceId(), id: mediaId, held });
@@ -128,6 +129,19 @@ export function noteMediaHoldings(notes: Array<{ id: string; held: boolean }>): 
   if (!buckets.length) return;
   for (const b of buckets) dirty.add(b);
   scheduleFlush();
+}
+
+/** Notes from the media stores' listeners, waiting for the end of this task. */
+const soon: Array<{ id: string; held: boolean }> = [];
+
+/**
+ * 5788: the media stores' listener — their sweeps tell one note per medium in
+ * a loop (an orphan sweep at start: 241 notes, each a whole rewrite of the
+ * store, 34 MB and an 8-s block at page load). Gathered until the end of the
+ * running task and written by the core in one go, in their order.
+ */
+export function noteMediaHoldingSoon(mediaId: string, held: boolean): void {
+  if (soon.push({ id: mediaId, held }) === 1) queueMicrotask(() => noteMediaHoldings(soon.splice(0)));
 }
 
 function scheduleFlush(): void {
@@ -236,8 +250,8 @@ export function mediaHolderReconcilePlan(
 export function initMediaHolderSync(): void {
   if (wired) return;
   wired = true;
-  setChatMediaHoldingListener(noteMediaHolding);
-  setAttachmentHoldingListener(noteMediaHolding);
+  setChatMediaHoldingListener(noteMediaHoldingSoon);
+  setAttachmentHoldingListener(noteMediaHoldingSoon);
   void whenCards().then(() => {
     registerSyncPot(mediaHolderPot);
     if (dirty.size) scheduleFlush();
