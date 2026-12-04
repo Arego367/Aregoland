@@ -87,7 +87,7 @@ export function recoveryCopyContent(): string | null {
   return JSON.stringify({ v: 1, account_secret: secret, nest, profile: activeSignalIdentityId() ?? "main" });
 }
 
-interface DepositMemo { memo: string; tag: string }
+interface DepositMemo { memo: string; tag: string; off?: boolean }
 
 function readMemo(): DepositMemo | null {
   const raw = readLocal(RECOVERY_COPY_DEPOSITED_KEY);
@@ -99,38 +99,98 @@ function readMemo(): DepositMemo | null {
   return { memo: raw, tag: "" };
 }
 
-export type DepositOutcome = "deposited" | "current" | "nothing" | "failed";
+/**
+ * Did this device last deposit the active profile's copy, and is it not
+ * removed? Read without asking the server (rows and lines that only show it).
+ */
+export function recoveryCopyStands(): boolean {
+  const m = readMemo();
+  return !!m && !!m.tag && !m.off;
+}
+
+function writeMemo(m: DepositMemo): void {
+  writeLocal(RECOVERY_COPY_DEPOSITED_KEY, JSON.stringify(m)); // refused: deposits again next time
+}
+
+/**
+ * „off" (5356bu): the person removed the rescue („Rettung entfernen", on this
+ * or another device) — our server takes no copy under this tag until one is
+ * deposited with `resume` („Rettung hinterlegen").
+ */
+export type DepositOutcome = "deposited" | "current" | "off" | "nothing" | "failed";
+
+export interface DepositOptions {
+  /** Post even when the memo says current — the page asks the server's answer. */
+  force?: boolean;
+  /** „Rettung hinterlegen" after „Entfernen": lifts the server's mark. */
+  resume?: boolean;
+}
 
 let running: Promise<DepositOutcome> | null = null;
 let again = false;
 
 /**
- * Seals and deposits the main copy when what this device would deposit is not
- * what it last deposited. Quiet: no notice, a failure is tried again at the
- * next start or change.
+ * Seals and deposits the active profile's copy when what this device would
+ * deposit is not what it last deposited. Quiet: no notice, a failure is tried
+ * again at the next start or change.
  */
-export function depositRecoveryCopyIfStale(): Promise<DepositOutcome> {
+export async function depositRecoveryCopyIfStale(opts: DepositOptions = {}): Promise<DepositOutcome> {
+  if (opts.force || opts.resume) {
+    // An asked-for deposit runs on its own, after a quiet one that runs now.
+    if (running) await running.catch(() => undefined);
+    return depositOnce(opts);
+  }
   if (running) { again = true; return running; }
   running = (async () => {
     let out: DepositOutcome;
     do {
       again = false;
-      out = await depositOnce();
+      out = await depositOnce({});
     } while (again);
     return out;
   })().finally(() => { running = null; });
   return running;
 }
 
-async function depositOnce(): Promise<DepositOutcome> {
+interface Current {
+  rec: { pub: string; kdf: unknown };
+  identity: NonNullable<ReturnType<typeof loadIdentity>>;
+  eudiHash: string;
+  content: string;
+  memo: string;
+  tag: string;
+}
+
+async function current(): Promise<Current | null> {
   const rec = getAccountProofRecord();
   const identity = loadIdentity();
   const eudiHash = getEudiHash();
   const content = recoveryCopyContent();
-  if (!rec || rec.v !== 2 || !identity || !eudiHash || content === null) return "nothing";
+  if (!rec || rec.v !== 2 || !identity || !eudiHash || content === null) return null;
   const memo = hex(await sha256(DOMAIN_MEMO + rec.pub + "|" + JSON.stringify(rec.kdf) + "|" + content));
+  const tag = activeSignalIdentityId() === null ? await mainCopyTag(eudiHash) : await profileCopyTag(rec.pub);
+  return { rec, identity, eudiHash, content, memo, tag };
+}
+
+/** Session token, else this device's signature over `text(ts)`; null for a hardware key (no touch for a quiet call). */
+async function proofFor(identity: Current["identity"], text: (timestamp: string) => string): Promise<{ signature?: string; timestamp?: string } | null> {
+  if (getSessionToken()) return {};
+  if (identity.keyType === "webauthn") return null;
+  const timestamp = new Date().toISOString();
+  return { timestamp, signature: await signData(getSigningKey(identity), text(timestamp)) };
+}
+
+function headers(): Record<string, string> {
+  const token = getSessionToken();
+  return { "Content-Type": "application/json", ...(token ? { "x-session-token": token } : {}) };
+}
+
+async function depositOnce(opts: DepositOptions): Promise<DepositOutcome> {
+  const cur = await current();
+  if (!cur) return "nothing";
+  const { rec, identity, eudiHash, content, memo, tag } = cur;
   const last = readMemo();
-  if (last?.memo === memo) return "current";
+  if (!opts.force && !opts.resume && last?.memo === memo) return last.off ? "off" : "current";
 
   let blob: string;
   try {
@@ -138,33 +198,73 @@ async function depositOnce(): Promise<DepositOutcome> {
   } catch {
     return "failed"; // e.g. more addresses than fit; the server keeps the older copy
   }
-  const tag = activeSignalIdentityId() === null ? await mainCopyTag(eudiHash) : await profileCopyTag(rec.pub);
   const replaces = last && last.tag && last.tag !== tag ? last.tag : undefined;
-  const token = getSessionToken();
-  let proof: { signature?: string; timestamp?: string } = {};
-  if (!token) {
-    if (identity.keyType === "webauthn") return "failed"; // no touch for a quiet write
-    const timestamp = new Date().toISOString();
-    const raw = Uint8Array.from(atob(blob.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-    const blobHash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)));
-    proof = {
-      timestamp,
-      signature: await signData(getSigningKey(identity), identity.deviceId + "recovery_copy" + eudiHash + tag + blobHash + timestamp),
-    };
-  }
+  const raw = Uint8Array.from(atob(blob.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const blobHash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)));
+  const proof = await proofFor(identity, (ts) => identity.deviceId + "recovery_copy" + eudiHash + tag + blobHash + ts);
+  if (!proof) return "failed";
   try {
     const resp = await fetch("/identity/recovery-copy", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(token ? { "x-session-token": token } : {}) },
+      headers: headers(),
       // 5356bf: the record rides along — a new device needs it to open the copy with the words.
-      body: JSON.stringify({ device_id: identity.deviceId, public_key_jwk: identity.publicKeyJwk, tag, blob, kdf: rec.kdf, ...(replaces ? { replaces } : {}), ...proof }),
+      body: JSON.stringify({
+        device_id: identity.deviceId, public_key_jwk: identity.publicKeyJwk, tag, blob, kdf: rec.kdf,
+        ...(replaces ? { replaces } : {}), ...(opts.resume ? { resume: true } : {}), ...proof,
+      }),
     });
+    if (resp.status === 409) {
+      const err = await resp.json().catch(() => null) as { error?: string } | null;
+      if (err?.error === "copy_off") {
+        // The tag that is off stays the one named next time, so a new key
+        // cannot slip past the person's „Entfernen".
+        writeMemo({ memo, tag: replaces ?? tag, off: true });
+        return "off";
+      }
+    }
     if (!resp.ok) return "failed";
   } catch {
     return "failed";
   }
-  writeLocal(RECOVERY_COPY_DEPOSITED_KEY, JSON.stringify({ memo, tag })); // refused: deposits again next time
+  writeMemo({ memo, tag });
   return "deposited";
+}
+
+/**
+ * „Rettung entfernen" (5356bu, CEO option A): our server deletes the active
+ * profile's copy and takes none under its tag until „Rettung hinterlegen"
+ * resumes. The key record stays. `false` = not removed (offline, refused).
+ */
+export async function dropRecoveryCopy(): Promise<boolean> {
+  if (running) await running.catch(() => undefined);
+  const cur = await current();
+  if (!cur) return false;
+  const { identity, eudiHash, memo, tag } = cur;
+  const last = readMemo();
+  // A profile whose key changed since its last deposit removes the row it left.
+  const target = last && last.tag && last.tag !== tag ? last.tag : tag;
+  // A hardware key signs with a touch — this is a deliberate tap.
+  let proof: { signature?: string; timestamp?: string } = {};
+  if (!getSessionToken()) {
+    const timestamp = new Date().toISOString();
+    try {
+      proof = { timestamp, signature: await signData(getSigningKey(identity), identity.deviceId + "recovery_copy_drop" + eudiHash + target + timestamp) };
+    } catch {
+      return false;
+    }
+  }
+  try {
+    const resp = await fetch("/identity/recovery-copy/drop", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ device_id: identity.deviceId, public_key_jwk: identity.publicKeyJwk, tag: target, ...proof }),
+    });
+    if (!resp.ok) return false;
+  } catch {
+    return false;
+  }
+  writeMemo({ memo, tag: target, off: true });
+  return true;
 }
 
 let wired = false;

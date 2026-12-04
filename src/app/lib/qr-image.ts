@@ -33,3 +33,37 @@ export function downloadQrTilePng(tile: HTMLDivElement | null, filename: string)
   };
   img.src = "data:image/svg+xml;base64," + btoa(svgData);
 }
+
+/**
+ * 5356t: prints the code of a QrCodeTile — only it, with a title above, in an
+ * invisible frame (as `LongValue` prints its codes), never the whole app.
+ */
+export function printQrTile(tile: HTMLDivElement | null, title: string): void {
+  const svg = tile?.querySelector("svg");
+  if (!svg) return;
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.position = "fixed";
+  frame.style.width = "0";
+  frame.style.height = "0";
+  frame.style.border = "0";
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  if (!doc) {
+    frame.remove();
+    return;
+  }
+  const h = doc.createElement("h1");
+  h.textContent = title;
+  h.style.font = "600 16pt sans-serif";
+  doc.body.appendChild(h);
+  const copy = doc.importNode(svg, true) as SVGElement;
+  copy.setAttribute("width", "320");
+  copy.setAttribute("height", "320");
+  copy.style.width = "8cm";
+  copy.style.height = "8cm";
+  doc.body.appendChild(copy);
+  frame.contentWindow?.focus();
+  frame.contentWindow?.print();
+  setTimeout(() => frame.remove(), 1000);
+}

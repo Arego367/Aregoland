@@ -91,15 +91,22 @@ function blobOf({ len = LEN, version = 1 } = {}) {
 }
 // Mirror of the app's deposit: signature over `<id>recovery_copy<hash><tag><sha256 hex><ts>`.
 const KDF = { alg: 'argon2id', v: 19, m: 65536, t: 3, p: 4, salt: 'dhe3G52caqYF-q1ZGzgdbQ' };
-async function deposit(dev, hash, tag, bytes, { breakSig = false, signedBytes = null, blobText = null, kdf = KDF, replaces } = {}) {
+async function deposit(dev, hash, tag, bytes, { breakSig = false, signedBytes = null, blobText = null, kdf = KDF, replaces, resume } = {}) {
   const timestamp = new Date().toISOString();
   const digest = createHash('sha256').update(signedBytes ?? bytes).digest('hex');
   const signature = await sign(dev.priv, dev.id + 'recovery_copy' + hash + tag + digest + timestamp);
   return post('/identity/recovery-copy', {
-    device_id: dev.id, tag, blob: blobText ?? Buffer.from(bytes).toString('base64url'), kdf, ...(replaces !== undefined ? { replaces } : {}),
+    device_id: dev.id, tag, blob: blobText ?? Buffer.from(bytes).toString('base64url'), kdf, ...(replaces !== undefined ? { replaces } : {}), ...(resume !== undefined ? { resume } : {}),
     signature: breakSig ? 'AAAA' + signature.slice(4) : signature, timestamp, public_key_jwk: dev.jwk,
   });
 }
+async function drop(dev, hash, tag, { breakSig = false } = {}) {
+  const timestamp = new Date().toISOString();
+  const signature = await sign(dev.priv, dev.id + 'recovery_copy_drop' + hash + tag + timestamp);
+  return post('/identity/recovery-copy/drop', { device_id: dev.id, tag, timestamp,
+    signature: breakSig ? 'AAAA' + signature.slice(4) : signature, public_key_jwk: dev.jwk });
+}
+const offRows = (hash) => db.exec(`SELECT tag FROM account_recovery_copy_off WHERE eudi_hash = ?`, [hash])[0]?.values?.length ?? 0;
 function rows(hash) {
   return (db.exec(`SELECT tag, blob FROM account_recovery_copy WHERE eudi_hash = ? ORDER BY tag`, [hash])[0]?.values ?? [])
     .map(([tag, blob]) => ({ tag, blob }));
@@ -185,6 +192,17 @@ try {
   check((await deposit(A, HASH, NEW, blobOf(), { replaces: TAG.replace('0001', '0009') + '' })).status === 200, '7b naming a tag the account does not hold changes nothing else');
   const xTag = rows(OTHER)[0]?.tag;
   check((await deposit(A, HASH, NEW, blobOf(), { replaces: xTag })).status === 200 && rows(OTHER).length === 1, '7b another account\'s tag is never touched');
+
+  console.log('--- 7c) „Rettung entfernen" (5356bu) ---');
+  check((await drop(A, HASH, NEW, { breakSig: true })).status === 403, '7c a broken signature → 403');
+  check((await drop(X, OTHER, NEW)).status === 200 && rows(HASH).some((r) => r.tag === NEW) && offRows(HASH) === 0, '7c another account\'s device touches nothing here (it marks only its own)');
+  check((await drop(N, HASH, NEW)).status === 403, '7c a storage device cannot remove');
+  check((await drop(A, HASH, NEW)).status === 200 && !rows(HASH).some((r) => r.tag === NEW) && offRows(HASH) === 1, '7c an own device removes the copy and marks the tag off');
+  check((await deposit(B, HASH, NEW, blobOf())).status === 409 && !rows(HASH).some((r) => r.tag === NEW), '7c then no device deposits under it again (409 copy_off)');
+  check((await deposit(B, HASH, 'tagProfileNewer_0001', blobOf(), { replaces: NEW })).status === 409, '7c nor under a tag that replaces it');
+  check(rows(HASH).some((r) => r.tag === TAG), '7c the other profiles\' copies stay');
+  check((await deposit(A, HASH, NEW, blobOf(), { resume: true })).status === 200 && rows(HASH).some((r) => r.tag === NEW) && offRows(HASH) === 0, '7c „Rettung hinterlegen" (resume) takes it again and lifts the mark');
+  check((await drop(A, HASH, NEW)).status === 200, '7c removed once more (for §9)');
 
   console.log('--- 8) the v:2 mark of a suspension ---');
   const FP = 'c'.repeat(64);
@@ -283,6 +301,7 @@ try {
   check(rows(HASH).length === 0, `9 its copies are gone (${rows(HASH).length})`);
   check(rows(OTHER).length === 1, '9 the other account\'s copy stays');
   check((db.exec(`SELECT COUNT(*) FROM account_recovery_copy_request WHERE eudi_hash = ?`, [HASH])[0]?.values?.[0]?.[0] ?? 0) === 0, '9 its requests are gone');
+  check(offRows(HASH) === 0, '9 its „removed" marks are gone');
 } catch (e) {
   failures++;
   console.log('  FAIL: thrown', e?.stack ?? e);

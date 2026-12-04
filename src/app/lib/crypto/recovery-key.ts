@@ -73,3 +73,11 @@ export async function openRecoveryCopy(text: string, record: Argon2Record, blob:
   const core = await cardsWasm();
   return core.recovery_copy_open(text, JSON.stringify(record), blob);
 }
+
+/**
+ * 5356t: the 7 words as the Konto-Rettung page shows them — capitalised and
+ * joined by „ · ". Typing them back works as is: the core reads only letters.
+ */
+export function recoveryWordsShown(words: string[]): string {
+  return words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" · ");
+}

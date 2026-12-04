@@ -1831,6 +1831,18 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_recovery_copy_request_hash ON account_recovery_copy_request(eudi_hash)`); } catch {}
+  // 5356bu (CEO option A): „Rettung entfernen" — the copy under this tag is
+  // gone and none is taken again under it (nor under a tag that replaces it)
+  // until an own device deposits with `resume` („Rettung hinterlegen"). Kept
+  // at the server so every device of the profile hears it at its next deposit.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS account_recovery_copy_off (
+      eudi_hash TEXT NOT NULL,
+      tag       TEXT NOT NULL,
+      set_at    TEXT NOT NULL,
+      PRIMARY KEY (eudi_hash, tag)
+    )
+  `);
   dropStaleCanonIndex('idx_al_id_profile_anchor_canon');
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_canon ON al_id_profile_anchor(${alIdCanonSql('al_id')})`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_al_id ON al_id_profile_anchor(al_id)`); } catch {}
@@ -4309,6 +4321,7 @@ async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {
     // 5356aw: and its sealed recovery copies.
     try { db.run(`DELETE FROM account_recovery_copy WHERE eudi_hash = ?`, [eudiHash]); } catch {}
     try { db.run(`DELETE FROM account_recovery_copy_request WHERE eudi_hash = ?`, [eudiHash]); } catch {}
+    try { db.run(`DELETE FROM account_recovery_copy_off WHERE eudi_hash = ?`, [eudiHash]); } catch {}
     // 2941e: Die Entfernt-Vermerke hängen am Anker, nicht an einer Geräte-ID des
     // Kontos (das entfernte Gerät steht nicht mehr darunter) — sie fallen hier.
     try { db.run(`DELETE FROM eudi_link_removed WHERE eudi_hash = ?`, [eudiHash]); } catch {}
@@ -29584,7 +29597,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // At most RECOVERY_COPY_MAX_TAGS tags per account (one per profile).
   if (req.method === 'POST' && req.url === '/identity/recovery-copy') {
     try {
-      const { device_id, tag, blob, kdf, replaces, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
+      const { device_id, tag, blob, kdf, replaces, resume, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
       const id = typeof device_id === 'string' ? sanitizeId(device_id) : null;
       const kdfText = recoveryKdfText(kdf);
       const tagOk = typeof tag === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(tag);
@@ -29619,6 +29632,17 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_own_device' }));
         return;
       }
+      // 5356bu: removed by the person — refused until a deposit with `resume`.
+      const offTags = [tag, ...(typeof replaces === 'string' ? [replaces] : [])];
+      const offRows = db.exec(
+        `SELECT 1 FROM account_recovery_copy_off WHERE eudi_hash = ? AND tag IN (${offTags.map(() => '?').join(',')}) LIMIT 1`,
+        [hash, ...offTags]
+      );
+      if (offRows.length && offRows[0].values.length && resume !== true) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'copy_off' }));
+        return;
+      }
       const tags = db.exec(`SELECT tag FROM account_recovery_copy WHERE eudi_hash = ?`, [hash]);
       const held = (tags.length ? tags[0].values.map((r) => r[0]) : []).filter((t) => t !== replaces);
       if (!held.includes(tag) && held.length >= RECOVERY_COPY_MAX_TAGS) {
@@ -29633,6 +29657,53 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (typeof replaces === 'string') {
         db.run(`DELETE FROM account_recovery_copy WHERE eudi_hash = ? AND tag = ?`, [hash, replaces]);
       }
+      if (resume === true) {
+        db.run(`DELETE FROM account_recovery_copy_off WHERE eudi_hash = ? AND tag IN (${offTags.map(() => '?').join(',')})`, [hash, ...offTags]);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/recovery-copy/drop — 5356bu ──────────────────────────────
+  // Body: { device_id, tag, signature?, timestamp?, public_key_jwk? }.
+  // „Rettung entfernen" (CEO 5356bu option A): an own device (not a storage
+  // device) deletes the copy under `tag` and marks the tag off, so no device
+  // of the profile deposits under it again until one resumes. Proven by
+  // session or signature over `<id>recovery_copy_drop<hash><tag><ts>`.
+  if (req.method === 'POST' && req.url === '/identity/recovery-copy/drop') {
+    try {
+      const { device_id, tag, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
+      const id = typeof device_id === 'string' ? sanitizeId(device_id) : null;
+      const tagOk = typeof tag === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(tag);
+      const hash = id ? recoveryCopyOwnDeviceHash(id) : null;
+      if (!id || !tagOk) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_request' }));
+        return;
+      }
+      if (!hash) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_own_device' }));
+        return;
+      }
+      if (!await callerIsDevice(req, id, id + 'recovery_copy_drop' + hash + tag + timestamp, { signature, timestamp, public_key_jwk })) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const marks = db.exec(`SELECT COUNT(*) FROM account_recovery_copy_off WHERE eudi_hash = ? AND tag != ?`, [hash, tag]);
+      if ((marks[0]?.values[0]?.[0] ?? 0) >= RECOVERY_COPY_MAX_TAGS * 2) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'too_many_marks' }));
+        return;
+      }
+      db.run(`DELETE FROM account_recovery_copy WHERE eudi_hash = ? AND tag = ?`, [hash, tag]);
+      db.run(`INSERT OR REPLACE INTO account_recovery_copy_off (eudi_hash, tag, set_at) VALUES (?, ?, ?)`,
+        [hash, tag, new Date().toISOString()]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {

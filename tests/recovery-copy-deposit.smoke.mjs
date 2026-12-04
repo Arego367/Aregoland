@@ -15,6 +15,9 @@
 //   8. a separated profile active (its own keys under the same names) → its
 //      own copy: tag over its key, content `profile` = its id, opens with its
 //      words; a new key of the profile → a new tag that replaces the old one
+//   9. „Rettung entfernen" (5356bu): signed drop of the main tag; quiet
+//      deposits then stay off (no post), the page's forced ask hears „off",
+//      a new key does not slip past it; „Rettung hinterlegen" (resume) deposits
 //
 // Runs as:  npx tsx tests/recovery-copy-deposit.smoke.mjs
 
@@ -35,9 +38,20 @@ globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
 globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
 
 const posts = [];
+const drops = [];
+const off = new Set(); // the stub server's „removed" tags (5356bu)
 let answerOk = true;
 globalThis.fetch = async (url, init) => {
-  if (String(url) === "/identity/recovery-copy") posts.push(JSON.parse(init.body));
+  const b = JSON.parse(init.body);
+  if (String(url) === "/identity/recovery-copy/drop") {
+    drops.push(b); off.add(b.tag);
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  }
+  if (String(url) === "/identity/recovery-copy") {
+    posts.push(b);
+    if ((off.has(b.tag) || off.has(b.replaces)) && b.resume !== true) return { ok: false, status: 409, json: async () => ({ error: "copy_off" }) };
+    if (b.resume === true) { off.delete(b.tag); off.delete(b.replaces); }
+  }
   return { ok: answerOk, status: answerOk ? 200 : 403, json: async () => ({}) };
 };
 
@@ -47,7 +61,7 @@ const { EUDI_HASH_KEY } = await import("../src/app/auth/identity.ts");
 const { setAccountSecret } = await import("../src/app/auth/account-secret.ts");
 const { ACCOUNT_PROOF_FP_KEY } = await import("../src/app/auth/account-proof-fp.ts");
 const { newRecoveryKey, openRecoveryCopy } = await import("../src/app/lib/crypto/recovery-key.ts");
-const { depositRecoveryCopyIfStale, mainCopyTag, profileCopyTag } = await import("../src/app/auth/recovery-copy-deposit.ts");
+const { depositRecoveryCopyIfStale, dropRecoveryCopy, mainCopyTag, profileCopyTag } = await import("../src/app/auth/recovery-copy-deposit.ts");
 
 let failed = 0;
 function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
@@ -130,6 +144,20 @@ store.set(ACCOUNT_PROOF_FP_KEY, recordOf(kp2));
 ok(await depositRecoveryCopyIfStale() === "deposited" && posts.length === 8, "8. a new key of the profile: sealed again");
 ok(posts[7].tag === await profileCopyTag(kp2.publicKey) && posts[7].replaces === p8.tag, "8. a new tag that replaces the old one");
 store.delete("aregoland_active_profile_id");
+
+// ── 9 ── back on the main profile
+const pagesBefore = posts.length;
+ok(await depositRecoveryCopyIfStale() === "deposited", "9. main again: deposited");
+const mainTag = await mainCopyTag(HASH);
+ok(await dropRecoveryCopy() === true && drops.length === 1 && drops[0].tag === mainTag, "9. „Entfernen\": the main tag is dropped");
+ok(await verifyAnyIdentitySignature(publicKeyJwk, drops[0].signature, deviceId + "recovery_copy_drop" + HASH + mainTag + drops[0].timestamp), "9. signed over id, hash, tag and time");
+const n9 = posts.length;
+ok(await depositRecoveryCopyIfStale() === "off" && posts.length === n9, "9. a quiet deposit then stays off, without a post");
+ok(await depositRecoveryCopyIfStale({ force: true }) === "off" && posts.length === n9 + 1, "9. the page's forced ask hears „off\"");
+setAccountSecret("secret-three-" + "e".repeat(32));
+ok(await depositRecoveryCopyIfStale() === "off", "9. a change on this device does not slip past it");
+ok(await depositRecoveryCopyIfStale({ resume: true }) === "deposited" && posts.at(-1).resume === true && !off.size, "9. „Rettung hinterlegen\" resumes");
+ok(await depositRecoveryCopyIfStale() === "current" && pagesBefore < posts.length, "9. then current again");
 
 if (failed) { console.error(`\n${failed} check(s) FAILED`); process.exit(1); }
 console.log("\nAll checks passed.");

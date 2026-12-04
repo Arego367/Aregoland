@@ -327,6 +327,17 @@ export const EXPORT_TABELLEN = {
       kdf: 'Die Streck-Einstellungen deines Rettungsschlüssels (5356bf: Verfahren, Speicher, Runden, Salz) — ein technischer Wert ohne Bezug zu dir.',
     },
   },
+  // 5356bu: copies removed by the person („Rettung entfernen").
+  account_recovery_copy_off: {
+    gruppe: 'account_recovery_copy_off',
+    beschreibung: 'Wann du die Kopie deiner Konto-Rettung entfernt hast. Solange das steht, nehmen wir keine neue an, '
+      + 'bis du „Rettung hinterlegen“ tippst.',
+    wo: (ctx) => (ctx.profil ? { sql: `1 = 0`, params: [] } : { sql: `eudi_hash = ?`, params: [ctx.anker] }),
+    spalten: ['tag', 'set_at'],
+    weggelassen: {
+      eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.',
+    },
+  },
   // 5356bf: requests for the copy within the last 30 days.
   account_recovery_copy_request: {
     gruppe: 'account_recovery_copy_request',

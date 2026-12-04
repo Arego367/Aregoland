@@ -446,6 +446,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.nest-diag", "connection", &[], &["10.85"], &["reader", "rows", "text", "words"], None),
     // 5356b: our own Argon2id on the device — RFC vector, both sets timed (figures), a weak record refused; once a day.
     row("connection.argon2", "connection", &[], &["0.134.1"], &["rfc", "default", "fallback", "refuse"], Some(24.0 * HOUR)),
+    // 5356t: the Konto-Rettung page's recovery key — shown words and QR open it, a sealed copy opens with them, words; once a day (Argon2id).
+    row("connection.recovery-key", "connection", &[], &["10.86", "10.22"], &["key", "copy", "words"], Some(24.0 * HOUR)),
     // 5561: the notice „Dein Nest braucht deine Aufmerksamkeit" — decision, tag, tap target, switch, words; local only.
     row("connection.nest-notice", "connection", &[], &["10.60", "2.4.9", "2.4.31", "4.69"], &["decision", "tag", "target", "switch", "words"], None),
     // 5584: the card „Anrufe über dein Nest" — line, pill, notices, ports box, words; local only.

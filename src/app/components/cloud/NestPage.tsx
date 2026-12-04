@@ -110,6 +110,8 @@ import {
   FOLDER_SYNC_CHANGED_EVENT, addFolder, folderStatus, folderSyncAvailable, measureFolders, setFolderMode, setFolderOn,
 } from "@/app/lib/nest/folder-sync-runner";
 import { folderPlace } from "@/app/lib/nest/folder-place";
+// 5356t: with a recovery key the rescue is the sealed copy at Aregoland, not a vault on this Nest.
+import { recoveryCopyStands } from "@/app/auth/recovery-copy-deposit";
 import { handOverSecretToNest, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
 
 type HeaderProps = {
@@ -1056,7 +1058,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                     icon={KeyRound}
                     tone="indigo"
                     title={t("cloud.nestPage.rowRescue")}
-                    line={settings.hasRecoveryVault ? t("cloud.nestPage.rowRescueLine") : t("settings.nestRecoverySubtitleNone")}
+                    line={settings.hasRecoveryVault || recoveryCopyStands() ? t("cloud.nestPage.rowRescueLine") : t("settings.nestRecoverySubtitleNone")}
                     onOpen={onOpenRescue}
                   />
                 </ul>

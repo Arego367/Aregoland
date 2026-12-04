@@ -26489,6 +26489,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.recovery-key",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-relay",
             "st": "reihe"
           },
@@ -27490,6 +27494,10 @@
           },
           {
             "id": "connection.argon2",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.recovery-key",
             "st": "reihe"
           },
           {
@@ -28534,6 +28542,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.recovery-key",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-relay",
             "st": "reihe"
           },
@@ -29539,6 +29551,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.recovery-key",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-relay",
             "st": "reihe"
           },
@@ -30527,6 +30543,10 @@
           },
           {
             "id": "connection.argon2",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.recovery-key",
             "st": "reihe"
           },
           {
@@ -30974,6 +30994,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.argon2",
+          "connection.recovery-key",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31171,6 +31192,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.argon2",
+          "connection.recovery-key",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31373,6 +31395,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.argon2",
+          "connection.recovery-key",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31583,6 +31606,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.argon2",
+          "connection.recovery-key",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31806,6 +31830,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.argon2",
+          "connection.recovery-key",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -36481,6 +36506,21 @@
         "default",
         "fallback",
         "refuse"
+      ]
+    },
+    {
+      "category": "connection",
+      "everyMs": 86400000,
+      "id": "connection.recovery-key",
+      "needs": [],
+      "sections": [
+        "10.86",
+        "10.22"
+      ],
+      "steps": [
+        "key",
+        "copy",
+        "words"
       ]
     },
     {

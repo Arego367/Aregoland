@@ -161,6 +161,12 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`INSERT OR REPLACE INTO account_recovery_copy (eudi_hash, tag, blob, set_at)
       VALUES (?, ?, ?, ?)`).run(k.anker, 'tag0123456789abcdef', 'AQ', k.marke),
   },
+  // 5356bu: a removed copy's mark; the mark sits in `set_at`.
+  account_recovery_copy_off: {
+    markeIn: 'set_at',
+    anlegen: (db, k) => db.prepare(`INSERT OR REPLACE INTO account_recovery_copy_off (eudi_hash, tag, set_at)
+      VALUES (?, ?, ?)`).run(k.anker, 'tag0123456789abcdef', k.marke),
+  },
   // 5356bf: a request for the copy; the mark sits in `requested_at`.
   account_recovery_copy_request: {
     markeIn: 'requested_at',

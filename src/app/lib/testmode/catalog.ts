@@ -12785,6 +12785,54 @@ const argon2Measure = scenarioOf({
 });
 
 /**
+ * 5356t (card 10 10.86, 10.22): the recovery key of the Konto-Rettung page on
+ * this device — local only, nothing stored or sent. `key`: a new key has 7
+ * words and a QR text; the words as the page shows them („Ahorn · Fähre …")
+ * and the QR text both open to the key's fingerprint. `copy`: a copy sealed
+ * to the key opens with the shown words and with the QR text to what was
+ * sealed; another key's words open nothing. `words`: the page's texts stand.
+ * Two Argon2id runs (64 MiB each) — once a day.
+ */
+const recoveryKeyPage = scenarioOf({
+  id: 'connection.recovery-key',
+  timeoutMs: 180_000,
+  async run(ctx) {
+    const rk = await import('@/app/lib/crypto/recovery-key');
+    let key: Awaited<ReturnType<typeof rk.newRecoveryKey>> | null = null;
+    await ctx.step('key', async () => {
+      key = await rk.newRecoveryKey();
+      if (key.words.length !== 7 || !key.qr) throw new Error(`${key.words.length} words, QR text ${key.qr ? 'set' : 'missing'}`);
+      const shown = rk.recoveryWordsShown(key.words);
+      if (shown.split(' · ').length !== 7) throw new Error(`the page shows ${shown.split(' · ').length} words`);
+      const byWords = await rk.openRecoveryKey(shown, key.record);
+      const byQr = await rk.openRecoveryKey(key.qr, key.record);
+      if (byWords.fingerprint !== key.fingerprint || byQr.fingerprint !== key.fingerprint) throw new Error('the shown words or the QR text open another key');
+    });
+    await ctx.step('copy', async () => {
+      if (!key) throw new Error('no key');
+      const content = JSON.stringify({ v: 1, account_secret: 'scenario-secret', nest: ['https://nest.example:8765'], profile: 'main' });
+      const blob = await rk.sealRecoveryCopy(key.publicKey, content);
+      if (await rk.openRecoveryCopy(rk.recoveryWordsShown(key.words), key.record, blob) !== content) throw new Error('the shown words do not open the copy');
+      if (await rk.openRecoveryCopy(key.qr, key.record, blob) !== content) throw new Error('the QR text does not open the copy');
+      const other = await rk.newRecoveryKey();
+      let opened = true;
+      try { await rk.openRecoveryCopy(other.words.join(' '), key.record, blob); } catch { opened = false; }
+      if (opened) throw new Error('another key opens the copy');
+    });
+    await ctx.step('words', async () => {
+      for (const k of [
+        'settings.nestRecoveryKeyHint', 'settings.nestRecoveryKeyLabel', 'settings.nestRecoveryKeyQrHint', 'settings.nestRecoveryKeyWordsHint',
+        'settings.nestRecoveryKeyOnce', 'settings.nestRecoveryKeyGone', 'settings.nestRecoveryAsWords', 'settings.nestRecoveryAsQr',
+        'settings.nestRecoveryCopyOkHint', 'settings.nestRecoveryStore', 'settings.nestRecoveryRemoveTitle', 'qrScreen.saveAsImage', 'common.print',
+      ]) {
+        const text = i18n.t(k);
+        if (!text || text === k) throw new Error(`no text for ${k}`);
+      }
+    });
+  },
+});
+
+/**
  * 5561 (card 10 10.60, card 2 2.4.9): the notice „Dein Nest braucht deine
  * Aufmerksamkeit" as this device decides it — read only, nothing posted.
  * `decision`: a new un-hidden reason posts; the same again does not; a hidden
@@ -13798,6 +13846,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nestView,
   nestDiag,
   argon2Measure,
+  recoveryKeyPage,
   nestNotice,
   nestRelay,
   linkSafety,

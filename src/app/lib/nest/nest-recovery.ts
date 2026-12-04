@@ -39,6 +39,7 @@ import {
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+import { getAccountProofRecord } from "@/app/auth/account-proof-fp";
 
 // 3835l: the vault, the deposit memo and the health verdict are the core's
 // (`core/src/cards/cloud/nest_pieces.rs`); the network and the sealing stay here.
@@ -378,6 +379,15 @@ export async function renewRecoveryProof(): Promise<RecoveryDepositResult & { pr
 export async function refreshRecoveryDepositIfStale(): Promise<void> {
   // 3835l: the memo is the core's (cards module) — this runs at the start.
   if (!cardsReady()) await whenCards();
+  // 5356bx (CEO option A): with a recovery key (record v:2) the rescue is the
+  // sealed copy at Aregoland (`recovery-copy-deposit.ts`). The vault on the
+  // Nest, sealed with the written-down proof, is no longer refreshed and goes
+  // once; its memo clears only when every Nest confirmed, so an unreachable
+  // one is tried again at the next start. Accounts without a key keep it.
+  if (getAccountProofRecord()?.v === 2) {
+    if (getDepositState()) await dropRecoveryVault();
+    return;
+  }
   // 5200h: only with a memo and a proof, and only when the deposit is not current (the core's `refreshDue`).
   // NIE `ensureLocalEudiProof` im stillen Lauf: fehlt der Nachweis lokal (Speicher
   // voll beim Schreiben, teilweise gelöschter Speicher), würfelte der App-Start
