@@ -1,0 +1,95 @@
+{
+ "note": "Argon2id fixtures (5356b/5356c). 'rfc9106-5.3' is the test vector of RFC 9106 section 5.3. The 'default' (m=65536 KiB, t=3, p=4) and 'fallback' (m=32768 KiB, t=4, p=4) rows were made ONCE at test time (Aras' yes, 5148ap) with the C reference implementation of Argon2, P-H-C/phc-winner-argon2 release 20190702 (tarball sha256 daf972a89577f8772602bf2eb38b6a3dd3d922bf5724d45e7f9589b5e830442c, src/ref.c, version 0x13, argon2_ctx with Argon2_id), on 2026-12-04, and each agreed with OpenSSL 3.5.5's ARGON2ID. The C code is not part of this repository, the core build or any app; only these values are kept.",
+ "source": {
+  "reference": "P-H-C/phc-winner-argon2 20190702 (src/ref.c)",
+  "tarballSha256": "daf972a89577f8772602bf2eb38b6a3dd3d922bf5724d45e7f9589b5e830442c",
+  "madeOn": "2026-12-04",
+  "crossCheck": "OpenSSL 3.5.5 kdf ARGON2ID"
+ },
+ "vectors": [
+  {
+   "set": "rfc9106-5.3",
+   "passwordHex": "0101010101010101010101010101010101010101010101010101010101010101",
+   "saltHex": "02020202020202020202020202020202",
+   "secretHex": "0303030303030303",
+   "adHex": "040404040404040404040404",
+   "m": 32,
+   "t": 3,
+   "p": 4,
+   "tagLen": 32,
+   "tagHex": "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659"
+  },
+  {
+   "set": "default",
+   "passwordHex": "4861757320417066656c20576f6c6b65204272c3bc636b6520536f6e6e652047617274656e204c69636874",
+   "saltHex": "a3f1c07e5b2d49e8916c0f3b7d24e5a1",
+   "secretHex": "",
+   "adHex": "",
+   "m": 65536,
+   "t": 3,
+   "p": 4,
+   "tagLen": 32,
+   "tagHex": "5489275dcefa0886b2e803b8eeae099e3ebcf2c8cb2a846b46112e3b52f4075f"
+  },
+  {
+   "set": "default",
+   "passwordHex": "",
+   "saltHex": "5e0c9a7731b24fd8a6e3105c9b7f2d48e1a0c6b39f4752d81ce6ba0397f45d2c",
+   "secretHex": "",
+   "adHex": "",
+   "m": 65536,
+   "t": 3,
+   "p": 4,
+   "tagLen": 64,
+   "tagHex": "a1ed3e2dcf5d03e76ac495da5e77a660010f3a188e184d443ac2f109184751bad79a65f2623ee2d452657898b50b7c00d78ed346a82e9eb80c633108f21aeee5"
+  },
+  {
+   "set": "default",
+   "passwordHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "saltHex": "a3f1c07e5b2d49e8916c0f3b7d24e5a1",
+   "secretHex": "617265676f6c616e64",
+   "adHex": "617265676f6c616e642f7265636f766572792f7631",
+   "m": 65536,
+   "t": 3,
+   "p": 4,
+   "tagLen": 32,
+   "tagHex": "4dd3deb14437fcef207479d38fce54f25e64deafc3ec1e57ac64aa029ce8106f"
+  },
+  {
+   "set": "fallback",
+   "passwordHex": "4861757320417066656c20576f6c6b65204272c3bc636b6520536f6e6e652047617274656e204c69636874",
+   "saltHex": "a3f1c07e5b2d49e8916c0f3b7d24e5a1",
+   "secretHex": "",
+   "adHex": "",
+   "m": 32768,
+   "t": 4,
+   "p": 4,
+   "tagLen": 32,
+   "tagHex": "dbc68895a8a22cecc5e605c25b5c3382d13b56814f09b72054f3ccdc747a76a9"
+  },
+  {
+   "set": "fallback",
+   "passwordHex": "",
+   "saltHex": "5e0c9a7731b24fd8a6e3105c9b7f2d48e1a0c6b39f4752d81ce6ba0397f45d2c",
+   "secretHex": "",
+   "adHex": "",
+   "m": 32768,
+   "t": 4,
+   "p": 4,
+   "tagLen": 64,
+   "tagHex": "37d9ce1dd0f76f3367064ebfef3c812a64f0d64bc2cfeb54a47b31fc32324cefb3df03a80e7247c6305a062b33c1b7d16306dce1e44e674b9d84e30fd72d1e0c"
+  },
+  {
+   "set": "fallback",
+   "passwordHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "saltHex": "a3f1c07e5b2d49e8916c0f3b7d24e5a1",
+   "secretHex": "617265676f6c616e64",
+   "adHex": "617265676f6c616e642f7265636f766572792f7631",
+   "m": 32768,
+   "t": 4,
+   "p": 4,
+   "tagLen": 32,
+   "tagHex": "e4fdea372db2bcce4a2eed23c532864307f5ad16100afeb9b4bb682a300f9fb8"
+  }
+ ]
+}

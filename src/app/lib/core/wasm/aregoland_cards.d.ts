@@ -53,6 +53,30 @@ export class Sha256Stream {
 }
 
 /**
+ * `len` bytes stretched from `input` under a stored record (JSON). A record
+ * that is not Argon2id 1.3 at one of the two sets is refused; a device
+ * without the memory gets `crypto: bad input: argon2: memory`.
+ */
+export function argon2id_derive(record: string, input: Uint8Array, len: number): Uint8Array;
+
+/**
+ * The raw call (RFC 9106 with secret and associated data) — for the vector
+ * writer and the device measurement; the app derives through records.
+ */
+export function argon2id_raw(password: Uint8Array, salt: Uint8Array, secret: Uint8Array, ad: Uint8Array, m_kib: number, t: number, p: number, len: number): Uint8Array;
+
+/**
+ * A fresh record as JSON `{alg, v, m, t, p, salt}`: `set` is `"default"`
+ * (m = 64 MiB, t = 3, p = 4) or `"fallback"` (m = 32 MiB, t = 4, p = 4).
+ */
+export function argon2id_record(set: string): string;
+
+/**
+ * BLAKE2b, `out_len` 1–64, key 0–64 bytes.
+ */
+export function blake2b_hash(out_len: number, key: Uint8Array, data: Uint8Array): Uint8Array;
+
+/**
  * What a stored file's first bytes say: `v1`, `v2`, `v3`, `newer` or `bad`.
  */
 export function cloud_file_kind(first: Uint8Array): string;
@@ -290,6 +314,10 @@ export interface InitOutput {
     readonly appcore_read: (a: number, b: number, c: number) => void;
     readonly appcore_subscribe: (a: number, b: number) => number;
     readonly appcore_unsubscribe: (a: number, b: number) => void;
+    readonly argon2id_derive: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly argon2id_raw: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+    readonly argon2id_record: (a: number, b: number, c: number) => void;
+    readonly blake2b_hash: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly cloud_file_kind: (a: number, b: number, c: number) => void;
     readonly cloud_file_v3_chunk: () => number;
     readonly cloud_file_v3_chunk_at: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;

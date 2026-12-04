@@ -26485,6 +26485,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.argon2",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-relay",
             "st": "reihe"
           },
@@ -27482,6 +27486,10 @@
           },
           {
             "id": "connection.nest-diag",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.argon2",
             "st": "reihe"
           },
           {
@@ -28522,6 +28530,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.argon2",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-relay",
             "st": "reihe"
           },
@@ -29523,6 +29535,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.argon2",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-relay",
             "st": "reihe"
           },
@@ -30507,6 +30523,10 @@
           },
           {
             "id": "connection.nest-diag",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.argon2",
             "st": "reihe"
           },
           {
@@ -30953,6 +30973,7 @@
           "connection.world-settings",
           "connection.nest-view",
           "connection.nest-diag",
+          "connection.argon2",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31149,6 +31170,7 @@
           "connection.world-settings",
           "connection.nest-view",
           "connection.nest-diag",
+          "connection.argon2",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31350,6 +31372,7 @@
           "connection.world-settings",
           "connection.nest-view",
           "connection.nest-diag",
+          "connection.argon2",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31559,6 +31582,7 @@
           "connection.world-settings",
           "connection.nest-view",
           "connection.nest-diag",
+          "connection.argon2",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31781,6 +31805,7 @@
           "connection.world-settings",
           "connection.nest-view",
           "connection.nest-diag",
+          "connection.argon2",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -36441,6 +36466,21 @@
         "rows",
         "text",
         "words"
+      ]
+    },
+    {
+      "category": "connection",
+      "everyMs": 86400000,
+      "id": "connection.argon2",
+      "needs": [],
+      "sections": [
+        "0.134.1"
+      ],
+      "steps": [
+        "rfc",
+        "default",
+        "fallback",
+        "refuse"
       ]
     },
     {

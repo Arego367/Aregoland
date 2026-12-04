@@ -17,6 +17,13 @@
 //!
 //! Crates: RustCrypto (`aes-gcm`, `chacha20poly1305`, `hkdf`, `hmac`,
 //! `sha2`, `pbkdf2`, `p256`) — Aras' Yes for the core's crypto crates, 3642g.
+//!
+//! Our own, no crate (5356b; Aras 5148ah, CEO 5148ao): BLAKE2b (RFC 7693,
+//! `crypto::blake2b`) and Argon2id (RFC 9106, `crypto::argon2`) — the
+//! memory-hard stretch for what a person types or writes down.
+
+pub mod argon2;
+pub mod blake2b;
 
 use aes_gcm::aead::consts::U12;
 use aes_gcm::aead::generic_array::GenericArray;

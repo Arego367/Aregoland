@@ -72,6 +72,10 @@ pub mod wasm_page;
 // Card 10's byte face only in the cards module (3835k).
 #[cfg(all(target_arch = "wasm32", feature = "cards-module"))]
 pub mod wasm_cloud;
+// Argon2id and BLAKE2b for the web (5356b): only in the cards module — the
+// recovery key's words are never needed before the cards module stands.
+#[cfg(all(target_arch = "wasm32", feature = "cards-module"))]
+pub mod wasm_kdf;
 
 // The test mode's rules (card 0.130, 3642bl) — only in a test build, on every
 // target: the web's third module `aregoland_testmode`, a native test app.

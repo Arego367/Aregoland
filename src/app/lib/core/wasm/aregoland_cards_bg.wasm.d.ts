@@ -11,6 +11,10 @@ export const appcore_query: (a: number, b: number, c: number, d: number, e: numb
 export const appcore_read: (a: number, b: number, c: number) => void;
 export const appcore_subscribe: (a: number, b: number) => number;
 export const appcore_unsubscribe: (a: number, b: number) => void;
+export const argon2id_derive: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+export const argon2id_raw: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+export const argon2id_record: (a: number, b: number, c: number) => void;
+export const blake2b_hash: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
 export const cloud_file_kind: (a: number, b: number, c: number) => void;
 export const cloud_file_v3_chunk: () => number;
 export const cloud_file_v3_chunk_at: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;

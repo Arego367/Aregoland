@@ -10311,6 +10311,15 @@
             "words": "Texte der Karte"
           }
         },
+        "argon2": {
+          "title": "Schlüssel-Strecken (Argon2id) auf diesem Gerät messen",
+          "steps": {
+            "rfc": "Prüfwert aus RFC 9106",
+            "default": "64 MiB, 3 Durchgänge: Zeit",
+            "fallback": "32 MiB, 4 Durchgänge: Zeit",
+            "refuse": "Schwächere Einstellung abgelehnt"
+          }
+        },
         "nest-notice": {
           "title": "Meldung „Dein Nest braucht deine Aufmerksamkeit“",
           "steps": {
