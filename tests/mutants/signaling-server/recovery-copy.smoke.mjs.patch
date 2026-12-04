@@ -1,11 +1,11 @@
 --- a/signaling-server/server.js
 +++ b/signaling-server/server.js
-@@ -4278,7 +4278,7 @@
+@@ -4307,7 +4307,7 @@
      // 5713: and every account recovery key of it.
      try { db.run(`DELETE FROM account_recovery_keys WHERE eudi_hash = ?`, [eudiHash]); } catch {}
      // 5356aw: and its sealed recovery copies.
 -    try { db.run(`DELETE FROM account_recovery_copy WHERE eudi_hash = ?`, [eudiHash]); } catch {}
 +    // mutant: copies stay
+     try { db.run(`DELETE FROM account_recovery_copy_request WHERE eudi_hash = ?`, [eudiHash]); } catch {}
      // 2941e: Die Entfernt-Vermerke hängen am Anker, nicht an einer Geräte-ID des
      // Kontos (das entfernte Gerät steht nicht mehr darunter) — sie fallen hier.
-     try { db.run(`DELETE FROM eudi_link_removed WHERE eudi_hash = ?`, [eudiHash]); } catch {}

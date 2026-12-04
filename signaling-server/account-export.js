@@ -324,6 +324,22 @@ export const EXPORT_TABELLEN = {
     weggelassen: {
       eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.',
       blob: 'Die versiegelte Kopie selbst (5356aw) — für uns nicht lesbar; geöffnet wird sie nur mit deinem Rettungsschlüssel auf einem neuen Gerät.',
+      kdf: 'Die Streck-Einstellungen deines Rettungsschlüssels (5356bf: Verfahren, Speicher, Runden, Salz) — ein technischer Wert ohne Bezug zu dir.',
+    },
+  },
+  // 5356bf: requests for the copy within the last 30 days.
+  account_recovery_copy_request: {
+    gruppe: 'account_recovery_copy_request',
+    beschreibung: 'Anfragen nach der Kopie deiner Konto-Rettung aus den letzten 30 Tagen: wann gefragt, '
+      + 'ab wann sie herausgegangen wäre, und ob eines deiner Geräte „Nein“ gesagt hat.',
+    wo: (ctx) => (ctx.profil ? { sql: `1 = 0`, params: [] } : { sql: `eudi_hash = ?`, params: [ctx.anker] }),
+    spalten: ['requested_at', 'release_at', 'cancelled_at', 'cancelled_by'],
+    weggelassen: {
+      eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.',
+      request_id: 'Zufällige Nummer der Anfrage — ein technischer Schlüssel ohne Bezug zu dir.',
+      requester_device_id: 'Kennung des anfragenden Geräts — es gehört (noch) nicht zu deinem Konto und kann jemand anderes sein.',
+      requester_jwk: 'Öffentlicher Schlüssel des anfragenden Geräts — ein technischer Prüfwert.',
+      cancel_signature: 'Unterschrift deines Geräts unter dem „Nein“ — ein technischer Prüfwert.',
     },
   },
   // 2729x — the support window's tickets: which ticket is yours and the reply

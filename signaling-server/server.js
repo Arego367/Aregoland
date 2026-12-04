@@ -185,6 +185,13 @@ const DB_PATH = process.env.DB_PATH || './spaces.db';
 const RECOVERY_COPY_LEN = 4190;
 /** 5356aw: sealed recovery copies one account may hold (one per profile). */
 const RECOVERY_COPY_MAX_TAGS = 16;
+/** 5356bf: the first hand-out of the copy comes this long after the request (CEO 5356az). */
+const RECOVERY_COPY_WAIT_MS = 24 * 60 * 60 * 1000;
+/** 5356bf: earlier requests of the account within this window double the wait; rows go after it. */
+const RECOVERY_COPY_REQUEST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+/** 5356bf: the doubling stops at 2^6 (64 days); from this many requests in the window a new one is refused. */
+const RECOVERY_COPY_MAX_DOUBLINGS = 6;
+const RECOVERY_COPY_MAX_REQUESTS = 10;
 
 // 1261a: Versions-Manifest-Endpoint. INSTANCE_ID kommt aus der systemd-Unit
 // (prod=Live-Container Port 3001, dev=Test-Container Port 3002). Wenn nicht
@@ -1802,6 +1809,28 @@ async function initDb() {
       PRIMARY KEY (eudi_hash, tag)
     )
   `);
+  // 5356bf: the Argon2id record the key is derived under (`{alg, v, m, t, p,
+  // salt}`, no secret) — a new device needs it to open the copy with the words.
+  try { db.run(`ALTER TABLE account_recovery_copy ADD COLUMN kdf TEXT DEFAULT NULL`); } catch {}
+  // 5356bf: requests for the copy by a device that is not (yet) the account's
+  // (CEO 5356az). Handed out at `release_at` (24 h, doubled for every earlier
+  // request of the account within 30 days); an own device's „Nein" sets
+  // `cancelled_at`. The requester is a fresh device key (`requester_device_id`
+  // and its public half); only it fetches. Rows go after 30 days or with the account.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS account_recovery_copy_request (
+      request_id          TEXT PRIMARY KEY,
+      eudi_hash           TEXT NOT NULL,
+      requester_device_id TEXT NOT NULL,
+      requester_jwk       TEXT NOT NULL,
+      requested_at        TEXT NOT NULL,
+      release_at          TEXT NOT NULL,
+      cancelled_at        TEXT DEFAULT NULL,
+      cancelled_by        TEXT DEFAULT NULL,
+      cancel_signature    TEXT DEFAULT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_recovery_copy_request_hash ON account_recovery_copy_request(eudi_hash)`); } catch {}
   dropStaleCanonIndex('idx_al_id_profile_anchor_canon');
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_canon ON al_id_profile_anchor(${alIdCanonSql('al_id')})`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_al_id ON al_id_profile_anchor(al_id)`); } catch {}
@@ -4279,6 +4308,7 @@ async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {
     try { db.run(`DELETE FROM account_recovery_keys WHERE eudi_hash = ?`, [eudiHash]); } catch {}
     // 5356aw: and its sealed recovery copies.
     try { db.run(`DELETE FROM account_recovery_copy WHERE eudi_hash = ?`, [eudiHash]); } catch {}
+    try { db.run(`DELETE FROM account_recovery_copy_request WHERE eudi_hash = ?`, [eudiHash]); } catch {}
     // 2941e: Die Entfernt-Vermerke hängen am Anker, nicht an einer Geräte-ID des
     // Kontos (das entfernte Gerät steht nicht mehr darunter) — sie fallen hier.
     try { db.run(`DELETE FROM eudi_link_removed WHERE eudi_hash = ?`, [eudiHash]); } catch {}
@@ -7177,6 +7207,11 @@ export function runMaintenanceTick() {
   db.run(`DELETE FROM public_spaces WHERE letzte_aktivitaet < ?`, [spaceCutoff]);
   if (inactiveSpaces > 0) bumpLifetimeCounter('spaces_deleted', inactiveSpaces);
   });
+  // 5356bf: requests for the recovery copy are kept 30 days (privacy §4 S4P1f).
+  try {
+    db.run(`DELETE FROM account_recovery_copy_request WHERE requested_at < ?`,
+      [new Date(Date.now() - RECOVERY_COPY_REQUEST_WINDOW_MS).toISOString()]);
+  } catch {}
   // 1162g: Mitgenommene Bann-Anker aufräumen, deren Bann nicht mehr läuft. Sie
   // wirken schon vorher nicht mehr (`carriedBanAnchor` fragt den Bann live ab),
   // aber eine Zeile, die nichts mehr trägt, hat keinen Zweck (R6). Kein eigener
@@ -7661,6 +7696,10 @@ const REGISTRATION_BRAKES = {
   'eudi-register':{ max: 30,  windowMs: 10 * 60_000 },
   'eudi-recover': { max: 120, windowMs: 60_000 },
   'eudi-recover-hash': { max: 10, windowMs: 60_000 },
+  // 5356bf: asking for the sealed recovery copy (per IP; per account anchor).
+  'recovery-copy-request': { max: 10, windowMs: 10 * 60_000 },
+  'recovery-copy-request-hash': { max: 3, windowMs: 10 * 60_000 },
+  'recovery-copy-fetch': { max: 30, windowMs: 10 * 60_000 },
 };
 const REGISTRATION_BRAKE_MAX_WINDOW_MS = 10 * 60_000;
 // Smoke runs (NODE_ENV=test and no INSTANCE_ID — the same test-run rule as
@@ -13380,6 +13419,48 @@ function listClusterForCaller(eudiHash, callerDeviceId) {
  * das sie angelegt hat (2.7.4). Sie hier auszulassen nimmt niemandem etwas und
  * schließt die zweite Tür auf dieselbe Liste.
  */
+/** 5356bf: the wait before the copy goes out — 24 h, doubled per earlier request in 30 days. */
+function recoveryCopyWaitMs(earlierRequests) {
+  return RECOVERY_COPY_WAIT_MS * 2 ** Math.min(Math.max(0, earlierRequests), RECOVERY_COPY_MAX_DOUBLINGS);
+}
+
+/** 5356bf: the account anchor of an own (non-storage) device, or null. */
+function recoveryCopyOwnDeviceHash(deviceId) {
+  const hash = findEudiHashForDeviceId(deviceId);
+  if (!hash) return null;
+  const own = db.exec(
+    `SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ? AND is_storage_device = 0 LIMIT 1`,
+    [hash, deviceId]
+  );
+  return own.length && own[0].values.length ? hash : null;
+}
+
+/**
+ * 5356bf: the Argon2id record a copy is opened under, as stored text — only
+ * the known fields, numbers in range, the salt base64url; null otherwise.
+ */
+function recoveryKdfText(kdf) {
+  if (!kdf || typeof kdf !== 'object' || Array.isArray(kdf)) return null;
+  const { alg, v, m, t, p, salt } = kdf;
+  const int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
+  if (alg !== 'argon2id' || !int(v, 1, 255) || !int(m, 8, 4 * 1024 * 1024) || !int(t, 1, 64) || !int(p, 1, 64)) return null;
+  if (typeof salt !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(salt)) return null;
+  return JSON.stringify({ alg, v, m, t, p, salt });
+}
+
+/** 5356bf: a content-free nudge to the account's online own devices — they read `/recovery-copy/requests`. */
+function nudgeRecoveryCopyRequest(eudiHash) {
+  try {
+    const msg = JSON.stringify({ type: 'recovery_copy_requested', timestamp: new Date().toISOString() });
+    for (const row of listMainClusterIdentities(eudiHash)) {
+      if (row.is_storage_device) continue;
+      for (const ws of Array.from(onlineUsers.get(row.device_id) ?? [])) {
+        try { ws.send(msg); } catch {}
+      }
+    }
+  } catch {}
+}
+
 function listMainClusterIdentities(eudiHash) {
   return listLinkedIdentities(eudiHash).filter(l => !l.is_separated);
 }
@@ -29501,15 +29582,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // At most RECOVERY_COPY_MAX_TAGS tags per account (one per profile).
   if (req.method === 'POST' && req.url === '/identity/recovery-copy') {
     try {
-      const { device_id, tag, blob, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
+      const { device_id, tag, blob, kdf, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
       const id = typeof device_id === 'string' ? sanitizeId(device_id) : null;
+      const kdfText = recoveryKdfText(kdf);
       const tagOk = typeof tag === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(tag);
       const bytes = typeof blob === 'string' && /^[A-Za-z0-9_-]+$/.test(blob) && blob.length <= 6000
         ? Buffer.from(blob, 'base64url') : null;
       const formOk = !!bytes && bytes.length === RECOVERY_COPY_LEN && bytes[0] === 1
         && bytes.toString('base64url') === blob;
       const hash = id ? findEudiHashForDeviceId(id) : null;
-      if (!id || !tagOk || !formOk || !hash) {
+      if (!id || !tagOk || !formOk || !kdfText || !hash) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_request' }));
         return;
@@ -29539,9 +29621,197 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       db.run(
-        `INSERT OR REPLACE INTO account_recovery_copy (eudi_hash, tag, blob, set_at) VALUES (?, ?, ?, ?)`,
-        [hash, tag, blob, new Date().toISOString()]
+        `INSERT OR REPLACE INTO account_recovery_copy (eudi_hash, tag, blob, set_at, kdf) VALUES (?, ?, ?, ?, ?)`,
+        [hash, tag, blob, new Date().toISOString(), kdfText]
       );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /recovery-copy/request — 5356bf ──────────────────────────────────
+  // Body: { eudi_hash, device_id, public_key_jwk, timestamp, signature }.
+  // A device that is not (yet) the account's asks for the sealed recovery copy.
+  // The gate is the account anchor (the 662 interim, as /eudi/recover — the
+  // wallet check comes in there for both) plus the wait: the copy goes out only
+  // at `release_at`, 24 h after the request, doubled for every earlier request
+  // of the account within 30 days (CEO 5356az); every own device is nudged and
+  // can say „Nein" (`/recovery-copy/cancel`). The requester proves a fresh
+  // device key (`<id>recovery_copy_request<hash><ts>`, self-certifying); only
+  // that key fetches. No copy → `{ found: false }` (the anchor alone already
+  // tells that much at /eudi/recover).
+  if (req.method === 'POST' && req.url === '/recovery-copy/request') {
+    if (registrationBrake(req, res, 'recovery-copy-request')) return;
+    try {
+      const { eudi_hash, device_id, public_key_jwk, timestamp, signature } = JSON.parse(await readBody(req));
+      const hash = typeof eudi_hash === 'string' ? eudi_hash.trim() : '';
+      const id = typeof device_id === 'string' ? sanitizeId(device_id) : null;
+      if (!hash || hash.length > 128 || !id || !public_key_jwk || typeof public_key_jwk !== 'object' || !isIsoStampFresh(timestamp)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_request' }));
+        return;
+      }
+      if (registrationBrake(req, res, 'recovery-copy-request-hash', hash)) return;
+      const keyErr = await suppliedKeyAnchorError(id, public_key_jwk);
+      if (keyErr || !await verifyIdentityOwnership(id, signature, id + 'recovery_copy_request' + hash + timestamp, public_key_jwk)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const copies = db.exec(`SELECT 1 FROM account_recovery_copy WHERE eudi_hash = ? LIMIT 1`, [hash]);
+      if (!copies.length || !copies[0].values.length) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ found: false }));
+        return;
+      }
+      const now = Date.now();
+      const earlier = singleScalar(
+        `SELECT COUNT(*) FROM account_recovery_copy_request WHERE eudi_hash = ? AND requested_at >= ?`,
+        [hash, new Date(now - RECOVERY_COPY_REQUEST_WINDOW_MS).toISOString()]
+      ) || 0;
+      if (earlier >= RECOVERY_COPY_MAX_REQUESTS) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'too_many_requests' }));
+        return;
+      }
+      const releaseAt = new Date(now + recoveryCopyWaitMs(earlier)).toISOString();
+      const requestId = nodeRandomBytes(16).toString('hex');
+      const jwk = { kty: public_key_jwk.kty, crv: public_key_jwk.crv, x: public_key_jwk.x, y: public_key_jwk.y };
+      db.run(
+        `INSERT INTO account_recovery_copy_request (request_id, eudi_hash, requester_device_id, requester_jwk, requested_at, release_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [requestId, hash, id, JSON.stringify(jwk), new Date(now).toISOString(), releaseAt]
+      );
+      nudgeRecoveryCopyRequest(hash);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ found: true, request_id: requestId, release_at: releaseAt }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /recovery-copy/fetch — 5356bf ────────────────────────────────────
+  // Body: { request_id, device_id, public_key_jwk, timestamp, signature } —
+  // signed by the requesting key (`<id>recovery_copy_fetch<request_id><ts>`).
+  // Before `release_at`: `{ waiting: true, release_at }`; after a „Nein":
+  // `{ cancelled: true }`; then the account's copies `[{tag, blob, kdf}]`.
+  if (req.method === 'POST' && req.url === '/recovery-copy/fetch') {
+    if (registrationBrake(req, res, 'recovery-copy-fetch')) return;
+    try {
+      const { request_id, device_id, public_key_jwk, timestamp, signature } = JSON.parse(await readBody(req));
+      const rid = typeof request_id === 'string' && /^[0-9a-f]{32}$/.test(request_id) ? request_id : null;
+      const id = typeof device_id === 'string' ? sanitizeId(device_id) : null;
+      if (!rid || !id || !isIsoStampFresh(timestamp)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_request' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT eudi_hash, requester_device_id, requester_jwk, release_at, cancelled_at FROM account_recovery_copy_request WHERE request_id = ?`,
+        [rid]
+      );
+      const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
+      if (!row || row[1] !== id
+        || !await verifyIdentityOwnership(id, signature, id + 'recovery_copy_fetch' + rid + timestamp, JSON.parse(row[2]))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_your_request' }));
+        return;
+      }
+      const [hash, , , releaseAt, cancelledAt] = row;
+      if (cancelledAt) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ cancelled: true }));
+        return;
+      }
+      if (Date.parse(releaseAt) > Date.now()) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ waiting: true, release_at: releaseAt }));
+        return;
+      }
+      const copies = db.exec(`SELECT tag, blob, kdf FROM account_recovery_copy WHERE eudi_hash = ?`, [hash]);
+      const list = (copies[0]?.values ?? []).map(([tag, blob, kdf]) => ({ tag, blob, kdf: kdf ? JSON.parse(kdf) : null }));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ copies: list }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /recovery-copy/requests — 5356bf ─────────────────────────────────
+  // Body: { device_id, signature?, timestamp?, public_key_jwk? }. An own device
+  // (not a storage device) reads the account's requests of the last 30 days —
+  // what its notice „Jemand holt gerade die Kopie …" shows. Proven by session
+  // or signature over `<id>recovery_copy_requests<ts>`.
+  if (req.method === 'POST' && req.url === '/recovery-copy/requests') {
+    try {
+      const { device_id, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
+      const id = typeof device_id === 'string' ? sanitizeId(device_id) : null;
+      const hash = id ? recoveryCopyOwnDeviceHash(id) : null;
+      if (!id || !hash) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_own_device' }));
+        return;
+      }
+      if (!await callerIsDevice(req, id, id + 'recovery_copy_requests' + timestamp, { signature, timestamp, public_key_jwk })) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT request_id, requested_at, release_at, cancelled_at FROM account_recovery_copy_request
+          WHERE eudi_hash = ? ORDER BY requested_at DESC`,
+        [hash]
+      );
+      const requests = (rows[0]?.values ?? []).map(([request_id, requested_at, release_at, cancelled_at]) =>
+        ({ request_id, requested_at, release_at, cancelled_at: cancelled_at || null }));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ requests }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /recovery-copy/cancel — 5356bf ───────────────────────────────────
+  // Body: { device_id, request_id, timestamp, signature, public_key_jwk? }.
+  // „Nein" on an own device: the request is cancelled, the copy never goes out
+  // on it. Signed by that device over `<id>recovery_copy_cancel<request_id><ts>`
+  // (kept with the row, like the pending key's stop); a session alone is not
+  // enough — the „Nein" is a decision of that device, not of a bearer.
+  if (req.method === 'POST' && req.url === '/recovery-copy/cancel') {
+    try {
+      const { device_id, request_id, timestamp, signature, public_key_jwk } = JSON.parse(await readBody(req));
+      const id = typeof device_id === 'string' ? sanitizeId(device_id) : null;
+      const rid = typeof request_id === 'string' && /^[0-9a-f]{32}$/.test(request_id) ? request_id : null;
+      if (!id || !rid || !signature || !isIsoStampFresh(timestamp)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_request' }));
+        return;
+      }
+      const hash = recoveryCopyOwnDeviceHash(id);
+      if (!hash || !await verifyIdentityOwnership(id, signature, id + 'recovery_copy_cancel' + rid + timestamp, public_key_jwk)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_own_device' }));
+        return;
+      }
+      const rows = db.exec(`SELECT eudi_hash, cancelled_at, requester_device_id FROM account_recovery_copy_request WHERE request_id = ?`, [rid]);
+      const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
+      if (!row || row[0] !== hash || row[2] === id) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'no_such_request' }));
+        return;
+      }
+      if (!row[1]) {
+        db.run(
+          `UPDATE account_recovery_copy_request SET cancelled_at = ?, cancelled_by = ?, cancel_signature = ? WHERE request_id = ? AND cancelled_at IS NULL`,
+          [new Date().toISOString(), id, `${timestamp}|${signature}`, rid]
+        );
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {

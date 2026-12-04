@@ -51,6 +51,7 @@ import { checkSupportAnswers } from "@/app/lib/support-tickets";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
 import { maybeCheckSuspension } from "@/app/auth/device-suspension";
+import { checkRecoveryCopyRequests } from "@/app/auth/recovery-copy-requests";
 import { loadFsk, applyAccountFsk, applySyncedAccountFsk, relockAfterGuardianLoss, fskLevelsFloor } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId, type ContactSharePayload } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
@@ -1765,6 +1766,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         // gegen das lokale Roster), `force` umgeht nur die Drossel.
         if (msg.type === 'device_suspended') {
           void maybeCheckSuspension({ force: true });
+          return;
+        }
+
+        // 5356bf: someone asked for the account's recovery copy — content-free;
+        // the requests themselves are read from the server (the „warst du das?" notice).
+        if (msg.type === 'recovery_copy_requested') {
+          void checkRecoveryCopyRequests();
           return;
         }
 

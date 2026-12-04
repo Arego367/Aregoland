@@ -161,6 +161,13 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`INSERT OR REPLACE INTO account_recovery_copy (eudi_hash, tag, blob, set_at)
       VALUES (?, ?, ?, ?)`).run(k.anker, 'tag0123456789abcdef', 'AQ', k.marke),
   },
+  // 5356bf: a request for the copy; the mark sits in `requested_at`.
+  account_recovery_copy_request: {
+    markeIn: 'requested_at',
+    anlegen: (db, k) => db.prepare(`INSERT INTO account_recovery_copy_request
+      (request_id, eudi_hash, requester_device_id, requester_jwk, requested_at, release_at)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(`r${k.marke}`.slice(0, 32), k.anker, 'fremdes-geraet', '{}', k.marke, k.marke),
+  },
   support_tickets: {
     markeIn: 'reply_text',
     // 2729x — the ticket id is a random primary key; the mark goes into the

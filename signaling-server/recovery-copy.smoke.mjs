@@ -18,7 +18,14 @@
 //      check hands proof_v 2 back; the same flag without the mark, or one
 //      signed without `v2` but sent as 2, fails; proof_v 3 → 400; an old flag
 //      without proof_v stays 1.
-//   9. the account is deleted → its copies go, the other account's stay.
+//   3b. without the Argon2id record, or a foreign one → 400 (5356bf).
+//  10. the fetch door (5356bf): a fresh device asks with the anchor → handed out
+//      24 h later; before that it waits; the own devices list the request; a
+//      second and third request wait 48 h and 96 h; an own device's „Nein"
+//      (signed) cancels it, the requester and a storage device cannot; after
+//      the release the requester gets the copies with their record, another
+//      key gets nothing; no copy → found:false.
+//   9. the account is deleted → its copies and requests go, the other account's stay.
 //
 // Run: node signaling-server/recovery-copy.smoke.mjs
 
@@ -80,12 +87,13 @@ function blobOf({ len = LEN, version = 1 } = {}) {
   return b;
 }
 // Mirror of the app's deposit: signature over `<id>recovery_copy<hash><tag><sha256 hex><ts>`.
-async function deposit(dev, hash, tag, bytes, { breakSig = false, signedBytes = null, blobText = null } = {}) {
+const KDF = { alg: 'argon2id', v: 19, m: 65536, t: 3, p: 4, salt: 'dhe3G52caqYF-q1ZGzgdbQ' };
+async function deposit(dev, hash, tag, bytes, { breakSig = false, signedBytes = null, blobText = null, kdf = KDF } = {}) {
   const timestamp = new Date().toISOString();
   const digest = createHash('sha256').update(signedBytes ?? bytes).digest('hex');
   const signature = await sign(dev.priv, dev.id + 'recovery_copy' + hash + tag + digest + timestamp);
   return post('/identity/recovery-copy', {
-    device_id: dev.id, tag, blob: blobText ?? Buffer.from(bytes).toString('base64url'),
+    device_id: dev.id, tag, blob: blobText ?? Buffer.from(bytes).toString('base64url'), kdf,
     signature: breakSig ? 'AAAA' + signature.slice(4) : signature, timestamp, public_key_jwk: dev.jwk,
   });
 }
@@ -127,6 +135,9 @@ try {
   check((await deposit(A, HASH, TAG, third, { blobText: third.toString('base64') })).status === 400, '3 standard base64 with padding → 400');
   check((await deposit(A, HASH, 'short', blobOf())).status === 400, '3 tag too short → 400');
   check((await deposit(A, HASH, 'bad tag with spaces!', blobOf())).status === 400, '3 tag with other signs → 400');
+  check((await deposit(A, HASH, TAG, blobOf(), { kdf: null })).status === 400, '3b without the Argon2id record → 400');
+  check((await deposit(A, HASH, TAG, blobOf(), { kdf: { ...KDF, alg: 'pbkdf2' } })).status === 400, '3b a foreign record → 400');
+  check((await deposit(A, HASH, TAG, blobOf(), { kdf: { ...KDF, salt: 'short' } })).status === 400, '3b a short salt → 400');
   check(rows(HASH)[0].blob === second.toString('base64url'), '3 nothing replaced by a refused one');
 
   console.log('--- 4) signature ---');
@@ -192,6 +203,65 @@ try {
   const s5 = await suspend(3);
   check(s5.status === 400 && s5.json?.error === 'bad_proof_v', `8 proof_v 3 → 400 bad_proof_v (${s5.status})`);
 
+  console.log('--- 10) the fetch door ---');
+  const H = 60 * 60 * 1000;
+  async function ask(dev, hash) {
+    const timestamp = new Date().toISOString();
+    return post('/recovery-copy/request', { eudi_hash: hash, device_id: dev.id, public_key_jwk: dev.jwk, timestamp,
+      signature: await sign(dev.priv, dev.id + 'recovery_copy_request' + hash + timestamp) });
+  }
+  async function fetchCopy(dev, rid) {
+    const timestamp = new Date().toISOString();
+    return post('/recovery-copy/fetch', { request_id: rid, device_id: dev.id, public_key_jwk: dev.jwk, timestamp,
+      signature: await sign(dev.priv, dev.id + 'recovery_copy_fetch' + rid + timestamp) });
+  }
+  async function listOf(dev) {
+    const timestamp = new Date().toISOString();
+    return post('/recovery-copy/requests', { device_id: dev.id, public_key_jwk: dev.jwk, timestamp,
+      signature: await sign(dev.priv, dev.id + 'recovery_copy_requests' + timestamp) });
+  }
+  async function cancel(dev, rid) {
+    const timestamp = new Date().toISOString();
+    return post('/recovery-copy/cancel', { device_id: dev.id, request_id: rid, public_key_jwk: dev.jwk, timestamp,
+      signature: await sign(dev.priv, dev.id + 'recovery_copy_cancel' + rid + timestamp) });
+  }
+  const near = (iso, ms) => Math.abs(Date.parse(iso) - Date.now() - ms) < 60_000;
+  const R = await makeIdentity();
+  const q1 = await ask(R, HASH);
+  check(q1.status === 200 && q1.json?.found === true && /^[0-9a-f]{32}$/.test(q1.json?.request_id ?? ''), `10 a fresh device asks → request (${q1.status})`);
+  check(near(q1.json?.release_at, 24 * H), '10 handed out 24 h later');
+  const w1 = await fetchCopy(R, q1.json.request_id);
+  check(w1.json?.waiting === true && !('copies' in (w1.json ?? {})), '10 before that it waits, no copy');
+  await ask(R, HASH); // the second request of the account within 30 days
+  const q3 = (await listOf(A)).json?.requests ?? [];
+  check(q3.length === 2 && near(q3[0].release_at, 48 * H), `10 the second request waits 48 h; the own device lists both (${q3.length})`);
+  const q4 = await ask(R, HASH);
+  check(near(q4.json?.release_at, 96 * H), '10 the third waits 96 h');
+  check((await listOf(N)).status === 403, '10 a storage device does not list');
+  check((await cancel(R, q1.json.request_id)).status === 403, '10 the requester cannot say „Nein" itself (not an own device)');
+  check((await cancel(N, q1.json.request_id)).status === 403, '10 a storage device cannot say „Nein"');
+  check((await cancel(X, q1.json.request_id)).status === 404 || (await cancel(X, q1.json.request_id)).status === 403, '10 another account\'s device cannot');
+  const brokenCancel = await (async () => {
+    const timestamp = new Date().toISOString();
+    return post('/recovery-copy/cancel', { device_id: B.id, request_id: q4.json.request_id, public_key_jwk: B.jwk, timestamp,
+      signature: await sign(B.priv, B.id + 'recovery_copy_cancel' + q1.json.request_id + timestamp) });
+  })();
+  check(brokenCancel.status === 403, '10 a „Nein" signed for another request does not count');
+  check((await cancel(B, q4.json.request_id)).status === 200, '10 an own device says „Nein" (signed)');
+  check((await fetchCopy(R, q4.json.request_id)).json?.cancelled === true, '10 then the copy never comes on it');
+  const listed = (await listOf(B)).json?.requests ?? [];
+  check(listed.find((r) => r.request_id === q4.json.request_id)?.cancelled_at, '10 the list shows the „Nein"');
+  // The 24 h pass: release_at moved into the past in the database.
+  db.run(`UPDATE account_recovery_copy_request SET release_at = ? WHERE request_id = ?`, [new Date(Date.now() - 1000).toISOString(), q1.json.request_id]);
+  const got = await fetchCopy(R, q1.json.request_id);
+  const latest = rows(HASH).find((r) => r.tag === TAG);
+  check(Array.isArray(got.json?.copies) && got.json.copies.some((c) => c.tag === TAG && c.blob === latest.blob && c.kdf?.salt === KDF.salt),
+    `10 after the wait the requester gets the copies with their record (${got.json?.copies?.length})`);
+  const Y = await makeIdentity();
+  check((await fetchCopy(Y, q1.json.request_id)).status === 403, '10 another key gets nothing');
+  const none = await ask(R, 'eudi-hash-without-copy');
+  check(none.status === 200 && none.json?.found === false, '10 no copy → found:false');
+
   console.log('--- 9) deleted with the account ---');
   const timestamp = new Date().toISOString();
   const del = await post('/account/delete', { device_id: A.id, timestamp,
@@ -199,6 +269,7 @@ try {
   check(del.status === 200, `9 account deleted (${del.status} ${JSON.stringify(del.json)})`);
   check(rows(HASH).length === 0, `9 its copies are gone (${rows(HASH).length})`);
   check(rows(OTHER).length === 1, '9 the other account\'s copy stays');
+  check((db.exec(`SELECT COUNT(*) FROM account_recovery_copy_request WHERE eudi_hash = ?`, [HASH])[0]?.values?.[0]?.[0] ?? 0) === 0, '9 its requests are gone');
 } catch (e) {
   failures++;
   console.log('  FAIL: thrown', e?.stack ?? e);

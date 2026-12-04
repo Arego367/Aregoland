@@ -102,7 +102,7 @@ async function depositOnce(): Promise<DepositOutcome> {
   const eudiHash = getEudiHash();
   const content = recoveryCopyContent();
   if (!rec || rec.v !== 2 || !identity || !eudiHash || content === null) return "nothing";
-  const memo = hex(await sha256(DOMAIN_MEMO + rec.pub + "|" + content));
+  const memo = hex(await sha256(DOMAIN_MEMO + rec.pub + "|" + JSON.stringify(rec.kdf) + "|" + content));
   if (readLocal(RECOVERY_COPY_DEPOSITED_KEY) === memo) return "current";
 
   let blob: string;
@@ -128,7 +128,8 @@ async function depositOnce(): Promise<DepositOutcome> {
     const resp = await fetch("/identity/recovery-copy", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token ? { "x-session-token": token } : {}) },
-      body: JSON.stringify({ device_id: identity.deviceId, public_key_jwk: identity.publicKeyJwk, tag, blob, ...proof }),
+      // 5356bf: the record rides along — a new device needs it to open the copy with the words.
+      body: JSON.stringify({ device_id: identity.deviceId, public_key_jwk: identity.publicKeyJwk, tag, blob, kdf: rec.kdf, ...proof }),
     });
     if (!resp.ok) return "failed";
   } catch {
