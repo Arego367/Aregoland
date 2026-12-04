@@ -66,6 +66,9 @@ export function birthdayAges(
  * Months count in the calendar — one month before 31 March is the last day
  * of February, not 3 March. The core reads the zone from the table the
  * platform measures, from far enough back for the rule to a day after.
+ * `back` only sizes that table (at most 1200 months, 31 days each, plus two):
+ * which span of the device's zone to measure is platform glue, the date
+ * itself is the core's (4460dg).
  */
 export function birthdayReminderDate(birthday: Date, rule: BirthdayReminderRule): Date {
   const at = birthday.getTime();

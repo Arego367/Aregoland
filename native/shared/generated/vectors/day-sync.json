@@ -6718,7 +6718,7 @@
           "sync": []
         },
         {
-          "a": "{\"pot\":\"cal_block_type\",\"rec\":{\"id\":\"gone\",\"label\":\"BT gone\",\"color\":\"red\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"},\"tomb\":0}",
+          "a": "{\"pot\":\"cal_block_type\",\"rec\":{\"id\":\"gone\",\"label\":\"BT gone\",\"color\":\"red\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"},\"tomb\":1792483200000}",
           "after": {
             "store": {
               "aregoland_calendar_birthdays": null,
@@ -6864,7 +6864,7 @@
           "sync": []
         },
         {
-          "a": "{\"pot\":\"cal_block_type\",\"rec\":{\"id\":\"gone\",\"label\":\"BT gone\",\"color\":\"red\",\"updatedAt\":\"2026-10-20T08:00:00.000Z\"},\"tomb\":0}",
+          "a": "{\"pot\":\"cal_block_type\",\"rec\":{\"id\":\"gone\",\"label\":\"BT gone\",\"color\":\"red\",\"updatedAt\":\"2026-10-20T08:00:00.000Z\"},\"tomb\":1792483200000}",
           "after": {
             "store": {
               "aregoland_calendar_birthdays": null,
@@ -7010,7 +7010,7 @@
           "sync": []
         },
         {
-          "a": "{\"pot\":\"cal_block_type\",\"rec\":{\"id\":\"gone\",\"label\":\"BT gone\",\"color\":\"red\",\"updatedAt\":\"2026-11-01T08:00:00.000Z\"},\"tomb\":0}",
+          "a": "{\"pot\":\"cal_block_type\",\"rec\":{\"id\":\"gone\",\"label\":\"BT gone\",\"color\":\"red\",\"updatedAt\":\"2026-11-01T08:00:00.000Z\"},\"tomb\":1792483200000}",
           "after": {
             "store": {
               "aregoland_calendar_birthdays": null,
@@ -7160,7 +7160,7 @@
           "sync": []
         },
         {
-          "a": "{\"pot\":\"cal_block_type\",\"rec\":{\"id\":\"tie\",\"label\":\"BT tie\",\"color\":\"red\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"},\"tomb\":0}",
+          "a": "{\"pot\":\"cal_block_type\",\"rec\":{\"id\":\"tie\",\"label\":\"BT tie\",\"color\":\"red\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"},\"tomb\":1791619200000}",
           "after": {
             "store": {
               "aregoland_calendar_birthdays": null,
@@ -7318,7 +7318,7 @@
           "sync": []
         },
         {
-          "a": "{\"pot\":\"cal_block_type\",\"rec\":{\"id\":\"old\",\"label\":\"BT old\",\"color\":\"red\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"},\"tomb\":0}",
+          "a": "{\"pot\":\"cal_block_type\",\"rec\":{\"id\":\"old\",\"label\":\"BT old\",\"color\":\"red\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"},\"tomb\":1790812800000}",
           "after": {
             "store": {
               "aregoland_calendar_birthdays": null,

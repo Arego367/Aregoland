@@ -194,7 +194,8 @@ export async function build() {
       scenario(`${P.pot} save`, { [P.key]: seedList, aregoland_sync_tombstones: TOMBS(P.pot) });
       const save = (rec: Record<string, unknown>) => {
         const id = rec[P.idKey];
-        const tomb = P.pot === 'cal_block_type' ? 0 : TB.tombstonedAt(P.pot, id as string);
+        // The adapter hands every pot's note in; the core's pot table drops it for block types (4460dg).
+        const tomb = TB.tombstonedAt(P.pot, id as string);
         step('a', 'save', { pot: P.pot, rec, tomb }, () => P.save(rec as never), { parses: parsesOf([P.key], [rec]) });
       };
       save(P.mk('a', { updatedAt: LATER, title: 'neu' }));

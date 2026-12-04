@@ -59,6 +59,10 @@ export function loadOwnBirthdays(): CalendarBirthday[] {
   return askDay("birthdays", "own", {});
 }
 
+/**
+ * A twin of the core's `CONTACT_PREFIX` (`core/src/cards/day/birthdays.rs`):
+ * the calendar's views ask it per entry in their render loop (4460dg).
+ */
 export function isContactBirthday(bd: Pick<CalendarBirthday, "id">): boolean {
   return bd.id.startsWith(CONTACT_BIRTHDAY_PREFIX);
 }
@@ -108,6 +112,8 @@ function notifyOwnBirthdays(): void {
  * the store refused it (the change event still goes then, as before).
  */
 export function addOwnBirthday(input: { name: string; date: string; year?: number }): CalendarBirthday | null {
+  // The core refuses an empty name too (`add`); this pre-check stays because
+  // it also spares the id draw and the change event below (4460dg).
   if (!input.name.trim()) return null;
   const bd = actDay<CalendarBirthday | null>("birthdays", "add", {
     input,

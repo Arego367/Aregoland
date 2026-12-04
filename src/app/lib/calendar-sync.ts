@@ -73,9 +73,12 @@ import { CAL_EVENTS_KEY, TIME_BLOCKS_KEY, BIRTHDAYS_KEY, LAYERS_KEY, LABELS_KEY 
 function nowIso(): string { return new Date().toISOString(); }
 
 /**
- * Stempelt ein Objekt mit `updatedAt = jetzt`, falls noch nicht vorhanden.
- * The core's rule (part `sync` `stamp`); this twin is asked on every save of
- * every store, held equal by the vectors (`day-sync.json`).
+ * Stempelt ein Objekt mit `updatedAt = jetzt` — immer, ein vorhandener
+ * Stempel wird überschrieben (4460dg: the doc said „falls noch nicht
+ * vorhanden", the code and the core never did). The core's rule (part `sync`
+ * `stamp`); this twin stays because the calendar's views and the import
+ * call it synchronously on every save inside their own update loops, held
+ * equal by the vectors (`day-sync.json`).
  */
 export function stampUpdatedAt<T extends { updatedAt?: string }>(obj: T): T {
   return { ...obj, updatedAt: nowIso() };
@@ -139,8 +142,9 @@ function dispatch(name: string) {
 
 /** A received record into its pot's store (LWW, kein Re-Broadcast). */
 function saveIn(pot: string, rec: object, id: unknown): boolean {
-  // The block types hide by their `deleted` flag and keep no deletion notes.
-  const tomb = pot === POT_BLOCK_TYPE ? 0 : tombstonedAt(pot, id as string);
+  // Every pot's note goes in; the core's pot table drops it for the block
+  // types, which hide by their `deleted` flag and keep no notes (4460dg).
+  const tomb = tombstonedAt(pot, id as string);
   return calendarSyncCall<boolean>(true, "save", { pot, rec, tomb });
 }
 
