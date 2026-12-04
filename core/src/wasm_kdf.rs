@@ -51,3 +51,33 @@ pub fn argon2id_raw(password: &[u8], salt: &[u8], secret: &[u8], ad: &[u8], m_ki
 pub fn blake2b_hash(out_len: usize, key: &[u8], data: &[u8]) -> Result<Vec<u8>, JsError> {
     blake2b::blake2b(out_len, key, data).map_err(err)
 }
+
+/// A new recovery key (5356n) under a fresh record of `set`: JSON `{words
+/// (7), qr, record, publicKey (raw, base64url), fingerprint}`. The words and
+/// the QR text are shown once and never stored; the rest is the public half.
+#[wasm_bindgen]
+pub fn recovery_key_new(set: &str) -> Result<String, JsError> {
+    use crate::formats::recovery_key::{fingerprint_v2, RecoveryWords};
+    let record: KdfRecord = serde_json::from_str(&argon2id_record(set)?).map_err(|e| JsError::new(&format!("format: {e}")))?;
+    let words = RecoveryWords::generate().map_err(err)?;
+    let public = words.key(&record).map_err(err)?.public();
+    Ok(serde_json::json!({
+        "words": words.words(),
+        "qr": words.qr_text(),
+        "record": record,
+        "publicKey": crate::crypto::b64url(&public.raw()),
+        "fingerprint": fingerprint_v2(&public),
+    })
+    .to_string())
+}
+
+/// A recovery key typed or scanned (7 words or the QR text) under the
+/// account's record: JSON `{publicKey, fingerprint}`; a misread code or an
+/// unknown word is refused (`crypto: bad input: recovery: …`).
+#[wasm_bindgen]
+pub fn recovery_key_open(text: &str, record: &str) -> Result<String, JsError> {
+    use crate::formats::recovery_key::{fingerprint_v2, RecoveryWords};
+    let record: KdfRecord = serde_json::from_str(record).map_err(|e| JsError::new(&format!("format: Argon2id record: {e}")))?;
+    let public = RecoveryWords::parse(text).map_err(err)?.key(&record).map_err(err)?.public();
+    Ok(serde_json::json!({ "publicKey": crate::crypto::b64url(&public.raw()), "fingerprint": fingerprint_v2(&public) }).to_string())
+}

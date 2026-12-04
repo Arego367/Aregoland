@@ -24,6 +24,8 @@ pub mod p2p_receive;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod p2p_signal;
 pub mod pins;
+// The recovery key v:2 (5356n): 7 words, the QR text, the key pair.
+pub mod recovery_key;
 pub mod sealed_store;
 pub mod space;
 pub mod vault;

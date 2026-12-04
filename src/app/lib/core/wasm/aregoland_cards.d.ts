@@ -300,6 +300,20 @@ export function nest_sealed_key(auth_token: string): Uint8Array;
  */
 export function nest_sealed_ok(iv_len: number, ct_len: number): boolean;
 
+/**
+ * A new recovery key (5356n) under a fresh record of `set`: JSON `{words
+ * (7), qr, record, publicKey (raw, base64url), fingerprint}`. The words and
+ * the QR text are shown once and never stored; the rest is the public half.
+ */
+export function recovery_key_new(set: string): string;
+
+/**
+ * A recovery key typed or scanned (7 words or the QR text) under the
+ * account's record: JSON `{publicKey, fingerprint}`; a misread code or an
+ * unknown word is refused (`crypto: bad input: recovery: …`).
+ */
+export function recovery_key_open(text: string, record: string): string;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -361,6 +375,8 @@ export interface InitOutput {
     readonly nest_seal_bytes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_sealed_key: (a: number, b: number, c: number) => void;
     readonly nest_sealed_ok: (a: number, b: number) => number;
+    readonly recovery_key_new: (a: number, b: number, c: number) => void;
+    readonly recovery_key_open: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sha256stream_bytesRead: (a: number) => number;
     readonly sha256stream_digestHex: (a: number, b: number) => void;
     readonly sha256stream_new: () => number;

@@ -12765,10 +12765,10 @@ const argon2Measure = scenarioOf({
           const ms = Math.round(performance.now() - at);
           if (out.length !== 32) throw new Error(`${out.length} bytes derived`);
           out.fill(0);
-          ctx.figures(set === 'default' ? { argon2DefaultMs: ms, argon2DefaultMemory: 1 } : { argon2FallbackMs: ms });
+          ctx.figures?.(set === 'default' ? { argon2DefaultMs: ms, argon2DefaultMemory: 1 } : { argon2FallbackMs: ms });
         } catch (e) {
           if (set === 'default' && String((e as Error)?.message ?? e).includes('argon2: memory')) {
-            ctx.figures({ argon2DefaultMs: null, argon2DefaultMemory: 0 });
+            ctx.figures?.({ argon2DefaultMs: null, argon2DefaultMemory: 0 });
             return;
           }
           throw e;
