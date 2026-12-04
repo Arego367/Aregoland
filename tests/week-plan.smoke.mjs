@@ -137,6 +137,29 @@ const again = copyPreviousWeekMeals("2026-07-15");
 ok(again === 0, "zweiter Lauf legt nichts doppelt an");
 ok(loadMealPlan().filter((m) => m.date === "2026-07-15").length === 1, "keine Dublette am Zieltag");
 
+// ── 5808: the dialog's texts say what the app really does ──────────────────
+// The intro names the dialog's step count (it once said three while there were
+// two), and the empty-time-block hint points at the place where time blocks
+// really live (Einstellungen › Alltag › Wochenansicht) — the Alltag header has
+// no ➕ with „Zeitblöcke". Checked in every language file.
+{
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const dialog = readFileSync(new URL("../src/app/components/WeekPlanDialog.tsx", import.meta.url), "utf8");
+  const stepCount = Number(/const STEP_COUNT = (\d+);/.exec(dialog)?.[1]);
+  const words = { 2: { de: "zwei", en: "two" }, 3: { de: "drei", en: "three" }, 4: { de: "vier", en: "four" } };
+  ok(Boolean(words[stepCount]), `STEP_COUNT ${stepCount} has a number word here (extend the table)`);
+  const dir = new URL("../src/i18n/locales/", import.meta.url);
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+    const lang = file.replace(/\.json$/, "");
+    const d = JSON.parse(readFileSync(new URL(file, dir), "utf8"));
+    const intro = d.day?.weekPlanIntro ?? "";
+    const none = d.day?.weekPlanBlocksNone ?? "";
+    if (words[stepCount]?.[lang]) ok(intro.toLowerCase().includes(words[stepCount][lang]), `${lang}: weekPlanIntro names ${stepCount} steps`);
+    ok(!none.includes("➕"), `${lang}: weekPlanBlocksNone points at no ➕`);
+    ok(none.includes(d.settings?.title ?? "\u0000") && none.includes(d.dashboard?.calendar ?? "\u0000"), `${lang}: weekPlanBlocksNone names Einstellungen › Alltag`);
+  }
+}
+
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
 process.exit(fail === 0 ? 0 : 1);
