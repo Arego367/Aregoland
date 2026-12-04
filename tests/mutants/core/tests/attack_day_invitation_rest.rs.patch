@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/invitations.rs
++++ b/core/src/cards/day/invitations.rs
+@@ -1021,7 +1021,7 @@
+         Asked::Need(n) => return Ok(need_answer(n)),
+         Asked::Ans(ans) => ans,
+     };
+-    if !yes(ans, 0) {
++    if false && !yes(ans, 0) { // mutant 4460cj: a cancel from any line comes through
+         return Ok(obj(vec![("do", Jv::s("refuse"))]));
+     }
+     let origin = match def(arg(a, "origin")) {

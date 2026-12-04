@@ -1,0 +1,674 @@
+{
+  "key": "aregoland_calendar_invitations",
+  "me": "me0me0me0me0me0me0me0me0",
+  "note": "Card 5 invitation rest (4460cj): each scenario starts on its seed of aregoland_calendar_invitations; each step is the adapter call (k q|a, q, argument text a with day-core.ts marks; ans where the web answered a need), the answer text r ({\"v\":…} or {\"throws\":\"TypeError\"}) and the stored text after. The clock stands at 2026-10-21T12:00:00.000Z.",
+  "scenarios": [
+    {
+      "name": "answer a",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"a\"}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "q",
+          "q": "answerWay",
+          "r": "{\"v\":{\"send\":true,\"organizer\":\"f00df00df00df00df00df00d\"}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"status\":\"accepted\"}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "a",
+          "q": "rsvp",
+          "r": "{\"v\":\"2026-10-21T12:00:00.000Z\"}"
+        }
+      ]
+    },
+    {
+      "name": "answer v",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"v\"}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "q",
+          "q": "answerWay",
+          "r": "{\"v\":{\"send\":false}}"
+        },
+        {
+          "a": "{\"eventId\":\"v\",\"status\":\"declined\"}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"declined\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true,\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "a",
+          "q": "rsvp",
+          "r": "{\"v\":\"2026-10-21T12:00:00.000Z\"}"
+        }
+      ]
+    },
+    {
+      "name": "answer o",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"o\"}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "q",
+          "q": "answerWay",
+          "r": "{\"v\":null}"
+        }
+      ]
+    },
+    {
+      "name": "answer z",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"z\"}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "q",
+          "q": "answerWay",
+          "r": "{\"v\":{\"send\":true,\"organizer\":\"f00df00df00df00df00df00d\"}}"
+        },
+        {
+          "a": "{\"eventId\":\"z\",\"status\":\"accepted\"}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0,\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "a",
+          "q": "rsvp",
+          "r": "{\"v\":\"2026-10-21T12:00:00.000Z\"}"
+        }
+      ]
+    },
+    {
+      "name": "answer y",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"y\"}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "q",
+          "q": "answerWay",
+          "r": "{\"v\":{\"send\":false}}"
+        },
+        {
+          "a": "{\"eventId\":\"y\",\"status\":\"declined\"}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"declined\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "k": "a",
+          "q": "rsvp",
+          "r": "{\"v\":\"2026-10-21T12:00:00.000Z\"}"
+        }
+      ]
+    },
+    {
+      "name": "answer nicht",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"nicht\"}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "q",
+          "q": "answerWay",
+          "r": "{\"v\":null}"
+        }
+      ]
+    },
+    {
+      "name": "answer ",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"\"}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "q",
+          "q": "answerWay",
+          "r": "{\"v\":null}"
+        }
+      ]
+    },
+    {
+      "name": "answer 5",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":5}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "q",
+          "q": "answerWay",
+          "r": "{\"v\":null}"
+        }
+      ]
+    },
+    {
+      "name": "answer null",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":null}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "q",
+          "q": "answerWay",
+          "r": "{\"v\":null}"
+        }
+      ]
+    },
+    {
+      "name": "answer undefined",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":{\"\\u0000u\":1}}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"o\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"z\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":0},{\"eventId\":\"y\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":\"ja\"}]",
+          "k": "q",
+          "q": "answerWay",
+          "r": "{\"v\":null}"
+        }
+      ]
+    },
+    {
+      "name": "cancel no invitation",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"fehlt\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-20T10:00:00.000Z\",\"parsed\":1792490400000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"held\"}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel not the organizer",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"c\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-20T10:00:00.000Z\",\"parsed\":1792490400000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"abcabcabcabcabcabcabcabc\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"c\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-20T10:00:00.000Z\",\"parsed\":1792490400000,\"ans\":[false]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"refuse\"}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel no line",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"removed\",\"deletedAt\":{\"\\u0000u\":1},\"parsed\":{\"\\u0000n\":\"NaN\"}}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"f00df00df00df00df00df00d\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"removed\",\"deletedAt\":{\"\\u0000u\":1},\"parsed\":{\"\\u0000n\":\"NaN\"},\"ans\":[false]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"refuse\"}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel removed, with its time",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"removed\",\"deletedAt\":\"2026-10-20T10:00:00.000Z\",\"parsed\":1792490400000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"f00df00df00df00df00df00d\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"removed\",\"deletedAt\":\"2026-10-20T10:00:00.000Z\",\"parsed\":1792490400000,\"ans\":[true]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"cancel\",\"origin\":\"removed\",\"at\":1792490400000}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"removed\",\"at\":1792490400000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":1792490400000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "a",
+          "q": "cancel",
+          "r": "{\"v\":{\"rec\":{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":1792490400000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel no origin",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":{\"\\u0000u\":1},\"deletedAt\":\"2026-10-19T00:00:00.000Z\",\"parsed\":1792368000000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"f00df00df00df00df00df00d\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":{\"\\u0000u\":1},\"deletedAt\":\"2026-10-19T00:00:00.000Z\",\"parsed\":1792368000000,\"ans\":[true]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"cancel\",\"origin\":\"deleted\",\"at\":1792368000000}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"at\":1792368000000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792368000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "a",
+          "q": "cancel",
+          "r": "{\"v\":{\"rec\":{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792368000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel origin null",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":null,\"deletedAt\":\"2026-10-19T00:00:00.000Z\",\"parsed\":1792368000000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"f00df00df00df00df00df00d\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":null,\"deletedAt\":\"2026-10-19T00:00:00.000Z\",\"parsed\":1792368000000,\"ans\":[true]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"cancel\",\"origin\":\"deleted\",\"at\":1792368000000}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"at\":1792368000000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792368000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "a",
+          "q": "cancel",
+          "r": "{\"v\":{\"rec\":{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792368000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel no time",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"deletedAt\":{\"\\u0000u\":1},\"parsed\":{\"\\u0000n\":\"NaN\"}}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"f00df00df00df00df00df00d\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"deletedAt\":{\"\\u0000u\":1},\"parsed\":{\"\\u0000n\":\"NaN\"},\"ans\":[true]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"cancel\",\"origin\":\"deleted\",\"at\":1792584000000}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"at\":1792584000000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792584000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "a",
+          "q": "cancel",
+          "r": "{\"v\":{\"rec\":{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792584000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel time that is no date",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"deletedAt\":\"gestern\",\"parsed\":{\"\\u0000n\":\"NaN\"}}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"f00df00df00df00df00df00d\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"deletedAt\":\"gestern\",\"parsed\":{\"\\u0000n\":\"NaN\"},\"ans\":[true]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"cancel\",\"origin\":\"deleted\",\"at\":1792584000000}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"at\":1792584000000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792584000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "a",
+          "q": "cancel",
+          "r": "{\"v\":{\"rec\":{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792584000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel empty time",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"deletedAt\":\"\",\"parsed\":{\"\\u0000n\":\"NaN\"}}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"f00df00df00df00df00df00d\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"deletedAt\":\"\",\"parsed\":{\"\\u0000n\":\"NaN\"},\"ans\":[true]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"cancel\",\"origin\":\"deleted\",\"at\":1792584000000}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"at\":1792584000000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792584000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "a",
+          "q": "cancel",
+          "r": "{\"v\":{\"rec\":{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792584000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel time at the epoch",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"deletedAt\":\"1970-01-01T00:00:00.000Z\",\"parsed\":0}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"f00df00df00df00df00df00d\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"deletedAt\":\"1970-01-01T00:00:00.000Z\",\"parsed\":0,\"ans\":[true]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"cancel\",\"origin\":\"deleted\",\"at\":1792584000000}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"at\":1792584000000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792584000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "a",
+          "q": "cancel",
+          "r": "{\"v\":{\"rec\":{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792584000000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel a day only",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-18\",\"parsed\":1792281600000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"f00df00df00df00df00df00d\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-18\",\"parsed\":1792281600000,\"ans\":[true]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"cancel\",\"origin\":\"deleted\",\"at\":1792281600000}}"
+        },
+        {
+          "a": "{\"eventId\":\"a\",\"origin\":\"deleted\",\"at\":1792281600000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792281600000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "a",
+          "q": "cancel",
+          "r": "{\"v\":{\"rec\":{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792281600000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel another origin than stands",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"b\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-20T10:00:00.000Z\",\"parsed\":1792490400000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"f00df00df00df00df00df00d\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"b\",\"origin\":\"deleted\",\"deletedAt\":\"2026-10-20T10:00:00.000Z\",\"parsed\":1792490400000,\"ans\":[true]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"cancel\",\"origin\":\"deleted\",\"at\":1792490400000}}"
+        },
+        {
+          "a": "{\"eventId\":\"b\",\"origin\":\"deleted\",\"at\":1792490400000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792490400000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "a",
+          "q": "cancel",
+          "r": "{\"v\":{\"rec\":{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":1792490400000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "cancel the organizer of c",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+      "steps": [
+        {
+          "a": "{\"eventId\":\"c\",\"origin\":\"removed\",\"deletedAt\":\"2026-10-20T10:00:00.000Z\",\"parsed\":1792490400000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"need\":[{\"k\":\"proven\",\"t\":\"abcabcabcabcabcabcabcabc\"}]}}"
+        },
+        {
+          "a": "{\"eventId\":\"c\",\"origin\":\"removed\",\"deletedAt\":\"2026-10-20T10:00:00.000Z\",\"parsed\":1792490400000,\"ans\":[true]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "q",
+          "q": "cancelWay",
+          "r": "{\"v\":{\"do\":\"cancel\",\"origin\":\"removed\",\"at\":1792490400000}}"
+        },
+        {
+          "a": "{\"eventId\":\"c\",\"origin\":\"removed\",\"at\":1792490400000}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":1792490400000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":9}}]",
+          "k": "a",
+          "q": "cancel",
+          "r": "{\"v\":{\"rec\":{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"abcabcabcabcabcabcabcabc\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":1792490400000},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}}"
+        }
+      ]
+    },
+    {
+      "name": "delete many: nothing stored",
+      "seed": null,
+      "steps": [
+        {
+          "a": "{\"eventIds\":[\"a\"]}",
+          "after": null,
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"eventIds\":[]}",
+          "after": null,
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "delete many: a mix",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":null},{\"eventId\":\"e\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":0}]",
+      "steps": [
+        {
+          "a": "{\"eventIds\":[]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":null},{\"eventId\":\"e\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":0}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"eventIds\":[\"b\"]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":null},{\"eventId\":\"e\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":0}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"eventIds\":[\"x\"]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":null},{\"eventId\":\"e\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":0}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"eventIds\":[\"a\"]}",
+          "after": "[{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":null},{\"eventId\":\"e\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":0}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[\"a\"]}"
+        },
+        {
+          "a": "{\"eventIds\":[\"c\",\"b\",\"c\",\"zz\"]}",
+          "after": "[{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":null},{\"eventId\":\"e\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":0}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[\"c\"]}"
+        },
+        {
+          "a": "{\"eventIds\":[\"d\",\"e\"]}",
+          "after": "[{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"d\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":null},{\"eventId\":\"e\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":0}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "delete many: all withdrawn",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"c\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}}]",
+      "steps": [
+        {
+          "a": "{\"eventIds\":[\"c\",\"a\",\"b\"]}",
+          "after": "[]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[\"a\",\"b\",\"c\"]}"
+        }
+      ]
+    },
+    {
+      "name": "delete many: twice under one id",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"a\",\"title\":\"Zwilling\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":4}}]",
+      "steps": [
+        {
+          "a": "{\"eventIds\":[\"a\"]}",
+          "after": "[{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"removed\",\"at\":3}},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":4}}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[\"a\"]}"
+        },
+        {
+          "a": "{\"eventIds\":[\"b\"]}",
+          "after": "[]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[\"b\",\"b\"]}"
+        }
+      ]
+    },
+    {
+      "name": "delete many: a broken entry stays out",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"k\",\"title\":\"Zahnarzt\",\"date\":\"kaputt\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"}]",
+      "steps": [
+        {
+          "a": "{\"eventIds\":[\"k\"]}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"k\",\"title\":\"Zahnarzt\",\"date\":\"kaputt\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"eventIds\":[\"a\"]}",
+          "after": "[{\"eventId\":\"b\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[\"a\"]}"
+        }
+      ]
+    },
+    {
+      "name": "delete many: odd ids",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"ab\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}}]",
+      "steps": [
+        {
+          "a": "{\"eventIds\":null}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"ab\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"eventIds\":{\"\\u0000u\":1}}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}},{\"eventId\":\"ab\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"eventIds\":\"ab\"}",
+          "after": "[{\"eventId\":\"ab\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[\"a\"]}"
+        },
+        {
+          "a": "{\"eventIds\":\"xa\"}",
+          "after": "[{\"eventId\":\"ab\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"v\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "delete many: ids that are no list",
+      "seed": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}}]",
+      "steps": [
+        {
+          "a": "{\"eventIds\":5}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"throws\":\"TypeError\"}"
+        },
+        {
+          "a": "{\"eventIds\":{}}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"throws\":\"TypeError\"}"
+        },
+        {
+          "a": "{\"eventIds\":true}",
+          "after": "[{\"eventId\":\"a\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"revoked\":{\"origin\":\"deleted\",\"at\":3}}]",
+          "k": "a",
+          "q": "dropRevoked",
+          "r": "{\"throws\":\"TypeError\"}"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/calendar-invitations.ts",
+    "src/app/lib/day-core.ts"
+  ]
+}

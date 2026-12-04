@@ -219,17 +219,16 @@ export const MAX_SERIES_PIECES = 30;
  * nothing is stored and nothing is sent.
  */
 export function answerInvitation(eventId: string, status: CalendarRsvpMessage["status"]): boolean {
-  const inv = askDay<ReceivedInvitation | undefined>("invitations", "get", { eventId });
-  if (!inv) return false;
+  // 4460cj: the way is the core's (`answerWay`) — none, a viewer's answer
+  // that stays on my own devices (4115r), or one for the organizer.
+  const way = askDay<{ send: boolean; organizer?: string } | null>("invitations", "answerWay", { eventId });
+  if (!way) return false;
   updateRsvp(eventId, status);
-  // 4115r: a viewer was not invited — the organizer asked no answer and his
-  // RSVP door would answer „no invitee", so the answer would be resent until
-  // its deadline. The state stays here and on my own devices only.
-  if (inv.viewer) return true;
+  if (!way.send) return true;
   // The outbox (`onSendRsvp`, use-calendar-sync-outbox) parks it and sends it.
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("aregoland-send-calendar-rsvp", {
-      detail: { eventId, organizerDeviceId: inv.organizerDeviceId, status },
+      detail: { eventId, organizerDeviceId: way.organizer, status },
     }));
   }
   return true;
@@ -255,16 +254,21 @@ export function handleCalendarInviteCancel(
   msg: { eventId: string; senderDeviceId?: string; origin?: RevokeOrigin; deletedAt?: string },
   transportPeerId: string | null,
 ): boolean {
-  const inv = askDay<ReceivedInvitation | undefined>("invitations", "get", { eventId: msg.eventId });
+  // 4460cj: the way is the core's (`cancelWay`); the line's proof and the
+  // platform's `Date.parse` of the sender's time are handed in.
+  const way = invAsk<{ do: "held" } | { do: "refuse" } | { do: "cancel"; origin: RevokeOrigin; at: number }>(
+    "cancelWay",
+    { eventId: msg.eventId, origin: msg.origin, deletedAt: msg.deletedAt, parsed: Date.parse(msg.deletedAt as string) },
+    (n) => isSenderAccountProven(n.t as string, transportPeerId),
+  );
   // 2076bf: no invitation here may mean it still waits in the consent queue for
   // „Annehmen" — then the cancellation withdraws it there, and is filed.
   // 4175: or it waits on a child under 12 for the guardian's yes — then it
   // goes there, and the guardian's card with it.
-  if (!inv) return withdrawHeldShare("calendar", msg.eventId, transportPeerId)
+  if (way.do === "held") return withdrawHeldShare("calendar", msg.eventId, transportPeerId)
     || withdrawHeldCalendarInvite(msg.eventId, transportPeerId);
-  if (!isSenderAccountProven(inv.organizerDeviceId, transportPeerId)) return false;
-  const at = (msg.deletedAt && Date.parse(msg.deletedAt)) || Date.now();
-  return applyRemoteCalendarCancel(msg.eventId, msg.origin ?? "deleted", at);
+  if (way.do === "refuse") return false;
+  return applyRemoteCalendarCancel(msg.eventId, way.origin, way.at);
 }
 
 /**
@@ -325,13 +329,9 @@ export function deleteRevokedInvitation(eventId: string): void {
  * stood (the loader's list, as `remove` in the core saves it too).
  */
 export function deleteRevokedInvitations(eventIds: readonly string[]): string[] {
-  const wanted = new Set(eventIds);
-  if (!wanted.size) return [];
-  const list = loadInvitations();
-  const gone = list.filter((i) => wanted.has(i.eventId) && !!i.revoked).map((i) => i.eventId);
+  // 4460cj: which go and the one write are the core's (`dropRevoked`).
+  const gone = actDay<string[]>("invitations", "dropRevoked", { eventIds });
   if (!gone.length) return [];
-  const goneSet = new Set(gone);
-  actDay("invitations", "save", { list: list.filter((i) => !goneSet.has(i.eventId)) });
   notifyChange();
   broadcastInvitationRemoveMany(gone);
   return gone;

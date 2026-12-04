@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/invitations.rs
++++ b/core/src/cards/day/invitations.rs
+@@ -1025,7 +1025,7 @@
+         return Ok(obj(vec![("do", Jv::s("refuse"))]));
+     }
+     let origin = match def(arg(a, "origin")) {
+-        None | Some(Jv::Null) => Jv::s("deleted"),
++        None | Some(Jv::Null) => Jv::s("removed"), // mutant 4460cj: an unnamed origin reads as removed
+         Some(o) => o.clone(),
+     };
+     let parsed = arg(a, "parsed");

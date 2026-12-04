@@ -995,6 +995,76 @@ pub fn message(a: &Jv) -> R<Jv> {
     Ok(Jv::Obj(m))
 }
 
+// ── the answer, the cancellation, the deletion (4460cj) ────────────────────
+
+/// `answerInvitation`'s way: `null` (no such invitation — nothing stored,
+/// nothing sent), `{send: false}` (a viewer, 4115r: the organizer asked no
+/// answer, it stays on my own devices) or `{send: true, organizer}`.
+pub fn answer_way(cx: &Context, event_id: Option<&Jv>) -> R<Jv> {
+    let Some(inv) = find(cx, event_id)? else { return Ok(Jv::Null) };
+    if truthy(get(Some(&inv), "viewer")?) {
+        return Ok(obj(vec![("send", Jv::Bool(false))]));
+    }
+    Ok(obj(vec![("send", Jv::Bool(true)), ("organizer", or_undef(get(Some(&inv), "organizerDeviceId")?.cloned()))]))
+}
+
+/// `handleCalendarInviteCancel`'s way (817h, 2076bf): `{do: "held"}` (no
+/// invitation here — it may wait in the consent queue or on a guardian),
+/// `{do: "refuse"}` (the line is not the organizer's account; asked as
+/// `proven`), or `{do: "cancel", origin, at}` — the origin `deleted` unless
+/// named, the time the sender's `deletedAt` (`parsed`, the platform's
+/// `Date.parse`) when it is one, else now.
+pub fn cancel_way(cx: &Context, a: &Jv) -> R<Jv> {
+    let Some(inv) = find(cx, arg(a, "eventId"))? else { return Ok(obj(vec![("do", Jv::s("held"))])) };
+    let need = vec![need_of("proven", or_undef(get(Some(&inv), "organizerDeviceId")?.cloned()))];
+    let ans = match asked(a, need) {
+        Asked::Need(n) => return Ok(need_answer(n)),
+        Asked::Ans(ans) => ans,
+    };
+    if !yes(ans, 0) {
+        return Ok(obj(vec![("do", Jv::s("refuse"))]));
+    }
+    let origin = match def(arg(a, "origin")) {
+        None | Some(Jv::Null) => Jv::s("deleted"),
+        Some(o) => o.clone(),
+    };
+    let parsed = arg(a, "parsed");
+    let at = if truthy(arg(a, "deletedAt")) && truthy(parsed) { parsed.cloned().unwrap_or(Jv::Null) } else { Jv::Num(cx.clock.now() as f64) };
+    Ok(obj(vec![("do", Jv::s("cancel")), ("origin", origin), ("at", at)]))
+}
+
+/// `deleteRevokedInvitations(eventIds)` (5373): only withdrawn ones go, in
+/// one write; the rest stays as the loader shows it. The ids that went.
+pub fn drop_revoked(cx: &Context, ids: Option<&Jv>) -> R<Jv> {
+    // `new Set(null)` and `new Set(undefined)` are empty; anything else must iterate.
+    let wanted = super::js::unique(super::js::iterate_or_empty(ids)?);
+    if wanted.is_empty() {
+        return Ok(Jv::Arr(Vec::new()));
+    }
+    let list = load(cx);
+    let id_of = |i: &Jv| -> R<Jv> { Ok(get(Some(i), "eventId")?.cloned().unwrap_or_else(undef)) };
+    let mut gone = Vec::new();
+    for i in &list {
+        let id = id_of(i)?;
+        if wanted.iter().any(|w| super::js::same_value_zero(w, &id)) && truthy(get(Some(i), "revoked")?) {
+            gone.push(id);
+        }
+    }
+    if gone.is_empty() {
+        return Ok(Jv::Arr(Vec::new()));
+    }
+    // Every entry under an id that went goes — a second one under the same
+    // id with it, withdrawn or not (the web's filter by id).
+    let mut kept = Vec::with_capacity(list.len());
+    for i in list {
+        if !gone.iter().any(|g| super::js::same_value_zero(g, &id_of(&i).unwrap_or_else(|_| undef()))) {
+            kept.push(i);
+        }
+    }
+    save(cx, &Jv::Arr(kept))?;
+    Ok(Jv::Arr(gone))
+}
+
 // ── the questions and actions of the part ───────────────────────────────────
 
 /// A question of part `invitations`.
@@ -1029,6 +1099,8 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "uninvited" => Some(uninvited(a)?),
         "message" => Some(message(a)?),
         "gate" => Some(gate(a)?),
+        "answerWay" => Some(answer_way(cx, g("eventId"))?),
+        "cancelWay" => Some(cancel_way(cx, a)?),
         other => return Err(CoreError::Format(format!("day invitations question: unknown variant `{other}`"))),
     })
 }
@@ -1048,6 +1120,7 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             None
         }
         "cancel" => Some(cancel(cx, g("eventId"), g("origin"), g("at"))?),
+        "dropRevoked" => Some(drop_revoked(cx, g("eventIds"))?),
         other => return Err(CoreError::Format(format!("day invitations action: unknown variant `{other}`"))),
     })
 }
