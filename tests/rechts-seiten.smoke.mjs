@@ -288,6 +288,15 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
   // 5594e: a place on someone else's Nest — the host's machine, what the host sees, the child's narrower place, 30 days.
   pruefe(['Platz auf dem Nest eines anderen', 'dein verschlossener Wiederherstellungs-Tresor', 'er gehört weder uns noch dir', 'nur der Tag', 'über unsere Weiterleitung', 'noch 30 Tage lesen'].every((w) => de.officialPrivacyS4P6?.includes(w) && html.includes(w)),
     '§4 names the guest place on another person\'s Nest, the host\'s view and the child\'s place — app and static page');
+  // 5810d: the host can also read the account identifier the place signs in with at our server
+  // (kept while the place exists) — in plain words, never the internal name.
+  pruefe(['die Kennung lesen, unter der unser Server dein Konto kennt', 'als Speicher deines Kontos an', 'solange dein Platz besteht, und wird gelöscht, wenn er endet'].every((w) => de.officialPrivacyS4P6?.includes(w) && html.includes(w)),
+    '§4 says the host can read the guest\'s account identifier, kept while the place exists — app and static page');
+  const ohneGastKennung = sprachen.filter((name) => {
+    const text = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS4P6 ?? '';
+    return text.split(/(?<=\.)\s+/).length < 7 || /eudi|hash/i.test(text);
+  });
+  pruefe(ohneGastKennung.length === 0, `§4 names the guest's account identifier in every language, without internal names${ohneGastKennung.length ? ' — not in ' + ohneGastKennung.join(', ') : ''}`);
   const ohneGastPlatz = sprachen.filter((name) => !/Nest/.test(JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS4P6 ?? ''));
   pruefe(ohneGastPlatz.length === 0, `§4 names the guest place in every language${ohneGastPlatz.length ? ' — not in ' + ohneGastPlatz.join(', ') : ''}`);
   pruefe(ohneNestRuhe.length === 0, `§4 and §7 name the locked Nest in every language${ohneNestRuhe.length ? ' — not in ' + ohneNestRuhe.join(', ') : ''}`);
