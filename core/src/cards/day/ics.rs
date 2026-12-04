@@ -34,8 +34,8 @@
 //! EXDATE, a substitute per day). Floating times, CRLF, lines folded at 75
 //! octets between whole characters, TEXT escaped, an RRULE only of the
 //! characters a rule has (no line injected). Who stands in a block's window
-//! on a substitute day is part 8's rule (`resolveBlockOnDate`, on the web
-//! until then): the platform hands it in (`subs`).
+//! on a substitute day is part 8's rule (`blocks::resolve`), asked here
+//! since 4460ck.
 //!
 //! What stays on the web: reading the picked file, the random ids, the
 //! download, and the dialogs.
@@ -46,6 +46,7 @@ use crate::jsv::text::trim;
 use crate::viewmodel::CoreError;
 
 use super::js::{civil, clip_day, def, gt, iterate, le, lt, make_day, num_string, or_undef, pad0, parse_int, round, same, str_to_num, string, to_num, to_str, truthy, upper};
+use super::blocks;
 use super::reminders::Zone;
 use super::span;
 use super::tasks::js_add;
@@ -1335,9 +1336,12 @@ impl<'a> Export<'a> {
         build_vevent(&v, &self.dtstamp, &mut self.lines)
     }
 
-    /// `buildSubstituteVevents(block, …)`: `subs` holds, per day, who stands
-    /// in the window and which exception holds that day.
-    fn substitutes(&mut self, block: &Jv, subs: Option<&Jv>) -> R<()> {
+    /// `buildSubstituteVevents(block, …)`: per day of a substitute exception
+    /// in the window, who stands in the block's window (part 8's
+    /// `resolveBlockOnDate` over `all`) and which exception holds that day
+    /// (`exceptionOn`). Until 4460ck the web handed both in (`subs`); a
+    /// window whose ends are no plain days asks nothing, as the web did.
+    fn substitutes(&mut self, block: &Jv, all: Option<&Jv>) -> R<()> {
         let b = Some(block);
         if Self::no_days(b)? {
             return Ok(());
@@ -1368,6 +1372,7 @@ impl<'a> Export<'a> {
         }
         let start_time = g(b, "startTime")?;
         let (end_time, offset) = add_minutes(start_time, Some(&Jv::Num(minutes)))?;
+        let window = iso_day(self.range_start) && iso_day(self.range_end);
         for ex in iterate(exceptions)? {
             let x = Some(&ex);
             if !truthy(g(x, "substituteBlockId")?) {
@@ -1382,15 +1387,20 @@ impl<'a> Export<'a> {
             while le(Some(&cur), Some(&last)) && iso_day(Some(&cur)) {
                 let (y, m, d) = ymd(Some(&cur))?;
                 if hit(week_day(utc_day(y, m - 1.0, d))) {
-                    let key = String::from_utf16_lossy(&to_str(Some(&cur)));
-                    let here = match def(subs) {
-                        Some(Jv::Obj(o)) => def(o.get(&key)).cloned(),
-                        _ => None,
-                    };
-                    if let Some(here) = here.filter(|h| !matches!(h, Jv::Null)) {
-                        let effective = g(Some(&here), "stand")?;
-                        let held = g(Some(&here), "ex")?;
-                        if truthy(effective) && same(held, g(x, "id")?) {
+                    if window {
+                        let stand = match blocks::resolve(b, Some(&cur), all)? {
+                            Jv::Bool(true) => Some(block.clone()),
+                            Jv::Null => None,
+                            other => Some(other),
+                        };
+                        let on = blocks::exception_on(b, Some(&cur))?;
+                        let held = match &on {
+                            Some(ex) => g(Some(ex), "id")?,
+                            None => None,
+                        };
+                        let own = g(x, "id")?;
+                        if let Some(effective) = stand.as_ref().filter(|_| same(held, own)) {
+                            let effective = Some(effective);
                             let end_day = if offset > 0.0 { Jv::Str(add_days(Some(&cur), offset)?) } else { cur.clone() };
                             let v = VEvent {
                                 uid: s_of(&[&u16s("blocksub-"), &to_str(g(b, "id")?), &u16s("-"), &to_str(g(x, "id")?), &u16s("-"), &to_str(Some(&cur)), &u16s("@aregoland")]),
@@ -1430,7 +1440,7 @@ fn iso_day(v: Option<&Jv>) -> bool {
 }
 
 /// `generateIcs(input)`: the file's text. The sets cross as lists; `now`
-/// is the stamp's instant; `subs[i]` the substitute days of block `i`.
+/// is the stamp's instant. A `subs` the web still hands in is not read.
 pub fn export(a: &Jv) -> R<Jv> {
     let mut x = Export { range_start: def(a.get("rangeStart")), range_end: def(a.get("rangeEnd")), dtstamp: stamp(to_num(def(a.get("now")))), lines: Vec::new() };
     for l in ["BEGIN:VCALENDAR", "VERSION:2.0", &format!("PRODID:{PRODID}"), "CALSCALE:GREGORIAN", "METHOD:PUBLISH"] {
@@ -1474,10 +1484,10 @@ pub fn export(a: &Jv) -> R<Jv> {
         }
     }
     if wants("blocks") && personal {
-        let subs = list("subs")?;
-        for (i, block) in list("blocks")?.iter().enumerate() {
-            x.block(block)?;
-            x.substitutes(block, subs.get(i))?;
+        let all = def(a.get("blocks"));
+        for block in list("blocks")? {
+            x.block(&block)?;
+            x.substitutes(&block, all)?;
         }
     }
     x.lines.push(u16s("END:VCALENDAR"));

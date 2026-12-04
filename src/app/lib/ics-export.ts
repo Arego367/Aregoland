@@ -13,9 +13,9 @@
  *     RRULE:FREQ=WEEKLY;BYDAY=… angelegt; Ausnahmen werden als EXDATE eingetragen.
  *
  * In the core since 4022 (card 5 part 5, `core/src/cards/day/ics.rs`): the
- * file is written there. This file hands in the sets as lists, the stamp's
- * instant, and — part 8's rule, on the web until then — who stands in a time
- * block's window on each day of a substitute exception (`subs`).
+ * file is written there. This file hands in the sets as lists and the stamp's
+ * instant; who stands in a time block's window on a substitute day the core
+ * asks part 8 itself (4460ck).
  */
 
 import type {
@@ -24,7 +24,6 @@ import type {
   TimeBlock,
 } from "@/app/types";
 import { askDay } from "@/app/lib/day-core";
-import { exceptionOn, resolveBlockOnDate } from "@/app/lib/block-substitute";
 
 export type ExportContentType = "events" | "birthdays" | "blocks";
 
@@ -63,51 +62,12 @@ export const spaceLayerId = (spaceId: string) => `space:${spaceId}`;
 
 // ── Generator ────────────────────────────────────────────────────────────────
 
-/** A plain YYYY-MM-DD string (the loops over exception ranges need a real bound). */
-function isIsoDay(s: unknown): s is string {
-  return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
-}
-
-/** YYYY-MM-DD one day later (UTC fields, years 0..99 stay). */
-function nextDay(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const dt = new Date(0);
-  dt.setUTCFullYear(y, m - 1, d + 1);
-  return `${String(dt.getUTCFullYear()).padStart(4, "0")}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
-}
-
-/**
- * Per block, for each day of its substitute exceptions inside the window:
- * the block standing in its window that day (`stand`, only its name) and
- * which exception holds that day (`ex`) — the core writes a substitute's
- * entry from it.
- */
-function substituteDays(blocks: TimeBlock[], rangeStart: string, rangeEnd: string): Array<Record<string, unknown>> {
-  return blocks.map((block) => {
-    const out: Record<string, unknown> = {};
-    if (!Array.isArray(block.exceptions) || !isIsoDay(rangeStart) || !isIsoDay(rangeEnd)) return out;
-    for (const ex of block.exceptions) {
-      if (!ex?.substituteBlockId || !isIsoDay(ex.startDate) || !isIsoDay(ex.endDate)) continue;
-      let cur = ex.startDate < rangeStart ? rangeStart : ex.startDate;
-      const last = ex.endDate > rangeEnd ? rangeEnd : ex.endDate;
-      // Past 9999 a day is no plain date and still sorts before the end.
-      while (cur <= last && isIsoDay(cur)) {
-        const stand = resolveBlockOnDate(block, cur, blocks);
-        out[cur] = { stand: stand ? { name: stand.name } : null, ex: exceptionOn(block, cur)?.id };
-        cur = nextDay(cur);
-      }
-    }
-    return out;
-  });
-}
-
 export function generateIcs(input: IcsExportInput): string {
   return askDay<string>("ics", "export", {
     ...input,
     contentTypes: [...input.contentTypes],
     selectedLayerIds: [...input.selectedLayerIds],
     now: Date.now(),
-    subs: substituteDays(input.blocks, input.rangeStart, input.rangeEnd),
   });
 }
 

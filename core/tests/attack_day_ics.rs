@@ -16,6 +16,9 @@
 //! 6. A hostile record ends the export's day loops instead of never: a
 //!    29 February birthday whose year is no number, an exception or a window
 //!    end that is no date.
+//! 7. Who stands in a block's window on a substitute day comes from the
+//!    blocks themselves (4460ck): a `subs` handed in beside them — a forged
+//!    name, a substitute that is gone — writes nothing.
 
 mod people_rig;
 
@@ -203,4 +206,25 @@ fn a_hostile_record_ends_the_day_loops() {
     assert!(text.contains("UID:block-k@aregoland"));
     assert!(text.contains("EXDATE:99991206T080000,99991213T080000,99991220T080000,99991227T080000\r\n"), "only the real days are left out");
     assert!(t.elapsed().as_secs() < 60, "the loops end");
+}
+
+#[test]
+fn a_forged_substitute_day_writes_nothing() {
+    let mut r = rig();
+    // 26 October 2026 is a Monday (0 in the app's week).
+    let block = json!({ "id": "k", "name": "Arbeit", "startTime": "08:00", "endTime": "09:00", "daysOfWeek": [0],
+        "exceptions": [
+            { "id": "x", "startDate": "2026-10-26", "endDate": "2026-10-26", "substituteBlockId": "z" },
+            { "id": "y", "startDate": "2026-11-02", "endDate": "2026-11-02", "substituteBlockId": "weg" }
+        ] });
+    let sub = json!({ "id": "z", "name": "Echt", "startTime": "10:00", "endTime": "11:00", "daysOfWeek": [] });
+    let forged = json!([{
+        "2026-10-26": { "stand": { "name": "Gefälscht" }, "ex": "x" },
+        "2026-11-02": { "stand": { "name": "Weg" }, "ex": "y" }
+    }, {}]);
+    let text = export_text(&mut r, json!([]), json!({ "blocks": [block, sub], "subs": forged }));
+    assert!(text.contains("UID:blocksub-k-x-2026-10-26@aregoland"), "the real substitute stands: {text}");
+    assert!(text.contains("SUMMARY:⏱ Echt"), "its own name");
+    assert!(!text.contains("Gefälscht") && !text.contains("⏱ Weg"), "no forged name");
+    assert!(!text.contains("blocksub-k-y-"), "a gone substitute writes nothing");
 }

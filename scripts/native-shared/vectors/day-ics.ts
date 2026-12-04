@@ -73,7 +73,6 @@ export async function build() {
     const P = await import('../../../src/app/lib/ics-parse');
     const I = await import('../../../src/app/lib/ics-import');
     const X = await import('../../../src/app/lib/ics-export');
-    const { exceptionOn, resolveBlockOnDate } = await import('../../../src/app/lib/block-substitute');
 
     // The zone where a text names UTC times — as the adapter measures it
     // (the core's `instants`: every YYYYMMDDTHHMMSSZ in the text).
@@ -374,24 +373,6 @@ SUMMARY:zweite Änderung`));
       { id: 'k4', name: 'Leer', startTime: '10:00', endTime: '10:00', daysOfWeek: [2] },
       { id: 'k5', name: 'Sonntag', startTime: '10:00', endTime: '11:00', daysOfWeek: [6, 9, '1'] },
     ];
-    const subsOf = (bs: Rec[], rangeStart: string, rangeEnd: string) => bs.map((block) => {
-      const out: Rec = {};
-      for (const ex of (Array.isArray(block.exceptions) ? block.exceptions : []) as Rec[]) {
-        if (!ex.substituteBlockId) continue;
-        const iso = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
-        if (!iso(ex.startDate) || !iso(ex.endDate) || !iso(rangeStart) || !iso(rangeEnd)) continue;
-        let cur = (ex.startDate as string) < rangeStart ? rangeStart : ex.startDate as string;
-        const last = (ex.endDate as string) > rangeEnd ? rangeEnd : ex.endDate as string;
-        while (cur <= last && iso(cur)) {
-          const stand = resolveBlockOnDate(block as never, cur, bs as never);
-          out[cur] = { stand: stand ? { name: stand.name } : null, ex: exceptionOn(block as never, cur)?.id };
-          const [y, m, d] = cur.split('-').map(Number);
-          const n = new Date(Date.UTC(y, m - 1, d + 1));
-          cur = `${String(n.getUTCFullYear()).padStart(4, '0')}-${String(n.getUTCMonth() + 1).padStart(2, '0')}-${String(n.getUTCDate()).padStart(2, '0')}`;
-        }
-      }
-      return out;
-    });
     const exportCase = (over: Rec) => {
       const input = {
         ownEvents: own, spaceEvents, birthdays, blocks,
@@ -400,7 +381,7 @@ SUMMARY:zweite Änderung`));
       } as Rec;
       const args = {
         ...input, contentTypes: [...(input.contentTypes as Set<string>)], selectedLayerIds: [...(input.selectedLayerIds as Set<string>)],
-        now: FIXED_NOW, subs: subsOf(input.blocks as Rec[], input.rangeStart as string, input.rangeEnd as string),
+        now: FIXED_NOW,
       };
       q('export', args, () => X.generateIcs(input as never));
     };
@@ -413,6 +394,33 @@ SUMMARY:zweite Änderung`));
     exportCase({ ownEvents: [E('e', { title: 5 })] });
     exportCase({ ownEvents: [E('e', { rrule: 'FREQ=DAILY', exdates: '2026-10-23' })] });
     exportCase({ ownEvents: [], spaceEvents: [], birthdays: [], blocks: [{ id: 'z', name: 'z', startTime: '08:00', endTime: '09:00', daysOfWeek: [1], exceptions: { length: 1 } }] });
+    // Substitute days (4460ck: the core asks part 8 itself): overlapping
+    // pauses (the first one holds the day), a substitute that is the block
+    // itself, one that is gone, one without a name, one over midnight, and a
+    // window whose ends are no plain days.
+    const subBlocks = [
+      { id: 's1', name: 'Schule', startTime: '08:00', endTime: '13:00', daysOfWeek: [0, 1, 2, 3, 4, 5, 6], exceptions: [
+        { id: 'p1', startDate: '2026-10-26', endDate: '2026-10-28', substituteBlockId: 's2' },
+        { id: 'p2', startDate: '2026-10-27', endDate: '2026-10-30', substituteBlockId: 's3' },
+        { id: 'p3', startDate: '2026-11-02', endDate: '2026-11-02', substituteBlockId: 's1' },
+        { id: 'p4', startDate: '2026-11-03', endDate: '2026-11-03', substituteBlockId: 'weg' },
+        { id: 'p5', startDate: '2026-11-04', endDate: '2026-11-05', substituteBlockId: 's4' },
+        { id: 'p6', startDate: '2026-11-06', endDate: '2026-11-06' },
+        { id: 'p7', startDate: '2026-11-06', endDate: '2026-11-07', substituteBlockId: 's2' },
+      ] },
+      { id: 's2', name: 'Ferien', startTime: '10:00', endTime: '11:00', daysOfWeek: [] },
+      { id: 's3', name: 'Praktikum', startTime: '07:00', endTime: '16:00', daysOfWeek: [] },
+      { id: 's4', startTime: '07:00', endTime: '16:00', daysOfWeek: [] },
+      { id: 's5', name: 'Nachtschicht', startTime: '22:00', endTime: '06:00', daysOfWeek: [2, 3], exceptions: [
+        { id: 'n1', startDate: '2026-10-28', endDate: '2026-10-29', substituteBlockId: 's3' },
+      ] },
+    ];
+    const subsOnly = { contentTypes: new Set(['blocks']), ownEvents: [], spaceEvents: [], birthdays: [], blocks: subBlocks };
+    exportCase({ ...subsOnly, rangeStart: '2026-10-25', rangeEnd: '2026-11-10' });
+    exportCase({ ...subsOnly, rangeStart: '2026-10-28', rangeEnd: '2026-10-28' });
+    exportCase({ ...subsOnly, rangeStart: '2026-10', rangeEnd: '2026-11-10' });
+    exportCase({ ...subsOnly, rangeStart: '2026-10-25', rangeEnd: '' });
+    exportCase({ ...subsOnly, rangeStart: '2026-11-08', rangeEnd: '2026-11-01' });
 
     // ── the export window ───────────────────────────────────────────────────
     for (const preset of ['thisYear', 'last12', 'next12', 'custom']) {
