@@ -193,6 +193,31 @@ real_front() {
 installed_version() {
 	xcrun devicectl device info apps --device "$udid" --bundle-id "$REAL" 2>/dev/null | grep -E "$REAL" | head -1
 }
+# 5689u: a label tap only works on the screen. On the SE (667 pt) the restore
+# dialog's „Zurückholen" stood at y 678 and the start page's „Wolke" at 753 —
+# the hand tapped beside the screen („did", nothing happened; one tap opened
+# „Welt"). So: read the element's frame, swipe up until it lies inside the
+# screen, then tap it. <label> is a plain label (no ~), alternatives with |.
+tap_visible() {
+	local label=$1 i tree screen_h line y hgt
+	for i in 1 2 3 4 5; do
+		tree=$(h screen --no-shot)
+		screen_h=$(printf '%s\n' "$tree" | head -1 | sed -nE 's/.* [0-9.]+x([0-9.]+) pt.*/\1/p')
+		line=$(printf '%s\n' "$tree" | grep -aE "\"($label)\" \[" | head -1)
+		if [ -n "$line" ]; then
+			set -- $(printf '%s' "$line" | sed -nE 's/.*\[[0-9.-]+,([0-9.-]+) [0-9.]+x([0-9.]+)\].*/\1 \2/p')
+			y=${1:-0} hgt=${2:-0}
+			if awk -v y="$y" -v h="$hgt" -v s="${screen_h:-667}" 'BEGIN { exit !(y >= 0 && y + h <= s - 4) }'; then
+				h tap "$label" >/dev/null && { say "  did: tap $label (at y $y)"; return 0; }
+			fi
+		fi
+		h swipe up >/dev/null
+		sleep 1
+	done
+	say "  not reachable on the screen: $label"
+	return 1
+}
+
 notify_ask() {
 	# the system question for notifications (P240 needs the closed-app notice)
 	local i
@@ -376,14 +401,21 @@ case "$part" in
 			fail "the code screen is still there after „pairing: linked“"
 		# „Neues Gerät — was soll zurückkommen?": everything comes back (3495as)
 		sleep 3
-		try tap "Zurückholen"
+		if h wait "~was soll zurückkommen|~what should come back" --secs 20 >/dev/null; then
+			tap_visible "Zurückholen|Restore" || fail "„Zurückholen\" not reachable on the screen"
+			h wait "~was soll zurückkommen|~what should come back" --gone --secs 60 >/dev/null ||
+				fail "the restore dialog is still there after „Zurückholen\""
+		else
+			say "  no restore dialog („was soll zurückkommen?\") — nothing to bring back?"
+		fi
 		must wait "Menschen|People" --secs 90
 		try tap "Gerät bestätigen|Confirm device"
 		notify_ask
 		sleep 5
 		shot linked
-		must tap "Wolke|Cloud"
-		sleep 20
+		tap_visible "Wolke|Cloud" || fail "„Wolke\" not reachable on the start page"
+		h wait "~Nest" --secs 30 >/dev/null || fail "the Wolke shows no Nest"
+		sleep 15
 		h screen --no-shot | head -40
 		shot wolke
 		say "the iPhone is a device of the live account; the test app comes back"
