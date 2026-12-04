@@ -161,6 +161,10 @@ for (const name of sprachen) {
   ].filter(([k, namen]) => !namen.every((n) => (s[k] ?? '').includes(n))).map(([k]) => k);
   // 5760: the old CA stands nowhere in §7 after the installer's switch to Actalis.
   if (/Let.s Encrypt|ISRG/.test(s.officialPrivacyS7Li3 ?? '')) fehlt.push('officialPrivacyS7Li3 still names Let\'s Encrypt');
+  // 5760ae (Aras question 1308): the operator's own Actalis customer account is named — Actalis stands in the CA
+  // sentence, the "learns" clause and the account sentence (at least four times), and the account sentence comes
+  // right before the closing "the operator requests this" sentence.
+  if (((s.officialPrivacyS7Li3 ?? '').match(/Actalis/g) ?? []).length < 4) fehlt.push('officialPrivacyS7Li3 lacks the Actalis account sentence');
   if (fehlt.length) ohneDienst.push(`${name}: ${fehlt.join(', ')}`);
 }
 pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo in all 27 languages${ohneDienst.length ? ' — not in ' + ohneDienst.join('; ') : ''}`);
@@ -169,6 +173,9 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
   const d = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8'));
   const de = d.spaces;
   // 3510co (Aras Q355): from the moment a node gets the house's keys, §7 says it reads.
+  // 5760ae (Aras question 1308): the node's operator opens an own Actalis customer account; we learn nothing of it.
+  pruefe(de.officialPrivacyS7Li3.includes('Dafür legt der Betreiber des Knotens bei Actalis ein eigenes Kundenkonto an; Actalis kennt den Knoten damit als dessen Kunden, wir erfahren davon nichts. Das beantragt der Betreiber des Knotens von dessen Rechner aus, nicht wir.'),
+    '§7 names the operator\'s own Actalis customer account, right before the operator\'s request sentence (5760ae)');
   pruefe(de.officialPrivacyS7Li3.includes('Sie arbeiten für den Gründer nur für dieses Haus und können alles im Haus lesen.'),
     '§7 says that a house\'s node works for the founder for this house only and can read everything in it');
   // 4897u (Datenschutz-Runde 5712a): since 5523a–5686a every member's app holds a direct line to the node for all
