@@ -54,6 +54,9 @@ ok(dec > 0 && twinPre > dec && twinPre < decryptAt, 'decryptOlm drops a frame it
 ok(twinPost > decryptAt && twinPost < gate, 'a twin that waited in the chain is known before the repair starts or logs');
 ok(src.indexOf('opened.push(twinKey);', dec) > twinPost && src.indexOf('opened.push(twinKey);', dec) < src.indexOf('c.signalProven = true;', dec), 'an opened frame is noted on its line');
 ok(/if \(err instanceof OlmTwinFrameError\) return;\s*this\.noteCallFrameUnopened/.test(src), 'a relayed twin does not count as a lost call signal');
+// 5792f: report #356 (02.12.2026) — the data-channel twin reached handleFrame's
+// catch and wrote „Paket verworfen … er sendet weiter" although nothing is lost or resent.
+ok(/if \(err instanceof OlmTwinFrameError\) return;\s*(\/\/[^\n]*\n\s*)*noteFrameDropped\(c\.roomId, 'Öffnen oder Verarbeiten', err\)/.test(src), 'a data-channel twin writes no dropped-packet line');
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('olm-repair-gate: all green');

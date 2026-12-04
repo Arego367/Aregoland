@@ -7832,6 +7832,9 @@ export class P2PManager {
           }
         }
       } catch (err) {
+        // 5792f: the data-channel twin of a call signal the relay opened first
+        // (5464c) — nothing lost and nothing resent, so no „Paket verworfen" line.
+        if (err instanceof OlmTwinFrameError) return;
         // Entschlüsselungsfehler → verwerfen. 5599: one line on this device's
         // probe — the sender only sees „Quittung fehlt".
         noteFrameDropped(c.roomId, 'Öffnen oder Verarbeiten', err);
