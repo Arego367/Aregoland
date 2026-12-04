@@ -420,6 +420,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.widget", "calendar", &[], &["5.56", "5.84"], &["days", "month", "names", "snapshot"], None),
     // 4169f: the birthdays and the end of the in-app subscriptions on the core (5.11, 5.31, parts `birthdays`/`subs` 5.84), example dates only.
     row("calendar.birthdays", "calendar", &[], &["5.11", "5.31", "5.84"], &["dates", "ages", "reminder", "shown", "subs"], None),
+    // 4460do: done tasks in the calendar on the day they were done (5.57, the core's part `tasks` `doneEvents`), example tasks only.
+    row("calendar.done-tasks", "calendar", &[], &["5.57"], &["day", "series", "left-out"], None),
     // The call scenarios (3461bn), audio and video, taken and declined; the
     // taken one talks (4.90).
     // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the

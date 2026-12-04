@@ -10405,6 +10405,14 @@
             "subs": "Die alten Kalender-Abos werden nur einmal beendet"
           }
         },
+        "done-tasks": {
+          "title": "Alltag: Erledigte Aufgaben am Tag der Erledigung",
+          "steps": {
+            "day": "Eine erledigte Aufgabe steht am Tag, an dem sie erledigt wurde, nicht am Fälligkeitstag",
+            "series": "Eine Serie steht einmal je abgehaktem Vorkommen",
+            "left-out": "Unter-, Listen- und offene Aufgaben und solche ohne Zeitstempel stehen nicht im Kalender"
+          }
+        },
         "day-sync": {
           "title": "Alltag: Abgleich zwischen den eigenen Geräten",
           "steps": {
