@@ -168,6 +168,17 @@ for U in https://aregoland.eu/gibt/es-nicht https://aregoland.eu/gibt-es-nicht-3
   NF=$(curl -sk -o /dev/null -w "%{http_code}" "$U")
   [ "$NF" = "404" ] || { echo "$U answers $NF instead of 404 — is a catch-all fallback back in deploy/nginx/aregoland.conf?"; exit 1; }
 done
+# 5756c (KZ card 0.141): the KZ app's App Links file. Without it Android
+# opens Aras' KZ access link in the browser, not in the app, and the app
+# never gets its cookie. JSON naming kz.aregoland.app, no redirect.
+AL=$(curl -sk -w "\n%{http_code} %{content_type}" https://aregoland.de/.well-known/assetlinks.json)
+case "$(printf '%s' "$AL" | tail -1)" in
+  "200 application/json"*) ;;
+  *) echo "aregoland.de/.well-known/assetlinks.json answers \"$(printf '%s' "$AL" | tail -1)\" — is its location missing in deploy/nginx/aregoland.conf?"; exit 1 ;;
+esac
+printf '%s' "$AL" | grep -q '"package_name":"kz.aregoland.app","sha256_cert_fingerprints":\["[0-9A-F:]\{95\}"' \
+  || { echo "aregoland.de/.well-known/assetlinks.json does not name kz.aregoland.app with a fingerprint"; exit 1; }
+echo "  ok: aregoland.de/.well-known/assetlinks.json names the KZ app"
 # 3480 (card 2.3.10): „Schreib uns“ — aregoland.eu/support and /hilfe
 # answer the page; .de and .com go to .eu with 301.
 for P in support hilfe; do
