@@ -281,6 +281,31 @@
       "declaredIn": "src/app/auth/account-proof-fp.ts"
     },
     {
+      "name": "aregoland_account_proof_pending",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "account_proof_pending"
+      },
+      "declaredIn": "src/app/auth/account-proof-pending.ts"
+    },
+    {
+      "name": "aregoland_account_proof_pending_at",
+      "family": false,
+      "reach": {
+        "stays": "transport"
+      },
+      "declaredIn": "src/app/auth/account-proof-pending.ts"
+    },
+    {
+      "name": "aregoland_account_proof_pending_seen",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/auth/account-proof-pending.ts"
+    },
+    {
       "name": "aregoland_account_recovery_key",
       "family": false,
       "reach": {

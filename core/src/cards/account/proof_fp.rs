@@ -121,7 +121,7 @@ impl Action {
 
 /// The record.
 #[derive(Debug, Clone, PartialEq)]
-struct Record {
+pub(crate) struct Record {
     fp: Vec<u16>,
     commit: Vec<u16>,
     reveals: Vec<Vec<u16>>,
@@ -141,19 +141,19 @@ impl Record {
 /// A predecessor key of a v:2 record: its public half and its signature
 /// over the next fingerprint.
 #[derive(Debug, Clone, PartialEq)]
-struct Link {
-    public: String,
-    sig: String,
+pub(crate) struct Link {
+    pub(crate) public: String,
+    pub(crate) sig: String,
 }
 
 /// Form v:2 (5356o).
 #[derive(Debug, Clone, PartialEq)]
-struct RecordV2 {
-    fp: String,
-    public: String,
-    kdf: KdfRecord,
-    v1: Option<String>,
-    links: Vec<Link>,
+pub(crate) struct RecordV2 {
+    pub(crate) fp: String,
+    pub(crate) public: String,
+    pub(crate) kdf: KdfRecord,
+    pub(crate) v1: Option<String>,
+    pub(crate) links: Vec<Link>,
 }
 
 impl RecordV2 {
@@ -179,20 +179,20 @@ impl RecordV2 {
 
 /// What the store holds: either form.
 #[derive(Debug, Clone, PartialEq)]
-enum Stored {
+pub(crate) enum Stored {
     V1(Record),
     V2(RecordV2),
 }
 
 impl Stored {
-    fn fp(&self) -> String {
+    pub(crate) fn fp(&self) -> String {
         match self {
             Stored::V1(r) => lossy(&r.fp),
             Stored::V2(r) => r.fp.clone(),
         }
     }
 
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         match self {
             Stored::V1(r) => r.text(),
             Stored::V2(r) => r.text(),
@@ -202,7 +202,7 @@ impl Stored {
 
 /// The v:2 fingerprint of a raw P-256 public key (base64url), or `None`
 /// when it is no point.
-fn pub_fp(public: &str) -> Option<String> {
+pub(crate) fn pub_fp(public: &str) -> Option<String> {
     let raw = b64url_decode(public).ok()?;
     let key = P256Public::from_raw(&raw).ok()?;
     Some(crate::formats::recovery_key::fingerprint_v2(&key))
@@ -234,7 +234,7 @@ fn chain_reaches(rec: &RecordV2, from_fp: &str) -> bool {
 }
 
 /// A plain string member.
-fn str_of(v: Option<&Jv>) -> Option<String> {
+pub(crate) fn str_of(v: Option<&Jv>) -> Option<String> {
     match v {
         Some(Jv::Str(s)) => Some(lossy(s)),
         _ => None,
@@ -264,7 +264,7 @@ fn parse_v2(obj: &Jv) -> Option<RecordV2> {
 }
 
 /// `/^[0-9a-f]{64}$/`.
-fn hex64(v: Option<&Jv>) -> Option<&[u16]> {
+pub(crate) fn hex64(v: Option<&Jv>) -> Option<&[u16]> {
     match v {
         Some(Jv::Str(s)) if s.len() == 64 && s.iter().all(|&c| (b'0' as u16..=b'9' as u16).contains(&c) || (b'a' as u16..=b'f' as u16).contains(&c)) => Some(s),
         _ => None,
@@ -301,12 +301,12 @@ fn parse(raw: Option<&Jv>) -> Option<Stored> {
 }
 
 /// TS `getAccountProofRecord`: `readLocal` — a refused write on the shelf counts.
-fn get(cx: &Context) -> Option<Stored> {
+pub(crate) fn get(cx: &Context) -> Option<Stored> {
     let raw = cx.store.get(&keys::AREGOLAND_ACCOUNT_PROOF_FP).ok().flatten().and_then(|b| String::from_utf8(b).ok())?;
     parse(Some(&Jv::s(&raw)))
 }
 
-fn store(cx: &Context, rec: &Stored) -> bool {
+pub(crate) fn store(cx: &Context, rec: &Stored) -> bool {
     cx.store.put(&keys::AREGOLAND_ACCOUNT_PROOF_FP, rec.text().as_bytes()).is_ok()
 }
 

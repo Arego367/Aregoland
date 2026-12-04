@@ -8,7 +8,8 @@
 //! succession graph (`lineage`, 3906ae), the account key's certificate and
 //! device binding (`cert`, 3995a), the founder key rules (`founder`, 3995b),
 //! the account secret with its read grace (`secret`), its rotation after a
-//! removal (`rotation`), the account's proof fingerprint (`proofFp`) and the
+//! removal (`rotation`), the account's proof fingerprint (`proofFp`) with its pending successor
+//! (`proofPending`, 5356ag, cards module) and the
 //! readers of the server's own-account answer (`truth`, all four 3996a), the
 //! own-device sync's records beside its outbox (`sync`, 3996b), what a child
 //! device keeps about what its guardian set (`guardianLock`, 3900a), a
@@ -88,7 +89,9 @@ pub mod lineage;
 pub mod cert;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod founder;
-#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+// Also in the cards module (5356ag): `proofPending` writes the record when a
+// pending key comes into force. Its own part is answered in the start module.
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "test-module")))]
 pub mod proof_fp;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod rotation;
@@ -172,6 +175,8 @@ pub mod rosters;
 pub mod pairing;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod recovery;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod proof_pending;
 
 #[derive(Debug, Default)]
 pub struct Account {
@@ -292,6 +297,8 @@ pub enum AccountAction {
     SoftBlocks(soft_blocks::Action),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Action),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    ProofPending(proof_pending::Action),
 }
 
 #[derive(Debug, Clone)]
@@ -394,6 +401,8 @@ pub enum AccountQuery {
     Pairing(pairing::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Recovery(recovery::Query),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    ProofPending(proof_pending::Query),
 }
 
 /// `{"<part>": <inner>}` — exactly one member.
@@ -486,6 +495,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             "softBlocks" => soft_blocks::Action::from_value(inner).map(AccountAction::SoftBlocks),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Action::from_value(inner).map(AccountAction::Pairing),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "proofPending" => proof_pending::Action::from_value(inner).map(AccountAction::ProofPending),
             other => Err(format!("account action: unknown part `{other}`")),
         }
         .map_err(serde::de::Error::custom)
@@ -594,6 +605,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "pairing" => pairing::Query::from_value(inner).map(AccountQuery::Pairing),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "recovery" => recovery::Query::from_value(inner).map(AccountQuery::Recovery),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "proofPending" => proof_pending::Query::from_value(inner).map(AccountQuery::ProofPending),
             other => Err(format!("account question: unknown part `{other}`")),
         }
         .map_err(serde::de::Error::custom)
@@ -715,6 +728,8 @@ impl ViewModel for Account {
             AccountQuery::Pairing(q) => self.pairing.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Recovery(q) => recovery::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            AccountQuery::ProofPending(q) => proof_pending::query(cx, q),
         }
     }
 
@@ -798,6 +813,8 @@ impl ViewModel for Account {
             AccountAction::SoftBlocks(a) => soft_blocks::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountAction::Pairing(a) => (self.pairing.act(cx, a)?, true),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            AccountAction::ProofPending(a) => proof_pending::act(cx, a)?,
         };
         if changed {
             cx.changes.changed(Card::Account);
