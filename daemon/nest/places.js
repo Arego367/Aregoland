@@ -15,9 +15,10 @@
 // counts only its own nest.db and its own storage (one nestStorage per place,
 // index.js), so a guest never writes into another's room.
 //
-// Removing a place (5675, Aras 5593f): the owner removes an ACTIVE place, or
-// lowers guests_max below the places there — then the place is not wiped at
-// once but LEAVES: table `place_leaving` (id, until) holds its end, LEAVE_MS
+// Removing a place (5675, Aras 5593f): the owner removes an ACTIVE place —
+// then the place is not wiped at once but LEAVES (lowering guests_max below
+// the places there removes nobody since 5354p, Aras Q1345: it only stops new
+// invitations): table `place_leaving` (id, until) holds its end, LEAVE_MS
 // (30 days) on. Until then it is read-only (the guest fetches everything,
 // nothing new is taken, byte-server.js) and its devices get a notice
 // (nest-attention.js `leaving:<until>`); at `until` it is wiped and its
@@ -55,7 +56,7 @@ export function openPlaceRegistry({ store, now = () => Date.now() }) {
       until INTEGER NOT NULL
     );
   `);
-  /** id → ms of the last signed-in request. Memory only. */
+  /** id → ms of the last signed-in request. Memory only; feeds `online` alone, never shown (5354s). */
   const seen = new Map();
 
   // 5675: `leavingUntil` — ms of the wipe while the place leaves, else null.
@@ -93,7 +94,7 @@ export function openPlaceRegistry({ store, now = () => Date.now() }) {
     sharesSum,
     guestsMax,
 
-    /** 0..GUESTS_CEILING, else false. Lowering it below the places there: `overMax` names who goes (5675). */
+    /** 0..GUESTS_CEILING, else false. 5354p (Aras Q1345): lowering it below the places there removes nobody — it only gates new invitations (`add`). */
     setGuestsMax(n) {
       if (!Number.isInteger(n) || n < 0 || n > GUESTS_CEILING) return false;
       store.set('guests_max', String(n));
@@ -174,20 +175,6 @@ export function openPlaceRegistry({ store, now = () => Date.now() }) {
     /** 5675: the leaving places whose end has come. */
     due() { return list().filter((p) => p.leavingUntil != null && p.leavingUntil <= now()); },
 
-    /**
-     * 5675: the places that go when guests_max is below the staying ones —
-     * invitations first (nobody's data lies there), then the newest active.
-     */
-    overMax() {
-      const st = staying();
-      const extra = st.length - guestsMax();
-      if (extra <= 0) return [];
-      const newest = (a, b) => (b.created.localeCompare(a.created) || b.id.localeCompare(a.id));
-      const invited = st.filter((p) => p.state === 'invited').sort(newest);
-      const active = st.filter((p) => p.state === 'active').sort(newest);
-      return [...invited, ...active].slice(0, extra);
-    },
-
     /** A signed-in request reached this place (memory only, never on disk). */
     touch(id) { seen.set(String(id), now()); },
     online(id) {
@@ -204,11 +191,14 @@ export function openPlaceRegistry({ store, now = () => Date.now() }) {
       const guests = list().map((p) => {
         const space = p.child ? { share: p.share } : { share: p.share, used: usedOf(p.id) };
         // 5675: a leaving place shows its end (`leavingUntil`, ms) and stays in the list until wiped.
+        // 5354s (ceo): name, space, online — nothing more; no „zuletzt" (S4P6).
         return { id: p.id, name: p.name, child: p.child, state: p.state, leavingUntil: p.leavingUntil, space, online: this.online(p.id) };
       });
       return {
         guestsMax: guestsMax(),
         ceiling: GUESTS_CEILING,
+        // 5354g: the form's „Platz für {Name}" starts at what a new place gets without a share.
+        defaultShare: limit == null ? null : this.defaultShare(limit),
         limit,
         shares: sharesSum(),
         ownRoom: this.ownerRoom(limit),

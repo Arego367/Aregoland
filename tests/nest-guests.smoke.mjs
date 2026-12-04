@@ -10,7 +10,8 @@
 //      the limit; at guestsMax no place more
 //   3. the owner fills only its room (limit − shares); a guest only its share,
 //      and its usage counts only its own store
-//   4. GET /nest/guests on the owner's door: name, space, online — a child's
+//   4. GET /nest/guests on the owner's door: name, space, online, nothing more (no
+//      „zuletzt", 5354s) — a child's
 //      place shows its share only; online after the guest's signed-in request,
 //      and nothing of it lies in the owner's nest.db
 //   5. PUT /nest/guests sets guestsMax (enc); 6 = 400; a guest place has no such
@@ -141,12 +142,15 @@ try {
     const kind = j.guests.find((g) => g.id === 'gk');
     assert.deepStrictEqual(anna.space, { share: 600, used: 550 });
     assert.strictEqual(anna.online, false);
+    assert.ok(!('seenAt' in anna), '5354s: the owner never learns when a guest was last there');
+    assert.ok(Number.isSafeInteger(j.defaultShare) && j.defaultShare >= 0, '5354g: the form starts at the default share');
     assert.deepStrictEqual(kind.space, { share: 400 }, 'a child: no used figure');
     assert.deepStrictEqual(Object.keys(kind).sort(), ['child', 'id', 'leavingUntil', 'name', 'online', 'space', 'state']);
     const g = await call('GET', '/nest/settings', gMat.authToken, { tag: GUEST_TAG });
     assert.strictEqual(g.status, 200);
     j = await (await call('GET', '/nest/guests', ownMat.authToken)).json();
     assert.strictEqual(j.guests.find((x) => x.id === 'ga').online, true, 'online after its signed-in request');
+    assert.deepStrictEqual(Object.keys(j.guests.find((x) => x.id === 'ga')).sort(), ['child', 'id', 'leavingUntil', 'name', 'online', 'space', 'state'], '5354s: name, space, online — nothing more');
     const cols = ownStore.db.prepare(`PRAGMA table_info(places)`).all().map((c) => c.name).sort();
     assert.deepStrictEqual(cols, ['child', 'created', 'id', 'name', 'share', 'state'], 'online never on disk');
     const keys = ownStore.db.prepare(`SELECT key FROM account`).all().map((x) => x.key);

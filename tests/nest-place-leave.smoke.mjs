@@ -1,7 +1,6 @@
 // Smoke: removing a guest place (5675, card 10 „Guest places — removal").
 //
-// Aras 5593f: the owner removes a place, or lowers guestsMax below the places
-// there → the place is READ-ONLY for 30 days with a notice to the guest's
+// Aras 5593f: the owner removes a place → the place is READ-ONLY for 30 days with a notice to the guest's
 // devices, then wiped; its identity unlinks itself at our server.
 //
 // Driven: the REAL registry (places.js), the REAL doors (place-claim.js), the
@@ -17,7 +16,8 @@
 //   2. the leaving place is read-only: reads and the settings answer (with
 //      `leaving.until`) pass, every write is 409 `place_leaving`; taking mail
 //      out passes; a stranger gets 401, never the state
-//   3. lowering guestsMax: invitations go first, then the newest active place leaves
+//   3. lowering guestsMax removes nobody (5354p, Aras Q1345): no invitation
+//      withdrawn, no place leaving; it only stops new invitations
 //   4. the mailbox of a leaving place takes no inbox and no line mail
 //   5. the notice: a guest place's attention carries only `full` and
 //      `leaving:<until>` (nothing of the owner's machine) and wakes its devices
@@ -153,7 +153,8 @@ try {
     assert.strictEqual(list.guests.find((g) => g.id === anna.id).leavingUntil, annaUntil);
     assert.strictEqual(list.guests.find((g) => g.id === bert.id).leavingUntil, null);
     assert.strictEqual(registry.list().length, 2, 'it stays in the list until wiped');
-    assert.strictEqual(registry.overMax().length, 0, 'a leaving place frees its seat under guestsMax');
+    assert.strictEqual(registry.add({ id: 'seat', name: 'x', share: 1, limit: 1e12 }).ok, true, 'a leaving place frees its seat under guestsMax');
+    registry.remove('seat');
     assert.deepStrictEqual(registry.leave('nope'), { ok: false, error: 'not_found' });
   });
 
@@ -189,21 +190,24 @@ try {
     assert.strictEqual(takesNew('PUT', '/nest/folder/x'), true);
   });
 
-  await check('3. lowering guestsMax: invitations first, then the newest active', async () => {
+  await check('3. lowering guestsMax removes nobody, it only stops new invitations (5354p)', async () => {
     clock += 1000;
     const inv = await opened(await call('POST', '/nest/places', { body: { name: 'Carla', share: 100 } }));
     assert.strictEqual(registry.get(inv.place.id).state, 'invited');
-    let r = await call('PUT', '/nest/guests', { body: { guestsMax: 1 } });
-    assert.strictEqual(r.status, 200);
-    assert.strictEqual(registry.get(inv.place.id), null, 'the invitation is withdrawn');
-    assert.ok(!existsSync(join(root, 'places', inv.place.id)));
-    assert.strictEqual(registry.leavingUntil(bert.id), null, 'one staying place fits under 1');
-    r = await call('PUT', '/nest/guests', { body: { guestsMax: 0 } });
+    const r = await call('PUT', '/nest/guests', { body: { guestsMax: 0 } });
     assert.strictEqual(r.status, 200);
     const j = await r.json();
-    assert.strictEqual(j.guests.find((g) => g.id === bert.id).leavingUntil, clock + LEAVE_MS, 'Bert leaves');
+    assert.strictEqual(j.guestsMax, 0);
+    assert.strictEqual(registry.get(inv.place.id)?.state, 'invited', 'the open invitation stays');
+    assert.ok(existsSync(join(root, 'places', inv.place.id)));
+    assert.strictEqual(j.guests.find((g) => g.id === bert.id).leavingUntil, null, 'Bert stays');
     assert.strictEqual(j.guests.find((g) => g.id === anna.id).leavingUntil, annaUntil, 'Anna keeps her end');
-    assert.deepStrictEqual(noticed.map((n) => n.id), [anna.id, bert.id]);
+    assert.deepStrictEqual(noticed.map((n) => n.id), [anna.id], 'no notice for anyone else');
+    const more = await call('POST', '/nest/places', { body: { name: 'Dora', share: 100 } });
+    assert.strictEqual(more.status, 409, 'no new invitation while the places are over the number');
+    assert.strictEqual((await more.json()).error, 'full');
+    // Back to where it was for the checks below: the invitation withdrawn by the owner.
+    assert.strictEqual((await call('DELETE', `/nest/places/${encodeURIComponent(inv.place.id)}`)).status, 200);
   });
 
   await check('4. the mailbox of a leaving place takes nothing new', async () => {

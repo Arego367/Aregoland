@@ -5,7 +5,7 @@
  * address is one at home („Im Heimnetz"). The page and the test-device
  * scenario `connection.nest-view` use the same functions.
  */
-import type { NestHostState, NestRelayNeed, NestRelayState, NestSettings } from "@/app/lib/nest/nest-byte-transport";
+import type { NestGuestRow, NestGuestsView, NestHostState, NestRelayNeed, NestRelayState, NestSettings } from "@/app/lib/nest/nest-byte-transport";
 
 type TFn = (k: string, o?: Record<string, unknown>) => string;
 
@@ -275,4 +275,78 @@ export function isHomeHost(url: string): boolean {
     return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
   }
   return host === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(host) || /^fe[89ab][0-9a-f]?:/.test(host);
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 5354a/g: the „Gäste" card (sheets Nest-Umbau-Fassung3-5148.html and
+ * Nest-Gast-einladen-Fassung2-5592.html; card 10 10.83)
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** The places that take a seat under „Höchstens so viele Gäste": all but the leaving ones (daemon `staying`). */
+export function guestSeats(view: NestGuestsView): number {
+  return view.guests.filter((g) => g.leavingUntil == null).length;
+}
+
+/**
+ * The line under a guest's name: an invitation „Eingeladen · wartet auf
+ * Antwort" (a child's „… kommt gleich an"); else the space — „35 GB von 400 GB"
+ * (a child's place: its share only) — and „online". No „zuletzt": the owner
+ * sees name, space, online, nothing more (5354s, S4P6).
+ */
+export function guestLine(
+  g: NestGuestRow, t: TFn, size: (bytes: number) => string,
+  day: (ms: number) => string = (ms) => new Date(ms).toLocaleDateString(),
+): string {
+  // 5354p: a place the owner ended — „Platz beendet · wird am 3. Januar gelöscht".
+  if (g.leavingUntil != null) return t("cloud.nestPage.guestRowLeaving", { date: day(g.leavingUntil) });
+  if (g.state === "invited") return g.child ? t("cloud.nestPage.guestInvitedChild") : t("cloud.nestPage.guestInvited");
+  const space = g.child || g.space.used == null
+    ? size(g.space.share)
+    : t("cloud.nestPage.guestSpace", { used: size(g.space.used), share: size(g.space.share) });
+  return g.online ? `${space} · ${t("cloud.nestPage.guestOnline")}` : space;
+}
+
+/**
+ * 5354p: what stands where „Gast einladen" stood — the button while a seat is
+ * free; „Alle {max} Plätze sind belegt." when they are just full; the longer
+ * notice when „Höchstens" was set below the guests there (nobody has to go).
+ * 5354t: „Höchstens" = 0 has its own sentence — „none" with nobody there,
+ * „noneWith" with guests staying.
+ */
+export type GuestInviteSlot = "button" | "full" | "over" | "none" | "noneWith";
+export function guestInviteSlot(view: NestGuestsView): GuestInviteSlot {
+  const seats = guestSeats(view);
+  if (view.guestsMax === 0) return seats > 0 ? "noneWith" : "none";
+  if (seats < view.guestsMax) return "button";
+  return seats > view.guestsMax ? "over" : "full";
+}
+
+/** 5354p: the reason line under the form for a refused invitation (nest-invite.ts `NestInviteRefusal`). */
+export function inviteRefusalKey(reason: string): string {
+  if (reason === "full" || reason === "over_limit" || reason === "no_limit") return "cloud.nestPage.inviteNoRoom";
+  if (reason === "no_nest") return "cloud.nestPage.inviteUnreachable";
+  return "cloud.nestInvite.failOther";
+}
+
+/** Bytes still free for a new place's share (limit − all shares); null without a limit. */
+export function guestRoomFree(view: NestGuestsView): number | null {
+  return view.limit == null ? null : Math.max(0, view.limit - view.shares);
+}
+
+/** One person the owner may invite. */
+export interface GuestCandidate { deviceId: string; name: string; child: boolean }
+
+/**
+ * „Wen lädst du ein?" — only own contacts and own children who are not yet
+ * guests here: not offered a place on this Nest still open (`offered`, the
+ * owner's notes of 5737), and no place on this Nest under the same name (a
+ * place keeps the name it was opened under; an accepted offer's note ends
+ * after 7 days, the place stays).
+ */
+export function guestCandidates(
+  people: GuestCandidate[], view: NestGuestsView, offered: string[], samePerson: (a: string, b: string) => boolean,
+): GuestCandidate[] {
+  const names = new Set(view.guests.map((g) => g.name.trim().toLocaleLowerCase()));
+  return people.filter((p) =>
+    !offered.some((o) => samePerson(o, p.deviceId)) && !names.has(p.name.trim().toLocaleLowerCase()));
 }

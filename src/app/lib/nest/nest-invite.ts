@@ -461,11 +461,14 @@ export async function inviteToNest(opts: {
   share: number | null;
   ownerName: ShareableName;
   ownerDeviceId: string;
+  /** 5354g: only this Nest (the page the form stands on); without it, the first own Nest that opens one. */
+  nest?: string;
   now?: number;
 }): Promise<{ ok: true; invite: NestInvite } | { ok: false; reason: NestInviteRefusal }> {
   const d = await realDoors();
   let refused: NestInviteRefusal = "no_nest";
-  for (const ep of d.endpoints()) {
+  const same = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+  for (const ep of d.endpoints().filter((e) => opts.nest == null || same(e.url, opts.nest))) {
     let opened: Awaited<ReturnType<NestPlaceDoors["open"]>>;
     try {
       opened = await d.open(ep.url, { name: opts.name, child: opts.child, share: opts.share });

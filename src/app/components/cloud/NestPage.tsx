@@ -23,6 +23,9 @@
  *      eingerichtet …, the ports to copy for the router, Nutzen / Nicht nutzen /
  *      Andere Ports ({@link relayView}).
  *   3. Collapsible „Was im Nest liegt": what this Nest holds, as a list.
+ *   4. Collapsible „Ordner auf diesem Gerät" (4237), where the device has folder hands.
+ *   5. Collapsible „Gäste" (5354a/g, NestGuestsCard.tsx): the guest places,
+ *      „Höchstens so viele Gäste" and „Gast einladen" with its form.
  *
  * Every state the old Nest card knew stays: no answer, refused by the browser
  * (4225a), answers but lets this device not in (Schlüssel übergeben, 2949al),
@@ -65,6 +68,7 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import ChoicePills from "../ChoicePills";
 import CollapsibleSection from "../CollapsibleSection";
+import NestGuestsCard from "./NestGuestsCard";
 import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
 import NumberField from "../NumberField";
@@ -1057,6 +1061,8 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
           )}
           {/* ── 4. Ordner auf diesem Gerät (4237) — only where the device has folder hands ── */}
           <NestFolderCard nestUrl={endpoint.url} />
+          {/* ── 5. Gäste (5354a, card 10 10.83) — the owner's own Nest only ── */}
+          {settings && !endpoint.guest && <NestGuestsCard nestUrl={endpoint.url} formatStorage={formatStorage} />}
           {!settings && state.kind !== "loading" && (
             <p className="text-xs text-fg-muted px-1 flex items-center gap-2">
               <HardDrive size={14} aria-hidden="true" />{endpoint.url}

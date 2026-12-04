@@ -34295,11 +34295,14 @@
         "partner"
       ],
       "sections": [
-        "10.77"
+        "10.77",
+        "10.76",
+        "10.83"
       ],
       "steps": [
         "partner",
         "offer",
+        "listed",
         "declined",
         "gone",
         "cleared"

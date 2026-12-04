@@ -279,6 +279,56 @@ export interface NestDeviceEndpoint {
   ownerName?: string;
 }
 
+/** 5354a: one guest place as the owner sees it (daemon places.js `ownerView`). */
+export interface NestGuestRow {
+  id: string;
+  name: string;
+  child: boolean;
+  state: "invited" | "active";
+  /** 5675: ms of the wipe while the place leaves, else null. */
+  leavingUntil: number | null;
+  /** A child's place: share only, no used figure. */
+  space: { share: number; used?: number | null };
+  online: boolean;
+}
+
+/** 5354a: `GET /nest/guests`. */
+export interface NestGuestsView {
+  guestsMax: number;
+  ceiling: number;
+  limit: number | null;
+  /** The shares of all places together (bytes). */
+  shares: number;
+  /** 5354g: what a new place gets without a share; null before Nest 1.59 or without a limit. */
+  defaultShare: number | null;
+  guests: NestGuestRow[];
+}
+
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** The guest list as the Nest answered it, rows it cannot read left out; null when it is no list. */
+export function readNestGuestsView(raw: unknown): NestGuestsView | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const guestsMax = num(r.guestsMax);
+  const ceiling = num(r.ceiling);
+  if (guestsMax == null || ceiling == null || !Array.isArray(r.guests)) return null;
+  const guests: NestGuestRow[] = [];
+  for (const g of r.guests as unknown[]) {
+    if (!g || typeof g !== "object") continue;
+    const x = g as Record<string, unknown>;
+    const sp = (x.space && typeof x.space === "object" ? x.space : {}) as Record<string, unknown>;
+    const share = num(sp.share);
+    if (typeof x.id !== "string" || typeof x.name !== "string" || share == null) continue;
+    if (x.state !== "invited" && x.state !== "active") continue;
+    guests.push({
+      id: x.id, name: x.name, child: x.child === true, state: x.state,
+      leavingUntil: num(x.leavingUntil), space: { share, used: num(sp.used) }, online: x.online === true,
+    });
+  }
+  return { guestsMax, ceiling, limit: num(r.limit), shares: num(r.shares) ?? 0, defaultShare: num(r.defaultShare), guests };
+}
+
 /** Einstellungs-Stand eines Nest-Speicher-Geräts (588b, GET/PUT /nest/settings). */
 export interface NestSettings {
   ok: boolean;
@@ -1790,6 +1840,63 @@ export class NestByteTransport {
       return { kind: "ok", settings: await res.json() as NestSettings };
     } catch {
       return { kind: "failed" };
+    }
+  }
+
+  /**
+   * 5354a: the owner's guest list (`GET /nest/guests`, daemon places.js
+   * `ownerView`): name, space, online — nothing of a guest's content. null:
+   * out of reach, not the owner, or a Nest from before 1.47.
+   */
+  async fetchNestGuests(url: string): Promise<NestGuestsView | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    try {
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/guests", {
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      if (!res.ok) return null;
+      return readNestGuestsView(await res.json());
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 5354p: ends a guest place (`DELETE /nest/places/<id>`): an invitation is
+   * withdrawn, an active place starts leaving (30 days read-only, then wiped,
+   * 10.81). true on 200 and on 404 (gone already).
+   */
+  async removeNestPlace(url: string, placeId: string): Promise<boolean> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return false;
+    try {
+      const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/places/${encodeURIComponent(placeId)}`, {
+        method: "DELETE",
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      return res.status === 200 || res.status === 404;
+    } catch {
+      return false;
+    }
+  }
+
+  /** 5354a: „Höchstens so viele Gäste" (`PUT /nest/guests`, sealed) → the new list, or null. */
+  async pushNestGuestsMax(url: string, guestsMax: number): Promise<NestGuestsView | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    try {
+      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify({ guestsMax })));
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/guests", {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: body as BodyInit,
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      if (!res.ok) return null;
+      return readNestGuestsView(await res.json());
+    } catch {
+      return null;
     }
   }
 

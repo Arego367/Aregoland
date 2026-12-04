@@ -118,3 +118,28 @@ export async function putUp(area: 'photos' | 'videos' | 'documents', name: strin
   const r = await (t as unknown as { offerObject(i: unknown): Promise<{ confirmed: number }> }).offerObject({ name, mime, blob: new Blob([text], { type: mime }), area });
   return r.confirmed;
 }
+
+/**
+ * 5354a/g: the page as an owner with a guest list — an identity of its own,
+ * two contacts (Karin, Mia) and Mia as the own child.
+ */
+export async function mountGuestsPage(url: string, secret: string): Promise<void> {
+  const { createIdentity } = await import('@/app/auth/identity');
+  await createIdentity('Aras');
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  localStorage.setItem('aregoland_contacts', JSON.stringify([
+    { deviceId: 'karin-5354', displayName: 'Karin Wilkat', publicKeyJwk: jwk, addedAt: '2026-12-01T08:00:00.000Z' },
+    { deviceId: 'mia-5354', displayName: 'Mia Wilkat', publicKeyJwk: jwk, addedAt: '2026-12-01T08:00:00.000Z' },
+  ]));
+  localStorage.setItem('aregoland_linked_children', JSON.stringify([
+    { childId: 'mia-5354', alId: 'mia-5354', fsk_stufe: 0, groupId: 'mia-5354', displayName: 'Mia Wilkat', firstName: 'Mia' },
+  ]));
+  await mountPage(url, secret);
+}
+
+/** 5354g: the owner's notes of the offers made (pot `nest_invite_sent`). */
+export async function sentInvites(): Promise<{ contactDeviceId: string; child?: boolean }[]> {
+  const { sentNestInvites } = await import('@/app/lib/nest/nest-invite');
+  return sentNestInvites();
+}

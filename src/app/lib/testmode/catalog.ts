@@ -6156,7 +6156,9 @@ const nestChildPlace = scenarioOf({
  * device (partner-half.ts). `declined`: the decline came back and this
  * account withdrew the place — the owner's note is gone. `gone`: the Nest's
  * guest list no longer has the place. `cleared`: the invitation's receipt
- * came, nothing waits for the partner any more. No own Nest reachable, or
+ * came, nothing waits for the partner any more. `listed` (5354, 10.83): the
+ * „Gäste" card's row „Eingeladen · wartet auf Antwort", its seat, the partner
+ * out of „Wen lädst du ein?", „Höchstens" to the Nest and back. No own Nest reachable, or
  * none with room for a guest now: only `partner` and `offer`. A red leaves no
  * open place behind (withdrawn at the end).
  */
@@ -6183,6 +6185,25 @@ const nestInvite = scenarioOf({
     });
     if (!offered) return;
     const { nest, placeId } = offered as { nest: string; placeId: string };
+    // 5354a/g (10.83, 10.76): what the Nest page's „Gäste" card shows of the offer,
+    // with the card's own rules — the row, the seat it takes, the partner no
+    // longer offered in „Wen lädst du ein?"; „Höchstens so viele Gäste" goes
+    // to the Nest and back unchanged (the test Nest keeps its number).
+    await ctx.step('listed', async () => {
+      const { guestCandidates, guestLine, guestSeats } = await import('@/app/components/cloud/nest-state');
+      const view = await getNestByteTransport().fetchNestGuests(nest);
+      if (!view) throw new Error('die Gästeliste des eigenen Nests antwortet nicht');
+      const row = view.guests.find((g) => g.id === placeId);
+      if (!row) throw new Error('der neue Platz fehlt in der Gästeliste');
+      const line = guestLine(row, i18n.t.bind(i18n), (b) => `${b}`);
+      if (line !== i18n.t('cloud.nestPage.guestInvited')) throw new Error(`die Zeile des Platzes heißt „${line}" statt „Eingeladen · wartet auf Antwort"`);
+      if (guestSeats(view) < 1) throw new Error('die Einladung belegt keinen Platz');
+      const offeredIds = sentNestInvites().filter((x) => x.nest === nest).map((x) => x.contactDeviceId);
+      const left = guestCandidates([{ deviceId: p.deviceId, name: '', child: false }], view, offeredIds, (a, b) => a === b);
+      if (left.length) throw new Error('der eingeladene Kontakt stünde in „Wen lädst du ein?" noch einmal');
+      const back = await getNestByteTransport().pushNestGuestsMax(nest, view.guestsMax);
+      if (!back || back.guestsMax !== view.guestsMax) throw new Error('„Höchstens so viele Gäste" kommt nicht beim Nest an');
+    });
     const id = nestInviteId(nest, placeId);
     const room = deriveRoomId(identity.deviceId, p.deviceId);
     const waiting = () => loadNestInvitePending(room).some((x) => x.placeId === placeId);

@@ -25,8 +25,8 @@
 // The owner may withdraw an invitation not yet claimed; an expired one goes by
 // itself (sweep).
 //
-// 5675 (Aras 5593f): removing an ACTIVE place — by the owner's DELETE, or by
-// lowering guests_max below the places there (`trim`) — starts its leaving
+// 5675 (Aras 5593f): removing an ACTIVE place by the owner's DELETE starts its
+// leaving (lowering guests_max removes nobody, 5354p)
 // (places.js): 30 days read-only with a notice to the guest's devices
 // (`onLeaving`, index.js wakes them), then the sweep wipes it. The wipe stops
 // the place (`onStop`), keeps only what the unlink needs (identity.json and
@@ -212,19 +212,6 @@ export function createPlaceDoors({ dataDir, registry, splitLimit, serverUrl, dev
       if (!row) return { ok: false, error: 'not_found' };
       if (row.state === 'invited') return this.withdraw(id);
       return leave(row);
-    },
-
-    /**
-     * 5675: after guests_max went down — the places over it go (invitations
-     * withdrawn, active places leaving). → `[{ id, until? }]`.
-     */
-    trim() {
-      const out = [];
-      for (const row of registry.overMax()) {
-        const r = row.state === 'invited' ? this.withdraw(row.id) : leave(row);
-        if (r.ok) out.push(r.until ? { id: row.id, until: r.until } : { id: row.id });
-      }
-      return out;
     },
 
     /** Withdraws an invitation not yet claimed. An active place leaves through `remove` (`active`). */

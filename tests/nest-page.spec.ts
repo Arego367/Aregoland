@@ -11,6 +11,8 @@ import { createNestStorage } from '../daemon/nest/nest-storage.js';
 import { startByteServer, readNestVersion } from '../daemon/nest/byte-server.js';
 import { createFolderStore } from '../daemon/nest/folder-store.js';
 import { writeStatusFile } from '../daemon/nest/nest-update.js';
+import { openPlaceRegistry } from '../daemon/nest/places.js';
+import { createPlaceDoors } from '../daemon/nest/place-claim.js';
 import { smokePort } from '../signaling-server/test-port.mjs';
 
 /**
@@ -28,6 +30,15 @@ import { smokePort } from '../signaling-server/test-port.mjs';
  *   7. (4225av) A Nest that does not answer now names when it last did
  *      („Nicht erreichbar · zuletzt vor 2 h", nest-seen.ts / device-last-seen.ts).
  *   6. (4225x) The root rows Fotos / Videos / Dokumente with count and size;
+ *   8. (5354a/g) „Gäste": the guest list from the Nest's owner door (an
+ *      active guest with „… von … · online"-line, an invitation), „Höchstens
+ *      so viele Gäste" reaches the Nest, „Gast einladen" opens the form —
+ *      only contacts not yet guests, the child's sentence for an own child,
+ *      „Einladen" opens a child's place on the Nest and lists it „kommt gleich an";
+ *      (5354p, Fassung 2) „Frei sind noch …", a tapped invitation is withdrawn,
+ *      „Höchstens" at / below the guests shows the notice in place of the button
+ *      and removes nobody, a tapped active guest's place is ended („Platz
+ *      beendet · wird am … gelöscht").
  *      the Dokumente page lists the file and a tap brings it from the Nest;
  *      (4237g) a synced folder stands above it, opens into its subfolders
  *      and files, a file comes from the Nest, back goes one level up
@@ -253,4 +264,106 @@ test('a Nest that does not answer names when it was last seen (4225av)', async (
   // Port 1 answers nothing; the notebook of this device saw the Nest two hours ago.
   await call(page, 'mountRootCardSeen', 'http://127.0.0.1:1', SECRET, 'AC-4225-AV00', 2 * 3600_000);
   await expect(page.locator('#nest-host').getByText('Nicht erreichbar · zuletzt vor 2 h')).toBeVisible({ timeout: 20_000 });
+});
+
+test('Gäste: list, Höchstens so viele Gäste, the invitation form (5354a/g)', async ({ page }) => {
+  const gdir = mkdtempSync(join(tmpdir(), 'nest-guests-'));
+  const gstore = openNestStore(gdir);
+  const LIMIT = 400 * 1e9;
+  const registry = openPlaceRegistry({ store: gstore });
+  const doors = createPlaceDoors({
+    dataDir: gdir, registry, serverUrl: 'http://server.invalid', deviceName: 'Nest (t)',
+    splitLimit: async () => LIMIT, link: async () => {}, onClaimed: async () => {},
+  });
+  // Karin is a guest already (her place claimed, here only marked active).
+  registry.add({ id: 'karin', name: 'Karin Wilkat', share: 100 * 1e9, limit: LIMIT });
+  registry.activate('karin');
+  registry.touch('karin');
+  const nest = createNestStorage({ backend: createFsStorage(gdir), store: gstore, limitBytes: LIMIT });
+  const port = await smokePort();
+  const h = startByteServer({
+    cfg: { bytePort: port, byteHost: '127.0.0.1', byteMaxBytes: 1024 * 1024, allowedOrigins: '', dataDir: join(gdir, 'data') },
+    nestStorage: nest, accountSecret: SECRET, store: gstore, account: { deviceId: 'AC-5354-G000', deviceName: 'Nest (t)' },
+    guests: { registry, usedOf: () => 35 * 1e9, splitLimit: async () => LIMIT, doors },
+  });
+  await once(h.server!, 'listening');
+  const gurl = `http://127.0.0.1:${port}`;
+  try {
+    await page.goto('/');
+    await call(page, 'mountGuestsPage', gurl, SECRET);
+    const host = page.locator('#nest-host');
+    await host.getByRole('button', { name: /Gäste/ }).click();
+    await expect(host.getByText('1 von 3 Plätzen belegt')).toBeVisible();
+    await expect(host.getByText('Karin Wilkat', { exact: true })).toBeVisible();
+    await expect(host.getByText('35 GB von 100 GB · online', { exact: true })).toBeVisible();
+    await expect(host.getByText('Mehr als 5 Gäste gehen nicht.')).toBeVisible();
+
+    // Höchstens so viele Gäste → the Nest.
+    await host.getByLabel('Höchstens so viele Gäste').click();
+    await page.getByRole('menuitemradio', { name: '4', exact: true }).click();
+    await expect.poll(() => registry.guestsMax()).toBe(4);
+    await expect(host.getByText('1 von 4 Plätzen belegt')).toBeVisible();
+
+    // Gast einladen: only Mia (Karin is a guest here), the child's sentence, the share prefilled.
+    await host.getByRole('button', { name: 'Gast einladen' }).click();
+    const form = host.getByTestId('nest-guest-invite-form');
+    await form.getByLabel('Wen lädst du ein?').click();
+    await expect(page.getByRole('menuitemradio', { name: 'Karin Wilkat' })).toHaveCount(0);
+    await page.getByRole('menuitemradio', { name: 'Mia Wilkat' }).click();
+    await expect(form.getByText('Mia Wilkat ist dein Kind.', { exact: false })).toBeVisible();
+    await expect(form.getByText('Frei sind noch 300 GB. Mehr kann Mia Wilkat auf deinem Nest nicht belegen.')).toBeVisible();
+    await expect(form.getByRole('textbox', { name: 'Platz für Mia Wilkat' })).not.toHaveValue('');
+    await form.getByRole('button', { name: 'Einladen' }).click();
+    await expect(form).toHaveCount(0);
+    await expect(host.getByText('Eingeladen · kommt gleich an', { exact: true })).toBeVisible();
+    const row = registry.list().find((p) => p.name === 'Mia Wilkat');
+    expect(row?.child).toBe(true);
+    expect(row?.state).toBe('invited');
+    const sent = await call(page, 'sentInvites') as { contactDeviceId: string; child?: boolean }[];
+    expect(sent.map((x) => [x.contactDeviceId, x.child])).toEqual([['mia-5354', true]]);
+
+    // Abbrechen closes the form without an offer; nobody left to invite.
+    await host.getByRole('button', { name: 'Gast einladen' }).click();
+    await host.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(host.getByTestId('nest-guest-invite-form')).toHaveCount(0);
+
+    // 5354p: a tap on the invitation → withdraw it.
+    await host.getByRole('button', { name: /Mia Wilkat/ }).click();
+    const box = host.getByTestId('nest-guest-end');
+    await expect(box.getByText('Die Einladung an Mia Wilkat gilt dann nicht mehr.')).toBeVisible();
+    await box.getByRole('button', { name: 'Einladung zurückziehen' }).click();
+    await expect(box).toHaveCount(0);
+    await expect.poll(() => registry.list().some((p) => p.name === 'Mia Wilkat')).toBe(false);
+    await expect(host.getByText('Mia Wilkat', { exact: true })).toHaveCount(0);
+
+    // 5354p: „Höchstens" at the guests there → the full notice in place of the button;
+    // below them → the longer notice, and nobody leaves (Aras Q1345).
+    await host.getByLabel('Höchstens so viele Gäste').click();
+    await page.getByRole('menuitemradio', { name: '1', exact: true }).click();
+    await expect(host.getByText('Alle 1 Plätze sind belegt.')).toBeVisible();
+    await expect(host.getByRole('button', { name: 'Gast einladen' })).toHaveCount(0);
+    await host.getByLabel('Höchstens so viele Gäste').click();
+    await page.getByRole('menuitemradio', { name: '0', exact: true }).click();
+    // 5354t: „Höchstens" = 0 has its own sentence, singular with one guest.
+    await expect(host.getByText('Du erlaubst gerade keine Gäste. Es ist 1 Gast da, niemand muss gehen.')).toBeVisible();
+    await expect(host.getByText('1 von 0 Plätzen belegt')).toBeVisible();
+    expect(registry.leavingUntil('karin')).toBeNull();
+
+    // 5354p: a tap on an active guest → end the place: 30 days read-only, the row says until when.
+    await host.getByRole('button', { name: /Karin Wilkat/ }).click();
+    await expect(box.getByText('Karin Wilkat kann danach noch 30 Tage lang alles abholen', { exact: false })).toBeVisible();
+    await box.getByRole('button', { name: 'Platz beenden' }).click();
+    await expect.poll(() => registry.leavingUntil('karin')).not.toBeNull();
+    await expect(host.getByText(/^Platz beendet · wird am \d+\. \S+ gelöscht$/)).toBeVisible();
+    await expect(host.getByRole('button', { name: /Karin Wilkat/ })).toHaveCount(0);
+    // 5354t: a leaving place takes no seat — „Höchstens" = 0 with nobody staying.
+    await expect(host.getByText('Du erlaubst gerade keine Gäste.', { exact: true })).toBeVisible();
+    // 5354s: no „zuletzt" anywhere on the card.
+    await expect(host.getByTestId('nest-guests-card').getByText(/zuletzt/)).toHaveCount(0);
+  } finally {
+    h.close?.();
+    h.server?.close();
+    gstore.close();
+    rmSync(gdir, { recursive: true, force: true });
+  }
 });

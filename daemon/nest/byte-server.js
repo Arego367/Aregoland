@@ -959,9 +959,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
             return;
           }
           log(`[nest-byte] Gast-Plätze aus der App: höchstens ${patch.guestsMax}.`);
-          // 5675: below the places there — the newest go (invitations withdrawn, active ones leave).
-          const gone = guests.doors?.trim?.() ?? [];
-          if (gone.length) log(`[nest-byte] ${gone.length} Gast-Platz/Plätze über der neuen Zahl — werden entfernt.`);
+          // 5354p (Aras Q1345): below the places there nobody goes — the number only stops new invitations.
         } else if (req.method !== 'GET') {
           sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
           return;
