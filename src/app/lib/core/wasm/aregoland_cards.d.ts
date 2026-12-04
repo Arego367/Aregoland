@@ -301,6 +301,21 @@ export function nest_sealed_key(auth_token: string): Uint8Array;
 export function nest_sealed_ok(iv_len: number, ct_len: number): boolean;
 
 /**
+ * Opens a recovery copy with the key typed or scanned (7 words or the QR
+ * text) under the account's record: the content as text. Another key, a
+ * changed byte or a foreign form all answer `crypto: …` alike.
+ */
+export function recovery_copy_open(text: string, record: string, blob: string): string;
+
+/**
+ * The sealed recovery copy (5356av, `formats::recovery_copy`): `content`
+ * (the caller's JSON text) sealed to the recovery public key (raw P-256,
+ * base64url) — a base64url blob of one size for every account. Needs only
+ * the public half, so any own device re-seals after a rotation.
+ */
+export function recovery_copy_seal(public_key: string, content: string): string;
+
+/**
  * A new recovery key (5356n) under a fresh record of `set`: JSON `{words
  * (7), qr, record, publicKey (raw, base64url), fingerprint}`. The words and
  * the QR text are shown once and never stored; the rest is the public half.
@@ -383,6 +398,8 @@ export interface InitOutput {
     readonly nest_seal_bytes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_sealed_key: (a: number, b: number, c: number) => void;
     readonly nest_sealed_ok: (a: number, b: number) => number;
+    readonly recovery_copy_open: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly recovery_copy_seal: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly recovery_key_new: (a: number, b: number, c: number) => void;
     readonly recovery_key_open: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly recovery_key_sign_successor: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;

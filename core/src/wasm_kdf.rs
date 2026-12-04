@@ -102,3 +102,28 @@ pub fn recovery_key_sign_successor(text: &str, record: &str, next_fp: &str) -> R
     })
     .to_string())
 }
+
+/// The sealed recovery copy (5356av, `formats::recovery_copy`): `content`
+/// (the caller's JSON text) sealed to the recovery public key (raw P-256,
+/// base64url) — a base64url blob of one size for every account. Needs only
+/// the public half, so any own device re-seals after a rotation.
+#[wasm_bindgen]
+pub fn recovery_copy_seal(public_key: &str, content: &str) -> Result<String, JsError> {
+    let raw = crate::crypto::b64url_decode(public_key).map_err(err)?;
+    let public = crate::crypto::P256Public::from_raw(&raw).map_err(err)?;
+    let blob = crate::formats::recovery_copy::seal(&public, content.as_bytes()).map_err(err)?;
+    Ok(crate::crypto::b64url(&blob))
+}
+
+/// Opens a recovery copy with the key typed or scanned (7 words or the QR
+/// text) under the account's record: the content as text. Another key, a
+/// changed byte or a foreign form all answer `crypto: …` alike.
+#[wasm_bindgen]
+pub fn recovery_copy_open(text: &str, record: &str, blob: &str) -> Result<String, JsError> {
+    use crate::formats::recovery_key::RecoveryWords;
+    let record: KdfRecord = serde_json::from_str(record).map_err(|e| JsError::new(&format!("format: Argon2id record: {e}")))?;
+    let secret = RecoveryWords::parse(text).map_err(err)?.key(&record).map_err(err)?;
+    let blob = crate::crypto::b64url_decode(blob).map_err(err)?;
+    let content = crate::formats::recovery_copy::open(&secret, &blob).map_err(err)?;
+    String::from_utf8(content.to_vec()).map_err(|_| JsError::new("format: recovery copy content is no text"))
+}

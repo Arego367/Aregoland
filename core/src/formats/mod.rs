@@ -25,6 +25,7 @@ pub mod p2p_receive;
 pub mod p2p_signal;
 pub mod pins;
 // The recovery key v:2 (5356n): 7 words, the QR text, the key pair.
+pub mod recovery_copy;
 pub mod recovery_key;
 pub mod sealed_store;
 pub mod space;

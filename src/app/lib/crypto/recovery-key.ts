@@ -54,3 +54,22 @@ export async function signRecoverySuccessor(
   const core = await cardsWasm();
   return JSON.parse(core.recovery_key_sign_successor(text, JSON.stringify(record), nextFingerprint)) as { pub: string; sig: string; fingerprint: string };
 }
+
+/**
+ * The sealed recovery copy (5356av): `content` (JSON text) sealed to the
+ * account's recovery public key. Every copy has one size; only the public
+ * half is needed, so any own device re-seals after a rotation.
+ */
+export async function sealRecoveryCopy(publicKey: string, content: string): Promise<string> {
+  const core = await cardsWasm();
+  return core.recovery_copy_seal(publicKey, content);
+}
+
+/**
+ * Opens a recovery copy with the key typed or scanned under the account's
+ * record. Throws for another key, a changed byte or a foreign form alike.
+ */
+export async function openRecoveryCopy(text: string, record: Argon2Record, blob: string): Promise<string> {
+  const core = await cardsWasm();
+  return core.recovery_copy_open(text, JSON.stringify(record), blob);
+}

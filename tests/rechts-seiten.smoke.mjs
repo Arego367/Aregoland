@@ -297,6 +297,15 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
     return text.split(/(?<=\.)\s+/).length < 7 || /eudi|hash/i.test(text);
   });
   pruefe(ohneGastKennung.length === 0, `§4 names the guest's account identifier in every language, without internal names${ohneGastKennung.length ? ' — not in ' + ohneGastKennung.join(', ') : ''}`);
+  // 5356ay: the sealed recovery copy at Aregoland — what it holds, sealed so we cannot open it,
+  // the EU Wallet + 24 h wait with „Nein“ on own devices, 30 days of request times, kept until deletion.
+  pruefe(['Kopie deiner Konto-Rettung', 'das Geheimnis deines Kontos und die Adressen deines Nests', 'die nur du hast, wir nicht', 'Jede Kopie ist gleich groß', 'frühestens 24 Stunden danach', 'ein „Nein“ hält sie zurück', '30 Tage lang, wann eine Kopie angefragt wurde', 'oder dein Konto gelöscht wird'].every((w) => de.officialPrivacyS4P1f?.includes(w) && html.includes(w)),
+    '§4 names the sealed recovery copy, its wait and how long it stays — app and static page');
+  const ohneRettungsKopie = sprachen.filter((name) => {
+    const text = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS4P1f ?? '';
+    return text.split(/(?<=\.)\s+/).length < 7 || !/7/.test(text) || !/24/.test(text) || !/30/.test(text) || /eudi|hash|AES|ECDH/i.test(text);
+  });
+  pruefe(ohneRettungsKopie.length === 0, `§4 names the sealed recovery copy in every language, without internal names${ohneRettungsKopie.length ? ' — not in ' + ohneRettungsKopie.join(', ') : ''}`);
   const ohneGastPlatz = sprachen.filter((name) => !/Nest/.test(JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS4P6 ?? ''));
   pruefe(ohneGastPlatz.length === 0, `§4 names the guest place in every language${ohneGastPlatz.length ? ' — not in ' + ohneGastPlatz.join(', ') : ''}`);
   pruefe(ohneNestRuhe.length === 0, `§4 and §7 name the locked Nest in every language${ohneNestRuhe.length ? ' — not in ' + ohneNestRuhe.join(', ') : ''}`);
