@@ -398,6 +398,8 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "actor" => Some(actor(g("msg"))),
         "fromPeer" => Some(Jv::Bool(from_peer(g("msg"), g("peerId")))),
         "pendingKey" => pending_key(g("msg"))?,
+        "pendingRest" => Some(super::relay_queue::rest(a)?),
+        "pendingDrop" => Some(super::relay_queue::drop(a)?),
         // 4460bg: the flow absence-sync.ts and member-absence.ts kept.
         "relayTo" => Some(Jv::Bool(super::absence_flow::relay_to(g("target")))),
         "pullTargets" => Some(super::absence_flow::pull_targets(a)?),

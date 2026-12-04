@@ -630,6 +630,8 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "actor" => Some(actor(g("msg"))),
         "fromPeer" => Some(Jv::Bool(from_peer(g("msg"), g("peerId")))),
         "pendingKey" => pending_key(g("msg"))?,
+        "pendingRest" => Some(super::relay_queue::rest(a)?),
+        "pendingDrop" => Some(super::relay_queue::drop(a)?),
         "counterSlot" => Some(super::booking_flow::counter_slot(g("request"))?),
         "deviceMembers" => Some(super::booking_flow::device_members(g("members"))?),
         "memberSigs" => Some(super::booking_flow::member_sigs(g("members"))),

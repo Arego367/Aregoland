@@ -22,6 +22,8 @@
  * WHAT STAYS THE SAME. One entry per action (the core's `pendingKey`, part
  * `bookings` / `absence`): a newer message with the same key replaces the
  * older one, and clearing a sent message keeps a newer one queued meanwhile.
+ * Since 4460cu both rules are the core's too (`pendingRest`, `pendingDrop`,
+ * `core/src/cards/day/relay_queue.rs`).
  *
  * Booking and absence are twins: one queue shape, two instances
  * (`booking-pending.ts`, `absence-pending.ts`).
@@ -72,10 +74,6 @@ export interface HouseRelayQueue<M> {
   migrate(): number;
 }
 
-function same(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
 export function houseRelayQueue<M extends object>(spec: {
   kind: "booking" | "absence";
   queue: HousePotQueue;
@@ -115,10 +113,11 @@ export function houseRelayQueue<M extends object>(spec: {
     sendingsAnsweredBy: (roomId, ackIds) => real().sendingsAnsweredBy(roomId, ackIds),
   };
 
+  // 4460cu: what a removal leaves is the core's (`pendingDrop`; `null` =
+  // nothing went, nothing is written).
   const remove = (roomId: string, key: string, msg?: M): void => {
-    const items = load(roomId);
-    const keep = items.filter((q) => !(q.key === key && (msg === undefined || same(q.msg, msg))));
-    if (keep.length !== items.length) write(roomId, keep);
+    const keep = askDay<WithReceipt<PendingHouseRelayItem<M>>[] | null>(spec.part, "pendingDrop", { items: load(roomId), key, msg });
+    if (keep) write(roomId, keep);
   };
 
   const flushing = new Map<string, Promise<void>>();
@@ -129,7 +128,8 @@ export function houseRelayQueue<M extends object>(spec: {
     load,
     add(roomId, msg, ack = null) {
       const key = keyOf(msg);
-      const rest = load(roomId).filter((q) => q.key !== key);
+      // 4460cu: one entry per action — what stays is the core's (`pendingRest`).
+      const rest = askDay<WithReceipt<PendingHouseRelayItem<M>>[]>(spec.part, "pendingRest", { items: load(roomId), key });
       return write(roomId, [...rest, stampReceipt<PendingHouseRelayItem<M>>({ key, msg }, kind, ack)]);
     },
     remove,

@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/relay_queue.rs
++++ b/core/src/cards/day/relay_queue.rs
+@@ -49,7 +49,7 @@
+         let hit = same(get(Some(&q), "key")?, key)
+             && match msg {
+                 None => true,
+-                Some(m) => def(get(Some(&q), "msg")?).and_then(store::stringify) == store::stringify(m),
++                Some(m) => def(get(Some(&q), "msg")?).and_then(store::stringify).is_some() || store::stringify(m).is_some(), // mutant 4460cu: a newer message goes with the old one
+             };
+         if !hit {
+             keep.push(q);

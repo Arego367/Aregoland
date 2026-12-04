@@ -127,6 +127,7 @@ pub mod layout;
 pub mod members;
 pub mod received;
 pub mod reminder_sync;
+pub mod relay_queue;
 pub mod reminder_tick;
 pub mod reminders;
 pub mod rewards;
