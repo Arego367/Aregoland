@@ -5,7 +5,7 @@
  * address is one at home („Im Heimnetz"). The page and the test-device
  * scenario `connection.nest-view` use the same functions.
  */
-import type { NestGuestRow, NestGuestsView, NestHostState, NestRelayNeed, NestRelayState, NestSettings } from "@/app/lib/nest/nest-byte-transport";
+import type { NestDiag, NestGuestRow, NestGuestsView, NestHostState, NestRelayNeed, NestRelayState, NestSettings } from "@/app/lib/nest/nest-byte-transport";
 
 type TFn = (k: string, o?: Record<string, unknown>) => string;
 
@@ -349,4 +349,112 @@ export function guestCandidates(
   const names = new Set(view.guests.map((g) => g.name.trim().toLocaleLowerCase()));
   return people.filter((p) =>
     !offered.some((o) => samePerson(o, p.deviceId)) && !names.has(p.name.trim().toLocaleLowerCase()));
+}
+
+// ── Diagnose (5355, card 10 10.85) ────────────────────────────────────────────
+
+/** One row of the card „Diagnose": its symbol's key, the name, the value; `warn` = warning colour. */
+export interface NestDiagRow { key: string; label: string; value: string; warn?: boolean }
+
+/** The card's groups in the sheet's order; a group without rows (Fundsachen, Fehler) is not shown. */
+export interface NestDiagGroups { run: NestDiagRow[]; line: NestDiagRow[]; mail: NestDiagRow[]; found: NestDiagRow[]; errors: NestDiagRow[] }
+
+const DIAG_START_KEYS: Record<string, string> = { update: "diagStartUpdate", host: "diagStartHost", service: "diagStartService" };
+const DIAG_REFUSAL_KEYS: Record<string, string> = {
+  full: "diagRefusedFull", size: "diagRefusedSize", busy: "diagRefusedBusy", hash: "diagRefusedBroken", form: "diagRefusedBroken",
+  id_taken: "diagRefusedTaken", leaving: "diagRefusedLeaving",
+};
+const DIAG_AREA_KEYS: Record<string, string> = { update: "diagAreaUpdate", mail: "diagAreaMail", storage: "diagAreaStorage", line: "diagAreaLine" };
+const DIAG_ERROR_KEYS: Record<string, string> = {
+  "update/failed": "diagErrorUpdateFailed", "mail/unreadable": "diagErrorUnreadable", "mail/reseal_failed": "diagErrorReseal",
+  "storage/unusable": "diagErrorStorage", "line/refused": "diagErrorLineRefused",
+};
+
+/** „3 Tagen, 14 Stunden" — days and hours; under an hour the minutes. */
+export function diagRunFor(ms: number, t: TFn): string {
+  const min = Math.max(0, Math.floor(ms / 60_000));
+  const days = Math.floor(min / 1440);
+  const hours = Math.floor((min % 1440) / 60);
+  if (days === 0 && hours === 0) return t("cloud.nestPage.diagMinutes", { count: min });
+  const parts: string[] = [];
+  if (days > 0) parts.push(t("cloud.nestPage.diagDays", { count: days }));
+  if (hours > 0) parts.push(t("cloud.nestPage.diagHours", { count: hours }));
+  return parts.join(", ");
+}
+
+/**
+ * The rows of the card. `route` is how this device last reached the Nest
+ * (nest-seen.ts): over its own address = „erreichbar"; only over the line =
+ * „nicht erreichbar"; unknown = no row. `when(ms)` formats a time („Mo, 17.11."
+ * and „04:00"), `ago(ms)` a past time („vor 2 Stunden").
+ */
+export function diagGroups(
+  d: NestDiag, t: TFn,
+  fmt: { size: (bytes: number) => string; day: (ms: number) => string; time: (ms: number) => string; weekday: (ms: number) => string; ago: (ms: number) => string | null },
+  route: "address" | "line" | null, now = Date.now(),
+): NestDiagGroups {
+  const k = (key: string, o?: Record<string, unknown>) => t(`cloud.nestPage.${key}`, o);
+  const run: NestDiagRow[] = [];
+  if (d.start) {
+    run.push({ key: "up", label: k("diagUpSince"), value: diagRunFor(now - d.start.at, t) });
+    run.push({ key: "restart", label: k("diagLastRestart"), value: k("diagRestartAt", { date: fmt.weekday(d.start.at), time: fmt.time(d.start.at), reason: k(DIAG_START_KEYS[d.start.reason] ?? "diagStartService") }) });
+  }
+  if (d.host) {
+    const pending = d.host.securityPending ?? 0;
+    const value = d.host.reboot ? k("diagServerReboot") : pending > 0 ? k("diagServerUpdates", { count: pending }) : k("diagServerCurrent");
+    run.push({ key: "server", label: k("diagServer"), value, warn: !!d.host.reboot || pending > 0 });
+  }
+  const line: NestDiagRow[] = [];
+  if (d.line) line.push({ key: "aregoland", label: k("diagToAregoland"), value: k(d.line.online ? "diagConnected" : "diagDisconnected"), warn: !d.line.online });
+  if (route) line.push({ key: "address", label: k("diagOwnAddress"), value: k(route === "address" ? "diagReachable" : "diagNotReachable") });
+  const ago = d.line?.lastOkAt ? fmt.ago(d.line.lastOkAt) : null;
+  if (ago) line.push({ key: "reported", label: k("diagLastReport"), value: ago });
+  const mail: NestDiagRow[] = [];
+  if (d.mail.count != null) mail.push({ key: "inbox", label: k("diagMailbox"), value: d.mail.count > 0 ? k("diagMessages", { count: d.mail.count }) : k("diagNone") });
+  if (d.mail.waiting != null) mail.push({ key: "waiting", label: k("diagWaiting"), value: d.mail.waiting > 0 ? k("diagSendings", { count: d.mail.waiting }) : k("diagNone") });
+  const r = d.mail.refused;
+  mail.push({
+    key: "refused", label: k("diagRefused"),
+    value: r.total > 0 ? k("diagRefusedValue", { count: r.total, reason: k(DIAG_REFUSAL_KEYS[r.top ?? ""] ?? "diagRefusedOther") }) : k("diagNone"),
+  });
+  const found = d.found.map((f) => ({
+    key: "found", label: k("diagFoundMail", { size: fmt.size(f.size) }),
+    value: f.at != null ? k("diagFoundValue", { date: fmt.day(f.at) }) : k("diagFoundUnreadable"),
+  }));
+  const errors = d.errors.map((e) => ({
+    key: "error", label: k("diagErrorAt", { date: fmt.day(e.at), time: fmt.time(e.at), area: k(DIAG_AREA_KEYS[e.area] ?? "diagAreaOther") }),
+    value: k(DIAG_ERROR_KEYS[`${e.area}/${e.code}`] ?? "diagErrorOther"), warn: true,
+  }));
+  return { run, line, mail, found, errors };
+}
+
+/** The card's line under its title: „Läuft · 2 Fundsachen". */
+export function diagSubtitle(d: NestDiag, t: TFn): string {
+  const parts = [t("cloud.nestPage.diagRuns")];
+  if (d.found.length > 0) parts.push(t("cloud.nestPage.diagFoundCount", { count: d.found.length }));
+  return parts.join(" · ");
+}
+
+/**
+ * 5355: what „Diagnose jetzt senden" sends — English lines for the developers,
+ * the same labels, counts and times the card shows, never a name, an id or an
+ * address (the Nest's answer holds none). `route` as in {@link diagGroups}.
+ */
+export function nestDiagText(d: NestDiag, route: "address" | "line" | null, now = Date.now()): string {
+  const iso = (ms: number | null | undefined) => (ms != null && Number.isFinite(ms) ? new Date(ms).toISOString() : "-");
+  const lines = [
+    "Nest diagnostics (sent from the Nest page)",
+    `nest version: ${d.version ?? "-"}`,
+    `started: ${iso(d.start?.at)} (${d.start?.reason ?? "-"}), up ${d.start ? Math.round((now - d.start.at) / 60_000) : "-"} min`,
+    `server: security updates waiting ${d.host?.securityPending ?? "-"}, reboot ${d.host?.reboot == null ? "-" : d.host.reboot ? "needed" : "not needed"}`,
+    `line to Aregoland: ${d.line ? (d.line.online ? "up" : "down") : "-"}, last ok ${iso(d.line?.lastOkAt)}`,
+    `own address: ${route === "address" ? "reachable" : route === "line" ? "not reachable (line only)" : "-"}`,
+    `mailbox: ${d.mail.count ?? "-"}, waiting to hand on: ${d.mail.waiting ?? "-"}`,
+    `refused last 7 days: ${d.mail.refused.total}${d.mail.refused.top ? ` (most: ${d.mail.refused.top})` : ""}`,
+    `found items: ${d.found.length}`,
+    ...d.found.map((f) => `  ${iso(f.at)} ${f.kind} ${f.size} B ${f.why}`),
+    `errors: ${d.errors.length}`,
+    ...d.errors.map((e) => `  ${iso(e.at)} ${e.area}/${e.code}`),
+  ];
+  return lines.join("\n");
 }

@@ -97,6 +97,7 @@ export function startNestLine({
   WebSocketImpl = WebSocket, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS,
   baseDelayMs = RECONNECT_BASE_MS, authErrorDelayMs = AUTH_ERROR_DELAY_MS,
   cover = false, coverDelay = () => randomInt(COVER_ANSWER_DELAY_MS[0], COVER_ANSWER_DELAY_MS[1]),
+  onRefused = null,
 }) {
   let ws = null;
   let stopped = false;
@@ -210,6 +211,8 @@ export function startNestLine({
       if (msg.type === 'auth_error') {
         authRefused = true;
         log(`[nest-line] Anmeldung abgelehnt: ${msg.error ?? 'unbekannt'}`);
+        // 5355: for the owner's Diagnose card — only that it was refused.
+        try { onRefused?.(); } catch { /* the caller's */ }
         return;
       }
       if (online) {

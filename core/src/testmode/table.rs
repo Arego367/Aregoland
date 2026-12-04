@@ -442,6 +442,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.world-settings", "connection", &[], &["7.20"], &["display", "start", "words"], None),
     // 5121n: the Wolke's „Hinzufügen" and the Nest page's „Zustand" rules, local only.
     row("connection.nest-view", "connection", &[], &["10.60", "10.1"], &["attention", "kind", "route", "words"], None),
+    // 5355: the Nest page's card „Diagnose" — reader, rows, the sent text, words; local only.
+    row("connection.nest-diag", "connection", &[], &["10.85"], &["reader", "rows", "text", "words"], None),
     // 5561: the notice „Dein Nest braucht deine Aufmerksamkeit" — decision, tag, tap target, switch, words; local only.
     row("connection.nest-notice", "connection", &[], &["10.60", "2.4.9", "2.4.31", "4.69"], &["decision", "tag", "target", "switch", "words"], None),
     // 5584: the card „Anrufe über dein Nest" — line, pill, notices, ports box, words; local only.

@@ -584,7 +584,7 @@ export function takesNew(method, url) {
   return !(method === 'POST' && LEAVING_ALLOWED_POSTS.has(url));
 }
 
-export function createPlaceHandler({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, onLineChange = null, owner = true, tag = null, sealedPlaces = null, throttle = createAuthThrottle(), guests = null, onAuthed = null, leaving = null, log = () => {} }) {
+export function createPlaceHandler({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, onLineChange = null, owner = true, tag = null, sealedPlaces = null, throttle = createAuthThrottle(), guests = null, onAuthed = null, leaving = null, diag = null, log = () => {} }) {
   // 4307g: the Nest holds only `material` (byte key + token). `accountSecret`
   // is for callers from before 4307g (tests): turned into the material here,
   // never kept.
@@ -966,6 +966,18 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         }
         const limit = await guests.splitLimit();
         sendJson(res, 200, { ok: true, ...guests.registry.ownerView({ usedOf: guests.usedOf, limit }) });
+        return;
+      }
+
+      // ── The Nest's diagnostics (5355, nest-diag.js, card 10 10.85) — the owner's door only ─
+      //   GET /nest/diag → { ok, v: 1, version, start, host, line, mail, found, errors }
+      //   Labels, counts, sizes and times only (5148p §E). It stays with the
+      //   owner's device; that device sends it on only at the owner's tap.
+      if (req.url === '/nest/diag') {
+        if (!authed) { deny(); return; }
+        if (!owner || !diag) { sendJson(res, 403, { ok: false, error: 'owner_only' }); return; }
+        if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+        sendJson(res, 200, diag());
         return;
       }
 

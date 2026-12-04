@@ -26,6 +26,9 @@
  *   4. Collapsible „Ordner auf diesem Gerät" (4237), where the device has folder hands.
  *   5. Collapsible „Gäste" (5354a/g, NestGuestsCard.tsx): the guest places,
  *      „Höchstens so viele Gäste" and „Gast einladen" with its form.
+ *   6. Collapsible „Diagnose" (5355a, NestDiagCard.tsx): what the Nest writes
+ *      down about itself (GET /nest/diag) and „Diagnose jetzt senden" — it
+ *      leaves only on that tap, never with the daily send.
  *
  * Every state the old Nest card knew stays: no answer, refused by the browser
  * (4225a), answers but lets this device not in (Schlüssel übergeben, 2949al),
@@ -69,6 +72,7 @@ import Button from "../Button";
 import ChoicePills from "../ChoicePills";
 import CollapsibleSection from "../CollapsibleSection";
 import NestGuestsCard from "./NestGuestsCard";
+import NestDiagCard from "./NestDiagCard";
 import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
 import NumberField from "../NumberField";
@@ -1063,6 +1067,8 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
           <NestFolderCard nestUrl={endpoint.url} />
           {/* ── 5. Gäste (5354a, card 10 10.83) — the owner's own Nest only ── */}
           {settings && !endpoint.guest && <NestGuestsCard nestUrl={endpoint.url} formatStorage={formatStorage} />}
+          {/* ── 6. Diagnose (5355a, card 10 10.85) — the owner's own Nest only, at the very bottom ── */}
+          {settings && !endpoint.guest && <NestDiagCard nestUrl={endpoint.url} route={route} formatStorage={formatStorage} />}
           {!settings && state.kind !== "loading" && (
             <p className="text-xs text-fg-muted px-1 flex items-center gap-2">
               <HardDrive size={14} aria-hidden="true" />{endpoint.url}

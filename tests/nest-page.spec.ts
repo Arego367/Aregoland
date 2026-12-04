@@ -13,6 +13,8 @@ import { createFolderStore } from '../daemon/nest/folder-store.js';
 import { writeStatusFile } from '../daemon/nest/nest-update.js';
 import { openPlaceRegistry } from '../daemon/nest/places.js';
 import { createPlaceDoors } from '../daemon/nest/place-claim.js';
+import { openNestDiag, diagView } from '../daemon/nest/nest-diag.js';
+import { openMailStore } from '../daemon/nest/nest-mail.js';
 import { smokePort } from '../signaling-server/test-port.mjs';
 
 /**
@@ -39,6 +41,10 @@ import { smokePort } from '../signaling-server/test-port.mjs';
  *      „Höchstens" at / below the guests shows the notice in place of the button
  *      and removes nobody, a tapped active guest's place is ended („Platz
  *      beendet · wird am … gelöscht").
+ *   9. (5355a) „Diagnose" at the bottom: the groups from the Nest's door
+ *      (Läuft, Verbindung, Post, Fundsachen, Fehler), „Läuft · 1 Fundsache" on
+ *      the card, and „Diagnose jetzt senden" sends the Nest's lines once, as a
+ *      manual report, without any id of the Nest.
  *      the Dokumente page lists the file and a tap brings it from the Nest;
  *      (4237g) a synced folder stands above it, opens into its subfolders
  *      and files, a file comes from the Nest, back goes one level up
@@ -365,5 +371,70 @@ test('Gäste: list, Höchstens so viele Gäste, the invitation form (5354a/g)', 
     h.server?.close();
     gstore.close();
     rmSync(gdir, { recursive: true, force: true });
+  }
+});
+
+test('Diagnose: the groups from the Nest and „Diagnose jetzt senden" (5355a)', async ({ page }) => {
+  const ddir = mkdtempSync(join(tmpdir(), 'nest-diag-'));
+  const dstore = openNestStore(ddir);
+  const t0 = Date.now();
+  const diag = openNestDiag(dstore.db, { store: dstore, hostUptimeS: () => 3600, now: () => t0 - (3 * 24 + 14) * 3600_000 });
+  dstore.set('diag_version', '1.59');
+  diag.started('1.60');
+  const ring = openNestDiag(dstore.db, { store: dstore });
+  ring.refused('full');
+  ring.refused('full');
+  ring.refused('busy');
+  const mail = openMailStore(dstore.db, { diag: ring });
+  dstore.db.prepare("INSERT INTO nest_mail (id, sender, body, kept_at, seq) VALUES ('m-5355', 'AC-5355-SENDER', '{broken', ?, 1)").run(t0 - 3600_000);
+  mail.list(0);
+  const nest = createNestStorage({ backend: createFsStorage(ddir), store: dstore, limitBytes: null });
+  const line = { isOnline: () => true, lastOkAt: () => t0 - 2 * 3600_000 };
+  const port = await smokePort();
+  const h = startByteServer({
+    cfg: { bytePort: port, byteHost: '127.0.0.1', byteMaxBytes: 1024 * 1024, allowedOrigins: '', dataDir: join(ddir, 'data') },
+    nestStorage: nest, accountSecret: SECRET, store: dstore, account: { deviceId: 'AC-5355-D000', deviceName: 'Nest (t)' },
+    diag: () => diagView({ diag: ring, version: '1.60', host: { securityPending: 0, reboot: false }, line, mailCount: mail.count(), waiting: 0, found: mail.unreadableRows() }),
+  });
+  await once(h.server!, 'listening');
+  const durl = `http://127.0.0.1:${port}`;
+  const sent: { headers: Record<string, string>; body: { diagnostics?: string } }[] = [];
+  await page.route('**/support/diagnostics', async (r) => {
+    sent.push({ headers: r.request().headers(), body: JSON.parse(r.request().postData() ?? '{}') });
+    await r.fulfill({ status: 200, json: { ok: true } });
+  });
+  try {
+    await page.goto('/');
+    await call(page, 'mountDiagPage', durl, SECRET);
+    const host = page.locator('#nest-host');
+    await expect(host.getByText('Läuft · 1 Fundsache', { exact: true })).toBeVisible();
+    await host.getByRole('button', { name: /Diagnose/ }).first().click();
+    const card = host.getByTestId('nest-diag-card');
+    await expect(card.getByText('Das Nest schreibt hier mit, wie es ihm geht.', { exact: false })).toBeVisible();
+    await expect(card.getByText('3 Tagen, 14 Stunden', { exact: true })).toBeVisible();
+    await expect(card.getByText(/ um \d\d:\d\d · Update$/)).toBeVisible();
+    await expect(card.getByText('aktuell', { exact: true })).toBeVisible();
+    await expect(card.getByText('verbunden', { exact: true })).toBeVisible();
+    await expect(card.getByText('vor 2 h', { exact: true })).toBeVisible();
+    await expect(card.getByText('1 Nachricht', { exact: true })).toBeVisible();
+    await expect(card.getByText('3 · Nest voll', { exact: true })).toBeVisible();
+    await expect(card.getByText(/^Nachricht · /)).toBeVisible();
+    await expect(card.getByText(/· nicht lesbar$/)).toBeVisible();
+    await expect(card.getByText('Nachricht nicht lesbar', { exact: true })).toBeVisible();
+    expect(sent).toHaveLength(0);
+    await card.getByRole('button', { name: 'Diagnose jetzt senden' }).click();
+    await expect(card.getByText('Gesendet. Die Entwickler sehen deine Diagnose jetzt.')).toBeVisible();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].headers['x-diagnostics-kind']).toBe('manual');
+    const text = sent[0].body.diagnostics ?? '';
+    expect(text).toContain('Nest diagnostics');
+    expect(text).toContain('mail/unreadable');
+    expect(text).toContain('refused last 7 days: 3 (most: full)');
+    for (const bad of ['AC-5355', 'm-5355', '127.0.0.1']) expect(text).not.toContain(bad);
+  } finally {
+    h.close?.();
+    h.server?.close();
+    dstore.close();
+    rmSync(ddir, { recursive: true, force: true });
   }
 });

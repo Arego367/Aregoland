@@ -264,6 +264,8 @@ export function createNestCarrier({
 
   return {
     tick,
+    /** 5355: how many orders wait to be handed on (the Diagnose card's „Wartet auf Weitergabe"). */
+    waiting: () => orders().length,
     handle(msg) {
       if (msg?.type !== 'nest_carry_ack' && msg?.type !== 'nest_mail_ack') return false;
       if (msg.v !== 1 || typeof msg.id !== 'string') return true;

@@ -329,6 +329,65 @@ export function readNestGuestsView(raw: unknown): NestGuestsView | null {
   return { guestsMax, ceiling, limit: num(r.limit), shares: num(r.shares) ?? 0, defaultShare: num(r.defaultShare), guests };
 }
 
+/**
+ * 5355: `GET /nest/diag` (daemon nest-diag.js, card 10 10.85) — how the Nest
+ * is, in labels, counts, sizes and times only. It stays on this device; it
+ * leaves only by the owner's tap on „Diagnose jetzt senden".
+ */
+export interface NestDiag {
+  version: string | null;
+  /** The last start: when (ms) and why (`update` | `host` | `service`). */
+  start: { at: number; reason: string } | null;
+  host: { securityPending: number | null; reboot: boolean | null } | null;
+  line: { online: boolean; lastOkAt: number | null } | null;
+  mail: { count: number | null; waiting: number | null; refused: { total: number; top: string | null } };
+  /** „Fundsachen": what the Nest keeps but cannot sort (today: mail rows that do not read). */
+  found: { kind: "mail"; size: number; at: number | null; why: string }[];
+  errors: { at: number; area: string; code: string }[];
+}
+
+const word = (v: unknown): string | null => (typeof v === "string" && /^[a-z_]{1,24}$/.test(v) ? v : null);
+
+/** The answer as the Nest gave it, parts it cannot read left out; null when it is no diagnostics answer. */
+export function readNestDiag(raw: unknown): NestDiag | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (r.ok !== true || r.v !== 1) return null;
+  const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
+  const st = obj(r.start);
+  const startAt = num(st?.at);
+  const startReason = word(st?.reason);
+  const host = obj(r.host);
+  const line = obj(r.line);
+  const mail = obj(r.mail) ?? {};
+  const refused = obj(mail.refused) ?? {};
+  const found: NestDiag["found"] = [];
+  for (const f of Array.isArray(r.found) ? r.found as unknown[] : []) {
+    const x = obj(f);
+    const size = num(x?.size);
+    if (!x || x.kind !== "mail" || size == null) continue;
+    found.push({ kind: "mail", size, at: num(x.at), why: word(x.why) ?? "unreadable" });
+  }
+  const errors: NestDiag["errors"] = [];
+  for (const e of Array.isArray(r.errors) ? r.errors as unknown[] : []) {
+    const x = obj(e);
+    const at = num(x?.at);
+    const area = word(x?.area);
+    const code = word(x?.code);
+    if (at == null || !area || !code) continue;
+    errors.push({ at, area, code });
+  }
+  return {
+    version: typeof r.version === "string" ? r.version.slice(0, 16) : null,
+    start: startAt != null && startReason ? { at: startAt, reason: startReason } : null,
+    host: host ? { securityPending: num(host.securityPending), reboot: typeof host.reboot === "boolean" ? host.reboot : null } : null,
+    line: line ? { online: line.online === true, lastOkAt: num(line.lastOkAt) } : null,
+    mail: { count: num(mail.count), waiting: num(mail.waiting), refused: { total: num(refused.total) ?? 0, top: word(refused.top) } },
+    found,
+    errors,
+  };
+}
+
 /** Einstellungs-Stand eines Nest-Speicher-Geräts (588b, GET/PUT /nest/settings). */
 export interface NestSettings {
   ok: boolean;
@@ -1857,6 +1916,24 @@ export class NestByteTransport {
       }, mat.authToken);
       if (!res.ok) return null;
       return readNestGuestsView(await res.json());
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 5355: the Nest's diagnostics (`GET /nest/diag`, the owner's door). null:
+   * out of reach, a guest place, or a Nest from before 1.60.
+   */
+  async fetchNestDiag(url: string): Promise<NestDiag | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    try {
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/diag", {
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      if (!res.ok) return null;
+      return readNestDiag(await res.json());
     } catch {
       return null;
     }

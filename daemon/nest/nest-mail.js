@@ -240,7 +240,9 @@ export async function buildMailAck({ id, from, nestId, identity, at = new Date()
  * before the key (plain) are sealed by the Nest itself as soon as the key is
  * here and their plain copies wiped (`resealPlain`).
  */
-export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, child = false, log = () => {} } = {}) {
+export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, child = false, log = () => {}, diag = null } = {}) {
+  // 5355: the owner's diagnostics ring (nest-diag.js) — an error by its word only.
+  const noteError = (code) => { try { diag?.error('mail', code); } catch { /* the ring is extra */ } };
   // 5673: at a child's place a row's plain time is only its day (UTC) — it
   // still expires after MAIL_KEEP_MS, but the disk names no hour of arrival
   // (the exact `at` lies inside the sealed row).
@@ -348,6 +350,7 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
           moved++;
         } catch (err) {
           log(`[nest-mail] Versiegeln fehlgeschlagen (${r.id}): ${err.message}`);
+          noteError('reseal_failed');
         }
       }
       if (moved) { compact(); log(`[nest-mail] ${moved} ältere Post versiegelt.`); }
@@ -471,13 +474,27 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
       const out = [];
       for (const r of rows) {
         try { out.push({ seq: r.seq, ...JSON.parse(r.body) }); } catch {
-          if (!unreadable.has(r.id)) { unreadable.add(r.id); log(`[nest-mail] Zeile nicht lesbar, bleibt liegen (seq ${r.seq})`); }
+          if (!unreadable.has(r.id)) { unreadable.add(r.id); log(`[nest-mail] Zeile nicht lesbar, bleibt liegen (seq ${r.seq})`); noteError('unreadable'); }
         }
       }
       return out;
     },
     /** 5148q: how many plain rows the list skipped because they do not read. */
     unreadableCount: () => unreadable.size,
+    /**
+     * 5355: the „Fundsachen" of the Diagnose card — the rows that do not read,
+     * kept as they are: their size and when they came, nothing else.
+     */
+    unreadableRows() {
+      const get = db.prepare('SELECT kept_at, LENGTH(body) + body_size AS size FROM nest_mail WHERE id = ?');
+      const out = [];
+      for (const id of unreadable) {
+        const r = get.get(id);
+        if (r) out.push({ at: r.kept_at, size: r.size });
+        else unreadable.delete(id);
+      }
+      return out.sort((a, b) => b.at - a.at);
+    },
     /** My devices took these: they go. */
     take(ids) {
       const del = db.prepare('DELETE FROM nest_mail WHERE id = ?');
@@ -504,7 +521,9 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
  * 5673: `inboxClosed` (a child's place) — `nest_mail` is swallowed unkept.
  * 5675: `takesNew()` false (a leaving place) — inbox and line mail are refused, no receipt.
  */
-export function createNestMailbox({ line, nestId, identity, mailStore, inboxClosed = false, takesNew = () => true, log = () => {} }) {
+export function createNestMailbox({ line, nestId, identity, mailStore, inboxClosed = false, takesNew = () => true, log = () => {}, onRefuse = () => {} }) {
+  // 5355: an inbox mail kept by its sender because this Nest said no — counted for the owner's Diagnose card.
+  const refused = (why) => { try { onRefuse(why); } catch { /* the ring is extra */ } };
   const inbox = `inbox:${nestId}`;
   const sendAck = async (item, ackTo) => {
     const ack = await buildMailAck({ id: item.id, from: item.from, nestId, identity });
@@ -562,9 +581,9 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
         const r = await checkMail(msg, { nestId, nestPrivateJwk: identity.privateKeyJwk });
         if (!r.ok) { log(`[nest-mail] verworfen: ${r.why}`); return; }
         const kept = await mailStore.put(r.item);
-        if (kept === null) { log('[nest-mail] Postfach voll — keine Quittung, der Absender behält es.'); return; }
+        if (kept === null) { log('[nest-mail] Postfach voll — keine Quittung, der Absender behält es.'); refused('full'); return; }
         // 5125: the id is kept for another sender — no receipt, the sender keeps it and sends again.
-        if (kept === 'taken') { log('[nest-mail] verworfen: id eines anderen Absenders — keine Quittung.'); return; }
+        if (kept === 'taken') { log('[nest-mail] verworfen: id eines anderen Absenders — keine Quittung.'); refused('id_taken'); return; }
         await sendAck(r.item, msg.ackTo);
       })().catch((err) => log(`[nest-mail] Fehler: ${err.message}`));
       return true;

@@ -639,7 +639,7 @@ export function createFsBodies(dir, { now = () => Date.now(), seal = () => false
 export function createLineTransfers({
   me, identity, sealKey, sendRaw, peerJwk, bodies, onTransfer, mayTake = () => true, log = () => {},
   now = () => Date.now(), replyMs = REPLY_TIMEOUT_MS, idleMs = IDLE_TIMEOUT_MS, doneMs = DONE_TIMEOUT_MS,
-  incomingIdleMs = INCOMING_IDLE_MS, maxPerPeer = MAX_INCOMING_PER_PEER,
+  incomingIdleMs = INCOMING_IDLE_MS, maxPerPeer = MAX_INCOMING_PER_PEER, onRefuse = () => {},
 }) {
   const incoming = new Map(); // `${peer}|${id}` → state
   const doneCache = new Map(); // `${peer}|${id}` → {sha, frame}
@@ -663,6 +663,8 @@ export function createLineTransfers({
   // 5146: `sealKey` may be `(peerId) => key` — the Nest's side holds one key per contact.
   const keyFor = typeof sealKey === 'function' ? sealKey : () => sealKey;
   const out = async (peerId, obj) => {
+    // 5355: every refusal the sender gets is counted for the owner's Diagnose card (its word only).
+    if (obj?.t === 'refuse') { try { onRefuse(obj.why); } catch { /* the ring is extra */ } }
     const k = keyFor(peerId);
     return k ? sendRaw(peerId, await sealFrame(k, me, peerId, obj)) : false;
   };
@@ -842,7 +844,7 @@ export function createLineTransfers({
 export function createContactLine({
   line, nestId, identity, store, RTCPeerConnection, iceServers = async () => [], dataDir,
   onTransfer = async () => ({ ok: false, why: 'unknown' }), mayTake = () => true, joinInbox = false, sealBodies = () => false,
-  log = () => {}, now = () => Date.now(), peerIdleMs = PEER_IDLE_MS, openWaitMs = OPEN_WAIT_MS,
+  log = () => {}, now = () => Date.now(), peerIdleMs = PEER_IDLE_MS, openWaitMs = OPEN_WAIT_MS, onRefuse = () => {},
 }) {
   const lineKey = contactLineKey(store);
   if (!lineKey) return null;
@@ -899,7 +901,7 @@ export function createContactLine({
   };
   const ready = (async () => {
     engine = createLineTransfers({
-      me: nestId, identity, log, now, mayTake,
+      me: nestId, identity, log, now, mayTake, onRefuse,
       sealKey: (peerId) => laneOf(peerId)?.d.sealKey ?? null,
       // 5146: a contact dropped meanwhile hands nothing over any more.
       onTransfer: async (t) => (laneOf(t.peerId) ? onTransfer(t) : { ok: false, why: 'gone' }),

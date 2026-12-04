@@ -112,8 +112,8 @@ async function tick(now: number): Promise<AutoSendOutcome> {
 }
 
 /** One POST to the server; `manual` = „Jetzt senden" (its own brake, header-borne). */
-async function post(token: string, since: number, manual: boolean): Promise<{ ok: boolean; error?: unknown }> {
-  const diagnostics = buildSupportDiagnostics(undefined, since);
+async function post(token: string, since: number, manual: boolean, text?: string): Promise<{ ok: boolean; error?: unknown }> {
+  const diagnostics = text ?? buildSupportDiagnostics(undefined, since);
   const edition = await getEditionInfo().catch(() => null);
   let res: Response;
   try {
@@ -158,6 +158,23 @@ export async function sendDiagnosticsNow(now: number = Date.now()): Promise<Send
   const sent = await post(token, 0, true);
   // A success keeps its time; `manual_rate_limited` is „too-often" (the core).
   return diagAct<SendNowOutcome>({ op: "sentNow", at: now, ok: sent.ok, error: sent.error });
+}
+
+/**
+ * 5355 — „Diagnose jetzt senden" on the Nest page's card „Diagnose": the
+ * Nest's own lines (built by `nestDiagText`, labels and counts only) as one
+ * manual report through the same POST and the same brake (six an hour). Only
+ * this tap sends them: they are not a recording, so neither the daily send nor
+ * „Jetzt senden" on the Diagnose page ever carries them, and a success here
+ * does not count as the app's own send.
+ */
+export async function sendNestDiagnosticsNow(text: string): Promise<SendNowOutcome> {
+  if (!text.trim()) return "nothing";
+  const token = getSessionToken();
+  if (!token) return "no-session";
+  const sent = await post(token, 0, true, text);
+  if (sent.ok) return "sent";
+  return sent.error === "manual_rate_limited" ? "too-often" : "failed";
 }
 
 let started = false;

@@ -26481,6 +26481,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-diag",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-relay",
             "st": "reihe"
           },
@@ -27474,6 +27478,10 @@
           },
           {
             "id": "connection.nest-view",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-diag",
             "st": "reihe"
           },
           {
@@ -28510,6 +28518,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-diag",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-relay",
             "st": "reihe"
           },
@@ -29507,6 +29519,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-diag",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-relay",
             "st": "reihe"
           },
@@ -30487,6 +30503,10 @@
           },
           {
             "id": "connection.nest-view",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-diag",
             "st": "reihe"
           },
           {
@@ -30932,6 +30952,7 @@
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
+          "connection.nest-diag",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31127,6 +31148,7 @@
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
+          "connection.nest-diag",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31327,6 +31349,7 @@
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
+          "connection.nest-diag",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31535,6 +31558,7 @@
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
+          "connection.nest-diag",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -31756,6 +31780,7 @@
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
+          "connection.nest-diag",
           "connection.nest-notice",
           "connection.nest-relay",
           "connection.link-safety",
@@ -36401,6 +36426,20 @@
         "attention",
         "kind",
         "route",
+        "words"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-diag",
+      "needs": [],
+      "sections": [
+        "10.85"
+      ],
+      "steps": [
+        "reader",
+        "rows",
+        "text",
         "words"
       ]
     },

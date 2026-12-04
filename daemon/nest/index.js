@@ -40,7 +40,8 @@ import { createFsStorage } from './fs-storage.js';
 import { createNestStorage, DISK_SAFETY_MARGIN_BYTES } from './nest-storage.js';
 import { openPlaceRegistry } from './places.js';
 import { createPlaceDoors } from './place-claim.js';
-import { createPlaceHandler, startByteListener, createAuthThrottle, PLACE_TAG, PLACES_MAX } from './byte-server.js';
+import { createPlaceHandler, startByteListener, createAuthThrottle, PLACE_TAG, PLACES_MAX, readNestVersion } from './byte-server.js';
+import { openNestDiag, diagView } from './nest-diag.js';
 import { openSyncStore } from './sync-store.js';
 import { formatBytes, parseStorageLimit } from './storage-quota.js';
 import { deriveDeviceIdFromJwk, buildDeviceAddCode } from './account-crypto.js';
@@ -134,6 +135,22 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
   // DNS-Problem im SDK) darf den Dienst NICHT in eine Crash-Restart-Schleife
   // werfen — gekoppelt + erreichbar bleiben ist wertvoller; der Besitzer
   // korrigiert die Konfiguration, der Byte-Transport (577h) prüft erneut.
+  // 5355: the owner's diagnostics ring (nest-diag.js, card 10 10.85) — a guest place keeps none.
+  let diag = null;
+  if (owner && store?.db) {
+    try {
+      diag = openNestDiag(store.db, { store });
+      diag.started(readNestVersion());
+    } catch (err) {
+      log(`[nest] Diagnose nicht verfügbar: ${err.message}`);
+      diag = null;
+    }
+  }
+  const noteRefused = (why) => { try { diag?.refused(why); } catch { /* the ring is extra */ } };
+  const watchUpdate = () => {
+    if (!diag || !cfg.updateStatusDir) return;
+    try { diag.watchUpdate(readStatusFile(cfg.updateStatusDir)); } catch { /* the ring is extra */ }
+  };
   let nestStorage = null;
   let quotaTimer = null;
   let diskCap = null;
@@ -145,6 +162,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     const ok = await backend.testConnection();
     if (!ok) {
       log('[nest] WARNUNG: Speicher-Backend nicht verwendbar — Daten können nicht abgelegt werden. Prüfe die Konfiguration.');
+      diag?.error('storage', 'unusable');
     }
     nestStorage = createNestStorage({ backend, store, limitBytes: owner ? cfg.storageLimitBytes : null, log });
     if (owner) {
@@ -169,10 +187,12 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     await reportQuota(nestStorage, cfg, log);
 
     // 5563: the same round lets the Nest look for a new reason for attention.
-    quotaTimer = setInterval(() => { void reportQuota(nestStorage, cfg, log); void attention?.round(); }, QUOTA_MONITOR_INTERVAL_MS);
+    // 5355: and the ring looks whether the root updater reports a new failed update.
+    quotaTimer = setInterval(() => { void reportQuota(nestStorage, cfg, log); void attention?.round(); watchUpdate(); }, QUOTA_MONITOR_INTERVAL_MS);
     quotaTimer.unref?.();
   } catch (err) {
     log(`[nest] WARNUNG: Speicher-Backend konnte nicht initialisiert werden: ${err.message}. Dienst läuft weiter; bitte Konfiguration prüfen.`);
+    diag?.error('storage', 'unusable');
   }
 
   // ── Nest-Byte-Transport (Aufgabe 577h, Weg B) ──────────────────────────────
@@ -203,7 +223,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
 
   // 4220ay/ba: the mailbox's store — filled from the line, emptied by my devices over the byte server.
   try {
-    mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies'), child, log });
+    mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies'), child, log, diag });
     // 5145: what lay plain before the mail key came (or a run broken off) is sealed now.
     if (mailStore.mailKey() && mailStore.plainCount() > 0) void mailStore.resealPlain();
     // 5672: body files sealed before the padding get their pad.
@@ -220,6 +240,20 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     guests: owner ? { registry, usedOf, splitLimit: () => splitLimit(), get doors() { return placeDoors(); } } : null,
     onAuthed: owner ? null : () => registry.touch(placeId),
     leaving,
+    // 5355: GET /nest/diag — the owner's door only; read at call time (line and carrier come below).
+    diag: diag ? () => {
+      watchUpdate();
+      const status = cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null;
+      return diagView({
+        diag,
+        version: readNestVersion(),
+        host: status?.host ?? null,
+        line,
+        mailCount: mailStore ? mailStore.count() : null,
+        waiting: carrier ? carrier.waiting() : null,
+        found: mailStore ? mailStore.unreadableRows() : [],
+      });
+    } : null,
   });
   if (!byteServer.handle) {
     log('[nest] Bereit (Byte-Empfang aus — Speicher nicht bereit oder Konto-Geheimnis fehlt).');
@@ -247,6 +281,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
       wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log,
       // 5674: a child's place asks the server for cover frames (nest-line.js, card 10.80).
       cover: child,
+      onRefused: diag ? () => diag.error('line', 'refused') : null,
       onMessage: (msg) => { if (!attention?.handle(msg) && !contactLine?.handle(msg) && !mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
       onOnline: () => { void mailbox?.lineUp(); void contactLine?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); void attention?.round(); void relayReach?.tick(); },
     })
@@ -265,7 +300,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     });
   }
   // 5675: a leaving place takes no new mail either — no receipt, the sender keeps it.
-  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, inboxClosed: child, takesNew: () => leaving() == null, log });
+  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, inboxClosed: child, takesNew: () => leaving() == null, log, onRefuse: noteRefused });
   // 5679: the relay's outside check — the owner's place only (the relay is the
   // machine's), asked over the line's proven session; the root updater has none.
   let reachTimer = null;
@@ -312,7 +347,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
         onTransfer: async (t) => (mailbox ? mailbox.takeLine(t) : { ok: false, why: 'mail_unavailable' }),
         line, nestId: account.deviceId, identity, store, RTCPeerConnection, dataDir: cfg.dataDir,
         iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
-        joinInbox: !mailbox, log,
+        joinInbox: !mailbox, log, onRefuse: noteRefused,
         // 5145: a body is sealed as it comes once the account laid its mail key.
         sealBodies: () => !!mailStore?.sealsBodies(),
         // Limits only for the disk (the storage limit and the free space), never per item.

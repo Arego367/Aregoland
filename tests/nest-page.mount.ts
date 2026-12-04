@@ -143,3 +143,10 @@ export async function sentInvites(): Promise<{ contactDeviceId: string; child?: 
   const { sentNestInvites } = await import('@/app/lib/nest/nest-invite');
   return sentNestInvites();
 }
+
+/** 5355: the page with a session — „Diagnose jetzt senden" needs one; and the app's own recordings for the check that they do not ride along. */
+export async function mountDiagPage(url: string, secret: string): Promise<void> {
+  const { setSessionToken } = await import('@/app/auth/session-token');
+  setSessionToken('session-5355-diag');
+  await mountPage(url, secret);
+}

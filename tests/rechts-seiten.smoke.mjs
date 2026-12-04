@@ -300,6 +300,15 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
   const ohneGastPlatz = sprachen.filter((name) => !/Nest/.test(JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS4P6 ?? ''));
   pruefe(ohneGastPlatz.length === 0, `§4 names the guest place in every language${ohneGastPlatz.length ? ' — not in ' + ohneGastPlatz.join(', ') : ''}`);
   pruefe(ohneNestRuhe.length === 0, `§4 and §7 name the locked Nest in every language${ohneNestRuhe.length ? ' — not in ' + ohneNestRuhe.join(', ') : ''}`);
+  // 5355c: the Nest keeps its own operating lines for 14 days; they leave only on the owner's tap
+  // „Diagnose jetzt senden", with the AL-ID, never automatically — §12 next to sending something yourself.
+  pruefe(['Dein Nest merkt sich auf sich selbst für 14 Tage einfache Betriebsangaben', 'ohne Adressen, Namen oder Inhalte', 'nur, wenn du selbst „Diagnose jetzt senden“ tippst', 'zusammen mit deiner AL-ID an uns und nie automatisch'].every((w) => de.officialPrivacyDevP3?.includes(w) && html.includes(w)),
+    '§12 says the Nest keeps its diagnostics on itself and sends them only on the tap — app and static page');
+  const ohneNestDiagnose = sprachen.filter((name) => {
+    const text = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyDevP3 ?? '';
+    return !/14/.test(text) || !/AL-ID/.test(text) || !/Nest|عش/.test(text);
+  });
+  pruefe(ohneNestDiagnose.length === 0, `§12 names the Nest's diagnostics in every language${ohneNestDiagnose.length ? ' — not in ' + ohneNestDiagnose.join(', ') : ''}`);
 }
 
 // ── Und beide Fassungen müssen dieselbe Anschrift tragen ─────────────────────
