@@ -180,6 +180,11 @@ import {
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DB_PATH = process.env.DB_PATH || './spaces.db';
+// 5356aw: a sealed recovery copy v1 is always this long (`recovery_copy::BLOB_LEN`
+// in core/src/formats/recovery_copy.rs: version, ephemeral key, iv, 4096 sealed + tag).
+const RECOVERY_COPY_LEN = 4190;
+/** 5356aw: sealed recovery copies one account may hold (one per profile). */
+const RECOVERY_COPY_MAX_TAGS = 16;
 
 // 1261a: Versions-Manifest-Endpoint. INSTANCE_ID kommt aus der systemd-Unit
 // (prod=Live-Container Port 3001, dev=Test-Container Port 3002). Wenn nicht
@@ -1780,6 +1785,23 @@ async function initDb() {
       PRIMARY KEY (eudi_hash, device_id)
     )
   `);
+  // 5356aw: the sealed recovery copy (5148p K) — the account secret and the Nest
+  // addresses, sealed on a device to the account's recovery PUBLIC key
+  // (`core/src/formats/recovery_copy.rs`, form v1, always 4190 bytes). We cannot
+  // open it; only the person's 7 words or QR code do. One row per profile under
+  // an opaque tag the devices choose, so a row tells nothing about which
+  // profile it is; every account deposits one, so having one tells nothing
+  // either. Written and replaced by an own device (`/identity/recovery-copy`),
+  // removed with the account (deleteAccountForUser).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS account_recovery_copy (
+      eudi_hash TEXT NOT NULL,
+      tag       TEXT NOT NULL,
+      blob      TEXT NOT NULL,
+      set_at    TEXT NOT NULL,
+      PRIMARY KEY (eudi_hash, tag)
+    )
+  `);
   dropStaleCanonIndex('idx_al_id_profile_anchor_canon');
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_canon ON al_id_profile_anchor(${alIdCanonSql('al_id')})`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_al_id ON al_id_profile_anchor(al_id)`); } catch {}
@@ -2972,6 +2994,12 @@ async function initDb() {
       created_at        TEXT NOT NULL
     )
   `);
+  // 5356aw: which fingerprint the flag carries — 1 = SHA-256 of the written-down
+  // EUDI proof (`eudiProofFingerprint`), 2 = the recovery key's fingerprint v:2
+  // (SHA-256 of "aregoland/recovery-pub/v1" and its public half). Signed with
+  // the flag, so the server cannot turn one into the other. Old rows stay 1 and
+  // go at their next suspension or with the account (5148w e).
+  try { db.run(`ALTER TABLE device_suspension ADD COLUMN proof_v INTEGER NOT NULL DEFAULT 1`); } catch {}
 
   // 2941e: Geräte, die ein ANDERES Gerät des Kontos entfernt hat. Ein entferntes
   // Gerät behält seinen Schlüssel und den Konto-Anker (`eudi_hash`) — und mit
@@ -4249,6 +4277,8 @@ async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {
     try { db.run(`DELETE FROM al_id_profile_anchor WHERE eudi_hash = ?`, [eudiHash]); } catch {}
     // 5713: and every account recovery key of it.
     try { db.run(`DELETE FROM account_recovery_keys WHERE eudi_hash = ?`, [eudiHash]); } catch {}
+    // 5356aw: and its sealed recovery copies.
+    try { db.run(`DELETE FROM account_recovery_copy WHERE eudi_hash = ?`, [eudiHash]); } catch {}
     // 2941e: Die Entfernt-Vermerke hängen am Anker, nicht an einer Geräte-ID des
     // Kontos (das entfernte Gerät steht nicht mehr darunter) — sie fallen hier.
     try { db.run(`DELETE FROM eudi_link_removed WHERE eudi_hash = ?`, [eudiHash]); } catch {}
@@ -28837,7 +28867,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/suspend') {
     try {
       const body = await readBody(req);
-      const { target_device_id, issuer_device_id, action, issued_at, proof_fingerprint, signature, public_key_jwk } = JSON.parse(body);
+      const { target_device_id, issuer_device_id, action, issued_at, proof_fingerprint, signature, public_key_jwk, proof_v } = JSON.parse(body);
+      // 5356aw: the version of the fingerprint, signed with it (`v2` at the end).
+      const suspendProofV = proof_v === undefined || proof_v === null || proof_v === 1 ? 1 : proof_v === 2 ? 2 : 0;
+      if (!suspendProofV) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'bad_proof_v' }));
+        return;
+      }
       if (!target_device_id || !issuer_device_id || action !== 'suspend' || !issued_at || !proof_fingerprint || !signature || !public_key_jwk) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -28864,7 +28901,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      const suspendData = String(target_device_id) + 'device-suspend' + String(issuer_device_id) + String(issued_at) + String(proof_fingerprint);
+      const suspendData = String(target_device_id) + 'device-suspend' + String(issuer_device_id) + String(issued_at) + String(proof_fingerprint)
+        + (suspendProofV === 2 ? 'v2' : '');
       const suspendIssuerOk = await verifyIdentityOwnership(issuer_device_id, signature, suspendData, public_key_jwk);
       if (!suspendIssuerOk) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -28887,17 +28925,18 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       db.run(
-        `INSERT INTO device_suspension (target_device_id, issuer_device_id, action, issued_at, proof_fingerprint, signature, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO device_suspension (target_device_id, issuer_device_id, action, issued_at, proof_fingerprint, signature, created_at, proof_v)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(target_device_id) DO UPDATE SET
            issuer_device_id = excluded.issuer_device_id,
            action = excluded.action,
            issued_at = excluded.issued_at,
            proof_fingerprint = excluded.proof_fingerprint,
            signature = excluded.signature,
-           created_at = excluded.created_at
+           created_at = excluded.created_at,
+           proof_v = excluded.proof_v
          WHERE excluded.issued_at > device_suspension.issued_at`,
-        [target_device_id, issuer_device_id, 'suspend', String(issued_at), String(proof_fingerprint), signature, new Date().toISOString()]
+        [target_device_id, issuer_device_id, 'suspend', String(issued_at), String(proof_fingerprint), signature, new Date().toISOString(), suspendProofV]
       );
       // Ist das Ziel gerade online, sofort anstoßen — reiner inhaltsloser
       // Weckruf. Das Gerät holt das Flag selbst und verifiziert die Signatur
@@ -28951,14 +28990,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const suspendRows = db.exec(
-        `SELECT issuer_device_id, action, issued_at, proof_fingerprint, signature
+        `SELECT issuer_device_id, action, issued_at, proof_fingerprint, signature, proof_v
          FROM device_suspension WHERE target_device_id = ? LIMIT 1`,
         [device_id]
       );
       let suspension = null;
       if (suspendRows.length && suspendRows[0].values.length) {
-        const [issuer_device_id, action, issued_at, proof_fingerprint, signature] = suspendRows[0].values[0];
-        suspension = { target_device_id: device_id, issuer_device_id, action, issued_at, proof_fingerprint, signature };
+        const [issuer_device_id, action, issued_at, proof_fingerprint, signature, proof_v] = suspendRows[0].values[0];
+        suspension = { target_device_id: device_id, issuer_device_id, action, issued_at, proof_fingerprint, signature, proof_v: proof_v === 2 ? 2 : 1 };
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ suspension }));
@@ -29442,6 +29481,66 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       db.run(
         `INSERT OR REPLACE INTO account_recovery_keys (eudi_hash, device_id, recovery_jwk, set_at) VALUES (?, ?, ?, ?)`,
         [hash, id, JSON.stringify({ kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }), new Date().toISOString()]
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/recovery-copy — 5356aw ───────────────────────────────────
+  // Body: { device_id, tag, blob, signature?, timestamp?, public_key_jwk? }.
+  // An own device of an account (not a storage device) deposits the sealed
+  // recovery copy of its profile under an opaque tag; a newer one replaces the
+  // older under the same tag. `blob` is base64url of exactly RECOVERY_COPY_LEN
+  // bytes in form v1 (first byte 1) — sealed to the recovery public key, we
+  // cannot open it and do not try. Proven by the device's session or its
+  // signature over `<device_id>recovery_copy<hash><tag><sha256 hex of blob><ts>`.
+  // At most RECOVERY_COPY_MAX_TAGS tags per account (one per profile).
+  if (req.method === 'POST' && req.url === '/identity/recovery-copy') {
+    try {
+      const { device_id, tag, blob, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
+      const id = typeof device_id === 'string' ? sanitizeId(device_id) : null;
+      const tagOk = typeof tag === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(tag);
+      const bytes = typeof blob === 'string' && /^[A-Za-z0-9_-]+$/.test(blob) && blob.length <= 6000
+        ? Buffer.from(blob, 'base64url') : null;
+      const formOk = !!bytes && bytes.length === RECOVERY_COPY_LEN && bytes[0] === 1
+        && bytes.toString('base64url') === blob;
+      const hash = id ? findEudiHashForDeviceId(id) : null;
+      if (!id || !tagOk || !formOk || !hash) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_request' }));
+        return;
+      }
+      const blobHash = nodeCreateHash('sha256').update(bytes).digest('hex');
+      if (!await callerIsDevice(req, id, id + 'recovery_copy' + hash + tag + blobHash + timestamp,
+        { signature, timestamp, public_key_jwk })) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const own = db.exec(
+        `SELECT 1 FROM eudi_identity_link
+          WHERE eudi_hash = ? AND device_id = ? AND is_storage_device = 0 LIMIT 1`,
+        [hash, id]
+      );
+      if (!own.length || !own[0].values.length) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_own_device' }));
+        return;
+      }
+      const tags = db.exec(`SELECT tag FROM account_recovery_copy WHERE eudi_hash = ?`, [hash]);
+      const held = tags.length ? tags[0].values.map((r) => r[0]) : [];
+      if (!held.includes(tag) && held.length >= RECOVERY_COPY_MAX_TAGS) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'too_many_copies' }));
+        return;
+      }
+      db.run(
+        `INSERT OR REPLACE INTO account_recovery_copy (eudi_hash, tag, blob, set_at) VALUES (?, ?, ?, ?)`,
+        [hash, tag, blob, new Date().toISOString()]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));

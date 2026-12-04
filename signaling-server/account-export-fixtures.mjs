@@ -155,6 +155,12 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`INSERT OR REPLACE INTO account_recovery_keys (eudi_hash, device_id, recovery_jwk, set_at)
       VALUES (?, ?, ?, ?)`).run(k.anker, k.geraet, '{"kty":"EC","crv":"P-256","x":"x","y":"y"}', k.marke),
   },
+  // 5356aw: a sealed recovery copy; the mark sits in `set_at`.
+  account_recovery_copy: {
+    markeIn: 'set_at',
+    anlegen: (db, k) => db.prepare(`INSERT OR REPLACE INTO account_recovery_copy (eudi_hash, tag, blob, set_at)
+      VALUES (?, ?, ?, ?)`).run(k.anker, 'tag0123456789abcdef', 'AQ', k.marke),
+  },
   support_tickets: {
     markeIn: 'reply_text',
     // 2729x — the ticket id is a random primary key; the mark goes into the

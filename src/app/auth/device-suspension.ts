@@ -111,8 +111,11 @@ function suspensionData(
   issuerDeviceId: string,
   issuedAt: string,
   proofFingerprint: string,
+  proofV: 1 | 2 = 1,
 ): string {
-  return `${targetDeviceId}device-suspend${issuerDeviceId}${issuedAt}${proofFingerprint}`;
+  // 5356aw: a fingerprint v:2 (the recovery key's) is marked `v2` at the end,
+  // so the server cannot pass one off as the other.
+  return `${targetDeviceId}device-suspend${issuerDeviceId}${issuedAt}${proofFingerprint}${proofV === 2 ? "v2" : ""}`;
 }
 
 /**
@@ -145,11 +148,15 @@ export async function reportDeviceSuspended(
   const issuedAt = new Date().toISOString();
   let fingerprint: string;
   let signature: string;
+  // 5356aw: an account with a recovery key carries its fingerprint v:2 — the
+  // one every device holds in its record — instead of the written-down proof's.
+  const rec = getAccountProofRecord();
+  const proofV: 1 | 2 = rec && rec.v === 2 ? 2 : 1;
   try {
-    fingerprint = await eudiProofFingerprint(proof);
+    fingerprint = rec && rec.v === 2 ? rec.fp : await eudiProofFingerprint(proof);
     signature = await signData(
       getSigningKey(identity),
-      suspensionData(targetDeviceId, identity.deviceId, issuedAt, fingerprint),
+      suspensionData(targetDeviceId, identity.deviceId, issuedAt, fingerprint, proofV),
     );
   } catch {
     return false;
@@ -165,6 +172,7 @@ export async function reportDeviceSuspended(
         action: "suspend",
         issued_at: issuedAt,
         proof_fingerprint: fingerprint,
+        proof_v: proofV,
         signature,
         public_key_jwk: identity.publicKeyJwk,
       }),
@@ -191,6 +199,8 @@ interface SuspensionFlag {
   issued_at: unknown;
   proof_fingerprint: unknown;
   signature: unknown;
+  /** 5356aw: 2 = the recovery key's fingerprint v:2; missing or 1 = the proof's. */
+  proof_v?: unknown;
 }
 
 /** Zeitstempel als Zahl — unlesbare Werte gelten als „unendlich alt". */
@@ -376,7 +386,7 @@ export async function maybeCheckSuspension(opts?: { force?: boolean }): Promise<
     valid = await verifyAnyIdentitySignature(
       issuer.publicKeyJwk,
       signature,
-      suspensionData(identity.deviceId, issuerId, issuedAt, fingerprint),
+      suspensionData(identity.deviceId, issuerId, issuedAt, fingerprint, flag.proof_v === 2 ? 2 : 1),
     );
   } catch {
     return;

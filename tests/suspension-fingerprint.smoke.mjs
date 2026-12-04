@@ -19,6 +19,7 @@
 //      key's fingerprint locks with the key's record, the typed words or the
 //      QR text open it, the old fingerprint and the old proof no longer count
 //   8. a new key is taken only when the old key signed it
+//  10. the mark v:2 (5356aw) is part of the signed string
 //   9. a new key without the old one (5356ah): waits 7 days, one at a time,
 //      device signatures checked against the roster, a stop holds, the key
 //      comes into force after this device's own 7 days
@@ -84,13 +85,13 @@ store.set("aregoland_account_devices", JSON.stringify({
 
 let n = 0;
 /** A real, signed flag from `issuer`, carrying `fp`. */
-async function signedFlag(fp) {
+async function signedFlag(fp, { v = 1, signV = v } = {}) {
   const issuedAt = new Date(Date.UTC(2026, 9, 7, 10, 0, n++)).toISOString();
   const signature = await signData(
     getSigningKey(asJwkIdentity(issuer)),
-    `${target.deviceId}device-suspend${issuer.deviceId}${issuedAt}${fp}`,
+    `${target.deviceId}device-suspend${issuer.deviceId}${issuedAt}${fp}${signV === 2 ? "v2" : ""}`,
   );
-  return { target_device_id: target.deviceId, issuer_device_id: issuer.deviceId, action: "suspend", issued_at: issuedAt, proof_fingerprint: fp, signature };
+  return { target_device_id: target.deviceId, issuer_device_id: issuer.deviceId, action: "suspend", issued_at: issuedAt, proof_fingerprint: fp, signature, ...(v === 1 ? {} : { proof_v: v }) };
 }
 
 // Each check is its own wire nudge: step the clock past the forced-check
@@ -99,10 +100,10 @@ const realNow = Date.now;
 let clockSkew = 0;
 Date.now = () => realNow() + clockSkew;
 
-async function runCheck(fp) {
+async function runCheck(fp, mark) {
   clockSkew += 4_000;
   clearDeviceLock();
-  flag = await signedFlag(fp);
+  flag = await signedFlag(fp, mark);
   await maybeCheckSuspension({ force: true });
   return isDeviceLocked();
 }
@@ -178,6 +179,10 @@ ok((await openRecoveryKey(k1.qr, lock.kdf)).fingerprint === lock.proofFingerprin
 const strange = await newRecoveryKey();
 ok((await openRecoveryKey(strange.words.join(" "), lock.kdf)).fingerprint !== lock.proofFingerprint, "7. another key's words do not");
 ok(await runCheck(accountFp) === false, "7. the old v:1 fingerprint no longer locks");
+// 10 (5356aw): the mark v:2 is signed with the flag.
+ok(await runCheck(k1.fingerprint, { v: 2 }) === true, "10. a flag marked v:2 and signed with the mark locks");
+ok(await runCheck(k1.fingerprint, { v: 2, signV: 1 }) === false, "10. marked v:2 but signed without → refused");
+ok(await runCheck(k1.fingerprint, { v: 1, signV: 2 }) === false, "10. signed with v:2 but sent unmarked → refused");
 ok(await adoptOwnProof(accountProof, null) === "kept", "7. never back to the written-down proof");
 
 // ── 8: renewal signed by the old key ─────────────────────────────────────────

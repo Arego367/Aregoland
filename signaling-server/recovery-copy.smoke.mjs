@@ -1,0 +1,210 @@
+// Smoke 5356aw — the sealed recovery copy at our server, and the v:2 mark of a suspension.
+//
+// The server keeps, per account and opaque tag, one blob it cannot open: the
+// account secret and the Nest addresses sealed on a device to the recovery
+// PUBLIC key (form v1, always 4190 bytes, first byte 1). It checks only the
+// form and who writes; the content is never looked at.
+//
+// Checked:
+//   1. an own device deposits a copy (signed) → 200, the row stands.
+//   2. the same tag again replaces it (one row).
+//   3. a wrong length, another version byte, padded base64, a bad tag → 400.
+//   4. a broken signature, a signature over another blob → 403.
+//   5. a device of another account cannot write under this account (its
+//      own hash is used) — the row lands under ITS account, never ours.
+//   6. a storage device (Nest) → 403 not_own_device.
+//   7. more than 16 tags → 409; replacing a held tag still goes.
+//   8. a suspension flag with proof_v 2 is signed with `v2` at the end: the
+//      check hands proof_v 2 back; the same flag without the mark, or one
+//      signed without `v2` but sent as 2, fails; proof_v 3 → 400; an old flag
+//      without proof_v stays 1.
+//   9. the account is deleted → its copies go, the other account's stay.
+//
+// Run: node signaling-server/recovery-copy.smoke.mjs
+
+import { spawn } from 'child_process';
+import { webcrypto, createHash, randomBytes } from 'crypto';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { unlinkSync, existsSync } from 'fs';
+import {
+  makeIdentity, signEudiRegister, signIdentityLink, signStorageLink, signPersonVoucher,
+} from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
+
+const { subtle } = webcrypto;
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = smokeDbPath('recovery-copy-smoke.db');
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+const TEST_PORT = await smokePort();
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(b.toString()));
+child.stderr.on('data', (b) => childOutput.push(b.toString()));
+{
+  const deadline = Date.now() + 8000;
+  let ready = false;
+  while (Date.now() < deadline) {
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) { ready = true; break; } } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!ready) { console.error(`server not listening on ${BASE}`); child.kill(); process.exit(1); }
+}
+const { openDb } = await import('./db.js');
+const db = openDb(TEST_DB);
+
+let failures = 0;
+function check(ok, label) {
+  if (ok) console.log(`  ok: ${label}`);
+  else { failures++; console.log(`  FAIL: ${label}`); }
+}
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function sign(key, data) {
+  const buf = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(data));
+  return Buffer.from(buf).toString('base64');
+}
+const LEN = 4190;
+function blobOf({ len = LEN, version = 1 } = {}) {
+  const b = randomBytes(len);
+  if (len) b[0] = version;
+  return b;
+}
+// Mirror of the app's deposit: signature over `<id>recovery_copy<hash><tag><sha256 hex><ts>`.
+async function deposit(dev, hash, tag, bytes, { breakSig = false, signedBytes = null, blobText = null } = {}) {
+  const timestamp = new Date().toISOString();
+  const digest = createHash('sha256').update(signedBytes ?? bytes).digest('hex');
+  const signature = await sign(dev.priv, dev.id + 'recovery_copy' + hash + tag + digest + timestamp);
+  return post('/identity/recovery-copy', {
+    device_id: dev.id, tag, blob: blobText ?? Buffer.from(bytes).toString('base64url'),
+    signature: breakSig ? 'AAAA' + signature.slice(4) : signature, timestamp, public_key_jwk: dev.jwk,
+  });
+}
+function rows(hash) {
+  return (db.exec(`SELECT tag, blob FROM account_recovery_copy WHERE eudi_hash = ? ORDER BY tag`, [hash])[0]?.values ?? [])
+    .map(([tag, blob]) => ({ tag, blob }));
+}
+
+try {
+  const HASH = 'eudi-hash-5356aw-copy';
+  const OTHER = 'eudi-hash-5356aw-other';
+  const A = await makeIdentity();
+  check((await post('/eudi/register', await signEudiRegister(A, HASH))).status === 200, 'setup: A registered');
+  check((await post('/identity/link', await signIdentityLink(A, HASH, { device_name: 'Handy A' }))).status === 200, 'setup: A linked');
+  const B = await makeIdentity();
+  const bl = await post('/identity/link', await signIdentityLink(B, HASH, { device_name: 'PC B', link_proof: await signPersonVoucher(A, B.id, HASH) }));
+  check(bl.status === 200, `setup: B linked (${bl.status} ${JSON.stringify(bl.json)})`);
+  const X = await makeIdentity();
+  check((await post('/eudi/register', await signEudiRegister(X, OTHER))).status === 200, 'setup: X registered (other account)');
+  check((await post('/identity/link', await signIdentityLink(X, OTHER, { device_name: 'X' }))).status === 200, 'setup: X linked');
+
+  const TAG = 'tagMainProfile_0001';
+  console.log('--- 1) an own device deposits ---');
+  const first = blobOf();
+  const r1 = await deposit(A, HASH, TAG, first);
+  check(r1.status === 200, `1 deposit 200 (${r1.status} ${JSON.stringify(r1.json)})`);
+  check(rows(HASH).length === 1 && rows(HASH)[0].blob === first.toString('base64url'), '1 the blob stands as sent');
+
+  console.log('--- 2) the same tag replaces ---');
+  const second = blobOf();
+  check((await deposit(B, HASH, TAG, second)).status === 200, '2 replace 200');
+  check(rows(HASH).length === 1 && rows(HASH)[0].blob === second.toString('base64url'), '2 one row, the newer blob');
+
+  console.log('--- 3) form refusals ---');
+  check((await deposit(A, HASH, TAG, blobOf({ len: LEN - 1 }))).status === 400, '3 one byte short → 400');
+  check((await deposit(A, HASH, TAG, blobOf({ len: LEN + 1 }))).status === 400, '3 one byte long → 400');
+  check((await deposit(A, HASH, TAG, blobOf({ version: 2 }))).status === 400, '3 version byte 2 → 400');
+  const third = blobOf();
+  check((await deposit(A, HASH, TAG, third, { blobText: third.toString('base64') })).status === 400, '3 standard base64 with padding → 400');
+  check((await deposit(A, HASH, 'short', blobOf())).status === 400, '3 tag too short → 400');
+  check((await deposit(A, HASH, 'bad tag with spaces!', blobOf())).status === 400, '3 tag with other signs → 400');
+  check(rows(HASH)[0].blob === second.toString('base64url'), '3 nothing replaced by a refused one');
+
+  console.log('--- 4) signature ---');
+  const r4a = await deposit(A, HASH, TAG, blobOf(), { breakSig: true });
+  check(r4a.status === 403, `4 broken signature → 403 (${r4a.status})`);
+  const r4b = await deposit(A, HASH, TAG, blobOf(), { signedBytes: blobOf() });
+  check(r4b.status === 403, `4 signature over another blob → 403 (${r4b.status})`);
+  check(rows(HASH)[0].blob === second.toString('base64url'), '4 nothing replaced');
+
+  console.log('--- 5) another account writes under its own hash only ---');
+  const rx = await deposit(X, HASH, TAG, blobOf());
+  check(rx.status === 403, `5 signed over our hash by a device of another account → 403 (${rx.status})`);
+  check(rows(HASH)[0].blob === second.toString('base64url'), '5 our copy untouched');
+  const xBlob = blobOf();
+  check((await deposit(X, OTHER, TAG, xBlob)).status === 200, '5 X deposits under its own account');
+  check(rows(OTHER).length === 1, '5 the row lands under X\'s account');
+
+  console.log('--- 6) a storage device ---');
+  const N = await makeIdentity();
+  const nl = await post('/identity/link', await signStorageLink(N, HASH, A, { device_name: 'Nest' }));
+  check(nl.status === 200, `6 setup: Nest linked as storage (${nl.status})`);
+  const rn = await deposit(N, HASH, 'tagNestTry_000001', blobOf());
+  check(rn.status === 403 && rn.json?.error === 'not_own_device', `6 storage device → 403 not_own_device (${rn.status} ${JSON.stringify(rn.json)})`);
+  check(!rows(HASH).some((r) => r.tag === 'tagNestTry_000001'), '6 no row from it');
+
+  console.log('--- 7) at most 16 tags ---');
+  for (let i = 1; i < 16; i++) {
+    const s = await deposit(A, HASH, `tagProfile_${String(i).padStart(8, '0')}`, blobOf());
+    if (s.status !== 200) { check(false, `7 tag ${i} → ${s.status}`); break; }
+  }
+  check(rows(HASH).length === 16, `7 16 tags held (${rows(HASH).length})`);
+  const r7 = await deposit(A, HASH, 'tagProfile_99999999', blobOf());
+  check(r7.status === 409 && r7.json?.error === 'too_many_copies', `7 the 17th → 409 too_many_copies (${r7.status})`);
+  check((await deposit(A, HASH, TAG, blobOf())).status === 200, '7 replacing a held tag still goes');
+
+  console.log('--- 8) the v:2 mark of a suspension ---');
+  const FP = 'c'.repeat(64);
+  async function suspend(v, { signV = v, omit = false } = {}) {
+    const issuedAt = new Date().toISOString();
+    const data = B.id + 'device-suspend' + A.id + issuedAt + FP + (signV === 2 ? 'v2' : '');
+    const body = { target_device_id: B.id, issuer_device_id: A.id, action: 'suspend', issued_at: issuedAt,
+      proof_fingerprint: FP, signature: await sign(A.priv, data), public_key_jwk: A.jwk };
+    if (!omit) body.proof_v = v;
+    return post('/identity/suspend', body);
+  }
+  async function flagOfB() {
+    const timestamp = new Date().toISOString();
+    const r = await post('/identity/suspension-check', { device_id: B.id, timestamp,
+      signature: await sign(B.priv, B.id + 'device-suspension-check' + timestamp), public_key_jwk: B.jwk });
+    return r.json?.suspension ?? null;
+  }
+  const s1 = await suspend(1, { omit: true });
+  check(s1.status === 200, `8 old flag without proof_v → 200 (${s1.status})`);
+  check((await flagOfB())?.proof_v === 1, '8 it reads back as proof_v 1');
+  await new Promise((r) => setTimeout(r, 5));
+  const s2 = await suspend(2);
+  check(s2.status === 200, `8 flag v2 signed with v2 → 200 (${s2.status})`);
+  check((await flagOfB())?.proof_v === 2, '8 it reads back as proof_v 2');
+  const s3 = await suspend(2, { signV: 1 });
+  check(s3.status === 403, `8 sent as 2, signed without v2 → 403 (${s3.status})`);
+  const s4 = await suspend(1, { signV: 2 });
+  check(s4.status === 403, `8 signed with v2, sent as 1 → 403 (${s4.status})`);
+  const s5 = await suspend(3);
+  check(s5.status === 400 && s5.json?.error === 'bad_proof_v', `8 proof_v 3 → 400 bad_proof_v (${s5.status})`);
+
+  console.log('--- 9) deleted with the account ---');
+  const timestamp = new Date().toISOString();
+  const del = await post('/account/delete', { device_id: A.id, timestamp,
+    signature: await sign(A.priv, A.id + 'delete-account' + timestamp), public_key_jwk: A.jwk });
+  check(del.status === 200, `9 account deleted (${del.status} ${JSON.stringify(del.json)})`);
+  check(rows(HASH).length === 0, `9 its copies are gone (${rows(HASH).length})`);
+  check(rows(OTHER).length === 1, '9 the other account\'s copy stays');
+} catch (e) {
+  failures++;
+  console.log('  FAIL: thrown', e?.stack ?? e);
+}
+
+child.kill();
+if (failures) console.log(childOutput.join('').split('\n').filter((l) => /error|Error/.test(l)).slice(-10).join('\n'));
+console.log(failures ? `\n${failures} FAILED` : '\nALL PASS');
+process.exit(failures ? 1 : 0);

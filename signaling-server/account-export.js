@@ -222,7 +222,7 @@ export const EXPORT_TABELLEN = {
       sql: `(${inListe('target_device_id', ctx.geraete)} OR ${inListe('issuer_device_id', ctx.geraete)})`,
       params: [...ctx.geraete, ...ctx.geraete],
     }),
-    spalten: ['target_device_id', 'issuer_device_id', 'action', 'issued_at', 'signature', 'created_at'],
+    spalten: ['target_device_id', 'issuer_device_id', 'action', 'issued_at', 'signature', 'created_at', 'proof_v'],
     weggelassen: {
       // Derselbe Maßstab wie beim Anker: der Wert bleibt draußen, die Sache
       // steht in der `beschreibung`. Der Fingerabdruck ist aus dem EUDI-NACHWEIS
@@ -312,6 +312,18 @@ export const EXPORT_TABELLEN = {
     weggelassen: {
       eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.',
       recovery_jwk: 'Öffentlicher Konto-Rettungsschlüssel (5713) — ein technischer Prüfwert, sagt nichts über den Menschen.',
+    },
+  },
+  // 5356aw: the sealed recovery copies of the account (one per profile).
+  account_recovery_copy: {
+    gruppe: 'account_recovery_copy',
+    beschreibung: 'Die versiegelte Kopie deiner Konto-Rettung: wann deine Geräte sie zuletzt hinterlegt haben. '
+      + 'Ihren Inhalt können nur deine 7 Wörter oder dein QR-Code öffnen, wir nicht.',
+    wo: (ctx) => (ctx.profil ? { sql: `1 = 0`, params: [] } : { sql: `eudi_hash = ?`, params: [ctx.anker] }),
+    spalten: ['tag', 'set_at'],
+    weggelassen: {
+      eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.',
+      blob: 'Die versiegelte Kopie selbst (5356aw) — für uns nicht lesbar; geöffnet wird sie nur mit deinem Rettungsschlüssel auf einem neuen Gerät.',
     },
   },
   // 2729x — the support window's tickets: which ticket is yours and the reply
