@@ -31,7 +31,7 @@ import RadioCardGroup from '@/app/components/RadioCardGroup';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import { SortableList, useSortableItem } from '@/app/components/ui/DragDrop';
 import {
-  CredProviderFields, OutsideEuBadge, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerTestFailedText,
+  CredProviderFields, OutsideEuBadge, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerIncompleteCode, providerTestFailedText,
 } from '@/app/components/cloud/CredProviderFields';
 import { getRootFolder, pickRootFolder } from '@/app/lib/tauri-bridge';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
@@ -650,6 +650,9 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
     if (!onTestConnection) return;
     const problem = providerConfigProblem(provider, local);
     if (problem) { setTestResult({ ok: false, detail: t(problem) }); return; }
+    // 5798: an empty required field is named here, before any request.
+    const incomplete = providerIncompleteCode(provider, local);
+    if (incomplete) { setTestResult({ ok: false, detail: incomplete }); return; }
     setTesting(true);
     setTestResult(null);
     try {
@@ -692,7 +695,7 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
             className={`text-sm rounded-lg px-3 py-2 ${testResult.ok ? 'text-accent bg-accent-soft border border-accent/30' : 'text-danger bg-danger-soft border border-danger/30'}`}>
             {testResult.ok
               ? t('cloud.providers.setup.testOk')
-              : providerTestFailedText(t, testResult.detail)}
+              : providerTestFailedText(t, testResult.detail, provider, local)}
           </div>
         ) : null}
       </LiveRegion>

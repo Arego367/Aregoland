@@ -80,7 +80,20 @@ export function OutsideEuNotice({ className }: { className?: string }) {
 
 // Normalisiert die URL-Felder einer Cred-Provider-Config vor Test/Speichern:
 // custom-s3 → endpoint, webdav → url. Alle anderen Felder bleiben unverändert.
-export function normalizeProviderConfig(provider: string, config: Record<string, unknown>): Record<string, unknown> {
+// 5798: pasted names and keys often carry a space or line break at the end;
+// they never belong to the value (a password may, so it stays untouched).
+const TRIMMED_FIELDS: Record<string, readonly string[]> = {
+  'custom-s3': ['endpoint', 'region', 'bucket', 'accessKey', 'secretKey'],
+  webdav: ['url', 'username'],
+  nextcloud: ['url', 'username'],
+};
+
+export function normalizeProviderConfig(provider: string, raw: Record<string, unknown>): Record<string, unknown> {
+  let config = raw;
+  for (const field of TRIMMED_FIELDS[provider] ?? []) {
+    const v = config[field];
+    if (typeof v === 'string' && v.trim() !== v) config = { ...config, [field]: v.trim() };
+  }
   if (provider === 'custom-s3' && typeof config.endpoint === 'string') {
     // `endpointPrefixSeen`: the form showed the path prefix (S3EndpointNotice),
     // so from now on it is used in the request path (s3-endpoint.ts).
@@ -240,11 +253,60 @@ export function InstalledAppNotice({ provider }: { provider: string }) {
   return <NoticeBox tone="warning">{t('cloud.providers.setup.needsInstalledApp')}</NoticeBox>;
 }
 
+/** The incomplete-config codes of the core storage part (`storage.rs`). */
+export const S3_CONFIG_INCOMPLETE = 'storage_adapter_s3_config_incomplete';
+export const WEBDAV_CONFIG_INCOMPLETE = 'storage_adapter_webdav_config_incomplete';
+
+/**
+ * 5798: the fields the core refuses to run without, per provider, with the
+ * i18n key of their label — the same rule as `read_s3_config` / `webdav` in
+ * core/src/cards/cloud/storage.rs (empty region defaults there, password may
+ * be empty). Whitespace alone counts as empty: the core would take it and the
+ * server answer with a puzzle instead.
+ */
+const REQUIRED_FIELDS: Record<string, ReadonlyArray<readonly [string, string]>> = {
+  'custom-s3': [
+    ['endpoint', 'cloud.providers.setup.s3.endpoint'],
+    ['bucket', 'cloud.providers.setup.s3.bucket'],
+    ['accessKey', 'cloud.providers.setup.s3.accessKey'],
+    ['secretKey', 'cloud.providers.setup.s3.secretKey'],
+  ],
+  webdav: [
+    ['url', 'cloud.providers.setup.webdav.url'],
+    ['username', 'cloud.providers.setup.webdav.username'],
+  ],
+};
+
+/** The label keys of the required fields still empty, in form order. */
+export function providerConfigMissing(provider: string, config: Record<string, unknown>): string[] {
+  return (REQUIRED_FIELDS[provider] ?? [])
+    .filter(([field]) => String(config[field] ?? '').trim() === '')
+    .map(([, label]) => label);
+}
+
+/** The code the test answers for a config that misses a required field, or null. */
+export function providerIncompleteCode(provider: string, config: Record<string, unknown>): string | null {
+  if (providerConfigMissing(provider, config).length === 0) return null;
+  return provider === 'webdav' ? WEBDAV_CONFIG_INCOMPLETE : S3_CONFIG_INCOMPLETE;
+}
+
+// An internal code in a detail: snake_case words like `s3_put_403` or
+// `storage_adapter_x`. 2996k / P9: never shown to a person.
+const INTERNAL_CODE = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/;
+
+/** Does this detail carry an internal code (and so must never be shown as is)? */
+export function detailHasInternalCode(detail: string): boolean {
+  return INTERNAL_CODE.test(detail);
+}
+
 /**
  * The sentence for a failed connection test. A known internal code becomes a
- * reason with a way out; anything else keeps the detail next to the generic line.
+ * reason with a way out; a detail that is already a sentence keeps its place
+ * next to the generic line; any other code falls back to the generic line —
+ * never the code itself (5798). `config` names the missing fields for an
+ * incomplete config.
  */
-export function providerTestFailedText(t: TFunction, detail?: string): string {
+export function providerTestFailedText(t: TFunction, detail?: string, provider?: string, config?: Record<string, unknown>): string {
   if (detail === WEBDAV_NATIVE_REQUIRED) return t('cloud.providers.setup.testFailedNeedsApp');
   // The native HTTP door refuses cleartext Basic auth; the adapter wraps it.
   if (detail?.includes(URL_INSECURE_HTTP)) return providerUrlProblemText(t, URL_INSECURE_HTTP);
@@ -253,9 +315,23 @@ export function providerTestFailedText(t: TFunction, detail?: string): string {
   if (detail?.includes('storage_adapter_network')) {
     return t(isNativeHttpAvailable() ? 'cloud.providers.setup.testUnreachable' : 'cloud.providers.setup.testUnreachableBrowser');
   }
-  return detail
-    ? t('cloud.providers.setup.testFailedWithDetail', { detail })
-    : t('cloud.providers.setup.testFailed');
+  // 5798: a required field is empty — say which, where the form is known.
+  if (detail?.includes(S3_CONFIG_INCOMPLETE) || detail?.includes(WEBDAV_CONFIG_INCOMPLETE)) {
+    const missing = provider && config ? providerConfigMissing(provider, config) : [];
+    return missing.length > 0
+      ? t('cloud.providers.setup.testIncompleteFields', { fields: missing.map((k) => t(k)).join(', ') })
+      : t('cloud.providers.setup.testIncomplete');
+  }
+  // The server answered with a refusal: `s3_put_403: …`, `webdav_put_401`.
+  const status = /^(?:s3|webdav)_[a-z_]+_(\d{3})\b/.exec(detail ?? '')?.[1];
+  if (status === '401' || status === '403') return t('cloud.providers.setup.testDenied');
+  if (status === '404') return t('cloud.providers.setup.testNotFound');
+  if (status) return t('cloud.providers.setup.testServerRefused', { status });
+  if (!detail || detailHasInternalCode(detail)) {
+    if (detail) console.warn('[Cloud-5798] connection test failed:', detail);
+    return t('cloud.providers.setup.testFailed');
+  }
+  return t('cloud.providers.setup.testFailedWithDetail', { detail });
 }
 
 interface CredProviderFieldsProps {

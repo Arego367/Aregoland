@@ -39,7 +39,7 @@ import {
   type CloudProviderAccount, type CredProviderId,
 } from '@/app/lib/cloud-provider-api';
 import {
-  CredProviderFields, InstalledAppNotice, OutsideEuBadge, OutsideEuNotice, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerTestFailedText,
+  CredProviderFields, InstalledAppNotice, OutsideEuBadge, OutsideEuNotice, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerIncompleteCode, providerTestFailedText,
   CapacityInput, capacityToBytes, bytesToCapacity, formatStorage, type CapacityUnit,
   providerUrlProblem, providerUrlProblemText, normalizeNextcloudUrl,
 } from '@/app/components/cloud/CredProviderFields';
@@ -386,13 +386,12 @@ export function CloudProviderSettingsSheet({
 
   const credConfigured = useMemo(() => {
     if (!credProvider) return false;
-    const c = credCfg;
     // 2949h: a refused URL (other scheme, password over plain http) is not
     // "configured" — the field shows why, save and test stay off.
     if (providerConfigUrlProblem(credProvider, credCfg)) return false;
-    if (credProvider === 'custom-s3') return Boolean(c.endpoint && c.bucket && c.accessKey && c.secretKey);
-    if (credProvider === 'webdav') return Boolean(c.url && c.username);
-    return false;
+    // 5798: one rule for "filled" — the same the connection test names.
+    if (credProvider !== 'custom-s3' && credProvider !== 'webdav') return false;
+    return providerIncompleteCode(credProvider, credCfg) === null;
   }, [credProvider, credCfg]);
 
   const setCredField = useCallback((key: string, value: unknown) => {
@@ -408,6 +407,9 @@ export function CloudProviderSettingsSheet({
     setCredTest(null);
     const problem = providerConfigProblem(credProvider, credCfg);
     if (problem) { setCredTest({ ok: false, detail: t(problem) }); return; }
+    // 5798: an empty required field is named here, before any request.
+    const incomplete = providerIncompleteCode(credProvider, credCfg);
+    if (incomplete) { setCredTest({ ok: false, detail: incomplete }); return; }
     try {
       const res = await onTestConnection(credProvider, normalizeProviderConfig(credProvider, credCfg));
       setCredTest(res);
@@ -753,7 +755,7 @@ export function CloudProviderSettingsSheet({
                     className={`text-sm rounded-lg px-3 py-2 ${credTest.ok ? 'text-accent bg-accent-soft border border-accent/30' : 'text-danger bg-danger-soft border border-danger/30'}`}>
                     {credTest.ok
                       ? t('cloud.providers.setup.testOk')
-                      : providerTestFailedText(t, credTest.detail)}
+                      : providerTestFailedText(t, credTest.detail, credProvider ?? undefined, credCfg)}
                   </div>
                 ) : null}
               </LiveRegion>
