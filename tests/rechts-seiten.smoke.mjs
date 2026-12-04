@@ -191,7 +191,9 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
   // and the size rule (from seven) only for picture and sound.
   pruefe(de.officialPrivacyS7Li3.includes('verbinden sich mit ihrer App direkt mit diesem Knoten')
     && de.officialPrivacyS7Li3.includes('der Aufbau jedes Anrufs im Haus')
-    && de.officialPrivacyS7Li3.includes('laufen auch Bild und Ton über den Knoten')
+    && de.officialPrivacyS7Li3.includes('über den Vermittlungsserver des Knotens statt über unseren; wird ein Anruf größer (in der Regel ab sieben Teilnehmern), laufen sie ganz über den Knoten.')
+    && de.officialPrivacyS7Li3.includes('in dem er ganz auf den Knoten wechselt.')
+    && !de.officialPrivacyS7Li3.includes('laufen auch Bild und Ton über den Knoten')
     && de.officialPrivacyS7Li3.includes('sieht der Knoten trotzdem technisch seine IP-Adresse')
     && !de.officialPrivacyS7Li3.includes('läuft er über einen solchen Knoten'),
     '§7 names the node\'s view of IP, device and times for all house traffic, the size rule only for picture and sound');
