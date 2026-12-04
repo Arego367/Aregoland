@@ -4,6 +4,7 @@
 src/app/lib/account-existence.ts	GLUE	0	platform: GET /whoami status lookup
 src/app/lib/account-farewell.ts	GLUE	0	platform: farewell channel registry + timeout
 src/app/lib/account-proof-fp-sync.ts	GLUE	0	platform: sync-pot wiring; replace rule lives in auth/account-proof-fp
+src/app/lib/account-proof-pending-sync.ts	GLUE	0	platform: sync-pot wiring and the hourly promotion ask; the pending rules live in core proof_pending.rs
 src/app/lib/allow-links-sync.ts	GLUE	0	platform: sync-engine wiring
 src/app/lib/app-instance.ts	GLUE	0	platform: Web Locks single-instance
 src/app/lib/app-notification.ts	GLUE	0	platform: browser Notification posting

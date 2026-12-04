@@ -336,6 +336,12 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   // record the sync brought would stand — whoever sent it.
   'aregoland_account_proof_fp',
   'aregoland_account_proof_fp_at',
+  // 5356ah: a new recovery key waiting its 7 days, its stop, and when this
+  // device first saw it — gone after „Lokal löschen", a stop would be lost
+  // and the 7 days would start again.
+  'aregoland_account_proof_pending',
+  'aregoland_account_proof_pending_at',
+  'aregoland_account_proof_pending_seen',
   // 835: Replay-Schutz-Merker der Verwalter-Freigaben/-Widerrufe (High-Water pro
   // Kontakt, guardian-grant-ledger.ts). Muss „Lokal löschen" überleben —
   // sonst stünde der Stand nach dem Cache-Leeren wieder leer und der Server könnte

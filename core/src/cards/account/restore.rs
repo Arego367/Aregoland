@@ -88,6 +88,8 @@ pub const GROUPS: &[Group] = &[
             "unlock_secret",
             // 2941cq: the account's proof fingerprint.
             "account_proof_fp", "removed_device", "suspended_device",
+            // 5356ah: a new recovery key waiting its 7 days, with its stop.
+            "account_proof_pending",
             // The delivery itself, no data kind one chooses (1834, card 0.89).
             "delivery_order", "delivery_intro", "sending_ledger", "media_holder",
             // The guardian list a guardian needs to reach the co-guardian.

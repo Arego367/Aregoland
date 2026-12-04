@@ -19,6 +19,9 @@
 //      key's fingerprint locks with the key's record, the typed words or the
 //      QR text open it, the old fingerprint and the old proof no longer count
 //   8. a new key is taken only when the old key signed it
+//   9. a new key without the old one (5356ah): waits 7 days, one at a time,
+//      device signatures checked against the roster, a stop holds, the key
+//      comes into force after this device's own 7 days
 //
 // Runs as:  npx tsx tests/suspension-fingerprint.smoke.mjs
 
@@ -51,6 +54,10 @@ const { getSigningKey } = await import("../src/app/auth/identity.ts");
 const { maybeCheckSuspension } = await import("../src/app/auth/device-suspension.ts");
 const { isDeviceLocked, clearDeviceLock, getDeviceLock } = await import("../src/app/auth/device-lock.ts");
 const { newRecoveryKey, openRecoveryKey, signRecoverySuccessor } = await import("../src/app/lib/crypto/recovery-key.ts");
+const {
+  ACCOUNT_PROOF_PENDING_KEY, ACCOUNT_PROOF_PENDING_SEEN_KEY, getPendingRecord, makePendingKey, mayTakePending,
+  pendingState, promotePendingKey, stopPendingKey, takePending, withdrawPendingKey,
+} = await import("../src/app/auth/account-proof-pending.ts");
 const { eudiProofFingerprint, generateSelfEudiProofValue } = await import("../src/app/auth/eudi-recovery.ts");
 const {
   ACCOUNT_PROOF_FP_KEY, adoptOwnProof, getAccountProofRecord, mayReplaceAccountProof,
@@ -187,6 +194,47 @@ ok(v2b.fp === k2.fingerprint && v2b.links.length === 1 && v2b.v1 === v2.v1, "8. 
 ok(await mayReplaceAccountProof(v2, v2b) === true, "8. a device on the old key takes it");
 ok(await mayReplaceAccountProof(v2, { ...v2b, links: [{ pub: foreign.pub, sig: foreign.sig }] }) === false, "8. …but not with a forged link");
 ok(await mayReplaceAccountProof(v2b, v2) === false, "8. never back to the old key");
+
+// ── 9: a new key without the old one (5356ah) ───────────────────────────────
+const DAY = 24 * 3600 * 1000;
+const k3 = await newRecoveryKey();
+ok(await makePendingKey(k3) === true, "9. a key without the old one is made pending");
+let st = await pendingState();
+ok(st.state === "waiting" && st.mine === true && st.fp === k3.fingerprint, "9. this device shows it waiting, as its own");
+ok(st.state === "waiting" && Math.abs(st.until - (Date.now() + 7 * DAY)) < 60_000, "9. it waits 7 days");
+ok(getAccountProofRecord().fp === k2.fingerprint, "9. the account record stays meanwhile");
+ok(await makePendingKey(await newRecoveryKey()) === false, "9. one pending key at a time");
+ok(await promotePendingKey() === false, "9. not in force before its 7 days");
+ok(await withdrawPendingKey() === true && (await pendingState()).state === "none", "9. the maker takes it back");
+// A record made by the other own device, with its real signature.
+store.delete(ACCOUNT_PROOF_PENDING_KEY); store.delete(ACCOUNT_PROOF_PENDING_SEEN_KEY);
+const k4 = await newRecoveryKey();
+const base = getAccountProofRecord().fp;
+const bySig = await signData(getSigningKey(asJwkIdentity(issuer)), `aregoland/recovery-pending/v1|${k4.fingerprint}|${base}`);
+const fromIssuer = { v: 1, fp: k4.fingerprint, pub: k4.publicKey, kdf: k4.record, base, by: issuer.deviceId, sig: bySig };
+ok(await mayTakePending({ ...fromIssuer, sig: bySig.slice(0, -4) + "AAAA" }) === false, "9. a broken device signature is refused");
+const stranger = await newDevice();
+const strangerSig = await signData(getSigningKey(asJwkIdentity(stranger)), `aregoland/recovery-pending/v1|${k4.fingerprint}|${base}`);
+ok(await mayTakePending({ ...fromIssuer, by: stranger.deviceId, sig: strangerSig }) === false, "9. a device not of this account is refused");
+ok(await takePending(fromIssuer) === true, "9. the other own device's pending key is taken");
+st = await pendingState();
+ok(st.state === "waiting" && st.mine === false, "9. shown as made elsewhere (warst du das?)");
+ok(await stopPendingKey() === true && (await pendingState()).state === "stopped", "9. „Nein“ stops it");
+const stopped = await getPendingRecord();
+ok(typeof stopped.stop?.sig === "string" && stopped.stop.by === target.deviceId, "9. the stop carries this device's signature");
+clockSkew += 8 * DAY;
+ok(await promotePendingKey() === false, "9. a stopped key never comes into force");
+ok(await makePendingKey(await newRecoveryKey()) === false, "9. no new pending key while the stop holds");
+// Its own 7 days, then in force.
+store.delete(ACCOUNT_PROOF_PENDING_KEY); store.delete(ACCOUNT_PROOF_PENDING_SEEN_KEY);
+const k5 = await newRecoveryKey();
+ok(await makePendingKey(k5) === true, "9. (fresh) pending again");
+clockSkew += 7 * DAY - 60_000;
+ok(await promotePendingKey() === false, "9. one minute before the 7 days: not yet");
+clockSkew += 60_000;
+ok(await promotePendingKey() === true, "9. after this device's 7 days it comes into force");
+ok(getAccountProofRecord().fp === k5.fingerprint && getAccountProofRecord().links.length === 0, "9. the account record is the new key, without links");
+ok((await pendingState()).state === "none", "9. nothing pending afterwards");
 
 if (failed) { console.error(`\n${failed} check(s) failed.`); process.exit(1); }
 console.log("\nAll checks passed.");

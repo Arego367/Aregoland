@@ -61,6 +61,7 @@
               "account_proof_fp",
               "removed_device",
               "suspended_device",
+              "account_proof_pending",
               "delivery_order",
               "delivery_intro",
               "sending_ledger",
@@ -245,6 +246,7 @@
         "account_proof_fp",
         "removed_device",
         "suspended_device",
+        "account_proof_pending",
         "delivery_order",
         "delivery_intro",
         "sending_ledger",
@@ -318,6 +320,7 @@
         "aregoland_restore_phase": null
       },
       "ret": [
+        "basics",
         "basics",
         "basics",
         "basics",
