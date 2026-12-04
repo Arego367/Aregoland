@@ -294,6 +294,16 @@ export function getAccountSecret(): string | null {
  * Wert, wird der Cloud-Upload-Zustand verworfen — Pakete UND große Elemente
  * (2949) —, damit alles mit dem neuen Schlüssel neu hochgeladen wird.
  */
+/**
+ * 5356ax: fired after the account secret changed on this device (taken over,
+ * rotated or made) — the sealed recovery copy at our server is sealed again.
+ */
+export const ACCOUNT_SECRET_CHANGED_EVENT = "aregoland-account-secret-changed";
+
+function emitSecretChanged(): void {
+  try { window.dispatchEvent(new Event(ACCOUNT_SECRET_CHANGED_EVENT)); } catch { /* no window (tests) */ }
+}
+
 export function setAccountSecret(secret: string): void {
   const normalized = secret.trim();
   if (!normalized) return;
@@ -303,6 +313,7 @@ export function setAccountSecret(secret: string): void {
   // Fallback oben, und der nächste Zugriff versucht es erneut.
   act({ op: "put", secret: normalized });
   dropCloudBackupStateForNewSecret();
+  emitSecretChanged();
 }
 
 /**

@@ -701,6 +701,7 @@ export default tseslint.config(
       "src/app/auth/device-suspension.ts", // `/identity/suspend`, `…-check`, `…-clear`
       "src/app/auth/device-trust.ts", // `/identity/confirm-device`
       "src/app/auth/identity.ts", // `/identity/*`, `/eudi/*`
+      "src/app/auth/recovery-copy-deposit.ts", // `/identity/recovery-copy` — the recovery copy sealed to the recovery key, unreadable for us (5356ax)
       "src/app/auth/security-lock.ts", // `/version`
       "src/app/auth/share.ts", // `/code` (pairing code)
       "src/app/components/ProfileScreen.tsx", // `/whoami`
