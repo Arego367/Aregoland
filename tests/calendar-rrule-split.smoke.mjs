@@ -12,6 +12,7 @@ import {
   splitSeriesAt,
   truncateSeriesBefore,
   occurrenceStartOf,
+  duplicateAt,
 } from "../src/app/lib/rrule-split.ts";
 import { expandRecurrence } from "../src/app/lib/rrule.ts";
 // Card 5 (recurrence, series, day spans) runs in the core's cards module (card 0.134.5).
@@ -155,6 +156,33 @@ const base = {
   check("piece day 3 → start", occurrenceStartOf(ev, "2026-10-14") === "2026-10-12");
   check("piece day 1 → itself", occurrenceStartOf(ev, "2026-10-12") === "2026-10-12");
   check("no piece → itself", occurrenceStartOf(ev, "2026-10-10") === "2026-10-10");
+}
+
+// ── 5809: „Duplizieren" on a series starts at the tapped occurrence ────────
+{
+  // Demo Pizza-Abend: weekly on Fridays since 09.10.2026, tapped on Fri 04.12.
+  const master = { ...base, id: "pizza", date: "2026-10-09", rrule: "FREQ=WEEKLY;BYDAY=FR", exdates: ["2026-10-23", "2026-12-18"], splitFrom: "old" };
+  const copy = duplicateAt(master, "2026-12-04", "dup1");
+  check("dup date = tapped occurrence", copy.date === "2026-12-04", copy.date);
+  check("dup new id", copy.id === "dup1");
+  check("dup keeps rule", rrulePart(copy.rrule, "FREQ") === "WEEKLY" && rrulePart(copy.rrule, "BYDAY") === "FR", copy.rrule);
+  check("dup exdates from there on", eq(copy.exdates, ["2026-12-18"]), copy.exdates);
+  check("dup no splitFrom", !("splitFrom" in copy));
+  check("dup master untouched", master.date === "2026-10-09" && master.id === "pizza" && master.exdates.length === 2);
+
+  const counted = { ...base, id: "c", date: "2026-10-05", rrule: "FREQ=WEEKLY;COUNT=10" };
+  check("dup count left", rrulePart(duplicateAt(counted, "2026-10-26", "d2").rrule, "COUNT") === "7");
+
+  const span = { ...base, id: "s", date: "2026-10-05", endDate: "2026-10-07", rrule: "FREQ=WEEKLY" };
+  const spanCopy = duplicateAt(span, occurrenceStartOf(span, "2026-10-14"), "d3");
+  check("dup span start", spanCopy.date === "2026-10-12", spanCopy.date);
+  check("dup span end moves", spanCopy.endDate === "2026-10-14", spanCopy.endDate);
+
+  const first = duplicateAt(master, "2026-10-09", "d4");
+  check("dup first occurrence = whole series", first.date === "2026-10-09" && first.rrule === master.rrule && eq(first.exdates, master.exdates));
+  check("dup no instance = master date", duplicateAt(master, null, "d5").date === "2026-10-09");
+  const single = { ...base, id: "one", date: "2026-11-01" };
+  check("dup single", eq(duplicateAt(single, "2026-11-01", "d6"), { ...single, id: "d6" }));
 }
 
 console.log(`calendar-rrule-split: ${passed} passed, ${failed} failed`);

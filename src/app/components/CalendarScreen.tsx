@@ -207,7 +207,7 @@ import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents } from "@/app/li
 import { eventShownInAlltag, loadTaskPlaces, TASK_PLACES_EVENT } from "@/app/lib/task-places";
 import { currentGroupId } from "@/app/lib/group-move";
 import { calendarShownText, logShownOnce } from "@/app/lib/day-shown-diag";
-import { occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, splitSeriesAt, truncateSeriesBefore } from "@/app/lib/rrule-split";
+import { duplicateAt, occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, splitSeriesAt, truncateSeriesBefore } from "@/app/lib/rrule-split";
 import { generateId as generateRandomId } from "@/app/lib/random-id";
 import { showAppToast } from "@/app/lib/app-toast";
 import { FormGroup, FormPart } from "./FormGroup";
@@ -3780,9 +3780,9 @@ export default function CalendarScreen({
                   // A copy as a new appointment, as from the detail card: a
                   // fresh id, the invitees asked anew.
                   const me = loadIdentity()?.deviceId;
+                  // 5809: a series copy starts at the occurrence being edited.
                   setEditingEvent({
-                    ...editingEvent,
-                    id: generateId(),
+                    ...duplicateAt(editingEvent, editingInstanceDate, generateId()),
                     title: `${editingEvent.title} ${t('calendar.copySuffix')}`,
                     organizerDeviceId: me || editingEvent.organizerDeviceId,
                     invitees: editingEvent.invitees?.map((inv) => ({ ...inv, status: "pending" as InviteStatus })),
@@ -4111,9 +4111,11 @@ export default function CalendarScreen({
               // aktualisieren. Eingeladene bleiben vorausgewählt, aber mit Status
               // „pending" (es ist eine neue Einladung); im Form abwählbar.
               const me = loadIdentity()?.deviceId;
+              // 5809: a series copy starts at the tapped occurrence, not at
+              // the series' first date.
+              const occStart = detailInstanceDate ? occurrenceStartOf(detailEvent, detailInstanceDate) : null;
               const copy: CalendarEvent = {
-                ...detailEvent,
-                id: generateId(),
+                ...duplicateAt(detailEvent, occStart, generateId()),
                 title: `${detailEvent.title} ${t('calendar.copySuffix')}`,
                 organizerDeviceId: me || detailEvent.organizerDeviceId,
                 invitees: detailEvent.invitees?.map((inv) => ({ ...inv, status: "pending" as InviteStatus })),

@@ -18,7 +18,7 @@
 
 import type { CalendarEvent } from "@/app/types";
 import { askDay, spanFields } from "@/app/lib/day-core";
-import type { ExpandInput } from "@/app/lib/event-span";
+import { daysBetween, shiftDate, type ExpandInput } from "@/app/lib/event-span";
 
 /** The raw value of one RRULE part (`COUNT`, `BYDAY`, …), upper-case key. */
 export function rrulePart(rrule: string, key: string): string | undefined {
@@ -124,4 +124,30 @@ export function truncateSeriesBefore(master: CalendarEvent, instanceDate: string
  */
 export function occurrenceStartOf(ev: ExpandInput, pieceDate: string): string {
   return askDay<string>("series", "occurrenceStart", { ev: spanFields(ev), pieceDate });
+}
+
+/**
+ * „Duplizieren" (5809): the copy of one appointment, with a fresh id. On a
+ * series the copy starts at the occurrence the person tapped
+ * (`occurrenceStart`, the occurrence's FIRST day — see `occurrenceStartOf`),
+ * not at the series' first date: it is the series from there on, as "this and
+ * all following" cuts it — COUNT is what is left, exdates and skipped days
+ * after it come along, the end date moves with the start. The original series
+ * is not touched. A copy never carries `splitFrom`: it is a new appointment,
+ * not a piece of a series the invitees already agreed to.
+ */
+export function duplicateAt(
+  ev: CalendarEvent,
+  occurrenceStart: string | null | undefined,
+  newId: string,
+): CalendarEvent {
+  let copy: CalendarEvent = { ...ev, id: newId };
+  if (ev.rrule && occurrenceStart && occurrenceStart !== ev.date) {
+    const endDate = ev.endDate && ev.endDate > ev.date
+      ? shiftDate(occurrenceStart, daysBetween(ev.date, ev.endDate))
+      : ev.endDate;
+    copy = { ...splitSeriesAt(ev, occurrenceStart, { ...ev, date: occurrenceStart, endDate }, newId).tail, id: newId };
+  }
+  delete copy.splitFrom;
+  return copy;
 }
