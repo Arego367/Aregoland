@@ -224,12 +224,24 @@ export default function AccountLockedModal({
       // Wert NICHT danach aus, kommt er vermutlich aus einer Wallet und wird
       // unverändert genommen — beide Fingerabdrücke werden geprüft, damit die
       // Quelle niemanden aussperrt, der seinen Wert richtig abgetippt hat.
-      const candidates = isSelfEudiProofValue(typed)
-        ? ([{ source: "self", value: typed }] as const)
-        : ([{ source: "wallet", value: typed }, { source: "self", value: typed }] as const);
       let hit = false;
-      for (const proof of candidates) {
-        if (await eudiProofFingerprint(proof) === expected) { hit = true; break; }
+      if (lock?.kdf) {
+        // 5356o: a recovery key (7 words or the QR text) — the key pair is
+        // derived from what is typed under the account's record and its
+        // fingerprint compared. A misread word or code simply does not match.
+        const { openRecoveryKey } = await import("@/app/lib/crypto/recovery-key");
+        try {
+          hit = (await openRecoveryKey(typed, lock.kdf)).fingerprint === expected;
+        } catch {
+          hit = false;
+        }
+      } else {
+        const candidates = isSelfEudiProofValue(typed)
+          ? ([{ source: "self", value: typed }] as const)
+          : ([{ source: "wallet", value: typed }, { source: "self", value: typed }] as const);
+        for (const proof of candidates) {
+          if (await eudiProofFingerprint(proof) === expected) { hit = true; break; }
+        }
       }
       if (!hit) {
         setError(t('settings.unlockMismatch'));

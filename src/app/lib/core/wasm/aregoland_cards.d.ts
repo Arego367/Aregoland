@@ -314,6 +314,14 @@ export function recovery_key_new(set: string): string;
  */
 export function recovery_key_open(text: string, record: string): string;
 
+/**
+ * The old recovery key, typed or scanned under its record, signs its
+ * successor's fingerprint (5356o, `renew_message`): JSON `{pub, sig,
+ * fingerprint}` — `fingerprint` is the typed key's, so the caller sees
+ * whether it is the account's before it hands the link on.
+ */
+export function recovery_key_sign_successor(text: string, record: string, next_fp: string): string;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -377,6 +385,7 @@ export interface InitOutput {
     readonly nest_sealed_ok: (a: number, b: number) => number;
     readonly recovery_key_new: (a: number, b: number, c: number) => void;
     readonly recovery_key_open: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly recovery_key_sign_successor: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly sha256stream_bytesRead: (a: number) => number;
     readonly sha256stream_digestHex: (a: number, b: number) => void;
     readonly sha256stream_new: () => number;

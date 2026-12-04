@@ -81,3 +81,24 @@ pub fn recovery_key_open(text: &str, record: &str) -> Result<String, JsError> {
     let public = RecoveryWords::parse(text).map_err(err)?.key(&record).map_err(err)?.public();
     Ok(serde_json::json!({ "publicKey": crate::crypto::b64url(&public.raw()), "fingerprint": fingerprint_v2(&public) }).to_string())
 }
+
+/// The old recovery key, typed or scanned under its record, signs its
+/// successor's fingerprint (5356o, `renew_message`): JSON `{pub, sig,
+/// fingerprint}` — `fingerprint` is the typed key's, so the caller sees
+/// whether it is the account's before it hands the link on.
+#[wasm_bindgen]
+pub fn recovery_key_sign_successor(text: &str, record: &str, next_fp: &str) -> Result<String, JsError> {
+    use crate::formats::recovery_key::{fingerprint_v2, renew_message, RecoveryWords};
+    if next_fp.len() != 64 || !next_fp.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) {
+        return Err(JsError::new("format: successor fingerprint"));
+    }
+    let record: KdfRecord = serde_json::from_str(record).map_err(|e| JsError::new(&format!("format: Argon2id record: {e}")))?;
+    let secret = RecoveryWords::parse(text).map_err(err)?.key(&record).map_err(err)?;
+    let public = secret.public();
+    Ok(serde_json::json!({
+        "pub": crate::crypto::b64url(&public.raw()),
+        "sig": crate::crypto::b64url(&secret.sign(&renew_message(next_fp))),
+        "fingerprint": fingerprint_v2(&public),
+    })
+    .to_string())
+}

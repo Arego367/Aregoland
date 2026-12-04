@@ -194,6 +194,12 @@ pub fn fingerprint_v2(public: &P256Public) -> String {
     hex(&sha256(&[b"aregoland/recovery-pub/v1", &public.raw()]))
 }
 
+/// What an old recovery key signs for its successor (5356o): the
+/// successor's fingerprint v:2 under its own domain.
+pub fn renew_message(next_fp: &str) -> Vec<u8> {
+    format!("aregoland/recovery-renew/v2|{next_fp}").into_bytes()
+}
+
 fn base32(bytes: &[u8]) -> String {
     let mut out = String::new();
     let (mut acc, mut bits) = (0u32, 0u32);

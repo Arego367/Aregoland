@@ -89,7 +89,7 @@ import {
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { recordContact } from "@/app/auth/security-lock";
 import { postFlagCheck } from "@/app/auth/device-revocation";
-import { suspensionFingerprintVerdict } from "@/app/auth/account-proof-fp";
+import { getAccountProofRecord, suspensionFingerprintVerdict } from "@/app/auth/account-proof-fp";
 
 /** Merker: bis zu welchem Stand eine Stilllegung hier schon aufgesperrt wurde. */
 export const SUSPENSION_SEEN_KEY = localKey("aregoland_device_suspension_seen", {
@@ -393,5 +393,9 @@ export async function maybeCheckSuspension(opts?: { force?: boolean }): Promise<
   // Verifiziertes Signal eines bekannten Konto-Geräts → stilllegen. Der
   // Fingerabdruck reist mit in den Riegel: er ist der einzige Weg zurück, und er
   // muss dort liegen, BEVOR der Netz-Riegel zufällt.
-  await lockDevice("suspended", { proofFingerprint: fingerprint, issuedAt });
+  // 5356o: with a recovery key the record the key is derived under rides
+  // into the lock too — unlocking derives from what is typed under it.
+  const rec = getAccountProofRecord();
+  const kdf = rec && rec.v === 2 && rec.fp === fingerprint ? rec.kdf : undefined;
+  await lockDevice("suspended", { proofFingerprint: fingerprint, issuedAt, ...(kdf ? { kdf } : {}) });
 }

@@ -60,6 +60,7 @@ export const nest_sealed_key: (a: number, b: number, c: number) => void;
 export const nest_sealed_ok: (a: number, b: number) => number;
 export const recovery_key_new: (a: number, b: number, c: number) => void;
 export const recovery_key_open: (a: number, b: number, c: number, d: number, e: number) => void;
+export const recovery_key_sign_successor: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
 export const sha256stream_bytesRead: (a: number) => number;
 export const sha256stream_digestHex: (a: number, b: number) => void;
 export const sha256stream_new: () => number;

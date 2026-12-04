@@ -14,6 +14,11 @@
 //   4. a renewal by the holder of the old proof replaces it, a made-up one does not
 //   5. a device that slept through two renewals still takes the latest
 //   6. a pairing anchor record is taken on a fresh device, not over a stored one
+// And the recovery key, form v:2 (5356o):
+//   7. the holder of the v:1 proof steps to the key; a suspension with the
+//      key's fingerprint locks with the key's record, the typed words or the
+//      QR text open it, the old fingerprint and the old proof no longer count
+//   8. a new key is taken only when the old key signed it
 //
 // Runs as:  npx tsx tests/suspension-fingerprint.smoke.mjs
 
@@ -44,11 +49,12 @@ const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk, sign
   await import("../src/app/auth/crypto.ts");
 const { getSigningKey } = await import("../src/app/auth/identity.ts");
 const { maybeCheckSuspension } = await import("../src/app/auth/device-suspension.ts");
-const { isDeviceLocked, clearDeviceLock } = await import("../src/app/auth/device-lock.ts");
+const { isDeviceLocked, clearDeviceLock, getDeviceLock } = await import("../src/app/auth/device-lock.ts");
+const { newRecoveryKey, openRecoveryKey, signRecoverySuccessor } = await import("../src/app/lib/crypto/recovery-key.ts");
 const { eudiProofFingerprint, generateSelfEudiProofValue } = await import("../src/app/auth/eudi-recovery.ts");
 const {
   ACCOUNT_PROOF_FP_KEY, adoptOwnProof, getAccountProofRecord, mayReplaceAccountProof,
-  takeIncomingAccountProof, suspensionFingerprintVerdict,
+  takeIncomingAccountProof, suspensionFingerprintVerdict, adoptRecoveryKey,
 } = await import("../src/app/auth/account-proof-fp.ts");
 
 let failed = 0;
@@ -146,6 +152,41 @@ await adoptOwnProof(third, renewed);
 const latest = getAccountProofRecord();
 ok(latest.reveals.length === 2, "5. the record keeps both reveals");
 ok(await mayReplaceAccountProof(stored, latest) === true, "5. a device still on the first record takes the latest");
+
+// ── 7: the step from v:1 to the recovery key (5356o) ─────────────────────────
+store.delete(ACCOUNT_PROOF_FP_KEY);
+ok(await adoptOwnProof(accountProof, null) === "stored", "7. start: the v:1 proof is the account's");
+const k1 = await newRecoveryKey();
+ok(adoptRecoveryKey(k1, null, null) === "kept", "7. a key without the v:1 proof does not replace the v:1 record");
+ok(adoptRecoveryKey(k1, null, proof()) === "kept", "7. …nor with another proof");
+ok(adoptRecoveryKey(k1, null, accountProof) === "stored", "7. the holder of the v:1 proof steps to the key");
+const v2 = getAccountProofRecord();
+ok(v2.v === 2 && v2.fp === k1.fingerprint && v2.pub === k1.publicKey && typeof v2.v1 === "string", "7. the record holds the public half, its fingerprint and the v:1 reveal");
+ok(!JSON.stringify(v2).includes(k1.words[0]) || k1.words[0].length < 4, "7. no word of the key in the record");
+ok(await runCheck(k1.fingerprint) === true, "7. a suspension with the key's fingerprint locks");
+const lock = getDeviceLock();
+ok(lock?.kdf?.salt === k1.record.salt && lock?.proofFingerprint === k1.fingerprint, "7. the lock carries the key's record");
+ok((await openRecoveryKey(k1.words.join(" "), lock.kdf)).fingerprint === lock.proofFingerprint, "7. the typed words open it");
+ok((await openRecoveryKey(k1.qr, lock.kdf)).fingerprint === lock.proofFingerprint, "7. the QR text opens it");
+const strange = await newRecoveryKey();
+ok((await openRecoveryKey(strange.words.join(" "), lock.kdf)).fingerprint !== lock.proofFingerprint, "7. another key's words do not");
+ok(await runCheck(accountFp) === false, "7. the old v:1 fingerprint no longer locks");
+ok(await adoptOwnProof(accountProof, null) === "kept", "7. never back to the written-down proof");
+
+// ── 8: renewal signed by the old key ─────────────────────────────────────────
+const k2 = await newRecoveryKey();
+ok(adoptRecoveryKey(k2, null, null) === "kept", "8. a new key without the old one's signature is kept aside");
+const typedOld = k1.words.map((w) => w.slice(0, 4)).join("-");
+const link = await signRecoverySuccessor(typedOld, v2.kdf, k2.fingerprint);
+ok(link.fingerprint === k1.fingerprint, "8. the old key typed with 4 letters per word is the account's");
+const foreign = await signRecoverySuccessor(strange.qr, strange.record, k2.fingerprint);
+ok(adoptRecoveryKey(k2, { pub: foreign.pub, sig: foreign.sig }, null) === "kept", "8. a link by another key is refused");
+ok(adoptRecoveryKey(k2, { pub: link.pub, sig: link.sig }, null) === "stored", "8. signed by the old key: stored");
+const v2b = getAccountProofRecord();
+ok(v2b.fp === k2.fingerprint && v2b.links.length === 1 && v2b.v1 === v2.v1, "8. the record continues the chain and keeps the v:1 reveal");
+ok(await mayReplaceAccountProof(v2, v2b) === true, "8. a device on the old key takes it");
+ok(await mayReplaceAccountProof(v2, { ...v2b, links: [{ pub: foreign.pub, sig: foreign.sig }] }) === false, "8. …but not with a forged link");
+ok(await mayReplaceAccountProof(v2b, v2) === false, "8. never back to the old key");
 
 if (failed) { console.error(`\n${failed} check(s) failed.`); process.exit(1); }
 console.log("\nAll checks passed.");

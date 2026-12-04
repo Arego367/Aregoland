@@ -41,3 +41,16 @@ export async function openRecoveryKey(text: string, record: Argon2Record): Promi
   const core = await cardsWasm();
   return JSON.parse(core.recovery_key_open(text, JSON.stringify(record))) as { publicKey: string; fingerprint: string };
 }
+
+/**
+ * The old key, typed or scanned under its record, signs the new key's
+ * fingerprint (5356o) — the link the other devices check before they take
+ * the new record (`adoptRecoveryKey`). `fingerprint` is the typed key's: the
+ * caller compares it with the account's before handing the link on.
+ */
+export async function signRecoverySuccessor(
+  text: string, record: Argon2Record, nextFingerprint: string,
+): Promise<{ pub: string; sig: string; fingerprint: string }> {
+  const core = await cardsWasm();
+  return JSON.parse(core.recovery_key_sign_successor(text, JSON.stringify(record), nextFingerprint)) as { pub: string; sig: string; fingerprint: string };
+}

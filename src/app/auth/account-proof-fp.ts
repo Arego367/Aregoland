@@ -41,6 +41,7 @@
 import { normalizeEudiProofValue, type EudiProof } from "@/app/auth/eudi-recovery";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import type { Argon2Record } from "@/app/lib/crypto/argon2";
 
 // 3996a: the record, the replacement rule with its hashes, the own proof's
 // adoption and the verdicts live in the core's account card (part `proofFp`,
@@ -85,7 +86,7 @@ export const ACCOUNT_PROOF_FP_AT_KEY = localKey("aregoland_account_proof_fp_at",
 /** Local change of the record — the sync engine distributes on it. */
 export const ACCOUNT_PROOF_FP_EVENT = "aregoland-account-proof-fp-changed";
 
-export interface AccountProofRecord {
+export interface AccountProofRecordV1 {
   v: 1;
   /** `eudiProofFingerprint` of the account's proof — what a suspension carries. */
   fp: string;
@@ -94,6 +95,28 @@ export interface AccountProofRecord {
   /** Reveals of the predecessors, oldest first. */
   reveals: string[];
 }
+
+/**
+ * 5356o (plan 5148w): the account's recovery key. Only its public half —
+ * the key itself (7 words / QR) is shown once and kept by the person. A
+ * successor is taken only when the old key signed it (`links`), or, from
+ * v:1, when `v1` opens the stored commit. The core checks both.
+ */
+export interface AccountProofRecordV2 {
+  v: 2;
+  /** SHA-256("aregoland/recovery-pub/v1" ‖ pub), hex — what a suspension carries. */
+  fp: string;
+  /** Raw P-256 public key, base64url. */
+  pub: string;
+  /** The Argon2id record the key is derived under. */
+  kdf: Argon2Record;
+  /** The reveal that opened the v:1 commit this key replaced. */
+  v1?: string;
+  /** The predecessors, oldest first: each signs the next fingerprint. */
+  links: { pub: string; sig: string }[];
+}
+
+export type AccountProofRecord = AccountProofRecordV1 | AccountProofRecordV2;
 
 export function parseAccountProofRecord(raw: unknown): AccountProofRecord | null {
   const text = ask<string | null>({ q: "parse", raw: wire(raw) });
@@ -143,6 +166,29 @@ export async function adoptOwnProof(
 ): Promise<"stored" | "same" | "kept"> {
   const { ret, wrote } = act<{ ret: "stored" | "same" | "kept"; wrote: boolean }>({
     op: "adopt", proof: wire(normalized(proof)), prev: wire(prevProof ? normalized(prevProof) : undefined),
+  });
+  if (wrote) announce();
+  return ret;
+}
+
+/**
+ * 5356o: a new recovery key becomes the account's record — where nothing
+ * stands yet, where `link` (the old key's signature over the new fingerprint,
+ * `signRecoverySuccessor`) continues the stored key, or where `prevProof`
+ * (this device's written-down v:1 proof) opens the stored v:1 commit.
+ * Otherwise `kept`: the account's record stays.
+ */
+export function adoptRecoveryKey(
+  key: { publicKey: string; record: Argon2Record },
+  link: { pub: string; sig: string } | null,
+  prevProof: EudiProof | null,
+): "stored" | "same" | "kept" {
+  const { ret, wrote } = act<{ ret: "stored" | "same" | "kept"; wrote: boolean }>({
+    op: "adoptKey",
+    pub: wire(key.publicKey),
+    kdf: wire(key.record),
+    link: wire(link ?? undefined),
+    prev: wire(prevProof ? normalized(prevProof) : undefined),
   });
   if (wrote) announce();
   return ret;

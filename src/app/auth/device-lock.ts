@@ -39,6 +39,7 @@
 import { nativeSetReminders } from "@/app/lib/native/bridge";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { noteSocket } from "@/app/lib/socket-census";
+import type { Argon2Record } from "@/app/lib/crypto/argon2";
 
 export const DEVICE_LOCK_KEY = localKey("aregoland_device_lock", {
   stays: "device",
@@ -59,6 +60,13 @@ export const DEVICE_LOCK_KEY = localKey("aregoland_device_lock", {
  */
 export type DeviceLockReason = "removed" | "suspended";
 
+/** 5356o: the shape of a stored Argon2id record (the core checks the set). */
+function isKdfRecord(v: unknown): v is Argon2Record {
+  const r = v as Partial<Argon2Record> | null;
+  return !!r && typeof r === "object" && r.alg === "argon2id" && typeof r.v === "number" && typeof r.m === "number"
+    && typeof r.t === "number" && typeof r.p === "number" && typeof r.salt === "string";
+}
+
 const KNOWN_REASONS: readonly DeviceLockReason[] = ["removed", "suspended"];
 
 export interface DeviceLockState {
@@ -73,6 +81,13 @@ export interface DeviceLockState {
    * liegen kann). Aus ihm lässt sich der Nachweis nicht zurückrechnen.
    */
   proofFingerprint?: string;
+  /**
+   * 5356o: only with a recovery key (account record v:2) — the Argon2id
+   * record the key behind `proofFingerprint` is derived under. Unlocking
+   * derives the key pair from what is typed under it and compares the
+   * fingerprint; without it the typed value is a written-down proof (v:1).
+   */
+  kdf?: Argon2Record;
   /**
    * Ausstellungs-Zeit des Flags, das diese Sperre eingelegt hat (Stilllegung
    * seit 1159, Widerruf seit 2941e). Beim Aufsperren wird genau dieser Stand
@@ -113,6 +128,7 @@ export function getDeviceLock(): DeviceLockState | null {
       at: typeof parsed.at === "string" ? parsed.at : "",
       issuedAt: typeof parsed.issuedAt === "string" ? parsed.issuedAt : "",
       ...(reason === "suspended" ? { proofFingerprint: parsed.proofFingerprint } : {}),
+      ...(reason === "suspended" && isKdfRecord(parsed.kdf) ? { kdf: parsed.kdf } : {}),
     };
   } catch {
     return null;
@@ -146,7 +162,7 @@ export function isDeviceLocked(): boolean {
  */
 export async function lockDevice(
   reason: DeviceLockReason,
-  extra?: { proofFingerprint?: string; issuedAt?: string },
+  extra?: { proofFingerprint?: string; issuedAt?: string; kdf?: Argon2Record },
 ): Promise<void> {
   try {
     await clearLocalReminderAlarms();
@@ -161,6 +177,7 @@ export async function lockDevice(
         at: new Date().toISOString(),
         issuedAt: extra?.issuedAt,
         ...(reason === "suspended" ? { proofFingerprint: extra?.proofFingerprint } : {}),
+        ...(reason === "suspended" && extra?.kdf ? { kdf: extra.kdf } : {}),
       } satisfies DeviceLockState),
     );
   } catch {

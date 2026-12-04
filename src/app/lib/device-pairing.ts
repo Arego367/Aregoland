@@ -300,7 +300,9 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
   // Without the reveals: a fresh device has nothing to replace, and the anchor
   // stays small.
   const proofRec = getAccountProofRecord();
-  const proofFp = proofRec ? { ...proofRec, reveals: [] } : null;
+  // 5356o: a v:2 record rides without its chain — a new device takes the
+  // first record it gets; the chain only matters to devices that hold one.
+  const proofFp = !proofRec ? null : proofRec.v === 2 ? { ...proofRec, links: [] } : { ...proofRec, reveals: [] };
   // 5713: this device vouches for the shown id — the server takes a further
   // person device of the account only with it (additive, older receivers ignore it).
   const linkProof = await signPersonVoucher(self, target.deviceId, eudiHash, "person");
