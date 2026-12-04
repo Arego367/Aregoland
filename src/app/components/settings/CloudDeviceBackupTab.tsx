@@ -133,6 +133,7 @@ import { TransferRateBody } from "./TransferRateCard";
 import { TransferPriorityBody } from "./TransferSettingsTab";
 // 4225y: the Nest's row in the device frame, and this device's capture switches.
 import { useNestDevice, useNestSeen, nestSeenText } from "../cloud/NestPage";
+import { guestNestName, guestPlaceOf } from "../cloud/nest-state";
 import { NestCaptureControls } from "../cloud/NestCapture";
 import type { NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
 import { isTauri } from "@/app/lib/tauri-bridge";
@@ -1643,12 +1644,15 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
  */
 function NestDeviceRow({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onOpen?: () => void }) {
   const { t } = useTranslation();
-  const { state } = useNestDevice(endpoint.url, false);
+  const { state } = useNestDevice(endpoint.url, false, endpoint);
   // 4225av: „zuletzt vor 2 h" when it does not answer now, like the other device rows.
   const seen = useNestSeen(endpoint.deviceId || (state.kind === 'ok' ? state.settings.deviceId : null));
-  const name = state.kind === 'ok' && state.settings.deviceName.trim() ? state.settings.deviceName.trim() : endpoint.url;
+  // 5740: a place on someone else's Nest is „Nest von {Name}" and has no key to hand over.
+  const guest = guestPlaceOf(endpoint);
+  const name = guest ? guestNestName(guest, t)
+    : state.kind === 'ok' && state.settings.deviceName.trim() ? state.settings.deviceName.trim() : endpoint.url;
   const stateText = state.kind === 'loading' ? t('settings.nestSettingsChecking')
-    : state.kind === 'unauthorized' ? t('settings.nestKeyMissingTitle')
+    : state.kind === 'unauthorized' && !guest ? t('settings.nestKeyMissingTitle')
       : state.kind === 'refused' ? t('settings.nestSettingsRefused')
         : state.kind === 'blocked' ? t('settings.nestSettingsBlocked')
           : state.kind === 'notNest' ? t('settings.nestSettingsNotNest') : t('settings.nestSettingsUnreachable');

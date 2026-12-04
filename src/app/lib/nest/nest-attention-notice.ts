@@ -27,13 +27,19 @@
  *    that coarse notice back when every reason is hidden here (or gone).
  *
  * What this device announced lies only here (`aregoland_nest_attention_announced`).
+ *
+ * 5740 (designer 5740f): a guest place (5738) is read with the guest's reasons
+ * only (`full`, `leaving:<until>`) and named „Nest von {Name}". The same round
+ * notes when this device saw a guest place leaving (`noteGuestPlace`) and takes
+ * the place out of the Nest list once it is wiped (`guestPlaceGone`); the list
+ * travels to the own devices by itself (pot `nest_endpoints`).
  */
 import i18n from "@/i18n/i18n";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { getNestByteTransport, type NestDeviceEndpoint, type NestSettings } from "@/app/lib/nest/nest-byte-transport";
 import { nestFullReports } from "@/app/lib/nest/nest-upload-queue";
 import { NEST_ATTENTION_HIDDEN_EVENT, nestAttentionKey, noteNestReasons, readNestHidden } from "@/app/lib/nest/nest-attention-sync";
-import { attentionReasons } from "@/app/components/cloud/nest-state";
+import { attentionReasons, guestNestName, guestPlaceGone, guestPlaceOf, leavingUntil } from "@/app/components/cloud/nest-state";
 import { nestNoticeDecision, nestNoticeTag } from "@/app/components/cloud/nest-notice";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { appIsVisible, closeAppNotifications, postAppNotification } from "@/app/lib/app-notification";
@@ -48,6 +54,55 @@ const ANNOUNCED_KEY = localKey("aregoland_nest_attention_announced", {
   stays: "marker",
   why: "Welche Nest-Gründe dieses Gerät schon gemeldet hat — damit dieselbe Meldung nicht jede Minute wiederkommt.",
 });
+
+const GUEST_LEAVING_KEY = localKey("aregoland_nest_guest_leaving", {
+  stays: "marker",
+  why: "Wann ein Gast-Platz auf einem fremden Nest gelöscht wird, wie dieses Gerät es zuletzt gelesen hat — damit es den Platz danach von selbst aus der Liste nimmt.",
+});
+
+function readGuestLeaving(): Record<string, number> {
+  try {
+    const v = JSON.parse(readLocal(GUEST_LEAVING_KEY) || "{}") as unknown;
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    const out: Record<string, number> = {};
+    for (const [k, n] of Object.entries(v as Record<string, unknown>)) if (typeof n === "number" && Number.isFinite(n)) out[k] = n;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeGuestLeaving(id: string, until: number | null): void {
+  const all = readGuestLeaving();
+  if ((all[id] ?? null) === until) return;
+  if (until == null) delete all[id];
+  else all[id] = until;
+  writeLocal(GUEST_LEAVING_KEY, JSON.stringify(all));
+}
+
+/** The id a guest place's marker is kept under — its Nest address and its id there. */
+const guestId = (ep: NestDeviceEndpoint) => `${ep.url}#${ep.placeId ?? ""}`;
+
+/**
+ * 5740 item 6: after one settings read of a guest place — note its end when it
+ * says so, and take it out of the Nest list once it is wiped (at its end, or
+ * when it no longer answers its key after this device saw it leaving). Returns
+ * whether it was taken out. An own Nest is never touched.
+ */
+export function noteGuestPlace(ep: NestDeviceEndpoint, r: { kind: string; settings?: NestSettings } | null, now = Date.now()): boolean {
+  if (!guestPlaceOf(ep)) return false;
+  const id = guestId(ep);
+  const kind = r?.kind ?? "unreachable";
+  const until = kind === "ok" ? leavingUntil(r?.settings) : null;
+  if (kind === "ok") writeGuestLeaving(id, until);
+  if (!guestPlaceGone(kind, until, readGuestLeaving()[id] ?? null, now)) return false;
+  const transport = getNestByteTransport();
+  const list = transport.getEndpoints();
+  const next = list.filter((e) => !(e.guest && e.url === ep.url && e.placeId === ep.placeId));
+  if (next.length !== list.length && !transport.setEndpoints(next)) return false;
+  writeGuestLeaving(id, null);
+  return true;
+}
 
 /** What the watcher last read of one Nest. */
 interface Known { url: string; name: string; keys: string[] }
@@ -137,9 +192,11 @@ function settle(nestKey: string, k: Known, hidden: readonly string[]): boolean {
   return posted;
 }
 
-/** The Nest's name: what it reports, else its address. */
-function nameOf(settings: NestSettings, url: string): string {
-  return settings.deviceName?.trim() || url;
+/** The Nest's name: what it reports, else its address; a guest place „Nest von {Name}" (5740). */
+function nameOf(settings: NestSettings, ep: NestDeviceEndpoint): string {
+  const guest = guestPlaceOf(ep);
+  if (guest) return guestNestName(guest, (key, o) => i18n.t(key, o));
+  return settings.deviceName?.trim() || ep.url;
 }
 
 /** What one round saw: how many Nests answered, and whether it posted a notice. */
@@ -165,13 +222,15 @@ async function runRound(endpoints: readonly NestDeviceEndpoint[]): Promise<NestA
   const transport = getNestByteTransport();
   for (const ep of endpoints) {
     const r = await transport.fetchNestSettingsState(ep.url).catch(() => null);
+    // 5740: a guest place notes its end; once wiped it leaves the list (and is not read on).
+    if (ep.guest && noteGuestPlace(ep, r)) continue;
     if (!r || r.kind !== "ok") continue;
     round.answered++;
     const nestKey = nestAttentionKey(ep.deviceId || r.settings.deviceId, ep.url);
     const full = !!nestFullReports().get(ep.url);
-    const keys = attentionReasons(r.settings, full, (key, o) => i18n.t(key, o)).map((x) => x.key);
+    const keys = attentionReasons(r.settings, full, (key, o) => i18n.t(key, o), Date.now(), guestPlaceOf(ep)).map((x) => x.key);
     const hidden = noteNestReasons(nestKey, ep.url, keys);
-    const k: Known = { url: ep.url, name: nameOf(r.settings, ep.url), keys };
+    const k: Known = { url: ep.url, name: nameOf(r.settings, ep), keys };
     known.set(nestKey, k);
     if (settle(nestKey, k, hidden)) round.posted = true;
   }

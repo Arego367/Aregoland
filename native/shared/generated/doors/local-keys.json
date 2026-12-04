@@ -2800,6 +2800,14 @@
       "declaredIn": "src/app/lib/nest/nest-endpoints-sync.ts"
     },
     {
+      "name": "aregoland_nest_guest_leaving",
+      "family": false,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/nest/nest-attention-notice.ts"
+    },
+    {
       "name": "aregoland_nest_invites",
       "family": false,
       "reach": {

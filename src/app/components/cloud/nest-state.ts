@@ -148,7 +148,18 @@ export function hostRows(host: NestHostState | null | undefined, t: TFn, now = D
  * host (5352; a new wait = a new key), the host needs a reboot (5352), the
  * Nest keeps nothing sealed at rest (rest !== 1), it has no updater, it is full.
  */
-export function attentionReasons(settings: NestSettings, full: boolean, t: TFn, now = Date.now()): NestAttentionReason[] {
+export function attentionReasons(settings: NestSettings, full: boolean, t: TFn, now = Date.now(), guest: GuestPlace | null = null): NestAttentionReason[] {
+  // 5740 (designer 5740f): a guest place hears nothing of the owner's machine —
+  // only that it is full and that it ends, the keys daemon nest-attention.js
+  // gives a guest place (`full`, `leaving:<until>`). The page shows `leaving`
+  // as its own fixed notice, never in the box ({@link boxReasons}).
+  if (guest) {
+    const out: NestAttentionReason[] = [];
+    if (full) out.push({ key: "full", text: `${t("settings.nestFullTitle")}. ${t("settings.nestFullKept")}` });
+    const until = leavingUntil(settings);
+    if (until != null) out.push({ key: `leaving:${until}`, text: guestLeavingText(guest.ownerName, until, t) });
+    return out;
+  }
   const up = settings.update ?? null;
   const updating = up?.state === "updating" || up?.state === "requested";
   const out: NestAttentionReason[] = [];
@@ -168,6 +179,65 @@ export function attentionReasons(settings: NestSettings, full: boolean, t: TFn, 
   if (!up || !up.installed) out.push({ key: "noUpdater", text: t("cloud.nestPage.noUpdater") });
   if (full) out.push({ key: "full", text: `${t("settings.nestFullTitle")}. ${t("settings.nestFullKept")}` });
   return out;
+}
+
+// ── 5740: the guest's view of a place on someone else's Nest ─────────────────
+// (designer 5740f, sheet Designer/In-Bau/Nest-Gast-Ansicht-Fassung2-5740.html,
+// card 10 10.13/10.60). Only for an entry of the Nest list that is a guest
+// place (5738 `acceptNestInvite`: `guest`, `placeId`, `ownerName`), never for
+// an own Nest.
+
+/** What the guest view needs of a guest place's entry. */
+export interface GuestPlace { ownerName: string }
+
+/** The entry as a guest place, or null for an own Nest. */
+export function guestPlaceOf(endpoint: { guest?: true; placeId?: string; ownerName?: string } | null | undefined): GuestPlace | null {
+  if (!endpoint || endpoint.guest !== true || !endpoint.placeId) return null;
+  return { ownerName: typeof endpoint.ownerName === "string" ? endpoint.ownerName.trim() : "" };
+}
+
+/** „Nest von {Name}" — the name a guest place carries in the header and on the Wolke card. */
+export function guestNestName(guest: GuestPlace, t: TFn): string {
+  return t("cloud.nestPage.guestName", { name: guest.ownerName });
+}
+
+/** 5675: the moment (ms) a leaving place is wiped, or null. */
+export function leavingUntil(settings: NestSettings | null | undefined): number | null {
+  const until = settings?.leaving?.until;
+  return typeof until === "number" && Number.isFinite(until) ? until : null;
+}
+
+/** „Freitag, 1. Januar" — weekday, day and month in the reader's language. */
+export function leavingDay(until: number, lang: string): string {
+  return new Intl.DateTimeFormat(lang || "de", { weekday: "long", day: "numeric", month: "long" }).format(new Date(until));
+}
+
+/** „1. Januar" — day and month in the reader's language. */
+export function leavingDate(until: number, lang: string): string {
+  return new Intl.DateTimeFormat(lang || "de", { day: "numeric", month: "long" }).format(new Date(until));
+}
+
+/** The fixed notice at the top of „Zustand" when the owner ended the place. */
+export function guestLeavingText(ownerName: string, until: number, t: TFn, lang = "de"): string {
+  return t("cloud.nestPage.guestLeaving", { name: ownerName, day: leavingDay(until, lang) });
+}
+
+/** The reasons the box „Braucht deine Aufmerksamkeit" lists — a place's end stands apart, fixed (5740). */
+export function boxReasons(reasons: readonly NestAttentionReason[]): NestAttentionReason[] {
+  return reasons.filter((r) => !r.key.startsWith("leaving:"));
+}
+
+/**
+ * 5740 item 6: a guest place leaves the guest's Nest list by itself once it is
+ * wiped — at its `until`, or when it stops answering its key after this device
+ * saw it leaving. `answer` is the kind of the last settings read, `seenUntil`
+ * the end this device noted before (null: never saw it leaving). A place that
+ * answers without `leaving` stays (the owner took the end back, or never set it).
+ */
+export function guestPlaceGone(answer: string, settingsUntil: number | null, seenUntil: number | null, now: number): boolean {
+  if (answer === "ok") return settingsUntil != null && now >= settingsUntil;
+  if (seenUntil == null) return false;
+  return now >= seenUntil || answer === "unauthorized" || answer === "notNest";
 }
 
 /** The box shows while one current reason is not among the hidden ones. */

@@ -292,6 +292,14 @@ export interface NestSettings {
   limitBytes: number | null;
   /** Physische Auslastung (Bytes). */
   usedBytes: number;
+  /**
+   * 5669: what this place may fill — on an own Nest the owner's room (limit −
+   * the guests' shares), on a guest place the guest's share. Missing on a Nest
+   * before 1.47. 5740: the guest's storage bar uses it as its cap.
+   */
+  ceilingBytes?: number | null;
+  /** 5675: a guest place its owner ended — read-only until `until` (ms), then wiped; null otherwise. */
+  leaving?: { until: number } | null;
   /** Freier Platz der Platte (Bytes) oder null. */
   diskFreeBytes: number | null;
   /** 4225v: the Nest's program version; missing on a Nest from before. */

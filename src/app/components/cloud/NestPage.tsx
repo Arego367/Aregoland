@@ -32,11 +32,24 @@
  * „Ausblenden" (5121): the box and the card's line go away until the set of
  * reasons gains something new; the hidden set is shared by all own devices
  * (5560, lib/nest/nest-attention-sync.ts).
+ *
+ * A guest place (5740, designer 5740f, sheet
+ * Designer/In-Bau/Nest-Gast-Ansicht-Fassung2-5740.html): an entry of the list
+ * that is a place on someone else's Nest (5738) is called „Nest von {Name}",
+ * shows no „Einstellungen" and no „Anrufe über dein Nest", measures its bar
+ * against its share (`ceilingBytes`), hears nothing of the owner's machine
+ * (only `full`), carries a fixed notice when the owner ended it („Wird am …
+ * gelöscht" on the card) and leaves the list by itself once wiped
+ * (`noteGuestPlace`). It never offers „Schlüssel übergeben".
  */
 import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { NEST_SEEN_EVENT, nestLastRoute, nestLastSeen, type NestAnswerRoute, type NestSeenState } from "@/app/lib/nest/nest-seen";
-import { attentionReasons, attentionShown, hostRows, hostSwitch, isHomeHost, prunedHidden, relayPortLines, relayView } from "./nest-state";
+import {
+  attentionReasons, attentionShown, boxReasons, guestLeavingText, guestNestName, guestPlaceOf, hostRows, hostSwitch, isHomeHost, leavingDate,
+  leavingUntil, prunedHidden, relayPortLines, relayView, type GuestPlace,
+} from "./nest-state";
+import { noteGuestPlace } from "@/app/lib/nest/nest-attention-notice";
 import {
   NEST_ATTENTION_HIDDEN_EVENT, nestAttentionKey, readNestHidden, readNestSeenReasons, writeNestHidden, writeNestSeenReasons,
 } from "@/app/lib/nest/nest-attention-sync";
@@ -112,7 +125,7 @@ export type NestDeviceState =
 const NEST_LIVE_MS = 15_000;
 
 /** Reads one Nest's state (GET /nest/settings) — `force` when a person opened it. */
-export function useNestDevice(url: string, force: boolean) {
+export function useNestDevice(url: string, force: boolean, endpoint?: NestDeviceEndpoint) {
   const transport = useMemo(() => getNestByteTransport(), []);
   const [state, setState] = useState<NestDeviceState>({ kind: "loading" });
   const [tick, setTick] = useState(0);
@@ -120,12 +133,15 @@ export function useNestDevice(url: string, force: boolean) {
   useEffect(() => {
     let alive = true;
     transport.fetchNestSettingsState(url, { force }).then((r) => {
+      // 5740: a guest place notes its end and leaves the list once wiped.
+      if (endpoint?.guest) noteGuestPlace(endpoint, r);
       if (!alive) return;
       if (r.kind === "ok") setState({ kind: "ok", settings: r.settings });
       else if (r.kind === "unreachable" && nestUrlBlockedByPage(url)) setState({ kind: "blocked" });
       else setState({ kind: r.kind });
     });
     return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the entry is read at the answer; its identity changes every render
   }, [transport, url, force, tick]);
   // 4307ak: while older files are being locked, the count is read again —
   // else it stood still until Wolke was opened anew.
@@ -145,10 +161,13 @@ function resealLeft(state: NestDeviceState): number {
   return Number(l.contents ?? l.objects ?? 0) || 0;
 }
 
-/** „412 GB belegt von 2 TB" — the limit, else the disk, else only the used part. */
-function usage(settings: NestSettings, t: (k: string, o?: Record<string, unknown>) => string) {
+/**
+ * „412 GB belegt von 2 TB" — the limit, else the disk, else only the used part.
+ * 5740: a guest place against its share (`ceilingBytes`), never the owner's disk.
+ */
+function usage(settings: NestSettings, t: (k: string, o?: Record<string, unknown>) => string, guest = false) {
   const used = settings.usedBytes || 0;
-  const cap = settings.limitBytes ?? settings.diskTotalBytes ?? null;
+  const cap = guest ? settings.ceilingBytes ?? null : settings.limitBytes ?? settings.diskTotalBytes ?? null;
   return {
     used,
     cap,
@@ -158,16 +177,19 @@ function usage(settings: NestSettings, t: (k: string, o?: Record<string, unknown
   };
 }
 
-/** The Nest's name: what it reports, else its address. */
-function nestName(state: NestDeviceState, endpoint: NestDeviceEndpoint) {
+/** The Nest's name: what it reports, else its address; a guest place „Nest von {Name}" (5740). */
+function nestName(state: NestDeviceState, endpoint: NestDeviceEndpoint, t: TFn) {
+  const guest = guestPlaceOf(endpoint);
+  if (guest) return guestNestName(guest, t);
   return state.kind === "ok" && state.settings.deviceName.trim() ? state.settings.deviceName.trim() : endpoint.url;
 }
 
 /** One state line for the card on the root. */
-function stateLine(state: NestDeviceState, t: (k: string, o?: Record<string, unknown>) => string): string {
+function stateLine(state: NestDeviceState, t: (k: string, o?: Record<string, unknown>) => string, guest = false): string {
   switch (state.kind) {
     case "loading": return t("settings.nestSettingsChecking");
-    case "unauthorized": return t("settings.nestKeyMissingTitle");
+    // 5740: a guest place has no key to hand over — it just does not answer.
+    case "unauthorized": return guest ? t("settings.nestSettingsUnreachable") : t("settings.nestKeyMissingTitle");
     case "refused": return t("settings.nestSettingsRefused");
     case "blocked": return t("settings.nestSettingsBlocked");
     case "notNest": return t("settings.nestSettingsNotNest");
@@ -176,9 +198,9 @@ function stateLine(state: NestDeviceState, t: (k: string, o?: Record<string, unk
       const s = state.settings;
       const parts = [t("settings.nestSettingsReachable")];
       if (s.version) parts.push(t("cloud.nestPage.version", { v: s.version }));
-      if (s.update?.available) parts.push(t("cloud.nestPage.updateReady"));
+      if (s.update?.available && !guest) parts.push(t("cloud.nestPage.updateReady"));
       // 4307h: a Nest from before keeps no content sealed at rest — it gets no files.
-      if (s.rest !== 1) parts.push(t("cloud.nestPage.restOutdated"));
+      if (s.rest !== 1 && !guest) parts.push(t("cloud.nestPage.restOutdated"));
       return parts.join(" · ");
     }
   }
@@ -243,10 +265,14 @@ function useNestQueue(url: string) {
  * reason this device saw go away drops out of it, so when it comes back it
  * counts as new.
  */
-function useNestAttention(nestId: string | null, url: string, settings: NestSettings | null, full: boolean) {
+function useNestAttention(nestId: string | null, url: string, settings: NestSettings | null, full: boolean, guest: GuestPlace | null = null) {
   const { t } = useTranslation();
   const nestKey = nestAttentionKey(nestId, url);
-  const reasons = useMemo(() => (settings ? attentionReasons(settings, full, t) : []), [settings, full, t]);
+  const guestName = guest?.ownerName ?? null;
+  const reasons = useMemo(
+    () => (settings ? attentionReasons(settings, full, t, Date.now(), guestName === null ? null : { ownerName: guestName }) : []),
+    [settings, full, t, guestName],
+  );
   const readHidden = useCallback(() => readNestHidden(nestKey, url), [nestKey, url]);
   const [hidden, setHidden] = useState<string[]>(readHidden);
   useEffect(() => {
@@ -264,9 +290,11 @@ function useNestAttention(nestId: string | null, url: string, settings: NestSett
     writeNestSeenReasons(nestKey, current);
     if (kept.length !== now.length) writeNestHidden(nestKey, kept);
   }, [settings, reasonKeys, nestKey, url]);
-  const shown = attentionShown(reasons, hidden);
+  // 5740: a place's end stands as its own fixed notice — never in the box, never hidden with it.
+  const box = useMemo(() => boxReasons(reasons), [reasons]);
+  const shown = attentionShown(box, hidden);
   const hide = useCallback(() => { writeNestHidden(nestKey, reasons.map((r) => r.key)); }, [nestKey, reasons]);
-  return { reasons, shown, hide };
+  return { reasons: box, shown, hide };
 }
 
 /**
@@ -310,15 +338,18 @@ function formatUpdateAt(iso: string | null, t: TFn): string | null {
 
 export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: NestDeviceEndpoint; onOpen: () => void; current?: boolean }) {
   const { t } = useTranslation();
-  const { state } = useNestDevice(endpoint.url, false);
+  const { state } = useNestDevice(endpoint.url, false, endpoint);
   const seen = useNestSeen(nestIdOf(endpoint, state));
-  const name = nestName(state, endpoint);
-  const u = state.kind === "ok" ? usage(state.settings, t) : null;
+  const guest = guestPlaceOf(endpoint);
+  const name = nestName(state, endpoint, t);
+  const u = state.kind === "ok" ? usage(state.settings, t, !!guest) : null;
+  // 5740: a guest place its owner ended — „Wird am 1. Januar gelöscht".
+  const until = guest && state.kind === "ok" ? leavingUntil(state.settings) : null;
   // Not answering now: when it last did (4225av).
   const lastSeen = state.kind !== "ok" && state.kind !== "loading" ? nestSeenText(seen, t) : null;
   // 5121: the reasons of the page's box turn the line into „Braucht deine Aufmerksamkeit".
   const queue = useNestQueue(endpoint.url);
-  const attention = useNestAttention(nestIdOf(endpoint, state), endpoint.url, state.kind === "ok" ? state.settings : null, !!queue.full);
+  const attention = useNestAttention(nestIdOf(endpoint, state), endpoint.url, state.kind === "ok" ? state.settings : null, !!queue.full, guest);
   return (
     <button
       type="button"
@@ -331,11 +362,15 @@ export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: 
         <SectionTile icon={Server} tone="teal" />
         <div className="flex-1 min-w-0">
           <div className="font-medium text-fg truncate">{name}</div>
-          {attention.shown ? (
+          {until != null ? (
+            <div className="text-xs truncate text-warning font-medium" data-nest-guest-leaving="">
+              {t("cloud.nestPage.guestDeleteOn", { date: leavingDate(until, i18n.language) })}
+            </div>
+          ) : attention.shown ? (
             <div className="text-xs truncate text-warning font-medium">{t("cloud.nestPage.attentionTitle")}</div>
           ) : (
             <div className={`text-xs truncate ${state.kind === "ok" || state.kind === "loading" ? "text-fg-muted" : "text-warning"}`}>
-              {[stateLine(state, t), lastSeen].filter(Boolean).join(" · ")}
+              {[stateLine(state, t, !!guest), lastSeen].filter(Boolean).join(" · ")}
             </div>
           )}
           {/* 4307ak: its own line, wrapped — in the state line it was cut off. */}
@@ -372,7 +407,9 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   onRemoved: () => void;
 }) {
   const { t } = useTranslation();
-  const { state, setState, refresh, transport } = useNestDevice(endpoint.url, true);
+  const { state, setState, refresh, transport } = useNestDevice(endpoint.url, true, endpoint);
+  // 5740: a place on someone else's Nest — no owner controls, its share, its end.
+  const guest = guestPlaceOf(endpoint);
   // 4239aj: a folder round fills the Nest — its numbers follow the round's
   // announcements, at most every NEST_LIVE_MS, instead of only at the next visit.
   useEffect(() => {
@@ -388,7 +425,8 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   }, [refresh]);
   const pageSeenText = nestSeenText(useNestSeen(nestIdOf(endpoint, state)), t);
   const settings = state.kind === "ok" ? state.settings : null;
-  const name = nestName(state, endpoint);
+  const name = nestName(state, endpoint, t);
+  const until = guest ? leavingUntil(settings) : null;
 
   // Name + limit: filled once from the first answer, then the person's input.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
@@ -423,7 +461,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   // Full Nest + waiting files (2916d), live.
   const queue = useNestQueue(endpoint.url);
   // 5121: „Braucht deine Aufmerksamkeit", „Verbindung", Einstellungen closed.
-  const attention = useNestAttention(nestIdOf(endpoint, state), endpoint.url, settings, !!queue.full);
+  const attention = useNestAttention(nestIdOf(endpoint, state), endpoint.url, settings, !!queue.full, guest);
   const route = useNestRoute(endpoint.url);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -546,7 +584,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
     onRemoved();
   };
 
-  const u = settings ? usage(settings, t) : null;
+  const u = settings ? usage(settings, t, !!guest) : null;
   const up = settings?.update ?? null;
   const dayName = (d: number) => t(`cloud.nestPage.day.${DAY_KEYS[Math.min(7, Math.max(1, d)) - 1]}`);
 
@@ -607,6 +645,15 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
               <h2 id="nest-page-state" className="text-sm font-medium text-fg">{t("cloud.nestPage.stateTitle")}</h2>
             </div>
 
+            {/* 5740: the owner ended this guest place — fixed, not hideable, at the top. */}
+            {guest && until != null && (
+              <div data-nest-guest-leaving="">
+                <NoticeBox tone="warning" icon={<TriangleAlert size={16} />}>
+                  {guestLeavingText(guest.ownerName, until, t, i18n.language)}
+                </NoticeBox>
+              </div>
+            )}
+
             {/* 5121/5352: „Braucht deine Aufmerksamkeit" — the reasons as full-width lines, „Ausblenden" in the
                 title row, „Jetzt aktualisieren" below only while a version waits. */}
             {attention.shown && (
@@ -642,7 +689,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                   <span className="text-sm font-medium text-fg">{t("settings.nestSettingsReachable")}</span>
                   <span className="ms-auto text-xs text-fg-muted">{t("cloud.nestPage.lastSeenNow")}</span>
                 </div>
-              ) : state.kind === "unauthorized" ? (
+              ) : state.kind === "unauthorized" && !guest ? (
                 <StatusCard
                   tone="danger"
                   icon={<TriangleAlert size={20} aria-hidden="true" />}
@@ -668,7 +715,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
               )}
             </LiveRegion>
 
-            {state.kind === "unauthorized" && handResult !== "not_own" && (
+            {state.kind === "unauthorized" && !guest && handResult !== "not_own" && (
               <div className="space-y-1">
                 <Button variant="primary" size="sm" onClick={handOver} disabled={handing}>
                   {handing ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
@@ -738,7 +785,8 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
             </LiveRegion>
           </section>
 
-          {/* ── 2. Einstellungen — collapsible, closed (5121) ── */}
+          {/* ── 2. Einstellungen — collapsible, closed (5121); none on a guest place (5740) ── */}
+          {!guest && (
           <CollapsibleSection
             variant="card"
             title={t("cloud.nestPage.settings")}
@@ -880,9 +928,10 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
               </div>
             </div>
           </CollapsibleSection>
+          )}
 
-          {/* ── 5584: Anrufe über dein Nest — collapsible, closed (card 10.74) ── */}
-          {settings?.relay && relay && (
+          {/* ── 5584: Anrufe über dein Nest — collapsible, closed (card 10.74); none on a guest place (5740) ── */}
+          {settings?.relay && relay && !guest && (
             <CollapsibleSection
               variant="card"
               title={t("cloud.nestPage.relayTitle")}
