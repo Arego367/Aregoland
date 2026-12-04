@@ -12,7 +12,9 @@
 //   5. a rotated account secret → sealed again with it
 //   6. a new key → sealed to the new key; the old words no longer open it
 //   7. a refused write leaves the memo, so the next try deposits again
-//   8. a separated profile active → nothing (only the main copy is built)
+//   8. a separated profile active (its own keys under the same names) → its
+//      own copy: tag over its key, content `profile` = its id, opens with its
+//      words; a new key of the profile → a new tag that replaces the old one
 //
 // Runs as:  npx tsx tests/recovery-copy-deposit.smoke.mjs
 
@@ -45,7 +47,7 @@ const { EUDI_HASH_KEY } = await import("../src/app/auth/identity.ts");
 const { setAccountSecret } = await import("../src/app/auth/account-secret.ts");
 const { ACCOUNT_PROOF_FP_KEY } = await import("../src/app/auth/account-proof-fp.ts");
 const { newRecoveryKey, openRecoveryCopy } = await import("../src/app/lib/crypto/recovery-key.ts");
-const { depositRecoveryCopyIfStale, mainCopyTag } = await import("../src/app/auth/recovery-copy-deposit.ts");
+const { depositRecoveryCopyIfStale, mainCopyTag, profileCopyTag } = await import("../src/app/auth/recovery-copy-deposit.ts");
 
 let failed = 0;
 function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
@@ -109,11 +111,24 @@ ok(await depositRecoveryCopyIfStale() === "failed" && posts.length === 5, "7. a 
 answerOk = true;
 ok(await depositRecoveryCopyIfStale() === "deposited" && posts.length === 6, "7. the next try deposits again");
 
-// ── 8 ──
+// ── 8 ── the profile switch swaps every aregoland_* key: own record, secret, Nest, memo
 store.set("aregoland_active_profile_id", "separated-profile-1");
 store.set("aregoland_profiles", JSON.stringify([{ id: "separated-profile-1", isSeparated: true }]));
+store.delete("aregoland_recovery_copy_deposited");
+setAccountSecret("secret-prof-" + "d".repeat(32));
 store.set("aregoland_nest_endpoints", JSON.stringify([{ url: "https://d.example:8765", deviceId: "nest4" }]));
-ok(await depositRecoveryCopyIfStale() === "nothing" && posts.length === 6, "8. a separated profile active: nothing");
+const kp = await newRecoveryKey();
+store.set(ACCOUNT_PROOF_FP_KEY, recordOf(kp));
+ok(await depositRecoveryCopyIfStale() === "deposited" && posts.length === 7, "8. a separated profile: its own copy");
+const p8 = posts[6];
+ok(p8.tag === await profileCopyTag(kp.publicKey) && p8.tag !== await mainCopyTag(HASH) && !p8.replaces, "8. under a tag over its own key, not the main one");
+const c8 = JSON.parse(await openRecoveryCopy(kp.words.join(" "), kp.record, p8.blob));
+ok(c8.profile === "separated-profile-1" && c8.account_secret.startsWith("secret-prof-") && c8.nest[0] === "https://d.example:8765", "8. it opens with the profile's words to its secret, Nest, id");
+ok(await depositRecoveryCopyIfStale() === "current" && posts.length === 7, "8. nothing changed: no second deposit");
+const kp2 = await newRecoveryKey();
+store.set(ACCOUNT_PROOF_FP_KEY, recordOf(kp2));
+ok(await depositRecoveryCopyIfStale() === "deposited" && posts.length === 8, "8. a new key of the profile: sealed again");
+ok(posts[7].tag === await profileCopyTag(kp2.publicKey) && posts[7].replaces === p8.tag, "8. a new tag that replaces the old one");
 store.delete("aregoland_active_profile_id");
 
 if (failed) { console.error(`\n${failed} check(s) FAILED`); process.exit(1); }

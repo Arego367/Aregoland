@@ -224,16 +224,17 @@ export interface OpenedCopy {
 }
 
 /**
- * Opens the main copy with what the person typed or scanned (7 words or the QR
- * text). null when no copy opens with it — another key looks the same as a
- * damaged copy.
+ * Opens the copy that belongs to what the person typed or scanned (7 words or
+ * the QR text): the main profile's or a separated profile's — each is sealed
+ * to its own key, `profile` says which ("main" or the profile's id). null when
+ * no copy opens with it — another key looks the same as a damaged copy.
  */
 export async function openFetchedRecoveryCopy(text: string, copies: FetchedCopy[]): Promise<OpenedCopy | null> {
   for (const copy of copies) {
     if (!copy.kdf) continue;
     try {
       const content = JSON.parse(await openRecoveryCopy(text, copy.kdf, copy.blob)) as OpenedCopy;
-      if (content && content.v === 1 && typeof content.account_secret === "string" && content.profile === "main") return content;
+      if (content && content.v === 1 && typeof content.account_secret === "string" && typeof content.profile === "string") return content;
     } catch { /* another key or damaged: try the next */ }
   }
   return null;

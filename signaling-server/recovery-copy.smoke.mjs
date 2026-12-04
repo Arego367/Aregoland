@@ -14,6 +14,9 @@
 //      own hash is used) — the row lands under ITS account, never ours.
 //   6. a storage device (Nest) → 403 not_own_device.
 //   7. more than 16 tags → 409; replacing a held tag still goes.
+//   7b. `replaces` (5356bl): a new tag with the old one named takes its row's
+//      place even at 16; naming the same tag or a malformed one → 400; another
+//      account's tag is never touched.
 //   8. a suspension flag with proof_v 2 is signed with `v2` at the end: the
 //      check hands proof_v 2 back; the same flag without the mark, or one
 //      signed without `v2` but sent as 2, fails; proof_v 3 → 400; an old flag
@@ -88,12 +91,12 @@ function blobOf({ len = LEN, version = 1 } = {}) {
 }
 // Mirror of the app's deposit: signature over `<id>recovery_copy<hash><tag><sha256 hex><ts>`.
 const KDF = { alg: 'argon2id', v: 19, m: 65536, t: 3, p: 4, salt: 'dhe3G52caqYF-q1ZGzgdbQ' };
-async function deposit(dev, hash, tag, bytes, { breakSig = false, signedBytes = null, blobText = null, kdf = KDF } = {}) {
+async function deposit(dev, hash, tag, bytes, { breakSig = false, signedBytes = null, blobText = null, kdf = KDF, replaces } = {}) {
   const timestamp = new Date().toISOString();
   const digest = createHash('sha256').update(signedBytes ?? bytes).digest('hex');
   const signature = await sign(dev.priv, dev.id + 'recovery_copy' + hash + tag + digest + timestamp);
   return post('/identity/recovery-copy', {
-    device_id: dev.id, tag, blob: blobText ?? Buffer.from(bytes).toString('base64url'), kdf,
+    device_id: dev.id, tag, blob: blobText ?? Buffer.from(bytes).toString('base64url'), kdf, ...(replaces !== undefined ? { replaces } : {}),
     signature: breakSig ? 'AAAA' + signature.slice(4) : signature, timestamp, public_key_jwk: dev.jwk,
   });
 }
@@ -152,7 +155,7 @@ try {
   check(rx.status === 403, `5 signed over our hash by a device of another account → 403 (${rx.status})`);
   check(rows(HASH)[0].blob === second.toString('base64url'), '5 our copy untouched');
   const xBlob = blobOf();
-  check((await deposit(X, OTHER, TAG, xBlob)).status === 200, '5 X deposits under its own account');
+  check((await deposit(X, OTHER, 'tagOtherAccount_0001', xBlob)).status === 200, '5 X deposits under its own account');
   check(rows(OTHER).length === 1, '5 the row lands under X\'s account');
 
   console.log('--- 6) a storage device ---');
@@ -172,6 +175,16 @@ try {
   const r7 = await deposit(A, HASH, 'tagProfile_99999999', blobOf());
   check(r7.status === 409 && r7.json?.error === 'too_many_copies', `7 the 17th → 409 too_many_copies (${r7.status})`);
   check((await deposit(A, HASH, TAG, blobOf())).status === 200, '7 replacing a held tag still goes');
+  const OLD = 'tagProfile_00000001';
+  const NEW = 'tagProfileNewKey_0001';
+  const r7b = await deposit(A, HASH, NEW, blobOf(), { replaces: OLD });
+  check(r7b.status === 200, `7b a new tag replacing a held one goes even at 16 (${r7b.status})`);
+  check(rows(HASH).some((r) => r.tag === NEW) && !rows(HASH).some((r) => r.tag === OLD) && rows(HASH).length === 16, '7b the old row is gone, the new one stands');
+  check((await deposit(A, HASH, NEW, blobOf(), { replaces: NEW })).status === 400, '7b naming the same tag → 400');
+  check((await deposit(A, HASH, NEW, blobOf(), { replaces: 'bad tag!' })).status === 400, '7b a malformed one → 400');
+  check((await deposit(A, HASH, NEW, blobOf(), { replaces: TAG.replace('0001', '0009') + '' })).status === 200, '7b naming a tag the account does not hold changes nothing else');
+  const xTag = rows(OTHER)[0]?.tag;
+  check((await deposit(A, HASH, NEW, blobOf(), { replaces: xTag })).status === 200 && rows(OTHER).length === 1, '7b another account\'s tag is never touched');
 
   console.log('--- 8) the v:2 mark of a suspension ---');
   const FP = 'c'.repeat(64);

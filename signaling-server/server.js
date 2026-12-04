@@ -29572,7 +29572,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   }
 
   // ── POST /identity/recovery-copy — 5356aw ───────────────────────────────────
-  // Body: { device_id, tag, blob, signature?, timestamp?, public_key_jwk? }.
+  // Body: { device_id, tag, blob, kdf, replaces?, signature?, timestamp?, public_key_jwk? }.
+  // `replaces` (5356bl): the tag this device deposited under before (a separated
+  // profile's tag changes with its key) — that row of the same account goes.
   // An own device of an account (not a storage device) deposits the sealed
   // recovery copy of its profile under an opaque tag; a newer one replaces the
   // older under the same tag. `blob` is base64url of exactly RECOVERY_COPY_LEN
@@ -29582,7 +29584,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // At most RECOVERY_COPY_MAX_TAGS tags per account (one per profile).
   if (req.method === 'POST' && req.url === '/identity/recovery-copy') {
     try {
-      const { device_id, tag, blob, kdf, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
+      const { device_id, tag, blob, kdf, replaces, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
       const id = typeof device_id === 'string' ? sanitizeId(device_id) : null;
       const kdfText = recoveryKdfText(kdf);
       const tagOk = typeof tag === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(tag);
@@ -29591,7 +29593,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const formOk = !!bytes && bytes.length === RECOVERY_COPY_LEN && bytes[0] === 1
         && bytes.toString('base64url') === blob;
       const hash = id ? findEudiHashForDeviceId(id) : null;
-      if (!id || !tagOk || !formOk || !kdfText || !hash) {
+      // 5356bl: a separated profile's tag follows its key; the tag it deposited
+      // under before goes with the new copy (never another account's row).
+      const replacesOk = replaces === undefined || replaces === null
+        || (typeof replaces === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(replaces) && replaces !== tag);
+      if (!id || !tagOk || !formOk || !kdfText || !replacesOk || !hash) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_request' }));
         return;
@@ -29614,7 +29620,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const tags = db.exec(`SELECT tag FROM account_recovery_copy WHERE eudi_hash = ?`, [hash]);
-      const held = tags.length ? tags[0].values.map((r) => r[0]) : [];
+      const held = (tags.length ? tags[0].values.map((r) => r[0]) : []).filter((t) => t !== replaces);
       if (!held.includes(tag) && held.length >= RECOVERY_COPY_MAX_TAGS) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'too_many_copies' }));
@@ -29624,6 +29630,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         `INSERT OR REPLACE INTO account_recovery_copy (eudi_hash, tag, blob, set_at, kdf) VALUES (?, ?, ?, ?, ?)`,
         [hash, tag, blob, new Date().toISOString(), kdfText]
       );
+      if (typeof replaces === 'string') {
+        db.run(`DELETE FROM account_recovery_copy WHERE eudi_hash = ? AND tag = ?`, [hash, replaces]);
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {

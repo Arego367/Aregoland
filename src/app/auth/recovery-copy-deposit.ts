@@ -7,21 +7,30 @@
  * or the QR code open it (`openRecoveryCopy`); the server stores 4190 bytes it
  * cannot read (`POST /identity/recovery-copy`, 5356aw).
  *
- * WHO DEPOSITS: every device of the account that runs the main identity and
- * holds the account secret. It needs only the public half, so any own device
+ * WHO DEPOSITS: every device of the account, for the profile active on it, that
+ * holds the secret. It needs only the public half, so any own device
  * seals again when what it would deposit changed — a new key (made, renewed or
  * a pending one in force), a rotated account secret, other Nest addresses. A
  * memo per device (a hash of key and content) says what this device last
  * deposited; it deposits only on a change, so a device that is still on an old
  * secret stops as soon as it has it and deposits the new one then.
  *
- * WHAT IT HOLDS: `{v:1, account_secret, nest:[urls], profile:"main"}`. The main
- * profile's copy only; a separated profile's copy is not built yet.
+ * WHAT IT HOLDS: `{v:1, account_secret, nest:[urls], profile}` — `profile` is
+ * "main" or the separated profile's id. While a profile is active, every
+ * `aregoland_*` key on the device is that profile's (`profiles.ts`): its own
+ * record v:2, its own secret, its own Nest addresses — so the same path
+ * deposits each profile's copy, sealed to that profile's own key (5356bl).
  *
- * THE TAG: one row per profile under an opaque tag. The main copy's tag is a
- * hash over the account's anchor, so every device writes the same row (the
- * server could compute it — and learns only „this is the main copy", which
- * every account has).
+ * THE TAG: one row per profile under an opaque tag.
+ *  - main: a hash over the account's anchor, so every device writes the same
+ *    row (the server could compute it — and learns only „this is the main
+ *    copy", which every account has);
+ *  - a separated profile: a hash over the profile's recovery PUBLIC key, which
+ *    every device of the profile holds and the server never sees (it knows
+ *    only the fingerprint, under another domain) — so it cannot tie the row to
+ *    the profile. A new key gives a new tag; the device names the tag it last
+ *    deposited under (`replaces`) and the server drops that row, so no copy
+ *    sealed to an old key stays behind.
  */
 
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
@@ -41,6 +50,7 @@ export const RECOVERY_COPY_DEPOSITED_KEY = localKey("aregoland_recovery_copy_dep
 });
 
 const DOMAIN_TAG = "aregoland/recovery-copy-tag/v1|main|";
+const DOMAIN_PROFILE_TAG = "aregoland/recovery-copy-tag/v1|profile|";
 const DOMAIN_MEMO = "aregoland/recovery-copy-memo/v1|";
 
 async function sha256(text: string): Promise<Uint8Array> {
@@ -60,17 +70,33 @@ export async function mainCopyTag(eudiHash: string): Promise<string> {
   return b64url(await sha256(DOMAIN_TAG + eudiHash)).slice(0, 43);
 }
 
+/** A separated profile's tag: over its recovery public key (base64url raw). */
+export async function profileCopyTag(publicKey: string): Promise<string> {
+  return b64url(await sha256(DOMAIN_PROFILE_TAG + publicKey)).slice(0, 43);
+}
+
 /**
- * The content of the main copy as text, keys in a fixed order and the
+ * The content of the active profile's copy as text, keys in a fixed order and the
  * addresses sorted, so the same state always gives the same text. null when
- * this device has nothing to deposit (another profile active, no secret).
+ * this device has nothing to deposit (no secret).
  */
 export function recoveryCopyContent(): string | null {
-  if (activeSignalIdentityId() !== null) return null;
   const secret = getAccountSecret();
   if (!secret) return null;
   const nest = Array.from(new Set(getNestByteTransport().getEndpoints().map((e) => e.url))).sort();
-  return JSON.stringify({ v: 1, account_secret: secret, nest, profile: "main" });
+  return JSON.stringify({ v: 1, account_secret: secret, nest, profile: activeSignalIdentityId() ?? "main" });
+}
+
+interface DepositMemo { memo: string; tag: string }
+
+function readMemo(): DepositMemo | null {
+  const raw = readLocal(RECOVERY_COPY_DEPOSITED_KEY);
+  if (!raw) return null;
+  try {
+    const m = JSON.parse(raw) as DepositMemo;
+    if (m && typeof m.memo === "string" && typeof m.tag === "string") return m;
+  } catch { /* the plain memo of 5356ax */ }
+  return { memo: raw, tag: "" };
 }
 
 export type DepositOutcome = "deposited" | "current" | "nothing" | "failed";
@@ -103,7 +129,8 @@ async function depositOnce(): Promise<DepositOutcome> {
   const content = recoveryCopyContent();
   if (!rec || rec.v !== 2 || !identity || !eudiHash || content === null) return "nothing";
   const memo = hex(await sha256(DOMAIN_MEMO + rec.pub + "|" + JSON.stringify(rec.kdf) + "|" + content));
-  if (readLocal(RECOVERY_COPY_DEPOSITED_KEY) === memo) return "current";
+  const last = readMemo();
+  if (last?.memo === memo) return "current";
 
   let blob: string;
   try {
@@ -111,7 +138,8 @@ async function depositOnce(): Promise<DepositOutcome> {
   } catch {
     return "failed"; // e.g. more addresses than fit; the server keeps the older copy
   }
-  const tag = await mainCopyTag(eudiHash);
+  const tag = activeSignalIdentityId() === null ? await mainCopyTag(eudiHash) : await profileCopyTag(rec.pub);
+  const replaces = last && last.tag && last.tag !== tag ? last.tag : undefined;
   const token = getSessionToken();
   let proof: { signature?: string; timestamp?: string } = {};
   if (!token) {
@@ -129,13 +157,13 @@ async function depositOnce(): Promise<DepositOutcome> {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token ? { "x-session-token": token } : {}) },
       // 5356bf: the record rides along — a new device needs it to open the copy with the words.
-      body: JSON.stringify({ device_id: identity.deviceId, public_key_jwk: identity.publicKeyJwk, tag, blob, kdf: rec.kdf, ...proof }),
+      body: JSON.stringify({ device_id: identity.deviceId, public_key_jwk: identity.publicKeyJwk, tag, blob, kdf: rec.kdf, ...(replaces ? { replaces } : {}), ...proof }),
     });
     if (!resp.ok) return "failed";
   } catch {
     return "failed";
   }
-  writeLocal(RECOVERY_COPY_DEPOSITED_KEY, memo); // refused: deposits again next time
+  writeLocal(RECOVERY_COPY_DEPOSITED_KEY, JSON.stringify({ memo, tag })); // refused: deposits again next time
   return "deposited";
 }
 
