@@ -55,11 +55,15 @@
 # wo die Zertifizierungsstelle den Server nicht erreicht (lokales Netz), ebenso
 # `AREGOLAND_HOUSE_LINE_CERT` und `AREGOLAND_HOUSE_LINE_KEY` für die Haus-Leitung
 # (ohne sie nimmt eine Haus-Leitung unter dem Video-Namen dessen Zertifikat).
-# Es erneuert sich nicht selbst. `AREGOLAND_ACME_SERVER` nennt ein anderes
-# ACME-Verzeichnis; `AREGOLAND_ACME_EAB_KID` + `AREGOLAND_ACME_EAB_HMAC_KEY` geben
-# das Konto (EAB) mit, wenn die Zertifizierungsstelle eines verlangt (sonst fragt
-# er danach). Zertifikate von früher (Let's Encrypt) wechseln bei jedem Lauf,
-# auch dem täglichen, zu Actalis (5760).
+# Es erneuert sich nicht selbst. Vor dem ersten Zertifikat zeigt er eine kurze
+# Liste bekannter ACME-Anbieter; Enter = Actalis, sonst die ACME-Adresse des
+# eigenen Anbieters (5760bb, auf eigene Verantwortung; gemerkt in
+# /etc/aregoland-node/acme-server). `AREGOLAND_ACME_SERVER` setzt sie ohne
+# Frage; `AREGOLAND_ACME_EAB_KID` + `AREGOLAND_ACME_EAB_HMAC_KEY` geben das Konto
+# (EAB) mit, wenn der Anbieter eines verlangt (sonst fragt er danach). Ohne
+# Zertifikat richtet er den Knoten trotzdem ein, ohne Video und Haus-Leitung,
+# und sagt, wie man es nachholt (5760be). Zertifikate von früher (Let's Encrypt)
+# wechseln bei jedem Lauf, auch dem täglichen, zum gewählten Anbieter (5760).
 #
 # `--update` (der tägliche Lauf): nur Schritt 1 + Dienst neu starten — außer der
 # Knoten wurde aus seinem Haus entfernt: dann fällt sein versiegelter Schlüssel (3510cn).
@@ -110,12 +114,79 @@ ask_tty() { # $1 prompt, $2 env name, $3 = "secret" to hide the input
 # longer from Let's Encrypt. Still ACME through certbot from the package
 # manager, no e-mail address, http-01 on port 80, renewed by certbot's own
 # timer against the server written into the certificate's renewal file.
-# AREGOLAND_ACME_SERVER names another ACME directory (a test rig).
-ACME_SERVER="${AREGOLAND_ACME_SERVER:-https://acme-api.actalis.com/acme/directory}"
-ACME_CA="Actalis"
-if [[ "$ACME_SERVER" != "https://acme-api.actalis.com/acme/directory" ]]; then
-  ACME_CA="${ACME_SERVER#https://}"; ACME_CA="${ACME_CA%%/*}"
-fi
+# 5760bb (Aras, questions 1313/1314): Actalis is only the default — before the
+# first certificate the installer shows a short list of known ACME providers
+# and the owner may enter any ACME directory instead (Enter = Actalis); a
+# provider he picks is his own responsibility, we do not check where it sits.
+# The choice is kept in $ACME_FILE (root only) so later runs and the daily
+# update stay with it; AREGOLAND_ACME_SERVER sets it without asking and
+# replaces a kept one (the certificates then move there, see move_certs).
+ACME_ACTALIS="https://acme-api.actalis.com/acme/directory"
+ACME_FILE="$CONFDIR/acme-server"
+ACME_CHOSEN=0
+ACME_SERVER=""
+if [[ -s "$ACME_FILE" ]]; then ACME_SERVER="$(head -n1 "$ACME_FILE")"; ACME_CHOSEN=1; fi
+# A given AREGOLAND_ACME_SERVER goes through acme_choose (checked, kept).
+[[ -n "${AREGOLAND_ACME_SERVER:-}" ]] && ACME_CHOSEN=0
+[[ -n "$ACME_SERVER" ]] || ACME_SERVER="$ACME_ACTALIS"
+acme_name() { # the provider's name for the installer's sentences
+  case "$ACME_SERVER" in
+    "$ACME_ACTALIS") ACME_CA="Actalis"; ACME_EU=" (EU)";;
+    https://acme-v02.api.letsencrypt.org/*) ACME_CA="Let's Encrypt"; ACME_EU="";;
+    https://acme.zerossl.com/*) ACME_CA="ZeroSSL"; ACME_EU="";;
+    https://dv.acme-v02.api.pki.goog/*) ACME_CA="Google Trust Services"; ACME_EU="";;
+    *) ACME_CA="${ACME_SERVER#https://}"; ACME_CA="${ACME_CA%%/*}"; ACME_EU="";;
+  esac
+}
+acme_name
+# The list Aras asked for (5760ba): known providers, seat, free or paid, account
+# needed — EU ones first; outside the EU said plainly (helfer 5760ap/as/av,
+# read 4 Dec 2026). Every other ACME directory may be entered too.
+acme_list() {
+  say ""
+  say "Zertifikat: Die Namen dieses Servers brauchen ein Zertifikat von einem ACME-Anbieter."
+  say "       Voreingestellt ist Actalis. Du kannst jeden anderen ACME-Anbieter eintragen — für ihn"
+  say "       bist dann du verantwortlich. Bekannte Anbieter:"
+  say "       In der EU:"
+  say "         Actalis (Italien)        kostenlos, Kundenkonto nötig (Key ID + HMAC Key)"
+  say "                                  $ACME_ACTALIS"
+  say "         Certum (Polen)           kostenpflichtig (ab 25 €), Kauf und Kundenkonto nötig"
+  say "         HARICA (Griechenland)    nur für geprüfte Organisationen"
+  say "       Außerhalb der EU — Name und IP-Adresse dieses Servers gehen dann aus der EU;"
+  say "       dafür bist du selbst verantwortlich:"
+  say "         Let's Encrypt (USA)      kostenlos, kein Konto nötig"
+  say "                                  https://acme-v02.api.letsencrypt.org/directory"
+  say "         ZeroSSL (Sitz nicht belegt)  kostenlos, Konto nötig (Key ID + HMAC Key)"
+  say "                                  https://acme.zerossl.com/v2/DV90"
+  say "         Google Trust Services (USA/Irland)  kostenlos, Google-Cloud-Projekt nötig"
+  say "                                  https://dv.acme-v02.api.pki.goog/directory"
+  say "         SSL.com (USA), Sectigo (Großbritannien)  kostenpflichtig, Konto nötig"
+}
+# Asked once, before the first certificate; never on the daily update.
+acme_choose() {
+  [[ "$ACME_CHOSEN" -eq 1 ]] && return 0
+  ACME_CHOSEN=1
+  acme_list
+  local v
+  v="$(ask_tty 'ACME-Adresse deines Anbieters (Enter = Actalis): ' AREGOLAND_ACME_SERVER)"
+  v="${v//[[:space:]]/}"
+  if [[ -n "$v" ]] && ! [[ "$v" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$ ]]; then
+    say "Zertifikat: „$v“ ist keine https-Adresse — nehme Actalis."
+    v=""
+  fi
+  ACME_SERVER="${v:-$ACME_ACTALIS}"
+  acme_name
+  mkdir -p "$CONFDIR"
+  ( umask 077; printf '%s\n' "$ACME_SERVER" > "$ACME_FILE" )
+  say "Zertifikat: Anbieter ist $ACME_CA."
+}
+# 5760be (Aras, question 1315): without a certificate the node is still set up,
+# only without what needs one — said with how to get one later.
+cert_later() { # $1 = what stays off
+  say "       $1 bleibt aus. Später nachholen: den Installer noch einmal starten und dabei den"
+  say "       Anbieter und, wenn er ein Konto verlangt, Key ID und HMAC Key eingeben (oder"
+  say "       AREGOLAND_ACME_SERVER, AREGOLAND_ACME_EAB_KID, AREGOLAND_ACME_EAB_HMAC_KEY setzen)."
+}
 ACME_HOOKS=" /usr/local/sbin/aregoland-node-cert /usr/local/sbin/aregoland-node-line-cert "
 
 # One certificate for one name ($1) from $ACME_SERVER, its renewal through the
@@ -129,6 +200,7 @@ ACME_HOOKS=" /usr/local/sbin/aregoland-node-cert /usr/local/sbin/aregoland-node-
 # renewal. 0 = the certificate lies in /etc/letsencrypt/live/<name>/.
 acme_cert() {
   local name="$1" hook="$2" mode="${3:-}" out kid hmac ini rc
+  [[ "$mode" == "noask" ]] || acme_choose
   local cmd=(certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email
     --server "$ACME_SERVER" --preferred-challenges http --cert-name "$name" -d "$name" --deploy-hook "$hook")
   local conf="$R/etc/letsencrypt/renewal/$name.conf"
@@ -139,8 +211,8 @@ acme_cert() {
     if [[ "$rc" -eq 0 ]]; then [[ -f "$R/etc/letsencrypt/live/$name/fullchain.pem" ]]; return; fi
     grep -qiE 'externalAccountRequired|external account' <<< "$out" || return 1
     [[ "$mode" == "noask" ]] && return 1
-    say "Zertifikat: $ACME_CA will ein Konto (EAB). Im Kundenbereich von $ACME_CA unter „ACME Credentials“"
-    say "       stehen „Key ID“ und „HMAC Key“ — hier eingeben (leer = ohne Zertifikat weiter)."
+    say "Zertifikat: $ACME_CA will ein Konto (EAB). In deinem Kundenbereich bei $ACME_CA (bei Actalis unter"
+    say "       „ACME Credentials“) stehen „Key ID“ und „HMAC Key“ — hier eingeben (leer = ohne Zertifikat weiter)."
     kid="$(ask_tty 'EAB Key ID: ' AREGOLAND_ACME_EAB_KID)"
     [[ -n "$kid" ]] && hmac="$(ask_tty 'EAB HMAC Key: ' AREGOLAND_ACME_EAB_HMAC_KEY secret)"
     [[ -n "$kid" && -n "$hmac" ]] || return 1
@@ -161,13 +233,14 @@ move_certs() { # $1 = "noask" on the daily update
   local conf name hook
   for conf in "$R"/etc/letsencrypt/renewal/*.conf; do
     [[ -f "$conf" ]] || continue
-    grep -qxF "server = $ACME_SERVER" "$conf" && continue
     hook="$(sed -n 's/^renew_hook = //p' "$conf")"
     [[ -n "$hook" && "$ACME_HOOKS" == *" $hook "* ]] || continue
+    [[ "${1:-}" == "noask" ]] || acme_choose
+    grep -qxF "server = $ACME_SERVER" "$conf" && continue
     name="$(basename "$conf" .conf)"
     if acme_cert "$name" "$hook" "${1:-}"; then
       "$R$hook" || true
-      say "Zertifikat für $name: kommt jetzt von $ACME_CA (EU)."
+      say "Zertifikat für $name: kommt jetzt von $ACME_CA$ACME_EU."
     else
       say "Zertifikat für $name: der Wechsel zu $ACME_CA ging (noch) nicht — das bisherige bleibt und erneuert sich weiter."
     fi
@@ -472,11 +545,13 @@ chown $NODE_USER:$NODE_USER "$TLS_DIR" "$TLS_DIR/cert.pem" "$TLS_DIR/key.pem"
 systemctl kill -s HUP aregoland-node-tls 2>/dev/null || true
 HOOK
     chmod 755 "$CERT_HOOK"
-    say "Video: hole das Zertifikat bei $ACME_CA (EU, ohne E-Mail-Adresse) …"
+    acme_choose
+    say "Video: hole das Zertifikat bei $ACME_CA$ACME_EU, ohne E-Mail-Adresse …"
     if acme_cert "$VD" /usr/local/sbin/aregoland-node-cert; then
       "$CERT_HOOK" || true
     else
       say "Video: $ACME_CA hat kein Zertifikat ausgestellt — ist Port 80 von außen erreichbar? Ohne Video weiter."
+      cert_later "Video"
       VD=""
     fi
   fi
@@ -594,13 +669,15 @@ chown $NODE_USER:$NODE_USER "$LINE_TLS_DIR" "$LINE_TLS_DIR/cert.pem" "$LINE_TLS_
 systemctl kill --kill-who=main -s HUP aregoland-node 2>/dev/null || true
 HOOK
       chmod 755 "$LINE_CERT_HOOK"
-      say "Haus-Leitung: hole das Zertifikat bei $ACME_CA (EU, ohne E-Mail-Adresse) …"
+      acme_choose
+      say "Haus-Leitung: hole das Zertifikat bei $ACME_CA$ACME_EU, ohne E-Mail-Adresse …"
       if acme_cert "$HD" /usr/local/sbin/aregoland-node-line-cert; then
         "$LINE_CERT_HOOK" || true
         LINE_CERT_PATH="/etc/aregoland-node/line-tls"
       else
         rm -f "$LINE_CERT_HOOK"
         say "Haus-Leitung: $ACME_CA hat kein Zertifikat ausgestellt — ist Port 80 von außen erreichbar? Ohne Haus-Leitung weiter."
+        cert_later "Die Haus-Leitung"
         HD=""
       fi
     fi

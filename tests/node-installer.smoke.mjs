@@ -296,7 +296,12 @@ exit 0`);
     && /^LIVEKIT_API_KEY=aregoland$/m.test(venvFile) && !!secret && /^LIVEKIT_CAPACITY=24$/m.test(venvFile), `the node's settings: wss address, local API, a fresh secret, capacity 2 cores × 12 ${v.res.status ? v.out.slice(-600) : ""}`);
   ok(/^certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email --server https:\/\/acme-api\.actalis\.com\/acme\/directory --preferred-challenges http --cert-name video\.example\.org -d video\.example\.org --deploy-hook \/usr\/local\/sbin\/aregoland-node-cert$/m.test(v.calls),
     "the certificate asked of Actalis (EU CA, 5760) for the name, without an e-mail address, renewed through the hook");
-  ok(v.out.includes("hole das Zertifikat bei Actalis (EU, ohne E-Mail-Adresse)") && !/Let's Encrypt/.test(v.out), "said: Actalis, Let's Encrypt nowhere");
+  ok(v.out.includes("hole das Zertifikat bei Actalis (EU), ohne E-Mail-Adresse") && v.out.includes("Zertifikat: Anbieter ist Actalis.")
+    && read(path.join(v.R, "etc/aregoland-node/acme-server")) === "https://acme-api.actalis.com/acme/directory\n", "said: Actalis, the default kept for later runs");
+  const listAt = v.out.indexOf("Bekannte Anbieter:"), outside = v.out.indexOf("Außerhalb der EU");
+  ok(listAt > 0 && v.out.indexOf("Actalis (Italien)", listAt) < outside && v.out.indexOf("Let's Encrypt (USA)", listAt) > outside
+    && v.out.includes("gehen dann aus der EU") && v.out.includes("für ihn") && (v.out.match(/Bekannte Anbieter:/g) ?? []).length === 1,
+    "the provider list shown once before the first certificate: EU ones first, outside the EU said plainly, the owner's responsibility");
   ok(read(path.join(v.R, "etc/aregoland-node/tls/cert.pem")) === "CERT\n" && read(path.join(v.R, "etc/aregoland-node/tls/key.pem")) === "KEY\n", "the hook put the certificate where the TLS front reads it");
   const lkconf = read(path.join(v.R, "etc/aregoland-node/livekit.yaml"));
   ok(/bind_addresses:\n  - 127\.0\.0\.1/.test(lkconf) && /node_ip: 198\.51\.100\.7/.test(lkconf) && lkconf.includes(`aregoland: ${secret}`) && /port_range_start: 7881/.test(lkconf),
@@ -462,6 +467,21 @@ exit 0`);
   const mvf = run({ name: "move", root: mv.R, args: ["--update"], env: { AREGOLAND_TEST_LIVEKIT_SHA256: lkSha, STUB_CERTBOT_EAB: "1" } });
   ok(mvf.res.status === 0 && mvf.out.includes("der Wechsel zu Actalis ging (noch) nicht — das bisherige bleibt") && !mvf.out.includes("will ein Konto"),
     "a move the CA refuses on the daily update: the old one stays, nothing asked, said so");
+
+  console.log("13. the owner's own provider (5760bb/be)");
+  const le = "https://acme-v02.api.letsencrypt.org/directory";
+  const own = run({ name: "ownca", env: { ...venv, AREGOLAND_ACME_SERVER: le } });
+  ok(own.res.status === 0 && /^certbot certonly .* --server https:\/\/acme-v02\.api\.letsencrypt\.org\/directory .*-d video\.example\.org /m.test(own.calls)
+    && read(path.join(own.R, "etc/aregoland-node/acme-server")) === `${le}\n` && own.out.includes("hole das Zertifikat bei Let's Encrypt, ohne E-Mail-Adresse"),
+    `an own ACME directory: the certificate asked there, the choice kept, named by its name ${own.res.status ? own.out.slice(-400) : ""}`);
+  const ownU = run({ name: "ownca", root: own.R, args: ["--update"], env: { AREGOLAND_TEST_LIVEKIT_SHA256: lkSha } });
+  ok(ownU.res.status === 0 && (ownU.calls.match(/^certbot /gm) ?? []).length === 1, "the daily update stays with the owner's provider: nothing moved to Actalis");
+  const bad = run({ name: "badca", env: { ...venv, AREGOLAND_ACME_SERVER: "http://ca.example" } });
+  ok(bad.res.status === 0 && bad.out.includes("ist keine https-Adresse — nehme Actalis") && /--server https:\/\/acme-api\.actalis\.com\/acme\/directory /.test(bad.calls),
+    "a non-https address: Actalis, said so");
+  ok(eabNo.out.includes("Video bleibt aus. Später nachholen: den Installer noch einmal starten") && eabNo.out.includes("Key ID und HMAC Key eingeben")
+    && /^AREGOLAND_SERVER_URL=/m.test(envOf(eabNo)),
+    "no certificate: the node is set up all the same, video off, and how to get one later said (5760be)");
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
