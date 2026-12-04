@@ -165,6 +165,9 @@ for (const name of sprachen) {
   // sentence, the "learns" clause and the account sentence (at least four times), and the account sentence comes
   // right before the closing "the operator requests this" sentence.
   if (((s.officialPrivacyS7Li3 ?? '').match(/Actalis/g) ?? []).length < 4) fehlt.push('officialPrivacyS7Li3 lacks the Actalis account sentence');
+  // 5760bj: after the account sentence (the last „Actalis") comes the own-provider sentence, naming the EU in every
+  // language (EU/ЕС/ΕΕ/UE/ES/EÚ/ЄС/EL…/الاتحاد الأوروبي) — without it nothing there names the EU.
+  if (!/EU|ЕС|ΕΕ|UE|ES|EÚ|ЄС|EL|الاتحاد الأوروبي/.test((s.officialPrivacyS7Li3 ?? '').split('Actalis').pop())) fehlt.push('officialPrivacyS7Li3 lacks the own-provider sentence');
   if (fehlt.length) ohneDienst.push(`${name}: ${fehlt.join(', ')}`);
 }
 pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo in all 27 languages${ohneDienst.length ? ' — not in ' + ohneDienst.join('; ') : ''}`);
@@ -173,9 +176,14 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
   const d = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8'));
   const de = d.spaces;
   // 3510co (Aras Q355): from the moment a node gets the house's keys, §7 says it reads.
+  // 5760bj (Aras question 1316): Actalis is only the default; an operator's own provider is the operator's responsibility.
+  pruefe(de.officialPrivacyS7Li3.includes('Zertifikate, wenn der Betreiber nichts anderes wählt, bei Actalis (Italien, Daten in der EU)')
+    && de.officialPrivacyS7Li3.includes('Wählt der Betreiber stattdessen einen anderen Anbieter, auch einen außerhalb der EU, erfährt dieser dasselbe; diese Wahl und was der Anbieter mit den Daten macht, verantwortet der Betreiber, nicht wir. Das beantragt der Betreiber'),
+    '§7 says Actalis is the default and an own provider is the operator\'s responsibility (5760bj)');
   // 5760ae (Aras question 1308): the node's operator opens an own Actalis customer account; we learn nothing of it.
-  pruefe(de.officialPrivacyS7Li3.includes('Dafür legt der Betreiber des Knotens bei Actalis ein eigenes Kundenkonto an; Actalis kennt den Knoten damit als dessen Kunden, wir erfahren davon nichts. Das beantragt der Betreiber des Knotens von dessen Rechner aus, nicht wir.'),
-    '§7 names the operator\'s own Actalis customer account, right before the operator\'s request sentence (5760ae)');
+  pruefe(de.officialPrivacyS7Li3.includes('Dafür legt der Betreiber des Knotens bei Actalis ein eigenes Kundenkonto an; Actalis kennt den Knoten damit als dessen Kunden, wir erfahren davon nichts. Wählt der Betreiber stattdessen')
+    && de.officialPrivacyS7Li3.endsWith('Das beantragt der Betreiber des Knotens von dessen Rechner aus, nicht wir.'),
+    '§7 names the operator\'s own Actalis customer account, before the own-provider sentence and the operator\'s request sentence (5760ae/5760bj)');
   pruefe(de.officialPrivacyS7Li3.includes('Sie arbeiten für den Gründer nur für dieses Haus und können alles im Haus lesen.'),
     '§7 says that a house\'s node works for the founder for this house only and can read everything in it');
   // 4897u (Datenschutz-Runde 5712a): since 5523a–5686a every member's app holds a direct line to the node for all
