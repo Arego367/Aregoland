@@ -9635,6 +9635,16 @@
             "cleared": "die Einladung wartet nicht mehr im Ausgang"
           }
         },
+        "nest-invite-accept": {
+          "title": "Nest-Einladung: Kontakt nimmt an, Platz wird danach entfernt",
+          "steps": {
+            "partner": "Partner-Gerät ist Kontakt",
+            "room": "eigenes Nest: kein Test-Platz der letzten 30 Tage, der noch geht",
+            "offer": "eigenes Nest öffnet einen Platz zum Annehmen",
+            "active": "Kontakt nimmt an, der Platz ist im Nest aktiv",
+            "removed": "der Platz geht wieder (30 Tage nur lesbar)"
+          }
+        },
         "nest-sign-in": {
           "title": "Anmeldung beim Nest ohne Konto-Token",
           "steps": {

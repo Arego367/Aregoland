@@ -43,7 +43,7 @@ import { deriveRoomId } from '@/app/auth/share';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
 import type { TestGroupCall } from '@/app/lib/testmode/app-bridge';
 import { giveCameraLease, takeCameraLease } from '@/app/lib/testmode/camera-lease';
-import { answerNestInvite, NEST_INVITES_EVENT, openNestInvites } from '@/app/lib/nest/nest-invite';
+import { acceptNestInvite, answerNestInvite, NEST_INVITES_EVENT, openNestInvites } from '@/app/lib/nest/nest-invite';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
 const INVITATIONS_EVENT = 'aregoland-calendar-invitations-changed';
@@ -1029,18 +1029,40 @@ async function answerInvitations(): Promise<void> {
 }
 
 /**
+ * 5739 (ceo 5739d): the owner name a test Nest invitation carries when the
+ * partner shall ACCEPT it (connection.nest-invite-accept); any other is declined.
+ */
+export const NEST_ACCEPT_MARK = 'Testlauf annehmen';
+
+/**
  * 5737: an open Nest invitation from a partner device (connection.nest-invite)
  * → declined, as „Ablehnen" will: the decline goes back to the owner, who
- * withdraws the place. Test devices get Nest invitations only from that
- * scenario; a person's would never come from a partner role.
+ * withdraws the place. 5739: one marked {@link NEST_ACCEPT_MARK}
+ * (connection.nest-invite-accept) → accepted, as „Annehmen" does; the taken
+ * place leaves this device's own Nest list again at once — the owner removes
+ * it right after, and a next month's test place at the same address could not
+ * enter the list beside it. Test devices get Nest invitations only from those
+ * scenarios; a person's would never come from a partner role.
  */
+const nestAccepting = new Set<string>();
 async function answerNestInvites(): Promise<void> {
   if (!cardsReady()) await whenCards();
   const open = openNestInvites();
   if (!open.length) return;
   const ids = await partnerIds();
   for (const inv of open) {
-    if (ids.has(inv.ownerDeviceId)) answerNestInvite(inv.id, 'declined');
+    if (!ids.has(inv.ownerDeviceId)) continue;
+    if (String(inv.ownerName) !== NEST_ACCEPT_MARK) { answerNestInvite(inv.id, 'declined'); continue; }
+    if (nestAccepting.has(inv.id)) continue;
+    nestAccepting.add(inv.id);
+    try {
+      if (await acceptNestInvite(inv.id) !== 'taken') continue;
+      const { getNestByteTransport } = await import('@/app/lib/nest/nest-byte-transport');
+      const t = getNestByteTransport();
+      t.setEndpoints(t.getEndpoints().filter((e) => e.deviceId !== inv.deviceId));
+    } finally {
+      nestAccepting.delete(inv.id);
+    }
   }
 }
 

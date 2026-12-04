@@ -93,7 +93,7 @@ import { handOffFilesToChat, takeHandedOffFiles } from '@/app/lib/chat-file-hand
 import { isDeviceGalleryAvailable, listDeviceMedia, listSharedFiles } from '@/app/lib/native/device-gallery-bridge';
 import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-questions';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
-import { armedForIncomingCall, busyNonce, GROUP_ALONE_MS, GROUP_CALL_RELEASED, groupJoinedNonce, groupMediaCheck, groupMediaNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
+import { armedForIncomingCall, busyNonce, GROUP_ALONE_MS, GROUP_CALL_RELEASED, groupJoinedNonce, groupMediaCheck, groupMediaNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall, NEST_ACCEPT_MARK } from '@/app/lib/testmode/partner-half';
 import { holdLeaveProbe, houseLeaveLines } from '@/app/lib/testmode/house-partner';
 import { SpaceCallManager, type SpaceCallE2EE } from '@/app/lib/space-call-manager';
 import { loadOwnSenderKey, loadReceivedSenderKey, subscribeSenderKeysChanged } from '@/app/lib/sender-keys';
@@ -6219,6 +6219,110 @@ const nestInvite = scenarioOf({
       if (sentNestInvites().some((s) => s.id === id)) {
         await call(`${base}/nest/places/${encodeURIComponent(placeId)}`, 'DELETE').catch(() => null);
       }
+    }
+  },
+});
+
+/**
+ * 5739 (card 10 10.82, ceo 5739d way A): a Nest invitation the partner
+ * ACCEPTS, as „Annehmen" does. Removing an active place never wipes it at
+ * once — it leaves for 30 days and still counts against the five places of a
+ * Nest process (10.81) — so this runs at most once per 30 days per test Nest:
+ * `room` reads every own Nest's guest list and skips the rest while a marked
+ * test place still leaves there (green, says until when); a marked place left
+ * by a red run is cleared first (invited → withdrawn, active → removal
+ * started, then skipped). `offer`: a place named and sent with the owner name
+ * {@link NEST_ACCEPT_MARK} — the only offer the partner half accepts.
+ * `active`: the partner claimed it, the Nest lists it `active`. `removed`: the
+ * owner removes it, it leaves (`leavingUntil` about 30 days on). No own Nest,
+ * or none with room: only `partner`. A red leaves no open place behind.
+ */
+const nestInviteAccept = scenarioOf({
+  id: 'connection.nest-invite-accept',
+  timeoutMs: 300_000,
+  async run(ctx) {
+    await whenCards();
+    const p = await ctx.step('partner', () => partnerContact());
+    const { identity } = getTestBridge();
+    const secret = getAccountSecret();
+    const eudiHash = getEudiHash();
+    const call = async (url: string, method: string) => {
+      if (!secret || !eudiHash) throw new Error('dieses Gerät hat kein Konto-Geheimnis');
+      const mat = await deriveNestByteMaterial(eudiHash, secret);
+      return nestFetch(url, { method, signal: AbortSignal.timeout(15_000) }, mat.authToken);
+    };
+    type Row = { id?: string; name?: string; state?: string; leavingUntil?: number | null };
+    const guestsOf = async (base: string): Promise<Row[]> => {
+      const res = await call(`${base}/nest/guests`, 'GET');
+      if (!res.ok) throw new Error(`die Gästeliste des Nests antwortet ${res.status}`);
+      return ((await res.json()) as { guests?: Row[] }).guests ?? [];
+    };
+    const rest = ['offer', 'active', 'removed'];
+    const skip = (why: string) => { for (const s of rest) ctx.skip(s, why); };
+    const own = getNestByteTransport().getEndpoints().filter((ep) => !ep.guest).map((ep) => ep.url.replace(/\/+$/, ''));
+    let go = false;
+    await ctx.step('room', async () => {
+      let leaving: number | null = null;
+      let reached = 0;
+      for (const base of own) {
+        let rows: Row[];
+        try { rows = await guestsOf(base); } catch { continue; }
+        reached++;
+        for (const r of rows.filter((x) => x.name === NEST_ACCEPT_MARK && x.id)) {
+          if (r.leavingUntil != null) { leaving = Math.max(leaving ?? 0, Number(r.leavingUntil)); continue; }
+          // Left by a red run: withdrawn (invited) or its removal started (active) — then it leaves.
+          const res = await call(`${base}/nest/places/${encodeURIComponent(r.id as string)}`, 'DELETE');
+          if (r.state === 'active' && res.ok) leaving = Math.max(leaving ?? 0, Date.now() + 30 * 86_400_000);
+        }
+      }
+      if (!reached) { skip('kein eigenes Nest erreichbar'); return; }
+      if (leaving != null) { skip(`ein Test-Platz geht dort noch bis ${new Date(leaving).toISOString().slice(0, 10)} — einmal in 30 Tagen`); return; }
+      go = true;
+    });
+    if (!go) return;
+    let offered: { base: string; placeId: string } | null = null;
+    await ctx.step('offer', async () => {
+      const r = await inviteToNest({
+        contactDeviceId: p.deviceId, name: NEST_ACCEPT_MARK, child: false, share: null,
+        ownerName: wireName(NEST_ACCEPT_MARK), ownerDeviceId: identity.deviceId,
+      });
+      if (!r.ok) {
+        if (r.reason === 'no_nest' || r.reason === 'full' || r.reason === 'over_limit' || r.reason === 'no_limit' || r.reason === 'no_own_disk') {
+          for (const s of ['active', 'removed']) ctx.skip(s, `kein Platz im eigenen Nest: ${r.reason}`);
+          return;
+        }
+        throw new Error(`das eigene Nest öffnet keinen Platz: ${r.reason}`);
+      }
+      if (!(typeof r.invite.share === 'number' && r.invite.share > 0)) throw new Error('die Einladung trägt keinen Platz (Größe) für den Gast');
+      offered = { base: r.invite.nest.replace(/\/+$/, ''), placeId: r.invite.placeId };
+    });
+    if (!offered) return;
+    const { base, placeId } = offered as { base: string; placeId: string };
+    let removed = false;
+    try {
+      await ctx.step('active', async () => {
+        const end = Date.now() + 180_000;
+        let last = '?';
+        while (Date.now() < end) {
+          if (ctx.signal.aborted) throw new Error('abgebrochen');
+          const row = (await guestsOf(base).catch(() => [] as Row[])).find((g) => g.id === placeId);
+          last = row?.state ?? 'nicht in der Liste';
+          if (row?.state === 'active') return;
+          await new Promise((r) => setTimeout(r, 3000));
+        }
+        throw new Error(`${p.role} hat die Nest-Einladung nicht angenommen (Platz: ${last}, 180 s gewartet)`);
+      });
+      await ctx.step('removed', async () => {
+        const res = await call(`${base}/nest/places/${encodeURIComponent(placeId)}`, 'DELETE');
+        if (!res.ok) throw new Error(`das Nest nimmt den Platz nicht heraus: ${res.status}`);
+        removed = true;
+        const row = (await guestsOf(base)).find((g) => g.id === placeId);
+        const left = row?.leavingUntil == null ? null : Number(row.leavingUntil) - Date.now();
+        if (left == null || left < 29 * 86_400_000 || left > 31 * 86_400_000) throw new Error(`der Platz geht nicht für 30 Tage (${row ? String(row.leavingUntil) : 'nicht in der Liste'})`);
+      });
+    } finally {
+      // Never an open test place left behind: withdrawn (invited) or its removal started (active).
+      if (!removed) await call(`${base}/nest/places/${encodeURIComponent(placeId)}`, 'DELETE').catch(() => null);
     }
   },
 });
@@ -13372,6 +13476,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nestMailPadded,
   nestGuestPlace,
   nestInvite,
+  nestInviteAccept,
   nestPlaceRecovery,
   nestChildPlace,
   personVoucher,

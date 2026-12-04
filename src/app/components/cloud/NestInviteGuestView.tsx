@@ -177,12 +177,13 @@ export default function NestInviteGuestView() {
                 <dt className="text-fg-muted shrink-0">{t("cloud.nestInvite.nestOf")}</dt>
                 <dd className="text-fg font-medium text-end">{name}</dd>
               </div>
-              {typeof open.share === "number" && open.share > 0 && (
-                <div className="flex justify-between gap-3 px-4 py-2.5">
-                  <dt className="text-fg-muted shrink-0">{t("cloud.nestInvite.share")}</dt>
-                  <dd className="text-fg font-medium text-end">{formatBytes(open.share)}</dd>
-                </div>
-              )}
+              {/* Always shown (designer 5739e): the Nest resolves its default share
+                  when it opens the place (places.js `add`, Nest 1.48+), so a real
+                  offer always carries the size the guest gets. */}
+              <div className="flex justify-between gap-3 px-4 py-2.5">
+                <dt className="text-fg-muted shrink-0">{t("cloud.nestInvite.share")}</dt>
+                <dd className="text-fg font-medium text-end">{typeof open.share === "number" && open.share > 0 ? formatBytes(open.share) : "–"}</dd>
+              </div>
               <div className="flex justify-between gap-3 px-4 py-2.5">
                 <dt className="text-fg-muted shrink-0">{t("cloud.nestInvite.sees", { name })}</dt>
                 <dd className="text-fg font-medium text-end">{t("cloud.nestInvite.seesWhat")}</dd>
