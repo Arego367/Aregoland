@@ -134,6 +134,22 @@ enum NotifShared {
         return reason
     }
 
+    // MARK: the extension's last decision (5662)
+
+    private static let extDecisionKey = "notif.extDecision"
+
+    /// 5662: what the extension did with the last wake-up — content-free (the
+    /// kind, whether the seal opened, shown/silent/dropped/timeout, the time),
+    /// kept on this device only so the app can print it on its console at the
+    /// next background wake; the extension has no console a check can read.
+    static func saveExtDecision(kind: String?, opened: Bool, verdict: String) {
+        let at = Int(Date().timeIntervalSince1970)
+        write(extDecisionKey, "\(verdict) kind=\(kind ?? "-") seal=\(opened ? "open" : "closed") at=\(at)")
+    }
+
+    /// The extension's last decision, or nil when it never noted one.
+    static func extDecision() -> String? { read(extDecisionKey) }
+
     /// The German of notif-text-table.ts — what shows until the page handed its language over.
     private static let german: [String: String] = [
         "wakeup_text_message": "Neue Nachricht",

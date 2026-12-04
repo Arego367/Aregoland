@@ -98,12 +98,20 @@ enum PushWake {
     static func withdrawDelivered(kind: String) async -> Int {
         guard !kind.isEmpty else { return 0 }
         let center = UNUserNotificationCenter.current()
-        let ids = await center.deliveredNotifications().compactMap { note -> String? in
-            wakePayload(note.request.content.userInfo)?["kind"] as? String == kind ? note.request.identifier : nil
-        }
+        let ids = await deliveredIds(kind: kind)
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
         return ids.count
     }
+
+    /// 5662: the delivered notices whose sealed kind opens to `kind`.
+    static func deliveredIds(kind: String) async -> [String] {
+        await UNUserNotificationCenter.current().deliveredNotifications().compactMap { note -> String? in
+            wakePayload(note.request.content.userInfo)?["kind"] as? String == kind ? note.request.identifier : nil
+        }
+    }
+
+    /// 5662: how many delivered notices of `kind` stand now (console only).
+    static func deliveredCount(kind: String) async -> Int { await deliveredIds(kind: kind).count }
 
     /// 4892d: how long a background wake-up keeps the app running before it
     /// tells iOS it is done — under the system's 30 s, long enough for the
@@ -180,6 +188,12 @@ final class ShellAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         guard let payload = PushWake.wakePayload(userInfo) else { completionHandler(.noData); return }
         if application.applicationState == .active { completionHandler(.noData); return }
         print("push: background wake-up")
+        // 5662: what the extension did and what stands now, for the console (content-free).
+        let kind = payload["kind"] as? String ?? "-"
+        Task {
+            let standing = await PushWake.deliveredCount(kind: kind)
+            print("push: wake kind=\(kind) delivered=\(standing) ext=\(NotifShared.extDecision() ?? "none")")
+        }
         ShellEvents.shared.trigger("pushWakeup", payload)
         DispatchQueue.main.asyncAfter(deadline: .now() + PushWake.backgroundFetchSeconds) {
             completionHandler(.newData)

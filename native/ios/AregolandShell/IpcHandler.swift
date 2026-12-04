@@ -126,7 +126,7 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
         case "plugin:aregolandnative|withdraw_wakeup":
             let kind = try str(args, "kind")
             let gone = await PushWake.withdrawDelivered(kind: kind)
-            if gone > 0 { print("push: withdrew \(gone) \(kind) notice(s)") }
+            print("push: withdrew \(gone) \(kind) notice(s)") // 5662: 0 too — the page asked, nothing stood
             return nil
         // 3495cd: the muted chats — the extension stays silent for a wake-up naming only them.
         case "plugin:aregolandnative|set_muted_chats":

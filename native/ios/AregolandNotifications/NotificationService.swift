@@ -32,12 +32,17 @@ final class NotificationService: UNNotificationServiceExtension {
         let wanted = NotifShared.pushEnabled && NotifShared.typeEnabled(kind) && !NotifShared.isQuietNow() && !mutedOnly
         if !wanted { // as Android: the test obeys the switches and quiet hours too
             if Bundle.main.object(forInfoDictionaryKey: "AregolandNotificationFiltering") as? Bool == true {
+                NotifShared.saveExtDecision(kind: kind, opened: opened != nil, verdict: "dropped")
                 contentHandler(UNNotificationContent()) // not shown at all
                 return
             }
             content.sound = nil // shown, but silent, until the filtering entitlement is there
-        } else if opened?.quiet == true || !NotifShared.soundsEnabled {
-            content.sound = nil // 1763: enough sounds in this window — reported, but quietly
+            NotifShared.saveExtDecision(kind: kind, opened: opened != nil, verdict: "silent")
+        } else {
+            if opened?.quiet == true || !NotifShared.soundsEnabled {
+                content.sound = nil // 1763: enough sounds in this window — reported, but quietly
+            }
+            NotifShared.saveExtDecision(kind: kind, opened: opened != nil, verdict: "shown")
         }
 
         let line = NotifShared.line(for: kind)
@@ -53,6 +58,7 @@ final class NotificationService: UNNotificationServiceExtension {
 
     /// Out of time: the line as it came (the neutral one), never nothing.
     override func serviceExtensionTimeWillExpire() {
+        NotifShared.saveExtDecision(kind: nil, opened: false, verdict: "timeout")
         if let contentHandler, let fallback { contentHandler(fallback) }
     }
 }
