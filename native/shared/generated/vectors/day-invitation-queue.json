@@ -1,0 +1,162 @@
+{
+  "note": "Card 5 invitation queue (4460ct): each step is part invitations' question legacy with the old text a (day-core.ts marks) and the answer r ({\"v\":[{item, notes, until}…]}), derived from what migrateLegacyCalendarQueue visibly did. The clock stands at 2026-10-21T12:00:00.000Z.",
+  "refused": [
+    "[{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"attempts\":\"x\"}]"
+  ],
+  "scenarios": [
+    {
+      "name": "nothing moves",
+      "steps": [
+        {
+          "a": "{\"text\":\"[]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"text\":\"\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"text\":\"not json\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"text\":\"\\\"ab\\\"\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"text\":\"[null]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"text\":\"[1]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"text\":\"[\\\"x\\\"]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"text\":\"[[]]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"text\":\"[{}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"\\\"}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":0,\\\"eventId\\\":\\\"e\\\"}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":null}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "one entry, counter and deadline",
+      "steps": [
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"}}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"}},\"notes\":0,\"until\":null}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"},\\\"attempts\\\":2}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"attempts\":2},\"notes\":2,\"until\":null}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"},\\\"attempts\\\":1.5}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"attempts\":1.5},\"notes\":2,\"until\":null}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"},\\\"attempts\\\":0}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"attempts\":0},\"notes\":0,\"until\":null}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"},\\\"attempts\\\":-3}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"attempts\":-3},\"notes\":0,\"until\":null}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"},\\\"attempts\\\":null}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"attempts\":null},\"notes\":0,\"until\":null}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"},\\\"triesUntil\\\":1792587600000}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"triesUntil\":1792587600000},\"notes\":0,\"until\":1792587600000}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"},\\\"triesUntil\\\":1792580400000}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"triesUntil\":1792580400000},\"notes\":0,\"until\":1792580400000}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"},\\\"triesUntil\\\":\\\"1792587600000\\\"}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"triesUntil\":\"1792587600000\"},\"notes\":0,\"until\":null}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"},\\\"triesUntil\\\":null}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"triesUntil\":null},\"notes\":0,\"until\":null}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"},\\\"attempts\\\":3,\\\"triesUntil\\\":1792591200000}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"attempts\":3,\"triesUntil\":1792591200000},\"notes\":3,\"until\":1792591200000}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"e1\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"},\\\"ackId\\\":\\\"ob-1\\\",\\\"attempts\\\":1,\\\"triesUntil\\\":1792587600000}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"e1\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"e1\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"},\"ackId\":\"ob-1\",\"attempts\":1,\"triesUntil\":1792587600000},\"notes\":1,\"until\":1792587600000}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"invite_cancel\\\",\\\"eventId\\\":\\\"e9\\\",\\\"cancel\\\":{\\\"_t\\\":\\\"calendar_invite_cancel\\\",\\\"eventId\\\":\\\"e9\\\"},\\\"attempts\\\":2}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"invite_cancel\",\"eventId\":\"e9\",\"cancel\":{\"_t\":\"calendar_invite_cancel\",\"eventId\":\"e9\"},\"attempts\":2},\"notes\":2,\"until\":null}]}"
+        }
+      ]
+    },
+    {
+      "name": "several entries",
+      "steps": [
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"a\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"a\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"}},null,{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"b\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"b\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"}},\\\"x\\\",{\\\"eventId\\\":\\\"c\\\"},{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"d\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"d\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"}}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"a\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"a\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"}},\"notes\":0,\"until\":null},{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"b\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"b\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"}},\"notes\":0,\"until\":null},{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"d\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"d\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"}},\"notes\":0,\"until\":null}]}"
+        },
+        {
+          "a": "{\"text\":\"[{\\\"kind\\\":\\\"rsvp\\\"},{\\\"kind\\\":\\\"rsvp\\\",\\\"eventId\\\":\\\"z\\\",\\\"rsvp\\\":{\\\"_t\\\":\\\"calendar_rsvp\\\",\\\"eventId\\\":\\\"z\\\",\\\"responderDeviceId\\\":\\\"me0me0me0me0me0me0me0me0\\\",\\\"responderName\\\":\\\"Ich\\\",\\\"status\\\":\\\"accepted\\\"}}]\"}",
+          "q": "legacy",
+          "r": "{\"v\":[{\"item\":{\"kind\":\"rsvp\"},\"notes\":0,\"until\":null},{\"item\":{\"kind\":\"rsvp\",\"eventId\":\"z\",\"rsvp\":{\"_t\":\"calendar_rsvp\",\"eventId\":\"z\",\"responderDeviceId\":\"me0me0me0me0me0me0me0me0\",\"responderName\":\"Ich\",\"status\":\"accepted\"}},\"notes\":0,\"until\":null}]}"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/calendar-invitations.ts",
+    "src/app/lib/day-core.ts"
+  ]
+}

@@ -613,28 +613,26 @@ export function migrateLegacyCalendarQueue(): number {
     const roomId = key.slice(PENDING_PREFIX.length);
     const target = targetOfRoom(roomId);
     if (!target) continue;
-    let alt: PendingCalendarItem[] = [];
-    try { alt = JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { alt = []; }
-    for (const item of alt) {
-      if (!item?.kind) continue;
-      const versuche = item.attempts ?? 0;
-      const alteFrist = item.triesUntil;
-      addCalendarPending(roomId, item);
+    // 4460ct: which entries move, the runs noted on top and the deadline are
+    // the core's (`legacy`); the park, the counter and the deadline stay the
+    // queue's doors.
+    for (const e of askDay<Array<{ item: PendingCalendarItem; notes: number; until: number | null }>>("invitations", "legacy", { text: localStorage.getItem(key) ?? "[]" })) {
+      addCalendarPending(roomId, e.item);
       // 1831t: Zähler UND Frist ziehen mit — ein Umzug ist kein neuer Versand.
       // Neu gestempelt wird nur, was ein MENSCH neu abschickt (erneut senden,
       // eine Bearbeitung); kein Umbau von uns verlängert eine laufende Frist.
       // Sonst hiesse die öffentliche Zusage „sieben Tage, plus sieben bei jedem
       // Umbau" (**R6**, **P16**), und der Eintrag verlöre seinen ehrlichen
       // Anfang, den er kennt, an eine frische Annahme.
-      if (versuche > 0 || typeof alteFrist === "number") {
-        const neu = receiptsOf(target, item.kind, pendingItemKey(item))[0];
+      if (e.notes > 0 || e.until !== null) {
+        const neu = receiptsOf(target, e.item.kind, pendingItemKey(e.item))[0];
         if (neu) {
-          for (let n = 0; n < versuche; n++) noteAttempt(target, neu);
+          for (let n = 0; n < e.notes; n++) noteAttempt(target, neu);
           // Derselbe Setzer wie überall, und er zieht nur HERUNTER, nie darüber
           // hinaus (`Math.min`): ein mitgezogener Eintrag wartet nie länger als
           // vorher. Ein Bestands-Eintrag ohne Frist bekommt seine ab jetzt —
           // dort gibt es nichts mitzunehmen (**S15**).
-          if (typeof alteFrist === "number") setOrderDeadlines(target, alteFrist, neu);
+          if (e.until !== null) setOrderDeadlines(target, e.until, neu);
         }
       }
       moved++;
@@ -955,6 +953,9 @@ async function flushCalendarPendingQueueOnce(manager: P2PManager, roomId: string
     }
     // Sent a moment ago and waiting for its receipt: not again yet. It already
     // went out once, so nothing behind it overtakes it — `continue`.
+    // (4460ct, as 4460au for the tasks: the loop's own control — next entry or
+    // stop the room — stays here with the sends; what clears an entry is the
+    // core's `after`, the cap its `capped`.)
     if (ok === "not-due") continue;
     if (!ok) break;
     // 1975: WAS DEN EINTRAG RÄUMT, WIRD JE ZIEL UND BEI JEDEM DURCHLAUF NEU
@@ -999,6 +1000,9 @@ export function registerCalendarContactRebuilders(manager: P2PManager): void {
     if (!me) return "failed";
     // 3897a: the own appointments come from the core's cards module.
     await whenCards();
+    // (4460ct: whether it is gone is the core's — the shield's stock case and
+    // whether the peer is still involved; the packet's freshness is the
+    // sending ledger's, as for the tasks.)
     const ev = loadCalendarEvents().find((e) => e.id === domKey);
     if (!ev) return "gone";
     // Bestand aus der Zeit, in der „Privat" die Zustellung zurückhielt (1389):

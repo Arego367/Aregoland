@@ -1065,6 +1065,43 @@ pub fn drop_revoked(cx: &Context, ids: Option<&Jv>) -> R<Jv> {
     Ok(Jv::Arr(gone))
 }
 
+// ── the old device-local queue (4460ct) ────────────────────────────────────
+
+/// `migrateLegacyCalendarQueue` for one room's old text
+/// (`aregoland_calendar_pending_<room>`, 1817, 1831t): the entries to park,
+/// each as it stood (the park carries its counter), with the runs the move
+/// notes on top (`notes`, the old loop's `n < (attempts ?? 0)` — at most
+/// [`super::task_invitations::LEGACY_NOTES_MAX`]) and the deadline it pulls
+/// down to (`until`, any number; else `null`). Only an object with a kind
+/// moves; a text that is no list moves nothing (the web threw on `null`, an
+/// object or a number, and threw again at every start).
+pub fn legacy(a: &Jv) -> R<Jv> {
+    let list = match arg(a, "text") {
+        Some(Jv::Str(t)) => match Jv::parse(&String::from_utf16_lossy(t)) {
+            Some(Jv::Arr(l)) => l,
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    let mut out = Vec::new();
+    for x in list {
+        if !matches!(x, Jv::Obj(_)) || !truthy(get(Some(&x), "kind")?) {
+            continue;
+        }
+        let tries = match def(get(Some(&x), "attempts")?) {
+            None | Some(Jv::Null) => 0.0,
+            v => super::js::to_num(v),
+        };
+        let notes = if tries > 0.0 { tries.ceil().min(super::task_invitations::LEGACY_NOTES_MAX) } else { 0.0 };
+        let until = match def(get(Some(&x), "triesUntil")?) {
+            Some(Jv::Num(t)) => Jv::Num(*t),
+            _ => Jv::Null,
+        };
+        out.push(obj(vec![("item", x), ("notes", Jv::Num(notes)), ("until", until)]));
+    }
+    Ok(Jv::Arr(out))
+}
+
 // ── the questions and actions of the part ───────────────────────────────────
 
 /// A question of part `invitations`.
@@ -1100,6 +1137,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "message" => Some(message(a)?),
         "gate" => Some(gate(a)?),
         "answerWay" => Some(answer_way(cx, g("eventId"))?),
+        "legacy" => Some(legacy(a)?),
         "cancelWay" => Some(cancel_way(cx, a)?),
         other => return Err(CoreError::Format(format!("day invitations question: unknown variant `{other}`"))),
     })

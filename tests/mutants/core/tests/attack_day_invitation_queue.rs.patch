@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/invitations.rs
++++ b/core/src/cards/day/invitations.rs
+@@ -1092,7 +1092,7 @@
+             None | Some(Jv::Null) => 0.0,
+             v => super::js::to_num(v),
+         };
+-        let notes = if tries > 0.0 { tries.ceil().min(super::task_invitations::LEGACY_NOTES_MAX) } else { 0.0 };
++        let notes = if tries > 0.0 { tries.ceil() } else { 0.0 }; // mutant 4460ct: the notes run without end
+         let until = match def(get(Some(&x), "triesUntil")?) {
+             Some(Jv::Num(t)) => Jv::Num(*t),
+             _ => Jv::Null,
