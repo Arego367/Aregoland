@@ -7307,8 +7307,8 @@ fi
   # ^ tests/diary-cloud-search.smoke.mjs
   # Done tasks appear in the calendar on the day they were done, series once
   # per completion, sub-tasks not at all.
-  # Proof (1322q, measured 2026-09-25): red when lib/calendar-done-tasks-
-  #   bridge.ts `taskCompletionDay` anchors on dueDate before completedAt —
+  # Proof (4460df, measured 2026-12-04, run 22327): red when core/src/cards/
+  #   day/tasks.rs `done_events` anchors on dueDate before `stamp_of` —
   #   „Done-Aufgabe hängt am completedAt-Tag"
   # ^ tests/done-tasks-bridge.smoke.mjs
   # The display building block renders real headings, lists and tables, links

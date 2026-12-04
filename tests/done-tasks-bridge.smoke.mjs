@@ -39,10 +39,8 @@ if (typeof globalThis.CustomEvent !== "function") {
 await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const {
   buildDoneTaskCalendarEvents,
-  makeDoneTaskEventId,
   isDoneTaskEventId,
   parseDoneTaskEventId,
-  taskCompletionDay,
 } = await import("../src/app/lib/calendar-done-tasks-bridge.ts");
 const { TASKS_KEY } = await import("../src/app/lib/tasks.ts");
 const { toDateStr } = await import("../src/app/lib/calendar-grid.ts");
@@ -70,7 +68,8 @@ function seed(tasks) {
 }
 
 // ── ID-Roundtrip ──
-const id = makeDoneTaskEventId("task:with:colons", D1);
+// The core builds the id (`done-task:<date>:<taskId>`); the views read it.
+const id = `done-task:${D1}:task:with:colons`;
 ok(isDoneTaskEventId(id), "Bridge-ID wird als solche erkannt");
 const parsed = parseDoneTaskEventId(id);
 ok(parsed?.taskId === "task:with:colons" && parsed?.date === D1, "ID-Roundtrip auch mit `:` in der Task-ID");
@@ -81,12 +80,14 @@ seed([{ id: "T1", title: "Steuer", status: "done", dueDate: D10, completedAt: no
 let evs = buildDoneTaskCalendarEvents(D10, D0);
 ok(evs.length === 1 && evs[0].date === D1, "Done-Aufgabe hängt am completedAt-Tag, nicht am dueDate");
 ok(evs[0].duration === "allday" && evs[0].reminder === "none", "virtuelles Event ist allday ohne Erinnerung");
+ok(evs[0].id === `done-task:${D1}:T1` && parseDoneTaskEventId(evs[0].id)?.taskId === "T1", "die ID des Kerns liest sich zurück");
 
 // ── Altbestand ohne completedAt: Rückfall updatedAt ──
 seed([{ id: "T2", title: "Alt", status: "done", createdAt: OLD, updatedAt: noonStamp(D5) }]);
 evs = buildDoneTaskCalendarEvents(D10, D0);
 ok(evs.length === 1 && evs[0].date === D5, "ohne completedAt greift der updatedAt-Rückfall");
-ok(taskCompletionDay({ id: "x", title: "x", status: "done" }) === null, "ganz ohne Zeitstempel → kein Erledigungstag");
+seed([{ id: "T2b", title: "Ohne", status: "done", dueDate: D5 }]);
+ok(buildDoneTaskCalendarEvents(D10, D0).length === 0, "ganz ohne Zeitstempel → kein Erledigungstag (auch nicht am dueDate)");
 
 // ── Offene Aufgabe: kein Event ──
 seed([{ id: "T3", title: "Offen", status: "open", createdAt: OLD, updatedAt: noonStamp(D1) }]);

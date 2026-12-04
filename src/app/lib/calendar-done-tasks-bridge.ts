@@ -28,22 +28,19 @@
  * Durchstreichung, gedämpft); Tap springt in den Alltag-Tab des Tages.
  *
  * 3897b: the bridge's rule runs in the core (card 5,
- * `core/src/cards/day/tasks.rs`); the id helpers stay here — the views ask
- * them per entry, and the core reads the same form.
+ * `core/src/cards/day/tasks.rs`); it builds the ids (`done-task:<date>:<taskId>`,
+ * date first — a task id may hold `:`) and the completion day. The two
+ * readers of the id stay here as twins of that form: the views ask them per
+ * entry in their render loops (4460df). The id maker and the completion day
+ * had no caller left on the web and are gone.
  */
 
-import type { CalendarEvent, Task } from '@/app/types';
+import type { CalendarEvent } from '@/app/types';
 import { askDay } from '@/app/lib/day-core';
 import { toDateStr } from '@/app/lib/calendar-grid';
 
 /** Stabiles ID-Präfix für Bridge-Events; enthält `:`, damit der Parser eindeutig ist. */
 export const DONE_TASK_EVENT_PREFIX = 'done-task:';
-
-/** Stabile, parsbare Event-ID: `done-task:<datum>:<taskId>` (Datum zuerst —
- *  Task-IDs dürfen `:` enthalten, das Datum ist formatfest). */
-export function makeDoneTaskEventId(taskId: string, date: string): string {
-  return `${DONE_TASK_EVENT_PREFIX}${date}:${taskId}`;
-}
 
 /** True wenn die ID von einem Erledigt-Bridge-Event stammt. */
 export function isDoneTaskEventId(id: string): boolean {
@@ -60,17 +57,6 @@ export function parseDoneTaskEventId(id: string): { taskId: string; date: string
   const taskId = rest.slice(sep + 1);
   if (!taskId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   return { taskId, date };
-}
-
-/** Lokales Erledigungs-Kalenderdatum einer einmaligen Done-Aufgabe — `null`,
- *  wenn kein Zeitstempel vorliegt. UTC-Stempel → lokales Datum (nicht die
- *  ISO-Zeichenkette schneiden), gleiche Semantik wie die Alltag-Tagesansicht. */
-export function taskCompletionDay(task: Task): string | null {
-  const stamp = task.completedAt ?? task.updatedAt;
-  if (!stamp) return null;
-  const d = new Date(stamp);
-  if (Number.isNaN(d.getTime())) return null;
-  return toDateStr(d);
 }
 
 /**

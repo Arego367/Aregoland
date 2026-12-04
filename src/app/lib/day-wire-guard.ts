@@ -212,7 +212,13 @@ export function parseResyncOwnEvent(raw: unknown): {
 
 // ── Anhang-Kopf (11.20) ──────────────────────────────────────────────────────
 
-/** Form einer Anhang-Kennung (`newAttachmentId`: „att-" + 20 Hex). */
+/**
+ * Form einer Anhang-Kennung (`newAttachmentId`: „att-" + 20 Hex). The core's
+ * head reader holds the rule for what arrives (`is_attachment_id`,
+ * `core/src/cards/circle/attachment_head.rs`); this twin stays as storage
+ * glue: `putReceivedAttachment` checks the key right before the IndexedDB
+ * write (4460df).
+ */
 export const ATTACHMENT_ID_RE = /^att-[0-9a-f]{20}$/;
 /**
  * Pieces of one attachment at most (the core's `ATTACHMENT_MAX_CHUNKS`, which
@@ -222,10 +228,6 @@ export const ATTACHMENT_ID_RE = /^att-[0-9a-f]{20}$/;
  */
 export const ATTACHMENT_MAX_CHUNKS = 600;
 /* 4931u: a chunk's length bound (16,000 characters) is the core's (`core/src/cards/app/attach_rx.rs`). */
-
-export function isAttachmentId(v: unknown): v is string {
-  return typeof v === "string" && ATTACHMENT_ID_RE.test(v);
-}
 
 /**
  * The head of an attachment, before a single buffer is laid for it. Card 11
