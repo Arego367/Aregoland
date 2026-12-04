@@ -107,7 +107,7 @@ fn a_guest_place_keeps_its_marker_whole() {
     let protos = json!(["https:", "https:", "https:", "https:", "https:"]);
     let out = q(json!({ "q": "clean", "value": t(list), "protos": t(protos) }));
     assert_eq!(out[0], json!({ "url": "https://owner.example", "deviceId": "AL-PLACE-1", "guest": true, "placeId": "p_1-a", "ownerName": "Anna" }));
-    for (i, why) in [(1, "no owner name"), (2, "place id no token"), (3, "guest no flag"), (4, "name too long")] {
+    for (i, why) in [(1usize, "no owner name"), (2, "place id no token"), (3, "guest no flag"), (4, "name too long")] {
         assert_eq!(out[i].get("guest"), None, "{why}");
         assert_eq!(out[i].get("placeId"), None, "{why}");
     }
