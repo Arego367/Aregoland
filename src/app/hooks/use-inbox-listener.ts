@@ -185,7 +185,7 @@ import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { askSpaceStanding } from "@/app/lib/space-truth";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
-import { resolveIncomingRoleMatrix, canonicalRoleMatrix, founderOnlyRoleNames } from "@/app/lib/space-role-matrix-signature";
+import { resolveIncomingRoleMatrix, canonicalRoleMatrix, founderOnlyRoleNames, roleMatrixSenderBehind } from "@/app/lib/space-role-matrix-signature";
 import { resolveIncomingSpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 // 1151: Empfangs-Gate für die FSK-Stufe des Hauses (Nachweis vom Gründer).
 import { resolveIncomingSpaceFskGrant, canonicalFskLevels } from "@/app/lib/space-fsk-grant";
@@ -3329,13 +3329,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             // back; throttled per house and sender, sent after this handler's
             // own write (the rest of the handler runs without an await).
             {
-              const localAt5921 = matrix925.via === 'local' ? Number(matrix925.roleMatrix?.updated_at) : NaN;
-              const incomingAt5921 = Number((msg as any).roleMatrix?.updated_at);
               const senderBehind5921 = idx >= 0
-                && Number.isFinite(localAt5921)
-                && (!Number.isFinite(incomingAt5921) || incomingAt5921 < localAt5921)
                 && existing[idx]?.founderId === resolvedFounderId863
-                && matrix925.roleMatrix?.founder_id === resolvedFounderId863
+                && roleMatrixSenderBehind(matrix925, (msg as any).roleMatrix, resolvedFounderId863)
                 && !!sender2945 && sender2945 !== identity?.deviceId
                 && !!findSpaceMember(existing[idx]?.members, sender2945)
                 && !!findSpaceMember(existing[idx]?.members, identity?.deviceId ?? '');

@@ -276,6 +276,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.soft-block", "house", &[], &["6.65"], &["active", "self", "kept", "mark"], None),
     // 5726c: the reporting system on this device's core (6.63) — kept by the target role, the reporter's own copy too; the per-recipient cut; the report message's mark. A made-up house in memory, nothing sent.
     row("house.reports", "house", &[], &["6.63"], &["role", "recipient", "message"], None),
+    // 5921c: the role matrix on this device's core (6.79, 6.51, 6.71) — the block-and-ban right of an Admin + „Helfer“ holder follows the role switch, an unsigned matrix never replaces the held one, an older sender is shown the newer matrix; a made-up house in memory, nothing sent.
+    row("house.role-matrix", "house", &[], &["6.79", "6.51", "6.71"], &["holder", "unsigned", "behind"], None),
     // 4008a: the house sync's line on this device's core (6.141), made-up houses in memory.
     row("house.line", "house", &[], &["6.141"], &["wake", "admit", "gated"], Some(HOUR)),
     // 4882f: Buchungs-Slots on this device's core (6.12), a made-up Vorlage removed at the end — nothing distributed.

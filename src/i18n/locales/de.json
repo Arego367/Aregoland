@@ -10764,6 +10764,14 @@
             "message": "Die eigene Meldungs-Nachricht trägt ihr Haus, ihre Meldung und das Meldungs-Zeichen, ein ganzer Hausstand nicht"
           }
         },
+        "role-matrix": {
+          "title": "Haus: Rollen-Matrix",
+          "steps": {
+            "holder": "Admin mit „Helfer“ darf sperren und bannen, solange das Recht der Rolle an ist; ohne es nur mit dem Admin-Schalter des Gründers, nie aus der Hand eines Bevollmächtigten",
+            "unsigned": "Eine Rollen-Matrix ohne gültigen Nachweis des Gründers ersetzt die gehaltene nicht",
+            "behind": "Wer eine ältere Rollen-Matrix schickt, bekommt die neuere zurück; bei gleicher Matrix wird nichts geschickt"
+          }
+        },
         "version-sync": {
           "title": "Haus-Abgleich: Versionen, Zuschnitt, Entfernen",
           "steps": {

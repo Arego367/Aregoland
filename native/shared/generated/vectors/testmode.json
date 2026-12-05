@@ -26721,6 +26721,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.role-matrix",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -27754,6 +27758,10 @@
           },
           {
             "id": "house.reports",
+            "st": "reihe"
+          },
+          {
+            "id": "house.role-matrix",
             "st": "reihe"
           },
           {
@@ -28838,6 +28846,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.role-matrix",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -29879,6 +29891,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.role-matrix",
+            "st": "reihe"
+          },
+          {
             "id": "house.line",
             "st": "reihe"
           },
@@ -30903,6 +30919,10 @@
           },
           {
             "id": "house.reports",
+            "st": "reihe"
+          },
+          {
+            "id": "house.role-matrix",
             "st": "reihe"
           },
           {
@@ -31195,6 +31215,7 @@
           "house.list-delete",
           "house.soft-block",
           "house.reports",
+          "house.role-matrix",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31401,6 +31422,7 @@
           "house.list-delete",
           "house.soft-block",
           "house.reports",
+          "house.role-matrix",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31616,6 +31638,7 @@
           "house.list-delete",
           "house.soft-block",
           "house.reports",
+          "house.role-matrix",
           "house.line",
           "house.booking",
           "house.leave",
@@ -31837,6 +31860,7 @@
           "house.list-delete",
           "house.soft-block",
           "house.reports",
+          "house.role-matrix",
           "house.line",
           "house.booking",
           "house.leave",
@@ -32071,6 +32095,7 @@
           "house.list-delete",
           "house.soft-block",
           "house.reports",
+          "house.role-matrix",
           "house.line",
           "house.booking",
           "house.leave",
@@ -35429,6 +35454,21 @@
         "role",
         "recipient",
         "message"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.role-matrix",
+      "needs": [],
+      "sections": [
+        "6.79",
+        "6.51",
+        "6.71"
+      ],
+      "steps": [
+        "holder",
+        "unsigned",
+        "behind"
       ]
     },
     {

@@ -41,7 +41,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
-const { signSpaceRoleMatrix, resolveIncomingRoleMatrix } = await import("../src/app/lib/space-role-matrix-signature.ts");
+const { signSpaceRoleMatrix, resolveIncomingRoleMatrix, roleMatrixSenderBehind } = await import("../src/app/lib/space-role-matrix-signature.ts");
 const { memberCanModerateBlocks } = await import("../src/app/lib/spaces-domain.ts");
 
 let failed = 0;
@@ -146,11 +146,18 @@ console.log("\n── D. push-back to a sender behind ──");
   const gate = inbox.indexOf("const versionIn2945 =");
   ok(at > 0 && gate > at, "the push-back sits before the version gate (both paths reach it)");
   const block = inbox.slice(at, gate);
-  ok(/matrix925\.via === 'local'/.test(block), "only when this device kept its own matrix");
-  ok(/!Number\.isFinite\(incomingAt5921\) \|\| incomingAt5921 < localAt5921/.test(block),
-    "only when the sender's matrix is missing or strictly older (equal → nothing)");
-  ok(/existing\[idx\]\?\.founderId === resolvedFounderId863/.test(block) && /founder_id === resolvedFounderId863/.test(block),
-    "only against the house's own founder");
+  ok(/roleMatrixSenderBehind\(matrix925, \(msg as any\)\.roleMatrix, resolvedFounderId863\)/.test(block),
+    "the decision is roleMatrixSenderBehind over the gate's answer");
+  ok(/existing\[idx\]\?\.founderId === resolvedFounderId863/.test(block), "only against the house's own founder");
+  const F = "f".repeat(24);
+  const kept = (at) => ({ via: "local", roleMatrix: { updated_at: at, founder_id: F } });
+  ok(roleMatrixSenderBehind(kept(2000), { updated_at: 1000 }, F), "older sender matrix → behind");
+  ok(roleMatrixSenderBehind(kept(2000), undefined, F), "sender without a matrix → behind");
+  ok(!roleMatrixSenderBehind(kept(2000), { updated_at: 2000 }, F), "equal stamps → nothing (no ping-pong)");
+  ok(!roleMatrixSenderBehind(kept(2000), { updated_at: 3000 }, F), "newer sender matrix the gate refused → nothing");
+  ok(!roleMatrixSenderBehind({ via: "incoming", roleMatrix: { updated_at: 3000, founder_id: F } }, { updated_at: 3000 }, F), "a taken matrix → nothing");
+  ok(!roleMatrixSenderBehind(kept(2000), { updated_at: 1000 }, "e".repeat(24)), "a matrix of another founder → nothing");
+  ok(!roleMatrixSenderBehind({ via: "local" }, { updated_at: 1000 }, F), "no local matrix → nothing to show");
   ok(/findSpaceMember\(existing\[idx\]\?\.members, sender2945\)/.test(block), "only to a sender of my roster");
   ok(/matrixShown5921\(\)\.tryAcquire\(/.test(block) && /\.finally\(\(\) => matrixShown5921\(\)\.release\(\)\)/.test(block),
     "throttled per house and sender, slot released after the send");

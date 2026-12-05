@@ -95,6 +95,29 @@ export function roleMatrixAdminAllows(
 }
 
 /**
+ * 5921: does the sender of a house sync hold an OLDER role matrix than this
+ * device? `resolved` is what {@link resolveIncomingRoleMatrix} answered for
+ * that sync. True only when the gate kept the local matrix (`via: local`),
+ * that one is signed for the house's own founder, and the sender's matrix is
+ * missing or strictly older (`updated_at`) — equal stamps say nothing, so two
+ * devices with the same matrix never answer each other. The inbox then shows
+ * the sender this device's house: the matrix travels only in the house sync,
+ * and a member whose version counter stands level with or ahead of the
+ * founder's never asks for it (card 6.79, 4011ao).
+ */
+export function roleMatrixSenderBehind(
+  resolved: { via: "incoming" | "local"; roleMatrix?: { updated_at?: unknown; founder_id?: unknown } | null },
+  incomingGrant: unknown,
+  founderId: string | undefined,
+): boolean {
+  if (resolved.via !== "local" || !founderId) return false;
+  const localAt = resolved.roleMatrix?.updated_at;
+  if (typeof localAt !== "number" || !Number.isFinite(localAt) || resolved.roleMatrix?.founder_id !== founderId) return false;
+  const incomingAt = (incomingGrant as { updated_at?: unknown } | null | undefined)?.updated_at;
+  return typeof incomingAt !== "number" || !Number.isFinite(incomingAt) || incomingAt < localAt;
+}
+
+/**
  * 3005: does `incoming` carry a founder-only right that `base` (the matrix the
  * founder's rights are known from) does not? `base` absent = none known.
  */

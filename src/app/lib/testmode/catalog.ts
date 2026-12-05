@@ -285,7 +285,8 @@ import {
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { canSeeChannel, canSeeContent, filterChannelsForRecipient, filterReportsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeIncomingReports, mergeSpaceChannels, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
+import { canSeeChannel, canSeeContent, filterChannelsForRecipient, filterReportsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeIncomingReports, mergeSpaceChannels, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, memberCanModerateBlocks, computeModerateAcl, type CustomRole, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
+import { canonicalRoleMatrix, resolveIncomingRoleMatrix, roleMatrixSenderBehind } from '@/app/lib/space-role-matrix-signature';
 import { boundedVersionMeta, MAX_PRIVILEGED_VERSION_JUMP, sanitizeIncomingVersionMeta, SPACE_VERSIONS_KEY, SpaceVersionStore, type SpaceVersionMeta } from '@/app/lib/gossip';
 import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
 import { findActiveBlock, isSelfBlockTarget, loadBlocksSetFromReports, saveBlocksSetFromReports, type SoftBlock } from '@/app/lib/soft-blocks';
@@ -11913,6 +11914,62 @@ const houseReports = scenarioOf({
 });
 
 /**
+ * 5921c (cards 6.79, 6.51, 6.71): the role matrix on this device's core — the
+ * block-and-ban right of a holder who is Admin AND „Helfer“ follows the role's
+ * switch (the admin role only with the founder's own switch, a delegate's
+ * grant never), a matrix that comes in without a valid founder signature never
+ * replaces the held one, and a sender whose matrix is older than the held one
+ * is shown the newer one (the push-back of 5921: the matrix travels only in
+ * the house sync, which a member whose counter stands ahead never asks for).
+ * A made-up house in memory — nothing stored or sent.
+ */
+const houseRoleMatrix = scenarioOf({
+  id: 'house.role-matrix',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const house = `testlauf-rollen-${newNonce()}`;
+    const F = 'AC-0000-0000-000F';
+    const B = 'AC-0000-0000-000B';
+    const D = 'AC-0000-0000-000D';
+    const helfer = (on: boolean): CustomRole[] => [{ id: 'role-h', name: 'Helfer', color: 'blue', permissions: {
+      inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false,
+      reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false,
+      reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false,
+      manageRoles: false, moderateBlocks: on, moderateWishes: false } } as CustomRole];
+    const adminHelfer = { deviceId: B, role: 'admin', roles: ['admin', 'Helfer'] } as SpaceMember;
+    const helferOnly = { deviceId: D, role: 'Helfer', roles: ['Helfer'] } as unknown as SpaceMember;
+    await ctx.step('holder', async () => {
+      if (!memberCanModerateBlocks(adminHelfer, helfer(true), false)) throw new Error('Admin + „Helfer“ darf mit eingeschaltetem Recht nicht sperren');
+      if (memberCanModerateBlocks(adminHelfer, helfer(false), false)) throw new Error('Admin + „Helfer“ sperrt noch, obwohl das Recht der Rolle aus ist');
+      if (!memberCanModerateBlocks(adminHelfer, helfer(false), true)) throw new Error('der Admin-Schalter des Gründers gibt dem Admin das Recht nicht');
+      if (memberCanModerateBlocks(helferOnly, helfer(false), true)) throw new Error('der Admin-Schalter gibt einem Nicht-Admin das Recht');
+      if (memberCanModerateBlocks({ ...adminHelfer, roleGrant: { issuer_id: 'AC-0000-0000-000X' } } as unknown as SpaceMember, helfer(true), true)) throw new Error('eine Rolle aus der Hand eines Bevollmächtigten gibt das Sperr-Recht');
+      const acl = (on: boolean) => computeModerateAcl([{ deviceId: F, role: 'founder' } as SpaceMember, adminHelfer, helferOnly], helfer(on), false).reader_ids.slice().sort().join(',');
+      if (acl(true) !== [B, D, F].sort().join(',')) throw new Error(`die Liste der Sperr-Berechtigten ist mit Recht ${acl(true)}`);
+      if (acl(false) !== F) throw new Error(`die Liste der Sperr-Berechtigten ist ohne Recht ${acl(false)} statt nur des Gründers`);
+    });
+    await ctx.step('unsigned', async () => {
+      const now = Date.now();
+      const forged = { v: 1, space_id: house, matrix: canonicalRoleMatrix(helfer(false)), updated_at: now, founder_id: F };
+      const base = { spaceId: house, founderId: F, knownDelegations: [], now, localCustomRoles: helfer(true), localGrant: undefined, incomingGrant: undefined };
+      const bare = await resolveIncomingRoleMatrix({ ...base, incomingCustomRoles: helfer(false) });
+      if (bare.via !== 'local' || bare.customRoles.length !== 1 || (bare.customRoles[0] as CustomRole).permissions.moderateBlocks !== true) throw new Error('eine Rollen-Matrix ohne Nachweis ersetzt die gehaltene');
+      const fake = await resolveIncomingRoleMatrix({ ...base, incomingCustomRoles: helfer(false), incomingGrant: forged as never });
+      if (fake.via !== 'local' || (fake.customRoles[0] as CustomRole).permissions.moderateBlocks !== true) throw new Error('eine Rollen-Matrix mit falschem Nachweis ersetzt die gehaltene');
+    });
+    await ctx.step('behind', async () => {
+      const kept = (at: number) => ({ via: 'local' as const, roleMatrix: { updated_at: at, founder_id: F } });
+      if (!roleMatrixSenderBehind(kept(2_000), { updated_at: 1_000 }, F)) throw new Error('ein Absender mit älterer Matrix bekommt die neuere nicht');
+      if (!roleMatrixSenderBehind(kept(2_000), undefined, F)) throw new Error('ein Absender ohne Matrix bekommt die gehaltene nicht');
+      if (roleMatrixSenderBehind(kept(2_000), { updated_at: 2_000 }, F)) throw new Error('bei gleicher Matrix wird zurückgeschickt (Pingpong)');
+      if (roleMatrixSenderBehind(kept(2_000), { updated_at: 3_000 }, F)) throw new Error('eine neuere, abgelehnte Matrix löst ein Zurückschicken aus');
+      if (roleMatrixSenderBehind({ via: 'incoming', roleMatrix: { updated_at: 3_000, founder_id: F } }, { updated_at: 3_000 }, F)) throw new Error('eine angenommene Matrix löst ein Zurückschicken aus');
+      if (roleMatrixSenderBehind(kept(2_000), { updated_at: 1_000 }, 'AC-0000-0000-000E')) throw new Error('die Matrix eines anderen Gründers wird zurückgeschickt');
+    });
+  },
+});
+
+/**
  * 3278k (card 6.25): the house call on the device's own engine, against the
  * real server. This device founds a test house, joins its call the way the
  * house screen does (`SpaceCallManager`, the line proof as call auth, its own
@@ -14230,6 +14287,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseListDelete,
   houseSoftBlock,
   houseReports,
+  houseRoleMatrix,
   houseLine,
   houseBooking,
   houseLeave,
