@@ -13,6 +13,10 @@
 //   K5 a target already seated in the room is not knocked.
 //   K6 a sender the target banned knocks nobody (1197: as unheard as his wake).
 //   K7 a self-test wake knocks nobody.
+//   K8 (5932) a wake that came a moment BEFORE its sender's seat in the room
+//      knocks when the seat is taken — the fresh house member's first report
+//      raced its own room join, and the founder never opened the room.
+//   K9 a seat taken after PAIR_KNOCK_MISSED_MS, or by somebody else, knocks nobody.
 //
 // Run: node signaling-server/pair-knock.smoke.mjs
 
@@ -190,6 +194,38 @@ try {
     await wakeup(A, A.id, 'message', { test: true });
     await sleep(300);
     check('K7 a self-test wake knocks nobody', LA.since(m, 'pair_knock').length === 0);
+  }
+
+  // ── K8: the wake came before the seat (5932) ──────────────────────────
+  {
+    const A = await makeIdentity();
+    const B = await makeIdentity();
+    const LA = await new Line(A).open(); lines.push(LA);
+    const LB = await new Line(B).open(); lines.push(LB);
+    const room = pairRoom(A.id, B.id);
+    const m = LA.mark();
+    await wakeup(B, A.id);
+    await sleep(200);
+    check('K8a no knock while B is not seated', LA.since(m, 'pair_knock').length === 0);
+    check('K8b B takes its seat', await LB.joinPair(room));
+    await sleep(300);
+    const got = LA.since(m, 'pair_knock');
+    check('K8 the seat knocks A with peer = B', got.length === 1 && JSON.parse(got[0]).peer === B.id && verifies(got[0], LA.key), `got ${got.length}`);
+  }
+
+  // ── K9: the target's seat does not knock for the sender ───────────────
+  {
+    const A = await makeIdentity();
+    const B = await makeIdentity();
+    const LA = await new Line(A).open(); lines.push(LA);
+    const LB = await new Line(B).open(); lines.push(LB);
+    const room = pairRoom(A.id, B.id);
+    const mb = LB.mark();
+    await wakeup(B, A.id);
+    await sleep(200);
+    check('K9a A takes its seat', await LA.joinPair(room));
+    await sleep(300);
+    check('K9 a seat of the other side knocks nobody', LB.since(mb, 'pair_knock').length === 0 && LA.since(0, 'pair_knock').length === 0);
   }
 } catch (err) {
   fail++;

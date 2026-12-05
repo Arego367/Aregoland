@@ -7794,6 +7794,12 @@ const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
 // 2826m: one pair knock per pair room in PAIR_KNOCK_WINDOW_MS (`knockPairRoom`).
 const pairKnockRate = new Map(); // pair room → [timestamp]
 const PAIR_KNOCK_WINDOW_MS = 15_000;
+// 5932: a wake that came while its sender was not seated in the pair room YET
+// (the wake raced its own room join by a millisecond) is kept for this long;
+// the sender's seat in that room then knocks (`knockPairRoomOnSeat`).
+const pairKnockMissed = new Map(); // pair room → { senderId, targetId, at }
+const PAIR_KNOCK_MISSED_MS = 30_000;
+const PAIR_KNOCK_MISSED_MAX = 10_000;
 const pushSyncWakeupRateLimit = new Map(); // deviceId → [timestamp, ...] — stiller Geräte-Abgleich-Weckruf (483g)
 // 2943 (step J MED 2): keys `sender|sibling` (5/min each) and `all|sender`
 // (this many per minute, room for a large own-device cluster).
@@ -12087,7 +12093,8 @@ function knockPairRoom(senderId, targetId) {
   const members = pairRoomMembers(roomKey);
   if (!members) return false;
   const room = rooms.get(roomKey);
-  if (!room || room.size === 0) return false;
+  // 5932: nobody in the room yet — the sender's join may still be on its way.
+  if (!room || room.size === 0) { noteMissedPairKnock(roomKey, senderId, targetId); return false; }
   const senderHex = deviceIdHex(senderId);
   const targetHex = deviceIdHex(targetId);
   let senderSeated = false;
@@ -12097,10 +12104,42 @@ function knockPairRoom(senderId, targetId) {
     if (seat === targetHex) return false;
     if (seat === senderHex) senderSeated = true;
   }
-  if (!senderSeated) return false;
+  if (!senderSeated) {
+    // 5932: the wake came before its sender's seat — a fresh house member's
+    // first report went out while his line was still joining the room, no
+    // knock came, his further wakes were held by the house wake quota, and
+    // the report waited for a line that nobody opened. Kept for a moment:
+    // the seat knocks (`knockPairRoomOnSeat`).
+    noteMissedPairKnock(roomKey, senderId, targetId);
+    return false;
+  }
   if (isContactBanned(targetId, senderId) || paarRaumGesperrt(roomKey)) return false;
   if (!takeRateSlot(pairKnockRate, roomKey, 1, PAIR_KNOCK_WINDOW_MS)) return false;
   return deliverLiveOnly(targetId, JSON.stringify({ type: 'pair_knock', peer: senderId }), { attest: true }).delivered;
+}
+
+/** 5932: a knock that found its sender not seated yet — kept for {@link PAIR_KNOCK_MISSED_MS}. */
+function noteMissedPairKnock(roomKey, senderId, targetId) {
+  const now = Date.now();
+  if (pairKnockMissed.size >= PAIR_KNOCK_MISSED_MAX) {
+    for (const [k, v] of pairKnockMissed) if (now - v.at > PAIR_KNOCK_MISSED_MS) pairKnockMissed.delete(k);
+    if (pairKnockMissed.size >= PAIR_KNOCK_MISSED_MAX) return;
+  }
+  pairKnockMissed.set(roomKey, { senderId, targetId, at: now });
+}
+
+/**
+ * 5932: a line took its seat in a pair room — if a wake of exactly this
+ * seat's device came for this room moments before (and found it not seated),
+ * the knock happens now, with every check of {@link knockPairRoom}.
+ */
+function knockPairRoomOnSeat(roomKey, seatHex) {
+  const missed = pairKnockMissed.get(roomKey);
+  if (!missed) return false;
+  if (Date.now() - missed.at > PAIR_KNOCK_MISSED_MS) { pairKnockMissed.delete(roomKey); return false; }
+  if (deviceIdHex(missed.senderId) !== seatHex) return false;
+  pairKnockMissed.delete(roomKey);
+  return knockPairRoom(missed.senderId, missed.targetId);
 }
 
 // 372: Server-seitiger Weck-Ruf — Ersatz für den abgeschafften 24-h-Inbox-Puffer
@@ -33863,6 +33902,9 @@ wss.on('connection', (ws, req) => {
       // 1902: für welches nachgewiesene Gerät diese Leitung hier sitzt — je Raum,
       // denn `_provenJoinId` der Leitung kann später eine andere Kennung tragen.
       if (pairSeatDevice) (ws._pairSeats ??= new Map()).set(joinRoomId, pairSeatDevice);
+      // 5932: a wake of this device for this room that came a moment before
+      // its seat knocks now.
+      if (pairSeatDevice) { try { knockPairRoomOnSeat(joinRoomId, pairSeatDevice); } catch { /* best effort */ } }
       // 1821: HIER — und nur hier — bekommt die Leitung ihren Skalar-Raum. Er
       // ist der Fallback fuer Alt-Clients (ein Raum pro Leitung, Relay-Rahmen
       // ohne `room`-Feld) und soll genau das sein, was sein Name sagt: der Raum,
