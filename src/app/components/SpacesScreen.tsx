@@ -14799,7 +14799,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 );
                               })()}
                               <Button onClick={handleCreateChannel} disabled={!channelName.trim()} block>
-                                {t('spaces.createChat')}
+                                {editingChannelId ? t('common.save') : t('spaces.createChat')}
                               </Button>
                             </div>
                           </motion.div>
