@@ -96,7 +96,7 @@ export async function mountCalendar(filter: string[] | null): Promise<void> {
 export async function mountSettings(filter: string[] | null): Promise<void> {
   await i18n.changeLanguage('de');
   seed(filter);
-  createRoot(host()).render(React.createElement(CalendarSettingsTab, { ...NAV, onOpenSearch: () => {} } as never));
+  createRoot(host()).render(React.createElement(CalendarSettingsTab, { ...NAV, page: "day", onOpenSearch: () => {} } as never));
   await new Promise((r) => setTimeout(r, 300));
 }
 

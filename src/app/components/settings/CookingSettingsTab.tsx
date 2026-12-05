@@ -171,11 +171,12 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
     return ok;
   };
 
-  // The signpost (0.1.62): Einstellungen › Alltag scrolled to its group „Kochen".
+  // The signpost (0.1.62): Alltag's day settings page (5812) scrolled to its group „Kochen".
   if (alltagOpen) {
     return (
       <CalendarSettingsTab
-        initialSection="cooking"
+        page="day"
+        scrollTo="cooking"
         onBack={() => setAlltagOpen(false)}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}

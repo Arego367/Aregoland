@@ -2,7 +2,7 @@
 +++ b/src/app/components/CalendarScreen.tsx
 @@ -140,7 +140,7 @@
  import { loadContacts } from "@/app/auth/contacts";
- import CalendarSettingsTab, { type CalendarSettingsSection } from "./settings/CalendarSettingsTab";
+ import CalendarSettingsTab, { type AlltagSettingsPage } from "./settings/CalendarSettingsTab";
  import { shownBirthdays, subscribeBirthdaySources, isContactBirthday } from "@/app/lib/calendar-birthday-sources";
 -import { loadDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";
 +import { loadDaysConfig, saveDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";

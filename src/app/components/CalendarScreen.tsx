@@ -138,7 +138,7 @@ import { taskViewerTargets } from "@/app/lib/task-invitations";
 import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/lib/calendar-conflict-actions";
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts } from "@/app/auth/contacts";
-import CalendarSettingsTab, { type CalendarSettingsSection } from "./settings/CalendarSettingsTab";
+import CalendarSettingsTab, { type AlltagSettingsPage } from "./settings/CalendarSettingsTab";
 import { shownBirthdays, subscribeBirthdaySources, isContactBirthday } from "@/app/lib/calendar-birthday-sources";
 import { loadDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";
 import { loadTimeBlocks, persistTimeBlockList, TIME_BLOCKS_CHANGED_EVENT } from "@/app/lib/time-blocks-store";
@@ -1554,7 +1554,7 @@ export default function CalendarScreen({
   // Einstellungen → Alltag, vom Zahnrad der Leiste aus geöffnet (0.1.61): es
   // öffnet den Abschnitt der gerade gezeigten Ansicht, und „Zurück" führt
   // genau hierher zurück — die Ansicht bleibt dahinter stehen.
-  const [settingsOpen, setSettingsOpen] = useState<null | { section: CalendarSettingsSection | null }>(null);
+  const [settingsOpen, setSettingsOpen] = useState<null | { page: AlltagSettingsPage }>(null);
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
   const WEEKDAYS_FULL = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
@@ -2918,12 +2918,12 @@ export default function CalendarScreen({
 
   /**
    * Ein Geburtstag im Monat oder in Tage: einer aus den Kontakten öffnet den
-   * Kontakt — dort wird er geändert —, ein selbst eingetragener Einstellungen →
-   * Alltag → Geburtstage.
+   * Kontakt — dort wird er geändert —, ein selbst eingetragener die
+   * Einstellungen der Monatsansicht mit „Geburtstage" (5812).
    */
   const openBirthday = (bd: CalendarBirthday) => {
     if (isContactBirthday(bd) && bd.contactId && onOpenContact) onOpenContact(bd.contactId);
-    else setSettingsOpen({ section: "birthdays" });
+    else setSettingsOpen({ page: "month" });
   };
 
   /** Lupe in der Leiste: Suche auf und zu (zu räumt Text und Filter). */
@@ -3228,7 +3228,7 @@ export default function CalendarScreen({
   if (settingsOpen) {
     return (
       <CalendarSettingsTab
-        initialSection={settingsOpen.section}
+        page={settingsOpen.page}
         onBack={() => setSettingsOpen(null)}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
@@ -3268,8 +3268,9 @@ export default function CalendarScreen({
         dayTools={{
           searchOpen: calSearchOpen,
           onSearch: toggleSearch,
-          settingsLabel: view === "week" ? t('calendar.gearWeek') : view === "day" ? t('calendar.gearDay') : t('calendar.gearModule'),
-          onSettings: () => setSettingsOpen({ section: view === "week" ? "weekView" : view === "day" ? "dayView" : null }),
+          // 5812: each gear opens only its view's settings page.
+          settingsLabel: view === "week" ? t('calendar.gearWeek') : view === "day" ? t('calendar.gearDay') : t('calendar.gearMonth'),
+          onSettings: () => setSettingsOpen({ page: view === "week" ? "week" : view === "day" ? "day" : "month" }),
         }}
         // Das Menü hinter dem Profilbild ist nur noch Konto (3240aa, 3300b):
         // Profil, QR-Code, Einstellungen, Hilfe bringt der Kopf selbst mit.
@@ -3696,7 +3697,7 @@ export default function CalendarScreen({
           onOpenTaskConsumed={() => setPendingOpenTaskId(null)}
           openListId={pendingOpenListId}
           onOpenListConsumed={() => setPendingOpenListId(null)}
-          onOpenDaySettings={() => setSettingsOpen({ section: "dayView" })}
+          onOpenDaySettings={() => setSettingsOpen({ page: "day" })}
           layerEvents={dayLayerEvents}
         />
         </SwipeArea>
@@ -4899,7 +4900,11 @@ export function EventFormModal({
   // Nutzer-eigene Dauer-Werte (Support #73) — lokal je Nutzer gespeichert.
   // Nur LESEN — angelegt und gelöscht wird in den Kalender-Einstellungen
   // (0.1.32 „Selbst verwaltete Möglichkeiten: Wählen und Verwalten trennen").
-  const durationPresets = useMemo(() => loadDurationPresets(), []);
+  // 5812: the gear of „Neuer Termin" opens its settings page over the form;
+  // coming back, the form reads the presets and labels changed there.
+  const [formSettingsOpen, setFormSettingsOpen] = useState(false);
+  const [formSettingsRound, setFormSettingsRound] = useState(0);
+  const durationPresets = useMemo(() => loadDurationPresets(), [formSettingsRound]);
   // Multiple reminders state
   const [eventReminders, setEventReminders] = useState<EventReminder[]>(() => {
     if (initial?.reminders && initial.reminders.length > 0) return initial.reminders;
@@ -5834,6 +5839,8 @@ export function EventFormModal({
   // „eventform"), not over the screen; its head is then the rightmost one.
   const page = (
     <div className={columnPage ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans" : "inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"} data-event-form-page="">
+      {/* 5812: while its settings page stands, the form stays mounted (input kept) but hidden. */}
+      <div className={formSettingsOpen ? "hidden" : "contents"}>
       <AppHeader
         title={initial && !isDuplicate ? t('calendar.editEvent') : t('calendar.newEvent')}
         onBack={onClose}
@@ -5841,6 +5848,9 @@ export function EventFormModal({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
+        // 5812: „Neuer Termin" has settings of its own — its gear before the
+        // profile. „Termin bearbeiten" has none (not ordered).
+        pageGear={editing ? undefined : { label: t('calendar.gearNewEvent'), onSettings: () => setFormSettingsOpen(true) }}
       />
       <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto space-y-3">
@@ -5877,6 +5887,23 @@ export function EventFormModal({
           </Button>
         </div>
       </div>
+      </div>
+      {formSettingsOpen && (
+        <div className="flex-1 min-h-0">
+          <CalendarSettingsTab
+            page="newEvent"
+            onBack={() => {
+              setFormSettingsOpen(false);
+              setFormSettingsRound((n) => n + 1);
+              setLabels(loadLabels());
+            }}
+            onOpenProfile={onOpenProfile}
+            onOpenQRCode={onOpenQRCode}
+            onOpenSettings={onOpenSettings}
+            onOpenHelp={onOpenHelp}
+          />
+        </div>
+      )}
       {/* 3276: Löschen fragt zweimal (0.1.8). */}
       {editing && initial && onDelete && (
         <ConfirmDialog

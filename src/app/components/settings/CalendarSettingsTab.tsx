@@ -1,6 +1,17 @@
 /**
- * CalendarSettingsTab — Sub-Seite „Alltag" in den Einstellungen.
+ * CalendarSettingsTab — Alltag's settings, one page per Alltag page (5812, card 2.4.30).
  *
+ * 5812 (Fassung 4): Einstellungen › Module › Alltag is a LIST of pages —
+ * Tagesansicht, Wochenansicht, Monatsansicht, Neuer Termin, Homescreen-Widget.
+ * Each row opens the very page the matching gear opens (`page`), never a copy:
+ *   day      Aufgaben, Termine (Haus-Termine im Alltag + .ics), Tagesansicht, Kochen
+ *   week     Wochenansicht
+ *   month    Geburtstage
+ *   newEvent Termine (only eigene Dauer-Vorschläge + gespeicherte Labels)
+ *   widget   Homescreen-Widget (stands nowhere else)
+ * A page gets a row and a gear only once it has settings of its own (0.1.61).
+ *
+ * Before 5812 everything below stood on one long page:
  * 4947f (Fassung 2, card 0.1.5 Structure A): no accordion, seven groups —
  * each a group head and ONE card whose rows are split by divide-y, no
  * explanation sentences:
@@ -9,8 +20,7 @@
  *   und exportieren), Tagesansicht, Wochenansicht (mit den Zeitblöcken und
  *   „Wochenplanung vorschlagen"), Geburtstage, Kochen, Homescreen-Widget.
  * The rows of Tagesansicht, Wochenansicht, Geburtstage, Kochen and „Aufgaben
- * auf einmal" come from `DaySettingsSections.tsx`. The gear in the Alltag bar
- * opens this page scrolled to the group of its view (`initialSection`).
+ * auf einmal" come from `DaySettingsSections.tsx`.
  *
  * 1174: Layer-Picker-Panel aus dem Alltag-Header (Stack-Icon zwischen Plus und
  * Heute) ist mit dieser Aufgabe nach „Haus-Termine im Alltag" umgezogen.
@@ -19,11 +29,14 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
-import { Upload, Download, Trash2, Timer, Check } from "lucide-react";
+import { Upload, Download, Trash2, Timer, Check, Calendar1, CalendarRange, CalendarDays, CalendarPlus, AppWindow } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import ChoicePills from "../ChoicePills";
 import SettingRow from "../SettingRow";
+import SettingsCard from "../SettingsCard";
+import ListRow from "../ListRow";
+import { moduleColor } from "@/app/lib/module-colors";
 import { Group, Row, SwitchRow } from "./SettingsGroup";
 import NoticeBox from "../NoticeBox";
 import GuardianHiddenSpacesNotice from "../GuardianHiddenSpacesNotice";
@@ -87,8 +100,30 @@ function loadLayersLocal(): CalendarLayer[] {
 }
 
 
-/** The groups a gear (Alltag bar, „Neue Aufgabe") or a birthday scrolls to directly. */
-export type CalendarSettingsSection = "dayView" | "weekView" | "birthdays" | "cooking";
+/**
+ * The settings pages of Alltag (5812): one per Alltag page that has settings
+ * of its own. A gear and the row under Einstellungen › Alltag open the same one.
+ */
+export type AlltagSettingsPage = "day" | "week" | "month" | "newEvent" | "widget";
+
+/** The rows of Einstellungen › Alltag, in this order (sheet Fassung 4, 5812). */
+const ALLTAG_SETTINGS_PAGES: AlltagSettingsPage[] = ["day", "week", "month", "newEvent", "widget"];
+
+const PAGE_TITLE_KEY: Record<AlltagSettingsPage, string> = {
+  day: "calendarSettings.pageDay",
+  week: "calendarSettings.pageWeek",
+  month: "calendarSettings.pageMonth",
+  newEvent: "calendarSettings.pageNewEvent",
+  widget: "calendarSettings.pageWidget",
+};
+
+const PAGE_ICON: Record<AlltagSettingsPage, typeof Calendar1> = {
+  day: Calendar1,
+  week: CalendarRange,
+  month: CalendarDays,
+  newEvent: CalendarPlus,
+  widget: AppWindow,
+};
 
 interface Props {
   onBack: () => void;
@@ -98,17 +133,60 @@ interface Props {
   onOpenHelp?: () => void;
   /** Passed along by the settings sub-pages; this page has no search of its own. */
   onOpenSearch?: () => void;
-  /** Opened from the Alltag bar: the page stands scrolled to this group (4947f). */
-  initialSection?: CalendarSettingsSection | null;
+  /**
+   * Opened from a gear: exactly this page, its back closes it. Without it the
+   * list of pages stands (Einstellungen › Alltag), each row opening its page.
+   */
+  page?: AlltagSettingsPage | null;
+  /** Cooking's signpost (0.1.62): the day page stands scrolled to its group „Kochen". */
+  scrollTo?: "cooking";
 }
 
-export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialSection = null }: Props) {
+export default function CalendarSettingsTab({ page = null, scrollTo, onBack, ...header }: Props) {
   const { t } = useTranslation();
-  // Das Zahnrad führte hierher: die Gruppe seiner Ansicht ins Bild holen.
+  const [listPage, setListPage] = useState<AlltagSettingsPage | null>(null);
+  if (page) return <AlltagSettingsPageView page={page} scrollTo={scrollTo} onBack={onBack} {...header} />;
+  if (listPage) return <AlltagSettingsPageView page={listPage} onBack={() => setListPage(null)} {...header} />;
+  // The list (5812): the row building block of the Einstellungen list, one card, no group head.
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+      <AppHeader
+        title={t('dashboard.calendar')}
+        onBack={onBack}
+        onOpenProfile={header.onOpenProfile}
+        onOpenQRCode={header.onOpenQRCode}
+        onOpenSettings={header.onOpenSettings}
+        onOpenHelp={header.onOpenHelp}
+      />
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-lg mx-auto">
+          <SettingsCard padding="none">
+            {ALLTAG_SETTINGS_PAGES.map((p) => {
+              const Icon = PAGE_ICON[p];
+              return (
+                <ListRow
+                  key={p}
+                  onClick={() => setListPage(p)}
+                  icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Icon size={20} aria-hidden="true" /></div>}
+                  label={t(PAGE_TITLE_KEY[p])}
+                />
+              );
+            })}
+          </SettingsCard>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One settings page of Alltag: only its own groups, titled after its page (5812). */
+function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: Omit<Props, "page"> & { page: AlltagSettingsPage }) {
+  const { t } = useTranslation();
+  // Cooking's signpost: its group into view.
   useEffect(() => {
-    if (!initialSection) return;
-    document.getElementById(`calendar-settings-${initialSection}`)?.scrollIntoView({ block: "start" });
-  }, [initialSection]);
+    if (!scrollTo) return;
+    document.getElementById(`calendar-settings-${scrollTo}`)?.scrollIntoView({ block: "start" });
+  }, [scrollTo]);
 
   const [storedLayers, setLayers] = useState<CalendarLayer[]>(loadLayersLocal);
   // Was der Verwalter ausblendet, fehlt nur in der Liste — der Speicher behält
@@ -261,7 +339,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
-        title={t('dashboard.calendar')}
+        title={t(PAGE_TITLE_KEY[page])}
         onBack={onBack}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
@@ -274,6 +352,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
 
           {/* AUFGABEN (4698, 5.60): how many tasks the card „Aufgaben" shows
               at once, and the reward — points for done tasks + the week streak. */}
+          {page === "day" && (
           <Group id="calendar-settings-ownTasks" title={t('calendarSettings.groupTasks')}>
             <OwnTasksRow />
             <SwitchRow
@@ -309,9 +388,13 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
               </>
             )}
           </Group>
+          )}
 
-          {/* TERMINE */}
+          {/* TERMINE — split (5812): durations and labels belong to „Neuer
+              Termin", house appointments and .ics to the day. */}
+          {(page === "day" || page === "newEvent") && (
           <Group title={t('calendarSettings.groupEvents')}>
+            {page === "newEvent" && (<>
             {/* Eigene Dauer-Vorschläge (0.1.32): the field in the appointment
                 only PICKS; creating (field + tick) and deleting are here. */}
             <Row label={t('settings.durationPresets')}>
@@ -388,7 +471,9 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                 </div>
               )}
             </Row>
+            </>)}
 
+            {page === "day" && (<>
             {/* Haus-Termine im Alltag (1174) — der Layer-Picker aus dem Alltag-Header. */}
             <Row label={t('calendarSettings.spaceLayersTitle')}>
               {subsEnded && (
@@ -476,34 +561,46 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                 {t('calendar.icsExportMenu')}
               </Button>
             </div>
+            </>)}
           </Group>
+          )}
 
           {/* Tagesansicht (3300e): jede Karte Aus · Zu · Offen, Reihenfolge per Ziehen. */}
+          {page === "day" && (
           <Group id="calendar-settings-dayView" title={t('daySettings.layoutTitle')}>
             <DayLayoutRows />
           </Group>
+          )}
 
           {/* Wochenansicht (3300d/e): Tage, Wochentage, Stunden, Zeitblöcke, Woche planen. */}
+          {page === "week" && (
           <Group id="calendar-settings-weekView" title={t('daySettings.weekTitle')}>
             <WeekViewRows />
           </Group>
+          )}
 
           {/* Geburtstage (3300f): zeigen, Erinnerungen, selbst eingetragen. */}
+          {page === "month" && (
           <Group id="calendar-settings-birthdays" title={t('daySettings.birthdaysTitle')}>
             <BirthdaysRows />
           </Group>
+          )}
 
           {/* Kochen (0.1.106): Alltag uses the tile only as an option. */}
+          {page === "day" && (
           <Group id="calendar-settings-cooking" title={t('daySettings.cookingTitle')}>
             <CookingRows />
           </Group>
+          )}
 
           {/* Homescreen-Widget — was das „Heute"-Widget zeigt (Forgejo #58). */}
+          {page === "widget" && (
           <Group title={t('calendarSettings.widgetTitle')}>
             <SwitchRow label={t('calendarSettings.widgetEvents')} checked={widgetFilter.events} onChange={(next) => setWidgetKind('events', next)} />
             <SwitchRow label={t('calendarSettings.widgetTasks')} checked={widgetFilter.tasks} onChange={(next) => setWidgetKind('tasks', next)} />
             <SwitchRow label={t('calendarSettings.widgetLists')} checked={widgetFilter.lists} onChange={(next) => setWidgetKind('lists', next)} />
           </Group>
+          )}
 
         </div>
       </div>

@@ -165,7 +165,7 @@ export async function mountChild(opts: { list: string[] | null; guardianInSchool
   localStorage.setItem('aregoland_child_settings', JSON.stringify(opts.list === null ? {} : { visibleSpaceIds: opts.list }));
   root = createRoot(host());
   root.render(opts.settings
-    ? React.createElement(CalendarSettingsTab, { ...NAV, onOpenSearch: () => {} } as never)
+    ? React.createElement(CalendarSettingsTab, { ...NAV, page: "day", onOpenSearch: () => {} } as never)
     : React.createElement(CalendarScreen, NAV as never));
   await new Promise((r) => setTimeout(r, 300));
 }

@@ -106,6 +106,17 @@ interface AppHeaderProps {
   };
 
   /**
+   * A page's own gear (5812, card 0.1.61): a page that has settings of its own
+   * („Neuer Termin") carries one gear before the profile, the same button as
+   * Alltag's. Its name comes with it („Neuer Termin einstellen"); it opens
+   * only that page's settings.
+   */
+  pageGear?: {
+    label: string;
+    onSettings: () => void;
+  };
+
+  /**
    * Kreis, Haus, Welt, Wolke, Kochen — one gear before the profile on the
    * module's first screen (0.1.1 exception 8, 4953f). Narrow like
    * `discoverTools`: exactly this one button, its name comes from the module
@@ -249,6 +260,7 @@ export default function AppHeader({
   actions,
   callActions,
   dayTools,
+  pageGear,
   discoverTools,
   moduleGear,
   peopleTools,
@@ -429,6 +441,19 @@ export default function AppHeader({
               <Settings size={20} aria-hidden="true" />
             </Button>
           </>
+        )}
+
+        {/* 5812 a page's own gear: one gear — ghost, 44×44, like Alltag's. */}
+        {pageGear && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={pageGear.onSettings}
+            aria-label={pageGear.label}
+            className="shrink-0"
+          >
+            <Settings size={20} aria-hidden="true" />
+          </Button>
         )}
 
         {/* 4953f module gear (0.1.1, 8): one gear — ghost, 44×44. */}
