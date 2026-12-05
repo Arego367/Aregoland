@@ -1,7 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useId } from "react";
 // 5689: content-free lines on the iPhone shell's console for the pairing check.
 import { nativeDeviceLog } from "@/app/lib/native/bridge";
-import { restoreIdentitiesFromVault } from "@/app/lib/identities/identity-recovery";
 import DeviceHoldWaitingNotice from "./DeviceHoldWaitingNotice";
 import { useTranslation } from "@/i18n/react";
 import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy, Info } from "lucide-react";
@@ -12,7 +11,6 @@ import {
   recoverByEudiHash,
   addThisDeviceToEudi,
   defaultDeviceName,
-  registerEudiHash,
 } from "@/app/auth/identity";
 import { setAccountSecret } from "@/app/auth/account-secret";
 import { takeIncomingAccountProof } from "@/app/auth/account-proof-fp";
@@ -27,13 +25,6 @@ import {
 } from "@/app/lib/device-pairing";
 import { markDeviceNeedsInitialSnapshot } from "@/app/lib/device-sync";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
-// Konto zurückholen per Nest-Tresor (867) — kein eigener Weg mehr auf dem
-// Einstiegs-Bild, sondern der Notausgang INNERHALB von Weg 2 (1348a).
-import {
-  isSelfEudiProofValue, normalizeEudiProofValue, setLocalEudiProof, type EudiProof,
-} from "@/app/auth/eudi-recovery";
-import { recoverAccountFromNest, recordRecoveredDeposit } from "@/app/lib/nest/nest-recovery";
-import { getNestByteTransport, normalizeNestEndpointUrl } from "@/app/lib/nest/nest-byte-transport";
 import Button from "./Button";
 import TextField from "./TextField";
 import ReadoutField from "./ReadoutField";
@@ -135,30 +126,6 @@ interface Props {
  */
 type Mode = "choice" | "device" | "recover" | "level";
 
-/**
- * WELCHE der beiden Angaben der Rückholung noch fehlt — als Sprachschlüssel,
- * `null` wenn beide stehen (Support #133, **P14**).
- *
- * Der Knopf „Konto zurückholen" war `disabled`, solange eines der beiden Felder
- * leer war, und sagte nicht, welches. Aras stand genau davor: „Ich tipe EUDI
- * Hash da rein und ich kann es nicht bestätigen." Er hatte den Nachweis, die
- * Nest-Adresse hatte er nicht — und der Schirm schwieg dazu. Ein „geht nicht"
- * ohne Grund ist keine Antwort.
- *
- * Die Antwort steht an EINER Stelle und wird zweimal gelesen: der Grund, der
- * unter dem Knopf stehenbleibt, solange er ungelöst ist, und die Absage beim
- * Tippen auf den Knopf. Der Knopf bleibt darum bedienbar (nur „läuft" sperrt
- * ihn): ein gesperrter Knopf nimmt weder Tastatur-Fokus noch Tipp an, also
- * hätte die Sprachausgabe ihn übersprungen und nie erfahren, warum.
- */
-function recoverMissingKey(proof: string, url: string): string | null {
-  const noProof = !proof.trim();
-  const noUrl = !url.trim();
-  if (noProof && noUrl) return "onboarding.recoverMissingBoth";
-  if (noProof) return "onboarding.recoverMissingProof";
-  if (noUrl) return "onboarding.recoverMissingUrl";
-  return null;
-}
 
 /**
  * Das Aregoland-Atom, frei auf der Flaeche (0.1.66 Logo und Marke, 1702h).
@@ -539,172 +506,15 @@ export default function OnboardingScreen({ onComplete }: Props) {
   }, [deviceCode, t]);
 
   // ── Notausgang in Weg 2: Konto zurückholen (867) ────────────────────────────
-  // Der Weg für „einziges Gerät weg". Zwei Angaben genügen: der Nachweis
-  // (öffnet den Tresor) und die Adresse des eigenen Nests (dort liegt er). Die
-  // Adresse kann NICHT vom Server kommen — er speichert nichts und soll auch
-  // nicht wissen, wo die Nester stehen; es ist dieselbe, die der Mensch beim
-  // Einrichten seines Nests eingetippt hat.
-  const [recoverUrl, setRecoverUrl] = useState("");
-  const [recoverProof, setRecoverProof] = useState("");
-  const [recoverState, setRecoverState] = useState<"form" | "busy">("form");
-  const [recoverError, setRecoverError] = useState<string | null>(null);
-  /**
-   * 2941at (Aras 2941as, A): the vault opened, but its account was deleted —
-   * the server still holds the anchor's trace (`previously_existed`). The step
-   * then says so and offers ONE way on: a new account under the same anchor.
-   * Kept here are the anchor and the proof that opened the vault, so the new
-   * account needs no second check; nothing of the old vault is used.
-   */
-  const [reviveFrom, setReviveFrom] = useState<{ eudiHash: string; proof: EudiProof } | null>(null);
-  const [reviveBusy, setReviveBusy] = useState(false);
-  /** Support #133: welche der beiden Angaben noch fehlt — siehe `recoverMissingKey`. */
-  const recoverMissing = recoverMissingKey(recoverProof, recoverUrl);
+  // 5356cs (CEO 5356bq, sheet Konto-Rettung-Erneuern-5356.html „In dieser
+  // Version"): the way back on an empty device is the EU-Wallet naming the
+  // account, then the copy of the Konto-Rettung opened with the recovery key.
+  // Until the wallet can name the account the step says so plainly and stops
+  // there; the old way (written-down proof + Nest address) is gone.
 
-  const runRecover = useCallback(async () => {
-    if (recoverState === "busy") return;
-    const url = recoverUrl.trim();
-    // Support #133 (**P14**): Fehlt eine der beiden Angaben, sagt die Absage
-    // WELCHE — vorher war der Knopf nur grau und schwieg. Getrennt von der
-    // Form-Prüfung darunter, denn „nichts eingetippt" und „falsch eingetippt"
-    // sind zwei verschiedene Auskünfte: der eine Satz erklärte den anderen nicht.
-    const missing = recoverMissingKey(recoverProof, url);
-    if (missing) {
-      setRecoverError(t(missing));
-      return;
-    }
-    const proofValue = normalizeEudiProofValue(recoverProof, "self");
-    // Erst die Form prüfen, dann rechnen: ein Vertipper („---") würde sonst
-    // 200.000 PBKDF2-Runden kosten und am Ende gar nichts sagen — der Knopf sähe
-    // aus, als täte er nichts.
-    if (!isSelfEudiProofValue(proofValue)) {
-      setRecoverError(t("onboarding.recoverErrProofForm"));
-      return;
-    }
-    setRecoverState("busy");
-    setRecoverError(null);
-    try {
-      // Testphase: der Nachweis ist Selbstauskunft. Ab ~2027 kommt an genau
-      // dieser Stelle die Wallet — Protokoll und Tresor bleiben gleich.
-      const proof: EudiProof = { source: "self", value: proofValue };
-      const res = await recoverAccountFromNest(url, proof);
-      if (res.status !== "ok" || !res.vault || !res.recoveryId) {
-        setRecoverError(t(
-          res.status === "unreachable" ? "onboarding.recoverErrUnreachable"
-            : res.status === "no_vault" ? "onboarding.recoverErrNoVault"
-              : "onboarding.recoverErrDenied",
-        ));
-        setRecoverState("form");
-        return;
-      }
-      const vault = res.vault;
-      // Der Tresor sagt, WELCHES Konto — der Server sagt, ob es (noch) da ist.
-      const recovered = await recoverByEudiHash(vault.eudi_hash);
-      if (!recovered.found) {
-        if (recovered.previouslyExisted) {
-          setReviveFrom({ eudiHash: vault.eudi_hash, proof });
-          setRecoverState("form");
-          return;
-        }
-        setRecoverError(t("onboarding.recoverErrAccountGone"));
-        setRecoverState("form");
-        return;
-      }
-      // 662: Das Konto-Geheimnis VOR dem Verknüpfen festschreiben — nicht danach.
-      // Bricht es zwischen Verknüpfen und Geheimnis ab (Absturz, Tab zu, voller
-      // Speicher), wäre das Gerät server-seitig drin, `fsk.verified` gesetzt und
-      // damit das Onboarding samt dieser Tür für immer weg — während die
-      // Boot-Kette ein frisches, FALSCHES Geheimnis würfelt. Es gäbe keinen Weg
-      // zurück außer lokal alles zu löschen. Andersherum ist der Abbruch
-      // harmlos: dann liegt nur ein Geheimnis da, zu dem (noch) keine Identität
-      // gehört, und die Tür steht beim nächsten Start wieder offen.
-      setAccountSecret(vault.account_secret);
-      // Den Nachweis lokal behalten: dieses Gerät kann die Rettung später selbst
-      // wieder auffrischen (nach einer Geheimnis-Rotation nötig, 685).
-      setLocalEudiProof(proof);
-      // 876: Verwalter-IDs eines Kind-Kontos als OUT-OF-BAND bezeugt eintragen.
-      // Ohne sie bliebe ein wiederhergestelltes Kind-Handy server-seitig ein Kind,
-      // lokal aber ohne Verwalter — der Kinderschutz griffe nicht, und ohne
-      // Geschwister-Gerät kann es die IDs auch nicht per Geräte-Abgleich lernen.
-      //
-      // 1628 — VOR dem Verknüpfen, nicht danach. Bis dahin stand die Schleife
-      // hinter `addThisDeviceToEudi`, mit dem Grund „scheitert das, sollen auch
-      // keine Anker liegen bleiben". Der trägt nicht mehr: `applyRecoverState`
-      // legt die Verwalter-Liste INNERHALB dieses Aufrufs an und nimmt seitdem
-      // nur bezeugte IDs — ein danach gesetzter Anker käme also zu spät und das
-      // Kind stünde bis zum nächsten `auth_ok` ohne Verwalter da. Der alte Grund
-      // beschreibt zudem keinen Schaden: ein Anker erlaubt für sich genommen
-      // nichts (er ist eine Schnittmenge mit dem, was der Server meldet), und
-      // der Kopplungs-Weg daneben verankert seit 876 ebenfalls vorher.
-      for (const gid of vault.guardian_ids) addGuardianAnchor(gid);
-      // 5713: the vault's account recovery key vouches for this device.
-      await addThisDeviceToEudi(vault.eudi_hash, recovered.existing, defaultDeviceName(), { recoveryKey: vault.account_recovery_jwk ?? null });
-      // 3301 (F4): the person's own profiles come back with the account — each
-      // signed into its cluster with its recovery key from the vault. One that
-      // the server refuses stays out; the account is back either way.
-      if (vault.identities?.length) {
-        try { await restoreIdentitiesFromVault(vault.identities, vault.eudi_hash); } catch { /* the account stands */ }
-      }
-      // Adresse des Nests übernehmen — von dort zieht das Gerät gleich seine
-      // Daten (Abgleich-Speicher + Byte-Rückholweg).
-      const transport = getNestByteTransport();
-      const known = transport.getEndpoints();
-      // Dieselbe Schreibweise wie beim Eintragen in den Einstellungen — sonst
-      // stünde dieselbe Adresse später zweimal in der Liste.
-      const normalizedUrl = normalizeNestEndpointUrl(url) ?? url.replace(/\/+$/, "");
-      if (!known.some((e) => e.url === normalizedUrl)) {
-        transport.setEndpoints([...known, { url: normalizedUrl }]);
-      }
-      // Dort LIEGT die Rettung ja — sonst stünde auf dem frisch geretteten Gerät
-      // „Kein Weg zurück hinterlegt", obwohl genau der es gerade gerettet hat.
-      await recordRecoveredDeposit(vault, proof, normalizedUrl, res.recoveryId);
-      // 607g: frisch verknüpft, noch keine Daten → so lange einen
-      // Erst-Schnappschuss anfordern, bis er ankommt.
-      markDeviceNeedsInitialSnapshot();
-      markOnboardingDone(); // 1056m: vor dem Reload, sonst kommt die Weg-Auswahl zurück.
-      // 1348a: Direkt neu starten. Hier stand seit 717 der Siegel-Schritt („Mit
-      // EUDI bestätigen"); der ist raus, und anders als bei der Geräte-Kopplung
-      // hängt an dieser Stelle keine Empfangs-Bestätigung, auf die zu warten
-      // wäre. Der Neustart bootet den Konto-Abgleich (siehe Weg 2).
-      window.location.reload();
-    } catch (err) {
-      console.error("Konto-Rückholung fehlgeschlagen:", err);
-      setRecoverError((err as Error)?.message === "device_held_for_guardian"
-        ? t("deviceHold.joinHeld")
-        : t("onboarding.recoverErrGeneric"));
-      setRecoverState("form");
-    }
-  }, [recoverState, recoverUrl, recoverProof, t]);
-
-  /**
-   * 2941at — „Mit neuer ID neu beginnen": Weg 1 under the anchor the vault
-   * named. `registerEudiHash` writes it locally and on the server (where the
-   * register removes the trace, card 2.6.9); `createOwnAccount` then reuses
-   * it and rolls a NEW account secret — the vault's secret belongs to the
-   * deleted account and is not taken over. This device's identity is new, so
-   * the account gets a new AL-ID; nothing is restored. The proof stays on the
-   * device, so a new rescue can be deposited without typing it again.
-   */
-  const startOverWithNewId = useCallback(async () => {
-    if (!reviveFrom || reviveBusy) return;
-    setReviveBusy(true);
-    try {
-      await registerEudiHash(reviveFrom.eudiHash);
-      await createOwnAccount();
-      setLocalEudiProof(reviveFrom.proof);
-      markOnboardingDone();
-      setReviveFrom(null);
-      setMode("level");
-    } catch (err) {
-      console.error("Neustart unter dem Anker fehlgeschlagen:", err);
-      setRecoverError(t("onboarding.recoverErrGeneric"));
-    } finally {
-      setReviveBusy(false);
-    }
-  }, [reviveFrom, reviveBusy, t]);
-
-  const goBackToChoice = () => { setMode("choice"); setDeviceError(null); setRecoverError(null); };
+  const goBackToChoice = () => { setMode("choice"); setDeviceError(null); };
   /** Aus dem Notausgang zurück in Weg 2 — nicht bis auf das Wahl-Bild (1348a). */
-  const goBackToDevice = () => { setMode("device"); setRecoverError(null); setReviveFrom(null); };
+  const goBackToDevice = () => { setMode("device"); };
 
   return (
     // 1043a: `inset-visible` statt `fixed inset-0` — auf dieser Fläche werden
@@ -1133,22 +943,14 @@ export default function OnboardingScreen({ onComplete }: Props) {
             </div>
           )}
 
-          {/* ── Notausgang in Weg 2: Konto zurückholen (867) ── */}
+          {/* ── Notausgang in Weg 2: Konto zurückholen (867; 5356cs) ── */}
           {mode === "recover" && (
             <div className="space-y-4">
-              {/* Zurück gibt es NUR im Formular — und führt nach Weg 2 zurück,
-                  nicht aufs Wahl-Bild (1348a). Läuft die Rückholung oder ist sie
-                  durch, würde ein Tipp auf Zurück den Neustart umgehen: das Gerät
-                  wäre bereits mit dem Konto verknüpft und trüge dessen Geheimnis,
-                  stünde aber wieder in der Auswahl — wer dann „neues Konto
-                  anlegen" wählt, legt ein zweites Konto über das eben
-                  zurückgeholte. Darum weg damit, sobald es losgeht. */}
-              {recoverState === "form" && (
-                <Button variant="ghost" size="sm" onClick={goBackToDevice} aria-label={t("common.back")} data-device-back>
-                  <ArrowLeft size={18} className="rtl-mirror" aria-hidden="true" />
-                  {t("common.back")}
-                </Button>
-              )}
+              {/* Zurück führt nach Weg 2, nicht aufs Wahl-Bild (1348a). */}
+              <Button variant="ghost" size="sm" onClick={goBackToDevice} aria-label={t("common.back")} data-device-back>
+                <ArrowLeft size={18} className="rtl-mirror" aria-hidden="true" />
+                {t("common.back")}
+              </Button>
 
               <div className="flex items-center gap-3">
                 <span className="shrink-0 w-11 h-11 rounded-xl bg-icon-amber-solid text-white flex items-center justify-center">
@@ -1156,108 +958,14 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </span>
                 <div>
                   <h2 className="font-semibold text-fg">{t("onboarding.doorRecoverTitle")}</h2>
-                  <p className="text-sm text-fg-muted">{t("onboarding.recoverSubtitle")}</p>
+                  <p className="text-sm text-fg-muted">{t("onboarding.recoverKeySubtitle")}</p>
                 </div>
               </div>
 
-              {/* 2941at (Aras 2941as, A): the deleted account is a state of
-                  this step, not an event from outside — NoticeBox info plus
-                  the one way on, no dialog (0.1.12, 0.1.7). The form goes:
-                  its job is done, the vault has opened. */}
-              {reviveFrom ? (
-              <div className="space-y-4">
-                <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
-                  <p>{t("onboarding.reviveDeletedNotice")}</p>
-                </NoticeBox>
-                <LiveRegion tone="assertive">
-                  {recoverError && (
-                    <NoticeBox tone="danger">
-                      <p>{recoverError}</p>
-                    </NoticeBox>
-                  )}
-                </LiveRegion>
-                <Button block onClick={() => void startOverWithNewId()} disabled={reviveBusy}>
-                  {reviveBusy && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}
-                  {t("onboarding.reviveStartNew")}
-                </Button>
-              </div>
-              ) : (
-              <div className="space-y-4">
-                <NoticeBox tone="info">
-                  <p>{t("onboarding.recoverHint")}</p>
-                </NoticeBox>
-                <DeviceHoldWaitingNotice t={t} />
-
-                {/* Eingabefeld (0.1.37). Die Tastatur-Angaben reisen mit: der
-                    Schlüssel wird abgetippt, ohne `characters` käme er klein an
-                    und ohne `autoCorrect="off"` verbessert die Tastatur ihn kaputt. */}
-                <TextField
-                  id="onboarding-recover-proof"
-                  label={t("onboarding.recoverProofLabel")}
-                  value={recoverProof}
-                  onChange={(v) => { setRecoverProof(v); if (recoverError) setRecoverError(null); }}
-                  placeholder={t("onboarding.recoverProofPlaceholder")}
-                  hint={t("onboarding.recoverProofHint")}
-                  charwise
-                  inputMode="text"
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  spellCheck={false}
-                />
-
-                {/* `type="url"` ist keine eigene Form des Bausteins — es ändert nur
-                    die Bildschirm-Tastatur, nicht Aussehen und nicht Bedienung.
-                    Darum die Form `text` mit `inputMode="url"` (0.1.37). */}
-                <TextField
-                  id="onboarding-recover-url"
-                  label={t("onboarding.recoverUrlLabel")}
-                  value={recoverUrl}
-                  onChange={(v) => { setRecoverUrl(v); if (recoverError) setRecoverError(null); }}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void runRecover(); } }}
-                  placeholder={t("onboarding.recoverUrlPlaceholder")}
-                  hint={t("onboarding.recoverUrlHint")}
-                  inputMode="url"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                />
-
-                {/* Ansage-Bereiche stehen vorher schon da (0.1.64): Absage und „läuft" kommen
-                    nach dem Tippen auf Start — sonst blieben sie beim Erscheinen stumm. Der
-                    unsichtbare steht VOR dem Knopf, damit er am Ende von `space-y-4` keinen
-                    Abstand erzeugt. */}
-                <LiveRegion tone="assertive">
-                  {recoverError && (
-                    <NoticeBox tone="danger">
-                      <p>{recoverError}</p>
-                    </NoticeBox>
-                  )}
-                </LiveRegion>
-                <LiveRegion tone="polite" className="sr-only">
-                  {recoverState === "busy" && t("onboarding.recoverBusy")}
-                </LiveRegion>
-
-                <Button
-                  block
-                  onClick={() => void runRecover()}
-                  disabled={recoverState === "busy"}
-                >
-                  {recoverState === "busy"
-                    ? <Loader2 size={18} className="animate-spin" aria-hidden="true" />
-                    : <LifeBuoy size={18} aria-hidden="true" />}
-                  {recoverState === "busy" ? t("onboarding.recoverBusy") : t("onboarding.recoverStart")}
-                </Button>
-
-                {/* Support #133 (**P14**): Der Grund steht DA, wo es nicht
-                    weitergeht, und bleibt stehen, bis er behoben ist — nicht erst
-                    nach einem Tipp. Er weicht der Absage darüber, sobald eine da
-                    ist: sonst stünde derselbe Satz zweimal auf dem Schirm.
-                    Derselbe Sprachschlüssel wie in `runRecover` (A22). */}
-                {!recoverError && recoverState === "form" && recoverMissing && (
-                  <p className="text-xs text-fg-muted leading-relaxed">{t(recoverMissing)}</p>
-                )}
-              </div>
-              )}
+              {/* 5356cs: until the EU-Wallet can name the account, only this. */}
+              <NoticeBox tone="warning">
+                <p>{t("onboarding.recoverNotYet")}</p>
+              </NoticeBox>
             </div>
           )}
 

@@ -66,79 +66,30 @@ async function toWayTwo(page: Page): Promise<void> {
 }
 
 /** Der stille Ausweg innerhalb von Weg 2 — „Kein anderes Gerät mehr?". */
-async function toRecoverForm(page: Page): Promise<void> {
+async function toRecover(page: Page): Promise<void> {
   await toWayTwo(page);
   await page.getByRole('button', { name: DE.onboarding.deviceNoOtherDevice }).click();
-  await expect(page.getByRole('button', { name: DE.onboarding.recoverStart })).toBeVisible();
+  await expect(page.getByRole('heading', { name: DE.onboarding.doorRecoverTitle })).toBeVisible();
 }
 
-const startBtn = (page: Page) => page.getByRole('button', { name: DE.onboarding.recoverStart });
-const proofField = (page: Page) => page.locator('#onboarding-recover-proof');
-const urlField = (page: Page) => page.locator('#onboarding-recover-url');
-
-/** Alle drei Gründe auf einmal — für die Gegenprobe „keiner steht da". */
-const alleGruende = [
-  DE.onboarding.recoverMissingBoth,
-  DE.onboarding.recoverMissingProof,
-  DE.onboarding.recoverMissingUrl,
-];
-
-test.describe('Konto zurückholen: der Knopf sagt, was fehlt', () => {
-  test('beide Felder leer — der Grund nennt beide Angaben', async ({ page }) => {
-    await toRecoverForm(page);
-    await expect(page.getByText(DE.onboarding.recoverMissingBoth)).toBeVisible();
+/**
+ * 5356cs (CEO 5356bq): until the EU-Wallet can name the account on an empty
+ * device, „Konto zurückholen" says plainly that it does not go yet and stops
+ * there — the old form (proof + Nest address, Support #133) is gone with it.
+ */
+test.describe('Konto zurückholen: sagt, dass es in dieser Version noch nicht geht', () => {
+  test('Unterzeile und gelber Kasten stehen da, kein Feld und kein Start-Knopf', async ({ page }) => {
+    await toRecover(page);
+    await expect(page.getByText(DE.onboarding.recoverKeySubtitle)).toBeVisible();
+    await expect(page.getByText(DE.onboarding.recoverNotYet)).toBeVisible();
+    await expect(page.locator('input')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: DE.onboarding.doorRecoverTitle })).toHaveCount(0);
   });
 
-  test('nur der Nachweis getippt — der Grund nennt die Nest-Adresse, nicht den Nachweis', async ({ page }) => {
-    await toRecoverForm(page);
-    await proofField(page).fill('ABCDEFGHJKLMNPQRSTUVWXYZ');
-
-    // Genau DAS war Aras' Fall. Der Grund muss das FEHLENDE Feld nennen —
-    // nennte er das ausgefüllte, schickte er ihn im Kreis.
-    await expect(page.getByText(DE.onboarding.recoverMissingUrl)).toBeVisible();
-    await expect(page.getByText(DE.onboarding.recoverMissingProof)).toHaveCount(0);
-    await expect(page.getByText(DE.onboarding.recoverMissingBoth)).toHaveCount(0);
-  });
-
-  test('nur die Adresse getippt — der Grund nennt den Nachweis', async ({ page }) => {
-    await toRecoverForm(page);
-    await urlField(page).fill('https://nest.beispiel.de:8765');
-
-    await expect(page.getByText(DE.onboarding.recoverMissingProof)).toBeVisible();
-    await expect(page.getByText(DE.onboarding.recoverMissingUrl)).toHaveCount(0);
-    await expect(page.getByText(DE.onboarding.recoverMissingBoth)).toHaveCount(0);
-  });
-
-  test('der Knopf ist bedienbar und sagt den Grund auch auf Tippen', async ({ page }) => {
-    await toRecoverForm(page);
-    await proofField(page).fill('ABCDEFGHJKLMNPQRSTUVWXYZ');
-
-    // Ein gesperrter Knopf nimmt weder Tastatur-Fokus noch Tipp an — die
-    // Sprachausgabe überspränge ihn und erführe nie, warum es nicht weitergeht.
-    // Darum sperrt hier nur noch „läuft gerade".
-    await expect(startBtn(page)).toBeEnabled();
-    await startBtn(page).click();
-
-    // Der Grund steht danach weiter da — und GENAU EINMAL: die stehende Zeile
-    // weicht der Absage, statt sich mit ihr zu verdoppeln.
-    await expect(page.getByText(DE.onboarding.recoverMissingUrl)).toHaveCount(1);
-
-    // Und er ist nicht in die Form-Absage umgekippt: „nichts eingetippt" und
-    // „falsch eingetippt" sind zwei verschiedene Auskünfte.
-    await expect(page.getByText(DE.onboarding.recoverErrProofForm)).toHaveCount(0);
-  });
-
-  test('Gegenprobe: stehen beide Angaben, steht kein Grund mehr da', async ({ page }) => {
-    // Ohne diese Zeile misst die Gruppe darüber „irgendwo steht immer ein Satz"
-    // — ein Grund, der dauerhaft klebt, wäre genauso grün.
-    await toRecoverForm(page);
-    await proofField(page).fill('ABCDEFGHJKLMNPQRSTUVWXYZ');
-    await urlField(page).fill('https://nest.beispiel.de:8765');
-
-    for (const grund of alleGruende) {
-      await expect(page.getByText(grund)).toHaveCount(0);
-    }
-    await expect(startBtn(page)).toBeEnabled();
+  test('Zurück führt nach Weg 2, nicht aufs Wahl-Bild', async ({ page }) => {
+    await toRecover(page);
+    await page.locator('[data-device-back]').first().click();
+    await expect(page.getByRole('button', { name: DE.onboarding.deviceNoOtherDevice })).toBeVisible();
   });
 });
 
