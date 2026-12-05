@@ -11,15 +11,31 @@
  * finished file will carry (`chunkId` = `msgId`). Entries are added by the
  * receive handler (use-p2p-handlers), which alone knows which chat a line
  * belongs to and whether the sender may write there.
+ *
+ * 4933d: the rules — the kind, the 20-s stall, bytes and percent, a piece
+ * never running back, a second head keeping the furthest point, the bar's
+ * text — are the core's (card App part `incoming`, card 0 0.134.8 Part 9c);
+ * the list, its order and the listeners stay here. Numbers cross as
+ * `String(n)`.
  */
 
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 import { formatBytes } from "@/app/lib/storage-limit";
 
-/** Seconds without a new piece until the bubble says „Angehalten" (designer's value). */
-export const TRANSFER_STALL_MS = 20_000;
+function ask<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { incoming: { q, a: JSON.stringify(a) } });
+}
 
-/** How often the screen hears about progress at most. */
-const NOTIFY_GAP_MS = 250;
+/** `String(n)`, null stays null. */
+function num(n: number | null | undefined): string | null {
+  return n === null || n === undefined ? null : String(n);
+}
+
+/** The numbers: 20 s without a piece until „Angehalten" (designer's value), progress heard at most every 250 ms. */
+export function transferNumbers(): { stallMs: number; notifyGapMs: number } {
+  const n = ask<{ stallMs: string; notifyGapMs: string }>("numbers", {});
+  return { stallMs: Number(n.stallMs), notifyGapMs: Number(n.notifyGapMs) };
+}
 
 export interface IncomingTransfer {
   /** The history room of the chat (1:1 canonical room, or the circle id). */
@@ -57,16 +73,12 @@ function notifyNow(): void {
 
 function notifySoon(): void {
   if (notifyTimer) return;
-  notifyTimer = setTimeout(notifyNow, NOTIFY_GAP_MS);
+  notifyTimer = setTimeout(notifyNow, transferNumbers().notifyGapMs);
 }
 
 /** The kind a head announces — as the finished message will be shown. */
 export function transferKind(fileMime: string | undefined, fileName: string | undefined): IncomingTransfer["kind"] {
-  const mime = fileMime ?? "";
-  if (mime.startsWith("image/")) return "image";
-  if (mime.startsWith("audio/") || /^voice\./i.test(fileName ?? "")) return "voice";
-  if (mime.startsWith("video/")) return "video";
-  return "file";
+  return ask<IncomingTransfer["kind"]>("kind", { mime: fileMime ?? null, name: fileName ?? null });
 }
 
 /**
@@ -83,7 +95,7 @@ export function startTransfer(
   if (same) byLine.delete(same.lineKey);
   byLine.set(t.lineKey, {
     ...t,
-    received: Math.max(t.received ?? 0, had?.received ?? 0, same?.received ?? 0),
+    received: Number(ask<string>("startReceived", { received: num(t.received), had: num(had?.received), same: num(same?.received) })),
     lastAt: now,
     seq: had?.seq ?? same?.seq ?? ++seq,
   });
@@ -94,7 +106,7 @@ export function startTransfer(
 export function progressTransfer(lineKey: string, received: number, now = Date.now()): void {
   const t = byLine.get(lineKey);
   if (!t) return;
-  t.received = Math.min(t.totalChunks, Math.max(t.received, received));
+  t.received = Number(ask<string>("progress", { had: String(t.received), received: String(received), totalChunks: String(t.totalChunks) }));
   t.lastAt = now;
   notifySoon();
 }
@@ -116,32 +128,30 @@ export function subscribeTransfers(listener: () => void): () => void {
 }
 
 export function isTransferStalled(t: IncomingTransfer, now = Date.now()): boolean {
-  return now - t.lastAt >= TRANSFER_STALL_MS;
+  return ask<boolean>("stalled", { lastAt: String(t.lastAt), now: String(now) });
 }
 
 /** Bytes arrived so far, or null without a size in the head. */
 export function transferredBytes(t: IncomingTransfer): number | null {
-  if (t.size === null) return null;
-  if (t.totalChunks <= 0) return t.size;
-  return Math.round((t.size * t.received) / t.totalChunks);
+  const b = ask<string | null>("bytes", { size: num(t.size), received: String(t.received), totalChunks: String(t.totalChunks) });
+  return b === null ? null : Number(b);
 }
 
 export function transferPercent(t: IncomingTransfer): number {
-  if (t.totalChunks <= 0) return 100;
-  return Math.min(100, Math.round((t.received / t.totalChunks) * 100));
+  return Number(ask<string>("percent", { received: String(t.received), totalChunks: String(t.totalChunks) }));
 }
 
 /** The text a bubble's bar carries — running, or stopped after 20 s without a piece. */
 export function transferLabel(t: (k: string, o?: Record<string, unknown>) => string, tr: IncomingTransfer, now: number): string {
-  const stalled = isTransferStalled(tr, now);
-  const bytes = transferredBytes(tr);
-  if (bytes !== null && tr.size !== null) {
-    const done = formatBytes(bytes);
-    const total = formatBytes(tr.size);
-    return stalled ? t("chat.transit.stalled", { done, total }) : t("kreis.momentMediaTransferring", { done, total });
+  const l = ask<{ key: string; done?: string; total?: string; percent?: string }>("label", {
+    size: num(tr.size), received: String(tr.received), totalChunks: String(tr.totalChunks), lastAt: String(tr.lastAt), now: String(now),
+  });
+  if (l.done !== undefined && l.total !== undefined) {
+    const done = formatBytes(Number(l.done));
+    const total = formatBytes(Number(l.total));
+    return t(l.key, { done, total });
   }
-  const percent = transferPercent(tr);
-  return stalled ? t("chat.transit.stalledPercent", { percent }) : t("kreis.momentMediaTransferringPercent", { percent });
+  return t(l.key, { percent: Number(l.percent) });
 }
 
 /** Test seam: forget everything. */

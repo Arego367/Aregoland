@@ -4,7 +4,7 @@ import { useTranslation } from "@/i18n/react";
 import ProgressBar from "./ProgressBar";
 import {
   subscribeTransfers, transferLabel, transferPercent, transfersFor,
-  TRANSFER_STALL_MS, type IncomingTransfer,
+  transferNumbers, type IncomingTransfer,
 } from "@/app/lib/incoming-transfers";
 
 // 3522 (`0 App Module.md` 0.1.111): a file on its way into this chat — from its
@@ -34,7 +34,7 @@ export default function IncomingTransferBubbles({
   const any = visible.length > 0;
   useEffect(() => {
     if (!any) return;
-    const timer = setInterval(() => setNow(Date.now()), Math.min(5_000, TRANSFER_STALL_MS / 4));
+    const timer = setInterval(() => setNow(Date.now()), Math.min(5_000, transferNumbers().stallMs / 4));
     return () => clearInterval(timer);
   }, [any]);
   const countRef = useRef(0);

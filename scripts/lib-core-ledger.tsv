@@ -107,7 +107,6 @@ src/app/lib/identities/join-main-setting.ts	GLUE	0	platform: synced setting
 src/app/lib/identities/keys.ts	GLUE	0	platform: key storage
 src/app/lib/identities/push-identities.ts	GLUE	0	platform: push proofs
 src/app/lib/inbox-relay.ts	GLUE	0	platform: relay send
-src/app/lib/incoming-transfers.ts	MIXED	25	to move: transfer stall rule, kind, progress
 src/app/lib/initials.ts	VIEW	0	screens: initials
 src/app/lib/keyboard-inset.ts	GLUE	0	platform: DOM keyboard inset
 src/app/lib/kreis-area-news-context.ts	VIEW	0	screens: React context

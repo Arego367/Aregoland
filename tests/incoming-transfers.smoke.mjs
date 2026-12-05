@@ -7,12 +7,13 @@
 // file was handed to the chat (or refused for good).
 //
 // Gegenproben (rot ohne den Fix):
-//   • In incoming-transfers.ts `isTransferStalled` always false → „20 s without
-//     a piece" goes red.
+//   • The stall, progress and kind rules are the core's (card App part
+//     `incoming`, 4933d/5595b) — their counter-tests are the core mutants
+//     tests/mutants/core/tests/vectors_incoming_transfers.rs.patch and
+//     tests/mutants/core/tests/attack_incoming_transfers.rs.patch
+//     (exactly 20 s not yet stopped; a piece running the count back).
 //   • In incoming-transfers.ts `startTransfer` without the `same` lookup →
 //     „the same file from a second device is one bubble" goes red.
-//   • In incoming-transfers.ts `progressTransfer` without `t.lastAt = now` →
-//     „a new piece brings it back" goes red.
 //
 // Lauf:  npx tsx tests/incoming-transfers.smoke.mjs
 
