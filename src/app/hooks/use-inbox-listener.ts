@@ -216,6 +216,7 @@ import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
 import { isFounderDevice } from "@/app/lib/founder-acting";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
+import { noteMembersDropped } from "@/app/lib/space-member-drop-diag";
 import { noteProvenLine } from "@/app/lib/signal/line-wake";
 import { logIncomingRoleGrants } from "@/app/lib/space-role-diag";
 
@@ -3678,7 +3679,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                     ...(folderPoliciesChanged2957 ? { folderSharePolicies: folderPoliciesNext2957! } : {}),
                     ...(nodeGrantsChanged3510 ? { nodeGrants: nodeGrantsNext3510! } : {}),
                   };
-                  writeLocal(SPACES_KEY, JSON.stringify(existing));
+                  if (writeLocal(SPACES_KEY, JSON.stringify(existing))) {
+                    noteMembersDropped(msg.space_id, localSpace.members, authedMembers863, localSpace.founderId, sender2945, 'gossip');
+                  }
                   notifySpacesChanged();
                 }
                 return;
@@ -4310,6 +4313,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               }
             } catch { /* ignore */ }
 
+            // 5933: the roster as it stood here, for the probe line below.
+            const before5933 = idx >= 0 ? existing[idx]?.members : undefined;
+            const founderBefore5933 = idx >= 0 ? existing[idx]?.founderId : undefined;
             if (idx >= 0) {
               existing[idx] = mergedSpace;
             } else {
@@ -4317,6 +4323,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             const stored2957 = writeLocal(SPACES_KEY, JSON.stringify(existing));
             notifySpacesChanged();
+            if (stored2957) noteMembersDropped(msg.space_id, before5933, mergedSpace.members, founderBefore5933, sender2945, 'full');
             // 4009bc: a newer sync that lacks a post this device wrote — its
             // sender never got it; show it my state (as 2957dd), once a minute.
             if (stored2957 && sender2945 && sender2945 !== identity?.deviceId && ownMissing4009.length > 0

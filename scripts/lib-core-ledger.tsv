@@ -241,6 +241,7 @@ src/app/lib/socket-census.ts	TEST	0	test mode: diagnostics
 src/app/lib/space-cloud-folder-key.ts	GLUE	0	platform: crypto wrap
 src/app/lib/space-download-stream-protocol.ts	GLUE	0	platform: SW protocol constants
 src/app/lib/space-list-diag.ts	TEST	0	test mode: diagnostics
+src/app/lib/space-member-drop-diag.ts	TEST	0	diagnostics: sync probe line naming which sender a roster drop came from, decides nothing (5933)
 src/app/lib/space-role-diag.ts	TEST	0	diagnostics: house role/sync probe lines, decides nothing (5282)
 src/app/lib/space-sync-answer.ts	GLUE	0	platform: answer via buildSyncPayload
 src/app/lib/space-sync-send.ts	GLUE	0	platform: send
