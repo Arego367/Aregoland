@@ -18,10 +18,18 @@
  */
 
 import { claimNotificationTapFor, noteTapNotRedeemed } from "@/app/lib/notification-tap";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
-/** Where a tap may still be redeemed: 1:1 from the list or start page, a circle also from the Kreis. */
-const SCREENS_1TO1 = ["menschen", "dashboard"];
-const SCREENS_GROUP = ["menschen", "dashboard", "kreis"];
+/**
+ * 4933c: the rules live in the core (card App part `tappreview`,
+ * `core/src/cards/app/tap_preview.rs`): which screens may still redeem — a
+ * 1:1 file from the list or the start page, a circle's also from the Kreis —
+ * and the notify switch of a file head. The tap itself and its probe stay
+ * here.
+ */
+function ask<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { tappreview: { q, a: JSON.stringify(a) } });
+}
 
 export interface FileStartTapInput {
   /** The chat the head belongs to, or null if this device has none for it. */
@@ -38,16 +46,15 @@ export interface FileStartTapInput {
 /** `true` once: the tapped notice meant this chat — the caller opens it. */
 export function claimTapOnFileStart(input: FileStartTapInput): boolean {
   // 3522bc: each refusal says why in the probe, if a tap was waiting at all.
-  if (!input.chatId) { noteTapNotRedeemed("no-chat"); return false; }
-  if (input.hidden) { noteTapNotRedeemed("hidden"); return false; }
-  if (!input.wouldNotify) { noteTapNotRedeemed("silent"); return false; }
-  const screens = input.isGroup ? SCREENS_GROUP : SCREENS_1TO1;
-  if (!screens.includes(input.screen)) { noteTapNotRedeemed(`screen-${input.screen}`); return false; }
+  const refusal = ask<string | null>("tapGate", {
+    chatId: input.chatId ?? null, isGroup: !!input.isGroup, hidden: !!input.hidden,
+    wouldNotify: !!input.wouldNotify, screen: String(input.screen),
+  });
+  if (refusal !== null || !input.chatId) { noteTapNotRedeemed(refusal ?? "no-chat"); return false; }
   return claimNotificationTapFor(input.chatId);
 }
 
 /** The notify switch a file head falls under — as the finished message will. */
 export function fileStartCategory(fileMime: string | undefined): "files" | "messages" {
-  const mime = fileMime ?? "";
-  return mime.startsWith("image/") || mime.startsWith("audio/") ? "messages" : "files";
+  return ask<"files" | "messages">("category", { mime: fileMime ?? null });
 }

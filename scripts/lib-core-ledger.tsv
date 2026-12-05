@@ -84,7 +84,6 @@ src/app/lib/eudi-sandbox.ts	GLUE	0	platform: EUDI network round trip
 src/app/lib/family-card.ts	GLUE	0	platform: send family card
 src/app/lib/file-chunk-store.ts	MIXED	40	to move: incoming file plausibility/size caps; IDB chunks
 src/app/lib/file-order-fetch.ts	GLUE	0	platform: byte-mesh fetch rounds (event/timer wiring); who may deliver is the core's mayIDeliver, the bytes are checked against the order's size+hash
-src/app/lib/file-start-tap.ts	MIXED	12	to move: tap redemption screen rules, mime category
 src/app/lib/founder-record-resign.ts	GLUE	0	platform: re-sign orchestration (class unsure)
 src/app/lib/frame-e2ee.ts	GLUE	0	platform: WebKit-on-Linux frame-transform stubs + SDP mark (5133)
 src/app/lib/group-area-sync.ts	GLUE	0	platform: sync wiring table
@@ -123,7 +122,6 @@ src/app/lib/md5.ts	GLUE	0	platform: hash
 src/app/lib/media-at-rest.ts	GLUE	0	platform: WebCrypto seal/open
 src/app/lib/media-duration.ts	GLUE	0	platform: media probe
 src/app/lib/media-metadata.ts	GLUE	0	platform: metadata stripping formats
-src/app/lib/media-preview.ts	MIXED	10	to move: preview thresholds; canvas glue
 src/app/lib/media-retrieval.ts	MIXED	50	to move: missing-media state, holder choice for retrieval
 src/app/lib/media-stream-manager.ts	GLUE	0	platform: getUserMedia
 src/app/lib/message-fanout.ts	GLUE	0	platform: delegates to delivery-pipeline

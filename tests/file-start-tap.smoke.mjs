@@ -7,9 +7,9 @@
 // the file (`file_start`) names the chat at once — redeeming there opens it.
 //
 // Gegenproben (rot ohne den Fix):
-//   • In file-start-tap.ts the screen check (`screens.includes`) removed →
-//     „1:1 not from the Kreis" and „not from another screen" go red.
-//   • In file-start-tap.ts the `hidden` condition removed → „hidden" goes red.
+//   • The screen check and the `hidden` condition now sit in core (card App
+//     part `tappreview`); their mutants are
+//     tests/mutants/core/tests/attack_tap_preview.rs.patch (5572a).
 //   • In file-start-tap.ts `claimNotificationTapFor` replaced by `true` →
 //     „without a tap nothing opens" goes red.
 //

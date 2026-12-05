@@ -13,17 +13,23 @@
  * kleiner Kante und einem Standbild-Weg für Videos.
  */
 
-/** Längste Kante der Vorschau — bewusst klein (Spiegelbild, kein Vollbild). */
-export const PREVIEW_MAX_EDGE = 320;
-
-/** JPEG-Qualität der Vorschau — niedrig, es ist nur ein Spiegelbild. */
-export const PREVIEW_QUALITY = 0.6;
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
 /**
- * Erst ab dieser Originalgröße lohnt eine Vorschau — darunter ist das Original
- * selbst schon klein genug, eine zweite Mini-Kopie spart nichts.
+ * 4933c: welche Medien ein Spiegelbild bekommen und seine Zahlen entscheidet
+ * der Kern (Card App, Teil `tappreview`, `core/src/cards/app/tap_preview.rs`):
+ * der Weg je MIME-Typ, die Schwelle (512 KB), die längste Kante (320) und die
+ * JPEG-Qualität (0.6). Hier bleibt nur das Zeichnen (Canvas, Video-Standbild)
+ * und das Entpacken der DataURL.
  */
-export const PREVIEW_MIN_ORIGINAL_BYTES = 512 * 1024; // 512 KB
+function ask<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { tappreview: { q, a: JSON.stringify(a) } });
+}
+
+/** Die Zahlen der Vorschau: längste Kante, JPEG-Qualität, Mindestgröße des Originals. */
+export function previewNumbers(): { maxEdge: number; quality: number; minOriginalBytes: number } {
+  return ask("numbers", {});
+}
 
 export type PreviewKind = "image" | "video";
 
@@ -32,10 +38,7 @@ export type PreviewKind = "image" | "video";
  * (z.B. Dokument) → das Medium bleibt unverändert, keine Vorschau-Reduktion.
  */
 export function previewKindForMime(mime: string): PreviewKind | null {
-  const m = (mime || "").toLowerCase();
-  if (m.startsWith("image/")) return "image";
-  if (m.startsWith("video/")) return "video";
-  return null;
+  return ask<PreviewKind | null>("previewKind", { mime: mime || null });
 }
 
 /**
@@ -44,7 +47,7 @@ export function previewKindForMime(mime: string): PreviewKind | null {
  * statt des Originals lohnt.
  */
 export function shouldMakePreview(mime: string, sizeBytes: number): boolean {
-  return previewKindForMime(mime) !== null && sizeBytes >= PREVIEW_MIN_ORIGINAL_BYTES;
+  return ask<boolean>("shouldPreview", { mime: mime || null, size: String(sizeBytes) });
 }
 
 function canRenderPreview(): boolean {
@@ -52,7 +55,7 @@ function canRenderPreview(): boolean {
 }
 
 /** Verkleinert ein Bild-Blob auf ein kleines JPEG-Spiegelbild (DataURL). */
-export async function makeImagePreview(blob: Blob, maxEdge = PREVIEW_MAX_EDGE): Promise<string> {
+export async function makeImagePreview(blob: Blob, maxEdge = previewNumbers().maxEdge): Promise<string> {
   if (!canRenderPreview()) throw new Error("preview_unavailable");
   const bitmap = await createImageBitmap(blob);
   try {
@@ -65,7 +68,7 @@ export async function makeImagePreview(blob: Blob, maxEdge = PREVIEW_MAX_EDGE): 
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("canvas");
     ctx.drawImage(bitmap, 0, 0, w, h);
-    return canvas.toDataURL("image/jpeg", PREVIEW_QUALITY);
+    return canvas.toDataURL("image/jpeg", previewNumbers().quality);
   } finally {
     bitmap.close();
   }
@@ -76,7 +79,7 @@ export async function makeImagePreview(blob: Blob, maxEdge = PREVIEW_MAX_EDGE): 
  * JPEG-Spiegelbild (DataURL). Lädt das Video nur so weit wie nötig, räumt die
  * Object-URL wieder ab. Rein im Browser/der Hülle nutzbar (Video-Element).
  */
-export async function makeVideoPreview(blob: Blob, maxEdge = PREVIEW_MAX_EDGE): Promise<string> {
+export async function makeVideoPreview(blob: Blob, maxEdge = previewNumbers().maxEdge): Promise<string> {
   if (typeof document === "undefined") throw new Error("preview_unavailable");
   const url = URL.createObjectURL(blob);
   const video = document.createElement("video");
@@ -124,7 +127,7 @@ export async function makeVideoPreview(blob: Blob, maxEdge = PREVIEW_MAX_EDGE): 
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("canvas");
     ctx.drawImage(video, 0, 0, w, h);
-    return canvas.toDataURL("image/jpeg", PREVIEW_QUALITY);
+    return canvas.toDataURL("image/jpeg", previewNumbers().quality);
   } finally {
     video.removeAttribute("src");
     video.load();
@@ -136,7 +139,7 @@ export async function makeVideoPreview(blob: Blob, maxEdge = PREVIEW_MAX_EDGE): 
  * Erzeugt das Spiegelbild passend zum MIME (Bild → verkleinern, Video →
  * Standbild). `null`, wenn der Typ keine Vorschau kennt (z.B. Dokument).
  */
-export async function makePreview(blob: Blob, mime: string, maxEdge = PREVIEW_MAX_EDGE): Promise<string | null> {
+export async function makePreview(blob: Blob, mime: string, maxEdge = previewNumbers().maxEdge): Promise<string | null> {
   const kind = previewKindForMime(mime);
   if (kind === "image") return makeImagePreview(blob, maxEdge);
   if (kind === "video") return makeVideoPreview(blob, maxEdge);
@@ -150,7 +153,7 @@ export async function makePreview(blob: Blob, mime: string, maxEdge = PREVIEW_MA
  * `shouldMakePreview` ohne diese Rückwandlung, denn beide brauchen MIME + Bytes.
  *
  * Die Größe ist die der ENTPACKTEN Bytes (nicht der Base64-Text): nur so passt
- * sie zu `PREVIEW_MIN_ORIGINAL_BYTES` (echte Medien-Größe, nicht der ~⅓-Aufschlag
+ * sie zur Schwelle von `shouldMakePreview` (echte Medien-Größe, nicht der ~⅓-Aufschlag
  * der Base64-Kodierung).
  */
 export function dataUrlToBlob(dataUrl: string): { blob: Blob; mime: string; sizeBytes: number } | null {
