@@ -32,6 +32,14 @@
 //!   (admin, `removeMembers`, my own devices — `removalSenderMay`). Anyone
 //!   else only removes its own member (farewell): a tombstone on another
 //!   member relayed by a plain member or a guest is dropped from the merge.
+//! * An unknown member is added only when the AUTHENTICATED sender may add
+//!   here (5948, the 2912w rule): the founder (one of the founder's devices)
+//!   or a sender the caller judged by the LOCAL roster and rights table
+//!   (admin, `inviteMembers`, my own devices — `addSenderMay`), or when the
+//!   member carries its own verified role grant (`grantedAt`). From anyone
+//!   else a `joinedAt` counts only up to that grant time (none: the local
+//!   anchor stays), and an old payload is a union without removals. A first
+//!   contact (no local roster) is the admission gate's.
 //! * A tombstone removes a member whose `joinedAt` is not younger; it never
 //!   touches the founder, a member locally holding the founder role (unless a
 //!   verified founder change released it), or my own member — each with all
@@ -466,6 +474,87 @@ fn removal_gate(members: Option<&Jv>, founder: Option<&Jv>, opts: Option<&Jv>, t
     Ok(tombs.into_iter().filter(|t| own.iter().any(|d| same(d.as_ref(), t.get("deviceId")))).collect())
 }
 
+// ── who may add a member ───────────────────────────────────────────────────
+
+/// 5948: what the AUTHENTICATED sender may add to the roster.
+enum AddGate {
+    /// Every incoming member as it comes (founder side, a sender the caller
+    /// judged allowed, a first contact, or no gate asked for).
+    All,
+    /// A plain sender: only members with a verified role grant, each
+    /// `joinedAt` capped at its grant time — `(deviceId, granted_at ms)`.
+    Granted(Vec<(Option<Jv>, f64)>),
+}
+
+/// 5948 (the 2912w rule): absent `addSenderDeviceId` = as before (local
+/// callers, tests). An empty local roster is a first contact — the admission
+/// gate decided it before the merge. The founder (the trusted `founderId`,
+/// one of the founder member's devices) and a sender the caller judged
+/// allowed by the LOCAL rights (`addSenderMay`: admin, `inviteMembers`, my own
+/// devices) add anyone; anyone else (`''` = an unknown sender too) only
+/// members whose verified grant stands in `grantedAt` (deviceId → ms).
+fn add_gate(members: Option<&Jv>, founder: Option<&Jv>, opts: Option<&Jv>) -> R<AddGate> {
+    if !truthy(opts) {
+        return Ok(AddGate::All);
+    }
+    let Some(sender) = dot(opts, "addSenderDeviceId")? else { return Ok(AddGate::All) };
+    if nullish(members) || !truthy(dot(members, "length")?.as_ref()) {
+        return Ok(AddGate::All);
+    }
+    if sender.truthy() {
+        if matches!(dot(opts, "addSenderMay")?, Some(Jv::Bool(true))) {
+            return Ok(AddGate::All);
+        }
+        if truthy(founder) {
+            if same(founder, Some(&sender)) {
+                return Ok(AddGate::All);
+            }
+            if let Some(fm) = mb::find(members, founder)? {
+                if mb::device_ids(&fm)?.iter().any(|d| same(d.as_ref(), Some(&sender))) {
+                    return Ok(AddGate::All);
+                }
+            }
+        }
+    }
+    let mut granted = Vec::new();
+    if let Some(Jv::Obj(o)) = dot(opts, "grantedAt")? {
+        for (k, v) in o.iter() {
+            if let Jv::Num(ms) = v {
+                if ms.is_finite() {
+                    granted.push((Some(Jv::s(k)), *ms));
+                }
+            }
+        }
+    }
+    Ok(AddGate::Granted(granted))
+}
+
+/// The incoming member as a plain sender may bring it: `None` = not taken
+/// (unknown here and without a verified grant). A known member keeps its
+/// local join anchor unless a grant vouches for a later one (up to its time),
+/// so a plain member can neither write a stranger in nor lift a tombstone by
+/// stamping „now".
+fn add_allowed(ask: &mut Ask, g: &AddGate, inc: Jv, known: bool) -> R<Option<Jv>> {
+    let AddGate::Granted(list) = g else { return Ok(Some(inc)) };
+    let id = dot(Some(&inc), "deviceId")?;
+    let grant = list.iter().find(|(d, _)| same(d.as_ref(), id.as_ref())).map(|(_, ms)| *ms);
+    let Some(ms) = grant else {
+        if !known {
+            return Ok(None);
+        }
+        let mut o = inc.spread();
+        o.remove("joinedAt");
+        return Ok(Some(Jv::Obj(o)));
+    };
+    let joined = dot(Some(&inc), "joinedAt")?;
+    if !truthy(joined.as_ref()) || stamp(ask, joined.as_ref()) <= ms {
+        return Ok(Some(inc));
+    }
+    let mut o = inc.spread();
+    o.set("joinedAt", iso_of(ms));
+    Ok(Some(Jv::Obj(o)))
+}
+
 // ── a member's own stamps ──────────────────────────────────────────────────
 
 type Fields = Vec<(&'static str, Jv)>;
@@ -846,7 +935,14 @@ fn merge_roster(ask: &mut Ask, now: f64, local: Option<&Jv>, incoming: Option<&J
     let unguarded = |list: Vec<Jv>, guarded: &Keyed<()>| -> Vec<Jv> { list.into_iter().filter(|t| !guarded.has(t.get("deviceId"))).collect() };
     let local_removed = unguarded(sanitize_removed(ask, dot(local, "removedMembers")?.as_ref(), now), &guarded);
 
-    let inc_removed = dot(incoming, "removedMembers")?;
+    // 5948: a plain sender adds only members with a verified grant; its old
+    // payload (no tombstone field) is read as a union without removals.
+    let adds = add_gate(lm.as_ref(), founder, opts)?;
+    let inc_removed = match (dot(incoming, "removedMembers")?, &adds) {
+        (r @ Some(Jv::Arr(_)), _) => r,
+        (_, AddGate::Granted(_)) => Some(Jv::Arr(Vec::new())),
+        (r, AddGate::All) => r,
+    };
     let Some(inc_removed @ Jv::Arr(_)) = inc_removed else {
         // The old sender: full replacement (stamps clamped first); the
         // founder and my own member survive it, local tombstones still hold.
@@ -912,6 +1008,7 @@ fn merge_roster(ask: &mut Ask, now: f64, local: Option<&Jv>, incoming: Option<&J
         let inc = sanitize_incoming(ask, &raw, now)?;
         let id = dot(Some(&inc), "deviceId")?;
         let local_m = by_id.get(id.as_ref());
+        let Some(inc) = add_allowed(ask, &adds, inc, local_m.as_ref().is_some_and(Jv::truthy))? else { continue };
         let wf = may(&g, id.as_ref(), local_m.as_ref())?;
         let Some(lm_) = local_m.filter(Jv::truthy) else {
             let fresh = normalize(&inc)?;

@@ -3523,6 +3523,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const localSpace = existing[idx] ?? {};
                 // Guards VERTRAUENSWÜRDIG (lokal): Gründer + eigenes Gerät nie
                 // per fremdem Tombstone entfernen.
+                // 863: the grants checked in the prelude only when they belong to
+                // exactly this founder (else empty → grandfather, never elevate).
+                const bypassGrants863 = resolvedFounderId863 === localSpace.founderId ? bestGrants863 : new Map();
                 const roster = mergeSpaceRoster(
                   { members: localSpace.members, removedMembers: localSpace.removedMembers },
                   { members: msg.members, removedMembers: msg.removedMembers },
@@ -3530,7 +3533,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                   identity?.deviceId,
                   // 2957: a member's wake choice only from that member or the founder.
                   // 5947: a tombstone on another member only from who may remove here.
-                  { wakeSenderDeviceId: sender2945, removalSenderDeviceId: sender2945, removalSenderMay: !!localAuth2945 && spaceSyncSenderMay(localAuth2945, 'removals') },
+                  // 5948: a new member only from who may add here, or with its own verified grant.
+                  {
+                    wakeSenderDeviceId: sender2945, removalSenderDeviceId: sender2945, removalSenderMay: !!localAuth2945 && spaceSyncSenderMay(localAuth2945, 'removals'),
+                    addSenderDeviceId: sender2945, addSenderMay: !!localAuth2945 && spaceSyncSenderMay(localAuth2945, 'adds'),
+                    grantedAt: Object.fromEntries([...bypassGrants863].map(([id, g]) => [id, g.granted_at])),
+                  },
                 );
                 // 1246: Kennungen aus dem angekommenen Roster in die Kontakte
                 // nachtragen. Bewusst HIER und nicht erst beim Speichern des
@@ -3548,7 +3556,6 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // im Prelude geprüften Grants nur nutzen, wenn sie zu genau diesem
                 // Gründer gehören (sonst leer → grandfather, nie fälschlich elevieren).
                 const bypassFounderId863 = localSpace.founderId;
-                const bypassGrants863 = resolvedFounderId863 === bypassFounderId863 ? bestGrants863 : new Map();
                 const bypassLocalById863 = new Map<string, any>((localSpace.members ?? []).map((m: any) => [m.deviceId, m]));
                 const authedMembers863 = dropFounderSiblingEntries(applyMemberBundles(applyMemberDevices(
                   applyRosterRoles(roster.members, { founderId: bypassFounderId863, bestGrants: bypassGrants863, localById: bypassLocalById863 }),
@@ -3723,6 +3730,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               {
                 wakeSenderDeviceId: sender2945, releasedFounderIds: founderRes863.changed ? founderRes863.formerFounderIds : undefined,
                 removalSenderDeviceId: sender2945, removalSenderMay: !!localAuth2945 && spaceSyncSenderMay(localAuth2945, 'removals'),
+                // 5948: a member unknown here only from a sender who may add
+                // members by MY roster and rights table (founder side, admin,
+                // `inviteMembers`, my own devices) or with its own verified
+                // grant; a plain sender's `joinedAt` counts up to that grant.
+                // On a first sync (no local roster) the admission gate decided.
+                addSenderDeviceId: sender2945, addSenderMay: !!localAuth2945 && spaceSyncSenderMay(localAuth2945, 'adds'),
+                grantedAt: Object.fromEntries([...bestGrants863].map(([id, g]) => [id, g.granted_at])),
               },
             );
             // 1246: Der Regelweg, auf dem ein Roster hereinkommt — hier trägt

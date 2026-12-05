@@ -264,3 +264,58 @@ fn tombstone_only_from_who_may_remove() {
     let out = roster(tomb(&["k"]), None);
     assert!(member(&out, "k").is_none(), "{out}");
 }
+
+/// 5948 (the 2912w rule): a plain member or a stranger cannot write someone
+/// into the roster — an unknown member comes only from the founder side, a
+/// sender the caller judged allowed (admin / `inviteMembers` / own device), or
+/// with its own verified grant; a re-join stamp from a plain sender counts only
+/// up to that grant, so it cannot lift a tombstone either.
+#[test]
+fn member_added_only_by_who_may_add() {
+    let inc = |extra: Value| json!({ "members": [{ "deviceId": "g", "updatedAt": OLDEST }, extra], "removedMembers": [] });
+    let stranger = json!({ "deviceId": "s", "role": "guest", "joinedAt": PAST, "updatedAt": PAST });
+    let at = |me: &str, incoming: Value, opts: Value| q("mergeSpaceRoster", json!({ "local": local(), "incoming": incoming, "founderId": "f", "selfDeviceId": me, "opts": opts }));
+    for me in ["me", "f"] {
+        // Plain member g brings a stranger: refused.
+        let out = at(me, inc(stranger.clone()), json!({ "addSenderDeviceId": "g", "addSenderMay": false }));
+        assert!(member(&out, "s").is_none(), "plain member's add at {me}: {out}");
+        // A sender not on the roster, an unknown sender: neither.
+        for s in ["x", ""] {
+            let out = at(me, inc(stranger.clone()), json!({ "addSenderDeviceId": s }));
+            assert!(member(&out, "s").is_none(), "sender {s:?} at {me}: {out}");
+        }
+        // An old payload (no tombstone field) from g: a union, nobody dropped, no stranger.
+        let out = at(me, json!({ "members": [{ "deviceId": "g" }, stranger.clone()] }), json!({ "addSenderDeviceId": "g" }));
+        assert!(member(&out, "s").is_none() && member(&out, "k").is_some(), "old payload at {me}: {out}");
+        // The founder, its second device, an allowed sender add.
+        for (s, may) in [("f", false), ("f2", false), ("g", true)] {
+            let out = at(me, inc(stranger.clone()), json!({ "addSenderDeviceId": s, "addSenderMay": may }));
+            assert!(member(&out, "s").is_some(), "sender {s} at {me}: {out}");
+        }
+        // A member carrying its own verified grant travels by gossip — joinedAt capped at the grant.
+        let granted = json!({ "deviceId": "s", "joinedAt": NOW_ISO, "updatedAt": NOW_ISO });
+        let out = at(me, inc(granted), json!({ "addSenderDeviceId": "g", "grantedAt": { "s": NOW - 86_400_000 } }));
+        assert_eq!(member(&out, "s").map(|m| m["joinedAt"].clone()), Some(json!(PAST)), "granted at {me}: {out}");
+    }
+    // A tombstoned member re-stamped „now" by a plain member stays removed;
+    // by the founder (a real re-join) it returns.
+    let mut l = local();
+    l["removedMembers"] = json!([{ "deviceId": "k", "removedAt": PAST }]);
+    l["members"].as_array_mut().unwrap().remove(2);
+    let back = json!({ "members": [{ "deviceId": "k", "joinedAt": NOW_ISO, "updatedAt": NOW_ISO }], "removedMembers": [] });
+    for opts in [json!({ "addSenderDeviceId": "g" }), json!({ "addSenderDeviceId": "g", "grantedAt": { "k": NOW - 2 * 86_400_000 } })] {
+        let out = q("mergeSpaceRoster", json!({ "local": l, "incoming": back, "founderId": "f", "selfDeviceId": "me", "opts": opts }));
+        assert!(member(&out, "k").is_none(), "plain re-stamp lifted the tombstone: {out}");
+    }
+    let out = q("mergeSpaceRoster", json!({ "local": l, "incoming": back, "founderId": "f", "selfDeviceId": "me", "opts": { "addSenderDeviceId": "f" } }));
+    assert!(member(&out, "k").is_some(), "founder re-join: {out}");
+    // A known member's joinedAt from a plain sender without grant: the local anchor stays.
+    let out = roster(json!({ "members": [{ "deviceId": "k", "joinedAt": NOW_ISO, "updatedAt": NOW_ISO }], "removedMembers": [] }), Some(json!({ "addSenderDeviceId": "g" })));
+    assert_eq!(member(&out, "k").unwrap()["joinedAt"], json!(OLDER), "{out}");
+    // First contact (no local roster): the admission gate's, everyone taken.
+    let out = q("mergeSpaceRoster", json!({ "local": { "members": [] }, "incoming": inc(stranger.clone()), "founderId": "f", "selfDeviceId": "me", "opts": { "addSenderDeviceId": "g" } }));
+    assert!(member(&out, "s").is_some(), "{out}");
+    // No option: as before.
+    let out = roster(inc(stranger), None);
+    assert!(member(&out, "s").is_some(), "{out}");
+}

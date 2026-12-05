@@ -693,6 +693,8 @@ pub fn sender_may(auth: &Jv, field: &str) -> bool {
         "schedule" => in_list("perms", "manageSchedule"),
         // 5947: whose tombstones on other members the roster merge takes.
         "removals" => in_list("perms", "removeMembers"),
+        // 5948: whose new members the roster merge takes.
+        "adds" => in_list("perms", "inviteMembers"),
         _ => false,
     }
 }

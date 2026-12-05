@@ -1872,7 +1872,9 @@ export type SpaceSyncGatedField =
   | "founderLastSeen"
   | "attachmentCloudFolder"
   // 5947: tombstones on OTHER members in the roster merge (`removeMembers`).
-  | "removals";
+  | "removals"
+  // 5948: new members in the roster merge (`inviteMembers`).
+  | "adds";
 
 /**
  * May this sender change `field`? Founder, admin and my own devices may change
@@ -2414,6 +2416,21 @@ export interface RosterMergeOptions {
    */
   removalSenderDeviceId?: string;
   removalSenderMay?: boolean;
+  /**
+   * 5948 (the 2912w rule): the AUTHENTICATED sender of the sync, for the
+   * members it brings. When set (also `''` = unknown sender) and the local
+   * roster is not empty, a member unknown here is only taken from the founder
+   * (one of the founder's devices) or when `addSenderMay` — the sender may add
+   * members by MY roster and rights table (`spaceSyncSenderMay(auth, 'adds')`:
+   * admin, `inviteMembers`, my own devices) — or when the member carries a
+   * verified role grant (`grantedAt`: deviceId → `granted_at` ms, from
+   * `computeBestGrants`). From anyone else a `joinedAt` counts only up to that
+   * grant time (no grant: the local anchor stays), and an old payload without
+   * `removedMembers` is read as a union without removals. Absent = as before.
+   */
+  addSenderDeviceId?: string;
+  addSenderMay?: boolean;
+  grantedAt?: Readonly<Record<string, number>>;
 }
 
 /** Obergrenze der Tombstone-Liste — Schutz vor Flutung durch manipulierte
