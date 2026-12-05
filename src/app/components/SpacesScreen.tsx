@@ -361,6 +361,7 @@ import {
   applyFounderHandover,
   spaceFskLevels, memberHasDevice, findSpaceMember, countAbsentPeople, isSameSpacePerson, memberDeviceIds, spaceAwaitsFounder } from "@/app/lib/spaces-domain";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+import { plainFieldStamps } from "@/app/lib/space-field-stamps";
 import { logRoleSigned } from "@/app/lib/space-role-diag";
 // 1291: Without a libsignal session no house state leaves this device at all.
 // Two people who are only fellow house members had none and no way to one — the
@@ -4970,6 +4971,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       console.warn("[spaces] persistSpace: house no longer stored, write skipped", { spaceId: updated.id });
       return false;
     }
+    // 5937 (6:P27): a plain field (name, description, …) changed here gets
+    // its own edit stamp, so a sync takes it only with a newer edit of it —
+    // the founder's offline description edit lost against an admin's newer
+    // house state (`space-field-stamps.ts`).
+    const stamps5937 = plainFieldStamps(current.find(s => s.id === updated.id), updated);
+    if (stamps5937) updated = { ...updated, fieldStamps: stamps5937 };
     const list = current.map(s => s.id === updated.id ? updated : s);
     setSpaces(applyOrder(list));
     saveSpaces(list);

@@ -11,6 +11,8 @@
 //!   hand-over); the core asks for their answers.
 //! * `gated` — a strictly newer sync that carries a founder-only field its
 //!   sender may not change keeps the local version (3004).
+//! * `stamps` — the plain fields' own change stamps (5937): a sync takes a
+//!   field only with the newer edit of it, not by the whole-state version.
 //! * `envelope` — the opaque `{v, sender_device_id, …}` around a sealed sync
 //!   (366c): whether one is sealed at all, its form, the sender it names, and
 //!   when an opened one counts. The 1:1 session itself is the core's Olm
@@ -32,6 +34,7 @@ pub mod admission;
 pub mod envelope;
 pub mod gated;
 pub mod socket;
+pub mod stamps;
 pub mod wake;
 
 use serde_json::Value;
@@ -47,6 +50,8 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
     let run = match op {
         "admitSpaceSync" => admission::run(cx, &mut ask, m),
         "syncLeavesGatedFieldsOpen" => gated::run(&mut ask, m),
+        "plainFieldsPick" => stamps::run_pick(&mut ask, m),
+        "plainFieldStamps" => stamps::run_stamp(m),
         _ => match envelope::query(op, m).or_else(|| socket::query(op, m)).or_else(|| wake::query(cx, op, m)) {
             Some(r) => r.map_err(Into::into),
             None => return Err(super::unknown("line", op)),

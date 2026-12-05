@@ -540,6 +540,15 @@ fn build(ask: &mut Ask, space: Option<&Jv>, rec: Option<&Jv>, st: Stores) -> Run
             full.set("listDeletedIds", Jv::Arr(deleted.into_iter().map(Jv::Str).collect()));
         }
     }
+    // 5937: the plain fields' edit stamps travel to members (only when there
+    // are any — every older payload stays as it was), so a sync takes a field
+    // only with the newer edit of it (`line/stamps.rs`).
+    if member {
+        let stamps = g("fieldStamps")?;
+        if matches!(&stamps, Some(Jv::Obj(o)) if !o.is_empty()) {
+            put(&mut full, "fieldStamps", stamps);
+        }
+    }
     let channels = audience::channels(g("channels")?.as_ref(), rec, mem)?;
     full.set("channels", Jv::Arr(elements(Some(&channels))?.iter().map(channel_row).collect::<Run<Vec<Jv>>>()?));
     for k in ["customRoles", "roleMatrix", "alIdGrant"] {

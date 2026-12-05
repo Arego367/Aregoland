@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/line/stamps.rs
++++ b/core/src/cards/house/line/stamps.rs
+@@ -207,7 +207,7 @@
+         let taken = match (&ii, &li) {
+             (Some(i), Some(l)) => i > l || (i == l && fallback),
+             (Some(_), None) => true,
+-            (None, Some(_)) => false,
++            (None, Some(_)) => fallback, // mutant 5937: the whole-state version decides again
+             (None, None) => fallback,
+         };
+         if taken {

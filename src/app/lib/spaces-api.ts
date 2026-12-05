@@ -1138,6 +1138,8 @@ export interface SpaceSyncPayload {
    * (`space-posts-deleted.ts`).
    */
   listDeletedIds?: string[];
+  /** 5937: the plain fields' edit stamps (`space-field-stamps.ts`) — only to members, only when there are any. */
+  fieldStamps?: Record<string, string>;
   channels: unknown[];
   customRoles: unknown[];
   // 925: Vom Gründer (oder einem Bevollmächtigten) signierter Nachweis über

@@ -898,6 +898,10 @@ export interface Space {
   // them back (`space-list-deleted.ts`); to members since 4012ax, the ids of
   // deleted posts too since 4713e.
   listDeletedIds?: string[];
+  // 5937: field → ISO time of the last edit of each plain field (name,
+  // description, …), stamped where the edit was made, sent to members; a sync
+  // takes such a field only with the newer edit of it (`space-field-stamps.ts`).
+  fieldStamps?: Record<string, string>;
   // 863f: Vom Gründer signierte Rollen-Vollmachten („darf Rollen vergeben").
   // Reisen im Sync mit und werden beim Empfang verifiziert gemergt
   // (`mergeRoleDelegations`, neueste je Bevollmächtigtem). Sie entscheiden, ob ein

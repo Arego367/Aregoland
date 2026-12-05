@@ -139,9 +139,13 @@ const ownPostsShown4009 = (): BackfillThrottle => (ownPostsShownGate4009 ??= new
 // 5921: one showing of my newer role matrix per house and sender at a time.
 let matrixShownGate5921: BackfillThrottle | null = null;
 const matrixShown5921 = (): BackfillThrottle => (matrixShownGate5921 ??= new BackfillThrottle());
+// 5937: when this device last showed a kept own field edit, per house.
+const ownFieldsShown5937 = new Map<string, number>();
+const OWN_FIELDS_SHOW_GAP_MS = 20_000;
 import { mergeSpacePosts, keepPostsForMe, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, loadSpaces, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+import { plainFieldsPick } from "@/app/lib/space-field-stamps";
 import { gainedIdsOf, showGainedList, showListToSender } from "@/app/lib/space-list-show";
 import { noteListAbsence } from "@/app/lib/space-list-diag";
 import { answerSpaceSyncRequest } from "@/app/lib/space-sync-answer";
@@ -3453,6 +3457,30 @@ export function useInboxListener(args: InboxListenerArgs) {
                   writeLocal(SPACES_KEY, JSON.stringify(existing));
                 }
               }
+              // 5937 (6:P27): a plain field whose edit here is older than the
+              // one the sender carries comes in from a not-newer sync too (its
+              // own stamp, `space-field-stamps.ts`) — the founder's offline edit
+              // shown to a member whose version stood level or ahead. Only what
+              // the sender may change; the version stays.
+              if (localAuth2945) {
+                const local5937 = existing[idx] ?? {};
+                const pick5937 = plainFieldsPick({
+                  local: local5937, incoming: msg,
+                  may: (field) => spaceSyncSenderMay(localAuth2945, field), fallbackTake: false,
+                });
+                if (pick5937.take.size > 0) {
+                  const next5937: any = { ...local5937 };
+                  for (const field of pick5937.take) {
+                    const v = (msg as any)[field];
+                    if (v === undefined || v === null) continue;
+                    next5937[field] = field === 'features' ? normalizeFeatures(v, ALL_FEATURES_ON)
+                      : field === 'founderGoneAction' ? normalizeFounderGoneAction(v) : v;
+                  }
+                  if (pick5937.stamps) next5937.fieldStamps = pick5937.stamps;
+                  existing[idx] = next5937;
+                  if (writeLocal(SPACES_KEY, JSON.stringify(existing))) notifySpacesChanged();
+                }
+              }
               // Spricht der Sender Tombstones (Feld vorhanden), läuft der KOMPLETTE
               // Roster-Merge am Versions-Gate vorbei: Union + LWW + Tombstones sind
               // kommutativ/idempotent — ein „alter" Sync kann den Roster nicht
@@ -3836,6 +3864,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             const removedPosts4713 = new Set(postsDeletedBySender(
               local2945?.posts, (msg as any).listDeletedIds, auth2945, sender2945, mergedMembers,
             ));
+            // 5937 (6:P27): the plain fields by their own edit stamps, not by
+            // the whole state's version — the founder's offline description
+            // edit lost against an admin's newer state (a chat made meanwhile).
+            const pick5937 = plainFieldsPick({ local: local2945, incoming: msg, may: may2945, fallbackTake: true });
+            const take5937 = (field: string): boolean => pick5937.take.has(field);
             const reportMerge2961 = mergeIncomingReports(existing[idx]?.reports, msg.reports, identity?.deviceId, mergedMembers);
             // 4009bc: my posts this newer sync lacks (read before the merge).
             const ownMissing4009 = ownPostsMissingIn(local2945?.posts, (msg as any).posts, identity?.deviceId, local2945?.listDeletedIds);
@@ -3844,10 +3877,11 @@ export function useInboxListener(args: InboxListenerArgs) {
               id: msg.space_id,
               // 2957bk: strictly local, see `listDeletionGate`.
               ...(listGate2957.seen ? { listAuthorityVersion: listGate2957.seen } : {}),
-              name: may2945('identity') ? (msg.name ?? local2945?.name ?? '') : (local2945?.name ?? ''),
-              description: may2945('identity') ? (msg.description ?? '') : (local2945?.description ?? ''),
-              template: may2945('identity') ? (msg.template ?? 'community') : (local2945?.template ?? 'community'),
-              color: (may2945('identity') ? msg.color : undefined) ?? local2945?.color ?? 'from-purple-600 to-fuchsia-500',
+              name: take5937('name') ? (msg.name ?? local2945?.name ?? '') : (local2945?.name ?? ''),
+              description: take5937('description') ? (msg.description ?? '') : (local2945?.description ?? ''),
+              template: take5937('template') ? (msg.template ?? 'community') : (local2945?.template ?? 'community'),
+              color: (take5937('color') ? msg.color : undefined) ?? local2945?.color ?? 'from-purple-600 to-fuchsia-500',
+              fieldStamps: pick5937.stamps,
               // 863: den aufgelösten/geguardeten Gründer speichern, nicht den roh eingehenden.
               founderId: founderIdToStore863,
               members: mergedMembers,
@@ -3926,7 +3960,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 if (sameFounder && untouched) return { alIdGrant: alIdRes1107.alIdGrant };
                 return { alIdGrant: local?.alIdGrant };
               })(),
-              tags: may2945('tags') ? (msg.tags ?? []) : (local2945?.tags ?? []),
+              tags: take5937('tags') ? (msg.tags ?? []) : (local2945?.tags ?? []),
               // 1274: FEHLT das Feld, ist das KEINE Aussage — der lokale Wert
               // bleibt. Seit ein Nicht-Mitglied `visibility` gar nicht mehr
               // bekommt (`guestSyncPayload`), kann eine solche Antwort auch bei
@@ -3937,7 +3971,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Gerät seines Gründers still auf privat gestellt und den
               // Verzeichnis-Heartbeat abgewürgt. Kennt dieses Gerät das Haus
               // noch gar nicht, bleibt `private` die sichere Antwort.
-              visibility: (may2945('visibility') ? msg.visibility : undefined) ?? existing[idx]?.visibility ?? 'private',
+              visibility: (take5937('visibility') ? msg.visibility : undefined) ?? existing[idx]?.visibility ?? 'private',
               // 1151: FSK-Stufe aus dem Empfangs-Gate (oben) — dieselben zwei
               // Guards wie bei Matrix und Kennung. (a) Das Ergebnis gilt nur,
               // wenn am Ende auch der Gründer gespeichert wird, gegen den es
@@ -3984,13 +4018,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               // unvollständige/alte Objekte (z.B. subrooms statt rooms) werden
               // aufgefüllt statt roh übernommen, sonst kann der rooms-Schalter
               // für einen Render-Durchlauf falsch stehen.
-              features: normalizeFeatures((may2945('features') ? msg.features : undefined) ?? existing[idx]?.features, ALL_FEATURES_ON),
+              features: normalizeFeatures((take5937('features') ? msg.features : undefined) ?? existing[idx]?.features, ALL_FEATURES_ON),
               // 213g: Reagieren-Beschränkung übernehmen; fehlend → lokalen Stand
               // behalten (Alt-Sender ohne Feld setzen die Beschränkung nicht zurück).
-              restrictReactions: (may2945('restrictReactions') ? msg.restrictReactions : undefined) ?? existing[idx]?.restrictReactions ?? false,
+              restrictReactions: (take5937('restrictReactions') ? msg.restrictReactions : undefined) ?? existing[idx]?.restrictReactions ?? false,
               // Aufgabe 415: Beitritts-Anforderung übernehmen; fehlend → lokalen
               // Stand behalten, sonst 'displayName' (heutiges Verhalten).
-              joinIdentityRequirement: (may2945('joinIdentity') ? msg.joinIdentityRequirement : undefined) ?? existing[idx]?.joinIdentityRequirement ?? 'displayName',
+              joinIdentityRequirement: (take5937('joinIdentityRequirement') ? msg.joinIdentityRequirement : undefined) ?? existing[idx]?.joinIdentityRequirement ?? 'displayName',
               // 238b/187j: union, then only what my roles may see — the helper
               // (`mergeIncomingReports`). Its `added` is announced below.
               reports: reportMerge2961.reports,
@@ -4002,7 +4036,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Die Wahl „weitergeben oder auflösen": was mitkommt gewinnt, sonst
               // der lokale Stand. Ein unbekannter Wert fällt in der Normalisierung
               // auf den Standard — ein Alt-Client ohne das Feld ändert nichts.
-              founderGoneAction: normalizeFounderGoneAction((may2945('founderGoneAction') ? msg.founderGoneAction : undefined) ?? existing[idx]?.founderGoneAction),
+              founderGoneAction: normalizeFounderGoneAction((take5937('founderGoneAction') ? msg.founderGoneAction : undefined) ?? existing[idx]?.founderGoneAction),
               // Attachment-storage pointer: only founder/admin set it (no own
               // timestamp, so the privileged sender's state wins). Field
               // missing = no statement; `null` = cleared.
@@ -4329,6 +4363,26 @@ export function useInboxListener(args: InboxListenerArgs) {
                 versionIn2945,
                 { deviceId: sender2945, role: auth2945.role, privileged: auth2945.founder || auth2945.admin || auth2945.self },
               ));
+            }
+            // 5937 (6:P27): the sender's winning state carried an older value
+            // of a field this device edited later (the founder's description,
+            // edited offline). Kept here by its stamp — but the sender and the
+            // others never saw the edit, and this device just took their
+            // version, so nobody would ask for it. Count one own change (after
+            // the version is stored) and show the state to every member, like
+            // a local edit; their sync takes the field by its newer stamp. At
+            // most once per house in 20 s; a lost showing comes again with the
+            // sender's next (still older) sync.
+            if (stored2957 && pick5937.ownNewer && identity?.deviceId
+              && Date.now() - (ownFieldsShown5937.get(msg.space_id) ?? 0) >= OWN_FIELDS_SHOW_GAP_MS) {
+              ownFieldsShown5937.set(msg.space_id, Date.now());
+              const me5937 = identity.deviceId;
+              const mine5937 = mergedMembers.find(m => memberHasDevice(m, me5937));
+              SpaceVersionStore.increment(msg.space_id, me5937, (mine5937 as { role?: string } | undefined)?.role ?? 'guest');
+              logDiag('sync', 'house own field kept', `space=${shortId(msg.space_id)} from=${shortId(sender2945)}`);
+              for (const m of mergedMembers) {
+                if (m.deviceId && !memberHasDevice(m, me5937)) void sendSpaceSyncTo(m.deviceId, mergedSpace as any);
+              }
             }
             // 3004b: this device holds list entries now that it has shown to
             // nobody. With the list right, show them once (after the version
