@@ -26449,6 +26449,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.restore-groups",
+            "st": "reihe"
+          },
+          {
             "id": "connection.young-join",
             "st": "reihe"
           },
@@ -27470,6 +27474,10 @@
           },
           {
             "id": "connection.anchor-start",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.restore-groups",
             "st": "reihe"
           },
           {
@@ -28530,6 +28538,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.restore-groups",
+            "st": "reihe"
+          },
+          {
             "id": "connection.child-anchor-gate",
             "st": "reihe"
           },
@@ -29555,6 +29567,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.restore-groups",
+            "st": "reihe"
+          },
+          {
             "id": "connection.child-anchor-gate",
             "st": "reihe"
           },
@@ -30563,6 +30579,10 @@
           },
           {
             "id": "connection.anchor-start",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.restore-groups",
             "st": "reihe"
           },
           {
@@ -31061,6 +31081,7 @@
           "connection.own-code",
           "connection.al-id",
           "connection.anchor-start",
+          "connection.restore-groups",
           "connection.young-join",
           "connection.eudi-sandbox",
           "connection.guardian-targets",
@@ -31263,6 +31284,7 @@
           "connection.own-code",
           "connection.al-id",
           "connection.anchor-start",
+          "connection.restore-groups",
           "connection.young-join",
           "connection.eudi-sandbox",
           "connection.guardian-targets",
@@ -31467,6 +31489,7 @@
           "connection.own-code",
           "connection.al-id",
           "connection.anchor-start",
+          "connection.restore-groups",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -31682,6 +31705,7 @@
           "connection.own-code",
           "connection.al-id",
           "connection.anchor-start",
+          "connection.restore-groups",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -31910,6 +31934,7 @@
           "connection.own-code",
           "connection.al-id",
           "connection.anchor-start",
+          "connection.restore-groups",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -34985,6 +35010,19 @@
         "confirmed",
         "quiet",
         "shared"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.restore-groups",
+      "needs": [],
+      "sections": [
+        "2.7.16"
+      ],
+      "steps": [
+        "registered",
+        "named",
+        "basics"
       ]
     },
     {

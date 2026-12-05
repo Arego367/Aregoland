@@ -9874,6 +9874,14 @@
             "shared": "Gleichzeitige Prüfungen teilen eine Anfrage"
           }
         },
+        "restore-groups": {
+          "title": "Wiederherstellungsfrage ordnet jeden Topf einer Zeile zu",
+          "steps": {
+            "registered": "Angemeldete Töpfe lesen",
+            "named": "Jeder Topf steht in einer benannten Zeile",
+            "basics": "Häuser und Nest-Einladungen kommen immer mit"
+          }
+        },
         "child-anchor-gate": {
           "title": "Kontoschlüssel eines Kindes nur für Verwalter",
           "steps": {

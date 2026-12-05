@@ -70,6 +70,7 @@ import { calendarSubsEndedNoticePending, endInAppCalendarSubscriptions, SUBS_END
 import { BIRTHDAY_REMINDER_MAX, loadDayLayout } from '@/app/lib/day-layout';
 import { loadRewardConfig, REWARD_MAX_WEEKLY_BONUS, REWARD_PRESETS } from '@/app/lib/task-rewards';
 import { definePot, potTravels, snapshotPots, SYNC_HISTORY_KEY } from '@/app/lib/sync-engine';
+import { alwaysGroupIds, groupForPot } from '@/app/lib/restore-choice';
 import { loadLabels, removeLabel, saveLabels } from '@/app/lib/calendar-labels';
 import { formatDurationClock, formatDurationWords } from '@/app/lib/duration-presets';
 import type { CalendarEvent, Task, TimeBlock } from '@/app/types';
@@ -7292,6 +7293,34 @@ const anchorStart = scenarioOf({
 });
 
 /**
+ * 5818 (card 2.7.16): the reconnect question's rows, in this device's own
+ * bundle. Every pot the sync engine registered here stands in a named row — a
+ * known pot under „Aus einer neueren App-Fassung" never reaches a person who
+ * leaves that row unticked (3505h: the houses; 5818: the Nest invites) — and
+ * the pots every own device must hold are basics. Read only.
+ */
+const restoreGroups = scenarioOf({
+  id: 'connection.restore-groups',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const pots = await ctx.step('registered', async () => {
+      const names = [...snapshotPots().keys()].sort();
+      if (names.length < 50) throw new Error(`nur ${names.length} Töpfe angemeldet — die Anmelde-Kette lief auf diesem Gerät nicht durch`);
+      return names;
+    });
+    await ctx.step('named', async () => {
+      const unnamed = pots.filter((p) => groupForPot(p) === 'other');
+      if (unnamed.length) throw new Error(`diese Töpfe stehen unter „Aus einer neueren App-Fassung": ${unnamed.join(', ')}`);
+    });
+    await ctx.step('basics', async () => {
+      const always = new Set(alwaysGroupIds());
+      const missing = ['own_identities', 'own_house', 'nest_endpoints', 'nest_invite', 'nest_invite_sent'].filter((p) => !always.has(groupForPot(p)));
+      if (missing.length) throw new Error(`diese Töpfe kommen nicht immer mit: ${missing.join(', ')}`);
+    });
+  },
+});
+
+/**
  * 2952mz (card 2.5.20): the child's account anchor — the key to replacing a
  * child's phone — opens only for its guardian. Asked for every partner that is
  * not this account's child, the server refuses; a partner that is this
@@ -14030,6 +14059,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   ownCode,
   ownAlId,
   anchorStart,
+  restoreGroups,
   childAnchorGate,
   youngJoin,
   eudiSandbox,

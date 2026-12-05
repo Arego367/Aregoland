@@ -237,6 +237,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.al-id", "connection", &[], &["2.1.1"], &["proven", "mirror", "bare"], None),
     // 5600: a run of starts asks /eudi/recover no more once the server confirmed the anchor.
     row("connection.anchor-start", "connection", &[], &["2.7.10", "3.17"], &["confirmed", "quiet", "shared"], None),
+    // 5818: 2.7.16 — every registered pot in a named row of the reconnect question, the own-device pots basics; read only.
+    row("connection.restore-groups", "connection", &[], &["2.7.16"], &["registered", "named", "basics"], None),
     row("connection.child-anchor-gate", "connection", &["partner"], &["2.5.20"], &["partners", "refused"], None),
     row("connection.young-join", "connection", &[], &["6.91"], &["level", "refused"], None),
     row("connection.eudi-sandbox", "connection", &[], &["2.4.13c"], &["info", "csr"], None),
