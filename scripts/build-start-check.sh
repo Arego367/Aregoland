@@ -2,8 +2,9 @@
 #
 # BUILD AND START — the one check before main (cover sheet 2869, Aras 2869aq).
 #
-# Not a test. It answers two questions about exactly the checked-out commit:
-# does the app build (and the browser extension, 5430b), and does the signaling server start and answer — started
+# Not a test. It answers three questions about exactly the checked-out commit:
+# does the app build (and the browser extension, 5430b), does the built app open its
+# listen latch with a fresh account (5897), and does the signaling server start and answer — started
 # from the files its Docker image holds, not the whole checkout (2986p). Nothing
 # about behaviour: whether a change does what it should is the Türsteher's own
 # reading of its diff and the cards it touches (Doku/Agents/Lander.md). Aras
@@ -62,6 +63,23 @@ if ! pnpm build:extension > "$DATEN/extension.log" 2>&1; then
   exit 1
 fi
 schritt "extension green ($(( $(date +%s) - start )) s)"
+
+# 5897 — the built app STARTS with a fresh account: its listen latch opens.
+# On 04.12.2026 (5819) a build passed this check in which every start ended
+# with the latch shut — the app built, the server answered, and no message
+# reached anybody. The receive setup does not crash anything the build can see;
+# it fires `aregoland-listen-setup-failed` and stays shut. The script serves
+# dist/ locally, creates an account in headless Chromium (nothing leaves the
+# machine) and is red on that event or on a latch that never opens. ~15 s.
+schritt "start: built app, fresh account, listen latch opens (scripts/listen-latch-start-check.mjs)"
+if ! timeout -k 10s 180s node scripts/listen-latch-start-check.mjs --dist dist > "$DATEN/latch.log" 2>&1; then
+  cat "$DATEN/latch.log"
+  schritt "RED — the built app does not open its listen latch with a fresh account."
+  rm -rf -- "${DATEN:?}"
+  exit 1
+fi
+tail -n 1 "$DATEN/latch.log"
+schritt "listen latch green ($(( $(date +%s) - start )) s)"
 
 # The signaling server on a free port, with throwaway data — it must come up
 # and answer /api/health. Its real data and port are never touched.
