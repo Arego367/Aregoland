@@ -1569,8 +1569,11 @@ fn remove(sync: &Sync, cx: &Context, pot: &str, ids: &[String], at: Option<&Valu
 }
 
 /// The value pots' own stamp keys (`atKey`), as the web declares them.
-const STAMP_KEYS: [&crate::doors::LocalKey; 14] = [
+const STAMP_KEYS: [&crate::doors::LocalKey; 15] = [
     &keys::AREGOLAND_ACCOUNT_PROOF_FP_AT,
+    // 5819: missing here, `initSyncEngine` threw at every start and the shared
+    // line stayed shut on every device (5356aq).
+    &keys::AREGOLAND_ACCOUNT_PROOF_PENDING_AT,
     &keys::AREGOLAND_ALLOW_LINKS_AT,
     &keys::AREGOLAND_APP_SETTING_AT_CALENDAR_COLORS,
     &keys::AREGOLAND_APP_SETTING_AT_CONTACT_REQUEST_POLICY,
