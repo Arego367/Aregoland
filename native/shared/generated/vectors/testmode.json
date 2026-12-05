@@ -36596,6 +36596,7 @@
       "steps": [
         "key",
         "copy",
+        "renew",
         "words"
       ]
     },

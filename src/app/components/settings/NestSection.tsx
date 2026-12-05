@@ -10,10 +10,13 @@
  *   * NestRecoveryCard — Konto-Rettung (its own page from „Was im Nest liegt").
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleCheck, TriangleAlert, Plus, Loader2, Trash2, LifeBuoy, EyeOff, Download, Printer } from "lucide-react";
+import { CircleCheck, TriangleAlert, Plus, Loader2, Trash2, LifeBuoy, EyeOff, Download, Printer, RefreshCw, Clock } from "lucide-react";
 import { getLocalEudiProof } from "@/app/auth/eudi-recovery";
 import { refreshRecoveryDepositIfStale } from "@/app/lib/nest/nest-recovery";
-import { adoptRecoveryKey, getAccountProofRecord } from "@/app/auth/account-proof-fp";
+import { ACCOUNT_PROOF_FP_EVENT, adoptRecoveryKey, getAccountProofRecord } from "@/app/auth/account-proof-fp";
+import { ACCOUNT_PROOF_PENDING_EVENT, pendingState, withdrawPendingKey, type PendingState } from "@/app/auth/account-proof-pending";
+import { formatDate } from "@/app/lib/clock-format";
+import RecoveryRenewDialog from "./RecoveryRenewDialog";
 import { depositRecoveryCopyIfStale, dropRecoveryCopy, type DepositOutcome } from "@/app/auth/recovery-copy-deposit";
 import { newRecoveryKey, recoveryWordsShown, type NewRecoveryKey } from "@/app/lib/crypto/recovery-key";
 import { downloadQrTilePng, printQrTile } from "@/app/lib/qr-image";
@@ -112,9 +115,12 @@ export function NestStorageAddCard({ t, onAdd, existing, title }: {
  * person removed the rescue — 5356bu: the server takes no copy then), ok,
  * failed (not reachable). „Rettung entfernen" deletes the copy at our server
  * and marks it off; „Rettung hinterlegen" resumes with the same key.
- * „Neuen Schlüssel erzeugen" for an account that already has a key needs the
- * old key or 7 days (5356x) — its screens wait for Aras (5356aa), so the row
- * is not shown yet. Struktur A: `CollapsibleSection variant="card"` +
+ * „Neuen Schlüssel erzeugen" → „Neu vergeben" (5356cp, Aras 5356ck) opens
+ * `RecoveryRenewDialog`: with the old key the new one holds at once; without
+ * it, it waits 7 days on every device (5356x). While it waits, the state card
+ * says „Neuer Schlüssel gilt ab …" and the device that made it may take it
+ * back; after an own device's „Nein" it says „Neuer Schlüssel gestoppt".
+ * Struktur A: `CollapsibleSection variant="card"` +
  * `SectionTile`, innen `StatusCard`/`NoticeBox`/`QrCodeTile`/`ReadoutField`/
  * `Button`/`ActionRow`.
  */
@@ -132,6 +138,8 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
   const [status, setStatus] = useState<CopyStatus>("checking");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingState>({ state: "none" });
+  const [renewOpen, setRenewOpen] = useState(false);
   const qrRef = useRef<HTMLDivElement | null>(null);
 
   const ask = useCallback(async (opts: { resume?: boolean } = {}) => {
@@ -139,6 +147,7 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
     const key = getAccountProofRecord()?.v === 2;
     setHasKey(key);
     if (!key) { setStatus("none"); return; }
+    setPending(await pendingState().catch((): PendingState => ({ state: "none" })));
     setStatus("checking");
     setStatus(statusOf(await depositRecoveryCopyIfStale({ force: true, ...opts })));
   }, []);
@@ -160,6 +169,47 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
     return () => { alive = false; };
     // `endpointKey`: other Nest addresses → the copy is sealed again.
   }, [isOpen, endpointKey, ask]);
+
+  // A pending key stopped, withdrawn or in force on another device, or the
+  // record replaced: the state card follows while the page stands.
+  useEffect(() => {
+    if (!isOpen) return;
+    const again = () => { void pendingState().then(setPending, () => {}); setHasKey(getAccountProofRecord()?.v === 2); };
+    window.addEventListener(ACCOUNT_PROOF_PENDING_EVENT, again);
+    window.addEventListener(ACCOUNT_PROOF_FP_EVENT, again);
+    return () => {
+      window.removeEventListener(ACCOUNT_PROOF_PENDING_EVENT, again);
+      window.removeEventListener(ACCOUNT_PROOF_FP_EVENT, again);
+    };
+  }, [isOpen]);
+
+  /** The new key from „Neu vergeben": shown once, like after „Rettung hinterlegen". */
+  const renewed = async (key: NewRecoveryKey, waiting: boolean) => {
+    setRenewOpen(false);
+    setShown(key);
+    setAsWords(false);
+    setError(null);
+    // With the old key the record changed: the copy is sealed to the new key.
+    // A waiting key changes nothing at Aregoland until it holds.
+    if (!waiting) await ask();
+    else setPending(await pendingState().catch((): PendingState => ({ state: "none" })));
+  };
+
+  /** „Neuen Schlüssel zurücknehmen": only the device that made it; the old key holds on. */
+  const withdraw = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (await withdrawPendingKey()) {
+        setShown(null);
+        setPending(await pendingState().catch((): PendingState => ({ state: "none" })));
+      } else {
+        setError(t("settings.nestRecoveryCopyFailed"));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   /** „Rettung hinterlegen": a new key where none stands, else the same key again after „Entfernen". */
   const store = async () => {
@@ -237,6 +287,21 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
 
         {/* Live: the change „wird geprüft" → „steht"/„fehlt" is the only answer after a tap. */}
         <div role="status" aria-live="polite" aria-busy={status === "checking" || busy}>
+          {pending.state === "waiting" ? (
+            <StatusCard
+              tone="accent"
+              icon={<Clock size={20} aria-hidden="true" />}
+              title={t("settings.nestRecoveryWaitTitle", { date: formatDate(pending.until, { day: "numeric", month: "long" }) })}
+              description={t("settings.nestRecoveryWaitHint")}
+            />
+          ) : pending.state === "stopped" ? (
+            <StatusCard
+              tone="warning"
+              icon={<TriangleAlert size={20} aria-hidden="true" />}
+              title={t("settings.nestRecoveryStoppedTitle")}
+              description={t("settings.nestRecoveryStoppedHint")}
+            />
+          ) : (
           <StatusCard
             tone={view.tone}
             icon={status === "checking"
@@ -247,7 +312,14 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
             title={t(`settings.${view.title}`)}
             description={t(`settings.${view.hint}`)}
           />
+          )}
         </div>
+
+        {pending.state === "waiting" && pending.mine && (
+          <Button variant="secondary" size="sm" block disabled={busy} onClick={() => void withdraw()}>
+            {t("settings.nestRecoveryWithdraw")}
+          </Button>
+        )}
 
         {/* The key — shown once, right after it was made. */}
         {shown ? (
@@ -306,9 +378,23 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
           {status === "none" ? t("settings.nestRecoveryStore") : t("settings.nestRecoveryRefresh")}
         </Button>
 
-        {hasKey && status !== "none" && (
+        {hasKey && (
           <>
             <SettingsCardDivider />
+            <ActionRow
+              icon={<RefreshCw size={16} aria-hidden="true" />}
+              iconTone="accent"
+              title={t("settings.nestRecoveryRenewTitle")}
+              subtitle={t("settings.nestRecoveryRenewSubtitle")}
+              actionLabel={t("settings.nestRecoveryRenew")}
+              disabled={busy}
+              onAction={() => { setError(null); setRenewOpen(true); }}
+            />
+          </>
+        )}
+
+        {hasKey && status !== "none" && (
+          <>
             <ActionRow
               icon={<Trash2 size={16} aria-hidden="true" />}
               iconTone="danger"
@@ -321,6 +407,8 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
             />
           </>
         )}
+
+        <RecoveryRenewDialog open={renewOpen} pending={pending} onClose={() => setRenewOpen(false)} onRenewed={(key, waiting) => void renewed(key, waiting)} />
       </div>
   );
   if (asPage) return <div className="bg-surface rounded-2xl border border-line">{body}</div>;

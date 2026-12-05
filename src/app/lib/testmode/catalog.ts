@@ -12895,8 +12895,10 @@ const wrapRows = scenarioOf({
  * words and a QR text; the words as the page shows them („Ahorn · Fähre …")
  * and the QR text both open to the key's fingerprint. `copy`: a copy sealed
  * to the key opens with the shown words and with the QR text to what was
- * sealed; another key's words open nothing. `words`: the page's texts stand.
- * Two Argon2id runs (64 MiB each) — once a day.
+ * sealed; another key's words open nothing. `renew` (5356cp): the old
+ * key's words sign a new key that the account record takes at once; without
+ * that signature, or signed by another key, it is not taken. `words`: the
+ * page's texts stand. Argon2id runs of 64 MiB each — once a day.
  */
 const recoveryKeyPage = scenarioOf({
   id: 'connection.recovery-key',
@@ -12924,11 +12926,31 @@ const recoveryKeyPage = scenarioOf({
       try { await rk.openRecoveryCopy(other.words.join(' '), key.record, blob); } catch { opened = false; }
       if (opened) throw new Error('another key opens the copy');
     });
+    await ctx.step('renew', async () => {
+      // 5356cp „Neu vergeben" with the old key, on records built here — the
+      // account's own record is neither read nor written.
+      if (!key) throw new Error('no key');
+      const { mayReplaceAccountProof } = await import('@/app/auth/account-proof-fp');
+      const old = { v: 2 as const, fp: key.fingerprint, pub: key.publicKey, kdf: key.record, links: [] };
+      const next = await rk.newRecoveryKey();
+      const link = await rk.signRecoverySuccessor(rk.recoveryWordsShown(key.words), key.record, next.fingerprint);
+      if (link.fingerprint !== key.fingerprint) throw new Error('the old words sign as another key');
+      const successor = { v: 2 as const, fp: next.fingerprint, pub: next.publicKey, kdf: next.record, links: [{ pub: link.pub, sig: link.sig }] };
+      if (!(await mayReplaceAccountProof(old, successor))) throw new Error('a new key signed by the old one is not taken');
+      if (await mayReplaceAccountProof(old, { ...successor, links: [] })) throw new Error('a new key without the old one\'s signature is taken at once');
+      const stranger = await rk.newRecoveryKey();
+      const foreign = await rk.signRecoverySuccessor(stranger.qr, stranger.record, next.fingerprint);
+      if (foreign.fingerprint === key.fingerprint) throw new Error('another key reads as the account\'s');
+      if (await mayReplaceAccountProof(old, { ...successor, links: [{ pub: foreign.pub, sig: foreign.sig }] })) throw new Error('a new key signed by another key is taken');
+    });
     await ctx.step('words', async () => {
       for (const k of [
         'settings.nestRecoveryKeyHint', 'settings.nestRecoveryKeyLabel', 'settings.nestRecoveryKeyQrHint', 'settings.nestRecoveryKeyWordsHint',
         'settings.nestRecoveryKeyOnce', 'settings.nestRecoveryKeyGone', 'settings.nestRecoveryAsWords', 'settings.nestRecoveryAsQr',
         'settings.nestRecoveryCopyOkHint', 'settings.nestRecoveryStore', 'settings.nestRecoveryRemoveTitle', 'qrScreen.saveAsImage', 'common.print',
+        'settings.nestRecoveryRenewTitle', 'settings.nestRecoveryOldTitle', 'settings.nestRecoveryOldWordsTitle', 'settings.nestRecoveryNoOldTitle',
+        'settings.nestRecoveryNoOldBody', 'settings.nestRecoveryWaitTitle', 'settings.nestRecoveryWithdraw', 'settings.nestRecoveryStoppedTitle',
+        'settings.nestRecoveryRenewWrong', 'settings.nestRecoveryRenewWrongQr', 'settings.nestRecoveryRenewWaiting', 'settings.nestRecoveryRenewStopped',
       ]) {
         const text = i18n.t(k);
         if (!text || text === k) throw new Error(`no text for ${k}`);
