@@ -30,7 +30,6 @@ export function diagErrorName(err: unknown): string {
     const o = err as { name?: unknown; code?: unknown; error?: unknown };
     for (const v of [o.name, o.code, o.error]) {
       if (typeof v === 'string' && CODE_WORD.test(v) && v !== 'Error') return v;
-      if (typeof v === 'number' && Number.isFinite(v) && v !== 0) return `code ${v}`;
     }
     if (typeof o.name === 'string' && CODE_WORD.test(o.name)) return o.name;
     return Array.isArray(err) ? 'array' : 'object';
@@ -39,16 +38,15 @@ export function diagErrorName(err: unknown): string {
 }
 
 /**
- * Name and message of an error, cut to `max` characters — for lines that
- * already wrote the message. Never „[object Object]“ and never „object“.
+ * Name and message of an error, the message cut to `max` characters — for
+ * lines that already wrote the message. Never „[object Object]“ and never a
+ * bare „object“ for an error that has a name. Same shape as the core's
+ * mirror in core/tests/vectors_chat_media_form.rs (`note`): `<name>: <message>`.
  */
 export function diagErrorText(err: unknown, max = 160): string {
+  if (typeof err === 'string') return err.length > max ? `${err.slice(0, max - 1)}…` : err;
   const name = diagErrorName(err);
-  let message = '';
-  if (typeof err === 'string') message = err;
-  else if (err && typeof err === 'object' && typeof (err as { message?: unknown }).message === 'string') {
-    message = (err as { message: string }).message;
-  }
-  const text = message && message !== name ? (name === 'string' ? message : `${name}: ${message}`) : name;
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  const raw = err && typeof err === 'object' ? (err as { message?: unknown }).message : undefined;
+  const message = typeof raw === 'string' ? Array.from(raw).slice(0, max).join('') : '';
+  return message ? `${name}: ${message}` : name;
 }

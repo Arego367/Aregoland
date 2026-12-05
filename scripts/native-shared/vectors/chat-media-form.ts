@@ -24,6 +24,7 @@
 import ts from 'typescript';
 import { cut, drive } from '../../../tests/harness/source-reader.mjs';
 import { installEnv } from './env';
+import { diagErrorText } from '../../../src/app/lib/diag-error';
 
 const J = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
 const FILE = 'src/app/lib/chat-media.ts';
@@ -91,6 +92,8 @@ export async function build() {
       newChatMediaId: () => { const id = `cm-new${++ids}`; calls.push(['newId', id]); return id; },
       bytesToBase64: (b: Uint8Array) => `B64(${new TextDecoder().decode(b)})`,
       logDiag: (...a: unknown[]) => { calls.push(['diag', ...a]); },
+      // 5906c: the diag line names the error through the shared helper.
+      diagErrorText,
       sealChatMedia: async (m: Record<string, unknown>) => {
         calls.push(['seal', m]);
         if (world.sealThrows) throw new Error('no at-rest key');
