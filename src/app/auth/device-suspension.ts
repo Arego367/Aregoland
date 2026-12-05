@@ -37,6 +37,13 @@
  * Also dieser. Ab ~2027 liefert ihn die Wallet statt der Selbstauskunft — hier
  * ändert sich dann nichts, es wechselt nur die Quelle des Werts.
  *
+ * ── Since 5356cr: the recovery key, no longer the EUDI proof ──────────────────
+ * A suspension is issued only by an account with a recovery key (record v:2,
+ * 5356aw): the flag carries the key's fingerprint, marked `v2` in the signed
+ * string, and the target opens with the 7 words or the key's QR code
+ * (`AccountLockedModal`). The EUDI part below is how flags issued before this
+ * still open — the target keeps comparing those as before.
+ *
  * ── Warum der Fingerabdruck IM Flag reist (und nicht auf dem Ziel liegt) ─────
  * Das Ziel-Gerät hat den Nachweis meistens gar nicht: er entsteht beim
  * Einrichten der Konto-Rettung auf EINEM Gerät und reist bewusst NICHT zu den
@@ -81,11 +88,6 @@ import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { isDeviceLocked, lockDevice } from "@/app/auth/device-lock";
-import {
-  eudiProofFingerprint,
-  normalizeEudiProofValue,
-  type EudiProof,
-} from "@/app/auth/eudi-recovery";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { recordContact } from "@/app/auth/security-lock";
 import { postFlagCheck } from "@/app/auth/device-revocation";
@@ -121,9 +123,10 @@ function suspensionData(
 /**
  * AUSSTELLER-Seite: legt ein anderes eigenes Gerät still.
  *
- * `proof` ist der EUDI-Nachweis dieses Kontos — der Aufrufer hat ihn dem
- * Menschen im selben Dialog angezeigt, damit er ihn zum Aufsperren zur Hand
- * hat. Hier reist nur sein Fingerabdruck.
+ * 5356cr: only with the account's recovery key (record v:2). The flag carries
+ * the key's fingerprint, which every device holds in its record; the target
+ * opens with that key, typed or scanned. Nothing to show or write down here.
+ * An account without a key gets `false` — the caller does not offer the row.
  *
  * Gibt `true` zurück, wenn der Server das Flag angenommen hat. Anders als beim
  * Widerruf ist das hier KEIN „Bemühen": die Stilllegung besteht ausschließlich
@@ -134,26 +137,20 @@ function suspensionData(
  * Hinweis: bei Hardware-Schlüssel-Konten verlangt `signData` einen bewussten
  * Biometrie-Touch — passt, „mein Gerät stilllegen" ist eine bewusste Aktion.
  */
-export async function reportDeviceSuspended(
-  targetDeviceId: string,
-  proof: EudiProof,
-): Promise<boolean> {
+export async function reportDeviceSuspended(targetDeviceId: string): Promise<boolean> {
   const identity = loadIdentity();
   if (!identity || !identity.publicKeyJwk || !targetDeviceId) return false;
   // Ein Gerät legt sich nie über diesen Pfad selbst still — dafür gibt es den
   // Notknopf vor Ort (2.7.6), der ohne Netz und ohne Server auskommt.
   if (targetDeviceId === identity.deviceId) return false;
-  if (!normalizeEudiProofValue(proof.value, proof.source)) return false;
+  const rec = getAccountProofRecord();
+  if (!rec || rec.v !== 2) return false;
 
   const issuedAt = new Date().toISOString();
-  let fingerprint: string;
+  const fingerprint = rec.fp;
+  const proofV = 2 as const;
   let signature: string;
-  // 5356aw: an account with a recovery key carries its fingerprint v:2 — the
-  // one every device holds in its record — instead of the written-down proof's.
-  const rec = getAccountProofRecord();
-  const proofV: 1 | 2 = rec && rec.v === 2 ? 2 : 1;
   try {
-    fingerprint = rec && rec.v === 2 ? rec.fp : await eudiProofFingerprint(proof);
     signature = await signData(
       getSigningKey(identity),
       suspensionData(targetDeviceId, identity.deviceId, issuedAt, fingerprint, proofV),

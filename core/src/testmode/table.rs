@@ -450,7 +450,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.argon2", "connection", &[], &["0.134.1"], &["rfc", "default", "fallback", "refuse"], Some(24.0 * HOUR)),
     // 5356t: the Konto-Rettung page's recovery key — shown words and QR open it, a sealed copy opens with them, words; once a day (Argon2id).
     row("connection.wrap-rows", "connection", &[], &["0.1.14", "2.7.15"], &["rows", "suspended"], None),
-    row("connection.recovery-key", "connection", &[], &["10.86", "10.22"], &["key", "copy", "renew", "ask", "words"], Some(24.0 * HOUR)),
+    row("connection.recovery-key", "connection", &[], &["10.86", "10.22", "2.7.15"], &["key", "copy", "renew", "ask", "unlock", "words"], Some(24.0 * HOUR)),
     // 5561: the notice „Dein Nest braucht deine Aufmerksamkeit" — decision, tag, tap target, switch, words; local only.
     row("connection.nest-notice", "connection", &[], &["10.60", "2.4.9", "2.4.31", "4.69"], &["decision", "tag", "target", "switch", "words"], None),
     // 5584: the card „Anrufe über dein Nest" — line, pill, notices, ports box, words; local only.

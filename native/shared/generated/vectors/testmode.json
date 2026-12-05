@@ -36591,13 +36591,15 @@
       "needs": [],
       "sections": [
         "10.86",
-        "10.22"
+        "10.22",
+        "2.7.15"
       ],
       "steps": [
         "key",
         "copy",
         "renew",
         "ask",
+        "unlock",
         "words"
       ]
     },

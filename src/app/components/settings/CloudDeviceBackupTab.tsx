@@ -90,16 +90,11 @@ import {
   SUSPENDED_DEVICES_CHANGED_EVENT,
 } from "@/app/lib/suspended-devices";
 import { reportDeviceSuspended } from "@/app/auth/device-suspension";
-import {
-  getLocalEudiProof, setLocalEudiProof, formatEudiProofValue,
-  generateSelfEudiProofValue, type EudiProof,
-} from "@/app/auth/eudi-recovery";
-import { getDepositState } from "@/app/lib/nest/nest-recovery";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { handOverSecretToNests, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
 import InlineError from "../InlineError";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
-import { ACCOUNT_PROOF_FP_EVENT, getAccountProofRecord, ownProofMatchesAccount } from "@/app/auth/account-proof-fp";
+import { ACCOUNT_PROOF_FP_EVENT, getAccountProofRecord } from "@/app/auth/account-proof-fp";
 import { clearConfirmedOwnCache } from "@/app/lib/cloud-offload-engine";
 import {
   setDeviceKeepMode,
@@ -313,32 +308,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   }, []);
   // 1159: „Aus der Ferne stilllegen" — Ziel-Gerät der offenen Rückfrage.
   const [suspendTarget, setSuspendTarget] = useState<string | null>(null);
-  /**
-   * Der EUDI-Nachweis dieses Kontos — der einzige Weg zurück aus einer
-   * Stilllegung. Beim Öffnen des Dialogs wird er ANGEZEIGT: nach dem Stilllegen
-   * kommt man an das Ziel-Gerät vielleicht so bald nicht wieder heran (gleiche
-   * Regel wie beim Notknopf, 2.7.6, der sein Entsperr-Geheimnis auch gleich
-   * mitzeigt).
-   *
-   * Liegt noch keiner, WÜRFELT der Dialog einen — sonst hinge die Fern-
-   * Stilllegung daran, dass jemand schon ein Nest betreibt: heute entsteht der
-   * Nachweis ausschließlich beim Hinterlegen der Konto-Rettung, und die braucht
-   * ein Nest (`depositRecoveryVault` bricht ohne Nest-Adresse ab). Ein Gerät
-   * zumachen zu können darf an einem Nest nicht hängen.
-   *
-   * Festgeschrieben wird erst beim Bestätigen (`suspendDevice`) — ein Abbruch
-   * lässt nichts zurück. Genau die Regel aus 2.7.6: ein still im Hintergrund
-   * gewürfelter Wert wäre kein Schutz, sondern eine Falle.
-   *
-   * EINE Ausnahme: Liegt eine Konto-Rettung auf einem Nest, der Nachweis aber
-   * NICHT mehr lokal (geräumter Speicher), dürfen wir keinen neuen erfinden —
-   * der aufgeschriebene ist dann die Wahrheit, und ein frischer machte den
-   * Tresor dort nicht auf. Dann bleibt die Zeile gesperrt, mit Grund.
-   */
-  const storedEudiProof = getLocalEudiProof();
-  // 3835l: the deposit memo is read by the core's cards module, which loads
-  // after the first paint. Until it stands the memo counts as present: the row
-  // stays locked rather than offer a fresh proof over a deposit on a Nest.
+  // 3835l: some readers below need the core's cards module, which loads after
+  // the first paint.
   const [cardsUp, setCardsUp] = useState(cardsReady);
   useEffect(() => {
     if (cardsUp) return;
@@ -346,35 +317,24 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     void whenCards().then(() => { if (alive) setCardsUp(true); });
     return () => { alive = false; };
   }, [cardsUp]);
-  const hasNestDeposit = cardsUp ? getDepositState() !== null : true;
-  // Nur EINMAL würfeln, solange die Seite steht — sonst zeigte jeder Re-Render
-  // einen anderen Wert, und der Mensch schriebe den falschen ab.
-  const [draftProof] = useState<EudiProof>(() => ({ source: "self", value: generateSelfEudiProofValue() }));
-  // 2941cq: the account's fingerprint lives on every device, and a target
-  // refuses a suspension with another one. A proof that is not the account's —
-  // none here while another device holds it, or a different one here — would
-  // only produce a refused flag while the person believes the device is shut
-  // (S6). Then the row stays closed with the same reason as a missing proof.
-  const [proofIsAccounts, setProofIsAccounts] = useState(true);
-  const candidateProof: EudiProof | null = storedEudiProof ?? (hasNestDeposit ? null : draftProof);
-  const storedProofKey = storedEudiProof ? `${storedEudiProof.source}|${storedEudiProof.value}` : "";
-  const [accountProofTick, setAccountProofTick] = useState(0);
+  /**
+   * 5356cr (sheet Konto-Rettung-Erneuern-5356.html, „Gerät stilllegen"): the
+   * way back from a suspension is the account's recovery key — the target
+   * compares the typed or scanned key against the fingerprint the signed flag
+   * carries (record v:2, 5356aw). So nothing is shown to write down any more,
+   * and suspending goes only while the account HAS a key; without one the row
+   * stays closed and names the one thing to do (make one under
+   * „Konto-Rettung"). The cards module holds the cards' records; until it is up
+   * the cached record answers, and `ACCOUNT_PROOF_FP_EVENT` follows a key made
+   * meanwhile on this or another device.
+   */
+  const [hasRecoveryKey, setHasRecoveryKey] = useState(() => getAccountProofRecord()?.v === 2);
   useEffect(() => {
-    const bump = () => setAccountProofTick((n) => n + 1);
-    window.addEventListener(ACCOUNT_PROOF_FP_EVENT, bump);
-    return () => window.removeEventListener(ACCOUNT_PROOF_FP_EVENT, bump);
-  }, []);
-  useEffect(() => {
-    let alive = true;
-    void ownProofMatchesAccount(storedEudiProof ?? (getAccountProofRecord() ? null : draftProof))
-      .then((ok) => { if (alive) setProofIsAccounts(ok); })
-      .catch(() => { if (alive) setProofIsAccounts(false); });
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storedProofKey, draftProof, accountProofTick]);
-  const eudiProof: EudiProof | null = proofIsAccounts ? candidateProof : null;
-  /** Ist das ein frisch gewürfelter Wert, den der Mensch noch nie gesehen hat? */
-  const proofIsNew = !storedEudiProof && eudiProof !== null;
+    const sync = () => setHasRecoveryKey(getAccountProofRecord()?.v === 2);
+    sync();
+    window.addEventListener(ACCOUNT_PROOF_FP_EVENT, sync);
+    return () => window.removeEventListener(ACCOUNT_PROOF_FP_EVENT, sync);
+  }, [cardsUp]);
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -629,8 +589,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
    * bekommt, nicht mehr gegen den öffentlichen Anker `eudi_hash`. Niemand außer
    * dem Halter dieses Werts kann das auslösen, wir auch nicht.
    *
-   * NICHT der EUDI-Nachweis (1219). Der liegt bei `suspendDevice` weiter unten
-   * und prüft etwas anderes (`eudi-recovery.ts`); bis 1219 hieß dieser Weg hier
+   * NICHT der Weg zurück aus einer Stilllegung (1219; since 5356cr the recovery
+   * key, `suspendDevice` below); bis 1219 hieß dieser Weg hier
    * ebenso „…ByEudi" und wurde deshalb in 1159 einmal dafür gehalten. Name und
    * geprüfter Wert sagen jetzt dasselbe — wer das umbaut, hält sie zusammen.
    *
@@ -677,15 +637,11 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
    * Schutz trägt — hier gibt es nichts, was es auffangen könnte.
    */
   const suspendDevice = async (device: LinkedDevice) => {
-    if (!eudiProof) return;
+    if (!hasRecoveryKey) return;
     setBusyId(device.deviceId);
     setError(null);
     try {
-      // Erst JETZT festschreiben — vorher war es nur ein angezeigter Entwurf.
-      // Und zwar VOR dem Absetzen: das Flag trägt seinen Fingerabdruck, und ein
-      // Nachweis, der nur im Flag steht und nirgends sonst, wäre keiner.
-      if (proofIsNew) setLocalEudiProof(eudiProof);
-      const ok = await reportDeviceSuspended(device.deviceId, eudiProof);
+      const ok = await reportDeviceSuspended(device.deviceId);
       if (!ok) {
         setError(t('settings.deviceSuspendFailed'));
         return;
@@ -1019,15 +975,14 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                             actionAriaLabel={t('settings.deviceSuspendAria', { device: label })}
                             onAction={() => setSuspendTarget(device.deviceId)}
                             // P14: Ein „geht nicht" ohne Grund ist keine Antwort.
-                            // Ohne EUDI-Nachweis gäbe es keinen Weg zurück — das
-                            // steht dort, samt dem, was der Mensch dagegen tun
-                            // kann (den Nachweis in der Konto-Rettung einrichten).
-                            disabled={busy || !trusted || !eudiProof}
+                            // Without a recovery key there is no way back — the
+                            // reason says so and what to do (5356cr).
+                            disabled={busy || !trusted || !hasRecoveryKey}
                             disabledHint={
                               !trusted
                                 ? deviceLockedHint(t)
-                                : !eudiProof
-                                  ? t('settings.deviceSuspendNeedsProof')
+                                : !hasRecoveryKey
+                                  ? t('settings.deviceSuspendNeedsKey')
                                   : undefined
                             }
                           />
@@ -1296,7 +1251,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                   tone="warning"
                   icon={<PowerOff size={20} aria-hidden="true" />}
                   title={t('settings.deviceSuspendedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                  description={t('settings.deviceSuspendedNoteDesc')}
+                  description={t('settings.deviceSuspendedNoteKeyDesc')}
                   action={
                     <Button
                       size="sm"
@@ -1451,13 +1406,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         })()}
       </CenteredAlertDialog>
 
-      {/* 1159: Stilllegen — Bestätigung. KEIN `ConfirmDialog`, sondern der
-          Alarm-Dialog: hier steht nicht nur eine Frage, sondern der Wert, den man
-          gleich braucht. Dieselbe Bauform wie der Notknopf (2.7.6), der sein
-          Entsperr-Geheimnis im Bestätigungs-Dialog zeigt — aus demselben Grund:
-          danach kommt man an dieses Gerät hier so bald nicht wieder heran.
-          Kein Abtipp-Zwang: wer stilllegt, hat es eilig, und nachschlagen kann
-          man den Nachweis jederzeit in der Konto-Rettung. */}
+      {/* 1159: Stilllegen — Bestätigung, der Alarm-Dialog wie beim Notknopf
+          (2.7.6). Since 5356cr it shows no value to write down: the target opens
+          with the account's recovery key, which the person already keeps. */}
       <CenteredAlertDialog
         open={suspendTarget !== null}
         onOpenChange={(next) => { if (next) return; if (busyId === suspendTarget) return; setSuspendTarget(null); }}
@@ -1480,28 +1431,17 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-4">
                 {t('settings.deviceSuspendConfirmBody', { device: label })}
               </AlertDialogDescription>
-              {/* Der Nachweis, mit dem drüben wieder aufgesperrt wird. Er steht
-                  hier, WEIL es die einzige Tür ist (Aras 1108h) — wer ihn nicht
-                  hat, kommt an das Gerät nicht mehr heran. `select-all` +
-                  Vierer-Gruppen wie überall, damit er sich abschreiben lässt. */}
-              <p className="text-xs text-fg-muted text-center mb-1">
-                {proofIsNew
-                  ? t('settings.deviceSuspendProofIntroNew')
-                  : t('settings.deviceSuspendProofIntro')}
-              </p>
-              <p className="font-mono text-sm text-fg text-center select-all bg-surface-2 border border-line rounded-xl py-3 px-2 mb-3 break-all">
-                {eudiProof ? formatEudiProofValue(eudiProof.value, eudiProof.source) : ''}
-              </p>
-              {/* Ehrliche Grenze (S7) — genau so weit wie bei 2.7.11, nicht weiter. */}
+              {/* 5356cr: no proof to write down — the target opens only with the
+                  account's recovery key, and the honest limit (S7) stays. */}
               <p className="text-xs text-fg-muted text-center leading-relaxed mb-4">
-                {t('settings.deviceSuspendConfirmHint')}
+                {t('settings.deviceSuspendKeyHint')}
               </p>
               <div className="flex flex-col gap-2">
                 <Button
                   variant="primary"
                   size="lg"
                   block
-                  disabled={busy || !eudiProof}
+                  disabled={busy || !hasRecoveryKey}
                   onClick={() => { if (std) void suspendDevice(std); }}
                 >
                   {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}

@@ -12899,7 +12899,9 @@ const wrapRows = scenarioOf({
  * key's words sign a new key that the account record takes at once; without
  * that signature, or signed by another key, it is not taken. `words`: the
  * page's texts stand. `ask` (5356cq): the „warst du das?" window's texts
- * with date and time, and it follows both questions. Argon2id runs of 64 MiB
+ * with date and time, and it follows both questions. `unlock` (5356cr): a
+ * suspended device opens with the key's words (4 letters each) or its QR text,
+ * not with another key's. Argon2id runs of 64 MiB
  * each — once a day.
  */
 const recoveryKeyPage = scenarioOf({
@@ -12961,6 +12963,23 @@ const recoveryKeyPage = scenarioOf({
       const key = i18n.t('settings.recoveryAskKeyBody', { date: '11. Dezember' });
       if (!key.includes('11. Dezember')) throw new Error(`the key question lacks its date: „${key}"`);
       for (const k of ['settings.recoveryAskKeyTitle', 'settings.recoveryAskCopyTitle', 'settings.recoveryAskYes', 'settings.recoveryAskNo', 'settings.recoveryAskNoFailed']) {
+        const text = i18n.t(k);
+        if (!text || text === k) throw new Error(`no text for ${k}`);
+      }
+    });
+    await ctx.step('unlock', async () => {
+      // 5356cr: a device suspended with the recovery key opens with its 7 words
+      // (4 letters each are enough, any case and separators) or its QR text,
+      // compared against the fingerprint the flag carried — the same call as
+      // the locked screen (`openRecoveryKey` under the flag's record). Another
+      // key's code does not open. No lock is set and nothing is sent.
+      if (!key) throw new Error('no key');
+      const short = key.words.map((w) => w.slice(0, 4).toUpperCase()).join('-');
+      if ((await rk.openRecoveryKey(short, key.record)).fingerprint !== key.fingerprint) throw new Error('the first 4 letters of each word do not open');
+      if ((await rk.openRecoveryKey(key.qr, key.record)).fingerprint !== key.fingerprint) throw new Error('the key\'s QR text does not open');
+      const stranger = await rk.newRecoveryKey();
+      if ((await rk.openRecoveryKey(stranger.qr, key.record)).fingerprint === key.fingerprint) throw new Error('another key\'s QR code opens');
+      for (const k of ['settings.deviceSuspendedKeyHint', 'settings.deviceSuspendedKeyLabel', 'settings.unlockTruthKey', 'settings.deviceSuspendNeedsKey', 'settings.deviceSuspendKeyHint', 'settings.deviceSuspendedNoteKeyDesc', 'settings.nestRecoveryOldScan']) {
         const text = i18n.t(k);
         if (!text || text === k) throw new Error(`no text for ${k}`);
       }

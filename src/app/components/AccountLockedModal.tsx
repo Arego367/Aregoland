@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Lock, ShieldCheck } from "lucide-react";
+import { Camera, Lock, ShieldCheck } from "lucide-react";
 import {
   UNLOCK_SECRET_EVENT,
   verifyUnlockInput,
@@ -18,6 +18,9 @@ import LockEmergencyPanel, {
   LOCK_EMERGENCY_TITLE_ID,
 } from "./LockEmergencyPanel";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+
+/** 5356cr: the camera and code reader load only on „QR-Code scannen" — this screen is in the start chain. */
+const RecoveryKeyScanner = lazy(() => import("./RecoveryKeyScanner"));
 
 /**
  * Aufsperren mit dem Entsperr-Geheimnis (Aufgabe 1070 Sub f; 585ah: Trigger neu
@@ -123,6 +126,22 @@ export default function AccountLockedModal({
   // noch ein Vorhang. Derselbe Trap sichert den `SecurityGateScreen`.
   useFocusTrap(dialogRef);
 
+  /**
+   * 1159: Die Fern-Stilllegung geht NICHT über das Entsperr-Geheimnis, sondern
+   * allein über den EUDI-Nachweis (Aras 1108h). Alles, was unten am
+   * Entsperr-Geheimnis hängt — Rückfall auf den Konto-Anker, die
+   * Feld-Beschriftung, die Wahrheits-Zeile —, gilt für diese Sperre nicht.
+   */
+  const isSuspension = variant === "device-suspended";
+  /**
+   * 5356cr: a suspension issued with the account's recovery key (its flag
+   * carried the key's record, `kdf`) opens with the 7 words or the key's QR
+   * code — field, hint, truth line and the scan button say so. A flag from
+   * before (EUDI proof, no `kdf`) keeps its texts and its comparison.
+   */
+  const [keyLock] = useState(() => isSuspension && !!getDeviceLock()?.kdf);
+  const [scanning, setScanning] = useState(false);
+
   // Nur Titel/Text/Hinweis unterscheiden sich — Eingabe, Fehler und Notfall-Knopf
   // sind bei allen vier Sperren dieselben. Der VERGLEICH unterscheidet sich seit
   // 1159 bei einer davon (siehe `isSuspension` unten).
@@ -143,7 +162,7 @@ export default function AccountLockedModal({
           ? {
               title: t('settings.deviceSuspendedLockedTitle'),
               body: t('settings.deviceSuspendedLockedBody'),
-              hint: t('settings.deviceSuspendedLockedHint'),
+              hint: keyLock ? t('settings.deviceSuspendedKeyHint') : t('settings.deviceSuspendedLockedHint'),
             }
           : {
               title: t('settings.accountLockedTitle'),
@@ -151,13 +170,6 @@ export default function AccountLockedModal({
               hint: t('settings.accountLockedHint'),
             };
 
-  /**
-   * 1159: Die Fern-Stilllegung geht NICHT über das Entsperr-Geheimnis, sondern
-   * allein über den EUDI-Nachweis (Aras 1108h). Alles, was unten am
-   * Entsperr-Geheimnis hängt — Rückfall auf den Konto-Anker, die
-   * Feld-Beschriftung, die Wahrheits-Zeile —, gilt für diese Sperre nicht.
-   */
-  const isSuspension = variant === "device-suspended";
 
   // 1061: Womit dieses Gerät aufsperrt. Regelfall ist das Entsperr-Geheimnis;
   // ein Gerät, auf dem noch nie eine Sperre eingeschaltet wurde, hat noch keins
@@ -182,7 +194,7 @@ export default function AccountLockedModal({
     return () => window.removeEventListener(UNLOCK_SECRET_EVENT, sync);
   }, []);
   const fieldLabel = isSuspension
-    ? t('settings.eudiProofLabel')
+    ? (keyLock ? t('settings.deviceSuspendedKeyLabel') : t('settings.eudiProofLabel'))
     : legacyOnly
       ? t('settings.accountLockedHashLabel')
       : t('settings.unlockSecretLabel');
@@ -201,15 +213,19 @@ export default function AccountLockedModal({
    * stünde dann nicht. Der Zweig hier ist nur die zweite Absicherung: lieber
    * eine Fehlermeldung als ein Vergleich gegen `undefined`.
    */
-  const tryUnlockSuspension = async (): Promise<void> => {
+  const tryUnlockSuspension = async (given?: string): Promise<void> => {
     const lock = getDeviceLock();
     const expected = lock?.proofFingerprint;
     if (!expected) {
       setError(t('settings.deviceSuspendedNoFingerprint'));
       return;
     }
-    const typed = input.trim();
-    if (!typed) return;
+    const typed = (given ?? input).trim();
+    if (!typed) {
+      // A scanned code that is no text (another kind of code) is simply not the key.
+      if (given !== undefined) setError(t('settings.unlockMismatch'));
+      return;
+    }
     setChecking(true);
     try {
       // `device-suspension` zur LAUFZEIT holen, nicht als fester Import: es zieht
@@ -354,7 +370,7 @@ export default function AccountLockedModal({
                 eins anlegen — beides falsch, und seit 1195 steht direkt darunter
                 das Gegenteil (S7). */}
             {isSuspension
-              ? t('settings.unlockTruthEudi')
+              ? (keyLock ? t('settings.unlockTruthKey') : t('settings.unlockTruthEudi'))
               : noUnlockValue
                 ? t('settings.unlockTruthNone')
                 : legacyOnly
@@ -376,6 +392,21 @@ export default function AccountLockedModal({
             autoFocus
             className="mb-3"
           />
+          {/* 5356cr (Aras Q1372 A): under the field the app's scanner for the
+              key's QR code; a read code is tried at once, like typed words. */}
+          {keyLock && (scanning ? (
+            <Suspense fallback={null}>
+              <RecoveryKeyScanner
+                onRead={(raw) => { setScanning(false); void tryUnlockSuspension(raw); }}
+                onCancel={() => setScanning(false)}
+              />
+            </Suspense>
+          ) : (
+            <Button variant="secondary" block disabled={checking} className="mb-3" onClick={() => { setError(null); setScanning(true); }}>
+              <Camera size={16} aria-hidden="true" />
+              {t('settings.nestRecoveryOldScan')}
+            </Button>
+          ))}
           {/* 5356ce: the row wraps — „Wieder in Betrieb nehmen" is wider than half a
               phone. Since 5900 a squeezed label wraps inside its button (0.1.7); with a basis of its own
               content width each button takes the full row when both do not fit,
