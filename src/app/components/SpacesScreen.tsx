@@ -388,6 +388,7 @@ import {
 // 925: Signatur der Rechte-Matrix — jede Änderung an den eigenen Rollen (und
 // ihren Häkchen) wird unterschrieben, sonst nimmt sie kein anderes Gerät an.
 import { signSpaceRoleMatrix, roleMatrixIsCurrent, roleMatrixAdminAllows, founderOnlyRoleNames } from "@/app/lib/space-role-matrix-signature";
+import { writeRoleMatrixEdit, shareSignedRoleMatrix, type RoleMatrixSaveDeps } from "@/app/lib/role-matrix-save";
 import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
 import { loadSpaceAnchorFailures, subscribeSpaceAnchorFailures, type SpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
 // 1525 Schritt C: Die Haus-Kennung bindet an ihren Gründer.
@@ -5004,6 +5005,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     else if (!persistSpace(next, { keepSelection: opts?.keepSelection })) return null;
     return next;
   };
+
+  // 5961: the store, signing and fit check for `role-matrix-save.ts` — a
+  // matrix change is applied to the house as stored NOW and its grant put on
+  // the house as stored AFTER the signing, never a snapshot from the tap
+  // (a new custom role vanished when a slower matrix save wrote its old list
+  // back). `admin` = the founder's admin switches to sign (2912am).
+  const roleMatrixSaveDeps = (admin?: readonly string[]): RoleMatrixSaveDeps<Space, NonNullable<Space["roleMatrix"]>> => ({
+    load: (spaceId) => loadSpaces().find(s => s.id === spaceId) ?? null,
+    write: (space, gossip) => {
+      if (!gossip) return persistSpace(space, { keepSelection: true });
+      if (!loadSpaces().some(s => s.id === space.id)) return false;
+      updateSpace(space, { keepSelection: true });
+      return true;
+    },
+    sign: (space) => signSpaceRoleMatrix(space, { allowTouch: true, ...(admin ? { admin } : {}) }),
+    fits: (space) => roleMatrixIsCurrent(space),
+  });
 
   // 2945: Device-local chat state of a channel (preview text, last time,
   // unread count). Not a house change: no version bump, no probe — otherwise
@@ -14034,10 +14052,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // Berechtigung), wird trotzdem lokal gespeichert — wie beim
               // Rollen-Grant (863): die Änderung gilt hier, propagiert aber erst,
               // wenn das Gründer-Gerät sie nachbeglaubigt (`maintainRoleMatrix`).
-              const saveRoleSettings = (updated: Space) => {
-                void signSpaceRoleMatrix(updated, { allowTouch: true })
-                  .then(grant => saveSettings(grant ? { ...updated, roleMatrix: grant } : updated))
-                  .catch(() => saveSettings(updated));
+              // 5961: `edit` runs on the house as stored NOW and is written at
+              // once; the grant goes onto the house as stored after the signing
+              // (`role-matrix-save.ts`). Returns the written house.
+              const saveRoleSettings = (edit: (fresh: Space) => Space): Space | null => {
+                const written = writeRoleMatrixEdit(selectedSpace.id, edit, roleMatrixSaveDeps());
+                if (written) void shareSignedRoleMatrix(written.id, roleMatrixSaveDeps(), { edited: true });
+                return written;
               };
 
               // SettingsSection (stabil definiert ausserhalb) mit settingsOpen + toggleSection
@@ -14896,12 +14917,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             checked={roleMatrixAdminAllows(selectedSpace, "moderateBlocks")}
                             onChange={next => {
                               setAdminModerateFailed(false);
-                              void signSpaceRoleMatrix(selectedSpace, { allowTouch: true, admin: next ? ["moderateBlocks"] : [] })
-                                .then(grant => {
-                                  if (grant) saveSettings({ ...selectedSpace, roleMatrix: grant });
-                                  else setAdminModerateFailed(true);
-                                })
-                                .catch(() => setAdminModerateFailed(true));
+                              // 5961: signed over the house as stored now, the grant
+                              // put on the house as stored after the signing.
+                              void shareSignedRoleMatrix(selectedSpace.id, roleMatrixSaveDeps(next ? ["moderateBlocks"] : []), { edited: false })
+                                .then(result => { if (result !== "signed") setAdminModerateFailed(true); });
                             }}
                             aria-label={t('spaces.adminModerateBlocks')}
                             disabled={!iAmFounder}
@@ -14977,13 +14996,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   // zurücksetzen UND den Namen aus allen Kanal-
                                   // Rollen-Listen (Haus + Räume) entfernen (181c),
                                   // sonst bleiben tote Rollen-Namen als Leichen stehen.
-                                  const cleaned = removeRoleFromSpace(selectedSpace, cr.name);
-                                  const updated = {
-                                    ...cleaned,
-                                    customRoles: (cleaned.customRoles ?? []).filter(r => r.id !== cr.id),
-                                  };
                                   // 925: Matrix-Änderung → mit Nachweis speichern.
-                                  saveRoleSettings(updated);
+                                  // 5961: on the house as stored now.
+                                  let before: Space = selectedSpace;
+                                  const updated = saveRoleSettings(fresh => {
+                                    before = fresh;
+                                    const cleaned = removeRoleFromSpace(fresh, cr.name);
+                                    return {
+                                      ...cleaned,
+                                      customRoles: (cleaned.customRoles ?? []).filter(r => r.id !== cr.id),
+                                    };
+                                  });
+                                  if (!updated) return;
                                   // 182j: Rolle-Löschen stuft betroffene Mitglieder auf
                                   // guest zurück und streicht den Rollen-Namen aus den
                                   // Kanal-readRoles — beides entzieht Lese-Zugriff, also
@@ -14994,7 +15018,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     rotateSenderKeysForRevokedReaders({
                                       myDeviceId: identity.deviceId,
                                       spaceId: updated.id,
-                                      before: { channels: selectedSpace.channels, members: selectedSpace.members },
+                                      before: { channels: before.channels, members: before.members },
                                       after: { channels: updated.channels, members: updated.members },
                                     }).catch(err => console.warn("[sender-keys] rotate after role delete failed", err));
                                   }
@@ -15138,15 +15162,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 // room.channels[]). Bei Umbenennung alle diese
                                 // Referenzen mitziehen, sonst verwaisen die
                                 // Mitglieder still und verlieren ihre Rechte.
-                                const remapped = oldRole && oldRole.name !== trimmedName
-                                  ? renameRoleInSpace(selectedSpace, oldRole.name, trimmedName)
-                                  : selectedSpace;
                                 // 925: Matrix-Änderung → mit Nachweis speichern.
-                                saveRoleSettings({
-                                  ...remapped,
-                                  customRoles: (remapped.customRoles ?? []).map(r =>
-                                    r.id === editingRoleId ? { ...r, name: trimmedName, color: newRoleColor, permissions: perms } : r
-                                  ),
+                                // 5961: on the house as stored now.
+                                saveRoleSettings(fresh => {
+                                  const remapped = oldRole && oldRole.name !== trimmedName
+                                    ? renameRoleInSpace(fresh, oldRole.name, trimmedName)
+                                    : fresh;
+                                  return {
+                                    ...remapped,
+                                    customRoles: (remapped.customRoles ?? []).map(r =>
+                                      r.id === editingRoleId ? { ...r, name: trimmedName, color: newRoleColor, permissions: perms } : r
+                                    ),
+                                  };
                                 });
                               } else {
                                 const role: CustomRole = {
@@ -15156,7 +15183,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   permissions: perms,
                                 };
                                 // 925: Matrix-Änderung → mit Nachweis speichern.
-                                saveRoleSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
+                                // 5961: on the house as stored now.
+                                saveRoleSettings(fresh => ({ ...fresh, customRoles: [...(fresh.customRoles ?? []), role] }));
                               }
                               resetRoleForm();
                               setShowCreateRole(false);
