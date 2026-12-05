@@ -26489,6 +26489,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.wrap-rows",
+            "st": "reihe"
+          },
+          {
             "id": "connection.recovery-key",
             "st": "reihe"
           },
@@ -27498,6 +27502,10 @@
           },
           {
             "id": "connection.argon2",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.wrap-rows",
             "st": "reihe"
           },
           {
@@ -28550,6 +28558,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.wrap-rows",
+            "st": "reihe"
+          },
+          {
             "id": "connection.recovery-key",
             "st": "reihe"
           },
@@ -29563,6 +29575,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.wrap-rows",
+            "st": "reihe"
+          },
+          {
             "id": "connection.recovery-key",
             "st": "reihe"
           },
@@ -30559,6 +30575,10 @@
           },
           {
             "id": "connection.argon2",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.wrap-rows",
             "st": "reihe"
           },
           {
@@ -31014,6 +31034,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.argon2",
+          "connection.wrap-rows",
           "connection.recovery-key",
           "connection.nest-notice",
           "connection.nest-relay",
@@ -31213,6 +31234,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.argon2",
+          "connection.wrap-rows",
           "connection.recovery-key",
           "connection.nest-notice",
           "connection.nest-relay",
@@ -31417,6 +31439,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.argon2",
+          "connection.wrap-rows",
           "connection.recovery-key",
           "connection.nest-notice",
           "connection.nest-relay",
@@ -31629,6 +31652,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.argon2",
+          "connection.wrap-rows",
           "connection.recovery-key",
           "connection.nest-notice",
           "connection.nest-relay",
@@ -31854,6 +31878,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.argon2",
+          "connection.wrap-rows",
           "connection.recovery-key",
           "connection.nest-notice",
           "connection.nest-relay",
@@ -36544,6 +36569,19 @@
         "default",
         "fallback",
         "refuse"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.wrap-rows",
+      "needs": [],
+      "sections": [
+        "0.1.14",
+        "2.7.15"
+      ],
+      "steps": [
+        "rows",
+        "suspended"
       ]
     },
     {

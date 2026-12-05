@@ -10303,6 +10303,13 @@
             "words": "Texte der Karte"
           }
         },
+        "wrap-rows": {
+          "title": "Warnungen und Knöpfe bleiben auf dem Handy ganz",
+          "steps": {
+            "rows": "Warn-Zeile bricht um, normale Zeile bleibt einzeilig",
+            "suspended": "Stillgelegtes Gerät: beide Knöpfe passen in die Zeile"
+          }
+        },
         "recovery-key": {
           "title": "Wiederherstellungs-Schlüssel der Konto-Rettung",
           "steps": {
