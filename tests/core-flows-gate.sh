@@ -785,6 +785,15 @@ bash tests/unsigned-delivery-selftest.sh || phase0_rot $? $LINENO
 # Urteil faellt am grep darunter; Fall-Matrix ueber fuenf Faelle identisch).
 bash tests/deploy-ssh-retry-selftest.sh || phase0_rot $? $LINENO
 
+# The two deploy-script self-tests from 3372k stood undecided until 5935:
+# the range escalation of the ssh guard (a wrong rule locks us out) and the
+# relay counter loader (a wrong order loads a counter that counts nothing).
+# Same class as above: stand-ins for nft/logger/sysctl, no network, no root.
+# Measured at 5935: 20 runs each green, 2.3 s and 0.5 s; red against a mutant
+# each (threshold 60 -> 6; the `nft -c` pre-check removed).
+bash tests/ssh-bereich-eskalation-selftest.sh || phase0_rot $? $LINENO
+bash tests/notweg-zaehler-selftest.sh || phase0_rot $? $LINENO
+
 # Report texts are English. Same class as the selftests above: pure
 # computation, no network, no server, no browser.
 #

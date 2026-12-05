@@ -53,6 +53,8 @@
 // tests/gate-runs.bash.
 //
 // Runs as:  node tests/gate-coverage-guard.mjs [--root <repo root>]
+// Also in `pnpm build` since 5935 (the land path): two selftests from 3372k
+// lay undecided for seven weeks because the gate is not on that path.
 // Self-test: node tests/gate-coverage-guard-selftest.mjs (Phase 0 as well).
 
 import { execFileSync } from "node:child_process";
