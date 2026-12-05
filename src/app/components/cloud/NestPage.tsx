@@ -133,6 +133,8 @@ export type NestDeviceState =
 
 /** How often the Nest page reads its numbers again while folder rounds announce (4239aj). */
 const NEST_LIVE_MS = 15_000;
+/** 5902: how often the open Nest page reads its state again on its own. */
+const NEST_OPEN_BEAT_MS = 30_000;
 
 /** Reads one Nest's state (GET /nest/settings) — `force` when a person opened it. */
 export function useNestDevice(url: string, force: boolean, endpoint?: NestDeviceEndpoint) {
@@ -432,6 +434,17 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
     };
     window.addEventListener(FOLDER_SYNC_CHANGED_EVENT, onChange);
     return () => { clearTimeout(timer); window.removeEventListener(FOLDER_SYNC_CHANGED_EVENT, onChange); };
+  }, [refresh]);
+  // 5902: the open page reads the Nest again on its own — a self-update by the
+  // root timer, the relay's outside check or a version switch otherwise stood
+  // still until the page was left (3764ah). Only while the page is in view;
+  // coming back into view reads at once.
+  useEffect(() => {
+    const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
+    const timer = window.setInterval(() => { if (visible()) refresh(); }, NEST_OPEN_BEAT_MS);
+    const onVisible = () => { if (visible()) refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [refresh]);
   const pageSeenText = nestSeenText(useNestSeen(nestIdOf(endpoint, state)), t);
   const settings = state.kind === "ok" ? state.settings : null;
