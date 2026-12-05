@@ -26237,6 +26237,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.button-wrap",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -27266,6 +27270,10 @@
           },
           {
             "id": "connection.dialog-centre",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.button-wrap",
             "st": "reihe"
           },
           {
@@ -28326,6 +28334,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.button-wrap",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -29359,6 +29371,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.button-wrap",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -30375,6 +30391,10 @@
           },
           {
             "id": "connection.dialog-centre",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.button-wrap",
             "st": "reihe"
           },
           {
@@ -31040,6 +31060,7 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.dialog-centre",
+          "connection.button-wrap",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -31244,6 +31265,7 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.dialog-centre",
+          "connection.button-wrap",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -31448,6 +31470,7 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.dialog-centre",
+          "connection.button-wrap",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -31665,6 +31688,7 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.dialog-centre",
+          "connection.button-wrap",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -31895,6 +31919,7 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.dialog-centre",
+          "connection.button-wrap",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -33838,6 +33863,19 @@
         "sheet",
         "card",
         "rows"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.button-wrap",
+      "needs": [],
+      "sections": [
+        "0.1.7"
+      ],
+      "steps": [
+        "row",
+        "word",
+        "tap"
       ]
     },
     {

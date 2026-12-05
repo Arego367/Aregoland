@@ -10057,6 +10057,14 @@
             "rows": "Mitte jeder Zeile trifft diese Zeile"
           }
         },
+        "button-wrap": {
+          "title": "Knopf-Beschriftungen bleiben im Knopf",
+          "steps": {
+            "row": "Langer Satz bricht im halben Knopf um",
+            "word": "Langes Wort bricht im Knopf um",
+            "tap": "Jeder Knopf bleibt mindestens 44 × 44 groß"
+          }
+        },
         "silent-restart": {
           "title": "Stiller Neustart",
           "steps": {

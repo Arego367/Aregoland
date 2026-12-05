@@ -81,6 +81,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.select-touch", "connection", &[], &["0.1.32", "0.1.33"], &["scroll", "tap", "mouse"], None),
     // 5137: centred sheets carry no static transform; rows are hit where they stand (0.1, 0.1.8).
     row("connection.dialog-centre", "connection", &[], &["0.1", "0.1.8"], &["sheet", "card", "rows"], None),
+    // 5900: a squeezed button label wraps inside its button, never past its edges (0.1.7).
+    row("connection.button-wrap", "connection", &[], &["0.1.7"], &["row", "word", "tap"], None),
     // 4193p: „Neue Version bereit" in the banner row (0.1.79), a stand-in restart — nothing restarts.
     row("connection.update-ready", "connection", &[], &["0.1.79"], &["entry", "restart", "dismiss", "reopen"], None),
     // 5548: the silent restart after 10 min in the background, every platform (2.9.2).
