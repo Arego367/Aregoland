@@ -26621,6 +26621,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.settings-pages",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -27646,6 +27650,10 @@
           },
           {
             "id": "calendar.alltag-settings",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.settings-pages",
             "st": "reihe"
           },
           {
@@ -28718,6 +28726,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.settings-pages",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -29747,6 +29759,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.settings-pages",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -30763,6 +30779,10 @@
           },
           {
             "id": "calendar.alltag-settings",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.settings-pages",
             "st": "reihe"
           },
           {
@@ -31129,6 +31149,7 @@
           "calendar.pills",
           "calendar.week-days",
           "calendar.alltag-settings",
+          "calendar.settings-pages",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -31332,6 +31353,7 @@
           "calendar.pills",
           "calendar.week-days",
           "calendar.alltag-settings",
+          "calendar.settings-pages",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -31545,6 +31567,7 @@
           "calendar.pills",
           "calendar.week-days",
           "calendar.alltag-settings",
+          "calendar.settings-pages",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -31762,6 +31785,7 @@
           "calendar.pills",
           "calendar.week-days",
           "calendar.alltag-settings",
+          "calendar.settings-pages",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -31994,6 +32018,7 @@
           "calendar.pills",
           "calendar.week-days",
           "calendar.alltag-settings",
+          "calendar.settings-pages",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -36250,6 +36275,23 @@
         "week",
         "widget",
         "words"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.settings-pages",
+      "needs": [],
+      "sections": [
+        "0.1.61",
+        "2.4.30",
+        "5.3",
+        "5.4"
+      ],
+      "steps": [
+        "list",
+        "pages",
+        "back",
+        "gear"
       ]
     },
     {

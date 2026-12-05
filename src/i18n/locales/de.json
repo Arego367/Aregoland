@@ -10674,6 +10674,15 @@
             "widget": "Homescreen-Widget",
             "words": "Texte der Gruppen"
           }
+        },
+        "settings-pages": {
+          "title": "Alltag-Einstellungen je Seite",
+          "steps": {
+            "list": "Liste der fünf Seiten",
+            "pages": "Jede Seite nur mit ihren Gruppen",
+            "back": "Zeile öffnet die Seite, Zurück zur Liste",
+            "gear": "Zahnrad auf „Neuer Termin“ und Monat"
+          }
         }
       },
       "house": {
