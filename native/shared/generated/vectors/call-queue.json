@@ -93,13 +93,13 @@
     },
     {
       "name": "ringing: the ringing list, without a cap",
-      "ops": "[[\"pcUp\"],[\"fill\",\"ringingIce\",70],[\"candidate\",\"r1\"]]",
-      "trace": "[{\"op\":[\"pcUp\"],\"calls\":[],\"queued\":[],\"ringingIce\":0,\"answerIce\":0,\"flushing\":false},{\"op\":[\"fill\",\"ringingIce\",70],\"calls\":[],\"queued\":[],\"ringingIce\":70,\"answerIce\":0,\"flushing\":false},{\"op\":[\"candidate\",\"r1\"],\"calls\":[],\"queued\":[null],\"ringingIce\":71,\"answerIce\":0,\"flushing\":false}]"
+      "ops": "[[\"pcUp\"],[\"offer\",\"o\"],[\"fill\",\"ringingIce\",70],[\"candidate\",\"r1\"]]",
+      "trace": "[{\"op\":[\"pcUp\"],\"calls\":[],\"queued\":[],\"ringingIce\":0,\"answerIce\":0,\"flushing\":false},{\"op\":[\"offer\",\"o\"],\"calls\":[],\"queued\":[],\"ringingIce\":0,\"answerIce\":0,\"flushing\":false},{\"op\":[\"fill\",\"ringingIce\",70],\"calls\":[],\"queued\":[],\"ringingIce\":70,\"answerIce\":0,\"flushing\":false},{\"op\":[\"candidate\",\"r1\"],\"calls\":[],\"queued\":[null],\"ringingIce\":71,\"answerIce\":0,\"flushing\":false}]"
     },
     {
       "name": "caller after the ring: ringing list up to 64",
-      "ops": "[[\"pcUp\"],[\"state\",\"connecting\"],[\"fill\",\"ringingIce\",62],[\"candidate\",\"c1\"],[\"candidate\",\"c2\"],[\"candidate\",\"c3\"]]",
-      "trace": "[{\"op\":[\"pcUp\"],\"calls\":[],\"queued\":[],\"ringingIce\":0,\"answerIce\":0,\"flushing\":false},{\"op\":[\"state\",\"connecting\"],\"calls\":[],\"queued\":[],\"ringingIce\":0,\"answerIce\":0,\"flushing\":false},{\"op\":[\"fill\",\"ringingIce\",62],\"calls\":[],\"queued\":[],\"ringingIce\":62,\"answerIce\":0,\"flushing\":false},{\"op\":[\"candidate\",\"c1\"],\"calls\":[],\"queued\":[null],\"ringingIce\":63,\"answerIce\":0,\"flushing\":false},{\"op\":[\"candidate\",\"c2\"],\"calls\":[],\"queued\":[null,null],\"ringingIce\":64,\"answerIce\":0,\"flushing\":false},{\"op\":[\"candidate\",\"c3\"],\"calls\":[],\"queued\":[null,null,null],\"ringingIce\":64,\"answerIce\":0,\"flushing\":false}]"
+      "ops": "[[\"pcUp\"],[\"offer\",\"o\"],[\"state\",\"connecting\"],[\"fill\",\"ringingIce\",62],[\"candidate\",\"c1\"],[\"candidate\",\"c2\"],[\"candidate\",\"c3\"]]",
+      "trace": "[{\"op\":[\"pcUp\"],\"calls\":[],\"queued\":[],\"ringingIce\":0,\"answerIce\":0,\"flushing\":false},{\"op\":[\"offer\",\"o\"],\"calls\":[],\"queued\":[],\"ringingIce\":0,\"answerIce\":0,\"flushing\":false},{\"op\":[\"state\",\"connecting\"],\"calls\":[],\"queued\":[],\"ringingIce\":0,\"answerIce\":0,\"flushing\":false},{\"op\":[\"fill\",\"ringingIce\",62],\"calls\":[],\"queued\":[],\"ringingIce\":62,\"answerIce\":0,\"flushing\":false},{\"op\":[\"candidate\",\"c1\"],\"calls\":[],\"queued\":[null],\"ringingIce\":63,\"answerIce\":0,\"flushing\":false},{\"op\":[\"candidate\",\"c2\"],\"calls\":[],\"queued\":[null,null],\"ringingIce\":64,\"answerIce\":0,\"flushing\":false},{\"op\":[\"candidate\",\"c3\"],\"calls\":[],\"queued\":[null,null,null],\"ringingIce\":64,\"answerIce\":0,\"flushing\":false}]"
     },
     {
       "name": "callee: the answer list up to 64",

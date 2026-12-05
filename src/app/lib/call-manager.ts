@@ -191,6 +191,12 @@ export class CallManager {
   // 4963: the caller keeps its later ones here too — after the answer the core
   // has them sent again (`resendIce`) until the secured line stands.
   private ringingIce: CallSignal[] = [];
+  // 5950: the caller's own candidates the connection gave before its offer
+  // stood (setLocalDescription not yet resolved — WebKitGTK does that). Sent
+  // first, they reached the callee before any offer: the callee drops a
+  // candidate without a call, its nonce already burnt, so no resend carried it
+  // again („fern keine"). They wait here and go right behind the offer.
+  private iceBeforeOffer: CallSignal[] = [];
   // 4880 — the callee's answer and its own candidates, held for the answer
   // resend: an answer lost on the way (a sealed frame the caller could not
   // open) was never sent again — the caller rang on, the callee's line failed.
@@ -601,6 +607,8 @@ export class CallManager {
           // damit ein über einen Zombie-Socket verlorenes erstes Offer nachkommt.
           this.offerSignal = { _t: 'call', action: 'offer', callType: this.machine.read().callType, sdp: cmd.sdp };
           this.enqueueSignal(this.offerSignal);
+          // 5950: the candidates the connection gave before the offer, behind it.
+          for (const ice of this.iceBeforeOffer.splice(0)) this.enqueueSignal(ice);
           break;
         case 'resendOffer': this.resendOfferNow(); break;
         case 'sendAnswer':
@@ -612,6 +620,7 @@ export class CallManager {
         case 'yieldGlare':
           console.log('[CallManager] Glare-Resolution: Wir sind Callee (hoehere ID), eigenen Call abbrechen');
           this.ringingIce = [];
+          this.iceBeforeOffer = [];
           this.relayStart = false; // 5285
           this.directLooked = false;
           this.clearOutgoing();
@@ -1341,7 +1350,9 @@ export class CallManager {
         const keep = queueAsk<string>('keepIce', { state: this.getState(), caller: this.machine.read().isCaller, ringing: this.ringingIce.length, answer: this.answerIce.length });
         if (keep === 'ringing') this.ringingIce.push(iceSignal);
         else if (keep === 'answer') this.answerIce.push(iceSignal);
-        this.enqueueSignal(iceSignal);
+        // 5950: never before the own offer — the callee would drop it for good.
+        if (this.machine.read().isCaller && !this.offerSignal) holdIce(this.iceBeforeOffer, iceSignal);
+        else this.enqueueSignal(iceSignal);
       }
     };
 
@@ -1587,6 +1598,7 @@ export class CallManager {
     this.pcReady = null;
     this.offerSignal = null;
     this.ringingIce = [];
+    this.iceBeforeOffer = [];
     this.answerSignal = null;
     this.answerIce = [];
     // 4487: what of our own candidates never left (the queue holds them until a way is open).

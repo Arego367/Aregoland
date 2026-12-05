@@ -37,6 +37,8 @@ export async function build() {
       clearTimeout: (h: number) => { log.push(['clearTimer']); timers[h - 1] = () => {}; },
       MediaStream: FakeStream,
       logCallDiag: () => {},
+      // 5950: an own candidate before the offer waits in its own list (not a queue decision).
+      holdIce: (l: unknown[], c: unknown) => { l.push(c); },
       tallyCandidate: () => false,
       lineSecured: () => false,
       queryCard: core.queryCard, CoreCard: core.CoreCard,
@@ -70,7 +72,7 @@ export async function build() {
           if (a === 'hold') return new Promise<boolean>((r) => pending.push(r));
           return a;
         },
-        offerSignal: null as Sig | null, answerSignal: null as Sig | null, ringingIce: [] as Sig[], answerIce: [] as Sig[],
+        offerSignal: null as Sig | null, answerSignal: null as Sig | null, ringingIce: [] as Sig[], answerIce: [] as Sig[], iceBeforeOffer: [] as Sig[],
         getState: () => state, getCallType: () => 'audio', machine: { read: () => ({ isCaller: caller }) },
         iceTally: { local: {}, remote: {}, turn: false }, timers: new Map(),
         act: () => ({ cmds: [], runs: [] }), emitStreams: () => {}, emitScreen: () => {}, lookForDirect: async () => {},
@@ -140,8 +142,8 @@ export async function build() {
     await add('own candidates, none', [['resendOwnIce']]);
 
     // ── which list keeps an own candidate ───────────────────────────────────
-    await add('ringing: the ringing list, without a cap', [['pcUp'], ['fill', 'ringingIce', 70], ['candidate', 'r1']]);
-    await add('caller after the ring: ringing list up to 64', [['pcUp'], ['state', 'connecting'], ['fill', 'ringingIce', 62], ['candidate', 'c1'], ['candidate', 'c2'], ['candidate', 'c3']]);
+    await add('ringing: the ringing list, without a cap', [['pcUp'], ['offer', 'o'], ['fill', 'ringingIce', 70], ['candidate', 'r1']]);
+    await add('caller after the ring: ringing list up to 64', [['pcUp'], ['offer', 'o'], ['state', 'connecting'], ['fill', 'ringingIce', 62], ['candidate', 'c1'], ['candidate', 'c2'], ['candidate', 'c3']]);
     await add('callee: the answer list up to 64', [['pcUp'], ['callee'], ['state', 'incoming'], ['fill', 'answerIce', 63], ['candidate', 'a1'], ['candidate', 'a2']]);
     await add('callee active', [['pcUp'], ['callee'], ['state', 'active'], ['candidate', 'a1']]);
 

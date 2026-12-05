@@ -309,6 +309,7 @@ import { showAppToast } from "@/app/lib/app-toast";
 import { endMyGroupMembership, groupMembershipEnded, isMyGroupEntry } from "@/app/lib/group-membership-ended";
 import { settleGroupInviteHeardFrom } from "@/app/lib/circle-pending-sweep";
 import { logCallDiag } from "@/app/lib/call-diagnostics";
+import { holdIce } from "@/app/lib/core/ice-hold-core";
 
 /**
  * Die Bytes eines wartenden Datei-Eintrags fürs Nachsenden (879).
@@ -653,6 +654,36 @@ function logReactionWaits(what: string, roomId: string, momentHeld: boolean, sen
   const claimed = !line && !!sender && !!peerId && isSenderAccountBound(sender, peerId);
   const proven = !line && !!sender && !!peerId && isSenderAccountProven(sender, peerId);
   logDiag('delivery', `${what} wartet auf Moment`, `room=${shortId(roomId)} moment=${momentHeld ? 'da' : 'fehlt'} absender=${line ? 'leitung' : proven ? 'belegt' : claimed ? 'behauptet' : 'fremd'}`);
+}
+
+/**
+ * 5950: a caller's candidate that came before its offer (an older caller sent
+ * it first). Dropped here, it was lost for good — its nonce was burnt on the
+ * way in, so the caller's resends were dropped as doubles („fern keine"). It
+ * waits here, per room, for the offer that follows; at most 64 a room, gone
+ * after EARLY_CALL_ICE_MS and on the room's hangup.
+ */
+const EARLY_CALL_ICE_MS = 30_000;
+const earlyCallIce = new Map<string, { at: number; ice: CallSignal[] }>();
+
+function holdEarlyCallIce(roomId: string, signal: CallSignal): void {
+  const now = Date.now();
+  for (const [room, held] of earlyCallIce) if (now - held.at > EARLY_CALL_ICE_MS) earlyCallIce.delete(room);
+  const held = earlyCallIce.get(roomId) ?? { at: now, ice: [] };
+  held.at = now;
+  holdIce(held.ice, signal);
+  earlyCallIce.set(roomId, held);
+}
+
+/** 5950: the room's early candidates for its offer — only those of this offer's ICE session. */
+function takeEarlyCallIce(roomId: string, offerSdp: string | undefined): CallSignal[] {
+  const held = earlyCallIce.get(roomId);
+  earlyCallIce.delete(roomId);
+  if (!held || Date.now() - held.at > EARLY_CALL_ICE_MS) return [];
+  const ufrag = /a=ice-ufrag:(\S+)/.exec(offerSdp ?? '')?.[1];
+  const kept = held.ice.filter((s) => !ufrag || !s.candidate?.usernameFragment || s.candidate.usernameFragment === ufrag);
+  if (kept.length) logCallDiag('ICE vor dem Angebot gehalten', `${kept.length} Kandidat(en) mit dem Angebot weitergegeben`);
+  return kept;
 }
 
 export function useP2PHandlers(args: UseP2PHandlersArgs) {
@@ -2585,7 +2616,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // steht, gegen nichts auflösen, und das Klingel-Banner bliebe stehen.
         noteCallRoom(roomId);
         pendingCallOfferRef.current = signal;
-        pendingCallIceRef.current = [];
+        pendingCallIceRef.current = takeEarlyCallIce(roomId, signal.sdp);
         if (chat) {
           // 873g/G8: Der „Anrufe"-Schalter (+ Master-Push) entscheidet jetzt, ob das
           // Banner bei offener App überhaupt klingelt — vorher zeigte es sich IMMER,
@@ -2656,7 +2687,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
       } else if (signal.action === 'ice' && pendingCallOfferRef.current) {
         pendingCallIceRef.current.push(signal);
+      } else if (signal.action === 'ice') {
+        // 5950: no offer yet — the candidate waits for it instead of being lost.
+        holdEarlyCallIce(roomId, signal);
       } else if (signal.action === 'hangup') {
+        earlyCallIce.delete(roomId);
         // 440ae: Anrufer hat aufgelegt, BEVOR der eingehende Anruf angenommen
         // wurde (Chat geschlossen → der Anruf lief nie im ChatScreen). Als
         // verpassten Anruf protokollieren. Nur wenn ein Offer offen war (sonst
