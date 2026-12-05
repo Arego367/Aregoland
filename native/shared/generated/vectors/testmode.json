@@ -26733,6 +26733,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.attachment-storage",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -27750,6 +27754,10 @@
           },
           {
             "id": "house.settings",
+            "st": "reihe"
+          },
+          {
+            "id": "house.attachment-storage",
             "st": "reihe"
           },
           {
@@ -28818,6 +28826,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.attachment-storage",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -29843,6 +29855,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.attachment-storage",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -30851,6 +30867,10 @@
           },
           {
             "id": "house.settings",
+            "st": "reihe"
+          },
+          {
+            "id": "house.attachment-storage",
             "st": "reihe"
           },
           {
@@ -31118,6 +31138,7 @@
           "house.role-grant",
           "house.custom-roles",
           "house.settings",
+          "house.attachment-storage",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -31320,6 +31341,7 @@
           "house.role-grant",
           "house.custom-roles",
           "house.settings",
+          "house.attachment-storage",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -31531,6 +31553,7 @@
           "house.role-grant",
           "house.custom-roles",
           "house.settings",
+          "house.attachment-storage",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -31748,6 +31771,7 @@
           "house.role-grant",
           "house.custom-roles",
           "house.settings",
+          "house.attachment-storage",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -31978,6 +32002,7 @@
           "house.role-grant",
           "house.custom-roles",
           "house.settings",
+          "house.attachment-storage",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -35388,6 +35413,19 @@
         "notif",
         "helper",
         "transfer",
+        "words"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.attachment-storage",
+      "needs": [],
+      "sections": [
+        "6.34c"
+      ],
+      "steps": [
+        "name",
+        "missing",
         "words"
       ]
     },

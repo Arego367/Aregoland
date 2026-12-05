@@ -284,6 +284,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.custom-roles", "house", &[], &["6.3"], &["rename", "delete", "sight", "words"], None),
     // 4950i: Einstellungen › Haus as read on this device (2.4.33, 2.4.24, 2.4.22) — each house's two switches, its notification pill, the network helper, „Anhänge und Bilder", the group words; nothing is set.
     row("house.settings", "house", &[], &["2.4.33", "2.4.24", "2.4.22"], &["list", "notif", "helper", "transfer", "words"], None),
+    // 5924c: the house attachment storage as read on this device (6.34c) — the set folder named by the synced index, never its id; a house not here has none. Nothing set or sent.
+    row("house.attachment-storage", "house", &[], &["6.34c"], &["name", "missing", "words"], None),
     row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),
     row("chat.read-mark", "chat", &["partner"], &["4.129"], &["partner", "answer", "read", "mark"], None),
     // 4892ag: the background fetch on one device — sign rule, wake-up to the page, Nest mail on a message wake-up (4.132, 0.1.68).

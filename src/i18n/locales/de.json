@@ -10795,6 +10795,14 @@
             "transfer": "Anhänge und Bilder",
             "words": "Texte der Gruppen"
           }
+        },
+        "attachment-storage": {
+          "title": "Anhang-Speicher des Hauses",
+          "steps": {
+            "name": "Der Ordner heißt beim Namen, nie bei seiner Id",
+            "missing": "Ein Haus ohne Speicher nimmt nichts an",
+            "words": "Texte des Anhang-Speichers"
+          }
         }
       },
       "calls": {
