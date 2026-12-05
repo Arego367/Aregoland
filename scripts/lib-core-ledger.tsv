@@ -244,7 +244,6 @@ src/app/lib/space-list-diag.ts	TEST	0	test mode: diagnostics
 src/app/lib/space-member-drop-diag.ts	TEST	0	diagnostics: sync probe line naming which sender a roster drop came from, decides nothing (5933)
 src/app/lib/space-role-diag.ts	TEST	0	diagnostics: house role/sync probe lines, decides nothing (5282)
 src/app/lib/space-sync-answer.ts	GLUE	0	platform: answer via buildSyncPayload
-src/app/lib/space-sync-send.ts	GLUE	0	platform: send
 src/app/lib/space-tiles.ts	GLUE	0	platform: key
 src/app/lib/space-wishes-node.ts	GLUE	0	platform: seal/post to node
 src/app/lib/space-wishes-notify.ts	GLUE	0	platform: in-app notice
