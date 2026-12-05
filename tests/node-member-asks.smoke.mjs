@@ -9,6 +9,10 @@
 //      (`askHouseStateOnOpen` → `/space-sync-request`, which the server hands
 //      to a founder device online, else to the node); again only after
 //      OPEN_ASK_EVERY_MS; never without a founder to ask
+//   3. 5922 (6:P10): an ask that did not go out does not hold the gate; coming
+//      back (`askHouseStateOnReturn`) asks past the open gate, at most once per
+//      RETURN_ASK_GAP_MS; back online every house's next opening asks again
+//      (`forgetHouseOpenAsks`) — a chat deleted while away went only on reload
 //
 // Run: `npx tsx tests/node-member-asks.smoke.mjs`.
 
@@ -18,7 +22,7 @@ const { ok, finish } = env;
 const { exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
 const { getSigningKey } = await import("../src/app/auth/identity.ts");
 const { sendHouseJoin } = await import("../src/app/lib/house-actions.ts");
-const { loadPendingRequests, savePendingRequest, askHouseStateOnOpen, OPEN_ASK_EVERY_MS } = await import("../src/app/lib/spaces-api.ts");
+const { loadPendingRequests, savePendingRequest, askHouseStateOnOpen, OPEN_ASK_EVERY_MS, askHouseStateOnReturn, RETURN_ASK_GAP_MS, forgetHouseOpenAsks } = await import("../src/app/lib/spaces-api.ts");
 
 const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]));
 const me = { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), displayName: "Erna", publicKeyJwk, privateKeyJwk, createdAt: "2026-10-23T00:00:00Z", keyType: "jwk" };
@@ -59,5 +63,32 @@ ok(!askHouseStateOnOpen("house-a", FOUNDER, T + 60_000, ask) && asked.length ===
 ok(askHouseStateOnOpen("house-b", FOUNDER, T + 60_000, ask) && asked.length === 2, "another house asks for itself");
 ok(askHouseStateOnOpen("house-a", FOUNDER, T + OPEN_ASK_EVERY_MS, ask) && asked.length === 3, `after ${OPEN_ASK_EVERY_MS / 60000} min → asks again`);
 ok(!askHouseStateOnOpen("house-c", undefined, T, ask) && asked.length === 3, "no founder known → nothing asked");
+
+console.log("3. coming back (5922)");
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const lost = [];
+const askLost = async (spaceId, founderId) => { lost.push([spaceId, founderId]); return false; };
+ok(askHouseStateOnOpen("house-d", FOUNDER, T, askLost) && lost.length === 1, "opened while offline: the ask is tried");
+await tick();
+ok(askHouseStateOnOpen("house-d", FOUNDER, T + 10_000, ask) && asked.length === 4, "an ask that did not go out does not hold the gate");
+const thrown = async () => { throw new Error("net"); };
+ok(askHouseStateOnOpen("house-e", FOUNDER, T, thrown), "a throwing ask is tried");
+await tick();
+ok(askHouseStateOnOpen("house-e", FOUNDER, T + 10_000, ask) && asked.length === 5, "and a throwing ask does not hold the gate either");
+await tick();
+ok(!askHouseStateOnOpen("house-d", FOUNDER, T + 20_000, ask) && asked.length === 5, "a taken ask holds the open gate");
+ok(askHouseStateOnReturn("house-d", FOUNDER, T + 20_000, ask) && asked.length === 6, "back online: the open house asks at once, past the open gate");
+ok(!askHouseStateOnReturn("house-d", FOUNDER, T + 20_000 + RETURN_ASK_GAP_MS - 1, ask) && asked.length === 6, "a flapping line does not ask again within the return gap");
+ok(askHouseStateOnReturn("house-d", FOUNDER, T + 20_000 + RETURN_ASK_GAP_MS, ask) && asked.length === 7, "after the return gap it asks again");
+ok(!askHouseStateOnReturn("house-x", undefined, T, ask) && asked.length === 7, "coming back without a founder asks nothing");
+ok(!askHouseStateOnOpen("house-b", FOUNDER, T + 120_000, ask) && asked.length === 7, "house-b's open gate still holds");
+forgetHouseOpenAsks();
+ok(askHouseStateOnOpen("house-b", FOUNDER, T + 120_000, ask) && asked.length === 8, "back online, the next opening of any house asks again");
+const { readFileSync } = await import("node:fs");
+const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
+ok(/addEventListener\("online", onOnline\)/.test(screen) && /const onOnline = \(\) => \{\s*forgetHouseOpenAsks\(\);[\s\S]{0,120}askHouseStateOnReturn\(/.test(screen),
+  "the house screen asks again when the device comes back online");
+ok(/if \(metaLineDown\) \{ metaWasDownRef\.current = true; return; \}[\s\S]{0,200}askHouseStateOnReturn\(/.test(screen),
+  "and when the open house's meta line is up again after it was down");
 
 finish();

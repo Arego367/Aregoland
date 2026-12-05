@@ -96,7 +96,7 @@ import ReportsTab from "./spaces/ReportsTab";
 import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
 import { offerKeyPackageToHouseNodes } from "@/app/lib/node-mls";
 import { decideJoinViaNode, nodeJoinRequestsFor, NODE_JOIN_REQUESTS_EVENT } from "@/app/lib/node-join";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, askHouseStateOnOpen, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type FskFloor } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, askHouseStateOnOpen, askHouseStateOnReturn, forgetHouseOpenAsks, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type FskFloor } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -7842,6 +7842,35 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace.founderId || selectedSpace.founderId === identity?.deviceId) return;
     askHouseStateOnOpen(selectedSpace.id, selectedSpace.founderId);
   }, [view, selectedSpace?.id, awaitsFounderNow]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 5922 (6:P10): coming back asks again. A member offline while the founder
+  // deleted a chat kept it listed after coming online until a reload — the
+  // open ask above was spent, and the meta line's probe is answered only by a
+  // member sitting in this house right now. Back on the net every house's
+  // next opening asks again, and the open house asks at once; so does the
+  // open house when its meta line is up again after it was down.
+  const returnAskHouse = view === "detail" && !awaitsFounderNow && selectedSpace?.founderId && selectedSpace.founderId !== identity?.deviceId
+    ? { id: selectedSpace.id, founderId: selectedSpace.founderId } : null;
+  const returnAskRef = useRef(returnAskHouse);
+  returnAskRef.current = returnAskHouse;
+  useEffect(() => {
+    const onOnline = () => {
+      forgetHouseOpenAsks();
+      const h = returnAskRef.current;
+      if (h) askHouseStateOnReturn(h.id, h.founderId);
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
+  const metaWasDownRef = useRef(false);
+  useEffect(() => {
+    if (metaLineDown) { metaWasDownRef.current = true; return; }
+    if (!metaWasDownRef.current) return;
+    metaWasDownRef.current = false;
+    const h = returnAskRef.current;
+    if (h) askHouseStateOnReturn(h.id, h.founderId);
+  }, [metaLineDown]);
+  useEffect(() => { metaWasDownRef.current = false; }, [selectedSpace?.id]);
 
   // Aufgabe 1170c: Wenn der Founder/Admin live ein Feature ausschaltet (oder die
   // Änderung via Sync von einem anderen Gerät reinkommt), und der Nutzer hat

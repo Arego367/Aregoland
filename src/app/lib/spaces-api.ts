@@ -1457,8 +1457,45 @@ export function askHouseStateOnOpen(
   });
   if (!yes) return false;
   lastOpenAsk.set(spaceId, now);
-  void ask(spaceId, founderId as string).catch(() => false);
+  // 5922: an ask that did not go out (offline, no session) does not hold the
+  // gate — else a house opened while offline asked nothing for five minutes
+  // after the device came back, and a deletion made meanwhile stayed listed
+  // until a reload (6:P10).
+  const release = () => { if (lastOpenAsk.get(spaceId) === now) lastOpenAsk.delete(spaceId); };
+  void ask(spaceId, founderId as string).then((taken) => { if (!taken) release(); }, release);
   return true;
+}
+
+/**
+ * 5922: the device is back on the net, or the open house's meta line is up
+ * again after it was down. What changed while it was away — a chat the founder
+ * deleted (6:P10) — reached it only through an ask, and the open ask had been
+ * spent before (or while) it was away: the deleted chat stayed listed until a
+ * reload. So a return asks again at once, past the open gate, at most once per
+ * house in {@link RETURN_ASK_GAP_MS} (a flapping line must not make the founder
+ * build a sealed house state every few seconds).
+ */
+export const RETURN_ASK_GAP_MS = 30 * 1000;
+const lastReturnAsk = new Map<string, number>();
+
+export function askHouseStateOnReturn(
+  spaceId: string,
+  founderId: string | undefined,
+  now = Date.now(),
+  ask: (spaceId: string, founderId: string) => Promise<boolean> = requestSpaceSyncFromFounder,
+): boolean {
+  if (!spaceId || !founderId) return false;
+  const last = lastReturnAsk.get(spaceId);
+  if (last !== undefined && now - last < RETURN_ASK_GAP_MS) return false;
+  lastOpenAsk.delete(spaceId);
+  if (!askHouseStateOnOpen(spaceId, founderId, now, ask)) return false;
+  lastReturnAsk.set(spaceId, now);
+  return true;
+}
+
+/** 5922: back online — every house's next opening asks again (what changed while away). */
+export function forgetHouseOpenAsks(): void {
+  lastOpenAsk.clear();
 }
 
 // 379c: Der Buchungs-Sync (Modul 6.12) lief früher als verschlüsselter Server-
