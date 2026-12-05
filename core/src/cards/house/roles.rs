@@ -1221,7 +1221,22 @@ fn roster_roles(list: Option<&Jv>, args: Option<&Jv>) -> S<Jv> {
     for m in members::elements(list)?.clone() {
         let id = dot(Some(&m), "deviceId")?;
         if same(id.as_ref(), founder.as_ref()) {
-            out.push(with_roles(&m, js::s("founder"), Jv::Arr(vec![js::s("founder")]), None));
+            // 5957: the founder keeps `founder` first, plus the roles of a
+            // grant the founder signed for itself (a role added in the role
+            // manager, e.g. „Helfer"); without it every receiver pinned the
+            // founder to `founder` alone, and a report to that role never
+            // went to the founder. A delegate's grant never touches the founder.
+            let own = map_get(&best, id.as_ref()).filter(|g| {
+                let issuer = g.get("issuer_id");
+                !truthy(issuer) || same(issuer, founder.as_ref())
+            });
+            let mut eff = vec![js::s("founder")];
+            if let Some(grant) = own {
+                eff.extend(sanitize_roles(dot(Some(grant), "roles")?.as_ref())?.into_iter().filter(|r| !r.is_str("guest")));
+            }
+            // The grant stays on the member even when it names no further
+            // role: a later removal travels only on it (the newest grant wins).
+            out.push(with_roles(&m, js::s("founder"), Jv::Arr(eff), own.cloned()));
             continue;
         }
         let passed = id.as_ref().is_some_and(|i| between.iter().any(|b| b.strict_eq(i))) && map_get(&best, id.as_ref()).is_none();

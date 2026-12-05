@@ -213,3 +213,36 @@ fn a_stray_founder_role_never_survives_the_roster() {
     assert_eq!(out[0]["roles"], json!(["guest"]));
     assert_eq!(out[1]["roles"], json!(["founder"]));
 }
+
+/// 5957: a role the founder gave itself (role manager, „Helfer") survives the
+/// roster on every receiver — before, the founder was pinned to `founder`
+/// alone, so a report to „Helfer" never went to the founder. Only the
+/// founder's own grant counts; a delegate's grant never touches the founder.
+#[test]
+fn the_founder_keeps_a_role_it_gave_itself() {
+    let doc = vectors();
+    let f = id(&doc, "F");
+    let members = json!([{ "deviceId": f, "role": "founder", "roles": ["founder"] }, { "deviceId": "b", "role": "Helfer", "roles": ["Helfer"] }]);
+    let own = json!({ "v": 1, "target_device_id": f, "founder_id": f, "roles": ["founder", "Helfer"], "granted_at": 1 });
+    let local = json!({ "$map": [["b", { "deviceId": "b", "roles": ["Helfer"] }]] });
+    let a = Asked::default();
+    let args = json!({ "founderId": f, "bestGrants": { "$map": [[f, own]] }, "localById": local });
+    let out = roles("applyRosterRoles", json!({ "members": members, "args": args }), &a, &no_retired);
+    assert_eq!(out[0]["roles"], json!(["founder", "Helfer"]));
+    assert_eq!(out[0]["role"], json!("founder"));
+    assert_eq!(out[0]["roleGrant"]["roles"], json!(["founder", "Helfer"]));
+    assert_eq!(out[1]["roles"], json!(["Helfer"]));
+    // The founder took the role back: the grant names `founder` alone and
+    // still travels, so the newer removal reaches the others.
+    let back = json!({ "v": 1, "target_device_id": f, "founder_id": f, "roles": ["founder"], "granted_at": 2 });
+    let args = json!({ "founderId": f, "bestGrants": { "$map": [[f, back]] }, "localById": local });
+    let out = roles("applyRosterRoles", json!({ "members": members, "args": args }), &a, &no_retired);
+    assert_eq!(out[0]["roles"], json!(["founder"]));
+    assert_eq!(out[0]["roleGrant"]["granted_at"], json!(2));
+    // A delegate's grant for the founder adds nothing and does not stay.
+    let delegate = json!({ "v": 1, "target_device_id": f, "founder_id": f, "issuer_id": "d", "roles": ["admin", "Helfer"], "granted_at": 3 });
+    let args = json!({ "founderId": f, "bestGrants": { "$map": [[f, delegate]] }, "localById": local });
+    let out = roles("applyRosterRoles", json!({ "members": members, "args": args }), &a, &no_retired);
+    assert_eq!(out[0]["roles"], json!(["founder"]));
+    assert!(out[0].get("roleGrant").is_none());
+}
