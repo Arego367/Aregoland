@@ -377,7 +377,7 @@ export default function AccountLockedModal({
             className="mb-3"
           />
           {/* 5356ce: the row wraps — „Wieder in Betrieb nehmen" is wider than half a
-              phone, and a button label never wraps (0.1.7). With a basis of its own
+              phone. Since 5900 a squeezed label wraps inside its button (0.1.7); with a basis of its own
               content width each button takes the full row when both do not fit,
               instead of the label running past its button's edges. */}
           <div className="flex flex-wrap gap-2">

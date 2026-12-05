@@ -37,6 +37,7 @@ interface Mass {
 
 interface MountModule {
   messen: (dark: boolean) => Promise<Mass[]>;
+  ueberlauf: () => { id: string; px: number }[];
   abraeumen: () => Promise<void>;
 }
 
@@ -62,12 +63,17 @@ for (const dark of [false, true]) {
     // und das laedt erst nach dem Geraete-Tresor (Card 0.88). Direkt nach `goto`
     // gemessen, lag das Ergebnis vor den Stilen — mit 30-40 ms mehr Startzeit rot.
     await page.waitForFunction(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, null, { timeout: 60_000 });
+    let ueberlauf: { id: string; px: number }[] = [];
     const masse = await page.evaluate(async ({ modul, isDark }) => {
       const m = (await import(modul)) as MountModule;
       const out = await m.messen(isDark);
+      const ueber = m.ueberlauf();
       await m.abraeumen();
+      return { out, ueber };
+    }, { modul: MODUL, isDark: dark }).then(({ out, ueber }) => {
+      ueberlauf = ueber;
       return out;
-    }, { modul: MODUL, isDark: dark });
+    });
 
     // Erst beweisen, dass ueberhaupt gemessen wurde — sonst ist „kein Verstoss"
     // auf einer leeren Liste trivial erfuellt.
@@ -83,6 +89,13 @@ for (const dark of [false, true]) {
       expect
         .soft(Math.round(hoehe), `${id} — Hoehe (${Math.round(breite)}x${Math.round(hoehe)} px)`)
         .toBeGreaterThanOrEqual(soll);
+    }
+
+    // 5900: in a shared row of `flex-1` buttons no label runs past its button
+    // and the row does not run past its width — the label wraps instead.
+    expect(ueberlauf.map((u) => u.id).sort()).toEqual(['reihe', 'zeile-kurz', 'zeile-satz', 'zeile-wort']);
+    for (const { id, px } of ueberlauf) {
+      expect.soft(px, `${id} — runs ${px} px past its box`).toBeLessThanOrEqual(1);
     }
   });
 }

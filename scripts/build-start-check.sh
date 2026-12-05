@@ -25,6 +25,18 @@ schritt() { echo "[build-start] $*"; }
 # server, and a shared fixed log name would show the other run's tail.
 DATEN=$(mktemp -d "${TMPDIR:-/tmp}/build-start-XXXXXX") || exit 2
 
+# 5900 — a button label never runs past its button (card 0.1.7). The
+# building block lets a squeezed label wrap; a `whitespace-nowrap` on a call
+# site or back in `buttonClasses` brings back the overflow of 5356ce at every
+# shared row of `flex-1` buttons at once. Static, on the syntax tree, ~1 s.
+schritt "guard: button labels wrap (scripts/check-button-wrap.mjs)"
+if ! node scripts/check-button-wrap.mjs > "$DATEN/button-wrap.log" 2>&1; then
+  cat "$DATEN/button-wrap.log"
+  schritt "RED — a button label can overflow its button again."
+  rm -rf -- "${DATEN:?}"
+  exit 1
+fi
+
 # 5676 — its own budget INSIDE the gate's 1200 s. The gate's outer timeout
 # killed the whole run and said only "something hung" (run 21629): the build
 # log lay in $DATEN and nobody saw where it stood (it was the native-shared

@@ -67,7 +67,9 @@ const SOFT_TONE: Record<ButtonTone, string> = {
 // sie muss nach dem `className` der Aufrufstelle stehen, sonst laesst sie sich
 // von dort unterschreiten.
 const SIZE: Record<ButtonSize, string> = {
-  sm: "px-3 text-sm rounded-lg gap-1.5",
+  // `py-1` only shows once the label wraps (one line stays below the 44 floor
+  // of TAP_ZIEL): two or three lines keep a little room above and below.
+  sm: "px-3 py-1 text-sm rounded-lg gap-1.5",
   md: "px-4 py-2.5 text-sm rounded-xl gap-2",
   lg: "px-5 py-3 text-base rounded-xl gap-2",
   icon: "w-11 h-11 rounded-full",
@@ -117,7 +119,18 @@ export function buttonClasses({
 }: Pick<ButtonProps, "variant" | "tone" | "size" | "block" | "className">): string {
   return cn(
     "inline-flex items-center justify-center shrink-0",
-    "font-semibold whitespace-nowrap",
+    // 5900: the label WRAPS when the button is squeezed below it, it never runs
+    // past the button's edges. `min-w-[44px]` (TAP_ZIEL) replaces the automatic
+    // content minimum of a flex or grid item, so a `flex-1` button in a shared
+    // row shrinks below its label; with `whitespace-nowrap` the label then
+    // overflowed both edges („…eder in Betrieb nehm…", 5356ce). Wherever the
+    // label fits it stays one line — wrapping only happens where the old one
+    // overflowed. `wrap-anywhere` (overflow-wrap: anywhere) also breaks one
+    // word longer than the box (German compounds); `break-words` does not, it
+    // keeps the word's width as the text's flex minimum (measured at 390 px).
+    // A call site passing `whitespace-nowrap` brings the fault back — the
+    // guard scripts/check-button-wrap.mjs refuses it.
+    "font-semibold whitespace-normal wrap-anywhere text-center",
     "border border-transparent",
     "transition-colors",
     "focus-visible:outline-none focus-visible:ring-2",

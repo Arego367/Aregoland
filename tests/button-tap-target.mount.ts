@@ -56,7 +56,7 @@ export async function messen(dark: boolean): Promise<Mass[]> {
     React.createElement(Trash2, { size: 16, 'aria-hidden': 'true' } as never);
 
   root = createRoot(host);
-  root.render(
+  root.render(React.createElement(React.Fragment, null,
     React.createElement(
       'div',
       { style: { display: 'flex', flexWrap: 'wrap', gap: 8, padding: 8 } },
@@ -75,13 +75,48 @@ export async function messen(dark: boolean): Promise<Mass[]> {
         ),
       ),
     ),
-  );
+    // 5900: two `flex-1` buttons sharing one row of a 390-px phone (342 px
+    // inside the sheet's padding) — the form of 5356ce. `min-w-[44px]` lets a
+    // flex item shrink below its label; the label must wrap, not overflow.
+    React.createElement(
+      'div',
+      { key: 'zeile', 'data-zeile': 'reihe', style: { display: 'flex', gap: 8, width: 342, padding: 8 } },
+      ...ZEILE.map(({ id, size, text }) =>
+        React.createElement(
+          Button,
+          { key: id, size, className: 'flex-1', 'data-zeile': id } as never,
+          symbol(),
+          ' ',
+          text,
+        ),
+      ),
+    ),
+  ));
   await new Promise((resolve) => setTimeout(resolve, 250));
 
   return Array.from(document.querySelectorAll<HTMLElement>(`#${HOST_ID} [data-fall]`)).map((el) => {
     const box = el.getBoundingClientRect();
     return { id: el.dataset.fall!, breite: box.width, hoehe: box.height };
   });
+}
+
+/** Labels in a shared row (5900): long phrase, one long word, a short one. */
+const ZEILE: { id: string; size: ButtonSize; text: string }[] = [
+  { id: 'zeile-satz', size: 'md', text: 'Wieder in Betrieb nehmen' },
+  { id: 'zeile-wort', size: 'sm', text: 'Wiederherstellungsschlüsselverwaltung' },
+  { id: 'zeile-kurz', size: 'md', text: 'Notfall' },
+];
+
+/**
+ * How far each button of the shared row — and the row itself — runs past its
+ * own box (`scrollWidth - clientWidth`). 0 means the label fits; before 5900
+ * the long labels stood out by over 100 px.
+ */
+export function ueberlauf(): { id: string; px: number }[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(`#${HOST_ID} [data-zeile]`)).map((el) => ({
+    id: el.dataset.zeile!,
+    px: el.scrollWidth - el.clientWidth,
+  }));
 }
 
 /** Aufrufstellen, die die 44 aushebeln wollen — je eine Form aus dem echten Code. */
