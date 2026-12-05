@@ -99,6 +99,9 @@ const mf = dec.decode(files.get("AppxManifest.xml").data);
 ok(!/\{\{/.test(mf) && /Identity Name="12345Aregoland.Aregoland" Publisher="CN=ABCDEF-1234" Version="0.0.47.0"/.test(mf), "manifest: identity and version a.b.c.0 filled, no place left");
 const pics = [...mf.matchAll(/Assets\\([A-Za-z0-9.]+\.png)/g)].map((m) => `Assets/${m[1]}`);
 ok(pics.length >= 4 && pics.every((n) => files.has(n)), `every picture the manifest names is in the package (${[...new Set(pics)].length})`);
+// 5590: Partner Center offers a Store listing only for a declared language.
+const langs = [...mf.matchAll(/<Resource Language="([^"]+)"/g)].map((m) => m[1]);
+ok(langs.includes("de-DE") && langs.includes("en-US"), `manifest: German and English declared for the Store listing (${langs.join(", ")})`);
 ok(mf.includes('Executable="Aregoland.exe"') && files.has("Aregoland.exe"), "the manifest's exe is in the package");
 ok(/windows.startupTask/.test(mf) && /runFullTrust/.test(mf) && /DeviceCapability Name="microphone"/.test(mf) && /DeviceCapability Name="webcam"/.test(mf), "startup task, runFullTrust, microphone and webcam");
 const ct = dec.decode(files.get("[Content_Types].xml").data);

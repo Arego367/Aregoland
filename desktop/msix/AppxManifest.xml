@@ -29,8 +29,12 @@
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
+  <!-- The listing languages: Partner Center offers a Store listing only for a
+       language the package declares (5590). German first (the first submission's
+       default), English beside it. tests/msix-pack.smoke.mjs holds both. -->
   <Resources>
     <Resource Language="de-DE" />
+    <Resource Language="en-US" />
   </Resources>
   <Applications>
     <Application Id="Aregoland" Executable="Aregoland.exe" EntryPoint="Windows.FullTrustApplication">
