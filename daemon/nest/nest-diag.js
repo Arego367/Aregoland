@@ -39,6 +39,12 @@ export const DIAG_ERRORS = {
   storage: ['unusable'],
   line: ['refused'],
 };
+/**
+ * Why a found item lies here: a plain row that does not read (5148q), or a
+ * row none of the owner's devices took within the mailbox's 60 days (5815,
+ * „Absender unbekannt").
+ */
+export const DIAG_FOUND_WHY = ['unreadable', 'unassigned'];
 /** The refusals a sender got (line transfers and the inbox). */
 export const DIAG_REFUSALS = ['full', 'size', 'busy', 'hash', 'form', 'id_taken', 'leaving', 'other'];
 
@@ -144,7 +150,7 @@ export function openNestDiag(db, { store = null, now = () => Date.now(), hostUpt
  *     host: { securityPending, reboot } | null,
  *     line: { online, lastOkAt } | null,
  *     mail: { count, waiting, refused: { total, top, byReason } },
- *     found: [{ kind: 'mail', size, at, why: 'unreadable' }],
+ *     found: [{ kind: 'mail', size, at, why: 'unreadable' | 'unassigned' }],
  *     errors: [{ at, area, code }] }
  */
 export function diagView({ diag, version = null, host = null, line = null, mailCount = null, waiting = null, found = [] }) {
@@ -157,7 +163,7 @@ export function diagView({ diag, version = null, host = null, line = null, mailC
     host: host ? { securityPending: host.securityPending ?? null, reboot: host.reboot ?? null } : null,
     line: line ? { online: !!line.isOnline?.(), lastOkAt: line.lastOkAt?.() || null } : null,
     mail: { count: mailCount, waiting, refused: ring.refused },
-    found: found.slice(0, VIEW_FOUND_MAX).map((f) => ({ kind: 'mail', size: Number(f.size) || 0, at: Number(f.at) || null, why: 'unreadable' })),
+    found: found.slice(0, VIEW_FOUND_MAX).map((f) => ({ kind: 'mail', size: Number(f.size) || 0, at: Number(f.at) || null, why: DIAG_FOUND_WHY.includes(f.why) ? f.why : 'unreadable' })),
     errors: ring.errors,
   };
 }

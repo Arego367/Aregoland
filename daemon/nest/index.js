@@ -53,7 +53,7 @@ import { readStatusFile } from './nest-update.js';
 import { listOwnDevices } from './nest-peers.js';
 import { createNestAttention, nestAttentionState } from './nest-attention.js';
 import { createLineHttp } from './nest-line-http.js';
-import { openMailStore, createNestMailbox } from './nest-mail.js';
+import { openMailStore, createNestMailbox, foundCapOf } from './nest-mail.js';
 import { createNestCarrier } from './nest-carrier.js';
 import { createContactLine, setChildLine } from './nest-contact-line.js';
 import { startTimeFlattener } from './child-place.js';
@@ -188,7 +188,10 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
 
     // 5563: the same round lets the Nest look for a new reason for attention.
     // 5355: and the ring looks whether the root updater reports a new failed update.
-    quotaTimer = setInterval(() => { void reportQuota(nestStorage, cfg, log); void attention?.round(); watchUpdate(); }, QUOTA_MONITOR_INTERVAL_MS);
+    quotaTimer = setInterval(() => {
+      void reportQuota(nestStorage, cfg, log); void attention?.round(); watchUpdate();
+      try { mailStore?.sweepFound(); } catch (err) { log(`[nest-mail] Fundsachen nicht geprüft: ${err.message}`); }
+    }, QUOTA_MONITOR_INTERVAL_MS);
     quotaTimer.unref?.();
   } catch (err) {
     log(`[nest] WARNUNG: Speicher-Backend konnte nicht initialisiert werden: ${err.message}. Dienst läuft weiter; bitte Konfiguration prüfen.`);
@@ -223,7 +226,12 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
 
   // 4220ay/ba: the mailbox's store — filled from the line, emptied by my devices over the byte server.
   try {
-    mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies'), child, log, diag });
+    // 5815: the found items' own cap — 5 % of this place's limit (the owner's typed limit or
+    // disk, a guest's share), at most 1 GiB (nest-mail.js FOUND_MAX_BYTES).
+    const foundMax = () => foundCapOf(owner ? (nestStorage?.limitBytes ?? diskCap) : (registry.get(placeId)?.share ?? 0));
+    mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies'), child, log, diag, foundMax });
+    // 5815: rows nobody took in 60 days become found items — at the start and every quota round.
+    mailStore.sweepFound();
     // 5145: what lay plain before the mail key came (or a run broken off) is sealed now.
     if (mailStore.mailKey() && mailStore.plainCount() > 0) void mailStore.resealPlain();
     // 5672: body files sealed before the padding get their pad.
@@ -249,9 +257,9 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
         version: readNestVersion(),
         host: status?.host ?? null,
         line,
-        mailCount: mailStore ? mailStore.count() : null,
+        mailCount: mailStore ? mailStore.waitingCount() : null,
         waiting: carrier ? carrier.waiting() : null,
-        found: mailStore ? mailStore.unreadableRows() : [],
+        found: mailStore ? mailStore.foundRows() : [],
       });
     } : null,
   });

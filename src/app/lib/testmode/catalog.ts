@@ -13090,6 +13090,8 @@ const nestDiag = scenarioOf({
       found: [{ kind: 'mail', size: 4096, at: now - 24 * H, why: 'unreadable' }, { kind: 'mail', size: 9, at: null, why: 'unreadable' }],
       errors: [{ at: now - 30 * H, area: 'update', code: 'failed' }, { at: now - 40 * H, area: 'mail', code: 'unreadable' }],
     };
+    // 5815: a found item none of the owner's devices took in 60 days („Absender unbekannt").
+    const unassigned = { ...answer, found: [...answer.found, { kind: 'mail', size: 2048, at: now - 48 * H, why: 'unassigned' }] };
     const fmt = {
       size: (b: number) => `${b} B`, day: () => 'DAY', time: () => 'TIME', weekday: () => 'WD', ago: () => 'AGO',
     };
@@ -13113,6 +13115,9 @@ const nestDiag = scenarioOf({
       if (de && vals(g.mail).join('|') !== '12 Nachrichten|keine|3 · Nest voll') throw new Error(`Post reads ${vals(g.mail).join('|')}`);
       if (g.found.length !== 2 || g.errors.length !== 2 || !g.errors.every((r) => r.warn)) throw new Error('Fundsachen / Fehler rows wrong');
       if (de && diagSubtitle(d, i18n.t.bind(i18n) as never) !== 'Läuft · 2 Fundsachen') throw new Error(`the card's line reads ${diagSubtitle(d, i18n.t.bind(i18n) as never)}`);
+      const u = diagGroups(readNestDiag(unassigned)!, i18n.t.bind(i18n) as never, fmt, 'address', now);
+      if (u.found.length !== 3) throw new Error('an unassigned found item is not read');
+      if (de && vals(u.found).join('|') !== 'DAY · nicht lesbar|nicht lesbar|DAY · Absender unbekannt') throw new Error(`Fundsachen read ${vals(u.found).join('|')}`);
       const calm = diagGroups({ ...d, found: [], errors: [] }, tt, fmt, null, now);
       if (calm.found.length || calm.errors.length) throw new Error('empty Fundsachen / Fehler give rows');
       if (calm.line.some((r) => r.key === 'address')) throw new Error('an unknown way still gives „Eigene Adresse"');

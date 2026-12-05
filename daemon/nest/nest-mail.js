@@ -27,8 +27,9 @@
 // That receipt is the normal „delivered" for the sender (Aras B). The Nest is a
 // carrier, not an authority: my devices take the items (part 5), check the
 // contact's signature THEMSELVES and run `inner` through the same receive
-// handlers as a packet from the line. Kept items wait for my devices for at
-// most MAIL_KEEP_MS; at most MAIL_MAX_ITEMS lie here.
+// handlers as a packet from the line. Kept items wait for my devices for
+// MAIL_KEEP_MS; at most MAIL_MAX_ITEMS wait here. 5815: what none of my
+// devices took by then stays as a found item („Fundsachen"), never deleted.
 //
 // 5145 (Aras 5120 Q984): the Nest reads a mail while it takes it, but KEEPS it
 // only sealed to the account's mail key, which it cannot open
@@ -63,6 +64,24 @@ export const MAIL_MAX_ITEMS = 20_000;
 export const MAIL_SENDER_MAX_ITEMS = 1_000;
 export const MAIL_SENDER_MAX_BYTES = 256 * 1024 * 1024;
 export const MAIL_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
+/**
+ * 5815 (5148p §E „Fundsachen"): a row my devices left on the Nest for
+ * MAIL_KEEP_MS (every round they took what they could file — this one they
+ * could not: no contact of mine, or it does not open) is no longer deleted
+ * silently. It stays as it lies, still sealed, as a found item („Absender
+ * unbekannt"): out of the mailbox's caps, into its own — 5 % of the place's
+ * limit, at most FOUND_MAX_BYTES. While that is full the row simply stays in
+ * the mailbox (counted there); nothing is ever thrown away. My devices keep
+ * listing and trying it; one that files it takes it off as any row.
+ */
+export const FOUND_MAX_BYTES = 1024 * 1024 * 1024;
+export const FOUND_SHARE = 0.05;
+/** The found items' cap for a place's limit (bytes, null = none known). */
+export function foundCapOf(limit) {
+  const n = Number(limit);
+  if (limit == null || !Number.isFinite(n) || n < 0) return FOUND_MAX_BYTES;
+  return Math.min(FOUND_MAX_BYTES, Math.floor(n * FOUND_SHARE));
+}
 /** 5673: a child's place keeps a row's plain time to this grain. */
 export const KEPT_DAY_MS = 24 * 60 * 60 * 1000;
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
@@ -240,7 +259,7 @@ export async function buildMailAck({ id, from, nestId, identity, at = new Date()
  * before the key (plain) are sealed by the Nest itself as soon as the key is
  * here and their plain copies wiped (`resealPlain`).
  */
-export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, child = false, log = () => {}, diag = null } = {}) {
+export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, child = false, log = () => {}, diag = null, foundMax = () => FOUND_MAX_BYTES } = {}) {
   // 5355: the owner's diagnostics ring (nest-diag.js) — an error by its word only.
   const noteError = (code) => { try { diag?.error('mail', code); } catch { /* the ring is extra */ } };
   // 5673: at a child's place a row's plain time is only its day (UTC) — it
@@ -257,6 +276,8 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
   if (!cols.includes('body_size')) db.exec('ALTER TABLE nest_mail ADD COLUMN body_size INTEGER NOT NULL DEFAULT 0');
   // 5145: 1 = `body` is the PWv1 text to the mail key, `sender` empty (5212), the body file sealed.
   if (!cols.includes('sealed')) db.exec('ALTER TABLE nest_mail ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0');
+  // 5815: when the row became a found item (ms), NULL while it is mail that waits.
+  if (!cols.includes('found_at')) db.exec('ALTER TABLE nest_mail ADD COLUMN found_at INTEGER');
   // 5212: a sealed row used to keep `sha256(id, sender id)` as its sender. The
   // mail id lies plain here and my contacts' device ids lie in the account
   // store (`contact_line_refs`), so whoever holds the disk could test every
@@ -268,8 +289,12 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
   const bodyPath = (id) => (bodiesDir ? join(bodiesDir, id) : null);
   const dropBody = (id) => { const p = bodyPath(id); if (p) { try { unlinkSync(p); } catch { /* none */ } } };
   const nextSeq = () => (db.prepare('SELECT MAX(seq) AS m FROM nest_mail').get()?.m ?? 0) + 1;
-  /** The rows alone — what MAIL_MAX_BYTES bounds. */
-  const rowBytes = () => db.prepare('SELECT COALESCE(SUM(LENGTH(body)), 0) AS b FROM nest_mail').get().b;
+  /** The waiting rows alone — what MAIL_MAX_BYTES bounds (5815: found items have their own cap). */
+  const rowBytes = () => db.prepare('SELECT COALESCE(SUM(LENGTH(body)), 0) AS b FROM nest_mail WHERE found_at IS NULL').get().b;
+  /** 5815: what the found items take, rows and bodies. */
+  const foundBytes = () => db.prepare('SELECT COALESCE(SUM(LENGTH(body) + body_size), 0) AS b FROM nest_mail WHERE found_at IS NOT NULL').get().b;
+  /** 5815: the waiting rows — what MAIL_MAX_ITEMS bounds and the owner sees as „Im Postfach". */
+  const waitingCount = () => db.prepare('SELECT COUNT(*) AS n FROM nest_mail WHERE found_at IS NULL').get().n;
   /** Rows and bodies — what counts against the Nest's storage limit. */
   const bytesUsed = () => db.prepare('SELECT COALESCE(SUM(LENGTH(body) + body_size), 0) AS b FROM nest_mail').get().b;
   // 5126: the per-sender share, in memory only (see MAIL_SENDER_MAX_ITEMS).
@@ -294,12 +319,25 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
   for (const r of db.prepare('SELECT id, sender, LENGTH(body) AS b FROM nest_mail WHERE sealed = 0').all()) shareAdd(r.id, r.sender, r.b);
   /** 5212: who sent a kept mail — from the row while plain, else only what this run took or sealed (`shareOf`). */
   const senderOf = (id) => shareOf.get(id)?.who ?? null;
+  /**
+   * 5815 (5148p §E: taken means never dropped): a row past MAIL_KEEP_MS that
+   * my devices left becomes a found item — kept as it lies, oldest first,
+   * while the found cap has room; else it stays waiting. Nothing is deleted.
+   */
   const expire = (t) => {
-    for (const r of db.prepare('SELECT id, body_size FROM nest_mail WHERE kept_at < ?').all(t - MAIL_KEEP_MS)) {
-      if (r.body_size > 0) dropBody(r.id);
-      shareDrop(r.id);
+    const old = db.prepare('SELECT id, LENGTH(body) + body_size AS size FROM nest_mail WHERE found_at IS NULL AND kept_at < ? ORDER BY seq').all(t - MAIL_KEEP_MS);
+    if (!old.length) return 0;
+    let cap = 0;
+    try { cap = Math.max(0, Number(foundMax()) || 0); } catch { cap = 0; }
+    let used = foundBytes();
+    let moved = 0;
+    const mark = db.prepare('UPDATE nest_mail SET found_at = ? WHERE id = ? AND found_at IS NULL');
+    for (const r of old) {
+      if (used + r.size > cap) break;
+      if (mark.run(child ? keptAt(t) : t, r.id).changes) { used += r.size; moved++; shareDrop(r.id); }
     }
-    db.prepare('DELETE FROM nest_mail WHERE kept_at < ?').run(t - MAIL_KEEP_MS);
+    if (moved) log(`[nest-mail] ${moved} nicht abgeholte Post bleibt als Fundsache liegen.`);
+    return moved;
   };
   /** 5145: the account's mail key `{ jwk, wrapped }`, or null while no device laid one. */
   const mailKey = () => {
@@ -426,8 +464,7 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
         const same = known.sealed ? senderOf(item.id) === idHex(item.from) : idHex(known.sender) === idHex(item.from);
         return same ? false : 'taken';
       }
-      const count = db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n;
-      if (count >= MAIL_MAX_ITEMS) return null; // full: no receipt, the sender keeps it
+      if (waitingCount() >= MAIL_MAX_ITEMS) return null; // full: no receipt, the sender keeps it
       const mine = shares.get(idHex(item.from));
       if (mine && mine.n >= MAIL_SENDER_MAX_ITEMS) return null; // 5126: this sender's share is full
       const key = mailKey();
@@ -495,6 +532,22 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
       }
       return out.sort((a, b) => b.at - a.at);
     },
+    /** 5815: rows past MAIL_KEEP_MS become found items now (also done at every `put`). Answers how many. */
+    sweepFound: () => expire(now()),
+    /**
+     * 5815: every found item for the Diagnose card, newest first — `why`
+     * `unreadable` (5148q, a plain row that does not read) or `unassigned`
+     * (5815, no device of mine took it in MAIL_KEEP_MS). Size and the day it
+     * came only — never an id, a sender or content.
+     */
+    foundRows() {
+      const out = this.unreadableRows().map((r) => ({ ...r, why: 'unreadable' }));
+      const get = db.prepare('SELECT id, kept_at, LENGTH(body) + body_size AS size FROM nest_mail WHERE found_at IS NOT NULL ORDER BY kept_at DESC, seq DESC');
+      for (const r of get.all()) if (!unreadable.has(r.id)) out.push({ at: r.kept_at, size: r.size, why: 'unassigned' });
+      return out.sort((a, b) => b.at - a.at);
+    },
+    /** 5815: how many found items lie here and what they take. */
+    foundState: () => ({ count: db.prepare('SELECT COUNT(*) AS n FROM nest_mail WHERE found_at IS NOT NULL').get().n, bytes: foundBytes() }),
     /** My devices took these: they go. */
     take(ids) {
       const del = db.prepare('DELETE FROM nest_mail WHERE id = ?');
@@ -509,6 +562,8 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
       return n;
     },
     count: () => db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n,
+    /** 5815: the rows still waiting for my devices (found items not counted). */
+    waitingCount,
     /** 4220bo: what the kept mail takes — counts against the Nest's storage limit like the sync store. */
     bytesUsed,
   };

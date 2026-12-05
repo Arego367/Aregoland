@@ -417,10 +417,16 @@ export function diagGroups(
     key: "refused", label: k("diagRefused"),
     value: r.total > 0 ? k("diagRefusedValue", { count: r.total, reason: k(DIAG_REFUSAL_KEYS[r.top ?? ""] ?? "diagRefusedOther") }) : k("diagNone"),
   });
-  const found = d.found.map((f) => ({
-    key: "found", label: k("diagFoundMail", { size: fmt.size(f.size) }),
-    value: f.at != null ? k("diagFoundValue", { date: fmt.day(f.at) }) : k("diagFoundUnreadable"),
-  }));
+  // 5815: `unassigned` = none of the owner's devices took it in 60 days („Absender unbekannt"); else not readable (5148q).
+  const found = d.found.map((f) => {
+    const unassigned = f.why === "unassigned";
+    return {
+      key: "found", label: k("diagFoundMail", { size: fmt.size(f.size) }),
+      value: f.at != null
+        ? k(unassigned ? "diagFoundValueUnassigned" : "diagFoundValue", { date: fmt.day(f.at) })
+        : k(unassigned ? "diagFoundUnassigned" : "diagFoundUnreadable"),
+    };
+  });
   const errors = d.errors.map((e) => ({
     key: "error", label: k("diagErrorAt", { date: fmt.day(e.at), time: fmt.time(e.at), area: k(DIAG_AREA_KEYS[e.area] ?? "diagAreaOther") }),
     value: k(DIAG_ERROR_KEYS[`${e.area}/${e.code}`] ?? "diagErrorOther"), warn: true,
