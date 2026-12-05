@@ -10739,6 +10739,13 @@
             "removal": "Eine Entfernung nach dem Beitritt nimmt das Mitglied heraus, eine ältere oder ein bloßes Fehlen nicht"
           }
         },
+        "list-delete": {
+          "title": "Haus: gelöschter Chat beim Zurückkommen",
+          "steps": {
+            "named": "Ein Chat, den der Gründer gelöscht hat, geht beim Mitglied weg; dasselbe von einem Mitglied ohne Recht „Chats verwalten“ nicht",
+            "return": "Wieder online fragt das offene Haus sofort nach dem Hausstand; eine Frage, die offline nicht hinausging, sperrt nichts"
+          }
+        },
         "mls-remove": {
           "title": "Großes Haus: Gerät entfernen",
           "steps": {

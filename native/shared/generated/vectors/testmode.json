@@ -26697,6 +26697,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.list-delete",
+            "st": "reihe"
+          },
+          {
             "id": "house.soft-block",
             "st": "reihe"
           },
@@ -27710,6 +27714,10 @@
           },
           {
             "id": "house.version-sync",
+            "st": "reihe"
+          },
+          {
+            "id": "house.list-delete",
             "st": "reihe"
           },
           {
@@ -28774,6 +28782,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.list-delete",
+            "st": "reihe"
+          },
+          {
             "id": "house.soft-block",
             "st": "reihe"
           },
@@ -29795,6 +29807,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.list-delete",
+            "st": "reihe"
+          },
+          {
             "id": "house.soft-block",
             "st": "reihe"
           },
@@ -30799,6 +30815,10 @@
           },
           {
             "id": "house.version-sync",
+            "st": "reihe"
+          },
+          {
+            "id": "house.list-delete",
             "st": "reihe"
           },
           {
@@ -31089,6 +31109,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
+          "house.list-delete",
           "house.soft-block",
           "house.reports",
           "house.line",
@@ -31290,6 +31311,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
+          "house.list-delete",
           "house.soft-block",
           "house.reports",
           "house.line",
@@ -31500,6 +31522,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
+          "house.list-delete",
           "house.soft-block",
           "house.reports",
           "house.line",
@@ -31716,6 +31739,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
+          "house.list-delete",
           "house.soft-block",
           "house.reports",
           "house.line",
@@ -31945,6 +31969,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
+          "house.list-delete",
           "house.soft-block",
           "house.reports",
           "house.line",
@@ -35237,6 +35262,18 @@
         "bounded",
         "cut",
         "removal"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.list-delete",
+      "needs": [],
+      "sections": [
+        "6.50"
+      ],
+      "steps": [
+        "named",
+        "return"
       ]
     },
     {

@@ -266,6 +266,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.mls-remove", "house", &[], &["6.27"], &["group", "remove", "lockedOut", "stays"], None),
     // 5642c: the house sync's rules on this device's core (6.23) — version order, bounded jump, member/guest/unlisted cut, removal tombstones; a made-up house in memory, nothing sent.
     row("house.version-sync", "house", &[], &["6.23"], &["order", "bounded", "cut", "removal"], None),
+    // 5922c: a deleted chat reaches a member that was away (6.50) — named deletion by the list right only, the ask again on coming back; made-up chats and houses in memory, nothing sent.
+    row("house.list-delete", "house", &[], &["6.50"], &["named", "return"], None),
     // 5686e: the soft block on this device's core (6.65) — which block holds, no self block, the moderator's kept blocks, the report mark; made-up blocks in memory, nothing sent.
     row("house.soft-block", "house", &[], &["6.65"], &["active", "self", "kept", "mark"], None),
     // 5726c: the reporting system on this device's core (6.63) — kept by the target role, the reporter's own copy too; the per-recipient cut; the report message's mark. A made-up house in memory, nothing sent.

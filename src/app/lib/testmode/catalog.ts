@@ -290,7 +290,8 @@ import { reportMarkCarries } from '@/app/lib/sender-key-ask';
 import { isSpaceReportMessage, spaceReportMessage } from '@/app/lib/space-report-send';
 import { admitSpaceSync } from '@/app/lib/space-sync-admission';
 import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
-import { fetchJoinRequests, initSpaceSubscription, type JoinRequest, type SpaceReport, type SpaceSyncPayload } from '@/app/lib/spaces-api';
+import { askHouseStateOnOpen, askHouseStateOnReturn, fetchJoinRequests, initSpaceSubscription, RETURN_ASK_GAP_MS, type JoinRequest, type SpaceReport, type SpaceSyncPayload } from '@/app/lib/spaces-api';
+import { deletedBySender } from '@/app/lib/space-list-known-by';
 import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
 import { decideMomentMediaReceive, loadVideoOnCellular, loadOriginalAlways, loadTakeTags, loadKeepSmallDefault, loadGiveTags, loadSendPlaceDefault } from '@/app/lib/moment-media-receive';
 import { loadMomentKeepRule, MOMENT_KEEP_AGES, MOMENT_KEEP_FREE_GB, MOMENT_KEEP_GROUP_CHOICES } from '@/app/lib/moment-keep';
@@ -11536,6 +11537,50 @@ const houseVersionSync = scenarioOf({
 });
 
 /**
+ * 5922c (card 6.50): a deleted chat reaches a member that was away. On this
+ * device's core and in this app: a held chat that a sender with the list
+ * right names as deleted goes, the same name from a sender without that right
+ * does nothing; and a device that comes back asks the house state again — an
+ * ask that did not go out does not hold the open gate, a return asks past it,
+ * a flapping line not twice within the return gap.
+ *
+ * In memory, on one device: made-up house ids and chats, the ask is a stand-in
+ * that only counts (nothing goes out). Between devices the deletion runs in
+ * checklist point 6:P10.
+ */
+const houseListDelete = scenarioOf({
+  id: 'house.list-delete',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await ctx.step('named', async () => {
+      const held = [{ id: 'ch-test-weg', name: 'Prüf-Kanal' }, { id: 'ch-test-bleibt', name: 'Allgemein' }];
+      const none = { channelIds: [] as string[], roomIds: [] as string[] };
+      const byRight = deletedBySender(none, ['ch-test-weg'], true, true, held, []);
+      if (!byRight.channelIds.includes('ch-test-weg')) throw new Error('ein vom Gründer gelöschter Chat bleibt beim Mitglied stehen');
+      if (byRight.channelIds.includes('ch-test-bleibt')) throw new Error('ein nicht genannter Chat wurde mitgelöscht');
+      const noRight = deletedBySender(none, ['ch-test-weg'], false, false, held, []);
+      if (noRight.channelIds.length) throw new Error('ein Mitglied ohne das Recht „Chats verwalten“ hat einen Chat gelöscht');
+    });
+    await ctx.step('return', async () => {
+      const house = `testlauf-zurueck-${newNonce()}`;
+      const founder = 'AC-0000-0000-000F';
+      let asked = 0;
+      const lost = async () => { asked += 1; return false; };
+      const taken = async () => { asked += 1; return true; };
+      const t = Date.now();
+      if (!askHouseStateOnOpen(house, founder, t, lost)) throw new Error('das Öffnen fragt nicht nach dem Hausstand');
+      await new Promise((r) => setTimeout(r, 0));
+      if (!askHouseStateOnOpen(house, founder, t + 1_000, taken)) throw new Error('eine Frage, die offline nicht hinausging, sperrt die nächste fünf Minuten');
+      await new Promise((r) => setTimeout(r, 0));
+      if (askHouseStateOnOpen(house, founder, t + 2_000, taken)) throw new Error('eine angenommene Frage hält die Sperre beim Öffnen nicht');
+      if (!askHouseStateOnReturn(house, founder, t + 2_000, taken)) throw new Error('wieder online fragt das offene Haus nicht sofort nach');
+      if (askHouseStateOnReturn(house, founder, t + 2_000 + RETURN_ASK_GAP_MS - 1, taken)) throw new Error('eine flackernde Leitung fragt innerhalb der Rückkehr-Pause noch einmal');
+      if (asked !== 3) throw new Error(`es wurde ${asked}-mal gefragt statt dreimal`);
+    });
+  },
+});
+
+/**
  * 5686e (card 6.65): the soft block on this device's core — which block holds
  * for a house and a scope, that nobody blocks himself, that the moderator's
  * device keeps the blocks it set from reports (and only the running ones),
@@ -13918,6 +13963,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   housePageText,
   houseMlsRemove,
   houseVersionSync,
+  houseListDelete,
   houseSoftBlock,
   houseReports,
   houseLine,
