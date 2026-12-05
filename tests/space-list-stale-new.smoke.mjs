@@ -21,6 +21,10 @@
 //      them; the newer path drops deleted ids and records the ones a sync
 //      deleted; SpacesScreen records its own channel / room deletions.
 //
+//   6. 5922 (6:P10): a not-newer sync from a sender with the list right still
+//      applies the ids it NAMES as deleted (a member back online whose version
+//      stood level with the founder's kept his deleted chat for minutes).
+//
 // Runs as:  npx tsx tests/space-list-stale-new.smoke.mjs
 
 import { readFileSync } from "node:fs";
@@ -139,6 +143,30 @@ const room = (id, channels, extra = {}) => ({ id, spaceId: "s", name: id, member
   ok(at > 0 && /listGained\(shownBySender, visibleToSender\)/.test(block), "5 wiring: the newer path compares what the sender showed with what it may see");
   ok(/spaceSyncSenderMay\(mineP27, 'channels'\) \|\| spaceSyncSenderMay\(mineP27, 'rooms'\)/.test(block) && /showListToSender\(msg\.space_id, sender2945, identity\.deviceId\)/.test(block),
     "5 wiring: only with the list right, and only to the sender — on the ladder until its sync shows it (4012ad)");
+}
+
+// 6. (5922, 6:P10) The founder's answer to a member back online came not
+//    newer — its named deletion must count there too.
+{
+  const { dropNamedDeletions } = await import("../src/app/lib/space-list-deleted.ts");
+  const { deletedBySender } = await import("../src/app/lib/space-list-known-by.ts");
+  const held = [ch("global"), ch("pruef-drei"), ch("bleibt")];
+  const rooms = [room("r-weg", [ch("r-weg-ch")]), room("r-bleibt", [ch("r-ch-weg"), ch("r-ch-bleibt")])];
+  const named = deletedBySender({ channelIds: [], roomIds: [] }, ["pruef-drei", "r-weg", "r-ch-weg", "nie-gehalten"], true, true, held, rooms);
+  const d = dropNamedDeletions({ localChannels: held, localRooms: rooms, named });
+  ok(!!d && d.channels.map((c) => c.id).join() === "global,bleibt", "6 the named chat goes, the others stay");
+  ok(!!d && d.rooms.map((r) => r.id).join() === "r-bleibt" && d.rooms[0].channels.map((c) => c.id).join() === "r-ch-bleibt", "6 a named room goes, a named channel leaves its room");
+  ok(!!d && ["pruef-drei", "r-ch-weg", "r-weg-ch"].every((id) => d.purge.includes(id)) && !d.purge.includes("bleibt"), "6 the data of the named chats and of the named room's chats is cleared");
+  ok(dropNamedDeletions({ localChannels: held, localRooms: rooms, named: { channelIds: [], roomIds: [] } }) === null, "6 nothing named → nothing changes");
+  const noRight = deletedBySender({ channelIds: [], roomIds: [] }, ["pruef-drei"], false, false, held, rooms);
+  ok(dropNamedDeletions({ localChannels: held, localRooms: rooms, named: noRight }) === null, "6 a sender without the list right deletes nothing");
+  const L = readFileSync(new URL("../src/app/hooks/use-inbox-listener.ts", import.meta.url), "utf8");
+  const staleAt = L.indexOf("!SpaceVersionStore.shouldAccept(msg.space_id, versionGate2945))) {");
+  const newerAt = L.indexOf("const localVersion2957 = ", staleAt);
+  const stale = L.slice(staleAt, newerAt);
+  ok(/deletedBySender\(\s*\{ channelIds: \[\], roomIds: \[\] \}, \(msg as any\)\.listDeletedIds,/.test(stale)
+    && /const drop5922 = dropNamedDeletions\(\{ localChannels: local\.channels/.test(stale) && /if \(drop5922\) \{[\s\S]*existing\[idx\] = next5922;/.test(stale) && /noteListDeleted\(local\.listDeletedIds, \[\.\.\.named5922\.roomIds, \.\.\.named5922\.channelIds\]\)/.test(stale)
+    && /purgeChannelData\(channelId\)/.test(stale), "6 wiring: the stale path applies, records and clears the named deletions");
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

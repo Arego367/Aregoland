@@ -1488,10 +1488,18 @@ export function askHouseStateOnReturn(
   const last = lastReturnAsk.get(spaceId);
   if (last !== undefined && now - last < RETURN_ASK_GAP_MS) return false;
   lastOpenAsk.delete(spaceId);
-  if (!askHouseStateOnOpen(spaceId, founderId, now, ask)) return false;
+  // 5922 (6:P10 run 1): right at `online` the session is often not back yet —
+  // an ask that did not go out frees the return gap too, so the retry
+  // (SpacesScreen, RETURN_ASK_RETRY_MS) goes out instead of waiting 30 s.
+  const releaseReturn = () => { if (lastReturnAsk.get(spaceId) === now) lastReturnAsk.delete(spaceId); };
+  const counted = (s: string, f: string) => ask(s, f).then((taken) => { if (!taken) releaseReturn(); return taken; }, (e) => { releaseReturn(); throw e; });
   lastReturnAsk.set(spaceId, now);
+  if (!askHouseStateOnOpen(spaceId, founderId, now, counted)) { releaseReturn(); return false; }
   return true;
 }
+
+/** 5922: after coming back online the open house asks at once and again after these delays; a taken ask holds the gap, so the later ones fall silent. */
+export const RETURN_ASK_RETRY_MS: readonly number[] = [5_000, 20_000];
 
 /** 5922: back online — every house's next opening asks again (what changed while away). */
 export function forgetHouseOpenAsks(): void {

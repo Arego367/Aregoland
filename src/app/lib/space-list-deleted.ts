@@ -81,3 +81,32 @@ export function listEntriesNewToDevice<C extends Entry, R extends Entry & { chan
     deleted: JSON.stringify([...args.deleted]),
   });
 }
+
+/**
+ * 5922 (6:P10): the held lists without the channels and rooms a sender with
+ * the list right NAMED as deleted (`deletedBySender`, 4012ax), and the channel
+ * ids whose data goes with them (a named room takes its channels along).
+ * `null` when nothing is named. Used on the not-newer path: a member whose
+ * version stood level with or ahead of the founder's (it took an admin's
+ * state about the chat) dropped the founder's named deletion there, and the
+ * chat stayed listed until some other member happened to send a newer state.
+ */
+export function dropNamedDeletions<C extends Entry, R extends Entry & { channels?: C[] }>(args: {
+  localChannels: readonly C[] | undefined;
+  localRooms: readonly R[] | undefined;
+  named: { channelIds: readonly string[]; roomIds: readonly string[] };
+}): { channels: C[]; rooms: R[]; purge: string[] } | null {
+  const ids = new Set<string>([...args.named.channelIds, ...args.named.roomIds]);
+  if (ids.size === 0) return null;
+  const purge = new Set<string>(args.named.channelIds);
+  for (const r of args.localRooms ?? []) {
+    if (typeof r.id === "string" && args.named.roomIds.includes(r.id)) {
+      for (const ch of r.channels ?? []) if (typeof ch.id === "string") purge.add(ch.id);
+    }
+  }
+  return {
+    channels: withoutDeleted(args.localChannels ?? [], ids),
+    rooms: roomsWithoutDeleted(args.localRooms ?? [], ids),
+    purge: [...purge],
+  };
+}

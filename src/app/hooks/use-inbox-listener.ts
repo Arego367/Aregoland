@@ -120,7 +120,7 @@ import {
 } from "@/app/lib/space-leave-sync";
 import { allowSpaceAgain, purgeChannelData } from "@/app/lib/space-purge";
 import { deletedBySender, listGained, listIdsOf, listKnownByChanged, recordListKnownBy, removalsKnownToSender } from "@/app/lib/space-list-known-by";
-import { listDeletedSet, listEntriesNewToDevice, noteListDeleted, roomsWithoutDeleted, withoutDeleted } from "@/app/lib/space-list-deleted";
+import { dropNamedDeletions, listDeletedSet, listEntriesNewToDevice, noteListDeleted, roomsWithoutDeleted, withoutDeleted } from "@/app/lib/space-list-deleted";
 import { syncLeavesGatedFieldsOpen } from "@/app/lib/space-sync-gated-hold";
 import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck, pullFromGuardians } from "@/app/lib/guardian-relay-outbox";
 import { replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
@@ -3325,6 +3325,33 @@ export function useInboxListener(args: InboxListenerArgs) {
                 heldChannels: existing[idx]?.channels, heldRooms: existing[idx]?.rooms ?? existing[idx]?.subrooms,
                 incomingChannels: msg.channels, incomingRooms: msg.rooms ?? (msg as any).subrooms,
               });
+              // 5922 (6:P10): the ids a sender with the list right NAMES as
+              // deleted count whatever the version gate (4012ax) — here too. A
+              // member back online asks the founder; when its version stood
+              // level with or ahead of his (it had taken an admin's state about
+              // the chat), the answer came this way and its deletion was
+              // dropped: the chat stayed listed until another member happened
+              // to send a newer state (dev 5922f run 2: still there after 290 s).
+              if (localAuth2945 && (spaceSyncSenderMay(localAuth2945, 'channels') || spaceSyncSenderMay(localAuth2945, 'rooms'))) {
+                const local = existing[idx] ?? {};
+                const named5922 = deletedBySender(
+                  { channelIds: [], roomIds: [] }, (msg as any).listDeletedIds,
+                  spaceSyncSenderMay(localAuth2945, 'channels'), spaceSyncSenderMay(localAuth2945, 'rooms'),
+                  local.channels, local.rooms ?? local.subrooms,
+                );
+                const drop5922 = dropNamedDeletions({ localChannels: local.channels, localRooms: local.rooms ?? local.subrooms, named: named5922 });
+                if (drop5922) {
+                  const next5922: any = { ...local, channels: drop5922.channels, rooms: drop5922.rooms };
+                  delete next5922.subrooms;
+                  const deletedNext5922 = noteListDeleted(local.listDeletedIds, [...named5922.roomIds, ...named5922.channelIds]);
+                  if (deletedNext5922) next5922.listDeletedIds = deletedNext5922;
+                  existing[idx] = next5922;
+                  if (writeLocal(SPACES_KEY, JSON.stringify(existing))) {
+                    notifySpacesChanged();
+                    for (const channelId of drop5922.purge) void purgeChannelData(channelId);
+                  }
+                }
+              }
               // 2957cx: a not-newer sync from a sender with the list right
               // still brings channels / rooms this device never held (and did
               // not delete) — a chat made while the founder was offline lost

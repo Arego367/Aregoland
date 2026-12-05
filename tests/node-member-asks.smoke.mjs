@@ -22,7 +22,7 @@ const { ok, finish } = env;
 const { exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
 const { getSigningKey } = await import("../src/app/auth/identity.ts");
 const { sendHouseJoin } = await import("../src/app/lib/house-actions.ts");
-const { loadPendingRequests, savePendingRequest, askHouseStateOnOpen, OPEN_ASK_EVERY_MS, askHouseStateOnReturn, RETURN_ASK_GAP_MS, forgetHouseOpenAsks } = await import("../src/app/lib/spaces-api.ts");
+const { loadPendingRequests, savePendingRequest, askHouseStateOnOpen, OPEN_ASK_EVERY_MS, askHouseStateOnReturn, RETURN_ASK_GAP_MS, RETURN_ASK_RETRY_MS, forgetHouseOpenAsks } = await import("../src/app/lib/spaces-api.ts");
 
 const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]));
 const me = { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), displayName: "Erna", publicKeyJwk, privateKeyJwk, createdAt: "2026-10-23T00:00:00Z", keyType: "jwk" };
@@ -84,9 +84,16 @@ ok(!askHouseStateOnReturn("house-x", undefined, T, ask) && asked.length === 7, "
 ok(!askHouseStateOnOpen("house-b", FOUNDER, T + 120_000, ask) && asked.length === 7, "house-b's open gate still holds");
 forgetHouseOpenAsks();
 ok(askHouseStateOnOpen("house-b", FOUNDER, T + 120_000, ask) && asked.length === 8, "back online, the next opening of any house asks again");
+const before = asked.length;
+ok(askHouseStateOnReturn("house-f", FOUNDER, T, askLost), "back online before the session: the return ask is tried");
+await tick();
+ok(askHouseStateOnReturn("house-f", FOUNDER, T + RETURN_ASK_RETRY_MS[0], ask) && asked.length === before + 1, "a return ask that did not go out frees the gap — the retry goes out");
+await tick();
+ok(!askHouseStateOnReturn("house-f", FOUNDER, T + RETURN_ASK_RETRY_MS[1], ask) && asked.length === before + 1, "a taken return ask holds the gap — the later retry falls silent");
 const { readFileSync } = await import("node:fs");
 const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
-ok(/addEventListener\("online", onOnline\)/.test(screen) && /const onOnline = \(\) => \{\s*forgetHouseOpenAsks\(\);[\s\S]{0,120}askHouseStateOnReturn\(/.test(screen),
+ok(/for \(const ms of RETURN_ASK_RETRY_MS\) timers\.push\(setTimeout\(askNow, ms\)\)/.test(screen), "the house screen retries the return ask");
+ok(/addEventListener\("online", onOnline\)/.test(screen) && /const onOnline = \(\) => \{\s*forgetHouseOpenAsks\(\);\s*askNow\(\);/.test(screen),
   "the house screen asks again when the device comes back online");
 ok(/if \(metaLineDown\) \{ metaWasDownRef\.current = true; return; \}[\s\S]{0,200}askHouseStateOnReturn\(/.test(screen),
   "and when the open house's meta line is up again after it was down");
