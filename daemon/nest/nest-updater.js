@@ -49,7 +49,7 @@ import { tmpdir } from 'os';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import {
-  DEFAULT_UPDATE_STATUS_DIR, clearUpdateRequest, readPolicyFile, readStatusFile,
+  DEFAULT_UPDATE_STATUS_DIR, clearSettingsRequest, clearUpdateRequest, readPolicyFile, readStatusFile,
   shouldUpdate, updateRequested, writeStatusFile,
   HOST_LISTS_REFRESH_MS, aptAutoOn, countAptSecurity, countDnfSecurity, nextHostState, systemOfOsRelease,
   APT_HOST_CONF, DNF_AUTOMATIC_CONF, aptHostConf, dnfAutomaticConf, dnfTimerDropIn,
@@ -225,6 +225,19 @@ export async function runUpdater({
   const at = () => now().toISOString();
   const prev = readStatusFile(statusDir) || {};
   const installed = readInstalled(appDir);
+  // 3764ah: the set-up request is taken BEFORE the settings are read — a
+  // change laid while this run works lays it again, and the path unit
+  // (`PathExists=`) starts the next run as soon as this one ends.
+  clearSettingsRequest(dataDir);
+  // 5584: the call relay to the person's choice on the Nest page — every run,
+  // so a hand-made change or a new public address is put right within 15 min.
+  // First (3764ah): the host look below can take minutes, the person waits on
+  // the Nest page for this one.
+  let relay = prev.relay ?? null;
+  if (applyRelay) {
+    try { relay = await applyRelay({ dataDir, appDir, libDir, at: at() }); }
+    catch (err) { log(`[nest-update] relay: ${err?.message ?? err}`); }
+  }
   // 5352: the host's own state — a failing look keeps what was known.
   let host = prev.host ?? null;
   if (gatherHost) {
@@ -245,13 +258,6 @@ export async function runUpdater({
       }
       host = nextHostState(prev.host, found, at());
     } catch (err) { log(`[nest-update] host: ${err?.message ?? err}`); }
-  }
-  // 5584: the call relay to the person's choice on the Nest page — every run,
-  // so a hand-made change or a new public address is put right within 15 min.
-  let relay = prev.relay ?? null;
-  if (applyRelay) {
-    try { relay = await applyRelay({ dataDir, appDir, libDir, at: at() }); }
-    catch (err) { log(`[nest-update] relay: ${err?.message ?? err}`); }
   }
   const base = {
     ...prev,

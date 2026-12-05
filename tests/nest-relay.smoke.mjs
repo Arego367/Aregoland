@@ -15,6 +15,9 @@
 //   3. The byte server: `relay` on GET /nest/settings (default „use", 5584n),
 //      PUT relay stored + laid as relay.json, a bad one 400 bad_relay; the
 //      outside check's answer (5679) shows as reachable/closedPort and „Nein".
+//      3764ah: a changed choice lays update/settings-now (the path unit's
+//      PathExists), the updater takes it before it reads and sets the relay
+//      up before the host look — a change during a run is not lost.
 //   4. The outside check, Nest side (5679, `createRelayReach`): asks
 //      POST /relay-reach with the line's token only while the relay runs, once
 //      per ports + public address, again after a new apply; a failed ask keeps
@@ -36,7 +39,7 @@ import {
   RELAY_REACH_RENEW_MS, RELAY_REACH_RETRY_MS, RELAY_REACH_STORE_KEY,
   writeRelayFile, readRelayFile, stunBindingRequest, stunMappedAddress, STUN_MAGIC, RELAY_DEFAULT_PORTS,
 } from '../daemon/nest/nest-relay.js';
-import { writeStatusFile, readStatusFile, writePolicyFile } from '../daemon/nest/nest-update.js';
+import { writeStatusFile, readStatusFile, writePolicyFile, SETTINGS_REQUEST_FILE, clearSettingsRequest } from '../daemon/nest/nest-update.js';
 import { runUpdater, SELF_FILES } from '../daemon/nest/nest-updater.js';
 import { createFsStorage } from '../daemon/nest/fs-storage.js';
 import { openNestStore } from '../daemon/nest/account-store.js';
@@ -183,6 +186,20 @@ await check('1 file: relay.json written by the Nest, read by the updater', () =>
   assert.deepStrictEqual(readRelayFile(dir), { choice: 'use', port: 3479, tlsPort: 5350, minPort: 50000, maxPort: 50010 });
 });
 
+await check('1 file (3764ah): a changed choice lays the set-up request, the same choice none; the path unit waits on it with PathExists', () => {
+  const dir = temp('nest-relay-req-');
+  const req = join(dir, 'update', SETTINGS_REQUEST_FILE);
+  assert.strictEqual(writeRelayFile(dir, { choice: 'off' }), true);
+  assert.ok(existsSync(req), 'changed → request laid');
+  clearSettingsRequest(dir);
+  assert.strictEqual(writeRelayFile(dir, { choice: 'off' }), false);
+  assert.ok(!existsSync(req), 'same content → no request (a Nest start sets nothing up)');
+  assert.strictEqual(writeRelayFile(dir, { choice: 'use' }), true);
+  assert.ok(existsSync(req), 'changed again → request again');
+  const unit = readFileSync(new URL('../daemon/nest/aregoland-nest-update.path', import.meta.url), 'utf8');
+  assert.match(unit, /^PathExists=__DATADIR__\/update\/settings-now$/m);
+});
+
 // ── 2. One apply run ──────────────────────────────────────────────────────────
 function fakeHost({ installed = false, installs = true, starts = true, unit = false, active = false } = {}) {
   const calls = [];
@@ -269,6 +286,28 @@ await check('2 updater: the relay block rides status.json on every run, nest-rel
   assert.deepStrictEqual(readStatusFile(statusDir).relay, block, 'kept also with the manifest out of reach');
   await runUpdater({ dataDir, appDir, statusDir, fetchJson: async () => { throw new Error('offline'); }, applyRelay: async () => { throw new Error('boom'); } });
   assert.deepStrictEqual(readStatusFile(statusDir).relay, block, 'a throwing apply keeps the last block');
+});
+
+await check('2 updater (3764ah): the request is taken before the relay is read, the relay is set up before the slow host look', async () => {
+  const root = temp('nest-relay-order-');
+  const appDir = join(root, 'app'); const dataDir = join(root, 'data'); const statusDir = join(root, 'status');
+  for (const d of [join(appDir, 'nest'), dataDir, statusDir]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(appDir, '.bundle-sha256'), 'a'.repeat(64) + '\n');
+  writeRelayFile(dataDir, { choice: 'off' });
+  const req = join(dataDir, 'update', SETTINGS_REQUEST_FILE);
+  const order = [];
+  await runUpdater({
+    dataDir, appDir, statusDir, fetchJson: async () => { throw new Error('offline'); },
+    gatherHost: async () => { order.push('host'); return { auto: null }; },
+    applyRelay: async () => {
+      order.push(existsSync(req) ? 'relay-with-request' : 'relay');
+      // a new choice while this run works lays the request again
+      writeRelayFile(dataDir, { choice: 'use' });
+      return null;
+    },
+  });
+  assert.deepStrictEqual(order, ['relay', 'host']);
+  assert.ok(existsSync(req), 'a change during the run leaves the request for the next run');
 });
 
 // ── 3. The byte server ────────────────────────────────────────────────────────

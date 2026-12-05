@@ -11,6 +11,11 @@ PathChanged=__DATADIR__/update/policy.json
 # 5584: the call relay's choice from the Nest page (ports used / not used /
 # other ports) is set up at once, not only on the next timer run.
 PathChanged=__DATADIR__/update/relay.json
+# 3764ah: systemd drops the watches above while a run works, so a change made
+# then was missed until the timer. The Nest lays update/settings-now with every
+# changed policy.json / relay.json; PathExists is checked again when the run
+# ends, and the updater clears the file before it reads the settings.
+PathExists=__DATADIR__/update/settings-now
 Unit=aregoland-nest-update.service
 
 [Install]

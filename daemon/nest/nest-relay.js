@@ -21,8 +21,9 @@
 //
 // Who does what — the same split as the update policy (nest-update.js):
 //   * The Nest stores the choice (PUT /nest/settings `relay`) and writes it as
-//     `relay.json` into its own folder `<NEST_DATA_DIR>/update/`. The path unit
-//     starts the root updater at once when it changes.
+//     `relay.json` into its own folder `<NEST_DATA_DIR>/update/`, with the
+//     request `settings-now` beside it when it changed; the path unit starts
+//     the root updater at once on that request (3764ah).
 //   * The root updater reads it (reduced to known values, nothing passed on),
 //     installs coturn when first needed, writes coturn's config and its own
 //     unit `aregoland-nest-turn.service`, starts or stops it, and reports what
@@ -35,9 +36,9 @@
 // No Nest-special limits: no quota, no bandwidth cap — the Nest is a device of
 // its person like any other (5349a).
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
+import { readFileSync } from 'fs';
 import { join } from 'path';
-import { updateDirOf } from './nest-update.js';
+import { updateDirOf, writeSettingsFile } from './nest-update.js';
 
 /** `ask` (5584a) is gone: read as the default „use", refused in a patch. */
 export const RELAY_CHOICES = ['use', 'off'];
@@ -127,13 +128,10 @@ export function neededPorts(choice) {
 
 // ── The file between the two ────────────────────────────────────────────────
 
-/** Nest side: writes the choice for the updater (atomically, own folder). */
+/** Nest side: writes the choice for the updater (atomically, own folder; a
+ *  changed choice lays the set-up request too, 3764ah). `true` = changed. */
 export function writeRelayFile(dataDir, choice) {
-  const dir = updateDirOf(dataDir);
-  mkdirSync(dir, { recursive: true, mode: 0o755 });
-  const tmp = join(dir, `.relay.${process.pid}.tmp`);
-  writeFileSync(tmp, JSON.stringify(normalizeRelay(choice)) + '\n', { mode: 0o644 });
-  renameSync(tmp, join(dir, 'relay.json'));
+  return writeSettingsFile(dataDir, 'relay.json', JSON.stringify(normalizeRelay(choice)) + '\n');
 }
 
 /** Updater side: the choice as the Nest left it (reduced to known values). */

@@ -144,13 +144,50 @@ export function plannedAt(policy, now, lastAttemptAt) {
 
 export function updateDirOf(dataDir) { return join(dataDir, 'update'); }
 
-/** Nest side: writes the policy for the updater (atomically, own folder). */
-export function writePolicyFile(dataDir, policy) {
+/**
+ * 3764ah — the request to set the settings up now (the policy's server-update
+ * switch, the call relay). The path unit watched only `PathChanged=` of
+ * policy.json / relay.json, and systemd drops a path unit's watches while the
+ * service it started runs: a change made during a run (a host look can take
+ * minutes) was missed and waited for the 15-minute timer. This file is watched
+ * with `PathExists=`, which systemd checks again when the run ends — so a
+ * change during a run starts the next one at once. The updater clears it
+ * first thing in a run, before it reads the settings.
+ */
+export const SETTINGS_REQUEST_FILE = 'settings-now';
+
+export function laySettingsRequest(dataDir, now = new Date()) {
   const dir = updateDirOf(dataDir);
   mkdirSync(dir, { recursive: true, mode: 0o755 });
-  const tmp = join(dir, `.policy.${process.pid}.tmp`);
-  writeFileSync(tmp, JSON.stringify(normalizePolicy(policy)) + '\n', { mode: 0o644 });
-  renameSync(tmp, join(dir, 'policy.json'));
+  writeFileSync(join(dir, SETTINGS_REQUEST_FILE), now.toISOString() + '\n', { mode: 0o644 });
+}
+
+export function clearSettingsRequest(dataDir) {
+  try { unlinkSync(join(updateDirOf(dataDir), SETTINGS_REQUEST_FILE)); } catch { /* not there */ }
+}
+
+/**
+ * Nest side: lays a settings file for the updater (atomically, own folder) —
+ * and, only when its content changed, the request to set it up now.
+ * `true` = changed.
+ */
+export function writeSettingsFile(dataDir, name, text) {
+  const dir = updateDirOf(dataDir);
+  mkdirSync(dir, { recursive: true, mode: 0o755 });
+  const dst = join(dir, name);
+  let before = null;
+  try { before = readFileSync(dst, 'utf8'); } catch { /* first time */ }
+  if (before === text) return false;
+  const tmp = join(dir, `.${name}.${process.pid}.tmp`);
+  writeFileSync(tmp, text, { mode: 0o644 });
+  renameSync(tmp, dst);
+  laySettingsRequest(dataDir);
+  return true;
+}
+
+/** Nest side: writes the policy for the updater. */
+export function writePolicyFile(dataDir, policy) {
+  return writeSettingsFile(dataDir, 'policy.json', JSON.stringify(normalizePolicy(policy)) + '\n');
 }
 
 /** Nest side: „Jetzt aktualisieren" — lays the request the path unit watches. */
