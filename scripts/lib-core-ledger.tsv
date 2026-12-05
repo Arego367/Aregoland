@@ -74,6 +74,7 @@ src/app/lib/desktop-updater.ts	GLUE	0	platform: Tauri updater
 src/app/lib/development-phase.ts	GLUE	0	platform: flag
 src/app/lib/device-back.ts	GLUE	0	platform: Android back handling
 src/app/lib/device-last-seen.ts	GLUE	0	platform: local last-seen store
+src/app/lib/diag-error.ts	TEST	0	diagnostics: names a caught error for a diag line (name or code word, never content), decides nothing (5906c)
 src/app/lib/diary-format.ts	VIEW	0	screens: format toolbar insert
 src/app/lib/donation.ts	VIEW	0	screens: constants
 src/app/lib/drafts.ts	GLUE	0	platform: draft storage with age prune
