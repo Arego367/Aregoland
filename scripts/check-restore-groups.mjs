@@ -11,7 +11,8 @@
 // Checked: every pot name defined in src/app (definePot / defineValuePot) maps
 // to a named group; the house pots and the identities are basics (always come).
 //
-// CROSS-CHECKED: with "own_house" taken out of the basics row, both checks go red.
+// CROSS-CHECKED: with "own_house" taken out of the basics row, both checks go red;
+// 5938: with the old `<[^>]*>` pattern the three per-identity shopping pots vanish.
 //
 // IN pnpm build since 5818: as a smoke beside the tests it stood red on main
 // after 5737a/b brought `nest_invite`/`nest_invite_sent` without a row — the
@@ -40,7 +41,15 @@ const files = [];
 })(root);
 const pots = new Set();
 for (const f of files) {
-  for (const m of readFileSync(f, "utf8").matchAll(/define(?:Value)?Pot(?:<[^>]*>)?\(\s*['"]([a-z_]+)['"]/g)) pots.add(m[1]);
+  const text = readFileSync(f, "utf8");
+  // 5938: the type argument may nest (`definePot<IdentityShoppingEntry<ShoppingItem>>(…)`);
+  // `<[^>]*>` stopped at the first `>` and never saw the three per-identity shopping pots.
+  for (const m of text.matchAll(/define(?:Value)?Pot\s*(?:<[^()]*?>)?\s*\(\s*['"]([a-z_]+)['"]/g)) pots.add(m[1]);
+  // A pot named on a local key (`localKey(…, { travels: "pot", pot: "x" })`) travels too.
+  for (const m of text.matchAll(/travels:\s*['"]pot['"]\s*,\s*pot:\s*['"]([a-z_]+)['"]/g)) pots.add(m[1]);
+}
+for (const p of ["shopping_item_identity", "shopping_pantry_identity", "shopping_member_identity"]) {
+  ok(pots.has(p), `nested-generic pot ${p} is read from the source`);
 }
 ok(pots.size > 50, `pot names found in the source (${pots.size})`);
 

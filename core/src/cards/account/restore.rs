@@ -112,7 +112,8 @@ pub const GROUPS: &[Group] = &[
     Group {
         id: "tasks",
         always: false,
-        pots: &["task", "task_list", "shopping_item", "shopping_member", "shopping_pantry", "meal_plan", "recipe", "meal_suggestion", "family_reward"],
+        // 5938: the per-identity shopping pots (3301bx) beside the shared ones.
+        pots: &["task", "task_list", "shopping_item", "shopping_member", "shopping_pantry", "shopping_item_identity", "shopping_member_identity", "shopping_pantry_identity", "meal_plan", "recipe", "meal_suggestion", "family_reward"],
         prefixes: &[],
     },
     Group { id: "diary", always: false, pots: &["diary_entry", "diary_media", "diary_media_want"], prefixes: &[] },
