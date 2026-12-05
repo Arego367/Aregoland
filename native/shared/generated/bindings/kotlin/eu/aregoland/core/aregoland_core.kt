@@ -616,6 +616,9 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 internal interface UniffiCallbackInterfaceChangeListenerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`card`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceRequestSignerMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`canonical`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "changed")
 internal open class UniffiVTableCallbackInterfaceChangeListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -632,6 +635,25 @@ internal open class UniffiVTableCallbackInterfaceChangeListener(
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `changed` = other.`changed`
+    }
+
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "sign")
+internal open class UniffiVTableCallbackInterfaceRequestSigner(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `sign`: UniffiCallbackInterfaceRequestSignerMethod0? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `sign`: UniffiCallbackInterfaceRequestSignerMethod0? = null,
+    ): UniffiVTableCallbackInterfaceRequestSigner(`uniffiFree`,`uniffiClone`,`sign`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceRequestSigner) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `sign` = other.`sign`
     }
 
 }
@@ -670,9 +692,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_appcore_unsubscribe(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_serverline_call(
+    ): Short
     external fun uniffi_aregoland_core_checksum_constructor_appcore_open(
     ): Short
+    external fun uniffi_aregoland_core_checksum_constructor_serverline_open(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_changelistener_changed(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_requestsigner_sign(
     ): Short
     external fun ffi_aregoland_core_uniffi_contract_version(
     ): Int
@@ -691,6 +719,7 @@ internal object UniffiLib {
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "aregoland_core"))
         uniffiCallbackInterfaceChangeListener.register(this)
+        uniffiCallbackInterfaceRequestSigner.register(this)
         
     }
     external fun uniffi_aregoland_core_fn_clone_appcore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -711,7 +740,17 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aregoland_core_fn_method_appcore_unsubscribe(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_aregoland_core_fn_clone_serverline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_aregoland_core_fn_free_serverline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_aregoland_core_fn_constructor_serverline_open(`baseUrl`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_aregoland_core_fn_method_serverline_call(`ptr`: Long,`route`: RustBuffer.ByValue,`signerId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`signer`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_aregoland_core_fn_init_callback_vtable_changelistener(`vtable`: UniffiVTableCallbackInterfaceChangeListener,
+    ): Unit
+    external fun uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(`vtable`: UniffiVTableCallbackInterfaceRequestSigner,
     ): Unit
     external fun ffi_aregoland_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -850,10 +889,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_appcore_unsubscribe() != 18716.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_method_serverline_call() != 10956.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_constructor_appcore_open() != 18170.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_constructor_serverline_open() != 34134.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_changelistener_changed() != 7904.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_requestsigner_sign() != 5520.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1064,6 +1112,29 @@ public object FfiConverterUByte: FfiConverter<UByte, Byte> {
 
     override fun write(value: UByte, buf: ByteBuffer) {
         buf.put(value.toByte())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUShort: FfiConverter<UShort, Short> {
+    override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    override fun read(buf: ByteBuffer): UShort {
+        return lift(buf.getShort())
+    }
+
+    override fun lower(value: UShort): Short {
+        return value.toShort()
+    }
+
+    override fun allocationSize(value: UShort) = 2UL
+
+    override fun write(value: UShort, buf: ByteBuffer) {
+        buf.putShort(value.toShort())
     }
 }
 
@@ -1551,6 +1622,350 @@ public object FfiConverterTypeAppCore: FfiConverter<AppCore, Long> {
 }
 
 
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The native apps' one way to the server (card 0.133, 4476d): the core's
+ * driver (`transport::net`: rustls with the app's roots and certificate
+ * pins, no proxy, no redirects) and the route table (`transport::api`) —
+ * the app names a route and its fields, the core builds the request, asks
+ * the app's key for the signature and sends it. Blocking: call it off the
+ * main thread. One per server base; calls run one after the other.
+ */
+public interface ServerLineInterface {
+    
+    /**
+     * One call of the route table. `route`: its name (`eudi-register`);
+     * `signer_id`: the own device id that signs; `path`: the `{}` segments;
+     * `query` and `body`: JSON arrays of `[name, value]` pairs in the order
+     * the app writes them, without the proof fields (the core adds
+     * signature, stamp and key); `public_jwk`: the self-certifying key to
+     * send along (JSON text) or none; `token`: the session token where the
+     * route takes one. A route without a signature never asks `signer`.
+     */
+    fun `call`(`route`: kotlin.String, `signerId`: kotlin.String, `path`: List<kotlin.String>, `query`: kotlin.String, `body`: kotlin.String, `publicJwk`: kotlin.String?, `token`: kotlin.String?, `signer`: RequestSigner): ServerAnswer
+    
+    companion object
+}
+
+/**
+ * The native apps' one way to the server (card 0.133, 4476d): the core's
+ * driver (`transport::net`: rustls with the app's roots and certificate
+ * pins, no proxy, no redirects) and the route table (`transport::api`) —
+ * the app names a route and its fields, the core builds the request, asks
+ * the app's key for the signature and sends it. Blocking: call it off the
+ * main thread. One per server base; calls run one after the other.
+ */
+open class ServerLine: Disposable, AutoCloseable, ServerLineInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aregoland_core_fn_free_serverline(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aregoland_core_fn_clone_serverline(handle, status)
+        }
+    }
+
+    
+    /**
+     * One call of the route table. `route`: its name (`eudi-register`);
+     * `signer_id`: the own device id that signs; `path`: the `{}` segments;
+     * `query` and `body`: JSON arrays of `[name, value]` pairs in the order
+     * the app writes them, without the proof fields (the core adds
+     * signature, stamp and key); `public_jwk`: the self-certifying key to
+     * send along (JSON text) or none; `token`: the session token where the
+     * route takes one. A route without a signature never asks `signer`.
+     */
+    @Throws(CoreFault::class)override fun `call`(`route`: kotlin.String, `signerId`: kotlin.String, `path`: List<kotlin.String>, `query`: kotlin.String, `body`: kotlin.String, `publicJwk`: kotlin.String?, `token`: kotlin.String?, `signer`: RequestSigner): ServerAnswer {
+            return FfiConverterTypeServerAnswer.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_serverline_call(
+        it,
+        FfiConverterString.lower(`route`),FfiConverterString.lower(`signerId`),FfiConverterSequenceString.lower(`path`),FfiConverterString.lower(`query`),FfiConverterString.lower(`body`),FfiConverterOptionalString.lower(`publicJwk`),FfiConverterOptionalString.lower(`token`),FfiConverterTypeRequestSigner.lower(`signer`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * A line to `base_url` (`https://app.aregoland.eu`) with the app's
+     * roots and pins.
+     */
+    @Throws(CoreFault::class) fun `open`(`baseUrl`: kotlin.String): ServerLine {
+            return FfiConverterTypeServerLine.lift(
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_constructor_serverline_open(
+    
+        FfiConverterString.lower(`baseUrl`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeServerLine: FfiConverter<ServerLine, Long> {
+    override fun lower(value: ServerLine): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): ServerLine {
+        return ServerLine(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): ServerLine {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: ServerLine) = 8UL
+
+    override fun write(value: ServerLine, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+
+/**
+ * One answer of the server: any status is an answer.
+ */
+data class ServerAnswer (
+    var `status`: kotlin.UShort
+    , 
+    /**
+     * The body as text (UTF-8, a broken byte replaced): every route of the
+     * table answers JSON or nothing.
+     */
+    var `body`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeServerAnswer: FfiConverterRustBuffer<ServerAnswer> {
+    override fun read(buf: ByteBuffer): ServerAnswer {
+        return ServerAnswer(
+            FfiConverterUShort.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ServerAnswer) = (
+            FfiConverterUShort.allocationSize(value.`status`) +
+            FfiConverterString.allocationSize(value.`body`)
+    )
+
+    override fun write(value: ServerAnswer, buf: ByteBuffer) {
+            FfiConverterUShort.write(value.`status`, buf)
+            FfiConverterString.write(value.`body`, buf)
+    }
+}
+
+
 
 
 
@@ -1596,6 +2011,19 @@ sealed class CoreFault: kotlin.Exception() {
             get() = "detail=${ `detail` }"
     }
     
+    /**
+     * The exchange with the server failed: no connection, a certificate
+     * that is not pinned, a timeout ([`ServerLine`]). Any HTTP status is an
+     * answer, never this.
+     */
+    class Net(
+        
+        val `detail`: kotlin.String
+        ) : CoreFault() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
 
     
 
@@ -1624,6 +2052,9 @@ public object FfiConverterTypeCoreFault : FfiConverterRustBuffer<CoreFault> {
             3 -> CoreFault.Store(
                 FfiConverterString.read(buf),
                 )
+            4 -> CoreFault.Net(
+                FfiConverterString.read(buf),
+                )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -1645,6 +2076,11 @@ public object FfiConverterTypeCoreFault : FfiConverterRustBuffer<CoreFault> {
                 4UL
                 + FfiConverterString.allocationSize(value.`detail`)
             )
+            is CoreFault.Net -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
         }
     }
 
@@ -1662,6 +2098,11 @@ public object FfiConverterTypeCoreFault : FfiConverterRustBuffer<CoreFault> {
             }
             is CoreFault.Store -> {
                 buf.putInt(3)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is CoreFault.Net -> {
+                buf.putInt(4)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
@@ -1733,4 +2174,131 @@ internal object uniffiCallbackInterfaceChangeListener {
  * @suppress
  */
 public object FfiConverterTypeChangeListener: FfiConverterCallbackInterface<ChangeListener>()
+
+
+
+
+
+/**
+ * The app's side of a signed request: it signs `canonical` (the string the
+ * route's rule names, UTF-8) with its device key in the platform key store
+ * and gives back the signature as the server reads it (base64 of the raw
+ * P-256 `r‖s`, as `signData` writes it); `None` when the key would not sign
+ * (gone, locked, the person said no).
+ */
+public interface RequestSigner {
+    
+    fun `sign`(`canonical`: kotlin.String): kotlin.String?
+    
+    companion object
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceRequestSigner {
+    internal object `sign`: UniffiCallbackInterfaceRequestSignerMethod0 {
+        override fun callback(`uniffiHandle`: Long,`canonical`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeRequestSigner.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`sign`(
+                    FfiConverterString.lift(`canonical`),
+                )
+            }
+            val writeReturn = { value: kotlin.String? -> uniffiOutReturn.setValue(FfiConverterOptionalString.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeRequestSigner.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeRequestSigner.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceRequestSigner.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `sign`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(vtable)
+    }
+}
+
+/**
+ * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
+ *
+ * @suppress
+ */
+public object FfiConverterTypeRequestSigner: FfiConverterCallbackInterface<RequestSigner>()
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
+}
 

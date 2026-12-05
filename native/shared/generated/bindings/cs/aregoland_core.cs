@@ -748,6 +748,10 @@ static class _UniFFILib {
     public delegate void UniffiCallbackInterfaceChangeListenerMethod0(
         ulong @uniffiHandle,byte @card,IntPtr @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err
     );
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public delegate void UniffiCallbackInterfaceRequestSignerMethod0(
+        ulong @uniffiHandle,RustBuffer @canonical,IntPtr /*RustBuffer*/ @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err
+    );
     [StructLayout(LayoutKind.Sequential)]
     public struct UniffiVTableCallbackInterfaceChangeListener
     {
@@ -755,6 +759,21 @@ static class _UniFFILib {
         public IntPtr @uniffiClone;
         public IntPtr @changed;
     }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct UniffiVTableCallbackInterfaceRequestSigner
+    {
+        public IntPtr @uniffiFree;
+        public IntPtr @uniffiClone;
+        public IntPtr @sign;
+    }
+    
+    
+    
+    
+    
+    
+    
+    
     
     
     
@@ -832,6 +851,7 @@ static class _UniFFILib {
         _UniFFILib.uniffiCheckApiChecksums();
         
         UniffiCallbackInterfaceChangeListener.Register();
+        UniffiCallbackInterfaceRequestSigner.Register();
         }
 
     #if NET8_0_OR_GREATER
@@ -941,7 +961,62 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ulong uniffi_aregoland_core_fn_clone_serverline(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_free_serverline(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_constructor_serverline_open(RustBuffer @baseUrl,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_serverline_call(ulong @ptr,RustBuffer @route,RustBuffer @signerId,RustBuffer @path,RustBuffer @query,RustBuffer @body,RustBuffer @publicJwk,RustBuffer @token,ulong @signer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      void uniffi_aregoland_core_fn_init_callback_vtable_changelistener(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceChangeListener*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceRequestSigner*/ @vtable
     );
 
     #if NET8_0_OR_GREATER
@@ -1590,6 +1665,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_serverline_call(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_constructor_appcore_open(
     );
 
@@ -1601,7 +1687,29 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_constructor_serverline_open(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_changelistener_changed(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_requestsigner_sign(
     );
 
     #if NET8_0_OR_GREATER
@@ -1661,15 +1769,33 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serverline_call();
+            if (checksum != 10956) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serverline_call` checksum `10956`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_appcore_open();
             if (checksum != 18170) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_appcore_open` checksum `18170`, library returned `{checksum}`");
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_serverline_open();
+            if (checksum != 34134) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_serverline_open` checksum `34134`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_changelistener_changed();
             if (checksum != 7904) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_changelistener_changed` checksum `7904`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_requestsigner_sign();
+            if (checksum != 5520) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_requestsigner_sign` checksum `5520`, library returned `{checksum}`");
             }
         }
     }
@@ -1703,6 +1829,32 @@ class FfiConverterUInt8: FfiConverter<byte, byte> {
 
     public override void Write(byte value, BigEndianStream stream) {
         stream.WriteByte(value);
+    }
+}
+
+
+
+class FfiConverterUInt16: FfiConverter<ushort, ushort> {
+    public static FfiConverterUInt16 INSTANCE = new FfiConverterUInt16();
+
+    public override ushort Lift(ushort value) {
+        return value;
+    }
+
+    public override ushort Read(BigEndianStream stream) {
+        return stream.ReadUShort();
+    }
+
+    public override ushort Lower(ushort value) {
+        return value;
+    }
+
+    public override int AllocationSize(ushort value) {
+        return 2;
+    }
+
+    public override void Write(ushort value, BigEndianStream stream) {
+        stream.WriteUShort(value);
     }
 }
 
@@ -2048,6 +2200,226 @@ class FfiConverterTypeAppCore: FfiConverter<AppCore, ulong> {
 
 
 
+/// <summary>
+/// The native apps' one way to the server (card 0.133, 4476d): the core's
+/// driver (`transport::net`: rustls with the app's roots and certificate
+/// pins, no proxy, no redirects) and the route table (`transport::api`) —
+/// the app names a route and its fields, the core builds the request, asks
+/// the app's key for the signature and sends it. Blocking: call it off the
+/// main thread. One per server base; calls run one after the other.
+/// </summary>
+internal interface IServerLine {
+    /// <summary>
+    /// One call of the route table. `route`: its name (`eudi-register`);
+    /// `signer_id`: the own device id that signs; `path`: the `{}` segments;
+    /// `query` and `body`: JSON arrays of `[name, value]` pairs in the order
+    /// the app writes them, without the proof fields (the core adds
+    /// signature, stamp and key); `public_jwk`: the self-certifying key to
+    /// send along (JSON text) or none; `token`: the session token where the
+    /// route takes one. A route without a signature never asks `signer`.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    ServerAnswer Call(string @route, string @signerId, string[] @path, string @query, string @body, string? @publicJwk, string? @token, RequestSigner @signer);
+}
+/// <summary>
+/// The native apps' one way to the server (card 0.133, 4476d): the core's
+/// driver (`transport::net`: rustls with the app's roots and certificate
+/// pins, no proxy, no redirects) and the route table (`transport::api`) —
+/// the app names a route and its fields, the core builds the request, asks
+/// the app's key for the signature and sends it. Blocking: call it off the
+/// main thread. One per server base; calls run one after the other.
+/// </summary>
+internal class ServerLine : IServerLine, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public ServerLine(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~ServerLine() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_aregoland_core_fn_free_serverline(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_aregoland_core_fn_clone_serverline(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <summary>
+    /// One call of the route table. `route`: its name (`eudi-register`);
+    /// `signer_id`: the own device id that signs; `path`: the `{}` segments;
+    /// `query` and `body`: JSON arrays of `[name, value]` pairs in the order
+    /// the app writes them, without the proof fields (the core adds
+    /// signature, stamp and key); `public_jwk`: the self-certifying key to
+    /// send along (JSON text) or none; `token`: the session token where the
+    /// route takes one. A route without a signature never asks `signer`.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public ServerAnswer Call(string @route, string @signerId, string[] @path, string @query, string @body, string? @publicJwk, string? @token, RequestSigner @signer) {
+        return CallWithPointer(thisPtr => FfiConverterTypeServerAnswer.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serverline_call(thisPtr, FfiConverterString.INSTANCE.Lower(@route), FfiConverterString.INSTANCE.Lower(@signerId), FfiConverterSequenceString.INSTANCE.Lower(@path), FfiConverterString.INSTANCE.Lower(@query), FfiConverterString.INSTANCE.Lower(@body), FfiConverterOptionalString.INSTANCE.Lower(@publicJwk), FfiConverterOptionalString.INSTANCE.Lower(@token), FfiConverterTypeRequestSigner.INSTANCE.Lower(@signer), ref _status)
+)));
+    }
+    
+    
+
+    
+    /// <summary>
+    /// A line to `base_url` (`https://app.aregoland.eu`) with the app's
+    /// roots and pins.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public static ServerLine Open(string @baseUrl) {
+        return new ServerLine(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_constructor_serverline_open(FfiConverterString.INSTANCE.Lower(@baseUrl), ref _status)
+));
+    }
+    
+    
+}
+class FfiConverterTypeServerLine: FfiConverter<ServerLine, ulong> {
+    public static FfiConverterTypeServerLine INSTANCE = new FfiConverterTypeServerLine();
+
+
+    public override ulong Lower(ServerLine value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override ServerLine Lift(ulong value) {
+        return new ServerLine(value);
+    }
+
+    public override ServerLine Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(ServerLine value) {
+        return 8;
+    }
+
+    public override void Write(ServerLine value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// One answer of the server: any status is an answer.
+/// </summary>
+/// <param name="Body">
+/// The body as text (UTF-8, a broken byte replaced): every route of the
+/// table answers JSON or nothing.
+/// </param>
+internal record ServerAnswer (
+    ushort Status, 
+    /// <summary>
+    /// The body as text (UTF-8, a broken byte replaced): every route of the
+    /// table answers JSON or nothing.
+    /// </summary>
+    string Body
+) {
+}
+
+class FfiConverterTypeServerAnswer: FfiConverterRustBuffer<ServerAnswer> {
+    public static FfiConverterTypeServerAnswer INSTANCE = new FfiConverterTypeServerAnswer();
+
+    public override ServerAnswer Read(BigEndianStream stream) {
+        return new ServerAnswer(
+            Status: FfiConverterUInt16.INSTANCE.Read(stream),
+            Body: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ServerAnswer value) {
+        return 0
+            + FfiConverterUInt16.INSTANCE.AllocationSize(value.Status)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Body);
+    }
+
+    public override void Write(ServerAnswer value, BigEndianStream stream) {
+            FfiConverterUInt16.INSTANCE.Write(value.Status, stream);
+            FfiConverterString.INSTANCE.Write(value.Body, stream);
+    }
+}
+
+
+
 
 
 /// <summary>
@@ -2114,6 +2486,25 @@ internal class CoreFault: UniffiException {
         }
     }
     
+    /// <summary>
+    /// The exchange with the server failed: no connection, a certificate
+    /// that is not pinned, a timeout ([`ServerLine`]). Any HTTP status is an
+    /// answer, never this.
+    /// </summary>
+    
+    public class Net : CoreFault {
+        // Members
+        public string @detail;
+
+        // Constructor
+        public Net(
+                string @detail) : base(
+                "@detail" + "=" + @detail) {
+
+            this.@detail = @detail;
+        }
+    }
+    
 
     
 }
@@ -2132,6 +2523,9 @@ class FfiConverterTypeCoreFault : FfiConverterRustBuffer<CoreFault>, CallStatusE
                     FfiConverterString.INSTANCE.Read(stream));
             case 3:
                 return new CoreFault.Store(
+                    FfiConverterString.INSTANCE.Read(stream));
+            case 4:
+                return new CoreFault.Net(
                     FfiConverterString.INSTANCE.Read(stream));
             default:
                 throw new InternalException(String.Format("invalid error value '{0}' in FfiConverterTypeCoreFault.Read()", value));
@@ -2152,6 +2546,10 @@ class FfiConverterTypeCoreFault : FfiConverterRustBuffer<CoreFault>, CallStatusE
             case CoreFault.Store variant_value:
                 return 4
                     + FfiConverterString.INSTANCE.AllocationSize(variant_value.@detail);
+
+            case CoreFault.Net variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.@detail);
             default:
                 throw new InternalException(String.Format("invalid error value '{0}' in FfiConverterTypeCoreFault.AllocationSize()", value));
         }
@@ -2169,6 +2567,10 @@ class FfiConverterTypeCoreFault : FfiConverterRustBuffer<CoreFault>, CallStatusE
                 break;
             case CoreFault.Store variant_value:
                 stream.WriteInt(3);
+                FfiConverterString.INSTANCE.Write(variant_value.@detail, stream);
+                break;
+            case CoreFault.Net variant_value:
+                stream.WriteInt(4);
                 FfiConverterString.INSTANCE.Write(variant_value.@detail, stream);
                 break;
             default:
@@ -2318,6 +2720,191 @@ class FfiConverterTypeChangeListener: FfiConverter<ChangeListener, ulong> {
 
     public override void Write(ChangeListener value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// The app's side of a signed request: it signs `canonical` (the string the
+/// route's rule names, UTF-8) with its device key in the platform key store
+/// and gives back the signature as the server reads it (base64 of the raw
+/// P-256 `r‖s`, as `signData` writes it); `None` when the key would not sign
+/// (gone, locked, the person said no).
+/// </summary>
+internal interface RequestSigner {
+    string? Sign(string @canonical);
+}
+
+class UniffiCallbackInterfaceRequestSigner {
+    static void Sign(ulong @uniffiHandle,RustBuffer @canonical,IntPtr /*RustBuffer*/ @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
+        var handle = @uniffiHandle;
+        try {
+            if (!FfiConverterTypeRequestSigner.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+                throw new InternalException($"No callback in handlemap '{handle}'");
+            }
+            var result =
+            uniffiObject.Sign(
+                FfiConverterString.INSTANCE.Lift(@canonical));
+            unsafe {
+                *(RustBuffer*)uniffiOutReturn = FfiConverterOptionalString.INSTANCE.Lower(result);
+            }
+
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.SUCCESS;
+        }
+        catch (System.Exception e){
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+            try {
+                _uniffi_out_err.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+            }
+            catch {
+            }
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypeRequestSigner.INSTANCE.handleMap.Remove(@handle);
+    }
+
+    static ulong UniffiClone(ulong @handle) {
+        try {
+            if (!FfiConverterTypeRequestSigner.INSTANCE.handleMap.TryGet(@handle, out var obj)) {
+                throw new InternalException($"No callback in handlemap '{@handle}'");
+            }
+            return FfiConverterTypeRequestSigner.INSTANCE.handleMap.Insert(obj);
+        } catch (System.Exception) {
+            return 0; // 0 is never a valid handle; ConcurrentHandleMap starts at 1
+        }
+    }
+    static _UniFFILib.UniffiCallbackInterfaceRequestSignerMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceRequestSignerMethod0(Sign);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+    static _UniFFILib.UniffiCallbackInterfaceClone _callback_interface_clone = new _UniFFILib.UniffiCallbackInterfaceClone(UniffiClone);
+
+    private static GCHandle? _vtablePin;
+
+    public static void Register() {
+        if (_vtablePin.HasValue) return;
+        _UniFFILib.UniffiVTableCallbackInterfaceRequestSigner _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceRequestSigner {
+            @sign = Marshal.GetFunctionPointerForDelegate(_m0),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free),
+            @uniffiClone = Marshal.GetFunctionPointerForDelegate(_callback_interface_clone),
+        };
+
+        // Pin the vtable so the GC never moves it. The GCHandle is intentionally never freed —
+        // this pin must remain valid for the process lifetime.
+        _vtablePin = GCHandle.Alloc(_vtable, GCHandleType.Pinned);
+        _UniFFILib.uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(_vtablePin.Value.AddrOfPinnedObject());
+    }
+}
+
+
+
+
+// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
+class FfiConverterTypeRequestSigner: FfiConverter<RequestSigner, ulong> {
+    public static FfiConverterTypeRequestSigner INSTANCE = new FfiConverterTypeRequestSigner();
+
+    public ConcurrentHandleMap<RequestSigner> handleMap = new ConcurrentHandleMap<RequestSigner>();
+
+    public override ulong Lower(RequestSigner value) {
+        return handleMap.Insert(value);
+    }
+
+    public override RequestSigner Lift(ulong value) {
+        if (handleMap.TryGet(value, out var uniffiCallback)) {
+            return uniffiCallback;
+        } else {
+            throw new InternalException($"No callback in handlemap '{value}'");
+        }
+    }
+
+    public override RequestSigner Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(RequestSigner value) {
+        return 8;
+    }
+
+    public override void Write(RequestSigner value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+
+class FfiConverterOptionalString: FfiConverterRustBuffer<string?> {
+    public static FfiConverterOptionalString INSTANCE = new FfiConverterOptionalString();
+
+    public override string? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterString.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(string? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterString.INSTANCE.AllocationSize((string)value);
+        }
+    }
+
+    public override void Write(string? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterString.INSTANCE.Write((string)value, stream);
+        }
+    }
+}
+
+
+
+
+class FfiConverterSequenceString: FfiConverterRustBuffer<string[]> {
+    public static FfiConverterSequenceString INSTANCE = new FfiConverterSequenceString();
+
+    public override string[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new string[length];
+        var readFn = FfiConverterString.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(string[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterString.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(string[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterString.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
     }
 }
 #pragma warning restore 8625

@@ -441,6 +441,22 @@ fileprivate struct FfiConverterUInt8: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
+    typealias FfiType = UInt16
+    typealias SwiftType = UInt16
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt16 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
     typealias FfiType = UInt64
     typealias SwiftType = UInt64
@@ -743,6 +759,241 @@ public func FfiConverterTypeAppCore_lower(_ value: AppCore) -> UInt64 {
 
 
 
+
+
+/**
+ * The native apps' one way to the server (card 0.133, 4476d): the core's
+ * driver (`transport::net`: rustls with the app's roots and certificate
+ * pins, no proxy, no redirects) and the route table (`transport::api`) —
+ * the app names a route and its fields, the core builds the request, asks
+ * the app's key for the signature and sends it. Blocking: call it off the
+ * main thread. One per server base; calls run one after the other.
+ */
+public protocol ServerLineProtocol: AnyObject, Sendable {
+    
+    /**
+     * One call of the route table. `route`: its name (`eudi-register`);
+     * `signer_id`: the own device id that signs; `path`: the `{}` segments;
+     * `query` and `body`: JSON arrays of `[name, value]` pairs in the order
+     * the app writes them, without the proof fields (the core adds
+     * signature, stamp and key); `public_jwk`: the self-certifying key to
+     * send along (JSON text) or none; `token`: the session token where the
+     * route takes one. A route without a signature never asks `signer`.
+     */
+    func call(route: String, signerId: String, path: [String], query: String, body: String, publicJwk: String?, token: String?, signer: RequestSigner) throws  -> ServerAnswer
+    
+}
+/**
+ * The native apps' one way to the server (card 0.133, 4476d): the core's
+ * driver (`transport::net`: rustls with the app's roots and certificate
+ * pins, no proxy, no redirects) and the route table (`transport::api`) —
+ * the app names a route and its fields, the core builds the request, asks
+ * the app's key for the signature and sends it. Blocking: call it off the
+ * main thread. One per server base; calls run one after the other.
+ */
+open class ServerLine: ServerLineProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aregoland_core_fn_clone_serverline(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aregoland_core_fn_free_serverline(handle, $0) }
+    }
+
+    
+    /**
+     * A line to `base_url` (`https://app.aregoland.eu`) with the app's
+     * roots and pins.
+     */
+public static func `open`(baseUrl: String)throws  -> ServerLine  {
+    return try  FfiConverterTypeServerLine_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_constructor_serverline_open(
+        FfiConverterString.lower(baseUrl),$0
+    )
+})
+}
+    
+
+    
+    /**
+     * One call of the route table. `route`: its name (`eudi-register`);
+     * `signer_id`: the own device id that signs; `path`: the `{}` segments;
+     * `query` and `body`: JSON arrays of `[name, value]` pairs in the order
+     * the app writes them, without the proof fields (the core adds
+     * signature, stamp and key); `public_jwk`: the self-certifying key to
+     * send along (JSON text) or none; `token`: the session token where the
+     * route takes one. A route without a signature never asks `signer`.
+     */
+open func call(route: String, signerId: String, path: [String], query: String, body: String, publicJwk: String?, token: String?, signer: RequestSigner)throws  -> ServerAnswer  {
+    return try  FfiConverterTypeServerAnswer_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_serverline_call(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(route),
+        FfiConverterString.lower(signerId),
+        FfiConverterSequenceString.lower(path),
+        FfiConverterString.lower(query),
+        FfiConverterString.lower(body),
+        FfiConverterOptionString.lower(publicJwk),
+        FfiConverterOptionString.lower(token),
+        FfiConverterCallbackInterfaceRequestSigner_lower(signer),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeServerLine: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = ServerLine
+
+    public static func lift(_ handle: UInt64) throws -> ServerLine {
+        return ServerLine(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: ServerLine) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ServerLine {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ServerLine, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServerLine_lift(_ handle: UInt64) throws -> ServerLine {
+    return try FfiConverterTypeServerLine.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServerLine_lower(_ value: ServerLine) -> UInt64 {
+    return FfiConverterTypeServerLine.lower(value)
+}
+
+
+
+
+/**
+ * One answer of the server: any status is an answer.
+ */
+public struct ServerAnswer: Equatable, Hashable {
+    public var status: UInt16
+    /**
+     * The body as text (UTF-8, a broken byte replaced): every route of the
+     * table answers JSON or nothing.
+     */
+    public var body: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(status: UInt16, 
+        /**
+         * The body as text (UTF-8, a broken byte replaced): every route of the
+         * table answers JSON or nothing.
+         */body: String) {
+        self.status = status
+        self.body = body
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ServerAnswer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeServerAnswer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ServerAnswer {
+        return
+            try ServerAnswer(
+                status: FfiConverterUInt16.read(from: &buf), 
+                body: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ServerAnswer, into buf: inout [UInt8]) {
+        FfiConverterUInt16.write(value.status, into: &buf)
+        FfiConverterString.write(value.body, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServerAnswer_lift(_ buf: RustBuffer) throws -> ServerAnswer {
+    return try FfiConverterTypeServerAnswer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServerAnswer_lower(_ value: ServerAnswer) -> RustBuffer {
+    return FfiConverterTypeServerAnswer.lower(value)
+}
+
+
 /**
  * Why a call into the core did not go through. The same three kinds the
  * web's adapter reads from the WebAssembly face's error text.
@@ -768,6 +1019,13 @@ public enum CoreFault: Swift.Error, Equatable, Hashable, Foundation.LocalizedErr
      * open with the seal key, the disk is full.
      */
     case Store(detail: String
+    )
+    /**
+     * The exchange with the server failed: no connection, a certificate
+     * that is not pinned, a timeout ([`ServerLine`]). Any HTTP status is an
+     * answer, never this.
+     */
+    case Net(detail: String
     )
 
     
@@ -807,6 +1065,9 @@ public struct FfiConverterTypeCoreFault: FfiConverterRustBuffer {
         case 3: return .Store(
             detail: try FfiConverterString.read(from: &buf)
             )
+        case 4: return .Net(
+            detail: try FfiConverterString.read(from: &buf)
+            )
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -831,6 +1092,11 @@ public struct FfiConverterTypeCoreFault: FfiConverterRustBuffer {
         
         case let .Store(detail):
             writeInt(&buf, Int32(3))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .Net(detail):
+            writeInt(&buf, Int32(4))
             FfiConverterString.write(detail, into: &buf)
             
         }
@@ -980,6 +1246,186 @@ public func FfiConverterCallbackInterfaceChangeListener_lower(_ v: ChangeListene
     return FfiConverterCallbackInterfaceChangeListener.lower(v)
 }
 
+
+
+
+/**
+ * The app's side of a signed request: it signs `canonical` (the string the
+ * route's rule names, UTF-8) with its device key in the platform key store
+ * and gives back the signature as the server reads it (base64 of the raw
+ * P-256 `r‖s`, as `signData` writes it); `None` when the key would not sign
+ * (gone, locked, the person said no).
+ */
+public protocol RequestSigner: AnyObject, Sendable {
+    
+    func sign(canonical: String)  -> String?
+    
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceRequestSigner {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // This creates 1-element array, since this seems to be the only way to construct a const
+    // pointer that we can pass to the Rust code.
+    static let vtable: [UniffiVTableCallbackInterfaceRequestSigner] = [UniffiVTableCallbackInterfaceRequestSigner(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceRequestSigner.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface RequestSigner: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceRequestSigner.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface RequestSigner: handle missing in uniffiClone")
+            }
+        },
+        sign: { (
+            uniffiHandle: UInt64,
+            canonical: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> String? in
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceRequestSigner.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.sign(
+                     canonical: try FfiConverterString.lift(canonical)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionString.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )]
+}
+
+private func uniffiCallbackInitRequestSigner() {
+    uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(UniffiCallbackInterfaceRequestSigner.vtable)
+}
+
+// FfiConverter protocol for callback interfaces
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterCallbackInterfaceRequestSigner {
+    fileprivate static let handleMap = UniffiHandleMap<RequestSigner>()
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+extension FfiConverterCallbackInterfaceRequestSigner : FfiConverter {
+    typealias SwiftType = RequestSigner
+    typealias FfiType = UInt64
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lift(_ handle: UInt64) throws -> SwiftType {
+        try handleMap.get(handle: handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lower(_ v: SwiftType) -> UInt64 {
+        return handleMap.insert(obj: v)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(v))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceRequestSigner_lift(_ handle: UInt64) throws -> RequestSigner {
+    return try FfiConverterCallbackInterfaceRequestSigner.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceRequestSigner_lower(_ v: RequestSigner) -> UInt64 {
+    return FfiConverterCallbackInterfaceRequestSigner.lower(v)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
+    typealias SwiftType = String?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]
+
+    public static func write(_ value: [String], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [String]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
 private enum InitializationResult {
     case ok
     case contractVersionMismatch
@@ -1013,14 +1459,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_unsubscribe() != 18716) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_serverline_call() != 10956) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_constructor_appcore_open() != 18170) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_constructor_serverline_open() != 34134) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_changelistener_changed() != 7904) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_requestsigner_sign() != 5520) {
+        return InitializationResult.apiChecksumMismatch
+    }
 
     uniffiCallbackInitChangeListener()
+    uniffiCallbackInitRequestSigner()
     return InitializationResult.ok
 }()
 

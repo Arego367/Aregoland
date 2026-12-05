@@ -13,6 +13,8 @@ package eu.aregoland.bindingssmoke
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
 import eu.aregoland.core.CoreFault
+import eu.aregoland.core.RequestSigner
+import eu.aregoland.core.ServerLine
 import java.io.File
 import kotlin.system.exitProcess
 
@@ -82,6 +84,24 @@ fun main(args: Array<String>) {
     try {
         AppCore.open(path, ByteArray(31), "test").close(); fail("a seal key of 31 bytes opened the profile")
     } catch (e: CoreFault.Format) { }
+
+    // The server face (4476d): the core asks the app's signer through the
+    // callback; a signer that says no stops the call before anything is sent
+    // (nobody listens on port 9: a sent call would answer CoreFault.Net).
+    var asked: String? = null
+    val line = ServerLine.open("http://127.0.0.1:9")
+    try {
+        line.call(
+            "eudi-register", "smoke-device", emptyList(), "[]", "[[\"device_id\",\"smoke-device\"],[\"eudi_hash\",\"h\"]]", null, null,
+            object : RequestSigner { override fun sign(canonical: String): String? { asked = canonical; return null } },
+        )
+        fail("a call went on without a signature")
+    } catch (e: CoreFault.Refused) {
+        if (e.rule != "sign") fail("the refused signature answered rule ${e.rule}")
+    }
+    if (asked?.contains("smoke-device") != true) fail("the signer was not asked for the canonical string (got $asked)")
+    try { line.call("no-such-route", "d", emptyList(), "[]", "[]", null, null, object : RequestSigner { override fun sign(canonical: String): String? = null }); fail("an unknown route went through") } catch (e: CoreFault.Format) { }
+    line.close()
 
     core = AppCore.open(path, key, "test")
     for (r in table) check(core, r, null, "after reopening")

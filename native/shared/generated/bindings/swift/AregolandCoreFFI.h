@@ -250,6 +250,13 @@ typedef void (*UniffiCallbackInterfaceChangeListenerMethod0)(uint64_t, uint8_t, 
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_REQUEST_SIGNER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_REQUEST_SIGNER_METHOD0
+typedef void (*UniffiCallbackInterfaceRequestSignerMethod0)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_CHANGE_LISTENER
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_CHANGE_LISTENER
 typedef struct UniffiVTableCallbackInterfaceChangeListener {
@@ -257,6 +264,15 @@ typedef struct UniffiVTableCallbackInterfaceChangeListener {
     UniffiCallbackInterfaceClone _Nonnull uniffiClone;
     UniffiCallbackInterfaceChangeListenerMethod0 _Nonnull changed;
 } UniffiVTableCallbackInterfaceChangeListener;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_REQUEST_SIGNER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_REQUEST_SIGNER
+typedef struct UniffiVTableCallbackInterfaceRequestSigner {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceRequestSignerMethod0 _Nonnull sign;
+} UniffiVTableCallbackInterfaceRequestSigner;
 
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_APPCORE
@@ -304,9 +320,34 @@ uint64_t uniffi_aregoland_core_fn_method_appcore_subscribe(uint64_t ptr, uint64_
 void uniffi_aregoland_core_fn_method_appcore_unsubscribe(uint64_t ptr, uint64_t id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERLINE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERLINE
+uint64_t uniffi_aregoland_core_fn_clone_serverline(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_SERVERLINE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_SERVERLINE
+void uniffi_aregoland_core_fn_free_serverline(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_SERVERLINE_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_SERVERLINE_OPEN
+uint64_t uniffi_aregoland_core_fn_constructor_serverline_open(RustBuffer base_url, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERLINE_CALL
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERLINE_CALL
+RustBuffer uniffi_aregoland_core_fn_method_serverline_call(uint64_t ptr, RustBuffer route, RustBuffer signer_id, RustBuffer path, RustBuffer query, RustBuffer body, RustBuffer public_jwk, RustBuffer token, uint64_t signer, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_INIT_CALLBACK_VTABLE_CHANGELISTENER
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_INIT_CALLBACK_VTABLE_CHANGELISTENER
 void uniffi_aregoland_core_fn_init_callback_vtable_changelistener(const UniffiVTableCallbackInterfaceChangeListener* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_INIT_CALLBACK_VTABLE_REQUESTSIGNER
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_INIT_CALLBACK_VTABLE_REQUESTSIGNER
+void uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(const UniffiVTableCallbackInterfaceRequestSigner* _Nonnull vtable
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_AREGOLAND_CORE_RUSTBUFFER_ALLOC
@@ -605,15 +646,33 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_unsubscribe(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERLINE_CALL
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERLINE_CALL
+uint16_t uniffi_aregoland_core_checksum_method_serverline_call(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_APPCORE_OPEN
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_APPCORE_OPEN
 uint16_t uniffi_aregoland_core_checksum_constructor_appcore_open(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_SERVERLINE_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_SERVERLINE_OPEN
+uint16_t uniffi_aregoland_core_checksum_constructor_serverline_open(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_CHANGELISTENER_CHANGED
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_CHANGELISTENER_CHANGED
 uint16_t uniffi_aregoland_core_checksum_method_changelistener_changed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_REQUESTSIGNER_SIGN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_REQUESTSIGNER_SIGN
+uint16_t uniffi_aregoland_core_checksum_method_requestsigner_sign(void
     
 );
 #endif

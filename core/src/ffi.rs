@@ -35,6 +35,10 @@ pub enum CoreFault {
     /// The profile store failed: the file cannot be opened, a value does not
     /// open with the seal key, the disk is full.
     Store { detail: String },
+    /// The exchange with the server failed: no connection, a certificate
+    /// that is not pinned, a timeout ([`ServerLine`]). Any HTTP status is an
+    /// answer, never this.
+    Net { detail: String },
 }
 
 impl std::fmt::Display for CoreFault {
@@ -43,6 +47,7 @@ impl std::fmt::Display for CoreFault {
             CoreFault::Refused { rule } => write!(f, "refused: {rule}"),
             CoreFault::Format { detail } => write!(f, "format: {detail}"),
             CoreFault::Store { detail } => write!(f, "store: {detail}"),
+            CoreFault::Net { detail } => write!(f, "net: {detail}"),
         }
     }
 }
@@ -186,5 +191,157 @@ impl AppCore {
 
     pub fn unsubscribe(&self, id: u64) {
         self.listeners.lock().unwrap_or_else(|p| p.into_inner()).retain(|(i, _)| *i != id);
+    }
+}
+
+// ── the server (4476d) ──────────────────────────────────────────────────────
+
+/// The app's side of a signed request: it signs `canonical` (the string the
+/// route's rule names, UTF-8) with its device key in the platform key store
+/// and gives back the signature as the server reads it (base64 of the raw
+/// P-256 `r‖s`, as `signData` writes it); `None` when the key would not sign
+/// (gone, locked, the person said no).
+#[uniffi::export(callback_interface)]
+pub trait RequestSigner: Send + Sync {
+    fn sign(&self, canonical: String) -> Option<String>;
+}
+
+/// One answer of the server: any status is an answer.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ServerAnswer {
+    pub status: u16,
+    /// The body as text (UTF-8, a broken byte replaced): every route of the
+    /// table answers JSON or nothing.
+    pub body: String,
+}
+
+/// The native apps' one way to the server (card 0.133, 4476d): the core's
+/// driver (`transport::net`: rustls with the app's roots and certificate
+/// pins, no proxy, no redirects) and the route table (`transport::api`) —
+/// the app names a route and its fields, the core builds the request, asks
+/// the app's key for the signature and sends it. Blocking: call it off the
+/// main thread. One per server base; calls run one after the other.
+#[derive(uniffi::Object)]
+pub struct ServerLine {
+    net: crate::transport::net::Net,
+    rt: tokio::runtime::Runtime,
+}
+
+fn field_list(text: &str, what: &str) -> Result<Vec<(String, serde_json::Value)>, CoreFault> {
+    // An array of [name, value] pairs: the order is the request's (a JSON
+    // object would lose it — the core's serde_json sorts members).
+    let v = json(text, what)?;
+    let list = v.as_array().ok_or_else(|| format(format!("{what} is no array of [name, value] pairs")))?;
+    list.iter()
+        .map(|p| match p.as_array().map(Vec::as_slice) {
+            Some([serde_json::Value::String(n), v]) => Ok((n.clone(), v.clone())),
+            _ => Err(format(format!("{what}: {p} is no [name, value] pair"))),
+        })
+        .collect()
+}
+
+#[uniffi::export]
+impl ServerLine {
+    /// A line to `base_url` (`https://app.aregoland.eu`) with the app's
+    /// roots and pins.
+    #[uniffi::constructor]
+    pub fn open(base_url: String) -> Result<Arc<ServerLine>, CoreFault> {
+        let net = crate::transport::net::Net::new(&base_url).map_err(|e| CoreFault::Net { detail: e.to_string() })?;
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| CoreFault::Net { detail: format!("no runtime: {e}") })?;
+        Ok(Arc::new(ServerLine { net, rt }))
+    }
+
+    /// One call of the route table. `route`: its name (`eudi-register`);
+    /// `signer_id`: the own device id that signs; `path`: the `{}` segments;
+    /// `query` and `body`: JSON arrays of `[name, value]` pairs in the order
+    /// the app writes them, without the proof fields (the core adds
+    /// signature, stamp and key); `public_jwk`: the self-certifying key to
+    /// send along (JSON text) or none; `token`: the session token where the
+    /// route takes one. A route without a signature never asks `signer`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn call(
+        &self,
+        route: String,
+        signer_id: String,
+        path: Vec<String>,
+        query: String,
+        body: String,
+        public_jwk: Option<String>,
+        token: Option<String>,
+        signer: Box<dyn RequestSigner>,
+    ) -> Result<ServerAnswer, CoreFault> {
+        use crate::transport::api;
+        let r = api::route(&route).ok_or_else(|| format(format!("no route {route:?}")))?;
+        let mut call = api::Call::new(r, &signer_id);
+        call.path = path;
+        call.query = field_list(&query, "the query")?
+            .into_iter()
+            .map(|(k, v)| match v {
+                serde_json::Value::String(s) => Ok((k, s)),
+                other => Err(format(format!("query value {k:?} is no text: {other}"))),
+            })
+            .collect::<Result<_, _>>()?;
+        call.body = field_list(&body, "the body")?;
+        if let Some(j) = public_jwk {
+            call.public_jwk = Some(json(&j, "the public key")?);
+        }
+        let prepared = api::prepare(&call, crate::transport::net::now_ms()).map_err(|e| format(format!("{e:?}")))?;
+        let signature = match prepared.canonical.clone() {
+            None => None,
+            Some(c) => Some(signer.sign(c).ok_or_else(|| CoreFault::Refused { rule: "sign".into() })?),
+        };
+        let req = prepared.finish(signature.as_deref(), token.as_deref());
+        let resp = self.rt.block_on(self.net.request(req)).map_err(|e| CoreFault::Net { detail: e.to_string() })?;
+        Ok(ServerAnswer { status: resp.status, body: String::from_utf8_lossy(&resp.body).into_owned() })
+    }
+}
+
+#[cfg(test)]
+mod server_tests {
+    use super::*;
+
+    #[test]
+    fn fields_keep_their_order() {
+        let f = field_list(r#"[["z",1],["a","x"],["m",{"k":true}]]"#, "the body").unwrap();
+        let names: Vec<&str> = f.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["z", "a", "m"]);
+        assert_eq!(f[1].1, serde_json::json!("x"));
+    }
+
+    #[test]
+    fn fields_refuse_other_shapes() {
+        for bad in [r#"{"a":1}"#, r#"[["a"]]"#, r#"[[1,2]]"#, r#"[["a",1,2]]"#, "nope"] {
+            assert!(matches!(field_list(bad, "the body"), Err(CoreFault::Format { .. })), "{bad}");
+        }
+    }
+
+    struct NoSign;
+    impl RequestSigner for NoSign {
+        fn sign(&self, _: String) -> Option<String> {
+            None
+        }
+    }
+
+    #[test]
+    fn unknown_routes_and_refused_signatures_never_send() {
+        // A base nobody listens on: a call that got as far as sending would
+        // answer Net, never Format or Refused.
+        let line = ServerLine::open("http://127.0.0.1:9".into()).unwrap();
+        let r = line.call("no-such-route".into(), "d".into(), vec![], "[]".into(), "[]".into(), None, None, Box::new(NoSign));
+        assert!(matches!(r, Err(CoreFault::Format { .. })), "{r:?}");
+        let r = line.call(
+            "eudi-register".into(),
+            "d".into(),
+            vec![],
+            "[]".into(),
+            r#"[["device_id","d"],["eudi_hash","h"]]"#.into(),
+            None,
+            None,
+            Box::new(NoSign),
+        );
+        assert_eq!(r, Err(CoreFault::Refused { rule: "sign".into() }));
     }
 }
