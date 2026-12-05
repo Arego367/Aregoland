@@ -317,7 +317,7 @@ import { loadDaysConfig, saveDaysConfig } from '@/app/lib/days-config';
 import { computeRollingDates, computeRollingDatesBefore, toDateStr } from '@/app/lib/calendar-grid';
 import { buildDoneTaskCalendarEvents, isDoneTaskEventId, parseDoneTaskEventId } from '@/app/lib/calendar-done-tasks-bridge';
 import { DatePickerSheet, PICKER_WEEK_ROWS } from '@/app/components/DateTimePickers';
-import { createRoot } from 'react-dom/client';
+import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { AdaptiveSheet, CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import type { ModuleGearId } from '@/app/components/AppHeader';
 import { Smile } from 'lucide-react';
@@ -1836,10 +1836,7 @@ const timetablePdfDates = scenarioOf({
       await ctx.step('rows', async () => {
         // 0.1.38: the list form's row with a second line and a value — what the
         // check list „Aus dem PDF gelesen" shows (name, kind, date; present grey).
-        const probe = document.createElement('div');
-        probe.style.cssText = 'position:fixed;left:-10000px;top:0;width:360px;visibility:hidden';
-        document.body.appendChild(probe);
-        const root = createRoot(probe);
+        const { host: probe, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:360px;visibility:hidden');
         let picked: string[] = ['a'];
         try {
           flushSync(() => root.render(createElement(MultiSelect<string>, {
@@ -1860,7 +1857,7 @@ const timetablePdfDates = scenarioOf({
           if (rows[0].getBoundingClientRect().height < 44) throw new Error(`Zeile nur ${rows[0].getBoundingClientRect().height} px hoch`);
           flushSync(() => rows[0].click());
           if (picked.length !== 0) throw new Error('ein Tipp auf die Zeile nimmt den Haken nicht weg');
-        } finally { root.unmount(); probe.remove(); }
+        } finally { done(); }
       });
       await ctx.step('refused', async () => {
         let reason = '';
@@ -3796,10 +3793,7 @@ const alltagBar = scenarioOf({
     await ctx.step('tabs', async () => {
       const names = [i18n.t('calendar.month'), i18n.t('calendar.viewWeek'), i18n.t('calendar.viewDay')];
       if (names[1] !== 'Woche' || names[2] !== 'Tag') throw new Error(`die Reiter heißen „${names.join('", „')}"`);
-      const probe = document.createElement('div');
-      probe.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden';
-      document.body.appendChild(probe);
-      const root = createRoot(probe);
+      const { host: probe, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;visibility:hidden');
       try {
         flushSync(() => root.render(createElement(Tabs<string>, {
           size: 'compact', symbolsOnly: true, ariaLabel: i18n.t('calendar.viewTabs'), value: 'day', onChange: () => {},
@@ -3817,7 +3811,7 @@ const alltagBar = scenarioOf({
           if ((tab.textContent ?? '').trim()) throw new Error(`„${names[i]}" zeigt Text „${tab.textContent?.trim()}"`);
         });
         if (tabs[2].getAttribute('aria-selected') !== 'true') throw new Error('„Tag" ist nicht gewählt');
-      } finally { root.unmount(); probe.remove(); }
+      } finally { done(); }
     });
     await ctx.step('date', async () => {
       const a = new Date(2026, 9, 30);
@@ -3861,9 +3855,7 @@ const alltagBar = scenarioOf({
       const tagMit = barLadder('de', 'day', at).filter((r) => r.arrows).map((r) => r.label);
       if (tagMit.includes('30.10.')) throw new Error('Tag: die Zahlenform steht mit Pfeilen');
       // 4927o: in Monat the date opens twelve month tiles of the year.
-      const sheetHost = document.createElement('div');
-      document.body.appendChild(sheetHost);
-      const sheetRoot = createRoot(sheetHost);
+      const { root: sheetRoot, done: sheetDone } = probeRoot(ctx.signal);
       try {
         flushSync(() => sheetRoot.render(createElement(DatePickerSheet, {
           open: true, onClose: () => {}, value: '2026-10-30', onPick: () => {}, ariaLabel: 'Prüf-Monatswahl', pickMonth: true,
@@ -3880,7 +3872,7 @@ const alltagBar = scenarioOf({
         for (const name of [i18n.t('common.previousYear'), i18n.t('common.nextYear')]) {
           if (!dialog.querySelector(`button[aria-label="${name}"]`)) throw new Error(`kein Knopf „${name}"`);
         }
-      } finally { sheetRoot.unmount(); sheetHost.remove(); }
+      } finally { sheetDone(); }
     });
   },
 });
@@ -3900,11 +3892,8 @@ const alltagWheel = scenarioOf({
   async run(ctx) {
     const quiet = () => new Promise((r) => setTimeout(r, 320));
     const mount = (rolls: boolean) => {
-      const host = document.createElement('div');
-      host.style.cssText = 'position:fixed;left:-10000px;top:0;width:320px;height:400px;visibility:hidden';
-      document.body.appendChild(host);
+      const { host, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:320px;height:400px;visibility:hidden');
       const got: number[] = [];
-      const root = createRoot(host);
       flushSync(() => root.render(createElement(SwipeArea, {
         style: { height: '400px', display: 'flex', flexDirection: 'column' },
         onSwipe: (d: -1 | 1) => { got.push(d); },
@@ -3919,7 +3908,7 @@ const alltagWheel = scenarioOf({
         at(name).dispatchEvent(e);
         return e.defaultPrevented;
       };
-      return { got, turn, done: () => { root.unmount(); host.remove(); } };
+      return { got, turn, done };
     };
     await ctx.step('plain', async () => {
       const m = mount(false);
@@ -9111,12 +9100,9 @@ const buttonNames = scenarioOf({
       return null;
     };
     const rendered = (element: ReactElement) => {
-      const probe = document.createElement('div');
-      probe.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden';
-      document.body.appendChild(probe);
-      const root = createRoot(probe);
+      const { host: probe, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;visibility:hidden');
       flushSync(() => root.render(element));
-      return { probe, done: () => { root.unmount(); probe.remove(); } };
+      return { probe, done };
     };
     const expectName = (probe: HTMLElement, selector: string, want: string) => {
       const b = probe.querySelector(selector);
@@ -9167,10 +9153,7 @@ const updateReady = scenarioOf({
   timeoutMs: 10_000,
   async run(ctx) {
     let restarts = 0;
-    const probe = document.createElement('div');
-    probe.style.cssText = 'position:fixed;left:-10000px;top:0;width:320px;visibility:hidden';
-    document.body.appendChild(probe);
-    const root = createRoot(probe);
+    const { host: probe, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:320px;visibility:hidden');
     const entry = () => probe.querySelector('[data-banner-entry="update-ready"]');
     const restartButton = () => [...probe.querySelectorAll('button')].find((b) => !b.hasAttribute('aria-label')) as HTMLButtonElement | undefined;
     try {
@@ -9222,8 +9205,7 @@ const updateReady = scenarioOf({
         if (!probe.querySelector(`button[aria-label="${i18n.t('version.updateReadyDismissAria')}"]`)) throw new Error('kein Kreuz');
       });
     } finally {
-      root.unmount();
-      probe.remove();
+      done();
     }
   },
 });
@@ -9273,10 +9255,7 @@ const selectTouch = scenarioOf({
   id: 'connection.select-touch',
   timeoutMs: 10_000,
   async run(ctx) {
-    const probe = document.createElement('div');
-    probe.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden';
-    document.body.appendChild(probe);
-    const root = createRoot(probe);
+    const { host: probe, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;visibility:hidden');
     const draw = () => flushSync(() => root.render(createElement(SelectField<string>, {
       value: 'a', onChange: () => {}, ariaLabel: 'Testlauf',
       options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }],
@@ -9317,8 +9296,7 @@ const selectTouch = scenarioOf({
         if (!open()) throw new Error('ein Mausdruck hat das Feld nicht geöffnet');
       });
     } finally {
-      root.unmount();
-      probe.remove();
+      done();
     }
   },
 });
@@ -9339,9 +9317,9 @@ const dialogCentre = scenarioOf({
   timeoutMs: 25_000,
   async run(ctx) {
     const MARK = 'testlauf-dialog-centre';
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-    const root = createRoot(host);
+    // 5903: a hang here (kind2 hidden, no frames) left this sheet open on the
+    // screen; the root now goes with the run's abort.
+    const { root, done } = probeRoot(ctx.signal);
     const px = (name: string) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
     const surface = () => {
       const el = document.querySelector(`.${MARK}`);
@@ -9368,7 +9346,11 @@ const dialogCentre = scenarioOf({
         Promise.allSettled(running.map((a) => a.finished)),
         new Promise((r) => setTimeout(r, 5_000)),
       ]);
-      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      // 5903: a hidden window draws no frames — never wait for one unbounded.
+      await Promise.race([
+        new Promise((r) => requestAnimationFrame(() => r(null))),
+        new Promise((r) => setTimeout(r, 1_000)),
+      ]);
     };
     const still = (el: HTMLElement) => {
       const cs = getComputedStyle(el);
@@ -9436,8 +9418,7 @@ const dialogCentre = scenarioOf({
         }
       });
     } finally {
-      root.unmount();
-      host.remove();
+      done();
     }
   },
 });
@@ -13093,11 +13074,7 @@ const nearViewProbe = scenarioOf({
   id: 'connection.near-view',
   timeoutMs: 20_000,
   async run(ctx) {
-    const host = document.createElement('div');
-    host.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:400px;overflow-y:auto;opacity:0;pointer-events:none;z-index:-1';
-    host.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(host);
-    const root = createRoot(host);
+    const { host, root, done } = probeRoot(ctx.signal, 'position:fixed;left:0;top:0;width:320px;height:400px;overflow-y:auto;opacity:0;pointer-events:none;z-index:-1', { 'aria-hidden': 'true' });
     const frames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))));
     // 4708: on a busy phone the observer's answer and the re-render it wakes
     // can come later than two frames — wait for what is asked, up to 4 s,
@@ -13169,8 +13146,7 @@ const nearViewProbe = scenarioOf({
         if (!host.querySelector('[data-probe-msg="m3"]')) throw new Error('der Sprung zu Nachricht 3 hat sie nicht gezeichnet');
       });
     } finally {
-      root.unmount();
-      host.remove();
+      done();
     }
   },
 });
@@ -13195,11 +13171,7 @@ const readingListProbe = scenarioOf({
   id: 'connection.reading-list',
   timeoutMs: 30_000,
   async run(ctx) {
-    const host = document.createElement('div');
-    host.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:400px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1';
-    host.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(host);
-    const root = createRoot(host);
+    const { host, root, done } = probeRoot(ctx.signal, 'position:fixed;left:0;top:0;width:320px;height:400px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1', { 'aria-hidden': 'true' });
     let setReading: (v: boolean) => void = () => {};
     const List = () => {
       const [reading, set] = useState(false);
@@ -13256,8 +13228,7 @@ const readingListProbe = scenarioOf({
         if (!host.querySelector('[data-probe-list]')) throw new Error('das späte Ende ersetzt den Hinweis nicht');
       });
     } finally {
-      root.unmount();
-      host.remove();
+      done();
     }
   },
 });
@@ -13584,15 +13555,13 @@ const moduleGear = scenarioOf({
       kreis: 'Kreis einstellen', spaces: 'Haus einstellen', world: 'Welt einstellen', cloud: 'Wolke einstellen', cooking: 'Kochen einstellen',
     };
     const offScreen = () => {
-      const probe = document.createElement('div');
-      probe.style.cssText = 'position:fixed;left:-10000px;top:0;width:390px;visibility:hidden';
-      document.body.appendChild(probe);
-      return { probe, root: createRoot(probe) };
+      const { host: probe, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:390px;visibility:hidden');
+      return { probe, root, done };
     };
     const nav = { onOpenProfile: () => {}, onOpenQRCode: () => {}, onOpenSettings: () => {} };
     await ctx.step('gears', async () => {
       for (const module of Object.keys(names) as ModuleGearId[]) {
-        const { probe, root } = offScreen();
+        const { probe, root, done } = offScreen();
         try {
           let opened = 0;
           flushSync(() => root.render(createElement(AppHeader, {
@@ -13610,21 +13579,21 @@ const moduleGear = scenarioOf({
           if (before !== gear) throw new Error(`${module}: das Zahnrad steht nicht direkt vor dem Profilbild`);
           gear.click();
           if (opened !== 1) throw new Error(`${module}: ein Tipp auf das Zahnrad öffnet die Einstellungen nicht`);
-        } finally { root.unmount(); probe.remove(); }
+        } finally { done(); }
       }
     });
     await ctx.step('none', async () => {
-      const { probe, root } = offScreen();
+      const { probe, root, done } = offScreen();
       try {
         flushSync(() => root.render(createElement(AppHeader, { title: 'Prüfkopf', onBack: () => {}, ...nav })));
         if (probe.querySelector('[data-module-gear]')) throw new Error('ein Kopf ohne Zahnrad zeigt doch eins');
-      } finally { root.unmount(); probe.remove(); }
+      } finally { done(); }
     });
     await ctx.step('cooking', async () => {
       // Kochen reads card 14 on mount; it lives in the cards module (5231).
       await whenCards();
       const { default: CookingScreen } = await import('@/app/components/CookingScreen');
-      const { probe, root } = offScreen();
+      const { probe, root, done } = offScreen();
       probe.style.height = '800px';
       try {
         flushSync(() => root.render(createElement(CookingScreen, { onBack: () => {}, ...nav })));
@@ -13633,7 +13602,7 @@ const moduleGear = scenarioOf({
         if (gears.length !== 1) throw new Error(`Kochen zeigt ${gears.length} Zahnräder statt einem`);
         if (!gears[0].closest('header')) throw new Error('das Zahnrad von Kochen steht nicht im Kopf');
         if (!probe.querySelector('header [data-module-gear="cooking"]')) throw new Error('der Kopf von Kochen trägt sein Zahnrad nicht');
-      } finally { root.unmount(); probe.remove(); }
+      } finally { done(); }
     });
   },
 });
