@@ -266,6 +266,8 @@ import {
   rotateAndDistributeOwnSenderKey,
 } from "@/app/lib/sender-key-distribution";
 import { askForMissingSenderKeys, forgetSenderKeyAsk } from "@/app/lib/sender-key-ask";
+import { ChannelJoinRetry, isChannelAccessDenied } from "@/app/lib/channel-join-retry";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 import {
   runMlsBootstrapForSpace,
   reconcileMlsMembershipForSpace,
@@ -6395,6 +6397,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
         const roomId = `space-chat:${channel.spaceId}:${channel.id}`;
         const ws = new WebSocket(signalingWsUrl());
+        // 5923: a join refused for the reading right is asked again — the
+        // founder's reader list may still be catching up with a role change.
+        const joinRetry = new ChannelJoinRetry(() => {
+          if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "join", roomId }));
+        });
         // 1686: Diese Leitung trägt erst, wenn der Relay den Beitritt bestätigt hat.
         channelJoinedRef.current = null;
 
@@ -6996,6 +7003,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             // Absage „nicht verbunden" hat ihren Grund verloren.
             if (data.type === "joined" && (data.room === undefined || data.room === roomId)) {
               channelJoinedRef.current = ws;
+              joinRetry.joined();
               setSendLineDown(false);
               // 1646bf: `joined` ist die Antwort auf den EIGENEN Beitritt — ein
               // Grundstand, kein Zugang. Sie loest darum nichts aus.
@@ -7010,6 +7018,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return;
             }
             if (data.type === "joined") return;
+            // 5923: the server refused the join — this member is not (yet) on
+            // the chat's reader list there. Before, this frame was not read:
+            // the line stayed open outside the room and every post went past
+            // it until the chat was left and opened again. Ask again instead.
+            if (isChannelAccessDenied(data, channel.spaceId, channel.id)) {
+              const wait = joinRetry.refused();
+              logDiag("connection", "channel join refused — asking again", `space=${shortId(channel.spaceId)} ch=${shortId(channel.id)} n=${joinRetry.attempts} in=${wait}ms`);
+              return;
+            }
 
             // 1197: Die Zeit-Sperre steht jetzt AN IHREM ORT — statt des Schreibfelds
             // im Kanal, mit Frist und dem Grund des Hauses, und sie bleibt stehen,
@@ -7249,6 +7266,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           if (followUpTimer) { clearTimeout(followUpTimer); followUpTimer = null; }
           if (lonelyRetryTimer) { clearTimeout(lonelyRetryTimer); lonelyRetryTimer = null; }
           if (keyAskTimer) { clearTimeout(keyAskTimer); keyAskTimer = null; }
+          joinRetry.stop();
           // 1684: Only the CURRENT line stands in the refs. When it falls they
           // no longer point at a dead line — the readers do ask `readyState`
           // anyway, but a ref pointing at rubbish is the next bug hunt.

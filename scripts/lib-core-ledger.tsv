@@ -40,6 +40,7 @@ src/app/lib/call-ring-confirm.ts	VIEW	0	screens: dial overlay state
 src/app/lib/call-ring-sync.ts	GLUE	0	platform: device-sync broadcast, 30s freshness
 src/app/lib/call-tone.ts	GLUE	0	platform: audio
 src/app/lib/camera-capture.ts	GLUE	0	platform: getUserMedia constraints, canvas frame at PHOTO_MAX_EDGE, MediaRecorder type, refusal name → text key for the shared viewfinder (5365); nothing stored or sent, no app rule
+src/app/lib/channel-join-retry.ts	GLUE	0	platform: timer re-sending a house chat line's join after channel_access_denied; who may read is the server's rule (5923)
 src/app/lib/chat-back.ts	VIEW	0	screens: navigation target
 src/app/lib/chat-file-handoff.ts	GLUE	0	platform: in-memory handoff TTL
 src/app/lib/chat-media.ts	MIXED	150	to move: media storage form, migration, orphan sweep, preview reduction
