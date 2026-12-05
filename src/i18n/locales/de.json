@@ -6736,6 +6736,8 @@
     "reportTypeMember": "Mitglied",
     "reportOpenMessage": "Zur Nachricht springen",
     "reportOpenMember": "{{name}} im Mitglieder-Tab öffnen",
+    "reportMemberGone": "{{name}} ist nicht mehr in diesem Haus",
+    "reportMemberGoneUnnamed": "Dieses Mitglied ist nicht mehr in diesem Haus",
     "reportReporterLabel": "Gemeldet von",
     "softBlockSet": "Soft-Block setzen",
     "softBlockStatusLabel": "Soft-Block aktiv",

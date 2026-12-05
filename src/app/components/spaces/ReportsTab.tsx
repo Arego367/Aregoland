@@ -14,7 +14,7 @@ import type { SoftBlock } from "@/app/lib/soft-blocks";
 import { formatSpaceBanDay, type SpaceBan } from "@/app/lib/space-bans";
 import { memberDisplayName, isReportSeen } from "@/app/lib/spaces-domain";
 import { formatBlockExpiry } from "@/app/lib/soft-blocks";
-import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, resolveKnownSenderName } from "@/app/lib/app-helpers";
 import Button, { buttonClasses } from "../Button";
 import type { FounderPageReport } from "@/app/lib/page-reports";
 import { mailtoHref } from "@/app/lib/mailto-href";
@@ -100,6 +100,20 @@ export default function ReportsTab({
   void reportSeenBump;
 
   const findMember = (aid: string | undefined) => aid ? selectedSpace.members.find(m => memberHasDevice(m, aid)) : undefined;
+  // 5960: the name of a reported member who has left the roster. The report
+  // carries only the device id; the posts and comments of this house still
+  // carry the name the person wrote under. `null` when nothing knows it.
+  const formerMemberName = (aid: string | undefined): string | null => {
+    if (!aid) return null;
+    const known = resolveKnownSenderName(aid);
+    if (known) return known;
+    for (const p of selectedSpace.posts ?? []) {
+      if (p.authorId === aid && p.authorName) return p.authorName;
+      const c = (p.comments ?? []).find(c => c.authorId === aid && c.authorName);
+      if (c) return c.authorName;
+    }
+    return null;
+  };
   const formatTs = (iso: string) => {
     const d = new Date(iso);
     return d.toLocaleString(appLocale(), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -112,9 +126,10 @@ export default function ReportsTab({
     const aboutMe = !!myMember && !!r.targetId && memberHasDevice(myMember, r.targetId);
     const mayModerateRow = canSetSoftBlock && !aboutMe;
     const reporter = r.reporterAnonymous ? null : findMember(r.reporterId);
-    // Never the raw device ID: someone no longer in the roster goes through
-    // the same name cascade as everywhere else (contacts, profile, placeholder).
-    const targetLabel = target ? memberDisplayName(target) : resolveSenderDisplayName(r.targetId);
+    // Never the raw device ID. 5960: someone no longer in the roster is named
+    // by the cascade (contacts, profile) or the name they posted under in this
+    // house, and gets NO Members-tab link — they cannot be found there.
+    const targetLabel = target ? memberDisplayName(target) : formerMemberName(r.targetId);
     const seen = isReportSeen(r.id);
     const attachedBlock = softBlocksByReport[r.id];
     const attachedBan = permanentBansByReport[r.id];
@@ -158,12 +173,22 @@ export default function ReportsTab({
                 die vollen 44 px (EAA). Der untere steht mitten im Satz — dort
                 greift die Inline-Ausnahme (WCAG 2.5.8), er hält die 24 px. */}
             <div className="text-[11px] text-fg-muted space-y-0.5">
-              <button
-                onClick={() => handleOpenReportTarget(r)}
-                className="inline-flex items-center min-h-[44px] text-start text-[11px] text-accent underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-              >
-                {r.type === "member" ? t('spaces.reportOpenMember', { name: targetLabel }) : t('spaces.reportOpenMessage')}
-              </button>
+              {r.type === "member" && !target ? (
+                // 5960: no longer in the house — plain text, no jump to a tab
+                // where the person is not.
+                <div className="text-fg-muted">
+                  {targetLabel
+                    ? t('spaces.reportMemberGone', { name: targetLabel })
+                    : t('spaces.reportMemberGoneUnnamed')}
+                </div>
+              ) : (
+                <button
+                  onClick={() => handleOpenReportTarget(r)}
+                  className="inline-flex items-center min-h-[44px] text-start text-[11px] text-accent underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                >
+                  {r.type === "member" ? t('spaces.reportOpenMember', { name: targetLabel ?? "" }) : t('spaces.reportOpenMessage')}
+                </button>
+              )}
               <div className="flex items-center gap-1">
                 <span className="text-fg-muted">{t('spaces.reportReporterLabel')}:</span>
                 {r.reporterAnonymous ? (
@@ -176,7 +201,7 @@ export default function ReportsTab({
                     {memberDisplayName(reporter)}
                   </button>
                 ) : (
-                  <span className="text-fg-muted">{resolveSenderDisplayName(r.reporterId ?? "")}</span>
+                  <span className="text-fg-muted">{formerMemberName(r.reporterId) ?? resolveSenderDisplayName(r.reporterId ?? "")}</span>
                 )}
               </div>
               {r.note && (
