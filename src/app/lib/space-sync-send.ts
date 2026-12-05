@@ -20,6 +20,7 @@
 import { buildSyncPayload, type Space } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 
 export function sendSpaceSyncTo(recipientId: string, space: Space): Promise<void> {
   const payload = buildSyncPayload(space, recipientId);
@@ -34,4 +35,30 @@ export function sendSpaceSyncTo(recipientId: string, space: Space): Promise<void
     // 5282: and one that left says so too (6:P31 could not tell „never sent" from „refused there").
     else if (r?.ok) logDiag("sync", "house sync sent", `space=${shortId(space.id)} to=${shortId(recipientId)} v=${payload.versionMeta?.version ?? "-"}`);
   }, () => {});
+}
+
+/**
+ * 5949: an admission changed the roster — the house goes to EVERY member, not
+ * only to the one taken in. Before, the founder sent it to the newcomer alone;
+ * everyone else heard of the change only through the version probe on the
+ * house's meta line, and that reaches only the devices that have this very
+ * house open at that moment. A guest who joined earlier and sat on the house
+ * list (or opened the house while the founder stood in its settings) never
+ * listed the later joiners (seen in 5933f). The inbox line runs app-wide, so
+ * every member online gets the new roster now; one who is offline gets it with
+ * the next sync, as before. The node path does the same (3510eo: the node
+ * sends every member the house). `newcomer` is skipped — its own send carries
+ * the welcome and goes first. Recipients: `founderRosterTo` (the roster
+ * without me), each payload filtered per recipient by `buildSyncPayload`.
+ */
+export function sendAdmissionToRoster(
+  space: Space, myId: string, newcomer: string,
+  send: (to: string, space: Space) => unknown = sendSpaceSyncTo,
+): void {
+  let to: string[] = [];
+  try { to = houseRoles<string[]>("founderRosterTo", { space: houseText(space), me: houseText(myId) }); } catch { return; }
+  for (const id of to) {
+    if (typeof id !== "string" || !id || id === newcomer) continue;
+    void send(id, space);
+  }
 }

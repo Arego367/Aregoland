@@ -8,7 +8,8 @@
  * request the server holds as pending for this founder gets through), the
  * requester's pre-key bundle checked against HIS id, the requester written into
  * the roster once (a second run only resends the house state), the version
- * bumped, the full house state and the folder keys sent to him.
+ * bumped, the full house state and the folder keys sent to him, and the new
+ * roster to every other member (5949).
  *
  * 3329az — THE GUARDIAN'S OWN CHILD GOES IN BY ITSELF (Aras 3329ar: „das Kind
  * hat es sofort, wenn Eltern was machen"). A request the server marks
@@ -28,7 +29,7 @@ import { fetchJoinRequests, joinRequestRole, respondJoinRequest, type JoinReques
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
-import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+import { sendAdmissionToRoster, sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { isMyChild } from "@/app/lib/guardian-children";
@@ -102,6 +103,8 @@ export async function approveJoinRequestFromStore(identity: UserIdentity, row: J
   notifySpacesChanged();
   // 185c: the full house state to the new member, 418n: the folder keys.
   void sendSpaceSyncTo(reqUserId, sp);
+  // 5949: and the new roster to every other member.
+  sendAdmissionToRoster(sp, identity.deviceId, reqUserId);
   redistributeFolderKeysToMember({
     spaceId: reqSpaceId,
     newMemberDeviceId: reqUserId,

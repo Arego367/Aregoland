@@ -360,7 +360,7 @@ import {
   clearRemovedMember,
   applyFounderHandover,
   spaceFskLevels, memberHasDevice, findSpaceMember, countAbsentPeople, isSameSpacePerson, memberDeviceIds, spaceAwaitsFounder } from "@/app/lib/spaces-domain";
-import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+import { sendAdmissionToRoster, sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { plainFieldStamps } from "@/app/lib/space-field-stamps";
 import { logRoleSigned } from "@/app/lib/space-role-diag";
 // 1291: Without a libsignal session no house state leaves this device at all.
@@ -13483,6 +13483,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       r.id === req.id ? { ...r, status: 'answered', response_action: 'approve' as const } : r));
                                     // Vollständigen Space-Sync an neues Mitglied senden
                                     void sendSpaceSyncTo(req.user_id, updatedSpace);
+                                    // 5949: the new roster to every other member — the
+                                    // probe in updateSpace reaches only who has the house open.
+                                    sendAdmissionToRoster(updatedSpace, identity.deviceId, req.user_id);
                                     // 873i: Das neue Mitglied wecken („du bist drin")
                                     // und die übrigen Moderatoren („neues Mitglied") —
                                     // vorher erfuhr das beides niemand bei geschlossener App.
