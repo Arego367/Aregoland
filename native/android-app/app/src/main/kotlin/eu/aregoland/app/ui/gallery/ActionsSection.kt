@@ -115,7 +115,7 @@ internal fun ActionsSection() {
         var on by remember { mutableStateOf(true) }
         ListItem(
             headlineContent = { Text(label(R.string.settings__notifTypeReminders)) },
-            supportingContent = { Text(label(R.string.settings__notifTypeRemindersDesc)) },
+            supportingContent = { Text(label(R.string.settings__devicePrivacyOnlyDesc)) },
             trailingContent = { Switch(checked = on, onCheckedChange = null) },
             modifier = Modifier.toggleable(value = on, role = Role.Switch, onValueChange = { on = it }),
         )
@@ -128,8 +128,8 @@ internal fun ActionsSection() {
     Block("0.1.16", "RadioCardGroup · rows with RadioButton and description", padded = false) {
         var selected by remember { mutableIntStateOf(0) }
         val options = listOf(
-            R.string.kreis__settings__keepAge3m to R.string.kreis__settings__keepBothHint,
-            R.string.common__durationUnitDays to R.string.kreis__settings__keepAllHint,
+            R.string.settings__deviceKeepOptKeep to R.string.settings__deviceKeepOptKeepDesc,
+            R.string.settings__deviceKeepOptPreview to R.string.settings__deviceKeepOptPreviewDesc,
         )
         Column(Modifier.selectableGroup()) {
             options.forEachIndexed { i, (title, description) ->

@@ -6,12 +6,15 @@
  *
  * `pnpm native:gen` writes, `pnpm build` checks (so the land gate is red when a
  * committed output no longer matches its source). Parts: tokens, glyphs,
- * strings, vectors, doors, content.
+ * strings, vectors, doors, content. With strings and glyphs both run, every
+ * R.string/plurals/array/drawable reference of the Android app must name a
+ * generated resource (android-refs.ts, cover 5904).
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { androidRefProblems } from './android-refs';
 import type { Output, Part } from './types';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -98,9 +101,11 @@ async function main(): Promise<void> {
   const only = args.filter((a) => !a.startsWith('--'));
   const parts = (await loadParts()).filter((p) => only.length === 0 || only.includes(p.name));
   const failures: string[] = [];
+  const generated: Output[] = [];
   for (const part of parts) {
     const started = Date.now();
     const outputs = await part.generate(ROOT);
+    generated.push(...outputs);
     const own = checkOwnership(part, outputs);
     failures.push(...own);
     if (mode === 'write' && own.length === 0) {
@@ -111,6 +116,10 @@ async function main(): Promise<void> {
     }
     failures.push(...(await part.verify(ROOT, outputs)).map((f) => `${part.name}: ${f}`));
     if (mode === 'check') console.log(`native-shared ${part.name}: ${outputs.length} files checked (${Date.now() - started} ms)`);
+  }
+  // The Android app's R.* references need both words and glyphs (cover 5904).
+  if (parts.some((p) => p.name === 'strings') && parts.some((p) => p.name === 'glyphs')) {
+    failures.push(...androidRefProblems(ROOT, generated).map((f) => `android refs: ${f}`));
   }
   if (failures.length > 0) {
     console.error(`\nnative-shared: ${failures.length} problem(s)`);

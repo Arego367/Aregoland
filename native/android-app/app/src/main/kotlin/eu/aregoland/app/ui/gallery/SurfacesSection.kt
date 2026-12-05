@@ -73,7 +73,7 @@ internal fun SurfacesSection() {
         Card(colors = CardDefaults.cardColors(containerColor = c.surface), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(label(R.string.settings__notifications), style = MaterialTheme.typography.titleMedium)
-                Text(label(R.string.settings__notifTypeRemindersDesc), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+                Text(label(R.string.settings__devicePrivacyOnlyDesc), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
             }
         }
     }
@@ -93,7 +93,7 @@ internal fun SurfacesSection() {
             }
             AnimatedVisibility(open) {
                 Text(
-                    label(R.string.settings__notifTypeRemindersDesc),
+                    label(R.string.settings__devicePrivacyOnlyDesc),
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )

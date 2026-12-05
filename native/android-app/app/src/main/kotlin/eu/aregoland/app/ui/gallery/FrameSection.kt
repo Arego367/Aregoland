@@ -45,7 +45,7 @@ internal fun FrameSection() {
                 IconButton(onClick = {}) { Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl()) }
             },
             actions = {
-                IconButton(onClick = {}) { Glyph(R.drawable.ic_circle_user, label(R.string.common__menu)) }
+                IconButton(onClick = {}) { Glyph(R.drawable.ic_user, label(R.string.common__menu)) }
             },
         )
     }
@@ -129,7 +129,7 @@ internal fun FrameSection() {
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                label(R.string.settings__themeAppearanceDesc),
+                label(R.string.settings__themeShareAppliedDesc),
                 modifier = Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )
