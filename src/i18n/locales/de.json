@@ -4733,7 +4733,7 @@
     "lookOwn": "Mein eigenes Aussehen behalten",
     "leave": "Haus verlassen",
     "leaveTitle": "„{{name}}“ verlassen?",
-    "leaveDesc": "Das Haus ist danach sofort von diesem Gerät weg – mit Chats, Terminen, Dateien und Schlüsseln. Der Gründer oder ein Verwalter nimmt dich aus der Mitgliederliste, sobald einer von ihnen erreichbar ist; dann ist das Haus auch auf deinen anderen Geräten weg, und die anderen sehen dich nicht mehr. Zurück kommst du nur mit einer neuen Einladung.",
+    "leaveDesc": "Das Haus ist danach sofort weg – auf diesem und auf deinen anderen Geräten, mit Chats, Terminen, Dateien und Schlüsseln. Ein ausgeschaltetes Gerät räumt es beim nächsten Start. Der Gründer oder ein Verwalter erfährt davon und nimmt dich aus der Mitgliederliste, sobald einer von ihnen erreichbar ist; dann sehen dich die anderen nicht mehr. Zurück kommst du nur mit einer neuen Einladung.",
     "leaveFinal": "„{{name}}“ ist danach von diesem Gerät weg, mit allem, was darin war.",
     "leaveFailed": "Das Verlassen ließ sich auf diesem Gerät nicht unterschreiben. Es ist nichts passiert – versuch es noch einmal.",
     "leaveNotMember": "Du bist in diesem Haus nicht mehr Mitglied.",
