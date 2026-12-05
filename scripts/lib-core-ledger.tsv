@@ -276,6 +276,7 @@ src/app/lib/testmode/page-load-pulse.ts	TEST	0	test mode: measuring worker
 src/app/lib/testmode/page-load.ts	TEST	0	test mode: testmode
 src/app/lib/testmode/peer.ts	TEST	0	test mode: test mode
 src/app/lib/testmode/profiles.ts	TEST	0	test mode: testmode
+src/app/lib/testmode/probe-root.ts	TEST	0	test mode: scenario React root torn down with the run's abort (5903)
 src/app/lib/testmode/report.ts	TEST	0	test mode: test
 src/app/lib/testmode/roles-api.ts	TEST	0	test mode: test mode
 src/app/lib/testmode/runner.ts	TEST	0	test mode: testmode
