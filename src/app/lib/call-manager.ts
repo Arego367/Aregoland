@@ -267,13 +267,19 @@ export class CallManager {
     const pc = this.pc;
     if (!pc) return 'keine Verbindung';
     const pairs: Record<string, number> = {};
+    const dtls: string[] = [];
     try {
-      (await pc.getStats()).forEach((r: { type?: string; state?: string }) => {
+      (await pc.getStats()).forEach((r: { type?: string; state?: string; dtlsState?: string }) => {
         if (r.type === 'candidate-pair') pairs[r.state ?? '?'] = (pairs[r.state ?? '?'] ?? 0) + 1;
+        if (r.type === 'transport' && r.dtlsState) dtls.push(r.dtlsState);
       });
     } catch { /* an engine without getStats */ }
     const pairText = Object.entries(pairs).map(([s, n]) => `${s} ${n}`).join(' ') || 'keine';
-    return `${iceTallyText(this.iceTally, pc.iceConnectionState, pc.iceGatheringState)}, Paare ${pairText}`;
+    // 5816: ICE completed with a succeeded pair on both sides, yet the call
+    // stayed at „connecting" (2nd such kind2 case after 5651) — the overall
+    // connection state and the DTLS state say whether the handshake on top
+    // of the path is what never finished.
+    return `${iceTallyText(this.iceTally, pc.iceConnectionState, pc.iceGatheringState)}, Paare ${pairText}, Verbindung ${pc.connectionState ?? '?'}, DTLS ${dtls.join(' ') || '?'}`;
   }
   /**
    * 5188 — the picture path of the running call in one line, for an error
