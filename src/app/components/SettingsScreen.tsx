@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import type { DeleteAccountResult } from "@/app/auth/account-deletion";
 import { useTranslation } from "@/i18n/react";
-import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette, CookingPot } from "lucide-react";
+import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, LifeBuoy, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette, CookingPot } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import ColumnFrame from "./ColumnFrame";
 import SettingsCard from "./SettingsCard";
@@ -26,6 +26,7 @@ import MenschenSettingsTab from "./settings/MenschenSettingsTab";
 import KreisSettingsTab from "./settings/KreisSettingsTab";
 import CircleOfPeople from "./icons/CircleOfPeople";
 import SecuritySettingsTab from "./settings/SecuritySettingsTab";
+import AccountRescueTab from "./settings/AccountRescueTab";
 import TextField from "./TextField";
 import { isAppleApp } from "@/app/lib/apple-app";
 
@@ -67,7 +68,7 @@ const GEAR_MODULE: Record<GearSettingsSubmenu, ModuleSettingsId> = {
 const isGearSubmenu = (s: string): s is GearSettingsSubmenu => Object.prototype.hasOwnProperty.call(GEAR_MODULE, s);
 
 export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed, onScanQRCode, onContactAdded }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "module" | "security">("main");
+  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "module" | "security" | "rescue">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   // Tief-Einstieg in eine Unterseite der Wolke-Einstellung; `nonce` als Schlüssel,
   // damit ein zweiter Sprung die Seite auch dann öffnet, wenn sie schon offen war.
@@ -200,6 +201,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   else if (activeSubmenu === "appearance") page = <AppearanceTab onBack={goMain} {...subHeaderProps} />;
   else if (activeSubmenu === "notifications") page = <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
   else if (activeSubmenu === "security") page = <SecuritySettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
+  else if (activeSubmenu === "rescue") page = <AccountRescueTab onBack={goMain} t={t} {...subHeaderProps} />;
   else if (activeSubmenu === "fsk") page = <FskTab onBack={goMain} t={t} {...subHeaderProps} />;
   const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
   const gearBack = (id: ModuleSettingsId) => (gearFrom === id ? onBack : goMain);
@@ -221,6 +223,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     appearance: t('settings.appearanceSection'),
     notifications: t('settings.notifications'),
     security: t('settings.securityLockTitle'),
+    rescue: t('settings.nestRecoveryTitle'),
     fsk: t('settings.fskSection'),
   };
   const pageTitle = activeSubmenu === "module"
@@ -276,7 +279,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               gewandert (ActiveBlocksSheet in MenschenScreen.tsx). */}
 
           {/* Gruppe 1: Konto */}
-          {groupVisible([t('settings.fskSection'), t('settings.profilesTitle'), t('settings.devicesEntry'), t('settings.securityLockTitle')]) && (
+          {groupVisible([t('settings.fskSection'), t('settings.profilesTitle'), t('settings.devicesEntry'), t('settings.securityLockTitle'), t('settings.nestRecoveryTitle')]) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
             <SettingsCard padding="none">
@@ -363,6 +366,18 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
                   ariaLabel={t('settings.securityLockTitle')}
                   icon={<div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber"><ShieldAlert size={20} aria-hidden="true" /></div>}
                   label={t('settings.securityLockTitle')}
+                />
+              )}
+
+              {/* 5895 (Aras Q1375/Q1381): Konto-Rettung for every account, with
+                  or without a Nest — the same page as from the Nest page. */}
+              {rowVisible(t('settings.nestRecoveryTitle')) && (
+                <ListRow
+                  onClick={() => setActiveSubmenu("rescue")}
+                  current={isOpen("rescue")}
+                  ariaLabel={t('settings.nestRecoveryTitle')}
+                  icon={<div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber"><LifeBuoy size={20} aria-hidden="true" /></div>}
+                  label={t('settings.nestRecoveryTitle')}
                 />
               )}
             </SettingsCard>
