@@ -54,6 +54,9 @@ interface ActionRowProps {
    * Only the subtitle wraps (4952g): a short line that must always be read
    * whole — „Daten löschen" says there what a row does to account and AL-ID —
    * breaks onto a new line on small phones instead of being cut.
+   * 5356cb: on by default for a danger or warning row (danger/warn button or
+   * danger icon) — its subtitle is the warning, and a cut warning says
+   * nothing („Danach gibt es kein…"). `false` keeps it on one line.
    */
   wrapSubtitle?: boolean;
   className?: string;
@@ -76,9 +79,11 @@ export default function ActionRow({
   disabled = false,
   disabledHint,
   wrapTitle = false,
-  wrapSubtitle = false,
+  wrapSubtitle,
   className,
 }: ActionRowProps) {
+  const warns = actionVariant === "danger" || actionVariant === "warn" || iconTone === "danger";
+  const wrapSub = wrapSubtitle ?? warns;
   const hintId = useId();
   const zeigeGrund = disabled && !!disabledHint;
   return (
@@ -94,7 +99,7 @@ export default function ActionRow({
         )}
         <div className="min-w-0">
           <div className={`text-sm font-medium text-fg ${wrapTitle ? "break-words leading-snug" : "truncate"}`}>{title}</div>
-          {subtitle && <div className={`text-xs text-fg-muted ${wrapTitle || wrapSubtitle ? "break-words leading-snug" : "truncate"}`}>{subtitle}</div>}
+          {subtitle && <div className={`text-xs text-fg-muted ${wrapTitle || wrapSub ? "break-words leading-snug" : "truncate"}`}>{subtitle}</div>}
           {zeigeGrund && (
             // Bewusst OHNE `truncate`: ein abgeschnittener Grund ist kein Grund.
             <p id={hintId} className="text-xs text-warning mt-0.5 leading-snug">{disabledHint}</p>
