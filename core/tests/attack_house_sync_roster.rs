@@ -214,3 +214,53 @@ fn removed_device_stays_out_and_empty_roster_says_nothing() {
     assert_eq!(out["members"].as_array().unwrap().len(), 4);
     assert_eq!(out["removedMembers"], json!([]));
 }
+
+/// 5947: a plain member (or a guest, or a stranger) cannot take another member
+/// off the roster by relaying a tombstone — not at a plain member, not at the
+/// founder. Its own farewell still counts, the founder's and an allowed
+/// sender's (`removalSenderMay`: admin / `removeMembers` / own device) every
+/// tombstone, an unknown sender's none, and without the option (local
+/// callers) the merge stays as before.
+#[test]
+fn tombstone_only_from_who_may_remove() {
+    let tomb = |ids: &[&str]| json!({ "members": [{ "deviceId": "g", "updatedAt": OLDEST }], "removedMembers": ids.iter().map(|d| json!({ "deviceId": d, "removedAt": NOW_ISO })).collect::<Vec<_>>() });
+    let at = |me: &str, incoming: Value, opts: Value| q("mergeSpaceRoster", json!({ "local": local(), "incoming": incoming, "founderId": "f", "selfDeviceId": me, "opts": opts }));
+    let gone = |out: &Value| -> Vec<String> { out["removedMembers"].as_array().unwrap().iter().map(|t| t["deviceId"].as_str().unwrap().to_string()).collect() };
+    for me in ["me", "f"] {
+        // Plain member g relays a tombstone on k: refused, k stays.
+        let out = at(me, tomb(&["k"]), json!({ "removalSenderDeviceId": "g", "removalSenderMay": false }));
+        assert!(member(&out, "k").is_some(), "plain member's tombstone at {me}: {out}");
+        assert!(gone(&out).is_empty(), "{out}");
+        // A stranger (not on the roster) neither.
+        let out = at(me, tomb(&["k"]), json!({ "removalSenderDeviceId": "x" }));
+        assert!(member(&out, "k").is_some(), "stranger's tombstone at {me}: {out}");
+        // An unknown sender: none at all, also its own.
+        let out = at(me, tomb(&["k", "g"]), json!({ "removalSenderDeviceId": "" }));
+        assert!(member(&out, "k").is_some() && gone(&out).is_empty(), "unknown sender at {me}: {out}");
+        // g's own farewell (and only it) counts.
+        let out = at(me, tomb(&["g", "k"]), json!({ "removalSenderDeviceId": "g" }));
+        assert!(member(&out, "g").is_none() && member(&out, "k").is_some(), "own farewell at {me}: {out}");
+        assert_eq!(gone(&out), vec!["g".to_string()]);
+        // The founder, and the founder's second device, lay any tombstone.
+        for f in ["f", "f2"] {
+            let out = at(me, tomb(&["k"]), json!({ "removalSenderDeviceId": f }));
+            assert!(member(&out, "k").is_none(), "founder {f} at {me}: {out}");
+        }
+        // A sender the caller judged allowed (admin / removeMembers / own device).
+        let out = at(me, tomb(&["k"]), json!({ "removalSenderDeviceId": "g", "removalSenderMay": true }));
+        assert!(member(&out, "k").is_none(), "allowed sender at {me}: {out}");
+    }
+    // A second device of the member lays the member's own farewell.
+    let mut l = local();
+    l["members"][3]["memberDevices"] = devices(&["g", "g2"]);
+    let out = q("mergeSpaceRoster", json!({ "local": l, "incoming": tomb(&["g", "k"]), "founderId": "f", "selfDeviceId": "me", "opts": { "removalSenderDeviceId": "g2" } }));
+    assert!(member(&out, "g").is_none() && member(&out, "k").is_some(), "{out}");
+    // Local tombstones stay whoever sends.
+    let mut l = local();
+    l["removedMembers"] = json!([{ "deviceId": "z", "removedAt": PAST }]);
+    let out = q("mergeSpaceRoster", json!({ "local": l, "incoming": tomb(&["k"]), "founderId": "f", "selfDeviceId": "me", "opts": { "removalSenderDeviceId": "g" } }));
+    assert_eq!(out["removedMembers"], json!([{ "deviceId": "z", "removedAt": PAST }]));
+    // No option: as before.
+    let out = roster(tomb(&["k"]), None);
+    assert!(member(&out, "k").is_none(), "{out}");
+}

@@ -1870,7 +1870,9 @@ export type SpaceSyncGatedField =
   | "schedule" // timetable entries, school holidays, child schedule configs
   | "founderGoneAction"
   | "founderLastSeen"
-  | "attachmentCloudFolder";
+  | "attachmentCloudFolder"
+  // 5947: tombstones on OTHER members in the roster merge (`removeMembers`).
+  | "removals";
 
 /**
  * May this sender change `field`? Founder, admin and my own devices may change
@@ -2402,6 +2404,16 @@ export interface RosterMergeOptions {
    * without this his old entry stayed for good as an admin.
    */
   releasedFounderIds?: readonly string[];
+  /**
+   * 5947: the AUTHENTICATED sender of the sync, for its tombstones. When set
+   * (also `''` = unknown sender: none), an incoming tombstone on another
+   * member only counts from the founder (one of the founder's devices) or
+   * when `removalSenderMay` — the sender may remove members by MY roster and
+   * rights table (`spaceSyncSenderMay(auth, 'removals')`). Anyone else only
+   * lays its own member's farewell. Absent = as before (local callers, tests).
+   */
+  removalSenderDeviceId?: string;
+  removalSenderMay?: boolean;
 }
 
 /** Obergrenze der Tombstone-Liste — Schutz vor Flutung durch manipulierte

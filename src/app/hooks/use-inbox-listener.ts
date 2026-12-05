@@ -3533,7 +3533,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                   localSpace.founderId,
                   identity?.deviceId,
                   // 2957: a member's wake choice only from that member or the founder.
-                  { wakeSenderDeviceId: sender2945 },
+                  // 5947: a tombstone on another member only from who may remove here.
+                  { wakeSenderDeviceId: sender2945, removalSenderDeviceId: sender2945, removalSenderMay: !!localAuth2945 && spaceSyncSenderMay(localAuth2945, 'removals') },
                 );
                 // 1246: Kennungen aus dem angekommenen Roster in die Kontakte
                 // nachtragen. Bewusst HIER und nicht erst beim Speichern des
@@ -3718,7 +3719,15 @@ export function useInboxListener(args: InboxListenerArgs) {
               // (resolved) founder — the authenticated envelope sender decides.
               // 3301 (U1b): founders a verified change passed lose the
               // founder-role shield (a continued founder's old id goes).
-              { wakeSenderDeviceId: sender2945, releasedFounderIds: founderRes863.changed ? founderRes863.formerFounderIds : undefined },
+              // 5947: a tombstone on ANOTHER member only from a sender who may
+              // remove members by MY roster and rights table (founder side,
+              // admin, `removeMembers`, my own devices); anyone else lays only
+              // its own farewell. On a first sync (no local roster) only the
+              // resolved founder's — later founder/admin syncs bring the rest.
+              {
+                wakeSenderDeviceId: sender2945, releasedFounderIds: founderRes863.changed ? founderRes863.formerFounderIds : undefined,
+                removalSenderDeviceId: sender2945, removalSenderMay: !!localAuth2945 && spaceSyncSenderMay(localAuth2945, 'removals'),
+              },
             );
             // 1246: Der Regelweg, auf dem ein Roster hereinkommt — hier trägt
             // sich die AL-ID eines Kontakts nach, mit dem man ein Haus teilt,

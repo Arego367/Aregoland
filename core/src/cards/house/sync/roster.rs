@@ -26,6 +26,12 @@
 //!   rest of a member by `updatedAt` (a tie: the incoming one).
 //! * A wake choice changes only when the AUTHENTICATED sender is that member
 //!   (one of its devices) or the founder (one of the founder's devices).
+//! * An incoming tombstone counts only when the AUTHENTICATED sender may
+//!   remove members here (5947): the founder (one of the founder's devices),
+//!   or a sender the caller judged by the LOCAL roster and rights table
+//!   (admin, `removeMembers`, my own devices — `removalSenderMay`). Anyone
+//!   else only removes its own member (farewell): a tombstone on another
+//!   member relayed by a plain member or a guest is dropped from the merge.
 //! * A tombstone removes a member whose `joinedAt` is not younger; it never
 //!   touches the founder, a member locally holding the founder role (unless a
 //!   verified founder change released it), or my own member — each with all
@@ -420,6 +426,44 @@ fn may(g: &Gate, member: Option<&Jv>, local: Option<&Jv>) -> R<bool> {
             same(member, Some(s)) || (truthy(local) && mb::device_ids(local.unwrap())?.iter().any(|d| same(d.as_ref(), Some(s))))
         }
     })
+}
+
+// ── who may remove a member ────────────────────────────────────────────────
+
+/// 5947: the incoming tombstones the AUTHENTICATED sender may lay. Absent
+/// `removalSenderDeviceId` = as before (local callers, tests); `''` = an
+/// unknown sender, none. The founder (the trusted `founderId`, one of
+/// the founder member's devices) and a sender the caller judged allowed by the
+/// local rights (`removalSenderMay`: admin, `removeMembers`, own devices) lay
+/// every tombstone; anyone else only the ones on its own member — the member
+/// the sender is a device of (or the sender's own id when it is unknown here).
+fn removal_gate(members: Option<&Jv>, founder: Option<&Jv>, opts: Option<&Jv>, tombs: Vec<Jv>) -> R<Vec<Jv>> {
+    if !truthy(opts) || tombs.is_empty() {
+        return Ok(tombs);
+    }
+    let sender = match dot(opts, "removalSenderDeviceId")? {
+        None => return Ok(tombs),
+        Some(s) if !s.truthy() => return Ok(Vec::new()),
+        Some(s) => s,
+    };
+    if matches!(dot(opts, "removalSenderMay")?, Some(Jv::Bool(true))) {
+        return Ok(tombs);
+    }
+    if truthy(founder) {
+        if same(founder, Some(&sender)) {
+            return Ok(tombs);
+        }
+        if let Some(fm) = mb::find(members, founder)? {
+            if mb::device_ids(&fm)?.iter().any(|d| same(d.as_ref(), Some(&sender))) {
+                return Ok(tombs);
+            }
+        }
+    }
+    let own: Vec<Option<Jv>> = match mb::find(members, Some(&sender))? {
+        Some(m) => mb::device_ids(&m)?,
+        None => vec![Some(sender.clone())],
+    };
+    Ok(tombs.into_iter().filter(|t| own.iter().any(|d| same(d.as_ref(), t.get("deviceId")))).collect())
 }
 
 // ── a member's own stamps ──────────────────────────────────────────────────
@@ -855,7 +899,8 @@ fn merge_roster(ask: &mut Ask, now: f64, local: Option<&Jv>, incoming: Option<&J
         return Ok(Jv::Obj(out));
     }
     let mut both = local_removed;
-    both.extend(sanitize_removed(ask, Some(&inc_removed), now));
+    let inc_tombs = sanitize_removed(ask, Some(&inc_removed), now);
+    both.extend(removal_gate(lm.as_ref(), founder, opts, inc_tombs)?);
     let removed = unguarded(sanitize_removed(ask, Some(&Jv::Arr(both)), now), &guarded);
 
     // Union + each member's last writer.

@@ -691,6 +691,8 @@ pub fn sender_may(auth: &Jv, field: &str) -> bool {
         "restrictReactions" => in_list("perms", "manageRoles"),
         "channels" => in_list("perms", "manageChats"),
         "schedule" => in_list("perms", "manageSchedule"),
+        // 5947: whose tombstones on other members the roster merge takes.
+        "removals" => in_list("perms", "removeMembers"),
         _ => false,
     }
 }
