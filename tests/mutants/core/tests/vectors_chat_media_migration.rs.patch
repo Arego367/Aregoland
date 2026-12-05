@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/chat_media_migration.rs
++++ b/core/src/cards/app/chat_media_migration.rs
+@@ -82,7 +82,7 @@
+ 
+ /// Lays the moved messages onto the current history by id.
+ pub fn lay(moved: &[Moved], fresh: Option<&[Shape]>) -> Lay {
+-    let refused = moved.iter().any(|m| m.kept);
++    let refused = false; /* mutant 4933i: a refused store lets the marker fall */
+     // `movedById`: stored ones with a text id, a later one over an earlier.
+     let mut by_id: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+     for (j, m) in moved.iter().enumerate() {
