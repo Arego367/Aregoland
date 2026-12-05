@@ -35,6 +35,18 @@
 
 import { createTokenBucket, type TokenBucket } from '@/app/lib/transfer-throttle';
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+
+/**
+ * 4933g: what the gate decides — a kind's class, the stored choices, the
+ * speed cap, who steps back, how long it naps, whom a finished transfer
+ * wakes — is the core's (card App part `transfergate`,
+ * `core/src/cards/app/transfer_gate.rs`). This file keeps the waiting, the
+ * buckets, local storage and the settings event.
+ */
+function ask<T>(q: string, a: unknown): T {
+  return queryCard<T>(CoreCard.App, { transfergate: { q, a: JSON.stringify(a) } });
+}
 
 // ── Arten und Klassen ───────────────────────────────────────────────────────────
 
@@ -59,9 +71,6 @@ export type TransferPriority = 'sofort' | 'normal' | 'hintergrund';
 
 export const TRANSFER_PRIORITIES: readonly TransferPriority[] = ['sofort', 'normal', 'hintergrund'];
 
-/** Kleiner = wichtiger. */
-const RANK: Record<TransferPriority, number> = { sofort: 0, normal: 1, hintergrund: 2 };
-
 /**
  * Voreinstellung nach Art: was der Mensch gerade sieht, geht vor; was von selbst
  * im Hintergrund läuft, weicht zurück.
@@ -85,7 +94,7 @@ export const DEFAULT_PRIORITY: Record<TransferKind, TransferPriority> = {
 /** Senden oder Empfangen — beide Richtungen haben ihren eigenen Tempo-Topf. */
 export type TransferDirection = 'send' | 'receive';
 
-/** So lange weicht ein Stück höchstens zurück, bevor es trotzdem durchdarf. */
+/** So lange weicht ein Stück höchstens zurück, bevor es trotzdem durchdarf (die Zahl steht im Kern). */
 export const STARVATION_MS = 10_000;
 
 // ── Einstellungen (rein lokal, pro Gerät) ───────────────────────────────────────
@@ -102,60 +111,25 @@ const RATE_KEY = localKey("aregoland_transfer_rate", {
 /** Feuert, wenn Vorrang oder Tempo verstellt wurden (auch geräte-intern). */
 export const TRANSFER_SETTINGS_EVENT = 'aregoland-transfer-settings-changed';
 
-function isKind(value: unknown): value is TransferKind {
-  return typeof value === 'string' && (TRANSFER_KINDS as readonly string[]).includes(value);
-}
-
-function isPriority(value: unknown): value is TransferPriority {
-  return typeof value === 'string' && (TRANSFER_PRIORITIES as readonly string[]).includes(value);
-}
-
-/**
- * Nur die vom Nutzer verstellten Arten stehen im Speicher — was fehlt, gilt als
- * Vorgabe. Feld für Feld geprüft: ein unbekannter Wert aus einer älteren oder
- * angefassten Ablage darf keine Klasse erfinden, die es nicht gibt.
- */
-function readOverrides(): Partial<Record<TransferKind, TransferPriority>> {
-  const out: Partial<Record<TransferKind, TransferPriority>> = {};
-  try {
-    // 2941f: durch die Tür (`readLocal`) — ein Stand, den der Speicher
-    // abgelehnt und das Nachhol-Brett aufgefangen hat, IST die Wahl. Vorher las
-    // diese Stelle am Brett vorbei: die Karte sprang zurück, und der Wächter
-    // arbeitete mit dem alten Wert, obwohl der neue später doch noch landete.
-    const raw = readLocal(PRIORITY_KEY);
-    if (!raw) return out;
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return out;
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (isKind(key) && isPriority(value)) out[key] = value;
-    }
-  } catch {
-    /* kaputte oder fehlende Ablage → alles auf Vorgabe */
-  }
-  return out;
-}
-
-/** Vorrang einer Art — die Einstellung des Nutzers, sonst die Vorgabe. */
+/** Vorrang einer Art — die Einstellung des Nutzers, sonst die Vorgabe (Kern). */
 export function getTransferPriority(kind: TransferKind): TransferPriority {
-  return readOverrides()[kind] ?? DEFAULT_PRIORITY[kind];
+  return ask<TransferPriority>("priority", { kind, raw: readLocal(PRIORITY_KEY) });
 }
 
 /** Alle Arten auf einen Blick (für die Einstellungs-Seite). */
 export function getTransferPriorities(): Record<TransferKind, TransferPriority> {
-  const overrides = readOverrides();
+  const all = ask<Record<TransferKind, TransferPriority>>("priorities", { raw: readLocal(PRIORITY_KEY) });
   const out = {} as Record<TransferKind, TransferPriority>;
-  for (const kind of TRANSFER_KINDS) out[kind] = overrides[kind] ?? DEFAULT_PRIORITY[kind];
+  for (const kind of TRANSFER_KINDS) out[kind] = all[kind];
   return out;
 }
 
 /** `null` setzt die Art auf ihre Vorgabe zurück. */
 export function setTransferPriority(kind: TransferKind, priority: TransferPriority | null): void {
-  const overrides = readOverrides();
-  if (priority === null || priority === DEFAULT_PRIORITY[kind]) delete overrides[kind];
-  else overrides[kind] = priority;
+  const { write } = ask<{ write: string | null }>("setPriority", { raw: readLocal(PRIORITY_KEY), kind, priority });
   try {
-    if (Object.keys(overrides).length === 0) dropLocal(PRIORITY_KEY);
-    else writeLocal(PRIORITY_KEY, JSON.stringify(overrides));
+    if (write === null) dropLocal(PRIORITY_KEY);
+    else writeLocal(PRIORITY_KEY, write);
   } catch {
     /* Speicher gesperrt — `writeLocal` wirft nicht; hier landet nur ein Fehler beim Wegnehmen */
   }
@@ -167,23 +141,14 @@ export function setTransferPriority(kind: TransferKind, priority: TransferPriori
  * RICHTUNG: Senden und Empfangen zählen getrennt, wie bei den Wolke-Deckeln.
  */
 export function getTransferRateLimit(): number | null {
-  try {
-    const raw = readLocal(RATE_KEY); // 2941f: durch die Tür, siehe `readOverrides`
-    if (!raw) return null;
-    const n = Number(raw);
-    return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
-  } catch {
-    return null;
-  }
+  return ask<number | null>("rate", { raw: readLocal(RATE_KEY) });
 }
 
 export function setTransferRateLimit(bytesPerSec: number | null): void {
+  const { write } = ask<{ write: string | null }>("setRate", { bytesPerSec });
   try {
-    if (bytesPerSec && Number.isFinite(bytesPerSec) && bytesPerSec > 0) {
-      writeLocal(RATE_KEY, String(Math.floor(bytesPerSec)));
-    } else {
-      dropLocal(RATE_KEY);
-    }
+    if (write === null) dropLocal(RATE_KEY);
+    else writeLocal(RATE_KEY, write);
   } catch {
     /* Speicher gesperrt — wie oben */
   }
@@ -262,8 +227,8 @@ export function createTransferGate(options: TransferGateOptions = {}): TransferG
   const priorityOf = options.priorityOf ?? getTransferPriority;
   const rateLimit = options.rateLimit ?? getTransferRateLimit;
 
-  // Wie viele Übertragungen je Rang gerade etwas zu tun haben.
-  const active = [0, 0, 0];
+  // Wie viele Übertragungen je Rang gerade etwas zu tun haben (gezählt vom Kern).
+  let active = [0, 0, 0];
   // Wer gerade zurückgewichen ist und geweckt werden will, sobald oben Ruhe ist.
   let waiters: Array<() => void> = [];
 
@@ -281,13 +246,12 @@ export function createTransferGate(options: TransferGateOptions = {}): TransferG
 
   /** Hat eine WICHTIGERE Klasse gerade etwas zu tun? */
   function higherBusy(rank: number): boolean {
-    for (let r = 0; r < rank; r++) if (active[r] > 0) return true;
-    return false;
+    return ask<boolean>("higher", { rank, active });
   }
 
   return {
     activeCount(priority) {
-      return active[RANK[priority]];
+      return active[ask<number>("rank", { priority })];
     },
 
     refreshSettings() {
@@ -301,8 +265,9 @@ export function createTransferGate(options: TransferGateOptions = {}): TransferG
       // sie mitten in einer großen Datei, gilt sie ab der nächsten — sonst
       // rutschte ein laufender Transfer im Rang, und die Wartelogik zählte
       // Ränge, die sie beim Eintritt anders gebucht hat.
-      const rank = RANK[priorityOf(kind)];
-      active[rank]++;
+      const entered = ask<{ rank: number; active: number[] }>("enter", { priority: priorityOf(kind), active });
+      const rank = entered.rank;
+      active = entered.active;
       let finished = false;
 
       return {
@@ -311,11 +276,11 @@ export function createTransferGate(options: TransferGateOptions = {}): TransferG
 
           // 1. Vorrang: zurückweichen, solange oben gearbeitet wird — aber nie
           //    länger als STARVATION_MS am Stück.
-          if (rank > 0 && higherBusy(rank)) {
-            const until = now() + STARVATION_MS;
+          if (higherBusy(rank)) {
+            const until = ask<number>("deadline", { now: now() });
             while (higherBusy(rank)) {
-              const rest = until - now();
-              if (rest <= 0) break;
+              const nap = ask<number | null>("nap", { until, now: now() });
+              if (nap === null) break;
               // Geweckt wird, sobald oben etwas fertig ist; der Schlaf ist nur
               // das Netz darunter (die Weck-Zusage kann ausbleiben, wenn oben
               // gerade selbst wartet).
@@ -324,7 +289,7 @@ export function createTransferGate(options: TransferGateOptions = {}): TransferG
                 wake = resolve;
               });
               waiters.push(wake);
-              await Promise.race([woken, sleep(Math.min(rest, 250))]);
+              await Promise.race([woken, sleep(nap)]);
               // Hat der Schlaf gewonnen, hängt die Zusage noch in der Liste —
               // ohne dieses Aufräumen wüchse sie mit jeder Runde weiter.
               const stale = waiters.indexOf(wake);
@@ -340,9 +305,10 @@ export function createTransferGate(options: TransferGateOptions = {}): TransferG
         done() {
           if (finished) return;
           finished = true;
-          active[rank]--;
+          const left = ask<{ active: number[]; wake: boolean }>("leave", { rank, active });
+          active = left.active;
           // Unten wartet vielleicht jemand auf genau diesen Platz.
-          if (active[rank] === 0) wakeWaiters();
+          if (left.wake) wakeWaiters();
         },
       };
     },
