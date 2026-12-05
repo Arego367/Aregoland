@@ -77,6 +77,15 @@
 //! anyway). It is logged with WebKit's own `is-web-process-responsive` and,
 //! like a crash, not counted as a renewal: the start after it stays a restart.
 //!
+//! A LOAD THAT NEVER ENDS (5851). On kind2 a build reload started at
+//! 21:00:09 and never finished: WebKit kept the old document on screen, it
+//! still answered the hang probe, its test loop had stopped for the reload,
+//! and the role sent nothing for 3 h 45 min until a restart. The shell notes
+//! when the main frame's load started and clears it when it finished; a load
+//! still open after `LOAD_BOUND` ends the web process, in a call too (the
+//! page was leaving it anyway), and the page is loaded anew in a fresh one.
+//! Logged and, like a hang, not counted as a renewal.
+//!
 //! COUNTED (4681). Each renewal is counted (`renewals`, the test app's
 //! `webRenewals` figure), so the page that starts after it knows it was the
 //! shell's own renewal and not a restart (testmode/metrics.ts `countStart`).
@@ -94,7 +103,7 @@ use webkit2gtk::glib;
 use webkit2gtk::glib::prelude::*;
 use webkit2gtk::{
     DeviceInfoPermissionRequest, NotificationPermissionRequest, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
-    MediaCaptureState, WebProcessTerminationReason, WebViewExt,
+    LoadEvent, MediaCaptureState, WebProcessTerminationReason, WebViewExt,
 };
 
 /// The renewals of an aged web process since this shell started (4681).
@@ -123,6 +132,10 @@ const AGE_BOUND: Duration = Duration::from_secs(24 * 60 * 60);
 /// its process counts as hung and is ended (5375). The test loop's longest
 /// measured busy stretch was 19 s (5199).
 const HANG_BOUND: Duration = Duration::from_secs(3 * 60);
+
+/// How long a page load may stay started without finishing before the web
+/// process is ended (5851). A dev build reload finishes in seconds.
+const LOAD_BOUND: Duration = Duration::from_secs(3 * 60);
 
 /// The shortest time between two renewals — a fresh process that is already
 /// above the bound (a page that opens files without end) is not renewed every
@@ -183,6 +196,12 @@ fn hung(sent: Option<Instant>, now: Instant) -> bool {
     sent.is_some_and(|t| now.saturating_duration_since(t) >= HANG_BOUND)
 }
 
+/// Whether the main frame's load started at `started` and still not finished
+/// at `now` has stalled (5851).
+fn load_stalled(started: Option<Instant>, now: Instant) -> bool {
+    started.is_some_and(|t| now.saturating_duration_since(t) >= LOAD_BOUND)
+}
+
 pub fn raise_open_files() {
     // SAFETY: getrlimit/setrlimit only read and write the struct handed in.
     unsafe {
@@ -233,10 +252,19 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
         // process.
         let page_since = Rc::new(Cell::new(Instant::now()));
         let probe_sent = Rc::new(Cell::new(None::<Instant>));
-        let (since, probe) = (page_since.clone(), probe_sent.clone());
+        // 5851: since when the main frame's load runs without finishing
+        let load_started = Rc::new(Cell::new(None::<Instant>));
+        let loading = load_started.clone();
+        view.connect_load_changed(move |_, event| match event {
+            LoadEvent::Started => loading.set(Some(Instant::now())),
+            LoadEvent::Finished => loading.set(None),
+            _ => {}
+        });
+        let (since, probe, load) = (page_since.clone(), probe_sent.clone(), load_started.clone());
         view.connect_web_process_terminated(move |view, reason| {
             since.set(Instant::now());
             probe.set(None);
+            load.set(None);
             let why = match reason {
                 WebProcessTerminationReason::Crashed => "crashed",
                 WebProcessTerminationReason::ExceededMemoryLimit => "exceeded its memory limit",
@@ -278,6 +306,15 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
                     "[aregoland] web process hung - no answer for {waited} s (responsive {}) - ending it",
                     view.is_web_process_responsive()
                 );
+                probe_sent.set(None);
+                view.terminate_web_process();
+                return glib::ControlFlow::Continue;
+            }
+            // 5851: a load that never finished is ended in a call too (see the top)
+            if load_stalled(load_started.get(), now) {
+                let waited = now.saturating_duration_since(load_started.get().unwrap_or(now)).as_secs();
+                eprintln!("[aregoland] page load started {waited} s ago never finished - ending the web process");
+                load_started.set(None);
                 probe_sent.set(None);
                 view.terminate_web_process();
                 return glib::ControlFlow::Continue;
@@ -351,5 +388,13 @@ mod tests {
         assert!(!hung(None, now));
         assert!(!hung(Some(now - Duration::from_secs(60)), now));
         assert!(hung(Some(now - HANG_BOUND), now));
+    }
+
+    #[test]
+    fn a_load_stalls_only_after_the_bound() {
+        let now = Instant::now() + LOAD_BOUND + LOAD_BOUND;
+        assert!(!load_stalled(None, now), "a finished load never stalls");
+        assert!(!load_stalled(Some(now - Duration::from_secs(60)), now));
+        assert!(load_stalled(Some(now - LOAD_BOUND), now));
     }
 }
