@@ -376,11 +376,15 @@ export default function AccountLockedModal({
             autoFocus
             className="mb-3"
           />
-          <div className="flex gap-2">
+          {/* 5356ce: the row wraps — „Wieder in Betrieb nehmen" is wider than half a
+              phone, and a button label never wraps (0.1.7). With a basis of its own
+              content width each button takes the full row when both do not fit,
+              instead of the label running past its button's edges. */}
+          <div className="flex flex-wrap gap-2">
             <Button
               onClick={tryUnlock}
               disabled={!input.trim() || checking}
-              className="flex-1 bg-warning hover:bg-warning disabled:bg-warning disabled:opacity-40 focus-visible:ring-warning"
+              className="grow basis-auto bg-warning hover:bg-warning disabled:bg-warning disabled:opacity-40 focus-visible:ring-warning"
             >
               <ShieldCheck size={14} aria-hidden="true" />{' '}
               {/* 1159: Bei der Stilllegung war nie ein KONTO zu — es war dieses
@@ -391,7 +395,7 @@ export default function AccountLockedModal({
                 ? t('settings.deviceSuspendedUnlockBtn')
                 : t('settings.accountLockedUnlockBtn')}
             </Button>
-            <LockEmergencyButton onClick={() => setEmergency(true)} className="flex-1" />
+            <LockEmergencyButton onClick={() => setEmergency(true)} className="grow basis-auto" />
           </div>
         </div>
       )}
