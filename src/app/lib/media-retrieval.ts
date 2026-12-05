@@ -22,6 +22,7 @@
  */
 
 import { isTauri } from "@/app/lib/tauri-bridge";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 import { loadIdentity } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { mediaHoldersOf } from "@/app/lib/media-holders";
@@ -54,38 +55,31 @@ export type MissingMediaState =
   /** Das Konto hat nur dieses Gerät — die Datei liegt wirklich nirgends. */
   | { kind: "none" };
 
-function deviceOf(deviceId: string): MediaHolderDevice {
-  const entry = getAccountRoster().find((d) => d.deviceId === deviceId);
-  const name = entry?.name?.trim();
-  return { deviceId, name: name || null };
+function ask<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { retrieval: { q, a: JSON.stringify(a) } });
 }
 
-/** Hat das Konto überhaupt ein zweites Gerät? Erst „nein" macht ein Ende wahr. */
-function hasOtherAccountDevices(): boolean {
-  const me = loadIdentity()?.deviceId;
-  return getAccountRoster().some((d) => d.deviceId !== me);
-}
-
-/** Wie steht es um die Bytes von `mediaId` — aus Sicht dieses Geräts, jetzt. */
+/**
+ * Wie steht es um die Bytes von `mediaId` — aus Sicht dieses Geräts, jetzt.
+ * Entschieden auf dem Kern (Teil `retrieval`, 4933e): er nennt die nächste
+ * Auskunft des Byte-Transports, die ihm fehlt, bis er den Stand weiß — so wird
+ * der Transport genau das gefragt, was die Entscheidung braucht.
+ */
 export function missingMediaState(mediaId: string): MissingMediaState {
   const holders = mediaHoldersOf(mediaId);
-  // Browser-Grenze (577k): der Byte-Transport läuft nur in der App. Erreichbar
-  // ist hier nichts messbar, darum sagt die Stelle nur, was sie weiß.
-  if (!isTauri()) {
-    if (holders.length) return { kind: "app-only", holders: holders.map(deviceOf) };
-    return hasOtherAccountDevices() ? { kind: "app-only", holders: [] } : { kind: "none" };
+  const app = isTauri();
+  const roster = getAccountRoster().map((d) => ({ deviceId: d.deviceId ?? null, name: d.name ?? null }));
+  const facts: Record<string, unknown> = { app, holders, roster, me: loadIdentity()?.deviceId ?? null };
+  const transport = app ? getNestByteTransport() : null;
+  for (;;) {
+    const r = ask<{ need?: string; state?: MissingMediaState }>("state", facts);
+    if (r.state) return r.state;
+    if (!transport) throw new Error(`media-retrieval: the core needs ${String(r.need)} outside the app`);
+    if (r.need === "running") facts.running = transport.isRunning();
+    else if (r.need === "reachable") facts.reachable = transport.reachableHolders(holders);
+    else if (r.need === "ownReachable") facts.ownReachable = transport.hasReachableOwnDevice();
+    else throw new Error(`media-retrieval: unknown need ${String(r.need)}`);
   }
-  const transport = getNestByteTransport();
-  const running = transport.isRunning();
-  if (holders.length) {
-    const reachable = running ? transport.reachableHolders(holders) : [];
-    if (reachable.length) return { kind: "reachable", holder: deviceOf(reachable[0]) };
-    return { kind: "unreachable", holders: holders.map(deviceOf) };
-  }
-  // Niemand meldet. Das ist ein Hinweis, kein Beleg — erreichbare Geräte lassen
-  // sich fragen (1830f), und erst ohne jedes andere Gerät ist hier Schluss.
-  if (running && transport.hasReachableOwnDevice()) return { kind: "ask" };
-  return hasOtherAccountDevices() ? { kind: "others-offline" } : { kind: "none" };
 }
 
 /**

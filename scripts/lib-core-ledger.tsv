@@ -124,7 +124,6 @@ src/app/lib/md5.ts	GLUE	0	platform: hash
 src/app/lib/media-at-rest.ts	GLUE	0	platform: WebCrypto seal/open
 src/app/lib/media-duration.ts	GLUE	0	platform: media probe
 src/app/lib/media-metadata.ts	GLUE	0	platform: metadata stripping formats
-src/app/lib/media-retrieval.ts	MIXED	50	to move: missing-media state, holder choice for retrieval
 src/app/lib/media-stream-manager.ts	GLUE	0	platform: getUserMedia
 src/app/lib/message-fanout.ts	GLUE	0	platform: delegates to delivery-pipeline
 src/app/lib/message-when.ts	VIEW	0	screens: date format
