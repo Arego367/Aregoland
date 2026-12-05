@@ -84,7 +84,6 @@ src/app/lib/edition-version.ts	GLUE	0	platform: UA/edition info
 src/app/lib/emoji-keywords-de.ts	VIEW	0	screens: word list
 src/app/lib/eudi-sandbox.ts	GLUE	0	platform: EUDI network round trip
 src/app/lib/family-card.ts	GLUE	0	platform: send family card
-src/app/lib/file-chunk-store.ts	MIXED	40	to move: incoming file plausibility/size caps; IDB chunks
 src/app/lib/file-order-fetch.ts	GLUE	0	platform: byte-mesh fetch rounds (event/timer wiring); who may deliver is the core's mayIDeliver, the bytes are checked against the order's size+hash
 src/app/lib/founder-record-resign.ts	GLUE	0	platform: re-sign orchestration (class unsure)
 src/app/lib/frame-e2ee.ts	GLUE	0	platform: WebKit-on-Linux frame-transform stubs + SDP mark (5133)

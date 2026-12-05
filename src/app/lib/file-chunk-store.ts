@@ -33,6 +33,18 @@
  * EMPFÄNGER und wird dem Absender direkt über die E2E-Leitung gesagt.
  */
 
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+
+/**
+ * 4933f: the decisions — plausibility, the size caps (4 GiB, 256 MiB without an
+ * estimate), the resume point, each chunk, stored bytes, eviction order and
+ * staleness — are the core's (card App part `chunkstore`,
+ * core/src/cards/app/file_chunk_store.rs); here stay the bytes and IndexedDB.
+ */
+function ask<T>(q: string, a: unknown): T {
+  return queryCard<T>(CoreCard.App, { chunkstore: { q, a: JSON.stringify(a) } });
+}
+
 const DB_NAME = "aregoland-file-chunks";
 /** 1: `parts` (Roh-Bytes je Teil) + `meta` (ein Eintrag je Übertragung). */
 const DB_VERSION = 1;
@@ -68,17 +80,7 @@ export const RESUME_MIN_BYTES = WIRE_CHUNK_RAW * PART_CHUNKS;
  */
 export const FINGERPRINT_BLOCK = 4 * 1024 * 1024;
 
-/**
- * So viele Stücke dürfen vorgezogen (also vor ihrem Vorgänger) eintreffen.
- * Der DataChannel liefert geordnet, aber das Entschlüsseln jedes Stücks ist
- * asynchron — die Handler können sich dabei überholen. Ein kleines Fenster
- * fängt das ab; läuft es über, gilt die Übertragung als gerissen und der
- * nächste Versuch setzt am letzten abgelegten Teil wieder auf.
- */
-const REORDER_WINDOW = 512;
 
-/** Angefangene Übertragungen fallen nach dieser Zeit weg (Platz zurückgeben). */
-const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ── Base64 ───────────────────────────────────────────────────────────────────
 // Bewusst lokal statt aus `room-task-attachments.ts` geliehen: das Modul zieht
@@ -111,11 +113,7 @@ export function base64ToBytes(b64: string): Uint8Array {
  * non-negative size and exactly the chunk count that size needs.
  */
 export function isPlausibleIncoming(size: unknown, totalChunks: unknown): boolean {
-  return (
-    typeof size === "number" && Number.isSafeInteger(size) && size >= 0 &&
-    typeof totalChunks === "number" && Number.isSafeInteger(totalChunks) &&
-    totalChunks === Math.ceil(size / WIRE_CHUNK_RAW)
-  );
+  return ask<boolean>("plausible", { size, totalChunks });
 }
 
 /**
@@ -159,7 +157,7 @@ async function roomFor(bytes: number): Promise<boolean | null> {
 
 /** Wie viele Draht-Stücke eine Datei dieser Größe hat (0 Bytes → 0 Stücke). */
 export function chunkCountForSize(size: number): number {
-  return Math.ceil(size / WIRE_CHUNK_RAW);
+  return ask<number>("count", { size });
 }
 
 /**
@@ -425,37 +423,19 @@ const live = new Map<string, Live>();
  * Arbeitsspeicher und ist mit ihm weg.
  */
 export async function beginIncoming(meta: IncomingMeta): Promise<number> {
-  // 2943 (I MED 4): the sender's numbers are checked before anything is
-  // stored. A count that does not fit the size let extra chunks in, and the
-  // final size check then dropped the whole file silently.
-  if (!isPlausibleIncoming(meta.size, meta.totalChunks)) {
-    throw new IncomingRefusedError("invalid");
-  }
-  if (meta.size > MAX_INCOMING_FILE_BYTES) throw new IncomingRefusedError("too_large");
+  const refused = ask<IncomingRefusal | null>("admit", { size: meta.size, totalChunks: meta.totalChunks });
+  if (refused) throw new IncomingRefusedError(refused);
   const db = await openDb();
   const prev = await getMeta(db, meta.tid);
-  const fits =
-    prev &&
-    prev.size === meta.size &&
-    prev.totalChunks === meta.totalChunks &&
-    prev.fileName === meta.fileName &&
-    prev.fileMime === meta.fileMime;
-
-  if (!fits && prev) await deleteTransfer(db, meta.tid);
-
-  const partCount = fits ? prev.partCount : 0;
-  // 2943 (I MED 4): only take what can be stored — the browser says how much
-  // room is left. Without an estimate, a large file is refused (fail closed);
-  // a small one goes on as before.
-  const already = Math.min(partCount * PART_CHUNKS * WIRE_CHUNK_RAW, meta.size);
-  const room = await roomFor(meta.size - already);
-  if (room === false || (room === null && meta.size > NO_ESTIMATE_MAX_BYTES)) {
-    throw new IncomingRefusedError("no_storage");
-  }
+  const at = ask<{ drop: boolean; partCount: number; roomFor: number; nextIdx: number }>("resume", { meta, prev });
+  if (at.drop) await deleteTransfer(db, meta.tid);
+  const partCount = at.partCount;
+  const room = await roomFor(at.roomFor);
+  if (!ask<boolean>("room", { size: meta.size, room })) throw new IncomingRefusedError("no_storage");
   const stored: StoredMeta = { ...meta, partCount, updatedAt: Date.now() };
   await putMeta(db, stored);
 
-  const nextIdx = Math.min(partCount * PART_CHUNKS, meta.totalChunks);
+  const nextIdx = at.nextIdx;
   live.set(meta.tid, {
     meta: stored,
     waiting: new Map(),
@@ -511,12 +491,12 @@ export async function appendIncomingChunk(tid: string, idx: number, bytes: Uint8
   // 2943 (I MED 4): an index outside the announced count, or a chunk of the
   // wrong length, is not part of this file — the transfer is broken, not
   // silently longer than announced.
-  if (!Number.isInteger(idx) || idx < 0 || idx >= l.meta.totalChunks) { l.broken = true; return false; }
-  const expectedLen = Math.min(WIRE_CHUNK_RAW, l.meta.size - idx * WIRE_CHUNK_RAW);
-  if (bytes.length !== expectedLen) { l.broken = true; return false; }
-  if (idx < l.nextIdx) return true; // Doppel — schon verarbeitet
-  if (idx > l.nextIdx) {
-    if (l.waiting.size >= REORDER_WINDOW) { l.broken = true; return false; }
+  const act = ask<"broken" | "dup" | "wait" | "take">("chunk", {
+    idx, len: bytes.length, size: l.meta.size, totalChunks: l.meta.totalChunks, next: l.nextIdx, waiting: l.waiting.size,
+  });
+  if (act === "broken") { l.broken = true; return false; }
+  if (act === "dup") return true; // Doppel — schon verarbeitet
+  if (act === "wait") {
     l.waiting.set(idx, bytes);
     return true;
   }
@@ -560,8 +540,7 @@ export async function incomingStoredBytes(tid: string, expectedSize: number): Pr
   try {
     const db = await openDb();
     const meta = await getMeta(db, tid);
-    if (!meta || meta.size !== expectedSize) return 0;
-    return Math.min(meta.partCount * PART_CHUNKS * WIRE_CHUNK_RAW, meta.size);
+    return ask<number>("stored", { meta: meta && { size: meta.size, partCount: meta.partCount }, expected: expectedSize });
   } catch {
     return 0;
   }
@@ -629,6 +608,14 @@ export async function dropIncoming(tid: string): Promise<void> {
   } catch { /* nichts abzuräumen */ }
 }
 
+function isStale(now: number, updatedAt: unknown): boolean {
+  try {
+    return ask<boolean>("stale", { now, updatedAt });
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Räumt angefangene Übertragungen weg, die niemand mehr fortsetzt. Ohne das
  * bliebe der Anfang einer abgebrochenen Riesen-Datei für immer auf der Platte.
@@ -659,7 +646,7 @@ export async function sweepStaleIncoming(
       if (!cur) { resolve(out); return; }
       const m = cur.value as StoredMeta;
       const wanted = keepTids?.has(m.tid) ?? false;
-      if (!wanted && now - (m.updatedAt ?? 0) > STALE_MS && !live.has(m.tid)) out.push(m.tid);
+      if (!wanted && !live.has(m.tid) && isStale(now, m.updatedAt)) out.push(m.tid);
       cur.continue();
     };
     req.onerror = () => resolve(out);
@@ -700,21 +687,26 @@ export async function evictColdestIncomingParts(toFree: number): Promise<number>
       const cur = req.result;
       if (!cur) { resolve(out); return; }
       const m = cur.value as StoredMeta;
-      if (m.partCount > 0 && !live.has(m.tid)) out.push(m);
+      out.push(m);
       cur.continue();
     };
     req.onerror = () => resolve(out);
   });
-  metas.sort((a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0)); // kälteste zuerst
+  const byTid = new Map(metas.map((m) => [m.tid, m]));
+  const order = ask<string[]>("evictOrder", {
+    metas: metas.map((m) => ({ tid: m.tid, partCount: m.partCount, updatedAt: m.updatedAt, live: live.has(m.tid) })),
+  }); // kälteste zuerst, laufende verschont
   let freed = 0;
-  for (const meta of metas) {
+  for (const tid of order) {
+    const meta = byTid.get(tid);
+    if (!meta) continue;
     if (freed >= toFree) break;
     let parts = meta.partCount;
     while (parts > 0 && freed < toFree) {
       const part = parts - 1;
       // Der letzte Teil kann kürzer sein als die anderen; für die Buchführung
       // genügt die Regel-Größe (der Rest ist Rundung, kein Loch).
-      const size = Math.min(PART_CHUNKS * WIRE_CHUNK_RAW, Math.max(0, meta.size - part * PART_CHUNKS * WIRE_CHUNK_RAW));
+      const size = ask<number>("partBytes", { part, size: meta.size });
       try {
         await new Promise<void>((resolve, reject) => {
           const tx = db.transaction(PARTS, "readwrite");
