@@ -254,6 +254,54 @@ export async function lookupHouseInvite(code: string): Promise<LookupInviteResul
   }
 }
 
+// ── What the house asks now ──────────────────────────────────────────────────
+
+/** 5925: how long the fresh read before a join waits — a dead line must not hold the button. */
+const JOIN_IDENTITY_READ_MS = 8_000;
+
+/**
+ * 5925: the house's CURRENT „Beitritts-Angaben", read at the server right
+ * before a join request is sealed (`GET /spaces/join-identity/:id`). A join
+ * dialog snapshots the requirement when it opens; the founder may switch it
+ * while the dialog stands open, and the request would then hand over a name
+ * the house no longer asks for. `null` = the server knows none, or no answer
+ * — the caller keeps what the dialog showed (an unanswered read is no change).
+ */
+export async function readHouseJoinIdentity(spaceId: string): Promise<JoinIdentityRequirement | null> {
+  const token = getSessionToken();
+  if (!token || !spaceId) return null;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), JOIN_IDENTITY_READ_MS);
+  try {
+    const res = await fetch(apiUrl(`/spaces/join-identity/${encodeURIComponent(spaceId)}`), {
+      headers: { "x-session-token": token },
+      signal: stop.signal,
+    });
+    if (!res.ok) return null;
+    const body = await res.json() as { joinIdentity?: unknown };
+    return pickJoinIdentity(body?.joinIdentity);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 5925: only the three known requirements count; anything else is „unknown". */
+export function pickJoinIdentity(v: unknown): JoinIdentityRequirement | null {
+  return v === "none" || v === "displayName" || v === "fullName" ? v : null;
+}
+
+/**
+ * 5925: what a join dialog may still send. `shown` is the requirement the
+ * dialog shows, `current` the fresh read. A different current one stops the
+ * send — the dialog then shows the new one and the person agrees again; the
+ * request never carries more (or other) than the house asks now.
+ */
+export function joinIdentityStillHolds(shown: JoinIdentityRequirement, current: JoinIdentityRequirement | null): boolean {
+  return current === null || current === shown;
+}
+
 // ── The join request ─────────────────────────────────────────────────────────
 
 /**

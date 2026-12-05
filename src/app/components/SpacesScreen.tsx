@@ -391,7 +391,7 @@ import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } fr
 import { loadSpaceAnchorFailures, subscribeSpaceAnchorFailures, type SpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
 // 1525 Schritt C: Die Haus-Kennung bindet an ihren Gründer.
 import { createSpaceItemId } from "@/app/lib/space-id";
-import { closeHouse, issueHouseInvite, lookupHouseInvite, newHouseRecord, sendHouseJoin, tryOwnerAuth } from "@/app/lib/house-actions";
+import { closeHouse, issueHouseInvite, joinIdentityStillHolds, lookupHouseInvite, newHouseRecord, readHouseJoinIdentity, sendHouseJoin, tryOwnerAuth } from "@/app/lib/house-actions";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses (Gründer-Pfad).
 import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from "@/app/lib/space-fsk-grant";
 import { setInviteJoinIdentity, setSpaceFskLevels } from "@/app/lib/spaces-api";
@@ -3863,6 +3863,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // immer 'self' (selbst angegeben) — der EUDI-geprüfte Pfad dockt später daran an.
   const submitPendingJoin = useCallback(async () => {
     if (!pendingJoin) return;
+    // 5925 (card 6.14): the dialog shows what the house asked when it opened.
+    // The founder may have switched „Beitritts-Angaben" since — read it fresh
+    // before anything is sealed. A different requirement stops the send: the
+    // dialog shows the new one and the person agrees again. Nothing is bound
+    // or sent before this read.
+    setJoinSubmitting(true);
+    setJoinError(null);
+    const currentReq = await readHouseJoinIdentity(pendingJoin.spaceId);
+    if (!joinIdentityStillHolds(pendingJoin.requirement, currentReq) && currentReq) {
+      const changedFor = pendingJoin.spaceId;
+      setPendingJoin((p) => (p && p.spaceId === changedFor ? { ...p, requirement: currentReq } : p));
+      setJoinSubmitting(false);
+      setJoinError(t('spaces.joinRequirementChanged'));
+      return;
+    }
+    setJoinSubmitting(false);
     // 3301 (U3): a profile chosen in the dialog is bound to the Haus BEFORE the
     // request — the request then goes out under it (H1: the join uses the
     // identity bound to the house), with its key, its name, its bundle. If the

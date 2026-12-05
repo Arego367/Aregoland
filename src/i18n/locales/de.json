@@ -7349,6 +7349,7 @@
     "joinConsentNote": "Mit dem Beitritt willigst du ein, diese Angabe an den Gründer zu übermitteln.",
     "joinSentConfirm": "Deine Anfrage ist bei „{{name}}“. Sobald das Haus sie annimmt, steht es in deiner Liste.",
     "joinSentGuardianConfirm": "Deine Verwalter sind gefragt. Sagen sie Ja, geht deine Anfrage an „{{name}}“.",
+    "joinRequirementChanged": "Dieses Haus hat eben geändert, welche Angabe es sehen will. Oben steht jetzt, was gilt — tritt bei, wenn du damit einverstanden bist.",
     "joinReqNone": "Dieses Haus fragt keine Angaben ab. Du trittst nur mit deiner AL-ID bei.",
     "joinReqDisplayName": "Dieses Haus möchte deinen Anzeigenamen sehen.",
     "joinReqDisplayNameLabel": "Dein Anzeigename",

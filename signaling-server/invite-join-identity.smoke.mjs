@@ -9,6 +9,11 @@
 //   J4. Not the founder (an admin of the house, a stranger) → 403, nothing changes.
 //   J5. No signature → 401; a signature over another value → 401; an unknown
 //       form → 400; nothing changes.
+//   J6. 5925: GET /spaces/join-identity/:id — what a stale join dialog reads
+//       right before it seals — answers the house's CURRENT setting from its
+//       codes, the other house its own, an unknown house null; without a
+//       proven session a bare 404. A public house without codes reads its
+//       listing.
 //
 // Run: node signaling-server/invite-join-identity.smoke.mjs
 
@@ -34,6 +39,7 @@ const other = await makeIdentity();
 const reader = await makeIdentity();
 const HOUSE = gebundeneHausKennung(founder.id, 'join-identity-house');
 const OTHER = gebundeneHausKennung(other.id, 'join-identity-other');
+const LISTED = gebundeneHausKennung(founder.id, 'join-identity-listed');
 
 let failed = 0;
 const ok = (cond, label) => { console.log(`${cond ? '✓' : '✗'} ${label}`); if (!cond) failed++; };
@@ -66,6 +72,19 @@ async function setJoin(ident, spaceId, joinIdentity, { signedValue = joinIdentit
   });
 }
 let token = null;
+async function current(spaceId, tok = token) {
+  const r = await fetch(`${BASE}/spaces/join-identity/${encodeURIComponent(spaceId)}`, { headers: tok ? { 'x-session-token': tok } : {} });
+  if (r.status !== 200) return `status ${r.status}`;
+  return (await r.json().catch(() => ({})))?.joinIdentity;
+}
+async function list(ident, spaceId, joinIdentity) {
+  const timestamp = Date.now();
+  return post('/spaces', {
+    space_id: spaceId, name: 'Listed', beschreibung: 'Test', sprache: 'de', tags: ['test'], mitgliederzahl: 1,
+    gruender_id: ident.id, fsk: 18, join_identity: joinIdentity, timestamp, gruender_public_key_jwk: ident.jwk,
+    signature: await sign(ident, `register-space|${spaceId}|${ident.id}|${timestamp}`),
+  });
+}
 async function lookup(code) {
   const r = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`, { headers: token ? { 'x-session-token': token } : {} });
   return (await r.json().catch(() => ({})))?.joinIdentity ?? `status ${r.status}`;
@@ -110,10 +129,18 @@ try {
   for (const [label, r, want] of deny) ok(r.status === want, `${label} → ${want} (${r.status})`);
   ok(await lookup('FDR2C3') === 'displayName' && await lookup('ADM4C5') === 'displayName', 'J4/J5 nothing changed by the refused calls');
 
+  ok(await current(HOUSE) === 'displayName', 'J6 the fresh read answers displayName before the switch');
   ok((await setJoin(founder, HOUSE, 'none')).status === 200, 'J2 the founder sets „Nichts" → 200');
+  ok(await current(HOUSE) === 'none', 'J6 the fresh read answers none right after the switch');
+  ok(await current(OTHER) === 'displayName', 'J6 another house reads its own setting');
+  ok(await current('no-such-house') === null, 'J6 an unknown house reads null');
+  ok(await current(HOUSE, null) === 'status 404' && await current(HOUSE, 'not-a-token') === 'status 404', 'J6 without a proven session: bare 404');
   ok(await lookup('FDR2C3') === 'none', 'J2 the founder\'s old code now answers none');
   ok(await lookup('ADM4C5') === 'none', 'J2 the admin\'s old code of the house answers none too');
   ok(await lookup('OTH6C7') === 'displayName', 'J3 another house\'s code keeps its own setting');
+  ok((await anchorAs(founder, LISTED)).status === 200 && (await list(founder, LISTED, 'fullName')).status === 200, 'setup: a public house listed with „voller Name"');
+  ok(await current(LISTED) === 'fullName', 'J6 a listed house without codes reads its listing');
+  ok((await list(founder, LISTED, 'none')).status === 200 && await current(LISTED) === 'none', 'J6 the listing switched to „Nichts" reads none');
   ok((await setJoin(founder, HOUSE, 'fullName')).status === 200 && await lookup('FDR2C3') === 'fullName', 'J2 a later choice holds again');
 } catch (err) {
   failed++;

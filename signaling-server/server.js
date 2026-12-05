@@ -19126,6 +19126,40 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // 2945ag: Same rule as /spaces/tags above — no proven app session, no
   // directory: a bare 404 like any unknown path. This overturns the 1057c choice
   // below ("without token FSK 0, reachable without login").
+  // ── GET /spaces/join-identity/:space_id — what the house asks NOW (5925) ──
+  //
+  // A join dialog can stand open while the founder switches „Beitritts-Angaben"
+  // (POST /invite/join-identity rewrites every code of the house, POST /spaces
+  // the listing). The app asks here right before it seals the join request, so
+  // a stale dialog never hands over a name the house no longer asks for. Read
+  // from the public listing first (what „Häuser entdecken" showed), else from
+  // any code of the house. Same door as the listing: a proven app session, or a
+  // bare 404. Says nothing but the requirement; `null` = the server knows none.
+  if (req.method === 'GET' && req.url?.startsWith('/spaces/join-identity/')) {
+    if (!provenCallerFromSession(req)) { res.writeHead(404); res.end(); return; }
+    try {
+      const spaceId = decodePathSegment(req.url.slice('/spaces/join-identity/'.length).split('?')[0]);
+      const allowed = ['none', 'displayName', 'fullName'];
+      const first = (rows) => {
+        const v = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
+        return allowed.includes(v) ? v : null;
+      };
+      const listed = spaceId ? first(db.exec(
+        `SELECT join_identity FROM public_spaces WHERE space_id = ? AND oeffentlich = 1 AND space_id NOT IN (${DELISTED_SPACES_SQL}) LIMIT 1`,
+        [spaceId],
+      )) : null;
+      const coded = !listed && spaceId ? first(db.exec(
+        `SELECT join_identity FROM invite_registry WHERE space_id = ? AND space_id <> '' ORDER BY created_at DESC LIMIT 1`,
+        [spaceId],
+      )) : null;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ joinIdentity: listed ?? coded ?? null }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   if (req.method === 'GET' && (req.url === '/spaces' || req.url?.startsWith('/spaces?'))) {
     if (!provenCallerFromSession(req)) { res.writeHead(404); res.end(); return; }
     try {

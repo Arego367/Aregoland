@@ -1,0 +1,11 @@
+--- a/src/app/components/SpacesScreen.tsx
++++ b/src/app/components/SpacesScreen.tsx
+@@ -3871,7 +3871,7 @@
+     setJoinSubmitting(true);
+     setJoinError(null);
+     const currentReq = await readHouseJoinIdentity(pendingJoin.spaceId);
+-    if (!joinIdentityStillHolds(pendingJoin.requirement, currentReq) && currentReq) {
++    if (false && !joinIdentityStillHolds(pendingJoin.requirement, currentReq) && currentReq) {
+       const changedFor = pendingJoin.spaceId;
+       setPendingJoin((p) => (p && p.spaceId === changedFor ? { ...p, requirement: currentReq } : p));
+       setJoinSubmitting(false);
