@@ -13,7 +13,10 @@
 //      scenario of its own, and only until the hold's time;
 //   5. the child (skript-kind since 3964j) joins on the house screen as the house screen does — a child's
 //      request straight to its own guardian as founder (3329au) — and names
-//      what keeps P152 from it instead of setting it.
+//      what keeps P152 from it instead of setting it;
+//   6. the child's leave answers the same `house.leave` text read a second
+//      time (a reload for new code after the hold let go, 5930) with the
+//      receipt, not „kein Testhaus" — the mark is set before the leave.
 //
 // Counter-check (tests/mutants/tests/testmode-order.smoke.mjs.patch): the
 // round's on-order filter removed → 3 goes red.
@@ -112,6 +115,27 @@ ok("what keeps P152 from kind is named: child, below 12, linked, confirmed (no c
 ok("kind joins on the house screen, not on an engine of its own", /houseCall\.open\(sp\.id\)/.test(house) && !/new SpaceCallManager/.test(house));
 const spaces = read("src/app/components/SpacesScreen.tsx");
 ok("the house screen joins a link's call with the button's join", /void handleJoinSpaceCall\(want\.mediaType\);/.test(spaces));
+
+// 6
+const session = new Map();
+globalThis.sessionStorage = {
+  getItem: (k) => (session.has(k) ? session.get(k) : null),
+  setItem: (k, v) => session.set(k, String(v)),
+  removeItem: (k) => session.delete(k),
+};
+const { leaveBegunFor, markLeaveBegun } = await import("../src/app/lib/testmode/house-partner.ts");
+const t0 = 1_800_000_000_000;
+ok("no leave begun at first", !leaveBegunFor("n1", t0));
+markLeaveBegun("n1", t0);
+ok("a begun leave is known to the same tab", leaveBegunFor("n1", t0 + 60_000) && !leaveBegunFor("n2", t0 + 60_000));
+ok("a day later it is forgotten", !leaveBegunFor("n1", t0 + 25 * 60 * 60_000));
+for (let i = 0; i < 30; i++) markLeaveBegun(`m${i}`, t0 + 1000 + i);
+ok("only the newest 20 are kept", leaveBegunFor("m29", t0 + 2000) && !leaveBegunFor("m0", t0 + 2000) && Object.keys(JSON.parse(session.get("aregoland_testhouse_left"))).length === 20);
+const leaveFn = house.slice(house.indexOf("export async function leaveTestHouses"), house.indexOf("export async function clearClosedTestHouses"));
+ok("no house left: a begun leave answers the receipt before „kein Testhaus\"",
+  /if \(leaveBegunFor\(nonce\)\)[\s\S]*?receiptText\(nonce\)/.test(leaveFn) && leaveFn.indexOf("leaveBegunFor(nonce)") < leaveFn.indexOf("kein Testhaus dieses Gründers"));
+ok("the mark is set before the house call is let go and the leave starts",
+  leaveFn.indexOf("markLeaveBegun(nonce)") > 0 && leaveFn.indexOf("markLeaveBegun(nonce)") < leaveFn.indexOf("releaseHouseCall()") && leaveFn.indexOf("markLeaveBegun(nonce)") < leaveFn.indexOf("startSpaceLeave("));
 
 if (failed) { console.log(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks green");

@@ -372,6 +372,10 @@ export default tseslint.config(
       // 3653ar: the setup wish of a test app (`--einrichten <role>`) for this
       // session — lost, the drive simply does not go on after a reload.
       "src/app/lib/testmode/setup-drive.ts",
+      // 5930: the test child's „leave begun for this nonce" mark for this tab
+      // (sessionStorage) — lost, a reread `house.leave` says „kein Testhaus"
+      // as before 5930 and the founder's run names it.
+      "src/app/lib/testmode/house-partner.ts",
       // 3657c: the page-load probe of a test run (connection.page-load)
       // counts every read and write of the page: it wraps
       // `Storage.prototype.getItem/setItem` for the run and puts them back
@@ -421,6 +425,7 @@ export default tseslint.config(
       "src/app/lib/chunk-reload-guard.ts",
       "src/app/lib/testmode/new-code.ts",
       "src/app/lib/testmode/setup-drive.ts",
+      "src/app/lib/testmode/house-partner.ts",
       // 3657c: setItem exception above that also reads raw ON PURPOSE — it
       // sums the size of the browser store itself (what the page has to
       // parse), so the catch-up shelf of `readLocal` would falsify it.

@@ -9,7 +9,8 @@
  *     `<nonce>`. A refusal is said as `[Testlauf-Spur] <nonce> <why>`.
  *   * `[Testlauf] house.leave <nonce>` from a partner → every test house of
  *     that founder here is left (`startSpaceLeave`) and cleared, then the
- *     receipt `<nonce>`.
+ *     receipt `<nonce>` — again when the same text is read a second time after
+ *     its leave began (a reload in between, 5930).
  *   * A test house of a partner that its founder closed is cleared here — a
  *     member keeps a dead house until it clears it itself (6.87), and a test
  *     device would otherwise gather one per run.
@@ -141,10 +142,54 @@ export function leaveTrailReport(now = Date.now()): string {
   return houseLeaveLines(now - LEAVE_PROBE_HOLD_MS).slice(0, 1500);
 }
 
+/**
+ * 5930: the `house.leave` nonces whose leave began on this page's tab — so a
+ * second handling of the same text answers the receipt, not „kein Testhaus".
+ * Leaving hangs up the held house call (P152) and with it the hold that kept
+ * a waiting reload for new code back; the reload came between the leave and
+ * the receipt, the fresh page (its `answered` empty, no receipt in the chat)
+ * read the text again, found the house gone and said so — elternteil's
+ * `house.call-questions` went red at `leave` 04.12 06:36Z though the child had
+ * left. Kept in sessionStorage (survives the reload, not the tab; test only,
+ * nothing stored for good), the newest {@link LEFT_KEEP}, at most a day.
+ */
+const LEFT_KEY = 'aregoland_testhouse_left';
+const LEFT_KEEP = 20;
+const LEFT_MAX_AGE_MS = 24 * 60 * 60_000;
+
+function leftMarks(now: number): Record<string, number> {
+  try {
+    const raw: unknown = JSON.parse(sessionStorage.getItem(LEFT_KEY) ?? '{}');
+    if (!raw || typeof raw !== 'object') return {};
+    return Object.fromEntries(Object.entries(raw as Record<string, unknown>)
+      .filter((e): e is [string, number] => typeof e[1] === 'number' && now - e[1] < LEFT_MAX_AGE_MS));
+  } catch { return {}; }
+}
+
+/** This tab began the leave for `nonce` (within a day). */
+export function leaveBegunFor(nonce: string, now = Date.now()): boolean {
+  return nonce in leftMarks(now);
+}
+
+/** Notes that this tab begins the leave for `nonce`. */
+export function markLeaveBegun(nonce: string, now = Date.now()): void {
+  const marks = Object.entries({ ...leftMarks(now), [nonce]: now }).sort((a, b) => b[1] - a[1]).slice(0, LEFT_KEEP);
+  try { sessionStorage.setItem(LEFT_KEY, JSON.stringify(Object.fromEntries(marks))); } catch { /* no sessionStorage: a second handling says „kein Testhaus" as before */ }
+}
+
 /** `house.leave` from `peer`: leave and clear every test house it founded. */
 export async function leaveTestHouses(peer: string, nonce: string): Promise<void> {
   const houses = loadSpaces().filter((s) => s.founderId === peer && isTestHouseName(s.name) && !isSpaceDead(s.id));
-  if (!houses.length) return say(peer, nonce, 'kein Testhaus dieses Gründers auf dem Gerät');
+  if (!houses.length) {
+    // 5930: the leave of this very text already ran here (before a reload or a
+    // throw after it) — the founder's roster tells whether it arrived.
+    if (leaveBegunFor(nonce)) {
+      houseNote(`${nonce}: Austritt lief hier schon, Quittung noch einmal`);
+      return sendText(peer, receiptText(nonce));
+    }
+    return say(peer, nonce, 'kein Testhaus dieses Gründers auf dem Gerät');
+  }
+  markLeaveBegun(nonce);
   holdLeaveProbe();
   for (const sp of houses) {
     if (held?.spaceId === sp.id) await releaseHouseCall();
