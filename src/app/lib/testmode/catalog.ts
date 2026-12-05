@@ -12898,7 +12898,9 @@ const wrapRows = scenarioOf({
  * sealed; another key's words open nothing. `renew` (5356cp): the old
  * key's words sign a new key that the account record takes at once; without
  * that signature, or signed by another key, it is not taken. `words`: the
- * page's texts stand. Argon2id runs of 64 MiB each — once a day.
+ * page's texts stand. `ask` (5356cq): the „warst du das?" window's texts
+ * with date and time, and it follows both questions. Argon2id runs of 64 MiB
+ * each — once a day.
  */
 const recoveryKeyPage = scenarioOf({
   id: 'connection.recovery-key',
@@ -12942,6 +12944,26 @@ const recoveryKeyPage = scenarioOf({
       const foreign = await rk.signRecoverySuccessor(stranger.qr, stranger.record, next.fingerprint);
       if (foreign.fingerprint === key.fingerprint) throw new Error('another key reads as the account\'s');
       if (await mayReplaceAccountProof(old, { ...successor, links: [{ pub: foreign.pub, sig: foreign.sig }] })) throw new Error('a new key signed by another key is taken');
+    });
+    await ctx.step('ask', async () => {
+      // 5356cq: the „warst du das?" window on the other devices — its texts with
+      // date and time filled in, and it follows both kinds of question. Nothing
+      // of the person's is read or answered.
+      const ra = await import('@/app/auth/recovery-ask');
+      const { RECOVERY_COPY_REQUESTS_EVENT } = await import('@/app/auth/recovery-copy-requests');
+      const { ACCOUNT_PROOF_PENDING_EVENT } = await import('@/app/auth/account-proof-pending');
+      const events: readonly string[] = ra.RECOVERY_ASK_EVENTS;
+      for (const e of [RECOVERY_COPY_REQUESTS_EVENT, ACCOUNT_PROOF_PENDING_EVENT]) {
+        if (!events.includes(e)) throw new Error(`the window does not follow ${e}`);
+      }
+      const copy = i18n.t('settings.recoveryAskCopyBody', { date: '11. Dezember', time: '14:05' });
+      if (!copy.includes('11. Dezember') || !copy.includes('14:05')) throw new Error(`the copy question lacks date or time: „${copy}"`);
+      const key = i18n.t('settings.recoveryAskKeyBody', { date: '11. Dezember' });
+      if (!key.includes('11. Dezember')) throw new Error(`the key question lacks its date: „${key}"`);
+      for (const k of ['settings.recoveryAskKeyTitle', 'settings.recoveryAskCopyTitle', 'settings.recoveryAskYes', 'settings.recoveryAskNo', 'settings.recoveryAskNoFailed']) {
+        const text = i18n.t(k);
+        if (!text || text === k) throw new Error(`no text for ${k}`);
+      }
     });
     await ctx.step('words', async () => {
       for (const k of [

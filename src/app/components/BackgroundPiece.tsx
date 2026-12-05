@@ -118,6 +118,7 @@ export { ContactDetailModal } from "@/app/components/ContactDetailModal";
 export { default as CallOverlay } from "@/app/components/CallOverlay";
 export { default as SpaceCallOverlay } from "@/app/components/SpaceCallOverlay";
 export { default as RestoreChoiceDialog } from "@/app/components/RestoreChoiceDialog";
+export { default as RecoveryAskDialog } from "@/app/components/RecoveryAskDialog";
 export { ContactLinkDialog } from "@/app/components/ContactLinkDialog";
 export { ContactShareDialog } from "@/app/components/ContactShareDialog";
 export { ContactRequestDialog } from "@/app/components/ContactRequestDialog";

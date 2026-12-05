@@ -3386,6 +3386,14 @@
       "declaredIn": "src/app/lib/recipes.ts"
     },
     {
+      "name": "aregoland_recovery_ask_yes",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/auth/recovery-ask.ts"
+    },
+    {
       "name": "aregoland_recovery_copy_deposited",
       "family": false,
       "reach": {

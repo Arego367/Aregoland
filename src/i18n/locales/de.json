@@ -3708,6 +3708,13 @@
     "nestRecoveryRenewWrongQr": "Dieser QR-Code ist nicht dein aktueller Schlüssel. Versuch einen anderen – oder tippe auf „Habe ich nicht mehr“.",
     "nestRecoveryRenewWaiting": "Es wartet schon ein neuer Schlüssel, er gilt ab {{date}}. Mit deinem alten Schlüssel geht es sofort.",
     "nestRecoveryRenewStopped": "Ein anderes Gerät deines Kontos hat „Nein“ gesagt. Einen neuen Schlüssel gibt es jetzt nur mit deinem alten.",
+    "recoveryAskKeyTitle": "Ein neuer Wiederherstellungs-Schlüssel wurde erzeugt — warst du das?",
+    "recoveryAskKeyBody": "Er gilt ab {{date}}. Warst du es nicht, tippe auf „Nein“: Dann gilt er nicht.",
+    "recoveryAskCopyTitle": "Jemand holt gerade die Kopie deiner Konto-Rettung — warst du das?",
+    "recoveryAskCopyBody": "Sie kommt am {{date}} um {{time}} zu einem neuen Gerät. Warst du es nicht, tippe auf „Nein“: Dann bekommt es sie nicht.",
+    "recoveryAskYes": "Ja, das war ich",
+    "recoveryAskNo": "Nein",
+    "recoveryAskNoFailed": "Dein „Nein“ ist nicht angekommen. Bist du online? Dann tippe noch einmal auf „Nein“.",
     "nestRecoveryRemoveTitle": "Rettung entfernen",
     "nestRecoveryRemoveSubtitle": "Danach gibt es keinen Weg zurück mehr, wenn du dein Gerät verlierst.",
     "nestRecoveryRemove": "Entfernen",
@@ -10338,6 +10345,7 @@
             "key": "Neuer Schlüssel: Wörter und QR-Code öffnen ihn",
             "copy": "Kopie geht mit dem Schlüssel auf, mit einem anderen nicht",
             "renew": "Neuer Schlüssel gilt mit der Unterschrift des alten, sonst nicht",
+            "ask": "Fenster „warst du das?“ auf den anderen Geräten",
             "words": "Texte der Seite"
           }
         },

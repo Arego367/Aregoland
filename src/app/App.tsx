@@ -55,6 +55,7 @@ const ContactDetailModal = lazy(() => backgroundPiece().then((m) => ({ default: 
 const CallOverlay = lazy(() => backgroundPiece().then((m) => ({ default: m.CallOverlay })));
 const SpaceCallOverlay = lazy(() => backgroundPiece().then((m) => ({ default: m.SpaceCallOverlay })));
 const RestoreChoiceDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.RestoreChoiceDialog })));
+const RecoveryAskDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.RecoveryAskDialog })));
 const ContactLinkDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.ContactLinkDialog })));
 const ContactShareDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.ContactShareDialog })));
 const ContactRequestDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.ContactRequestDialog })));
@@ -6145,6 +6146,11 @@ export default function App() {
           bewusst NICHT: dort läuft die Kopplung selbst noch (die Frage kommt
           nach dem Neustart, den die Kopplung ohnehin auslöst). */}
       {!showOnboarding && !appLocked && <AfterPaint><RestoreChoiceDialog /></AfterPaint>}
+
+      {/* 5356cq: „warst du das?" — a copy of the Konto-Rettung fetched for a new
+          device, or a new recovery key made without the old one on another own
+          device. A window that goes only with an answer (Aras Q1370). */}
+      {!showOnboarding && !appLocked && <AfterPaint><RecoveryAskDialog /></AfterPaint>}
 
       </div>
     </div>
