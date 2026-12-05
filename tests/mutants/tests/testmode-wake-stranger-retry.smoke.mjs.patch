@@ -1,0 +1,12 @@
+--- a/src/app/lib/testmode/catalog.ts
++++ b/src/app/lib/testmode/catalog.ts
+@@ -10719,8 +10719,7 @@
+         if (ctrl.signal.aborted) {
+           throw new Error(`/push/wakeup blieb ohne Antwort (${WAKE_STRANGER_WAIT_MS / 1000} s gewartet); ${await httpProbe(VIRTUAL_SERVER)}`);
+         }
+-        if (!(err instanceof TypeError)) throw err;
+-        return err;
++        throw err;
+       } finally {
+         clearTimeout(timer);
+         ctx.signal.removeEventListener('abort', stop);

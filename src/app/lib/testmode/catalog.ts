@@ -281,7 +281,7 @@ import {
   VIRTUAL_HOST_ROLE, bringOnline, loadVirtualWorld, checkGuardianTargets, checkStrangerTargets,
   checkApprove, checkStrangerApprove, checkHouseHeartbeat, checkStrangerHeartbeat, checkFskHeartbeat,
   checkParentKnocks, checkStrangerAnswers, checkChildAlone, checkGuardianConsents, checkAdmitted, checkCodeDead, httpProbe, openLine,
-  WHOAMI_BRAKE_WAIT_MS,
+  WHOAMI_BRAKE_WAIT_MS, POST_RESEND_PAUSES_MS,
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
@@ -10678,6 +10678,12 @@ const wakeSealed = scenarioOf({
  * dropped after {@link WAKE_STRANGER_WAIT_MS} and names itself together with a
  * plain health GET, so a red tells a wake-up fault from a device whose whole
  * HTTP line stood still (the iPhone's did, on every scenario at once).
+ *
+ * 5962: a send that got no HTTP answer at all (iOS „Load failed", seconds
+ * after the page reloaded into a new build; Safari 4964 the same) says nothing
+ * about the answer — it goes again, signed afresh, after the pauses of
+ * {@link POST_RESEND_PAUSES_MS}, as every scenario POST does (4485). Only a
+ * gap that outlasts them stays red, naming the health GET.
  */
 const WAKE_STRANGER_WAIT_MS = 15_000;
 const wakeStranger = scenarioOf({
@@ -10709,18 +10715,33 @@ const wakeStranger = scenarioOf({
           signal: ctrl.signal,
         });
       } catch (err) {
-        if (ctx.signal.aborted || !ctrl.signal.aborted) throw err;
-        throw new Error(`/push/wakeup blieb ohne Antwort (${WAKE_STRANGER_WAIT_MS / 1000} s gewartet); ${await httpProbe(VIRTUAL_SERVER)}`);
+        if (ctx.signal.aborted) throw err;
+        if (ctrl.signal.aborted) {
+          throw new Error(`/push/wakeup blieb ohne Antwort (${WAKE_STRANGER_WAIT_MS / 1000} s gewartet); ${await httpProbe(VIRTUAL_SERVER)}`);
+        }
+        if (!(err instanceof TypeError)) throw err;
+        return err;
       } finally {
         clearTimeout(timer);
         ctx.signal.removeEventListener('abort', stop);
       }
     };
+    // 5962: a send without any HTTP answer goes again after a pause, signed afresh.
+    const sendAnswered = async (): Promise<Response> => {
+      for (let attempt = 0; ; attempt++) {
+        const r = await send();
+        if (r instanceof Response) return r;
+        if (attempt >= POST_RESEND_PAUSES_MS.length) {
+          throw new Error(`/push/wakeup: keine Antwort (${attempt + 1}× Netzfehler: ${r.message}); ${await httpProbe(VIRTUAL_SERVER)}`);
+        }
+        await pause(POST_RESEND_PAUSES_MS[attempt], ctx.signal);
+      }
+    };
     const res = await ctx.step('send', async () => {
-      const first = await send();
+      const first = await sendAnswered();
       if (first.status !== 429) return first;
       await pause(61_000, ctx.signal);
-      return send();
+      return sendAnswered();
     });
     await ctx.step('answer', async () => {
       if (res.status === 429) throw new Error('der Server bremst die Weckrufe dieses Geräts auch nach einer Minute noch (rate_limit) — nicht geprüft');
