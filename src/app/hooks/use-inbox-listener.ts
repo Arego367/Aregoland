@@ -136,6 +136,9 @@ import { ownPostsMissingIn, postsGainedFromStaleSync } from "@/app/lib/space-pos
 // made on first use, never at load).
 let ownPostsShownGate4009: BackfillThrottle | null = null;
 const ownPostsShown4009 = (): BackfillThrottle => (ownPostsShownGate4009 ??= new BackfillThrottle());
+// 5921: one showing of my newer role matrix per house and sender at a time.
+let matrixShownGate5921: BackfillThrottle | null = null;
+const matrixShown5921 = (): BackfillThrottle => (matrixShownGate5921 ??= new BackfillThrottle());
 import { mergeSpacePosts, keepPostsForMe, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, loadSpaces, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
@@ -3307,6 +3310,41 @@ export function useInboxListener(args: InboxListenerArgs) {
                     : existing[idx]),
                 })
               : null;
+            // 5921: the sender holds an OLDER role matrix than this device —
+            // show it mine. The matrix travels only inside the house sync, and
+            // that goes out only to whoever asks for a newer version. A member
+            // whose counter stands level with or ahead of the founder's (its own
+            // changes: a report, a post) never asks; the founder instead pulls
+            // ITS state and adopts its version — and nobody ever hands the
+            // founder's newer matrix back. An Admin + „Helfer“ holder kept a
+            // switched-off right for minutes and then showed the switch-off
+            // after it had been switched on again (4011ao, card 6 P1). Signed
+            // and LWW over `updated_at` on the receiving side (5730 takes it on
+            // the stale path too), so sending it back can never turn anything
+            // back; throttled per house and sender, sent after this handler's
+            // own write (the rest of the handler runs without an await).
+            {
+              const localAt5921 = matrix925.via === 'local' ? Number(matrix925.roleMatrix?.updated_at) : NaN;
+              const incomingAt5921 = Number((msg as any).roleMatrix?.updated_at);
+              const senderBehind5921 = idx >= 0
+                && Number.isFinite(localAt5921)
+                && (!Number.isFinite(incomingAt5921) || incomingAt5921 < localAt5921)
+                && existing[idx]?.founderId === resolvedFounderId863
+                && matrix925.roleMatrix?.founder_id === resolvedFounderId863
+                && !!sender2945 && sender2945 !== identity?.deviceId
+                && !!findSpaceMember(existing[idx]?.members, sender2945)
+                && !!findSpaceMember(existing[idx]?.members, identity?.deviceId ?? '');
+              if (senderBehind5921 && matrixShown5921().tryAcquire(`${msg.space_id}|${sender2945}`, Date.now())) {
+                const to5921 = sender2945;
+                const spaceId5921 = msg.space_id;
+                setTimeout(() => {
+                  let house: any;
+                  try { house = (JSON.parse(readLocal(SPACES_KEY) ?? '[]') as any[]).find((s: any) => s?.id === spaceId5921); } catch { house = undefined; }
+                  if (!house) { matrixShown5921().release(); return; }
+                  void sendSpaceSyncTo(to5921, house).finally(() => matrixShown5921().release());
+                }, 0);
+              }
+            }
             // The version meta is the sender's claim: checked for shape, and
             // its role/author replaced by what the local roster says about the
             // authenticated sender (`sanitizeIncomingVersionMeta`). A malformed

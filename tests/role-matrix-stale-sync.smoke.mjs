@@ -133,5 +133,29 @@ console.log("\n── C. role form ──");
   ok(!/setShowCreateRole\(true\)\}/.test(screen), "no other path opens the form with old state");
 }
 
+// ── D. a sender with an older matrix is shown mine (5921) ────────────────────
+// An Admin + „Helfer“ holder stood one matrix state behind (4011ao, card 6 P1):
+// a member whose version counter is level with or ahead of the founder's never
+// asks for the founder's sync, and when the founder pulls ITS state the newer
+// matrix went nowhere. The inbox now sends this device's state back to a
+// sender whose matrix is older than the one held here.
+console.log("\n── D. push-back to a sender behind ──");
+{
+  const inbox = src("src/app/hooks/use-inbox-listener.ts");
+  const at = inbox.indexOf("// 5921: the sender holds an OLDER role matrix");
+  const gate = inbox.indexOf("const versionIn2945 =");
+  ok(at > 0 && gate > at, "the push-back sits before the version gate (both paths reach it)");
+  const block = inbox.slice(at, gate);
+  ok(/matrix925\.via === 'local'/.test(block), "only when this device kept its own matrix");
+  ok(/!Number\.isFinite\(incomingAt5921\) \|\| incomingAt5921 < localAt5921/.test(block),
+    "only when the sender's matrix is missing or strictly older (equal → nothing)");
+  ok(/existing\[idx\]\?\.founderId === resolvedFounderId863/.test(block) && /founder_id === resolvedFounderId863/.test(block),
+    "only against the house's own founder");
+  ok(/findSpaceMember\(existing\[idx\]\?\.members, sender2945\)/.test(block), "only to a sender of my roster");
+  ok(/matrixShown5921\(\)\.tryAcquire\(/.test(block) && /\.finally\(\(\) => matrixShown5921\(\)\.release\(\)\)/.test(block),
+    "throttled per house and sender, slot released after the send");
+  ok(/void sendSpaceSyncTo\(to5921, house\)/.test(block), "the stored house goes to the sender");
+}
+
 console.log(failed ? `\n${failed} FAILED` : "\nall green");
 process.exit(failed ? 1 : 0);
