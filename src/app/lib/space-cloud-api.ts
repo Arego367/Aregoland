@@ -384,6 +384,20 @@ export async function listSpaceFolders(actor: string, spaceId: string, parentFol
   return sortByName(foldersUnder(spaceId, parentFolderId ?? null));
 }
 
+/**
+ * A house folder's name from the synced folder index, or `null` when this
+ * device has no record of it (yet). The index reaches EVERY member through the
+ * house sync with the names in plain text — unlike the provider chain, which
+ * only bridge devices hold (5924: an admin without the bridge secrets saw the
+ * raw folder id because the name was read from the bridge-only list).
+ */
+export function getSpaceFolderName(spaceId: string, folderId: string): string | null {
+  const r = readSpaceRecord<SpaceIndexFolderRecord>('folder', folderId);
+  if (!r || r.spaceId !== spaceId) return null;
+  const name = typeof r.name === 'string' ? r.name.trim() : '';
+  return name ? name : null;
+}
+
 export async function listSpaceFiles(
   signingKey: SigningKey,
   actor: string,

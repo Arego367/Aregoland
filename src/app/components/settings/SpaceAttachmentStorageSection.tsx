@@ -32,7 +32,7 @@ import {
   getSpaceAttachmentFolder,
   setSpaceAttachmentFolder,
 } from "@/app/lib/space-attachment-transfer";
-import { listSpaceFolders, getSpaceFolderProviderChain } from "@/app/lib/space-cloud-api";
+import { listSpaceFolders, getSpaceFolderProviderChain, getSpaceFolderName } from "@/app/lib/space-cloud-api";
 import { resolveRoomForFolder } from "@/app/lib/space-room-cloud";
 import { isDirectTransferSupported } from "@/app/lib/cloud-storage-adapter";
 import { isNativeHttpAvailable } from "@/app/lib/native/http";
@@ -163,8 +163,14 @@ export default function SpaceAttachmentStorageSection({
     }
   }, [spaceId, reload, t]);
 
+  // 5924: the name comes from the synced folder index, which every member
+  // holds — `eligible` is filled only on a device with the bridge secrets, so a
+  // co-admin without them found nothing there. An internal folder id is never
+  // shown: without a known name the row reads a neutral word.
   const currentName = currentFolderId
-    ? (eligible.find((f) => f.id === currentFolderId)?.name ?? currentFolderId)
+    ? (eligible.find((f) => f.id === currentFolderId)?.name
+      ?? getSpaceFolderName(spaceId, currentFolderId)
+      ?? t("hausSettings.attachmentStorage.unnamedFolder"))
     : null;
 
   // 4950f: no sentences here; the part shows only when a folder is set („Lösen")

@@ -4768,6 +4768,7 @@
       "designate": "Festlegen",
       "designateAria": "{{name}} als Anhang-Speicher festlegen",
       "notDirectCapable": "Dieser Ordner hat keinen direkt-fähigen Speicher (S3 oder WebDAV) hinterlegt. Bitte erst einen hinterlegen, dann erneut festlegen.",
+      "unnamedFolder": "Haus-Ordner",
       "notDirectCapableBrowser": "Dieser Ordner hat keinen direkt-fähigen Speicher (S3) hinterlegt. Bitte erst einen hinterlegen, dann erneut festlegen. Einen Ordner mit WebDAV kannst du nur in der App fürs Handy oder den PC festlegen.",
       "saveError": "Konnte den Anhang-Speicher nicht festlegen. Bitte erneut versuchen."
     }
