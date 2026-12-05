@@ -543,6 +543,8 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   const applyOtherPorts = () => {
     const p = relayPorts;
     if (!p || p.port == null || p.tlsPort == null || p.minPort == null || p.maxPort == null) { setRelayBad(true); return; }
+    // 5901: the Nest's coturn cannot bind below 1024 — same floor as RELAY_PORT_MIN in daemon/nest/nest-relay.js.
+    if ([p.port, p.tlsPort, p.minPort, p.maxPort].some((n) => n < 1024)) { setRelayBad(true); return; }
     void setRelay({ choice: "use", port: p.port, tlsPort: p.tlsPort, minPort: p.minPort, maxPort: p.maxPort });
   };
 

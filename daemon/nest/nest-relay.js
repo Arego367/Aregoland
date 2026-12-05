@@ -80,9 +80,16 @@ export const DENIED_PEER_RANGES = Object.freeze([
 
 const DEFAULT_CHOICE = Object.freeze({ choice: 'use', ...RELAY_DEFAULT_PORTS });
 
-const isPort = (n) => Number.isInteger(n) && n >= 1 && n <= 65535;
+/**
+ * Lowest port the relay may use (5901): coturn runs as a DynamicUser without
+ * CAP_NET_BIND_SERVICE, so a port below 1024 is stored but coturn never starts.
+ * Refused here instead of granting the capability — the relay keeps no privilege.
+ */
+export const RELAY_PORT_MIN = 1024;
 
-/** Are these four ports a usable set? (two listening ports apart, range in order, not over them) */
+const isPort = (n) => Number.isInteger(n) && n >= RELAY_PORT_MIN && n <= 65535;
+
+/** Are these four ports a usable set? (all from RELAY_PORT_MIN up, two listening ports apart, range in order, not over them) */
 export function portsValid({ port, tlsPort, minPort, maxPort }) {
   if (![port, tlsPort, minPort, maxPort].every(isPort)) return false;
   if (port === tlsPort) return false;

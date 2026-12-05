@@ -77,6 +77,11 @@ await check('1 patch: strict — unknown choice, port out of range, overlap, rev
   assert.strictEqual(mergeRelayPatch(null, { port: D.minPort + 1 }), null, 'listening port inside the range');
   assert.strictEqual(mergeRelayPatch(null, { minPort: 50000, maxPort: 40000 }), null);
   assert.strictEqual(mergeRelayPatch(null, { minPort: 30000, maxPort: 60000 }), null, 'range wider than 16383');
+  assert.strictEqual(mergeRelayPatch(null, { tlsPort: 347 }), null, '5901: TLS port below 1024 (coturn has no bind capability)');
+  assert.strictEqual(mergeRelayPatch(null, { port: 1023 }), null, '5901: listening port below 1024');
+  assert.strictEqual(mergeRelayPatch(null, { minPort: 500, maxPort: 600 }), null, '5901: range below 1024');
+  assert.deepStrictEqual(mergeRelayPatch(null, { tlsPort: 1024 }).tlsPort, 1024, '5901: 1024 itself is fine');
+  assert.deepStrictEqual(normalizeRelay({ choice: 'use', port: 3478, tlsPort: 347, minPort: 50000, maxPort: 50010 }), { choice: 'use', ...D }, '5901: a stored 347 falls back to the default ports');
   assert.strictEqual(mergeRelayPatch(null, null), null);
   const other = mergeRelayPatch(null, { choice: 'use', port: 13478, tlsPort: 15349, minPort: 40000, maxPort: 40099 });
   assert.deepStrictEqual(other, { choice: 'use', port: 13478, tlsPort: 15349, minPort: 40000, maxPort: 40099 });
