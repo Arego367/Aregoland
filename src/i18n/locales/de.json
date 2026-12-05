@@ -10568,6 +10568,14 @@
             "left-out": "Unter-, Listen- und offene Aufgaben und solche ohne Zeitstempel stehen nicht im Kalender"
           }
         },
+        "week-plan": {
+          "title": "Alltag: Wochenplanung",
+          "steps": {
+            "week": "Die Woche beginnt am Montag und hat sieben Tage, die Vorwoche davor",
+            "impulse": "Der Vorschlag kommt nur für diese und die nächste Woche und bleibt nach „Los geht's“ oder „Später“ für diese Woche weg",
+            "texts": "Der Dialog nennt seine echte Zahl Schritte und zeigt für Zeitblöcke auf Einstellungen › Alltag"
+          }
+        },
         "day-sync": {
           "title": "Alltag: Abgleich zwischen den eigenen Geräten",
           "steps": {

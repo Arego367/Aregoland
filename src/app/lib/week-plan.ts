@@ -31,6 +31,14 @@ export const WEEK_PLAN_HANDLED_KEY = localKey("aregoland_week_plan_handled", {
   why: "Merker „diese Woche schon behandelt“, bewusst ohne Abgleich.",
 });
 
+/**
+ * How many steps the week-plan dialog has (framework · tasks). The dialog's
+ * step dots and its intro text („In zwei Schritten …") both follow it; the
+ * smoke `tests/week-plan.smoke.mjs` and the scenario `calendar.week-plan`
+ * hold the intro to this number (5808).
+ */
+export const WEEK_PLAN_STEP_COUNT = 2;
+
 /** Feuert, wenn der „behandelt"-Merker sich ändert (Banner zieht live nach). */
 export const WEEK_PLAN_CHANGED_EVENT = "aregoland-week-plan-changed";
 

@@ -144,8 +144,9 @@ ok(loadMealPlan().filter((m) => m.date === "2026-07-15").length === 1, "keine Du
 // no ➕ with „Zeitblöcke". Checked in every language file.
 {
   const { readFileSync, readdirSync } = await import("node:fs");
+  const { WEEK_PLAN_STEP_COUNT: stepCount } = await import("../src/app/lib/week-plan.ts");
   const dialog = readFileSync(new URL("../src/app/components/WeekPlanDialog.tsx", import.meta.url), "utf8");
-  const stepCount = Number(/const STEP_COUNT = (\d+);/.exec(dialog)?.[1]);
+  ok(/const STEP_COUNT = WEEK_PLAN_STEP_COUNT;/.test(dialog), "the dialog's step dots follow WEEK_PLAN_STEP_COUNT");
   const words = { 2: { de: "zwei", en: "two" }, 3: { de: "drei", en: "three" }, 4: { de: "vier", en: "four" } };
   ok(Boolean(words[stepCount]), `STEP_COUNT ${stepCount} has a number word here (extend the table)`);
   const dir = new URL("../src/i18n/locales/", import.meta.url);

@@ -26673,6 +26673,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.week-plan",
+            "st": "reihe"
+          },
+          {
             "id": "house.absence-sick-consent",
             "st": "reihe"
           },
@@ -27678,6 +27682,10 @@
           },
           {
             "id": "calendar.done-tasks",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.week-plan",
             "st": "reihe"
           },
           {
@@ -28730,6 +28738,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.week-plan",
+            "st": "reihe"
+          },
+          {
             "id": "house.absence-sick-consent",
             "st": "reihe"
           },
@@ -29739,6 +29751,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.week-plan",
+            "st": "reihe"
+          },
+          {
             "id": "house.absence-sick-consent",
             "st": "reihe"
           },
@@ -30735,6 +30751,10 @@
           },
           {
             "id": "calendar.done-tasks",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.week-plan",
             "st": "reihe"
           },
           {
@@ -31043,6 +31063,7 @@
           "calendar.widget",
           "calendar.birthdays",
           "calendar.done-tasks",
+          "calendar.week-plan",
           "house.absence-sick-consent",
           "house.page-text",
           "house.mls-remove",
@@ -31241,6 +31262,7 @@
           "calendar.widget",
           "calendar.birthdays",
           "calendar.done-tasks",
+          "calendar.week-plan",
           "house.absence-sick-consent",
           "house.call",
           "house.page-text",
@@ -31449,6 +31471,7 @@
           "calendar.widget",
           "calendar.birthdays",
           "calendar.done-tasks",
+          "calendar.week-plan",
           "house.absence-sick-consent",
           "house.family",
           "house.page-text",
@@ -31661,6 +31684,7 @@
           "calendar.widget",
           "calendar.birthdays",
           "calendar.done-tasks",
+          "calendar.week-plan",
           "house.absence-sick-consent",
           "house.family",
           "house.call",
@@ -31888,6 +31912,7 @@
           "calendar.widget",
           "calendar.birthdays",
           "calendar.done-tasks",
+          "calendar.week-plan",
           "house.absence-sick-consent",
           "house.family",
           "house.call",
@@ -36334,6 +36359,19 @@
         "day",
         "series",
         "left-out"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.week-plan",
+      "needs": [],
+      "sections": [
+        "5.63"
+      ],
+      "steps": [
+        "week",
+        "impulse",
+        "texts"
       ]
     },
     {

@@ -39,7 +39,7 @@ import SectionTile from "./SectionTile";
 import { addTask } from "@/app/lib/tasks";
 import { getBlockTypeDef, blockTypeIconComponent } from "@/app/lib/block-types";
 import { parseDate } from "@/app/lib/calendar-grid";
-import { weekDayIsos } from "@/app/lib/week-plan";
+import { weekDayIsos, WEEK_PLAN_STEP_COUNT } from "@/app/lib/week-plan";
 import { appLocale } from "@/app/lib/clock-format";
 import { openCooking } from "@/app/lib/cooking-nav";
 import { DAY_LAYOUT_EVENT, loadDayLayout, updateDayLayout } from "@/app/lib/day-layout";
@@ -91,7 +91,7 @@ interface WeekPlanDialogProps {
   blockTypeCatalog: BlockTypeDef[];
 }
 
-const STEP_COUNT = 2;
+const STEP_COUNT = WEEK_PLAN_STEP_COUNT;
 
 export default function WeekPlanDialog({
   open,
