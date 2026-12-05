@@ -55,10 +55,30 @@ export function sendAdmissionToRoster(
   space: Space, myId: string, newcomer: string,
   send: (to: string, space: Space) => unknown = sendSpaceSyncTo,
 ): void {
+  sendRosterChangeToRoster(space, myId, [newcomer], send);
+}
+
+/**
+ * 5951: any change to who holds what in a house — a role set, added or taken,
+ * a member put into a room, a cleanup downgrade — goes to EVERY member, like an
+ * admission (5949). Before, the device that made the change sent the house to
+ * the member concerned alone and left the rest to the meta-line probe, which
+ * reaches only devices with this very house open. A member on the house list
+ * kept the old roles; and when an admin (not the founder) made the change, the
+ * founder did not have it either, so a later open ask (`askHouseStateOnOpen`)
+ * was answered from the old state. `concerned` are skipped here — the caller
+ * sends to them first (their own send carries the notice). Recipients:
+ * `founderRosterTo` (the roster without me), each payload filtered per
+ * recipient by `buildSyncPayload`.
+ */
+export function sendRosterChangeToRoster(
+  space: Space, myId: string, concerned: readonly string[],
+  send: (to: string, space: Space) => unknown = sendSpaceSyncTo,
+): void {
   let to: string[] = [];
   try { to = houseRoles<string[]>("founderRosterTo", { space: houseText(space), me: houseText(myId) }); } catch { return; }
   for (const id of to) {
-    if (typeof id !== "string" || !id || id === newcomer) continue;
+    if (typeof id !== "string" || !id || concerned.includes(id)) continue;
     void send(id, space);
   }
 }

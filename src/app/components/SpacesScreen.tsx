@@ -360,7 +360,7 @@ import {
   clearRemovedMember,
   applyFounderHandover,
   spaceFskLevels, memberHasDevice, findSpaceMember, countAbsentPeople, isSameSpacePerson, memberDeviceIds, spaceAwaitsFounder } from "@/app/lib/spaces-domain";
-import { sendAdmissionToRoster, sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+import { sendAdmissionToRoster, sendRosterChangeToRoster, sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { plainFieldStamps } from "@/app/lib/space-field-stamps";
 import { logRoleSigned } from "@/app/lib/space-role-diag";
 // 1291: Without a libsignal session no house state leaves this device at all.
@@ -5213,6 +5213,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (deviceId !== identity.deviceId) {
       void sendSpaceSyncTo(deviceId, updated);
     }
+    // 5951: and the new roles to every other member, not only to open houses.
+    sendRosterChangeToRoster(updated, identity.deviceId, [deviceId]);
   };
 
   // Einstieg für JEDEN Weg, der eine Rolle zuweist: das Auswahl-Feld im
@@ -5285,10 +5287,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!written) return;
     const updated = written.after;
     // Direkten Sync an das betroffene Mitglied schicken (sofortiger Stand);
-    // alle anderen ziehen über die Gossip-Probe aus updateSpace nach.
+    // 5951: alle anderen bekommen ihn ebenfalls direkt — die Gossip-Probe aus
+    // updateSpace erreicht nur, wer das Haus gerade offen hat.
     if (deviceId !== identity.deviceId) {
       void sendSpaceSyncTo(deviceId, updated);
     }
+    sendRosterChangeToRoster(updated, identity.deviceId, [deviceId]);
   };
 
   // 187k (Weg 2): eine Rolle von einem Mitglied nehmen (multi-role). Die übrigen
@@ -5323,6 +5327,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (deviceId !== identity.deviceId) {
       void sendSpaceSyncTo(deviceId, updated);
     }
+    // 5951: every other member too, not only the houses open right now.
+    sendRosterChangeToRoster(updated, identity.deviceId, [deviceId]);
   };
 
   // Aufgabe 1196d: Drag-and-Drop-Handler für den Organigramm-Edit-Mode.
@@ -5351,6 +5357,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (memberId !== identity?.deviceId) {
       void sendSpaceSyncTo(memberId, updated);
     }
+    // 5951: the room's new member list to every other member as well.
+    if (identity) sendRosterChangeToRoster(updated, identity.deviceId, [memberId]);
   }, [selectedSpace, t, identity]);
 
   const handleOrgDragStart = useCallback((event: DragMoveInfo) => {
@@ -5971,6 +5979,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // dem Roster: ihre Entfernung reist als Tombstone zu den Verbliebenen.
       for (const id of result.guestIds) {
         if (id !== identity.deviceId) void sendSpaceSyncTo(id, updated);
+      }
+      // 5951: the rest of the roster hears of the downgrades and removals directly.
+      if (result.guestIds.length > 0 || result.removedIds.length > 0) {
+        sendRosterChangeToRoster(updated, identity.deviceId, result.guestIds);
       }
 
       setCleanupDecisions({});
