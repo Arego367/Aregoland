@@ -16,6 +16,13 @@
 //      `stop` (the line closes) ends it without a further join.
 //   4. The channel line in SpacesScreen reads the frame, asks again, and stops
 //      on `joined` and on close (the wiring that was missing).
+//   5. 5923h (the fault came back): the history ask (digest) goes out when the
+//      server CONFIRMS a join — on every `joined`, a re-join included — and no
+//      longer on a timer after the join frame. The server drops a room frame
+//      from a line not in the room, so the old 300 ms digest of a refused join
+//      was lost, and after the re-join nothing asked for the post written
+//      meanwhile (tester 5921i, 6:P36: the first post stood missing > 82 s,
+//      the second came live).
 //
 // Runs as:  npx tsx tests/channel-join-retry.smoke.mjs
 
@@ -71,6 +78,12 @@ ok(/new ChannelJoinRetry\(\(\) => \{\s*if \(ws\.readyState === WebSocket\.OPEN\)
 ok(/isChannelAccessDenied\(data, channel\.spaceId, channel\.id\)\)\s*\{\s*const wait = joinRetry\.refused\(\)/.test(line), "4: the channel line reads `channel_access_denied` and asks again");
 ok(/channelJoinedRef\.current = ws;\s*joinRetry\.joined\(\);/.test(line), "4: `joined` ends the asking");
 ok(/ws\.onclose = \(\) => \{[\s\S]{0,400}joinRetry\.stop\(\);/.test(line), "4: the line's close ends the asking");
+
+// 5.
+ok(/channelJoinedRef\.current = ws;\s*joinRetry\.joined\(\);[\s\S]{0,600}?sendDigest\(\);\s*return;/.test(line), "5: a confirmed join asks for the history");
+ok(!/setTimeout\(sendDigest/.test(line), "5: no digest on a timer before the join is confirmed");
+const auth = line.slice(line.indexOf("attachSpaceSocketAuth(ws, identity"), line.indexOf("ws.onmessage = (ev)"));
+ok(auth.length > 0 && !/sendDigest\(/.test(auth), "5: the login callback sends no digest of its own");
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nchannel-join-retry: all checks passed");

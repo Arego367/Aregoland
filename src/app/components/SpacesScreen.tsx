@@ -7011,8 +7011,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const channelAuth = attachSpaceSocketAuth(ws, identity, () => {
           ws.send(JSON.stringify({ type: "join", roomId }));
           void retryPendingDecrypt();
-          // Offline Catch-up: Digest senden
-          setTimeout(sendDigest, 300);
+          // Offline catch-up: the digest goes out when the server CONFIRMS the
+          // join (`joined`, below) — 5923h: it went 300 ms after the join frame,
+          // and the server drops a room frame from a line not (yet) in the room.
+          // A join refused at first and let in by the re-join then never asked
+          // for what was posted meanwhile: the first post of a fresh chat stayed
+          // missing until the chat was left and opened again.
           // 870: Angefangene große Dateien fortsetzen. Ohne das bliebe eine
           // Übertragung, die beim Schließen der App lief, für immer stehen — die
           // abgelegten Teile liegen ja noch da, es fragt nur niemand mehr nach.
@@ -7041,8 +7045,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               joinRetry.joined();
               setSendLineDown(false);
               // 1646bf: `joined` ist die Antwort auf den EIGENEN Beitritt — ein
-              // Grundstand, kein Zugang. Sie loest darum nichts aus.
+              // Grundstand, kein Zugang. Fuer den Peer-Ausloeser loest sie nichts aus.
               digestTrigger.noteRoomBaseline(data.peers);
+              // 5923h: now the line sits in the room — ask for the history
+              // here, on every confirmed join (the first one and a re-join after
+              // a refusal), never before it.
+              sendDigest();
               return;
             }
             // 1646bf: Hier wurde `peer_joined` bisher verworfen, bevor irgendetwas
