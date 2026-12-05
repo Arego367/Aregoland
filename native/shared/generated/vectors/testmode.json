@@ -34491,14 +34491,16 @@
       ],
       "sections": [
         "10.82",
-        "10.77"
+        "10.77",
+        "10.81"
       ],
       "steps": [
         "partner",
         "room",
         "offer",
         "active",
-        "removed"
+        "removed",
+        "kept"
       ]
     },
     {

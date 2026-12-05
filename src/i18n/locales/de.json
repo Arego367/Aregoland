@@ -9746,7 +9746,8 @@
             "room": "eigenes Nest: kein Test-Platz der letzten 30 Tage, der noch geht",
             "offer": "eigenes Nest öffnet einen Platz zum Annehmen",
             "active": "Kontakt nimmt an, der Platz ist im Nest aktiv",
-            "removed": "der Platz geht wieder (30 Tage nur lesbar)"
+            "removed": "der Platz geht wieder (30 Tage nur lesbar)",
+            "kept": "nochmal entfernt: das Ende bleibt, der Platz steht bis dahin in der Liste"
           }
         },
         "nest-sign-in": {

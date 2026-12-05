@@ -6306,7 +6306,8 @@ const nestInvite = scenarioOf({
  * started, then skipped). `offer`: a place named and sent with the owner name
  * {@link NEST_ACCEPT_MARK} — the only offer the partner half accepts.
  * `active`: the partner claimed it, the Nest lists it `active`. `removed`: the
- * owner removes it, it leaves (`leavingUntil` about 30 days on). No own Nest,
+ * owner removes it, it leaves (`leavingUntil` about 30 days on). `kept` (10.81):
+ * removing it again keeps the first end, it stays listed `active`. No own Nest,
  * or none with room: only `partner`. A red leaves no open place behind.
  */
 const nestInviteAccept = scenarioOf({
@@ -6329,7 +6330,7 @@ const nestInviteAccept = scenarioOf({
       if (!res.ok) throw new Error(`die Gästeliste des Nests antwortet ${res.status}`);
       return ((await res.json()) as { guests?: Row[] }).guests ?? [];
     };
-    const rest = ['offer', 'active', 'removed'];
+    const rest = ['offer', 'active', 'removed', 'kept'];
     const skip = (why: string) => { for (const s of rest) ctx.skip(s, why); };
     const own = getNestByteTransport().getEndpoints().filter((ep) => !ep.guest).map((ep) => ep.url.replace(/\/+$/, ''));
     let go = false;
@@ -6360,7 +6361,7 @@ const nestInviteAccept = scenarioOf({
       });
       if (!r.ok) {
         if (r.reason === 'no_nest' || r.reason === 'full' || r.reason === 'over_limit' || r.reason === 'no_limit' || r.reason === 'no_own_disk') {
-          for (const s of ['active', 'removed']) ctx.skip(s, `kein Platz im eigenen Nest: ${r.reason}`);
+          for (const s of ['active', 'removed', 'kept']) ctx.skip(s, `kein Platz im eigenen Nest: ${r.reason}`);
           return;
         }
         throw new Error(`das eigene Nest öffnet keinen Platz: ${r.reason}`);
@@ -6391,6 +6392,16 @@ const nestInviteAccept = scenarioOf({
         const row = (await guestsOf(base)).find((g) => g.id === placeId);
         const left = row?.leavingUntil == null ? null : Number(row.leavingUntil) - Date.now();
         if (left == null || left < 29 * 86_400_000 || left > 31 * 86_400_000) throw new Error(`der Platz geht nicht für 30 Tage (${row ? String(row.leavingUntil) : 'nicht in der Liste'})`);
+      });
+      // 10.81: removing again keeps the first end (no new 30 days); the place stays listed until wiped.
+      await ctx.step('kept', async () => {
+        const first = (await guestsOf(base)).find((g) => g.id === placeId)?.leavingUntil ?? null;
+        const res = await call(`${base}/nest/places/${encodeURIComponent(placeId)}`, 'DELETE');
+        if (!res.ok) throw new Error(`das Nest nimmt den Platz beim zweiten Mal nicht an: ${res.status}`);
+        const row = (await guestsOf(base)).find((g) => g.id === placeId);
+        if (!row) throw new Error('der gehende Platz fehlt in der Gästeliste, bevor er gelöscht ist');
+        if (row.state !== 'active') throw new Error(`der gehende Platz steht als „${String(row.state)}" statt „active" in der Liste`);
+        if (first == null || row.leavingUntil !== first) throw new Error(`das zweite Entfernen verschiebt das Ende (${String(first)} → ${String(row.leavingUntil)})`);
       });
     } finally {
       // Never an open test place left behind: withdrawn (invited) or its removal started (active).
