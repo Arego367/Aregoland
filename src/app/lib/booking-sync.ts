@@ -28,6 +28,8 @@ import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { actDay, askDay } from "@/app/lib/day-core";
 import { canSeeContent, findSpaceMember, isSpaceMemberDevice, memberRoleList, type MemberDeviceRef, type SpaceMember } from "@/app/lib/spaces-domain";
+import { FILED, NO_IDENTITY_WHY, neverFiled, notYetFiled, type ReceiptVerdict } from "@/app/lib/receipt-verdict";
+import { MEMBER_NOT_YET_WHY, waitForHouseMember } from "@/app/lib/house-member-wait";
 import { BOOKING_REQUESTS_KEY, BOOKING_TEMPLATES_KEY, getTemplatesBySpace, updateRequestStatus } from "@/app/lib/booking";
 
 // ── P2P-Versand (379c) ──
@@ -407,10 +409,10 @@ export function bookingRelayFromPeer(msg: BookingRelayMessage, peerId: string | 
 // and the device answered as the profile over the main account's line — the
 // contact learned profile = main account. `null` (nobody of mine on that line)
 // answers nothing.
-export async function handleBookingRelay(msg: BookingRelayMessage, receivingIdentity?: string | null): Promise<void> {
+export async function handleBookingRelay(msg: BookingRelayMessage, receivingIdentity?: string | null): Promise<ReceiptVerdict> {
   const identity = hausIdentity(msg.spaceId); // 3301 (H5c): answered as the identity this Haus knows
-  if (!identity) return;
-  if (receivingIdentity !== undefined && receivingIdentity !== identity.deviceId) return;
+  if (!identity) return notYetFiled(NO_IDENTITY_WHY);
+  if (receivingIdentity !== undefined && receivingIdentity !== identity.deviceId) return neverFiled(BOOKING_OTHER_LINE_WHY);
   const myId = identity.deviceId;
   // 4025: the decisions run in the core's cards module.
   await whenCards();
@@ -423,6 +425,13 @@ export async function handleBookingRelay(msg: BookingRelayMessage, receivingIden
     const id = plan.need;
     const facts: { member?: boolean; visible?: boolean } = {};
     if (plan.facts?.includes("member")) facts.member = isSpaceMemberDevice(loadSpaceMembers(msg.spaceId), id);
+    // 5932: a sender this device does not list yet (just joined, the roster
+    // still on its way) is no refusal: the message waits for the roster and
+    // the sender keeps it — before, it was receipted and lost.
+    if (facts.member === false) {
+      waitForHouseMember(`booking:${msg.spaceId}:${JSON.stringify(msg)}`, msg.spaceId, id, () => handleBookingRelay(msg, receivingIdentity));
+      return notYetFiled(MEMBER_NOT_YET_WHY);
+    }
     if (plan.facts?.includes("visible")) facts.visible = bookingVisibleTo(msg.spaceId, id);
     plan = askDay<Plan>("bookings", "relayPlan", { msg, ...facts });
   }
@@ -430,30 +439,38 @@ export async function handleBookingRelay(msg: BookingRelayMessage, receivingIden
     case "incoming": {
       const m = msg as Extract<BookingRelayMessage, { kind: "sync" }>;
       applyIncomingSync(m.spaceId, m.senderId, m.templates ?? [], m.requests ?? [], myId);
-      return;
+      return FILED;
     }
     case "none":
-      return;
+      return neverFiled(BOOKING_NOTHING_TO_DO_WHY);
     case "answer": {
       const m = msg as Extract<BookingRelayMessage, { kind: "request_sync" }>;
       const reply = answerRequestSync(m.spaceId, m.requesterId, myId);
       // 4913e: a Gast's pull is answered empty.
       if (reply) relayBooking(myId, m.requesterId, plan.empty ? emptyView(m.spaceId, myId) : reply);
-      return;
+      return FILED;
     }
     case "distribute":
       // 4913e: a Gast books and asks nothing; he gets the (empty) view.
       await distributeBookingState(msg.spaceId, myId);
-      return;
+      return FILED;
   }
-  if (!applyRelayAction(msg, myId)) return;
+  if (!applyRelayAction(msg, myId)) return neverFiled(BOOKING_NOTHING_TO_DO_WHY);
   const act = msg as unknown as { templateId: string; slotId: string; memberId: string };
   if (plan.follow === "settle") settleCounterRequest(act.templateId, act.slotId, act.memberId);
   if (plan.follow === "cancelRequest") cancelRequestOfSlot(act.templateId, act.slotId, act.memberId);
   // Always distribute again — a refusal too, so the sender gets the
   // corrected (authoritative) view.
   await distributeBookingState(msg.spaceId, myId);
+  return FILED;
 }
+
+/** 5932: why a message over another identity's line is receipted all the same. */
+const BOOKING_OTHER_LINE_WHY =
+  "[booking] Die Nachricht kam über die Leitung einer anderen eigenen Identität als der, die dieses Haus kennt (3005x). Über diese Leitung antwortet das Haus nie — ein zweiter Anlauf ginge denselben Weg.";
+/** 5932: why a message the rules take nothing from is receipted all the same. */
+const BOOKING_NOTHING_TO_DO_WHY =
+  "[booking] Für diese Nachricht ist auf diesem Gerät nichts zu tun (nicht mein Angebot, Abgleich nicht vom Ersteller, oder eine Aktion, die die Regeln ablehnen) — ein zweiter Anlauf hätte dasselbe Ergebnis.";
 
 /**
  * The answer to a member's `request_sync`: my templates in this Haus filtered

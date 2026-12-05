@@ -60,6 +60,9 @@ import {
   notifyAbsenceChanged,
 } from "@/app/lib/member-absence";
 import { actsForFounder, founderDeviceIds, isFounderDevice, isFounderSender } from "@/app/lib/founder-acting";
+import { isSpaceMemberDevice } from "@/app/lib/spaces-domain";
+import { FILED, NO_IDENTITY_WHY, neverFiled, notYetFiled, type ReceiptVerdict } from "@/app/lib/receipt-verdict";
+import { MEMBER_NOT_YET_WHY, dropHouseMemberWait, waitForHouseMember } from "@/app/lib/house-member-wait";
 
 export { subscribeAbsenceChanged, notifyAbsenceChanged } from "@/app/lib/member-absence";
 
@@ -263,10 +266,27 @@ export function absenceRelayFromPeer(msg: AbsenceRelayMessage, peerId: string | 
 // Wird vom DataChannel-Empfang (use-p2p-handlers.ts → onAbsenceRelay) gerufen.
 // 3005x: `receivingIdentity` as in `handleBookingRelay` — the own device id of
 // the line it came in on; given, it must be the Haus identity, else nothing.
-export async function handleAbsenceRelay(msg: AbsenceRelayMessage, receivingIdentity?: string | null): Promise<void> {
+//
+// 5932: the answer is the receipt verdict. Before, every message was receipted
+// — also a report the founder refused because its fresh member was not in his
+// member list yet; the sender's queue cleared and the report was lost while
+// the sender had been told it went. Now a message whose speaker is not (yet) a
+// member answers `not-yet` and waits here for the roster (`house-member-wait`).
+
+/** Why a message that came over another identity's line is receipted all the same. */
+const ABSENCE_OTHER_LINE_WHY =
+  "[absence] Die Nachricht kam über die Leitung einer anderen eigenen Identität als der, die dieses Haus kennt (3005x). Über diese Leitung antwortet das Haus nie — ein zweiter Anlauf ginge denselben Weg.";
+/** Why a message the core plans nothing for is receipted all the same. */
+const ABSENCE_NOTHING_TO_DO_WHY =
+  "[absence] Für diese Nachricht ist auf diesem Gerät nichts zu tun (kein Gründer-Gerät, Abgleich nicht vom Gründer, oder eine Meldung, die die Regeln ablehnen) — ein zweiter Anlauf hätte dasselbe Ergebnis.";
+/** Why a message for a Haus this device does not hold waits. */
+const ABSENCE_NO_HOUSE_WHY =
+  "[absence] Das Haus dieser Nachricht liegt auf diesem Gerät (noch) nicht — es kann mit dem nächsten Abgleich ankommen. Darum keine Quittung.";
+
+export async function handleAbsenceRelay(msg: AbsenceRelayMessage, receivingIdentity?: string | null): Promise<ReceiptVerdict> {
   const identity = hausIdentity(msg.spaceId); // 3301 (H5c): answered as the identity this Haus knows
-  if (!identity) return;
-  if (receivingIdentity !== undefined && receivingIdentity !== identity.deviceId) return;
+  if (!identity) return notYetFiled(NO_IDENTITY_WHY);
+  if (receivingIdentity !== undefined && receivingIdentity !== identity.deviceId) return neverFiled(ABSENCE_OTHER_LINE_WHY);
   const myId = identity.deviceId;
   // 4026: the decisions run in the core's cards module.
   await whenCards();
@@ -283,37 +303,57 @@ export async function handleAbsenceRelay(msg: AbsenceRelayMessage, receivingIden
       : { space: !!space, founderDevice: space ? isFounderDevice(space, { deviceId: myId }) : false };
     plan = askDay("absence", "relayPlan", { msg, ...facts });
   }
-  if (plan.do === "none" || !plan.do) return;
+  if (plan.do === "none" || !plan.do) return space || msg.kind === "sync" ? neverFiled(ABSENCE_NOTHING_TO_DO_WHY) : notYetFiled(ABSENCE_NO_HOUSE_WHY);
 
   // Mitglied-Seite: autoritativen Stand des Hauses übernehmen.
   if (plan.do === "replace" && msg.kind === "sync") {
     replaceAbsencesForSpace(msg.spaceId, msg.absences ?? []);
-    return;
+    return FILED;
   }
   // The answer and the founder's half below need the Haus record.
-  if (!space) return;
+  if (!space) return notYetFiled(ABSENCE_NO_HOUSE_WHY);
+
+  // 5932: the founder's half — a member's pull, report or withdrawal — speaks
+  // for a member. One this device does not list yet (just joined, the roster
+  // still on its way) is no refusal: the message waits for the roster and the
+  // sender keeps it.
+  const actor = absenceRelayActor(msg);
+  if (!isSpaceMemberDevice(space.members, actor)) {
+    waitForHouseMember(absenceWaitKey(msg), msg.spaceId, actor, () => handleAbsenceRelay(msg, receivingIdentity));
+    return notYetFiled(MEMBER_NOT_YET_WHY);
+  }
 
   if (plan.do === "answer" && msg.kind === "request_sync") {
     const reply = answerAbsenceSync(msg.spaceId, space, msg.requesterId, myId, todayLocal());
     if (reply) relayAbsence(myId, msg.requesterId, reply);
-    return;
+    return FILED;
   }
 
   if (plan.do === "accept" && msg.kind === "report") {
     const stored = acceptAbsenceReport(space, msg.absence);
-    if (stored === null) return;
+    if (stored === null) return neverFiled(ABSENCE_NOTHING_TO_DO_WHY);
     if (!stored) throw new Error("absence_storage_full");
     notifyAbsenceChanged();
     await distributeAbsenceState(msg.spaceId);
-    return;
+    return FILED;
   }
 
   if (plan.do === "withdraw" && msg.kind === "withdraw") {
+    // 5932: a report still waiting for its member's roster goes with it.
+    dropHouseMemberWait(absenceWaitKey({ kind: "report", spaceId: msg.spaceId, absence: { id: msg.absenceId } } as AbsenceRelayMessage));
     const removed = applyAbsenceWithdraw(msg);
-    if (removed === null) return;
+    if (removed === null) return neverFiled(ABSENCE_NOTHING_TO_DO_WHY);
     if (!removed) throw new Error("absence_storage_full");
     notifyAbsenceChanged();
     await distributeAbsenceState(msg.spaceId);
-    return;
+    return FILED;
   }
+  return neverFiled(ABSENCE_NOTHING_TO_DO_WHY);
+}
+
+/** 5932: one held message per action, as the outbox keys them (`report:<id>` …). */
+function absenceWaitKey(msg: AbsenceRelayMessage): string {
+  const m = msg as { kind: string; spaceId: string; absence?: { id?: string }; absenceId?: string; requesterId?: string };
+  const part = m.kind === "report" ? m.absence?.id : m.kind === "withdraw" ? m.absenceId : m.requesterId;
+  return `absence:${m.spaceId}:${m.kind}:${part ?? ""}`;
 }

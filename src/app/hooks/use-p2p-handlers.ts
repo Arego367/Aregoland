@@ -4207,8 +4207,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!cardsReady()) await whenCards();
       const peer = roomTaskSender(roomId);
       if (!bookingRelayFromPeer(msg, peer) && !houseRelaySpeaksFor(bookingRelayActor(msg), peer)) return notYetFiled(SENDER_UNPROVEN_WHY);
-      await handleBookingRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null);
-      return FILED;
+      // 5932: the handler's verdict — a sender not yet in the member list waits (`not-yet`).
+      return handleBookingRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null);
     });
 
     // 379d: Abwesenheits-Sync über P2P empfangen. Die gründer-autoritative Logik
@@ -4221,8 +4221,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!cardsReady()) await whenCards();
       const peer = roomTaskSender(roomId);
       if (!absenceRelayFromPeer(msg, peer) && !houseRelaySpeaksFor(absenceRelayActor(msg), peer)) return notYetFiled(SENDER_UNPROVEN_WHY);
-      await handleAbsenceRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null);
-      return FILED;
+      // 5932: the handler's verdict — a fresh member's first report waits for the roster (`not-yet`), never a receipt for a refusal.
+      return handleAbsenceRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null);
     });
 
     // 3522: a file's head arrived. Two things follow from it, both only for a
