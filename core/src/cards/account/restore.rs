@@ -57,7 +57,7 @@ pub struct Group {
 }
 
 /// The rows in the order of the question (`RESTORE_GROUPS`). Every pot this
-/// app version defines stands in a named row (smoke `restore-groups-complete`);
+/// app version defines stands in a named row (build check `scripts/check-restore-groups.mjs`);
 /// `other` catches the pots of a newer version.
 pub const GROUPS: &[Group] = &[
     Group {
@@ -99,6 +99,10 @@ pub const GROUPS: &[Group] = &[
             // 4350f/g: a parked house leave and a parked house file copy — any own device posts them.
             "space_leave_pending", "cross_owner_outbox",
             "house_site",
+            // 5737a/b: a Nest invite offered to me (shows on each own device, any answers
+            // for all) and the owner's note of an offer made (any own device tells a real
+            // answer from a made-up one) — like the Nest's placement above.
+            "nest_invite", "nest_invite_sent",
         ],
         prefixes: &["setting_"],
     },

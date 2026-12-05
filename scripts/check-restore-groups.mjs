@@ -1,5 +1,5 @@
-// Smoke 3505 — every pot of the device sync stands in a named row of the
-// restore question.
+// Build check 3505/5818 — every pot of the device sync stands in a named row of
+// the restore question.
 //
 // The question on a freshly linked device groups the pots into rows; a pot no
 // row names lands in „Aus einer neueren App-Fassung" — the catch-all meant for
@@ -13,7 +13,12 @@
 //
 // CROSS-CHECKED: with "own_house" taken out of the basics row, both checks go red.
 //
-// Run: npx tsx tests/restore-groups-complete.smoke.mjs
+// IN pnpm build since 5818: as a smoke beside the tests it stood red on main
+// after 5737a/b brought `nest_invite`/`nest_invite_sent` without a row — the
+// land gate runs no test scripts (2869aq), only the build. A new pot without a
+// row now stops the build, so it cannot land.
+//
+// Run: npx tsx scripts/check-restore-groups.mjs
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
