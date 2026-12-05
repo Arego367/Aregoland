@@ -12692,6 +12692,11 @@ const worldSettings = scenarioOf({
  * shown only with an updater that knows the host's state, it shows the REAL
  * state, waits (disabled) while the updater has not acted on a new wish, and
  * a wish acted on but not carried out is tappable again.
+ * `guest` (5740, 10.84): a place on someone else's Nest — only an entry with
+ * `guest` and `placeId` is one, it is called „Nest von {Name}", hears only
+ * `full` and `leaving:<until>` (never the owner's machine), its end stands
+ * apart from the box, and it leaves the Nest list at its end or when it stops
+ * answering after it was seen ending — never on a refusal alone.
  * `words`: the new texts stand, „Neu" of the old menu is gone.
  * Nothing is sent and nothing of the person's is written.
  */
@@ -12758,6 +12763,37 @@ const nestView = scenarioOf({
       if (!same(sw({ hostUpdates: 'off' }, host({ auto: false, autoWant: 'off' })), { on: false, pending: false })) throw new Error('off and set: not off and calm');
       if (!same(sw({ hostUpdates: 'on' }, host({ auto: false, autoWant: 'on', autoError: 'x' })), { on: false, pending: false })) throw new Error('a failed set is not the real state, tappable');
       if (!same(sw({ hostUpdates: 'on' }, host({ auto: true, autoWant: null })), { on: true, pending: false })) throw new Error('an already matching host is pending');
+    });
+    // 5740 (card 10 10.84): a place on someone else's Nest — „Nest von {Name}",
+    // only its own reasons (full, leaving), its end apart from the box, and
+    // when it leaves the Nest list by itself.
+    await ctx.step('guest', async () => {
+      const { boxReasons, guestNestName, guestPlaceGone, guestPlaceOf, leavingDate, leavingUntil } = await import('@/app/components/cloud/nest-state');
+      if (guestPlaceOf({ url: 'https://n', deviceId: 'd' } as never)) throw new Error('an own Nest reads as a guest place');
+      if (guestPlaceOf({ url: 'https://n', guest: true } as never)) throw new Error('a guest marker without its place id reads as a guest place');
+      const g = guestPlaceOf({ url: 'https://n', deviceId: 'd', guest: true, placeId: 'p1', ownerName: ' Prüf-A ' } as never);
+      if (!g || g.ownerName !== 'Prüf-A') throw new Error('the owner name is not read from the entry');
+      const name = guestNestName(g, (k, o) => i18n.t(k, o));
+      if (!name.includes('Prüf-A') || name === 'cloud.nestPage.guestName') throw new Error(`the place is called ${name}`);
+      const until = Date.UTC(2027, 0, 1, 10);
+      const machine = { ...(nest(null, 0) as object), host: { reboot: true, securityPending: 3, securitySince: '2026-11-01T00:00:00Z' } } as never;
+      const keysOf = (s: never, full: boolean) => attentionReasons(s, full, tt, until - 1, g).map((r) => r.key).join();
+      if (keysOf(machine, false) !== '') throw new Error(`a guest hears of the owner's machine: ${keysOf(machine, false)}`);
+      const ending = { ...(machine as object), leaving: { until } } as never;
+      if (keysOf(ending, true) !== `full,leaving:${until}`) throw new Error(`a full, ending place gives ${keysOf(ending, true)}`);
+      const box = boxReasons(attentionReasons(ending, true, tt, until - 1, g)).map((r) => r.key).join();
+      if (box !== 'full') throw new Error(`the box lists ${box}`);
+      if (leavingUntil(ending) !== until || leavingUntil(machine) !== null) throw new Error('the end is not read from the settings');
+      if (!/1/.test(leavingDate(until, i18n.language || 'de'))) throw new Error('the end date has no day');
+      if (guestPlaceGone('ok', until, null, until - 1)) throw new Error('an ending place goes before its end');
+      if (!guestPlaceGone('ok', until, null, until)) throw new Error('an ending place stays after its end');
+      if (guestPlaceGone('unauthorized', null, null, until)) throw new Error('a refusal without a seen end takes the place out');
+      if (!guestPlaceGone('unauthorized', null, until, until - 1)) throw new Error('a wiped place that was seen ending stays');
+      if (guestPlaceGone('unreachable', null, until, until - 1)) throw new Error('an offline owner Nest takes the place out before its end');
+      for (const key of ['cloud.nestPage.guestName', 'cloud.nestPage.guestLeaving', 'cloud.nestPage.guestDeleteOn']) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`no text for ${key}`);
+      }
     });
     await ctx.step('kind', async () => {
       const f = (name: string, type: string) => new File([new Uint8Array(1)], name, { type });

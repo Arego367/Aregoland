@@ -447,7 +447,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4951i: Einstellungen › Welt as read on this device — nothing set.
     row("connection.world-settings", "connection", &[], &["7.20"], &["display", "start", "words"], None),
     // 5121n: the Wolke's „Hinzufügen" and the Nest page's „Zustand" rules, local only.
-    row("connection.nest-view", "connection", &[], &["10.60", "10.1"], &["attention", "kind", "route", "words"], None),
+    row("connection.nest-view", "connection", &[], &["10.60", "10.1", "10.84"], &["attention", "guest", "kind", "route", "words"], None),
     // 5355: the Nest page's card „Diagnose" — reader, rows, the sent text, words; local only.
     row("connection.nest-diag", "connection", &[], &["10.85"], &["reader", "rows", "text", "words"], None),
     // 5356b: our own Argon2id on the device — RFC vector, both sets timed (figures), a weak record refused; once a day.

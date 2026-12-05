@@ -10307,6 +10307,7 @@
           "title": "Wolke und Nest-Zustand lesen",
           "steps": {
             "attention": "Gründe für „Braucht deine Aufmerksamkeit“",
+            "guest": "Platz auf einem fremden Nest: Name, Gründe, Ende",
             "kind": "Dateien nach Art ins Nest",
             "route": "Weg zum Nest und Heimnetz",
             "words": "Texte der Seiten"
