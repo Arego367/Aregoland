@@ -4,7 +4,8 @@
     kz-hand <device> <command> [arguments] [options]
 
 devices: iphone (the iPhone SE 3 at the Mac), mac (the Mac itself), galaxy
-(the Galaxy A17 at the laptop), emu1 / emu2 (the laptop's emulators 5554/5556)
+(the Galaxy A17 at the laptop), emu1 / emu2 (the laptop's emulators 5554/5556),
+linux (the Ubuntu VM's desktop: the real app and the test app, 5929)
 
   screen [--app A] [--no-shot]      what the screen shows: a picture and the
                                     element tree (type, label, value, frame)
@@ -18,7 +19,9 @@ devices: iphone (the iPhone SE 3 at the Mac), mac (the Mac itself), galaxy
                                     Android: home back enter tab delete escape recent
                                     menu up down left right wakeup, or a key code;
                                     Mac: a letter or enter escape tab delete space
-                                    up down left right, --mod only there
+                                    up down left right; Linux: the Mac's and home
+                                    end pageup pagedown; --mod on the Mac and Linux
+                                    (Linux: shift,alt,ctrl)
   launch <app> [--fresh] [arg…]     bring an app to the front (start it if needed);
                                     --fresh or arguments: a new start
   close <app>                       end it (Android: HOME + am kill, never force-stop)
@@ -28,6 +31,18 @@ devices: iphone (the iPhone SE 3 at the Mac), mac (the Mac itself), galaxy
   ping | log | restart | stop       is the hand up / its log / start it anew / end it
                                     (the iPhone and Mac hands start with a command
                                     and end themselves after 3 / 10 idle minutes)
+
+Linux (5929): one window — the app in front, or `--app aregoland` (the
+REAL app, the AppImage paired to the first Nest) / `--app aregoland-test` (the
+test app, kind2); a tap/type/key needs that app in front: `launch aregoland`
+puts the real app there (linux-clip front start; --fresh: front restart) and
+minimises the test app, which comes back by itself after 20 minutes or at once
+with `launch aregoland-test`. `close aregoland` ends the real app; the test app
+is never ended by a hand. Pictures, frames and points are pixels of that window
+(top left 0,0); its elements come from AT-SPI (WebKitGTK's tree). A tap is a
+click, `swipe up|down` the wheel, `swipe x1 y1 x2 y2` a drag, a text over 40
+characters goes in by the clipboard (Ctrl+V). No server: each command runs at
+once; laid by `kz-device linux job hand install`.
 
 The Mac (4238e): a tap is a mouse click; a page's buttons are found by their
 text (XCUITest's `title`); a labelled tap presses near the element's bottom
@@ -76,7 +91,7 @@ import time
 import urllib.error
 import urllib.request
 
-DEVICES = ("iphone", "mac", "galaxy", "emu1", "emu2")
+DEVICES = ("iphone", "mac", "galaxy", "emu1", "emu2", "linux")
 APPLE = ("iphone", "mac")
 ALIASES = {
     "iphone": {"aregoland": "eu.aregoland.app", "aregoland-test": "eu.aregoland.app.test", "settings": "com.apple.Preferences",
@@ -87,6 +102,8 @@ ALIASES = {
             "finder": "com.apple.finder",
             # 4238n: macOS's privacy questions (TCC) — `alert` sees them too
             "questions": "com.apple.UserNotificationCenter"},
+    # 5929: the Ubuntu VM — the real app (AppImage) and the test app (kind2)
+    "linux": {"aregoland": "aregoland", "aregoland-test": "aregoland-test"},
     "android": {"aregoland": "eu.aregoland.app", "aregoland-kotlin": "eu.aregoland.app.kotlin",
                 # 3653d: the test apps (page = dev), beside the real ones
                 "aregoland-test": "eu.aregoland.app.test", "aregoland-kotlin-test": "eu.aregoland.app.kotlin.test",
@@ -98,6 +115,8 @@ KEYS = {
     "mac": ("enter", "return", "escape", "tab", "delete", "backspace", "space", "up", "down", "left", "right"),
     "android": ("home", "back", "enter", "return", "tab", "delete", "backspace", "escape", "recent", "menu",
                 "up", "down", "left", "right", "wakeup"),
+    "linux": ("enter", "return", "escape", "tab", "delete", "backspace", "space", "up", "down", "left", "right",
+              "home", "end", "pageup", "pagedown"),
 }
 MODS = ("cmd", "shift", "alt", "ctrl")
 LOCAL_ONLY = ("log", "restart")
@@ -110,7 +129,7 @@ class Usage(Exception):
 
 
 def family(device):
-    return device if device in APPLE else "android"
+    return device if device in APPLE or device == "linux" else "android"
 
 
 def app_id(device, name):
@@ -214,17 +233,18 @@ def parse(argv):
             raise Usage("key <name>")
         k = words[0].lower()
         ok = KEYS[family(device)]
-        if not (k in ok or (device == "mac" and len(k) == 1 and k.isalnum()) or (family(device) == "android" and k.isdigit())):
-            raise Usage(f"key on {device}: {' '.join(ok)}" + (" or a letter" if device == "mac" else "")
+        if not (k in ok or (device in ("mac", "linux") and len(k) == 1 and k.isalnum()) or (family(device) == "android" and k.isdigit())):
+            raise Usage(f"key on {device}: {' '.join(ok)}" + (" or a letter" if device in ("mac", "linux") else "")
                         + (" or a key code" if family(device) == "android" else ""))
         c["key"] = k
         if "--mod" in opts:
-            if device != "mac":
-                raise Usage("--mod only on the Mac")
+            if device not in ("mac", "linux"):
+                raise Usage("--mod only on the Mac and Linux")
             mods = [m for m in opts["--mod"].split(",") if m]
-            bad = [m for m in mods if m not in MODS]
+            known = MODS if device == "mac" else ("shift", "alt", "ctrl")
+            bad = [m for m in mods if m not in known]
             if bad:
-                raise Usage(f"--mod: {','.join(MODS)}")
+                raise Usage(f"--mod on {device}: {','.join(known)}")
             c["mods"] = mods
     elif cmd == "launch":
         allowed = {"--fresh"}
@@ -233,6 +253,8 @@ def parse(argv):
         c["app"] = app_id(device, words[0])
         c["fresh"] = bool(opts.get("--fresh"))
         if len(words) > 1:
+            if device == "linux":
+                raise Usage("launch on linux takes no arguments")
             c["args"] = words[1:]
     elif cmd == "close":
         allowed = set()
@@ -373,8 +395,26 @@ def ui_test_job():
     return job if job == "mac-build" else None
 
 
+def linux_hand():
+    """5929: the Linux hand lies beside this file (devices/hand/linux_hand.py)."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "linux_hand.py")
+    spec = importlib.util.spec_from_file_location("linux_hand", path)
+    if spec is None or not os.path.exists(path):
+        raise FileNotFoundError(path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def local(command):
     device, cmd = command["device"], command["cmd"]
+    if device == "linux":
+        try:
+            hand = linux_hand()
+        except (OSError, ImportError) as e:
+            return {"ok": False, "error": f"no Linux hand beside kz-hand ({e}) — kz-device linux job hand install"}
+        return hand.local(command)
     if device not in APPLE:
         return {"ok": False, "error": f"{device} hangs at the laptop — kz-hand {device} … from KZ"}
     if cmd == "log":

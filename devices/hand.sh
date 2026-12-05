@@ -29,6 +29,8 @@
 # logged-in user, as the iphone-keeper does (3624).
 # Bash 3.2 (macOS): no associative arrays, no mapfile.
 set -euo pipefail
+# 5929: on the Ubuntu VM the job `hand` is the Linux hand
+[ "$(uname -s)" = Linux ] && exec bash "$KZ_SRC/devices/hand-linux.sh" "$@"
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 HAND=$HOME/kz/hand
 uid=$(id -u)
