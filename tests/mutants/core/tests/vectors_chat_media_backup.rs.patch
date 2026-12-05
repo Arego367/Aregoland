@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/chat_media_backup.rs
++++ b/core/src/cards/app/chat_media_backup.rs
+@@ -261,7 +261,7 @@
+     for m in metas {
+         let o = object(m, "meta")?;
+         let id = text(o, "id")?;
+-        let version = if ids.contains(id.as_str()) { json!(UNOPENABLE_VERSION) } else { o.get("storedAt").cloned().unwrap_or(Value::Null) };
++        let version = if false && ids.contains(id.as_str()) /* mutant 4933i: a record that does not open keeps its version and the restore never fetches it */ { json!(UNOPENABLE_VERSION) } else { o.get("storedAt").cloned().unwrap_or(Value::Null) };
+         out.push(json!({ "id": id, "updatedAt": version, "kind": o.get("kind").cloned().unwrap_or(Value::Null) }));
+     }
+     Ok(Value::Array(out))
