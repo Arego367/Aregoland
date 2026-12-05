@@ -42,7 +42,11 @@
 #                      the C# smoke on .NET against the core's library —
 #                      scripts/bindings-smoke.sh (compilers fetched once into
 #                      ~/.cache/aregoland-bindings by pinned hash); Swift runs
-#                      on the Mac (devices/bindings-swift.sh)
+#                      on the Mac (devices/bindings-swift.sh). Before the
+#                      check it packs the bindings this commit's core
+#                      generates as aregoland-core-bindings-<short>.zip,
+#                      published green or red (4476c): a seat without cargo
+#                      lays its files into native/shared/generated/bindings
 #             android-test, windows-test, linux-test
 #                      the TEST APP of that shell (3653d, card 0.130): the same
 #                      source built with AREGOLAND_TEST_APP=1 under its own
@@ -137,6 +141,12 @@ kind_wasm() {
 }
 
 kind_bindings() {
+	# 4476c — first the bindings as this commit's core generates them, packed
+	# and published green or red: a seat has no cargo, so this zip is how a
+	# change to core/src/ffi.rs gets its generated files.
+	local zip="$OUT/.core-bindings.zip"
+	bash "$REPO_ROOT/scripts/core-bindings.sh" --pack "$zip" || return 1
+	ablegen bindings "$zip" "aregoland-core-bindings-$SHORT.zip" || return 1
 	# 3997 — the bindings' byte check, then the Kotlin and C# smokes.
 	bash "$REPO_ROOT/scripts/bindings-smoke.sh"
 }
