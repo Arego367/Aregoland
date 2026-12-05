@@ -64,6 +64,7 @@ import type {
   DeliveryTarget,
   WakeInstruction,
 } from "@/app/lib/delivery-pipeline";
+import { diagErrorName } from "@/app/lib/diag-error";
 
 const PROBE = "delivery" as const;
 
@@ -709,7 +710,7 @@ export function noteFrameDropped(roomId: string, stage: string, err: unknown): v
     const oldest = withheldAt.keys().next().value;
     if (oldest !== undefined) withheldAt.delete(oldest);
   }
-  const kind = err instanceof Error ? err.name : typeof err;
+  const kind = diagErrorName(err);
   logDiag(
     PROBE,
     T.frameDropped,

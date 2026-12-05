@@ -101,6 +101,7 @@ import { getChatMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { getAttachment } from "@/app/lib/group-attachments";
 import { noteMediaHolding } from "@/app/lib/media-holders";
 import { CoreCard, cardsReady, queryCard, queryCardOr, whenCards } from "@/app/lib/core/app-core";
+import { diagErrorName } from "@/app/lib/diag-error";
 
 // 5200c: the queue's rules (holder candidates and targets, an offer's end, one
 // entry's round, waiting for Wi-Fi, the incoming transfers cleared, their caps
@@ -1263,7 +1264,7 @@ export class NestByteTransport {
         await this.handleChunk(payload, fromPeer);
       }
     } catch (err) {
-      logDiag("sync", "nest byte frame failed", String((err as Error)?.name ?? "error"));
+      logDiag("sync", "nest byte frame failed", diagErrorName(err));
     }
   }
 

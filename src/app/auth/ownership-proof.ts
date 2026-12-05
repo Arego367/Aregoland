@@ -30,6 +30,7 @@ import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/signing-key';
 import { signData } from '@/app/auth/crypto';
 import { logDiag } from '@/app/lib/diagnostics';
+import { diagErrorName } from '@/app/lib/diag-error';
 
 /**
  * Der Server nimmt einen Zeitstempel bis ±5 Minuten an; wir frischen bei 4
@@ -221,7 +222,7 @@ function openKeptDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(KEPT_STORE)) db.createObjectStore(KEPT_STORE, { keyPath: 'deviceId' });
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(req.error ?? 'idb_open_error');
   });
 }
 
@@ -237,8 +238,10 @@ async function keepSessionProof(proof: SessionProof): Promise<void> {
       const tx = db.transaction(KEPT_STORE, 'readwrite');
       tx.objectStore(KEPT_STORE).put(record);
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
+      // 5906c: an abort without a reason has `tx.error === null` (WebKit drops
+      // the connection when the app goes to the background) — named, not „null“.
+      tx.onerror = () => reject(tx.error ?? 'idb_tx_error');
+      tx.onabort = () => reject(tx.error ?? 'idb_tx_aborted');
     });
     db.close();
   } catch (err) {
@@ -266,7 +269,7 @@ async function keptSessionProof(identity: UserIdentity, say = false): Promise<Se
     const record = await new Promise<KeptSessionRecord | undefined>((resolve, reject) => {
       const req = db.transaction(KEPT_STORE, 'readonly').objectStore(KEPT_STORE).get(identity.deviceId);
       req.onsuccess = () => resolve(req.result as KeptSessionRecord | undefined);
-      req.onerror = () => reject(req.error);
+      req.onerror = () => reject(req.error ?? 'idb_read_error');
     });
     db.close();
     if (!record) { note('keiner abgelegt'); return null; }
@@ -296,16 +299,8 @@ function ageText(ms: number): string {
   return Math.abs(min) < 120 ? `${min} min` : `${Math.round(min / 60)} h`;
 }
 
-/** The name of an error, never its message (a diag line carries no content). */
-export function errorName(err: unknown): string {
-  if (err instanceof Error) return err.name;
-  // 4868c: the Android shell rejects a signature with a plain string — its
-  // one-word code (`device_locked`, the expected case of 4117) said only
-  // „string“ in the trail. A code word is shown; free text from the keystore
-  // is not (it is no code and can carry anything).
-  if (typeof err === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(err)) return err;
-  return typeof err;
-}
+/** The name of an error, never its message (a diag line carries no content; 5906c: lib/diag-error.ts). */
+export const errorName = diagErrorName;
 
 const lineNonces = new WeakMap<WebSocket, Promise<string | null>>();
 

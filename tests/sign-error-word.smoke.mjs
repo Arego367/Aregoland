@@ -10,6 +10,9 @@
 //   2. A code word string names itself. [core]
 //   3. Free text from the keystore is not written — only its type.
 //   4. Anything else names its type.
+//   5. 5906c: a null rejection (IndexedDB abort) says „null“, a DOMException-like
+//      object from the WebView names its name — never „object“ (diagnose #361).
+//   6. 5906c: diagErrorText never writes „[object Object]“.
 //
 // Run:  npx tsx tests/sign-error-word.smoke.mjs
 let failed = 0;
@@ -24,6 +27,12 @@ ok("1 an Error names its name", errorName(new TypeError("x")) === "TypeError", e
 ok("2 the shell's code word names itself [core]", errorName("device_locked") === "device_locked", errorName("device_locked"));
 ok("3 free keystore text stays out", errorName("Key user not authenticated for alias aregoland-1") === "string");
 ok("4 anything else names its type", errorName(undefined) === "undefined" && errorName(7) === "number");
+
+const { diagErrorText } = await import("../src/app/lib/diag-error.ts");
+const domLike = { name: "UnknownError", message: "Connection to Indexed Database server lost. Refresh the page to try again" };
+ok("5 null and DOMException-like objects are named", errorName(null) === "null" && errorName(domLike) === "UnknownError" && errorName("idb_tx_aborted") === "idb_tx_aborted", [errorName(null), errorName(domLike)]);
+ok("5b a plain object with a code names it, without one says object", errorName({ code: "quota" }) === "quota" && errorName({}) === "object");
+ok("6 diagErrorText: name and message, never [object Object]", diagErrorText(domLike).startsWith("UnknownError: Connection") && diagErrorText({}) === "object" && diagErrorText(new TypeError("x")) === "TypeError: x" && diagErrorText("free text") === "free text", [diagErrorText(domLike), diagErrorText({})]);
 
 console.log(failed ? `\n${failed} FAILED` : "\nALL PASS");
 process.exit(failed ? 1 : 0);

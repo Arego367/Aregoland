@@ -22,6 +22,7 @@
   import { startDiagnosticsAutoSend } from "./app/lib/diagnostics-auto-send";
   import { NOTIFICATION_TAP_SETTLED_EVENT } from "./app/lib/notification-target";
 import { initNotificationTargetInbox, peekPendingNotificationTarget } from "./app/lib/notification-tap";
+import { diagErrorText } from "./app/lib/diag-error";
   import { initOutdatedNotificationTargetNotice } from "./app/lib/notification-outdated-notice";
   import { initTestNotificationInbox } from "./app/lib/test-notification";
   import { initTurnPrefetch } from "./app/lib/p2p-manager";
@@ -331,7 +332,7 @@ import { initNotificationTargetInbox, peekPendingNotificationTarget } from "./ap
       // an unhandled rejection; the push probe notes it (web push needs the SW).
       const registerSw = () => {
         navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((err: unknown) => {
-          logDiag("push", "sw_register_failed", err instanceof Error ? err.message : String(err));
+          logDiag("push", "sw_register_failed", diagErrorText(err));
         });
       };
       // 3192h: main.tsx loads this module only after the mirror restore, the

@@ -47,6 +47,7 @@ import { logDiag } from "@/app/lib/diagnostics";
 import { decryptFromSender } from "@/app/lib/cross-owner-crypto";
 import type { NestRestKeys } from "@/app/lib/nest/nest-rest-crypto";
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+import { diagErrorText } from "@/app/lib/diag-error";
 
 // 4459t (N2): an item's form, the packet inside, the body's form and fetch
 // plan, the own card from the Nest's answer, the no-mailbox recheck, the
@@ -186,7 +187,7 @@ async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[], bas
       const n = await keepContactLines(base, material, id, line, nestLineContacts(), Date.now(), houseDevices, lineBoot);
       if (n > 0) logDiag("sync", "nest contact lines signed", `n=${n}`);
     } catch (err) {
-      logDiag("sync", "nest contact lines failed", String((err as Error)?.message ?? err).slice(0, 80));
+      logDiag("sync", "nest contact lines failed", diagErrorText(err, 80));
     }
   }
 }

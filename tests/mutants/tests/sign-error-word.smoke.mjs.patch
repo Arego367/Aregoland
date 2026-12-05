@@ -1,11 +1,12 @@
-diff --git a/src/app/auth/ownership-proof.ts b/src/app/auth/ownership-proof.ts
---- a/src/app/auth/ownership-proof.ts
-+++ b/src/app/auth/ownership-proof.ts
-@@ -303,7 +303,6 @@
-   // one-word code (`device_locked`, the expected case of 4117) said only
-   // „string“ in the trail. A code word is shown; free text from the keystore
-   // is not (it is no code and can carry anything).
--  if (typeof err === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(err)) return err;
-   return typeof err;
- }
- 
+diff --git a/src/app/lib/diag-error.ts b/src/app/lib/diag-error.ts
+--- a/src/app/lib/diag-error.ts
++++ b/src/app/lib/diag-error.ts
+@@ -25,7 +25,7 @@ const CODE_WORD = /^[A-Za-z][A-Za-z0-9_.-]{0,39}$/;
+  */
+ export function diagErrorName(err: unknown): string {
+   if (err === null) return 'null';
+-  if (typeof err === 'string') return /^[a-z][a-z0-9_]{0,39}$/.test(err) ? err : 'string';
++  if (typeof err === 'string') return 'string';
+   if (typeof err === 'object') {
+     const o = err as { name?: unknown; code?: unknown; error?: unknown };
+     for (const v of [o.name, o.code, o.error]) {

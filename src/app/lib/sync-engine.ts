@@ -77,6 +77,7 @@ import {
   restoreQuestionHolds,
   type RestoreFilter,
 } from "@/app/lib/restore-choice";
+import { diagErrorText } from "@/app/lib/diag-error";
 
 // ── Registrierung ─────────────────────────────────────────────────────────────
 
@@ -1410,7 +1411,7 @@ export function initSyncEngine(): void {
             // 2912x: guarded like the batch path — a throwing hook does not
             // undo the merge and is not an unhandled error.
             try { pots.get(event.pot)?.afterApply?.([], [event.id]); }
-            catch (err) { logDiag("sync", "afterApply failed", `pot=${event.pot} ${String(err)}`); }
+            catch (err) { logDiag("sync", "afterApply failed", `pot=${event.pot} ${diagErrorText(err)}`); }
           }
         } else {
           // 1708: Die Abwahl beim Neuverbinden gilt auch für eine Einzel-Änderung.
@@ -1430,11 +1431,11 @@ export function initSyncEngine(): void {
             if (!applied) return;
             logDiag("sync", "change ← device", `pot=${event.pot} op=upsert`);
             try { pots.get(event.pot)?.afterApply?.([event.item], []); }
-            catch (err) { logDiag("sync", "afterApply failed", `pot=${event.pot} ${String(err)}`); }
+            catch (err) { logDiag("sync", "afterApply failed", `pot=${event.pot} ${diagErrorText(err)}`); }
           }).catch((err) => {
             // 2912x: a pot's accept/applyUpsert throwing (malformed item) is
             // logged instead of becoming an unhandled rejection.
-            logDiag("sync", "change ← device failed", `pot=${event.pot} ${String(err)}`);
+            logDiag("sync", "change ← device failed", `pot=${event.pot} ${diagErrorText(err)}`);
           });
         }
         break;
@@ -1451,7 +1452,7 @@ export function initSyncEngine(): void {
         logDiag("sync", "state ← device", `${event.full ? "voll" : "delta"} pots=${Object.keys(event.pots ?? {}).length}`);
         void applyState(event, fromDeviceId).catch((err) => {
           // 2912x: the watermark stays (nothing advanced), the error is visible.
-          logDiag("sync", "state ← device failed", String(err));
+          logDiag("sync", "state ← device failed", diagErrorText(err));
         });
         break;
       }

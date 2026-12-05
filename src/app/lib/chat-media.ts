@@ -30,6 +30,7 @@ import { bytesToBase64 } from "@/app/lib/file-chunk-store";
 import { logDiag } from "@/app/lib/diagnostics";
 import { sealText, openText, sealBlob, openBlob, isSealedBytes, type SealedBytes } from "@/app/lib/media-at-rest";
 import { writeLocal, writeLocalBackground, localKey, movedLocalKey, localStorageKeys, readLocal } from "@/app/lib/local-store";
+import { diagErrorText } from "@/app/lib/diag-error";
 
 /**
  * Ab welcher Größe ein Medium roh als Blob liegt statt als DataURL.
@@ -618,10 +619,7 @@ interface MediaCarrier {
  * refused every medium in the filehost run and nothing said why.
  */
 function noteStoreRefused(err: unknown): void {
-  const e = err as { name?: unknown; message?: unknown } | null;
-  const name = typeof e?.name === "string" ? e.name : typeof err;
-  const message = typeof e?.message === "string" ? e.message.slice(0, 160) : "";
-  logDiag("chat", "media store refused", message ? `${name}: ${message}` : name);
+  logDiag("chat", "media store refused", diagErrorText(err));
 }
 
 /**

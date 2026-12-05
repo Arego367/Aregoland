@@ -42,6 +42,7 @@ import {
   loadGroupMembers,
   refreshOwnFounderProof,
 } from "@/app/lib/menschen-group-members";
+import { diagErrorText } from "@/app/lib/diag-error";
 
 /** Ein Empfänger des Fanouts: sein Gerät und der Paar-Room dorthin. */
 export interface GroupFanoutTarget {
@@ -99,7 +100,7 @@ export function sendGroupEventToMembers(
   // 2943 (Tile 4 audit K8): every caller fires this with `void` — a throw in
   // the delivery must end in the diagnosis, not as an unhandled rejection.
   return deliverGroupEvent(me, groupId, partial, recipients, dispatch).catch((err) => {
-    logDiag('delivery', 'Kreis-Ereignis nicht verschickt', `${partial.action} · ${String((err as Error)?.message ?? err)}`);
+    logDiag('delivery', 'Kreis-Ereignis nicht verschickt', `${partial.action} · ${diagErrorText(err)}`);
   });
 }
 
@@ -143,7 +144,7 @@ async function deliverGroupEvent(
     // 2943: not awaited (the others must not wait for the new member), but a
     // failure is written down instead of becoming an unhandled rejection.
     sent.catch((err) => {
-      logDiag('delivery', 'Kreis-Einladung nicht verschickt', String((err as Error)?.message ?? err));
+      logDiag('delivery', 'Kreis-Einladung nicht verschickt', diagErrorText(err));
     });
   }
 }

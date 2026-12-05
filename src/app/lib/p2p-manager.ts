@@ -213,6 +213,7 @@ import { MOMENT_CHUNK_CHARS } from '@/app/lib/moment-media-receive';
 import { DeclineEcho, sendEchoOf } from '@/app/lib/call-decline';
 import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
+import { diagErrorText } from '@/app/lib/diag-error';
 
 /* 4931u: the attachment buffers' bounds (8 per line, 5 minutes idle, the chunk length) and the head reader are the core's (`attach_rx.rs`). */
 /* 4931i: the moment buffers' bounds (8 per line, 5 minutes idle, the chunk length) are the core's (`moment_rx.rs`). */
@@ -6576,7 +6577,7 @@ export class P2PManager {
       // a browser with WebRTC switched off) throws here. Before, that ended as
       // an unhandled rejection; now the line says so and waits — every
       // platform of the app carries WebRTC since 3425v.
-      logDiag('connection', 'WebRTC nicht verfügbar', `room=${diagShortId(c.roomId)} ${String((err as Error)?.message ?? err)}`);
+      logDiag('connection', 'WebRTC nicht verfügbar', `room=${diagShortId(c.roomId)} ${diagErrorText(err)}`);
       this.setStatus(c, 'waiting');
       return;
     }
