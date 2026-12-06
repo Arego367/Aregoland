@@ -55,9 +55,14 @@ const lines = invoked.slice(before).filter((c) => c.cmd.endsWith("|log_line")).m
 ok(lines.includes("notification-clicked ziel=chat tid=1234 sprung=ja") && probeCount("push") === 0,
   `1 push lines go to the device log even with the probe off (${JSON.stringify(lines)})`);
 ok(lines.length === 1, "2 only the push probe is mirrored");
-const bridge = read("src/app/lib/native/bridge.ts");
-const nb = bridge.slice(bridge.indexOf("export function nativeDeviceLog"), bridge.indexOf("export function nativeDeviceLog") + 300);
-ok(nb.includes("hasTauriAndroidShell()") && nb.includes("'log_line'") && nb.includes("slice(0, 300)"), "1 the bridge sends log_line in the Android shells, capped");
+// 6019: driven, not read — 4892ac widened the gate to every phone shell (iPhone too)
+// and a comment moved the call out of a fixed text window, so a text match went stale.
+const { nativeDeviceLog } = await import("../src/app/lib/native/bridge.ts");
+const beforeCap = invoked.length;
+nativeDeviceLog("x".repeat(500));
+await new Promise((r) => setTimeout(r, 20));
+const capped = invoked.slice(beforeCap).filter((c) => c.cmd.endsWith("|log_line")).map((c) => c.args?.line);
+ok(capped.length === 1 && capped[0].length === 300, `1 the bridge sends log_line in the Android shells, capped (${capped.map((l) => l?.length)})`);
 
 // 3: driven — resolveTargetChat dispatches the count
 const { resolveTargetChat } = await import("../src/app/lib/notification-start.ts");
