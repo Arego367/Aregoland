@@ -50,6 +50,22 @@ if ! node tests/live-region-guard.smoke.mjs > "$DATEN/live-region.log" 2>&1; the
   exit 1
 fi
 
+# 5972 — no fixed wait as the last barrier before a test writes account data
+# (initFsk() would overwrite it: green alone, red in a full run), in the specs
+# and in the smokes. Both stood only in core-flows-gate.sh Phase 0 and ran
+# nowhere after 2869; the spec guard was red on main from 15.10 to 6.12.
+# Static text scans, < 1 s together. Every other Phase 0 guard runs once a
+# day as a helper routine (scripts/phase0-guards.sh), never before main.
+for guard in tests/fixed-wait-guard.mjs tests/smoke-fixed-wait-guard.mjs; do
+  schritt "guard: no fixed wait before account data ($guard)"
+  if ! node "$guard" > "$DATEN/fixed-wait.log" 2>&1; then
+    cat "$DATEN/fixed-wait.log"
+    schritt "RED — a test bets on the clock before it writes account data."
+    rm -rf -- "${DATEN:?}"
+    exit 1
+  fi
+done
+
 # 5676 — its own budget INSIDE the gate's 1200 s. The gate's outer timeout
 # killed the whole run and said only "something hung" (run 21629): the build
 # log lay in $DATEN and nobody saw where it stood (it was the native-shared

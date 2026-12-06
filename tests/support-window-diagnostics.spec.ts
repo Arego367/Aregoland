@@ -31,15 +31,21 @@ async function openSupport(page: Page, seed: Record<string, string>): Promise<vo
   await page.goto('/');
   await page.waitForSelector('[data-testid="dashboard-tile-diary"]', { timeout: 60_000 });
   // 2166: in der Entwicklungsphase schreibt jede Sonde von Anfang an mit — hier
-  // beginnt jeder Fall bei „alles aus, nichts aufgezeichnet": erst aus, dann
-  // (nach dem gebündelten Schreiben der Sonden, 250 ms) die Mitschnitte weg.
-  await page.evaluate((ids) => {
-    for (const id of ids) localStorage.setItem(`aregoland_diag_${id}_enabled`, 'false');
+  // beginnt jeder Fall bei „alles aus, nichts aufgezeichnet": erst aus, dann die
+  // Mitschnitte weg. 5972: through the app's own switch and clear, which cancel
+  // the pending batched write (250 ms timer) — a fixed wait here was a bet that
+  // the timer had already fired (tests/fixed-wait-guard.mjs).
+  await page.evaluate(async (ids) => {
+    const diag = await import('/src/app/lib/diagnostics.ts');
+    const call = await import('/src/app/lib/call-diagnostics.ts');
+    diag.setAllDiagnosticsEnabled(false);
+    for (const id of ids) {
+      localStorage.setItem(`aregoland_diag_${id}_enabled`, 'false');
+      diag.clearProbe(id as Parameters<typeof diag.clearProbe>[0]);
+      localStorage.removeItem(`aregoland_diag_${id}`);
+    }
     localStorage.setItem('aregoland_call_diag_enabled', 'false');
-  }, PROBES);
-  await page.waitForTimeout(600);
-  await page.evaluate((ids) => {
-    for (const id of ids) localStorage.removeItem(`aregoland_diag_${id}`);
+    call.clearCallDiagnostics();
     localStorage.removeItem('aregoland_call_diag');
   }, PROBES);
   await page.evaluate((entries) => {
