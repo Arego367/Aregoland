@@ -116,7 +116,7 @@ test('the view is chosen on the page „Plan bearbeiten" and stays on this devic
   }
   await expect(host.getByRole('heading', { name: 'Weitere Angaben' })).toBeVisible();
   await expect(host.getByLabel('Für wen')).toHaveValue('Emma');
-  await expect(host.getByRole('button', { name: 'Feiertage von selbst' })).toBeVisible();
+  await expect(host.getByRole('button', { name: 'Feiertage und Schulferien von selbst' })).toBeVisible();
   await expect(host.getByRole('button', { name: 'Link hinzufügen' })).toBeVisible();
   await expect(host.getByRole('button', { name: 'Duplizieren' })).toHaveClass(/bg-accent-soft/);
   await expect(host.getByRole('button', { name: 'Löschen' })).toHaveClass(/bg-danger-soft/);
@@ -225,9 +225,10 @@ test('free days, „Heute frei" and links', async ({ page }) => {
   await expect(host.getByRole('button', { name: 'Heute frei' })).toBeVisible();
   await host.getByRole('button', { name: 'Zurück' }).click();
   await expect(host.getByRole('checkbox', { name: 'Turnbeutel' })).toBeVisible();
-  // Public holidays computed on the device: Reformationstag in Niedersachsen, „Doch Schule".
+  // Public holidays computed on the device (5185: the field also names school breaks):
+  // Reformationstag in Niedersachsen, „Doch Schule".
   await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
-  await host.getByRole('button', { name: 'Feiertage von selbst' }).click();
+  await host.getByRole('button', { name: 'Feiertage und Schulferien von selbst' }).click();
   await page.getByRole('menuitemradio', { name: 'Niedersachsen' }).click();
   await host.getByRole('button', { name: /Reformationstag.*31\.10\.2026/ }).click();
   await host.getByRole('radio', { name: 'Doch Schule' }).click();
