@@ -843,6 +843,13 @@ const DANGER_BTN_CLS = 'bg-danger text-danger-fg hover:brightness-110 focus-visi
 const SAFE_BTN_CLS = 'bg-safe text-safe-fg hover:brightness-110 focus-visible:ring-safe';
 const GLYPH = 'w-4 h-4 shrink-0';
 
+/**
+ * The delete question's buttons, shared with the page form of it (5812,
+ * 0.1.124 `PageDeleteQuestion`): the same base, cancel, danger and safe
+ * classes, so a page asks with exactly the dialog's buttons.
+ */
+export const CONFIRM_BUTTON = { base: CONFIRM_BTN, cancel: CANCEL_BTN_CLS, danger: DANGER_BTN_CLS, safe: SAFE_BTN_CLS, glyph: GLYPH } as const;
+
 /** „Löschen" → „löschen", „Profil löschen" bleibt — Hauptwörter behalten ihr Großes. */
 function finalVerb(label: string): string {
   const trimmed = label.trim();

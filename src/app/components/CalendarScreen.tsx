@@ -139,6 +139,7 @@ import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/l
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts } from "@/app/auth/contacts";
 import CalendarSettingsTab, { type AlltagSettingsPage } from "./settings/CalendarSettingsTab";
+import { PageBar, PageBarRow, PageDeleteQuestion } from "./PageBar";
 import { shownBirthdays, subscribeBirthdaySources, isContactBirthday } from "@/app/lib/calendar-birthday-sources";
 import { loadDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";
 import { loadTimeBlocks, persistTimeBlockList, TIME_BLOCKS_CHANGED_EVENT } from "@/app/lib/time-blocks-store";
@@ -3079,7 +3080,8 @@ export default function CalendarScreen({
     circleEdit.current = null;
     onCircleCreateDone?.();
   }, [dayTaskPageOpen, detailEvent, showForm, onCircleCreateDone]);
-  const pageOver = showForm || showNewTask || showNewList || dayTaskPageOpen;
+  // 5812: the appointment is a page too (0.1.124) — the screen under it goes inert.
+  const pageOver = showForm || showNewTask || showNewList || dayTaskPageOpen || !!detailEvent;
   // Die Dialoge der Tagesansicht meldet DayView selbst (2944b #14).
   const dayDialogOpenRef = useRef(false);
   const handleDayDialogOpenChange = useCallback((open: boolean) => { dayDialogOpenRef.current = open; }, []);
@@ -4096,6 +4098,10 @@ export default function CalendarScreen({
             instanceDate={detailInstanceDate}
             myRsvp={invitations.find((i) => `invite-${i.eventId}` === detailEvent.id)?.myStatus}
             onClose={() => { setDetailEvent(null); setDetailInstanceDate(null); }}
+            onOpenProfile={onOpenProfile}
+            onOpenQRCode={onOpenQRCode}
+            onOpenSettings={onOpenSettings}
+            onOpenHelp={onOpenHelp}
             onEdit={() => {
               setEditingEvent(detailEvent);
               setDuplicating(false);
@@ -5983,6 +5989,7 @@ function WithdrawnEventModal({ echo, onClose }: { echo: ShownEcho<EventEcho>; on
 export function EventDetailModal({
   event, instanceDate, onClose, onEdit, onDuplicate, onDelete, onRsvp, onKeepRevoked, onDeleteRevoked,
   onSkipDay, onRestoreDay, myRsvp,
+  onOpenProfile = noop, onOpenQRCode = noop, onOpenSettings = noop, onOpenHelp,
 }: {
   event: CalendarEvent;
   instanceDate?: string | null;
@@ -5999,6 +6006,11 @@ export function EventDetailModal({
   /** 5.4.4: diesen Tag einer Spanne ausfallen lassen bzw. wieder aufnehmen. */
   onSkipDay?: (date: string) => void;
   onRestoreDay?: (date: string) => void;
+  /** The one app header's account menu (0.1.1) — the appointment is a page of its own (5812, 0.1.124). */
+  onOpenProfile?: () => void;
+  onOpenQRCode?: () => void;
+  onOpenSettings?: () => void;
+  onOpenHelp?: () => void;
 }) {
   const columnPage = useColumnPage("event");
   const pageSlot = useColumnPageSlot("event");
@@ -6009,7 +6021,6 @@ export function EventDetailModal({
   // Auch das erste Vorkommen bekommt die Umfang-Wahl (2944b #4) — vorher
   // löschte ein Bestätigen dort die ganze Serie.
   const isSeriesInstance = !!(event.rrule && instanceDate);
-  const [showConfirm, setShowConfirm] = useState(false);
   // 3276: der Umfang einer Serie wird in Stufe 1 gewählt (0.1.8) — vorgewählt
   // ist der kleinste, „nur diesen Termin".
   const [deleteScope, setDeleteScope] = useState<RecurrenceScope>('one');
@@ -6054,145 +6065,22 @@ export function EventDetailModal({
   // gemeint — was bei MIR nie losging, kann nur mein eigener Termin sein.
   const neverSent = !event.id.startsWith("invite-") && shieldWithheldDelivery(event);
 
-  // 4873ag (0.1.120): on a wide window the appointment stands as Alltag's next
-  // column (slot „event") — the same content, no dimming, its own close.
+  // 5812 (0.1.124 „The page pattern", sheet Alltag-Seiten-nach-Muster-5812):
+  // the appointment is a page of its own — the one header with its title,
+  // the content in cards with a heading over each, the actions fixed at the
+  // bottom. Its delete asks in that bar (PageDeleteQuestion), no window over it.
+  const [asking, setAsking] = useState(false);
+  const part = "p-3";
+  const heading = (text: string) => (
+    <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{text}</h3>
+  );
+  const card = "bg-surface rounded-2xl border border-line divide-y divide-line";
   const body = (
-    <>
-        {/* Color bar */}
-        <div className={`w-full h-1.5 rounded-full ${eventColorSurface(event.color).className} mb-4`} style={eventColorSurface(event.color).style} />
-
-        <h2 className="text-xl font-bold text-fg mb-1">{event.title}</h2>
-        {event.shielded && (
-          <p className="flex items-center gap-1.5 text-xs text-icon-violet mb-1">
-            <EyeOff size={14} className="shrink-0" aria-hidden="true" />
-            {t('calendar.shieldedBadge')}
-          </p>
-        )}
-        <p className="text-sm text-fg-muted mb-4">
-          {dateObj.getDate()}. {MONTHS[dateObj.getMonth()]} {dateObj.getFullYear()}
-          {event.duration !== "allday" && ` | ${t('calendar.atTime', { time: event.startTime })}`}
-        </p>
-
-        <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">
-          <Clock size={14} />
-          <span>
-            {event.duration === "allday"
-              ? t('calendar.allDay')
-              : `${event.startTime} – ${dayWindowEndTime(event.startTime, durationMinutes(event.duration, event.customDurationMinutes))}`}
-          </span>
-        </div>
-
-        {/* Spanne (5.4.4): über welche Tage der Termin geht und was die
-            Uhrzeiten darin bedeuten. Steht nur da, wenn es etwas zu sagen gibt —
-            ein normaler Ein-Tages-Termin zeigt die Zeile nicht. */}
-        {spanRangeLabel && (
-          <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">
-            <CalendarRange size={14} aria-hidden="true" />
-            <span>{spanRangeLabel}</span>
-          </div>
-        )}
-        {spanHint && <p className="text-xs text-fg-muted mb-2">{spanHint}</p>}
-
-        {((event.reminders && event.reminders.length > 0) || event.reminder !== "none") && (
-          <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">
-            <span>{t('calendar.reminderLabel', { label: event.reminders && event.reminders.length > 0 ? multiReminderSummary(event.reminders, t) : reminderSummary(event.reminder, event.customReminderMinutes, t) })}</span>
-          </div>
-        )}
-
-        {event.label && (
-          <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">
-            <Tag size={14} />
-            <span>{event.label}</span>
-          </div>
-        )}
-
-        {event.rrule && (
-          <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">
-            <Repeat size={14} />
-            <span>{rruleLabel(event.rrule, t)}</span>
-          </div>
-        )}
-
-        {/* Ausgefallene Tage einer Spanne (5.4.4): die Spanne bleibt bestehen,
-            der Tag verschwindet nur aus dem Kalender. Weil er dort nicht mehr
-            auftaucht, steht das Zurücknehmen hier — an jedem anderen Tag
-            derselben Spanne erreichbar. */}
-        {skippedDays.length > 0 && onRestoreDay && (
-          <div className="flex items-start gap-2 text-sm text-fg-muted mb-2">
-            <CalendarX2 size={14} className="mt-1 shrink-0" aria-hidden="true" />
-            <div className="flex flex-wrap gap-1.5">
-              {skippedDays.map((d) => (
-                <button
-                  key={d}
-                  onClick={() => onRestoreDay(d)}
-                  className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl bg-surface hover:bg-surface-2 text-xs text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  aria-label={t('calendar.restoreDay', { date: formatDayMonth(d, MONTHS) })}
-                >
-                  <span className="line-through">{formatDayMonth(d, MONTHS)}</span>
-                  <RotateCcw size={12} aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {event.address && (
-          <div className="flex items-start gap-2 text-sm text-fg-muted mt-3 p-3 rounded-xl bg-surface">
-            <span className="shrink-0">📍</span>
-            <span className="whitespace-pre-wrap break-words">{event.address}</span>
-          </div>
-        )}
-
-        {event.note && (
-          <p className="text-sm text-fg-muted mt-3 p-3 rounded-xl bg-surface whitespace-pre-wrap break-words">{event.note}</p>
-        )}
-
-        {/* Selbst-Teilnahme (5.66): der Termin läuft nur für die Eingeladenen —
-            ihren Stand sehe ich weiter unten, mein eigener Kalender bleibt
-            davon unberührt (keine Erinnerung, kein Zeit-Konflikt). */}
-        {event.organizerAttending === false && (
-          <div className="flex items-center gap-2 text-sm text-fg-muted mt-3">
-            <CornerDownRight size={14} aria-hidden="true" />
-            <span>{t('calendar.eventAssignedByMe')}</span>
-          </div>
-        )}
-
-        {/* Invitees display */}
-        {event.invitees && event.invitees.length > 0 && (
-          <div className="mt-3">
-            <p className="text-xs text-fg-muted font-bold mb-1.5">{t('calendar.invitees')}</p>
-            {/* 1834 (0.1.68): EINE Zeile über den Eingeladenen — der Zustand
-                meiner Einladung, nie an den einzelnen Namen. Nur an meinem
-                eigenen Termin; eine empfangene Einladung trägt keine Liste. */}
-            {!event.id.startsWith("invite-") && (
-              <InvitationSendingLine event={event} myDeviceId={loadIdentity()?.deviceId ?? ""} />
-            )}
-            <div className="space-y-1">
-              {event.invitees.map((inv) => (
-                <div key={inv.deviceId} className="flex items-center gap-2 text-sm">
-                  <span className={`w-2 h-2 rounded-full ${
-                    inv.status === "accepted" ? "bg-accent" :
-                    inv.status === "declined" ? "bg-danger" :
-                    inv.status === "maybe" ? "bg-warning" : "bg-surface-2"
-                  }`} />
-                  <span className="text-fg-muted">{pickerLabel(inv.deviceId, inv.displayName)}</span>
-                  {/* „Ausstehend" heißt: die Einladung liegt beim Menschen und
-                      die Antwort fehlt. Beim Bestand, bei dem nie etwas
-                      losging (1389), wäre das eine falsche Aussage — dort steht
-                      der Satz EINMAL in der Zeile darüber und nicht am Namen. */}
-                  {!neverSent && (
-                    <span className="text-xs text-fg-muted">{t(`calendar.rsvp${inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}`)}</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* 817h: Rückzugs-Banner — der Organizer hat den geteilten Termin gelöscht
-            oder mich entfernt → Behalten (eigener Termin) / Löschen. Statt RSVP. */}
+    <div className="space-y-6">
+      {/* 817h: Rückzugs-Banner — der Organizer hat den geteilten Termin gelöscht
+          oder mich entfernt → Behalten (eigener Termin) / Löschen. Statt RSVP. */}
         {event.id.startsWith("invite-") && event.revoked && (
-          <div className="mt-4">
+          <div>
             <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
               <p className="font-semibold">
                 {event.revoked.origin === "removed"
@@ -6228,11 +6116,140 @@ export function EventDetailModal({
           </div>
         )}
 
-        {/* RSVP buttons for received invitations */}
-        {/* 4115r: a viewer of a group entry is not invited — no answer row. */}
-        {event.id.startsWith("invite-") && onRsvp && !event.revoked && !event.viewOnly && (
-          <div className="mt-4">
-            <p className="text-xs text-fg-muted font-bold mb-2">{t('calendar.yourResponse')}</p>
+
+      <section>
+        {heading(t('calendar.detailCardEvent'))}
+        <div className={card}>
+          <div className={`${part} space-y-2`}>
+            {/* Color bar */}
+            <div className={`w-full h-1.5 rounded-full ${eventColorSurface(event.color).className}`} style={eventColorSurface(event.color).style} />
+            {event.shielded && (
+              <p className="flex items-center gap-1.5 text-xs text-icon-violet">
+                <EyeOff size={14} className="shrink-0" aria-hidden="true" />
+                {t('calendar.shieldedBadge')}
+              </p>
+            )}
+            <p className="text-sm text-fg-muted">
+              {dateObj.getDate()}. {MONTHS[dateObj.getMonth()]} {dateObj.getFullYear()}
+              {event.duration !== "allday" && ` | ${t('calendar.atTime', { time: event.startTime })}`}
+            </p>
+            <div className="flex items-center gap-2 text-sm text-fg-muted">
+              <Clock size={14} />
+              <span>
+                {event.duration === "allday"
+                  ? t('calendar.allDay')
+                  : `${event.startTime} – ${dayWindowEndTime(event.startTime, durationMinutes(event.duration, event.customDurationMinutes))}`}
+              </span>
+            </div>
+            {/* Spanne (5.4.4): über welche Tage der Termin geht und was die
+                Uhrzeiten darin bedeuten — nur, wenn es etwas zu sagen gibt. */}
+            {spanRangeLabel && (
+              <div className="flex items-center gap-2 text-sm text-fg-muted">
+                <CalendarRange size={14} aria-hidden="true" />
+                <span>{spanRangeLabel}</span>
+              </div>
+            )}
+            {spanHint && <p className="text-xs text-fg-muted">{spanHint}</p>}
+            {((event.reminders && event.reminders.length > 0) || event.reminder !== "none") && (
+              <div className="flex items-center gap-2 text-sm text-fg-muted">
+                <span>{t('calendar.reminderLabel', { label: event.reminders && event.reminders.length > 0 ? multiReminderSummary(event.reminders, t) : reminderSummary(event.reminder, event.customReminderMinutes, t) })}</span>
+              </div>
+            )}
+            {event.label && (
+              <div className="flex items-center gap-2 text-sm text-fg-muted">
+                <Tag size={14} />
+                <span>{event.label}</span>
+              </div>
+            )}
+            {event.rrule && (
+              <div className="flex items-center gap-2 text-sm text-fg-muted">
+                <Repeat size={14} />
+                <span>{rruleLabel(event.rrule, t)}</span>
+              </div>
+            )}
+            {/* Ausgefallene Tage einer Spanne (5.4.4): das Zurücknehmen steht
+                hier — an jedem anderen Tag derselben Spanne erreichbar. */}
+        {skippedDays.length > 0 && onRestoreDay && (
+          <div className="flex items-start gap-2 text-sm text-fg-muted">
+            <CalendarX2 size={14} className="mt-1 shrink-0" aria-hidden="true" />
+            <div className="flex flex-wrap gap-1.5">
+              {skippedDays.map((d) => (
+                <button
+                  key={d}
+                  onClick={() => onRestoreDay(d)}
+                  className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl bg-surface hover:bg-surface-2 text-xs text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  aria-label={t('calendar.restoreDay', { date: formatDayMonth(d, MONTHS) })}
+                >
+                  <span className="line-through">{formatDayMonth(d, MONTHS)}</span>
+                  <RotateCcw size={12} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+            {/* Selbst-Teilnahme (5.66): der Termin läuft nur für die Eingeladenen. */}
+            {event.organizerAttending === false && (
+              <div className="flex items-center gap-2 text-sm text-fg-muted">
+                <CornerDownRight size={14} aria-hidden="true" />
+                <span>{t('calendar.eventAssignedByMe')}</span>
+              </div>
+            )}
+          </div>
+          {event.address && (
+            <div className={`${part} flex items-start gap-2 text-sm text-fg-muted`}>
+              <span className="shrink-0">📍</span>
+              <span className="whitespace-pre-wrap break-words">{event.address}</span>
+            </div>
+          )}
+          {event.note && (
+            <p className={`${part} text-sm text-fg-muted whitespace-pre-wrap break-words`}>{event.note}</p>
+          )}
+        </div>
+      </section>
+
+      {event.invitees && event.invitees.length > 0 && (
+        <section>
+          {heading(t('calendar.invitees'))}
+          <div className={card}>
+            <div className={part}>
+            {/* 1834 (0.1.68): EINE Zeile über den Eingeladenen — der Zustand
+                meiner Einladung, nie an den einzelnen Namen. Nur an meinem
+                eigenen Termin; eine empfangene Einladung trägt keine Liste. */}
+            {!event.id.startsWith("invite-") && (
+              <InvitationSendingLine event={event} myDeviceId={loadIdentity()?.deviceId ?? ""} />
+            )}
+            <div className="space-y-1">
+              {event.invitees.map((inv) => (
+                <div key={inv.deviceId} className="flex items-center gap-2 text-sm">
+                  <span className={`w-2 h-2 rounded-full ${
+                    inv.status === "accepted" ? "bg-accent" :
+                    inv.status === "declined" ? "bg-danger" :
+                    inv.status === "maybe" ? "bg-warning" : "bg-surface-2"
+                  }`} />
+                  <span className="text-fg-muted">{pickerLabel(inv.deviceId, inv.displayName)}</span>
+                  {/* „Ausstehend" heißt: die Einladung liegt beim Menschen und
+                      die Antwort fehlt. Beim Bestand, bei dem nie etwas
+                      losging (1389), wäre das eine falsche Aussage — dort steht
+                      der Satz EINMAL in der Zeile darüber und nicht am Namen. */}
+                  {!neverSent && (
+                    <span className="text-xs text-fg-muted">{t(`calendar.rsvp${inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}`)}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* RSVP buttons for received invitations */}
+      {/* 4115r: a viewer of a group entry is not invited — no answer row. */}
+      {event.id.startsWith("invite-") && onRsvp && !event.revoked && !event.viewOnly && (
+        <section>
+          {heading(t('calendar.yourResponse'))}
+          <div className={card}>
+            <div className={part}>
             {/* 2842g: eine aus wenigen → ChoicePills (0.1.15, „The invitee's own
                 answer is this row too"). Die gespeicherte Antwort leuchtet — auch die
                 Zusage, die „Annehmen" an der Teilen-Zustimmung schon geschickt hat
@@ -6260,108 +6277,87 @@ export function EventDetailModal({
             ) : (
               <AnswerSendingLine eventId={event.id.replace("invite-", "")} organizerDeviceId={event.organizerDeviceId} />
             )}
+            </div>
           </div>
-        )}
+        </section>
+      )}
+    </div>
+  );
 
-        {/* „Diesen Tag ausfallen lassen" (5.4.4): nur bei einer Spanne, und nur
-            am angetippten Tag. Löscht nichts — der Termin läuft weiter, dieser
-            eine Tag fällt nur aus (Schulung 3.–7., Dienstag fällt aus). */}
-        {canSkipDay && onSkipDay && (
-          <Button variant="secondary" onClick={() => onSkipDay(displayDateStr)} block className="mt-6 font-bold">
-            <CalendarX2 size={16} aria-hidden="true" /> {t('calendar.skipDay')}
-          </Button>
-        )}
-
-        {onDuplicate && isOwn && (
-          <Button variant="secondary" onClick={onDuplicate} block className={canSkipDay && onSkipDay ? "mt-3 font-bold" : "mt-6 font-bold"}>
+  // The bottom bar (0.1.124): only at the own appointment. „Diesen Tag
+  // ausfallen lassen" (5.4.4) only at a span's tapped day; Löschen ·
+  // Duplizieren side by side; „Bearbeiten" the main action, full width, last.
+  const bar = !isOwn ? null : asking ? (
+    // 3276/5812: Löschen fragt zweimal (0.1.8) — hier im Balken der Seite. Bei
+    // einer Serien-Instanz steht die Umfang-Wahl in Stufe 1, Stufe 2 sagt, was danach weg ist.
+    <PageDeleteQuestion
+      title={t('calendar.deleteTitle', { title: event.title })}
+      finalDescription={!isSeriesInstance ? t('calendar.deleteFinalOne')
+        : deleteScope === 'future' ? t('calendar.deleteFinalFuture')
+        : deleteScope === 'all' ? t('calendar.deleteFinalAll')
+        : t('calendar.deleteFinalOne')}
+      onCancel={() => setAsking(false)}
+      onConfirm={() => { setAsking(false); if (isSeriesInstance) onDelete(deleteScope); else onDelete(); }}
+    >
+      {isSeriesInstance && (
+        <RadioCardGroup<RecurrenceScope>
+          ariaLabel={t('calendar.recurDeletePrompt')}
+          options={[
+            { value: 'one', label: t('calendar.recurScopeOne') },
+            { value: 'future', label: t('calendar.recurScopeFuture') },
+            { value: 'all', label: t('calendar.recurScopeAll') },
+          ]}
+          value={deleteScope}
+          onChange={setDeleteScope}
+        />
+      )}
+    </PageDeleteQuestion>
+  ) : (
+    <PageBar>
+      {canSkipDay && onSkipDay && (
+        <Button variant="secondary" onClick={() => onSkipDay(displayDateStr)} block>
+          <CalendarX2 size={16} aria-hidden="true" /> {t('calendar.skipDay')}
+        </Button>
+      )}
+      <PageBarRow>
+        <Button variant="secondary" onClick={() => { setDeleteScope('one'); setAsking(true); }} className="text-danger hover:bg-danger-soft">
+          <Trash2 size={16} aria-hidden="true" /> {t('common.delete')}
+        </Button>
+        {onDuplicate && (
+          <Button variant="secondary" onClick={onDuplicate}>
             <Copy size={16} aria-hidden="true" /> {t('calendar.duplicate')}
           </Button>
         )}
-
-        {isOwn && (
-          <div className={`flex gap-3 ${onDuplicate ? "mt-3" : "mt-6"}`}>
-            <Button variant="secondary" onClick={onEdit} className="flex-1 font-bold">
-              <Edit2 size={16} /> {t('common.edit')}
-            </Button>
-            <Button
-              variant="soft"
-              tone="danger"
-              onClick={() => { setDeleteScope('one'); setShowConfirm(true); }}
-              className="flex-1 font-bold"
-            >
-              <Trash2 size={16} aria-hidden="true" /> {t('common.delete')}
-            </Button>
-          </div>
-        )}
-
-        {/* 3276: Löschen fragt zweimal (0.1.8). Bei einer Serien-Instanz steht
-            die Umfang-Wahl in Stufe 1, und Stufe 2 sagt, was danach weg ist. */}
-        <ConfirmDialog
-          open={isOwn && showConfirm}
-          onOpenChange={setShowConfirm}
-          layer="stacked"
-          title={t('calendar.deleteTitle', { title: event.title })}
-          description={isSeriesInstance ? t('calendar.recurDeletePrompt') : undefined}
-          confirmLabel={t('common.delete')}
-          cancelLabel={t('common.cancel')}
-          variant="delete"
-          finalDescription={!isSeriesInstance ? t('calendar.deleteFinalOne')
-            : deleteScope === 'future' ? t('calendar.deleteFinalFuture')
-            : deleteScope === 'all' ? t('calendar.deleteFinalAll')
-            : t('calendar.deleteFinalOne')}
-          onConfirm={() => { if (isSeriesInstance) onDelete(deleteScope); else onDelete(); }}
-        >
-          {isSeriesInstance && (
-            <RadioCardGroup<RecurrenceScope>
-              ariaLabel={t('calendar.recurDeletePrompt')}
-              options={[
-                { value: 'one', label: t('calendar.recurScopeOne') },
-                { value: 'future', label: t('calendar.recurScopeFuture') },
-                { value: 'all', label: t('calendar.recurScopeAll') },
-              ]}
-              value={deleteScope}
-              onChange={setDeleteScope}
-            />
-          )}
-        </ConfirmDialog>
-    </>
+      </PageBarRow>
+      <Button onClick={onEdit} block className="font-bold">
+        <Edit2 size={16} aria-hidden="true" /> {t('common.edit')}
+      </Button>
+    </PageBar>
   );
-  if (columnPage) {
-    return createPortal(
-      <ColumnSlotContext.Provider value={pageSlot}>
-        <div className="h-full min-h-0 overflow-y-auto bg-background text-fg p-6" data-event-page="">
-          {/* As a column there is no backdrop to tap — its own close (0.1.120). */}
-          <div className="flex justify-end -mt-3 -me-3">
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')} data-device-back>
-              <X size={20} aria-hidden="true" />
-            </Button>
-          </div>
-          {body}
-        </div>
-      </ColumnSlotContext.Provider>,
-      columnPage,
-    );
-  }
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className={`inset-visible z-50 ${OVERLAY_BG} flex items-center justify-center p-4`}
-      onClick={onClose}
-      data-device-back
-    >
-      <motion.div
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.9, opacity: 0 }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-background rounded-3xl border border-line p-6 shadow-2xl"
-      >
-        {body}
-      </motion.div>
-    </motion.div>
+
+  // A page of its own under the one app header (0.1.124), like „Neuer Termin":
+  // `inset-visible` over the screen on the phone (the screen under it is inert,
+  // CalendarScreen `pageOver`); on a wide window Alltag's next column (slot
+  // „event", 0.1.120), its head the rightmost one. Back — also the device's — closes it.
+  const page = (
+    <div className={columnPage ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans" : "inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"} data-event-page="">
+      <AppHeader
+        title={event.title}
+        onBack={onClose}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+      <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-lg mx-auto">{body}</div>
+      </div>
+      {bar}
+    </div>
   );
+  return columnPage
+    ? createPortal(<ColumnSlotContext.Provider value={pageSlot}>{page}</ColumnSlotContext.Provider>, columnPage)
+    : page;
 }
 
 // ── Konflikt-Modal (Welle D / 1080b) ─────────────────────────────────────────
