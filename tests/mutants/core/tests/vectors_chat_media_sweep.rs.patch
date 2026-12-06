@@ -1,0 +1,13 @@
+--- a/core/src/cards/app/chat_media_sweep.rs
++++ b/core/src/cards/app/chat_media_sweep.rs
+@@ -157,9 +157,7 @@
+             }
+             continue;
+         }
+-        if key == SPACE_KEY {
+-            scan.space = true;
+-        }
++        scan.space = true; /* mutant 4933i: the pending-decrypt buffer counts as the house chats */
+         // `Object.values(JSON.parse(raw))`.
+         match parse(text)? {
+             Jv::Null => return Err(Throws::Type),
