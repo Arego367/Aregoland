@@ -50,11 +50,20 @@ class DeviceKeys(
     )
 
     /** The stored identity as far as this device signs with it. */
-    data class Identity(val deviceId: String, val keystoreAlias: String?, val keyType: String?, val publicKeyJwk: String)
+    data class Identity(
+        val deviceId: String,
+        val keystoreAlias: String?,
+        val keyType: String?,
+        val publicKeyJwk: String,
+        /** `hardware-android` or `software`; null on records from before it (the web sends `software` then). */
+        val keyMaterial: String? = null,
+        /** As the core stores it, lower case (`strongbox`, `tee`, …); null for software keys. */
+        val hardwareSecurityLevel: String? = null,
+    )
 
     sealed interface Made {
         class Existing(val identity: Identity) : Made
-        /** A new key and record; [attestationChain] goes to the server once, at `/eudi/register`. */
+        /** A new key and record; [attestationChain] is kept in the core until `/eudi/register` answered 2xx. */
         class Created(val identity: Identity, val attestationChain: List<String>?) : Made
         /** A record is stored but does not read: nothing was changed. */
         object Unreadable : Made
@@ -102,6 +111,13 @@ class DeviceKeys(
             keys.delete(alias)
             throw NotStored()
         }
+        // 589e: the chain waits in the core for the first /eudi/register that
+        // answers 2xx (2942d, [OwnAccount]); then the age level starts at 0,
+        // as the web's `createIdentityAndroidKeystore` does (`initFsk`).
+        g.attestationChain?.takeIf { it.isNotEmpty() }?.let { chain ->
+            core.act(CARD_ACCOUNT, JSONObject().put("identity", JSONObject().put("op", "keepChain").put("chain", JSONArray(chain))).toString())
+        }
+        core.act(CARD_APP, JSONObject().put("fsk", JSONObject().put("op", "init")).toString())
         return Made.Created(identityOf(JSONObject(done.getString("text"))), g.attestationChain)
     }
 
@@ -131,9 +147,12 @@ class DeviceKeys(
         keystoreAlias = o.optString("keystoreAlias").ifEmpty { null },
         keyType = o.optString("keyType").ifEmpty { null },
         publicKeyJwk = o.opt("publicKeyJwk").let { if (it is JSONObject || it is JSONArray) it.toString() else (it as? String).orEmpty() },
+        keyMaterial = o.optString("keyMaterial").ifEmpty { null },
+        hardwareSecurityLevel = o.optString("hardwareSecurityLevel").ifEmpty { null },
     )
 
     companion object {
+        const val CARD_APP: UByte = 0u
         const val CARD_ACCOUNT: UByte = 2u
         const val CARD_DASHBOARD: UByte = 3u
 

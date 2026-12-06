@@ -10,7 +10,7 @@ import {
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
 import { dropRefusedSessionToken, getSessionToken } from "./session-token";
-import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { setChildStatusUnsaved } from "@/app/lib/child-lock";
 // 2943: the one definition lives in child-lock.ts; re-exported for old callers.
@@ -467,7 +467,7 @@ export interface LinkedChild {
  * Removed only after the server answered 2xx — a network failure or a rejected
  * request keeps the chain for the next attempt (2942d).
  */
-const PENDING_ATTESTATION_KEY = localKey("aregoland_pending_attestation", {
+export const PENDING_ATTESTATION_KEY = localKey("aregoland_pending_attestation", {
   stays: "transport",
   why: "Die Attestation wartet hier auf den einmaligen Versand an den Server.",
 });
@@ -609,7 +609,9 @@ async function createIdentityAndroidKeystore(displayName: string): Promise<UserI
   // 589e: die volle Cert-Kette als JSON puffern — wird beim ersten /eudi/register
   // als `attestation_chain` nachgereicht und dort voll verifiziert.
   if (cred.attestationChain && cred.attestationChain.length) {
-    writeLocal(PENDING_ATTESTATION_KEY, JSON.stringify(cred.attestationChain));
+    // 4476y: kept by the core (card 2 part identity `keepChain`), which the
+    // native app's first run uses too.
+    actIdentity<boolean>({ op: "keepChain", chain: cred.attestationChain });
   }
   initFsk();
   return identity;
@@ -626,22 +628,13 @@ async function createIdentityAndroidKeystore(displayName: string): Promise<UserI
  * 2xx, so a failed request does not lose the chain (2942d).
  */
 function readPendingAttestationChain(): string[] | null {
-  const raw = readLocal(PENDING_ATTESTATION_KEY);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length && parsed.every((c) => typeof c === 'string')) {
-      return parsed as string[];
-    }
-  } catch { /* not a chain (e.g. an old WebAuthn attestationObject) */ }
-  // Unusable content (broken JSON or a leftover WebAuthn attestationObject the
-  // server never verified) — nothing worth sending, so clear it.
-  dropLocal(PENDING_ATTESTATION_KEY);
-  return null;
+  // 4476y: read in the core — unusable content (broken JSON or a leftover
+  // WebAuthn attestationObject the server never verified) is dropped there.
+  return actIdentity<string[] | null>({ op: "pendingChain" });
 }
 
 function dropPendingAttestation(): void {
-  dropLocal(PENDING_ATTESTATION_KEY);
+  actIdentity<null>({ op: "dropChain" });
 }
 
 /**

@@ -83,6 +83,15 @@ pub enum Action {
     /// `readStagedLink` — a broken record is dropped.
     Staged,
     DropStaged,
+    /// 589e: a new Android key's attestation chain (leaf → root, base64url
+    /// DER), kept until the first `/eudi/register` answered 2xx (2942d);
+    /// `true` = stored, an empty chain stores nothing (4476y).
+    KeepChain { chain: Vec<String> },
+    /// `readPendingAttestationChain`: the kept chain, or `null`; content that
+    /// is no chain of texts is dropped (4476y).
+    PendingChain,
+    /// `dropPendingAttestation`: after a 2xx (4476y).
+    DropChain,
     /// `discardStagedLink`: the copy goes; answers the Android key's alias to delete.
     DiscardStaged,
     SetConfirmed { value: bool },
@@ -175,6 +184,9 @@ impl Action {
             "stage" => Action::Stage { hash: m.string("hash")?, text: m.string("text")?, chain: m.value("chain") },
             "staged" => Action::Staged,
             "dropStaged" => Action::DropStaged,
+            "keepChain" => Action::KeepChain { chain: m.strings("chain")? },
+            "pendingChain" => Action::PendingChain,
+            "dropChain" => Action::DropChain,
             "discardStaged" => Action::DiscardStaged,
             "setConfirmed" => Action::SetConfirmed { value: m.bool("value")? },
             "setKind" => Action::SetKind { id: m.string("id")? },
@@ -507,6 +519,27 @@ fn staged(io: &Io) -> Option<(Jv, String)> {
     o.set("identity", identity.clone());
     o.set("attestationChain", chain);
     Some((identity, Jv::Obj(o).text()))
+}
+
+// ── the pending attestation chain (589e, 2942d, 4476y) ───────────────────────
+
+/// `readPendingAttestationChain`: a non-empty list of texts, else `None` —
+/// and what is stored but no such list (broken JSON, an old WebAuthn
+/// attestationObject the server never verified) is dropped: nothing worth
+/// sending.
+fn pending_chain(io: &Io) -> Option<Vec<String>> {
+    let raw = some_text(io.get(&keys::AREGOLAND_PENDING_ATTESTATION))?;
+    let chain: Option<Vec<String>> = match serde_json::from_str::<Value>(&raw) {
+        Ok(Value::Array(a)) if !a.is_empty() => a.into_iter().map(|c| match c {
+            Value::String(t) => Some(t),
+            _ => None,
+        }).collect(),
+        _ => None,
+    };
+    if chain.is_none() {
+        io.drop(&keys::AREGOLAND_PENDING_ATTESTATION);
+    }
+    chain
 }
 
 // ── the election ────────────────────────────────────────────────────────────
@@ -961,6 +994,18 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
         Action::Staged => json!(staged(&io).map(|(_, t)| t)),
         Action::DropStaged => {
             io.drop(&keys::AREGOLAND_IDENTITY_LINK_STAGED);
+            Value::Null
+        }
+        Action::KeepChain { chain } => {
+            if chain.is_empty() {
+                json!(false)
+            } else {
+                json!(io.put(&keys::AREGOLAND_PENDING_ATTESTATION, &Value::from(chain).to_string()))
+            }
+        }
+        Action::PendingChain => json!(pending_chain(&io)),
+        Action::DropChain => {
+            io.drop(&keys::AREGOLAND_PENDING_ATTESTATION);
             Value::Null
         }
         Action::DiscardStaged => {

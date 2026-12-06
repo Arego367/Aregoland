@@ -291,3 +291,31 @@ fn reading_tells_nobody_and_a_write_tells_once() {
     // The first setConfirmed wrote (once); loads and the mode wrote nothing.
     assert_eq!(r.notices.load(Ordering::SeqCst), before + 1);
 }
+
+#[test]
+fn the_pending_chain_is_a_list_of_texts_or_nothing() {
+    // 589e/2942d (4476y): the chain waits for a 2xx of /eudi/register.
+    let mut r = rig();
+    assert_eq!(r.act(json!({ "op": "pendingChain" })), Value::Null);
+    // An empty chain stores nothing.
+    assert_eq!(r.act(json!({ "op": "keepChain", "chain": [] })), json!(false));
+    assert_eq!(r.get(&keys::AREGOLAND_PENDING_ATTESTATION), None);
+    assert_eq!(r.act(json!({ "op": "keepChain", "chain": ["leaf", "root"] })), json!(true));
+    // Reading does not take it away: a failed request keeps it for the retry.
+    for _ in 0..3 {
+        assert_eq!(r.act(json!({ "op": "pendingChain" })), json!(["leaf", "root"]));
+    }
+    r.act(json!({ "op": "dropChain" }));
+    assert_eq!(r.act(json!({ "op": "pendingChain" })), Value::Null);
+    // What is stored but no chain of texts is dropped, never sent.
+    let deep = format!("{}{}", "[".repeat(5000), "]".repeat(5000));
+    for bad in ["kaputt", "[]", "{}", "\"leaf\"", "[1]", "[\"a\",null]", "[[\"a\"]]", "o2NmbXRvYW5kcm9pZC1rZXk", &deep] {
+        r.put(&keys::AREGOLAND_PENDING_ATTESTATION, bad);
+        assert_eq!(r.act(json!({ "op": "pendingChain" })), Value::Null, "{bad:.40}");
+        assert_eq!(r.get(&keys::AREGOLAND_PENDING_ATTESTATION), None, "{bad:.40}");
+    }
+    // A chain member must be a text, and a full store never reads as kept.
+    assert!(r.m.act(Card::Account, json!({ "identity": { "op": "keepChain", "chain": [1] } })).is_err());
+    r.store.full.store(true, Ordering::SeqCst);
+    assert_eq!(r.act(json!({ "op": "keepChain", "chain": ["leaf"] })), json!(false));
+}
