@@ -534,7 +534,29 @@ export async function unlinkStorageSelf({ serverUrl, eudiHash, identity, deviceI
   throw new Error(`identity/unlink fehlgeschlagen (HTTP ${r.status}): ${r.json?.error ?? r.text}`);
 }
 
-export async function runNestPairing({ cfg, identity, store, log }) {
+/** 5357: the same account, whatever the spelling of the hash. */
+export function sameAccountHash(a, b) {
+  const n = (h) => String(h ?? '').trim().toLowerCase();
+  return !!n(a) && n(a) === n(b);
+}
+
+/**
+ * 5357: which arrived anchor the typed Code A picks. `foreign` — the code fits
+ * an anchor of another account while only `onlyAccount` may pair (take-over).
+ */
+export function pickAnchor(anchors, typed, onlyAccount = null) {
+  const hit = anchors.find((a) => normCode(a.codeA) === normCode(typed)) ?? null;
+  if (!hit) return { anchor: null, foreign: false };
+  if (onlyAccount && !sameAccountHash(hit.eudiHash, onlyAccount)) return { anchor: null, foreign: true };
+  return { anchor: hit, foreign: false };
+}
+
+/**
+ * `onlyAccount` (5357): the take-over of a Nest that is paired already — only an
+ * anchor of that same account (`eudi_hash`) may pair it anew. Code A of another
+ * account's anchor ends the pairing with a plain line; nothing is linked.
+ */
+export async function runNestPairing({ cfg, identity, store, log, onlyAccount = null }) {
   const deviceId = await deriveDeviceIdFromJwk(identity.publicKeyJwk);
 
   const code = await registerNestRendezvous({
@@ -559,16 +581,24 @@ export async function runNestPairing({ cfg, identity, store, log }) {
   // Gegenseitiger Beweis: Code A am Terminal verlangen, BEVOR verknüpft wird —
   // gegen JEDEN bis dahin angekommenen Anker (2949al).
   let chosen = null;
+  let foreign = false;
   const confirmed = await confirmCodeA({
     expected: (typed) => {
-      chosen = collector.anchors.find((a) => normCode(a.codeA) === typed) ?? null;
-      return !!chosen;
+      // 5357: the right code from a device of ANOTHER account — no retry, it ends here.
+      const pick = pickAnchor(collector.anchors, typed, onlyAccount);
+      chosen = pick.anchor;
+      foreign = pick.foreign;
+      return !!chosen || foreign;
     },
     scannerName: firstAnchor.scannerName,
     log,
     codeAFile: cfg.pairCodeAFile,
   });
   collector.close();
+  if (foreign) {
+    log('[nest-pairing] Dieses Nest gehört zu einem anderen Konto. Übernehmen kann es nur ein Gerät desselben Kontos — nichts wurde geändert.');
+    return null;
+  }
   if (!confirmed || !chosen) return null;
   const { eudiHash, material, ackNonce, from, storageProof } = chosen;
 

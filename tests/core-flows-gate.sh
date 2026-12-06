@@ -6200,6 +6200,12 @@ fi
   #   prepended before `if (normCode(typed) === normCode(expected)) return true;`
   #   (every file code accepted) -> red 'falscher Code kommt NICHT durch'.
   # ^ tests/nest-pair-code-a-file.smoke.mjs
+  # NEST TAKE-OVER BY CODE (5357): `aregoland-nest-pair` on a paired Nest takes
+  # only an anchor of the SAME account (`pickAnchor`, onlyAccount = held hash);
+  # Code A of another account's anchor ends the pairing, nothing is linked.
+  # Mutant: tests/mutants/tests/nest-takeover-pair.smoke.mjs.patch — the account
+  # check dropped -> RED 'another account is never chosen'.
+  # ^ tests/nest-takeover-pair.smoke.mjs
   # MELDE-STELLE DER CI-LAEUFE (1119): der Waechter ueber dem Waechter. Seit
   #       1119 kann `report-failure.py` eine Meldung auch BEWUSST unterdruecken —
   #       naemlich wenn der Lauf einen laengst ueberholten Stand geprueft hat.

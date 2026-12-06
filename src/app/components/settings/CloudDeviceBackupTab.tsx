@@ -59,16 +59,15 @@ import {
   hasNoUnlockValue,
 } from "@/app/auth/unlock-secret";
 import {
-  reportDeviceRevoked,
   POST_RESET_NOTICE_KEY,
   POST_RESET_NOTICE_DEVICE_REMOVED,
 } from "@/app/auth/device-revocation";
 import {
-  beginAccountSecretRotation,
   getPendingRotationTargets,
   ACCOUNT_SECRET_ROTATION_CHANGED_EVENT,
 } from "@/app/auth/account-secret-rotation";
-import { renameAccountDevice, forgetAccountDevice } from "@/app/lib/account-devices";
+import { renameAccountDevice } from "@/app/lib/account-devices";
+import { removeOtherDevices } from "@/app/lib/device-removal";
 import { buildDeviceCards, type DeviceCard } from "@/app/lib/device-directory";
 import { deviceKindIcon, formatDeviceLastSeen } from "@/app/components/settings/device-list-parts";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
@@ -79,7 +78,6 @@ import { isSpaceDead } from "@/app/lib/space-death";
 import { isDeviceUnlisted, DEVICE_UNLISTED_EVENT } from "@/app/lib/device-unlisted";
 import {
   getRemovedDeviceNotes,
-  noteDeviceRemoved,
   dismissRemovedDeviceNote,
   REMOVED_DEVICES_CHANGED_EVENT,
 } from "@/app/lib/removed-devices";
@@ -446,44 +444,24 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     let secretRotated = false;
     setBusyId(device.deviceId);
     try {
-      // 3510bh (Aras 3510bf): a house belongs to the account, not to the
-      // device that founded it — before that device goes, each house it
-      // founded moves its seat here, while the account key it certified still
-      // holds (after the rotation below that move could not be signed any
-      // more). Not moved = not removed, and the person is told which house.
-      // 3510bz: a refusal never keeps a lost phone linked — the person may
-      // remove anyway; only a missing network asks for a retry.
-      const { moveFounderSeatsFrom, removalAfterSeatMoves } = await import("@/app/lib/space-member-continue");
-      const moved = await moveFounderSeatsFrom(device.deviceId);
-      const next = removalAfterSeatMoves(moved, opts.removeAnyway);
-      if (next === 'retry') {
-        setError(t('settings.deviceRemoveHouseMoveFailed', { houses: moved.unreachable.join(', ') }));
+      // 3510bh/3510bz/2943/1531/685: seat moves, unlink, flag, shared list and
+      // the rotation — the one way, shared with the Nest take-over (5357).
+      const out = await removeOtherDevices(
+        [{ deviceId: device.deviceId, label: deviceLabel(device.deviceId) }],
+        { removeAnyway: opts.removeAnyway },
+      );
+      if (out.kind === 'retry') {
+        setError(t('settings.deviceRemoveHouseMoveFailed', { houses: out.houses.join(', ') }));
         return;
       }
-      if (next === 'ask') {
-        setForceRemove({ device, houses: moved.failed });
+      if (out.kind === 'ask') {
+        setForceRemove({ device, houses: out.houses });
         return;
       }
-      // 2943 (E LOW 13): unlink FIRST, flag after. The revocation flag lays
-      // the other device still — set before an unlink that then fails, a
-      // device stayed in the account yet locked itself out.
-      const remaining = await unlinkDevice(device.deviceId);
-      const flagOk = await reportDeviceRevoked(device.deviceId).catch(() => false);
-      // 1531 (Befund 1531s): im SELBEN Zug aus der geteilten Geräte-Liste nehmen.
-      // Sie wurde bis hierher nur beim App-Start geräumt — bis dahin versiegelte
-      // ein Kind seine Kinderschutz-Meldungen weiter für dieses Gerät, und das
-      // Gerät öffnete sie. Zwei verschiedene Listen: die Peer-Liste des Abgleichs
-      // kommt aus der Registry und schrumpft sofort, DIESE hier nicht.
-      forgetAccountDevice(device.deviceId);
-      const rotationTargets = remaining
-        .filter(d => !d.isSeparated && d.deviceId !== device.deviceId)
-        .map(d => d.deviceId);
-      const { keyRotated } = await beginAccountSecretRotation(rotationTargets);
       secretRotated = true;
-      noteDeviceRemoved(device.deviceId, deviceLabel(device.deviceId), flagOk, keyRotated);
-      if (!flagOk) setError(t('settings.deviceRemoveSignalFailed'));
+      if (!out.flagsOk) setError(t('settings.deviceRemoveSignalFailed'));
       await refresh();
-      rotated = keyRotated;
+      rotated = out.keyRotated;
     } catch {
       setError(t('settings.deviceRemoveFailed'));
     } finally {

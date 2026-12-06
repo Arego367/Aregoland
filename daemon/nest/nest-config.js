@@ -52,6 +52,8 @@ export function loadNestConfig() {
   // dann beenden — der Installer ruft das interaktiv auf, der always-on-Dienst
   // (systemd) startet danach den schon gekoppelten Knoten.
   const pairInteractive = ['1', 'true', 'yes'].includes(String(process.env.NEST_PAIR_INTERACTIVE ?? '').toLowerCase());
+  // 5357: set by the installer's own pairing only — there a paired Nest stays as it is.
+  const pairInstall = ['1', 'true', 'yes'].includes(String(process.env.NEST_PAIR_INSTALL ?? '').toLowerCase());
 
   // Byte-Backend: eigene Platte (fs, Default) oder S3 als knoten-internes Ziel.
   const backend = (process.env.NEST_STORAGE_BACKEND ?? 'fs').toLowerCase() === 's3' ? 's3' : 'fs';
@@ -94,7 +96,7 @@ export function loadNestConfig() {
   const updateStatusDir = String(process.env.NEST_UPDATE_STATUS_DIR ?? '').trim() || null;
 
   return {
-    serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly, printCodeOnly, pairInteractive,
+    serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly, printCodeOnly, pairInteractive, pairInstall,
     backend, s3, storageLimitRaw, storageLimitBytes,
     bytePort, byteHost, byteMaxBytes, allowedOrigins, pairCodeAFile, updateStatusDir,
   };

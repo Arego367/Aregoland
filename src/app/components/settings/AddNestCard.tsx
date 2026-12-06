@@ -14,6 +14,15 @@
  *     zusammen mit dem Konto-Anker — Ende-zu-Ende verschlüsselt an den Knoten.
  *  4. Der Nutzer tippt Code A im Terminal ein; der Knoten verknüpft sich und
  *     bestätigt. Erst dann meldet die Karte Erfolg.
+ *
+ * 5357 — take-over by code: when the Nest behind Code S is already a storage
+ * device of THIS account (a recovered device, 5148p §H), the dialog is „Dein
+ * Nest übernehmen": the same info plus „Bisherige Geräte abmelden" (the other
+ * person devices, all switched on). „Übernehmen" removes the chosen devices the
+ * one way (`removeOtherDevices`: unlink, flag, secret rotation, 10.27) and then
+ * pairs as above — the anchor carries the NEW secret, so a removed device does
+ * not get back in. The Nest takes it only from the same account
+ * (`aregoland-nest-pair` on a paired Nest, daemon `pickAnchor`).
  */
 
 import { useState, useCallback } from "react";
@@ -26,6 +35,15 @@ import {
   type NestPairInfo,
 } from "@/app/lib/nest-pairing";
 import { DeviceHeldError, accountGuardianNames, joinGuardianNames } from "@/app/lib/device-hold";
+import { readOwnClusterDevices, loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
+import { sameDeviceId } from "@/app/lib/nest/nest-card";
+import { buildDeviceCards } from "@/app/lib/device-directory";
+import { removeOtherDevices } from "@/app/lib/device-removal";
+import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
+import { handOverSecretToNests } from "@/app/lib/nest/nest-secret-handover";
+import { formatDeviceLastSeen } from "./device-list-parts";
+import Toggle from "../Toggle";
+import { whenCards } from "@/app/lib/core/app-core";
 import {
   CenteredAlertDialog,
   AlertDialogTitle,
@@ -46,6 +64,31 @@ type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
 type State = 'idle' | 'enter' | 'codeA' | 'sent' | 'unconfirmed' | 'error';
 
+/** 5357: a person device of the account the take-over may sign off. */
+interface FormerDevice { deviceId: string; label: string; seenAt: string | null }
+
+/**
+ * 5357: is the Nest behind Code S already a storage device of this account?
+ * Then the other person devices (never this one, never a storage device) are
+ * offered for sign-off. Only an answer that lists this device counts (1131a):
+ * anything else is the first pairing as before.
+ */
+async function takeoverFor(nestDeviceId: string): Promise<FormerDevice[] | null> {
+  const own = loadIdentity()?.deviceId;
+  await whenCards(); // sameDeviceId is closed while the cards module loads
+  const snap = await readOwnClusterDevices().catch(() => null);
+  if (!own || !snap || snap.self !== 'listed') return null;
+  const ours = snap.devices.some((d) => d.isStorageDevice && sameDeviceId(d.deviceId, nestDeviceId));
+  if (!ours) return null;
+  const former = snap.devices.filter((d) => !d.isStorageDevice && d.deviceId !== own);
+  const cards = new Map(buildDeviceCards(former.map((d) => d.deviceId)).map((c) => [c.deviceId, c]));
+  return former.map((d) => ({
+    deviceId: d.deviceId,
+    label: cards.get(d.deviceId)?.label ?? '',
+    seenAt: cards.get(d.deviceId)?.lastSeenAt ?? null,
+  }));
+}
+
 const ACK_TIMEOUT_MS = 180000; // 3 min — der Nutzer wechselt zum Terminal und tippt Code A
 
 export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => void }) {
@@ -63,6 +106,9 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
   const codeComplete = enterCode.length === 12; // 5147: only the key-checked 12
   // 2949al: the refusal under the field (0.1.56) when Code S does not fit the key.
   const [mismatch, setMismatch] = useState(false);
+  // 5357: set = the Nest is already ours (take-over); the devices to sign off.
+  const [takeover, setTakeover] = useState<FormerDevice[] | null>(null);
+  const [signOff, setSignOff] = useState<Set<string>>(new Set());
 
   // Auf die Erfolgs-Bestätigung des Knotens warten (er hat Code A geprüft).
   const armWait = useCallback(async (deviceId: string) => {
@@ -85,8 +131,11 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
     } catch {
       parsed = null;
     }
+    if (!parsed) { setBusy(false); setError(t('settings.nestAddInvalid')); return; }
+    const former = await takeoverFor(parsed.deviceId);
     setBusy(false);
-    if (!parsed) { setError(t('settings.nestAddInvalid')); return; }
+    setTakeover(former);
+    setSignOff(new Set((former ?? []).map((d) => d.deviceId)));
     setTarget(parsed);
     setConfirmOpen(true);
   }, [enterCode, t]);
@@ -97,6 +146,44 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
   const accept = useCallback(async () => {
     if (!target) return;
     setConfirmOpen(false);
+    // 5357: take-over — sign the chosen devices off first (10.27 rotation), so
+    // the anchor below carries the new secret. A lost device must always be
+    // removable (3510bz): a house that refuses the seat move does not keep it.
+    const chosen = (takeover ?? []).filter((d) => signOff.has(d.deviceId));
+    if (chosen.length) {
+      setBusy(true);
+      try {
+        const out = await removeOtherDevices(
+          chosen.map((d) => ({ deviceId: d.deviceId, label: d.label || t('settings.deviceFallbackUnknown') })),
+          { removeAnyway: true },
+        );
+        if (out.kind === 'retry') {
+          setError(t('settings.deviceRemoveHouseMoveFailed', { houses: out.houses.join(', ') }));
+          setState('error');
+          return;
+        }
+        if (out.kind === 'done' && out.notRemoved.length) {
+          setError(t('settings.deviceRemoveFailed'));
+          setState('error');
+          return;
+        }
+        // The other Nests of the account get the new secret as after any
+        // removal (2949f) — only where no fingerprint prompt would come out of
+        // nowhere; else their card offers „Schlüssel übergeben" (P32).
+        if (!requiresTouchToSign(loadIdentity())) {
+          const urls = getNestByteTransport().getEndpoints()
+            .filter((e) => !e.deviceId || !sameDeviceId(e.deviceId, target.deviceId))
+            .map((e) => e.url);
+          if (urls.length) void handOverSecretToNests(urls);
+        }
+      } catch {
+        setError(t('settings.deviceRemoveFailed'));
+        setState('error');
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
     const code = generateCodeA();
     setCodeA(code);
     setError(null);
@@ -121,11 +208,12 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
     const confirmed = await ackPromise;
     setState((cur) => (cur === 'codeA' ? (confirmed ? 'sent' : 'unconfirmed') : cur));
     if (confirmed) onLinked?.();
-  }, [target, t, onLinked]);
+  }, [target, t, onLinked, takeover, signOff]);
 
   const reject = useCallback(() => {
     setConfirmOpen(false);
     setTarget(null);
+    setTakeover(null);
     setEnterCode('');
     setState('idle');
   }, []);
@@ -133,6 +221,7 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
   const restart = useCallback(() => {
     setState('idle');
     setTarget(null);
+    setTakeover(null);
     setEnterCode('');
     setCodeA('');
     setError(null);
@@ -254,10 +343,12 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
         <div className="flex justify-center mb-4">
           <div className="bg-accent-soft p-4 rounded-2xl"><Server size={32} className="text-accent" aria-hidden="true" /></div>
         </div>
-        <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">{t('settings.nestAddConfirmTitle')}</AlertDialogTitle>
-        <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-4">{t('settings.nestAddConfirmBody')}</AlertDialogDescription>
+        <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">{t(takeover ? 'settings.nestTakeoverTitle' : 'settings.nestAddConfirmTitle')}</AlertDialogTitle>
+        <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-4">
+          {takeover ? `${t('settings.nestTakeoverBody')} ${t('settings.nestAddConfirmBody')}` : t('settings.nestAddConfirmBody')}
+        </AlertDialogDescription>
         {target && (target.name || target.host || target.os || target.ts) && (
-          <dl className="text-sm bg-surface-2 rounded-xl border border-line divide-y divide-line mb-6">
+          <dl className={`text-sm bg-surface-2 rounded-xl border border-line divide-y divide-line ${takeover?.length ? 'mb-4' : 'mb-6'}`}>
             {target.name && (
               <div className="flex justify-between gap-3 px-4 py-2.5">
                 <dt className="text-fg-muted shrink-0">{t('settings.nestAddInfoName')}</dt>
@@ -284,8 +375,38 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
             )}
           </dl>
         )}
+        {/* 5357: „Bisherige Geräte abmelden" — every other person device, all on. */}
+        {takeover && takeover.length > 0 && (
+          <div className="mb-6 space-y-2">
+            <p className="text-xs font-medium text-fg-muted px-1">{t('settings.nestTakeoverDevices')}</p>
+            <div className="bg-surface-2 rounded-xl border border-line divide-y divide-line">
+              {takeover.map((d) => {
+                const name = d.label || t('settings.deviceFallbackUnknown');
+                const seen = formatDeviceLastSeen(d.seenAt, t, i18n.language);
+                return (
+                  <div key={d.deviceId} className="flex items-center gap-3 px-4 py-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm text-fg">{name}</div>
+                      {seen && <div className="text-xs text-fg-muted">{t('settings.deviceLastSeen', { when: seen })}</div>}
+                    </div>
+                    <Toggle
+                      checked={signOff.has(d.deviceId)}
+                      onChange={(next) => setSignOff((cur) => {
+                        const out = new Set(cur);
+                        if (next) out.add(d.deviceId); else out.delete(d.deviceId);
+                        return out;
+                      })}
+                      aria-label={t('settings.nestTakeoverDeviceSwitch', { name })}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-xs text-fg-muted px-1">{t('settings.nestTakeoverDevicesHint')}</p>
+          </div>
+        )}
         <div className="flex flex-col gap-2">
-          <Button onClick={accept} block>{t('settings.nestAddAccept')}</Button>
+          <Button onClick={accept} block disabled={busy}>{t(takeover ? 'settings.nestTakeoverAccept' : 'settings.nestAddAccept')}</Button>
           <AlertDialogCancel asChild>
             <Button variant="secondary" className="border border-line" block>{t('settings.nestAddReject')}</Button>
           </AlertDialogCancel>

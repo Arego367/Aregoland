@@ -350,7 +350,8 @@ systemctl enable --now aregoland-nest-update.timer aregoland-nest-update.path >/
 set -a; . "$ENV_FILE"; set +a
 PAIRED=0
 if [[ -e /dev/tty ]]; then
-  if NEST_PAIR_INTERACTIVE=1 node "$APPDIR/nest/index.js" </dev/tty; then
+  # 5357: NEST_PAIR_INSTALL — a reinstall leaves a paired Nest as it is (no take-over wait).
+  if NEST_PAIR_INTERACTIVE=1 NEST_PAIR_INSTALL=1 node "$APPDIR/nest/index.js" </dev/tty; then
     PAIRED=1
   else
     say "Kopplung nicht abgeschlossen — später erneut:  sudo aregoland-nest-pair"

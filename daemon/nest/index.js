@@ -421,9 +421,20 @@ async function main() {
     const identity = await loadOrCreateIdentity(cfg.dataDir);
     const store = openNestStore(cfg.dataDir);
     const existing = store.loadAccount();
-    if (existing?.material) {
+    // 5357: the installer pairs only a Nest that is not paired yet (a reinstall
+    // must not wait for a code). By hand, `aregoland-nest-pair` on a paired Nest
+    // is the take-over: a device of the SAME account takes it over by Code S
+    // (5148p §H) — runNestPairing refuses an anchor of another account.
+    if (existing?.material && cfg.pairInstall) {
       log('[nest] Schon gekoppelt — nichts zu tun.');
       store.close();
+      return;
+    }
+    if (existing?.material) {
+      log('[nest] Schon mit einem Konto gekoppelt — Übernahme: nur ein Gerät desselben Kontos kann dieses Nest übernehmen.');
+      const account = await runNestPairing({ cfg, identity, store, log, onlyAccount: existing.eudiHash });
+      store.close();
+      if (!account) process.exitCode = 1;
       return;
     }
     if (existing) {

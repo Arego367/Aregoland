@@ -102,6 +102,14 @@ lehnt ab, falls das Konto noch kein primäres Personen-Gerät hat (611d).
 
 > Terminal verloren / Kopplung abgebrochen? Erneut koppeln:  `sudo aregoland-nest-pair`
 
+> **Nest übernehmen (5357):** Ist das Nest schon gekoppelt, startet
+> `sudo aregoland-nest-pair` die Übernahme: Code S wie oben, in der App unter
+> „Nest hinzufügen“ → „Code eingeben“. Die App zeigt dann „Dein Nest übernehmen“
+> und meldet die gewählten bisherigen Geräte ab. Übernehmen kann nur ein Gerät
+> DESSELBEN Kontos — der Code eines anderen Kontos beendet die Kopplung, nichts
+> ändert sich. Der Installer selbst (`NEST_PAIR_INSTALL=1`) lässt ein gekoppeltes
+> Nest wie es ist.
+
 - **EUDI-Slot:** In der Testphase ist das Alter Selbstauskunft; der echte
   EUDI-Bind kommt später. Die Verknüpfung selbst ist schon der EUDI-Anker-Pfad.
 - **Kinder:** kein FSK-/Verwalter-Gate am Gerät — der Verwalter koppelt es; der
