@@ -11044,6 +11044,13 @@
             "linked": "Kind verknüpft, unter 12, Kontakt"
           }
         },
+        "guardian-relay": {
+          "title": "Meldung des Kindes an den Verwalter",
+          "steps": {
+            "linked": "Kind ist verknüpft und unter 12",
+            "relay": "Meldung des Kindes kommt an und wird quittiert"
+          }
+        },
         "timetable-subjects": {
           "title": "Stundenplan: Fächer, Wochen, Ansicht",
           "steps": {

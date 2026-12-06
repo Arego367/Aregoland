@@ -26939,6 +26939,13 @@
             "st": "nicht"
           },
           {
+            "id": "family.guardian-relay",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "chat.text",
             "needs": [
               "partner"
@@ -27996,6 +28003,13 @@
             "st": "nicht"
           },
           {
+            "id": "family.guardian-relay",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "chat.text",
             "needs": [
               "partner"
@@ -28305,6 +28319,12 @@
           },
           {
             "id": "calls.screen-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "family.guardian-relay",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -29371,6 +29391,12 @@
             "t": 900
           },
           {
+            "id": "family.guardian-relay",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.child-calendar-invite",
             "s": "4.*",
             "st": "vorn",
@@ -30413,6 +30439,12 @@
           },
           {
             "id": "calls.group-accept",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "family.guardian-relay",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31778,6 +31810,7 @@
           "family.timetable-chain",
           "family.timetable-copy",
           "family.child-setup",
+          "family.guardian-relay",
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
@@ -32009,6 +32042,7 @@
           "family.timetable-chain",
           "family.timetable-copy",
           "family.child-setup",
+          "family.guardian-relay",
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
@@ -32249,6 +32283,7 @@
           "family.timetable-chain",
           "family.timetable-copy",
           "family.child-setup",
+          "family.guardian-relay",
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
@@ -35493,6 +35528,20 @@
         "confirm",
         "level",
         "linked"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.guardian-relay",
+      "needs": [
+        "partner"
+      ],
+      "sections": [
+        "4.38"
+      ],
+      "steps": [
+        "linked",
+        "relay"
       ]
     },
     {

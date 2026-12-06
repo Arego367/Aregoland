@@ -266,6 +266,8 @@ pub const SCENARIOS: &[Row] = &[
     // 3964i: the server child (skript-kind) becomes elternteil's child below
     // 12 — P152's child; only on the tester's order, like the one above.
     row("family.child-setup", "family", &["partner"], &["2.5", "2.5.3a", "2.5.14"], &["partner", "ticket", "request", "confirm", "level", "linked"], None),
+    // 4014az: one report of skript-kind over the sealed child→guardian bridge (4.38), acknowledged by a guardian device; on order.
+    row("family.guardian-relay", "family", &["partner"], &["4.38"], &["linked", "relay"], None),
     // 4150c: card 2's guardian delivery on the core (2.10 core module, 2.5.20), asked only — nothing sent, no mark written.
     row("family.guardian-delivery", "family", &[], &["2.10", "2.5.20"], &["refusals", "stamp", "forms", "waiting"], None),
     // 4175i: a child under 12, an invitation not from its guardian waits for his yes (4.81, 11.5, 0.1.88), asked only — nothing held, nothing sent.

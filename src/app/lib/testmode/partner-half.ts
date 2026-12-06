@@ -38,6 +38,7 @@ import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
 import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, leaveTrailReport, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
+import { GUARDIAN_RELAY_SCENARIO, relayToGuardian } from '@/app/lib/testmode/guardian-relay-partner';
 import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
 import { deriveRoomId } from '@/app/auth/share';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
@@ -901,6 +902,15 @@ async function answerTexts(): Promise<void> {
       // 5063: a red leave asks what this side's leave lines say.
       if (t.scenario === 'house.leave-trail') {
         await sendText(peer, trailText(t.nonce, leaveTrailReport())).catch(() => retryLater(t.nonce));
+        continue;
+      }
+      // 4014az: a guardian device asks this child for one report over the sealed
+      // bridge (4.38); answered once a guardian device acknowledged it. Not
+      // awaited — the wait for the receipt (up to 2 min) must not hold the
+      // other partners' texts.
+      if (t.scenario === GUARDIAN_RELAY_SCENARIO) {
+        const nonce = t.nonce;
+        void relayToGuardian(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 3964: the held call scenario asks this device into its test house's call.
