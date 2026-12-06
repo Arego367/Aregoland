@@ -825,6 +825,23 @@ function collectSpaceChannels(space: {
 }
 
 /**
+ * 6013: The open channel as the shown house holds it now — roles and name
+ * edited since it was opened count at once. The opened copy only when the
+ * house on screen is another one or has lost the channel (the close effects
+ * take it down then).
+ */
+function liveOpenedChannel(opened: SpaceChannel | null, space: Space | null): SpaceChannel | null {
+  if (!opened || !space || space.id !== opened.spaceId) return opened;
+  return collectSpaceChannels(space).find(c => c.id === opened.id) ?? opened;
+}
+
+/** 6013: the open room as the shown house holds it now (see liveOpenedChannel). */
+function liveOpenedRoom(opened: Room | null, space: Space | null): Room | null {
+  if (!opened || !space || space.id !== opened.spaceId) return opened;
+  return (space.rooms ?? []).find(r => r.id === opened.id) ?? opened;
+}
+
+/**
  * 873i: Wen darf ein Beitrag (News/Ankündigung/Termin) wecken? Nur Mitglieder, die
  * ihn auch SEHEN dürfen — ein rollen-beschränkter Beitrag soll niemanden wecken,
  * der danach nichts findet. Der Autor selbst fällt in wakeSpaceTargets weg.
@@ -1303,7 +1320,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [channelReadRoles, setChannelReadRoles] = useState<Set<string>>(new Set(["guest"]));
   // 1171a: Vorraum-Flag — Channels mit `public === true` sehen Gäste.
   const [channelPublic, setChannelPublic] = useState(false);
-  const [openChannel, setOpenChannel] = useState<SpaceChannel | null>(null);
+  // 6013: the state holds the channel as it was OPENED; everything on screen
+  // reads `openChannel` — that channel as the house holds it NOW. A role edit
+  // or a rename by someone else reaches the open footer and title at once
+  // (before: „Nur Lesen" and the old name until the chat was left).
+  const [openedChannel, setOpenChannel] = useState<SpaceChannel | null>(null);
+  const openChannel = useMemo(() => liveOpenedChannel(openedChannel, selectedSpace), [openedChannel, selectedSpace]);
   const [showChannelRoles, setShowChannelRoles] = useState(false);
   const [chatMessages, setChatMessages] = useState<SpaceChatMessage[]>([]);
   // Support #91: angefangene Kanal-Nachricht überlebt Kanalwechsel, Weggehen aus
@@ -1490,7 +1512,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [showCreateRoom, setShowCreateRoom] = useState(false);
   const [roomName, setRoomName] = useState("");
   const [roomMemberIds, setRoomMemberIds] = useState<Set<string>>(new Set());
-  const [openRoom, setOpenRoom] = useState<Room | null>(null);
+  // 6013: as `openChannel` — the opened room, read as the house holds it now.
+  const [openedRoom, setOpenRoom] = useState<Room | null>(null);
+  const openRoom = useMemo(() => liveOpenedRoom(openedRoom, selectedSpace), [openedRoom, selectedSpace]);
   // 180e: Raum-Lösch-Bestätigung. deleteRoomId = Raum, der gerade zum Löschen
   // ansteht (null = kein Dialog offen). Die zweite Stufe bringt seit 3276 der
   // ConfirmDialog selbst mit (0.1.8) — hängen Unter-Räume dran, nennt sie die
