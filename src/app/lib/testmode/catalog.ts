@@ -325,6 +325,7 @@ import { barDay, barLadder, barMonth, barSteps, barWeek } from '@/app/lib/calend
 import { planMonthCell, weekPillShape } from '@/app/lib/calendar-pill-layout';
 import { loadDaysConfig, saveDaysConfig } from '@/app/lib/days-config';
 import { computeRollingDates, computeRollingDatesBefore, toDateStr } from '@/app/lib/calendar-grid';
+import { collectCleanupCandidates, applyMemberCleanup } from '@/app/lib/space-member-cleanup';
 import { buildDoneTaskCalendarEvents, isDoneTaskEventId, parseDoneTaskEventId } from '@/app/lib/calendar-done-tasks-bridge';
 import { DatePickerSheet, PICKER_WEEK_ROWS } from '@/app/components/DateTimePickers';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
@@ -11900,6 +11901,70 @@ const houseAttachmentStorage = scenarioOf({
 });
 
 /**
+ * 6008e (card 6.82): „Inaktive aufräumen" on this device's core, with made-up
+ * members only — nothing is stored, signed or sent, no real house is read.
+ * `filter` — the period is a view filter: who has a sign of life older than
+ * it is offered, a member without any sign of life stands in its own pot and
+ * never in the period's; `protected` — the founder (field and role) and the
+ * own device are never offered, and a stale decision list naming them changes
+ * nothing; `apply` — „Gast" sets the role list to exactly guest with a fresh
+ * stamp, „Entfernen" takes the member out and leaves its tombstone, „Behalten"
+ * changes nothing.
+ */
+const houseMemberCleanup = scenarioOf({
+  id: 'house.member-cleanup',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const DAY = 86_400_000;
+    const now = Date.now();
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const m = (deviceId: string, roles: string[], seenDaysAgo: number | null) => ({
+      deviceId, displayName: deviceId, role: roles[0], roles, joinedAt: iso(now - 500 * DAY),
+      ...(seenDaysAgo === null ? {} : { lastSeen: iso(now - seenDaysAgo * DAY) }),
+    }) as unknown as SpaceMember;
+    const members = [
+      m('tm-founder', ['founder'], 400),
+      m('tm-self', ['admin'], 400),
+      m('tm-still', ['admin', 'Lehrer'], 300),
+      m('tm-warm', ['admin'], 100),
+      m('tm-fresh', ['admin'], 1),
+      m('tm-none', ['admin'], null),
+    ];
+    const guard = { founderId: 'tm-founder', selfDeviceId: 'tm-self' };
+    const ids = (list: readonly SpaceMember[]) => list.map((x) => x.deviceId).join(',');
+    await ctx.step('filter', async () => {
+      const at90 = collectCleanupCandidates({ members, thresholdDays: 90, nowMs: now, ...guard });
+      if (ids(at90.inactive) !== 'tm-still,tm-warm') throw new Error(`ab 3 Monaten angeboten: „${ids(at90.inactive)}“ statt tm-still,tm-warm (längste Stille zuerst)`);
+      const at180 = collectCleanupCandidates({ members, thresholdDays: 180, nowMs: now, ...guard });
+      if (ids(at180.inactive) !== 'tm-still') throw new Error(`ab 6 Monaten angeboten: „${ids(at180.inactive)}“ statt tm-still`);
+      for (const c of [at90, at180]) {
+        if (ids(c.unknown) !== 'tm-none') throw new Error(`ohne Lebenszeichen: „${ids(c.unknown)}“ statt tm-none`);
+      }
+    });
+    await ctx.step('protected', async () => {
+      const c = collectCleanupCandidates({ members, thresholdDays: 90, nowMs: now, ...guard });
+      const offered = [...c.inactive, ...c.unknown].map((x) => x.deviceId);
+      if (offered.includes('tm-founder') || offered.includes('tm-self')) throw new Error(`Gründer oder eigenes Gerät angeboten: ${offered.join(',')}`);
+      if (c.protectedCount !== 2) throw new Error(`geschützt gezählt: ${c.protectedCount} statt 2`);
+      const r = applyMemberCleanup({ members, decisions: { 'tm-founder': 'remove', 'tm-self': 'guest' }, nowMs: now, ...guard });
+      if (r.removedIds.length || r.guestIds.length) throw new Error(`eine veraltete Liste traf Geschützte: ${JSON.stringify(r)}`);
+      if (ids(r.members) !== ids(members)) throw new Error('eine veraltete Liste hat den Roster verändert');
+    });
+    await ctx.step('apply', async () => {
+      const r = applyMemberCleanup({ members, decisions: { 'tm-still': 'guest', 'tm-warm': 'remove', 'tm-fresh': 'keep' }, nowMs: now, ...guard });
+      if (r.guestIds.join(',') !== 'tm-still' || r.removedIds.join(',') !== 'tm-warm') throw new Error(`Ergebnis ${JSON.stringify({ guest: r.guestIds, removed: r.removedIds })}`);
+      const still = r.members.find((x) => x.deviceId === 'tm-still');
+      if (!still || JSON.stringify(still.roles) !== '["guest"]') throw new Error(`herabgestuft hat die Rollen ${JSON.stringify(still?.roles)} statt genau Gast`);
+      if (!still.updatedAt) throw new Error('die Herabstufung trägt keinen frischen Stempel');
+      if (r.members.some((x) => x.deviceId === 'tm-warm')) throw new Error('entfernt steht noch im Roster');
+      if (!r.removedMembers.some((x) => x.deviceId === 'tm-warm')) throw new Error('entfernt ohne Tombstone — der Haus-Abgleich brächte die Person zurück');
+      const fresh = r.members.find((x) => x.deviceId === 'tm-fresh');
+      if (JSON.stringify(fresh?.roles) !== '["admin"]') throw new Error('„Behalten“ hat etwas verändert');
+    });
+  },
+});
+
+/**
  * 4882f (card 6.12): Buchungs-Slots on this device's core — a made-up
  * Vorlage in a Haus that does not exist (nothing is distributed, nothing
  * leaves the device), removed again at the end. The date reads like the
@@ -14769,6 +14834,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseCustomRoles,
   houseSettings,
   houseAttachmentStorage,
+  houseMemberCleanup,
   chatText,
   readMark,
   backgroundFetch,

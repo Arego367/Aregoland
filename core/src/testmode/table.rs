@@ -298,6 +298,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.settings", "house", &[], &["2.4.33", "2.4.24", "2.4.22"], &["list", "notif", "helper", "transfer", "words"], None),
     // 5924c: the house attachment storage as read on this device (6.34c) — the set folder named by the synced index, never its id; a house not here has none. Nothing set or sent.
     row("house.attachment-storage", "house", &[], &["6.34c"], &["name", "missing", "words"], None),
+    // 6008e: „Inaktive aufräumen" (6.82) on the core with made-up members — the period as a view filter, the protected ones, guest/remove/keep. Nothing stored or sent.
+    row("house.member-cleanup", "house", &[], &["6.82"], &["filter", "protected", "apply"], None),
     row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),
     row("chat.read-mark", "chat", &["partner"], &["4.129"], &["partner", "answer", "read", "mark"], None),
     // 4892ag: the background fetch on one device — sign rule, wake-up to the page, Nest mail on a message wake-up (4.132, 0.1.68).

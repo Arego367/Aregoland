@@ -10892,6 +10892,14 @@
             "missing": "Ein Haus ohne Speicher nimmt nichts an",
             "words": "Texte des Anhang-Speichers"
           }
+        },
+        "member-cleanup": {
+          "title": "Inaktive Mitglieder aufräumen",
+          "steps": {
+            "filter": "Der Zeitraum filtert nur, ohne Lebenszeichen steht für sich",
+            "protected": "Gründer und eigenes Gerät bleiben unangetastet",
+            "apply": "Gast, Entfernen und Behalten wirken wie gewählt"
+          }
         }
       },
       "calls": {
