@@ -25,20 +25,20 @@ async function mount(page: Page): Promise<void> {
 
 const dialog = (page: Page) => page.getByRole('alertdialog');
 
-test('Mülleimer fragt zweimal, „Ja, entfernen" löscht einmal', async ({ page }) => {
+test('Mülleimer fragt zweimal, „Ja, löschen" löscht einmal', async ({ page }) => {
   await mount(page);
-  await page.getByRole('button', { name: 'Entfernen', exact: true }).click();
+  await page.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(dialog(page)).toContainText('Rezept „Spaghetti“ löschen?');
   await expect(page.getByTestId('deleted')).toHaveText('0');
-  await dialog(page).getByRole('button', { name: 'Entfernen', exact: true }).click();
+  await dialog(page).getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(dialog(page)).toContainText('„Spaghetti“ ist danach aus deinem Kochbuch weg.');
-  await dialog(page).getByRole('button', { name: 'Ja, entfernen', exact: true }).click();
+  await dialog(page).getByRole('button', { name: 'Ja, löschen', exact: true }).click();
   await expect(page.getByTestId('deleted')).toHaveText('1');
 });
 
 test('1292: ein Neuaufbau der Zeile lässt die Frage offen, Abbrechen löscht nichts', async ({ page }) => {
   await mount(page);
-  await page.getByRole('button', { name: 'Entfernen', exact: true }).click();
+  await page.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(dialog(page)).toBeVisible();
   await page.evaluate(() => (document.querySelector('[data-testid="rebuild"]') as HTMLButtonElement).click());
   await page.waitForTimeout(400);

@@ -27,8 +27,8 @@ test('sorted rows; deleting asks twice by name and removes only that recipe', as
   expect(text.indexOf('Apfelkuchen')).toBeLessThan(text.indexOf('Spaghetti'));
   await expect(sheet).toContainText('2 Zutaten');
 
-  const row = sheet.locator('div', { hasText: 'Spaghetti' }).filter({ has: page.getByRole('button', { name: 'Entfernen' }) }).last();
-  await row.getByRole('button', { name: 'Entfernen' }).click();
+  const row = sheet.locator('div', { hasText: 'Spaghetti' }).filter({ has: page.getByRole('button', { name: 'Löschen' }) }).last();
+  await row.getByRole('button', { name: 'Löschen' }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('Rezept „Spaghetti“ löschen?');
   await dialog.getByRole('button').filter({ hasNotText: 'Abbrechen' }).last().click();

@@ -57,7 +57,7 @@ export async function mountCalendar(): Promise<void> {
   }
   const h = document.createElement('div');
   h.id = HOST_ID;
-  h.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;overflow:auto;';
+  h.style.cssText = 'position:fixed;inset:0;z-index:0;background:#fff;display:flex;flex-direction:column;overflow:auto;';
   document.body.appendChild(h);
   createRoot(h).render(React.createElement(CalendarScreen, NAV as never));
   await new Promise((r) => setTimeout(r, 300));

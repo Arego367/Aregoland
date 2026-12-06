@@ -58,10 +58,12 @@ async function create(page: Page, title: string, pause: boolean, startTime?: str
 
 async function remove(page: Page, title: string): Promise<void> {
   await page.locator('#block-pause-host').getByText(title).first().click();
-  await page.getByRole('button', { name: 'Entfernen' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Entfernen', exact: true }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Ja, entfernen', exact: true }).click();
-  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  // 5812 (0.1.124): the appointment is a page, its delete asks in the bar.
+  await page.locator('[data-event-page] [data-page-bar]').getByRole('button', { name: 'Löschen', exact: true }).click();
+  const ask = page.locator('[data-page-delete-stage]');
+  await ask.getByRole('button', { name: 'Löschen', exact: true }).click();
+  await ask.getByRole('button', { name: 'Ja, löschen', exact: true }).click();
+  await expect(page.locator('[data-event-page]')).toHaveCount(0);
 }
 
 async function mount(page: Page, handPause = false): Promise<string> {

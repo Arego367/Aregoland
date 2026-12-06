@@ -45,7 +45,7 @@ function host(): HTMLElement {
   document.getElementById('wisch-host')?.remove();
   const h = document.createElement('div');
   h.id = 'wisch-host';
-  h.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;';
+  h.style.cssText = 'position:fixed;inset:0;z-index:0;background:#fff;display:flex;flex-direction:column;';
   document.body.appendChild(h);
   return h;
 }

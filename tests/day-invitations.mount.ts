@@ -36,7 +36,7 @@ export async function mountDayWithInvitation(): Promise<void> {
   document.getElementById(HOST_ID)?.remove();
   const host = document.createElement('div');
   host.id = HOST_ID;
-  host.style.cssText = 'position:fixed;inset:0;z-index:9999;overflow:auto;background:var(--background);';
+  host.style.cssText = 'position:fixed;inset:0;z-index:0;overflow:auto;background:var(--background);';
   document.body.appendChild(host);
   createRoot(host).render(React.createElement(DayView, { day, onOpenEvent: () => {} }));
 }
