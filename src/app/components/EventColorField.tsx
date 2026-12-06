@@ -5,7 +5,9 @@ import ColorPicker, { type ColorPickerOption } from "./ColorPicker";
 import Badge from "./Badge";
 import Button from "./Button";
 import TextField from "./TextField";
-import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
+import { createPortal } from "react-dom";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import { PageBar } from "./PageBar";
 import { PALETTE_SOLID_CLASS, isPaletteTone } from "@/app/lib/palette-color";
 import {
   COLOR_ROW_CHANGED_EVENT,
@@ -24,6 +26,8 @@ import {
   type EventColor,
   type ReadyColor,
 } from "@/app/lib/event-colors";
+
+const noop = () => {};
 
 // The colour choice of the whole app (`0 App Module.md` 0.1.42, „Free colour for
 // appointments“, sheet `Termin-Fassung6-4115.html`; everywhere since 4319,
@@ -242,14 +246,26 @@ function EventColorSheet({
   const name = colorSentence(picked, t);
   const knob = "absolute rounded-full border-[3px] border-white -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow-[0_0_0_1px_rgba(0,0,0,.4),0_1px_4px_rgba(0,0,0,.5)]";
 
-  return (
-    <BottomSheet open onClose={onClose} ariaLabel={t("common.colors.sheetTitle")} className="max-w-lg mx-auto">
-      <div className="p-4 space-y-3">
-        <DialogTitle className="ps-1 text-base font-semibold text-fg">{t("common.colors.sheetTitle")}</DialogTitle>
-
-        {/* „Farben Auswahl“ — the row as chips; the last one cannot go. */}
-        <div>
-          <p className="text-xs font-bold text-fg-muted mb-2">{t("common.colors.selection")}</p>
+  // 5812 (0.1.124 „The page pattern"): „Farbe wählen" is a page of its own —
+  // the one header (back closes without taking), each group a card under its
+  // heading (Farben Auswahl, Eigene Farbe with field, hue bar and Farbcode,
+  // Hell, Kräftig, Dunkel, Grautöne, Vorschau), „Übernehmen" fixed in the bar.
+  // Before 5812 a BottomSheet. It opens from forms, pages and their sheets,
+  // so it stands above all of them (z-[75]). The field is used in many places
+  // without the account menu at hand — the header's menu is a noop here.
+  const heading = (text: string) => (
+    <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{text}</h3>
+  );
+  const card = "bg-surface rounded-2xl border border-line divide-y divide-line";
+  return createPortal(
+    <div className="inset-visible z-[75] flex flex-col bg-background text-fg font-sans safe-edges" data-color-page="">
+      <AppHeader title={t("common.colors.sheetTitle")} onBack={onClose} onOpenProfile={noop} onOpenQRCode={noop} onOpenSettings={noop} />
+      <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-lg mx-auto space-y-6">
+          {/* „Farben Auswahl“ — the row as chips; the last one cannot go. */}
+          <section>
+            {heading(t("common.colors.selection"))}
+            <div className={`${card} p-3`}>
           <div className="flex flex-wrap gap-1.5">
             {row.map((v) => {
               const label = shortColorName(v, t);
@@ -266,85 +282,102 @@ function EventColorSheet({
               );
             })}
           </div>
-        </div>
-
-        {/* Saturation/brightness field and hue bar, both by finger and by keys. */}
-        <div
-          ref={fieldRef}
-          role="slider"
-          tabIndex={0}
-          aria-label={t("common.colors.field")}
-          aria-valuetext={name}
-          aria-valuenow={Math.round(hsv[1] * 100)}
-          onPointerDown={startDrag(dragField)}
-          onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) dragField(e); }}
-          onKeyDown={keyField}
-          className="relative h-[170px] rounded-xl touch-none cursor-crosshair focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          style={{ background: `linear-gradient(to top,#000,rgba(0,0,0,0)),linear-gradient(to right,#fff,hsl(${hsv[0]},100%,50%))` }}
-        >
-          <span
-            className={`${knob} h-6 w-6`}
-            style={{ left: `${hsv[1] * 100}%`, top: `${(1 - hsv[2]) * 100}%`, background: pickedHex }}
-          />
-        </div>
-        <div
-          ref={barRef}
-          role="slider"
-          tabIndex={0}
-          aria-label={t("common.colors.hue")}
-          aria-valuemin={0}
-          aria-valuemax={359}
-          aria-valuenow={hsv[0]}
-          onPointerDown={startDrag(dragBar)}
-          onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) dragBar(e); }}
-          onKeyDown={keyBar}
-          className="relative h-7 rounded-full touch-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rtl:-scale-x-100"
-          style={{ background: "linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)" }}
-        >
-          <span className={`${knob} top-1/2 h-7 w-7`} style={{ left: `${(hsv[0] / 360) * 100}%`, background: `hsl(${hsv[0]},100%,50%)` }} />
-        </div>
-
-        {/* The ready colours — what already stands in the row is not offered again. */}
-        {SHADES.map(({ shade, key }) => {
-          const offered = readyColors().filter((c) => c.shade === shade && !row.includes(c.value));
-          if (offered.length === 0) return null;
-          return (
-            <div key={shade}>
-              <p className="text-xs font-bold text-fg-muted mb-2">{t(key)}</p>
-              <ColorPicker<string>
-                className="grid grid-cols-4 gap-1"
-                value={picked}
-                onChange={(v) => { const c = offered.find((x) => x.value === v); if (c) pickReady(c); }}
-                ariaLabel={t(key)}
-                showLabels
-                options={offered.map((c) => swatchOption(c.value, shade === "gray" ? readyName(c, t) : t(c.baseKey)))}
-              />
             </div>
-          );
-        })}
+          </section>
 
-        <TextField
-          label={t("common.colors.code")}
-          value={code}
-          onChange={typeCode}
-          placeholder="#RRGGBB"
-        />
+          {/* „Eigene Farbe“ — saturation/brightness field and hue bar, both by finger and by keys; the code. */}
+          <section>
+            {heading(t("common.colors.own"))}
+            <div className={card}>
+              <div className="p-3 space-y-3">
+                <div
+                  ref={fieldRef}
+                  role="slider"
+                  tabIndex={0}
+                  aria-label={t("common.colors.field")}
+                  aria-valuetext={name}
+                  aria-valuenow={Math.round(hsv[1] * 100)}
+                  onPointerDown={startDrag(dragField)}
+                  onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) dragField(e); }}
+                  onKeyDown={keyField}
+                  className="relative h-[170px] rounded-xl touch-none cursor-crosshair focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  style={{ background: `linear-gradient(to top,#000,rgba(0,0,0,0)),linear-gradient(to right,#fff,hsl(${hsv[0]},100%,50%))` }}
+                >
+                  <span
+                    className={`${knob} h-6 w-6`}
+                    style={{ left: `${hsv[1] * 100}%`, top: `${(1 - hsv[2]) * 100}%`, background: pickedHex }}
+                  />
+                </div>
+                <div
+                  ref={barRef}
+                  role="slider"
+                  tabIndex={0}
+                  aria-label={t("common.colors.hue")}
+                  aria-valuemin={0}
+                  aria-valuemax={359}
+                  aria-valuenow={hsv[0]}
+                  onPointerDown={startDrag(dragBar)}
+                  onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) dragBar(e); }}
+                  onKeyDown={keyBar}
+                  className="relative h-7 rounded-full touch-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rtl:-scale-x-100"
+                  style={{ background: "linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)" }}
+                >
+                  <span className={`${knob} top-1/2 h-7 w-7`} style={{ left: `${(hsv[0] / 360) * 100}%`, background: `hsl(${hsv[0]},100%,50%)` }} />
+                </div>
 
-        <div>
-          <p className="text-xs font-bold text-fg-muted mb-2">{t("common.colors.preview")}</p>
-          <div className="flex items-center gap-3">
-            <ColorDot value={picked} className="h-8 w-8" />
-            <div className={`flex-1 min-w-0 rounded px-1.5 py-0.5 text-xs font-semibold truncate ${paint.className}`} style={paint.style}>
-              {previewTitle}
+              </div>
+              <div className="p-3">
+                <TextField
+                  label={t("common.colors.code")}
+                  value={code}
+                  onChange={typeCode}
+                  placeholder="#RRGGBB"
+                />
+              </div>
             </div>
-          </div>
-        </div>
-        <p className="text-sm text-fg" aria-live="polite">{name}</p>
+          </section>
 
+          {/* The ready colours — what already stands in the row is not offered again. */}
+          {SHADES.map(({ shade, key }) => {
+            const offered = readyColors().filter((c) => c.shade === shade && !row.includes(c.value));
+            if (offered.length === 0) return null;
+            return (
+              <section key={shade}>
+                {heading(t(key))}
+                <div className={`${card} p-3`}>
+                  <ColorPicker<string>
+                    className="grid grid-cols-4 gap-1"
+                    value={picked}
+                    onChange={(v) => { const c = offered.find((x) => x.value === v); if (c) pickReady(c); }}
+                    ariaLabel={t(key)}
+                    showLabels
+                    options={offered.map((c) => swatchOption(c.value, shade === "gray" ? readyName(c, t) : t(c.baseKey)))}
+                  />
+                </div>
+              </section>
+            );
+          })}
+
+          <section>
+            {heading(t("common.colors.preview"))}
+            <div className={card}>
+              <div className="p-3 flex items-center gap-3">
+                <ColorDot value={picked} className="h-8 w-8" />
+                <div className={`flex-1 min-w-0 rounded px-1.5 py-0.5 text-xs font-semibold truncate ${paint.className}`} style={paint.style}>
+                  {previewTitle}
+                </div>
+              </div>
+              <p className="p-3 text-sm text-fg" aria-live="polite">{name}</p>
+            </div>
+          </section>
+        </div>
+      </div>
+      <PageBar>
         <Button block className="font-bold" onClick={() => onTake(isPaletteTone(picked) ? picked : (normalizeHex(code) ?? picked))}>
           {t("common.colors.take")}
         </Button>
-      </div>
-    </BottomSheet>
+      </PageBar>
+    </div>,
+    document.body,
   );
 }

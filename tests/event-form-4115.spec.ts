@@ -59,7 +59,7 @@ test('A ready colour from „Farbe wählen“ is taken, stored and joins the row
   await call(page, 'mountNewEventForm');
   await page.getByRole('button', { name: /Weitere Angaben/ }).click();
   await page.getByRole('button', { name: 'Mehr Farben' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Farbe wählen' });
+  const sheet = page.locator('[data-color-page]'); // 5812: a page (0.1.124), no dialog
   await expect(sheet).toBeVisible();
   // The eight tones stand in the row — „Blau“ is not offered again under „Kräftig“.
   await expect(sheet.getByRole('radiogroup', { name: 'Kräftig' }).getByRole('radio', { name: 'Blau' })).toHaveCount(0);

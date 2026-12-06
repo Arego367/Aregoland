@@ -66,7 +66,7 @@ test('Aufgabe mit Farbe: „Keine Farbe" nimmt den Fleck zurueck', async ({ page
 test('Aufgabe: „+“ öffnet „Farbe wählen“ mit dem Aufgaben-Namen, eine freie Farbe kommt in die Reihe', async ({ page }) => {
   await mount(page, 'gruen');
   await page.getByRole('button', { name: 'Mehr Farben' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Farbe wählen' });
+  const sheet = page.locator('[data-color-page]'); // 5812: a page (0.1.124), no dialog
   await expect(sheet).toBeVisible({ timeout: 10_000 });
   await expect(sheet).toContainText('Brot holen');
   await sheet.getByLabel('Farbcode').fill('#E8590C');

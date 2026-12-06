@@ -32,7 +32,9 @@ function host(): HTMLElement {
   document.getElementById(HOST_ID)?.remove();
   const h = document.createElement('div');
   h.id = HOST_ID;
-  h.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;overflow:auto;';
+  // 5812: z-index 0 — pages portal to the body at z-40 and above (0.1.124);
+  // the app root and splash are hidden, nothing else needs covering.
+  h.style.cssText = 'position:fixed;inset:0;z-index:0;background:#fff;display:flex;flex-direction:column;overflow:auto;';
   document.body.appendChild(h);
   return h;
 }
@@ -60,10 +62,7 @@ function BlockHost({ initial }: { initial: TimeBlock[] }) {
 export async function mountBlocks(initial: TimeBlock[]): Promise<void> {
   await seed();
   savedBlocks = null;
-  // 5812: the editor is a page portalled to the body at z-40 — the host must not lie over it.
-  const h = host();
-  h.style.zIndex = '0';
-  createRoot(h).render(React.createElement(BlockHost, { initial }));
+  createRoot(host()).render(React.createElement(BlockHost, { initial }));
   await new Promise((r) => setTimeout(r, 200));
 }
 
