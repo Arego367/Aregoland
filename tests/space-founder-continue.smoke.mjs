@@ -79,6 +79,7 @@ const cert = await import("../src/app/lib/account-key-cert.ts");
 const cont = await import("../src/app/lib/space-member-continue.ts");
 const { verifyFounderTransfer, createRoleGrant, resolveIncomingFounderId } = await import("../src/app/lib/space-role-signature.ts");
 const { admitSpaceSync } = await import("../src/app/lib/space-sync-admission.ts");
+const { readLocal, LOCAL_SHELF_MAX_CHARS } = await import("../src/app/lib/local-store.ts");
 const { mergeSpaceRoster } = await import("../src/app/lib/spaces-domain.ts");
 
 let failed = 0;
@@ -143,6 +144,10 @@ const swungBack = (n) => { const back = continueCalls().slice(n); return back.le
   ok(ls.get("aregoland_spaces") === untouched && !registry.bindingFor("haus", "space-S"), "1: the device is as it was (Haus, binding)");
 }
 {
+  // „Cannot be written" means NOWHERE: the store refuses and the house list is
+  // too big for the catch-up shelf too (6024 — a shelved write is written).
+  const big = JSON.stringify([...houses(), { id: "space-X", name: "x".repeat(LOCAL_SHELF_MAX_CHARS), founderId: A.deviceId, members: [] }]);
+  ls.set("aregoland_spaces", big);
   const n = continueCalls().length;
   continueAnswer = "approve";
   failWrite = "aregoland_spaces";
@@ -150,7 +155,8 @@ const swungBack = (n) => { const back = continueCalls().slice(n); return back.le
   failWrite = null;
   ok(r === "refused", "1: a Haus that cannot be written after the server's yes: refused");
   ok(swungBack(n), "1: and the anchor is swung back");
-  ok(ls.get("aregoland_spaces") === untouched && !registry.bindingFor("haus", "space-S"), "1: the binding is put back, the Haus untouched");
+  ok(ls.get("aregoland_spaces") === big && readLocal("aregoland_spaces") === big && !registry.bindingFor("haus", "space-S"), "1: the binding is put back, the Haus untouched");
+  ls.set("aregoland_spaces", untouched);
 }
 
 // 1. done
@@ -178,6 +184,18 @@ ok(spaceNow("space-O").founderId === F.deviceId && !registry.bindingFor("haus", 
   "1: another Haus of the same founder is untouched");
 const handOver = S.founderTransfer;
 const chain = S.founderTransferChain;
+
+// 1. a write the store refuses but the catch-up shelf takes IS written (6024):
+// the device reads that Haus from now on, so the server must keep it too.
+{
+  const n = continueCalls().length;
+  failWrite = "aregoland_spaces";
+  const r = await cont.startFounderContinuation("space-O", "profile-P");
+  failWrite = null;
+  const O = JSON.parse(readLocal("aregoland_spaces") ?? "[]").find((s) => s.id === "space-O");
+  ok(r === "done" && O?.founderId === P.deviceId && continueCalls().length === n + 1,
+    "1: a Haus write the shelf caught counts as written — no swing back, the device reads the new founder");
+}
 
 // ── A member's device ───────────────────────────────────────────────────────
 ls.clear();

@@ -47,7 +47,7 @@ import {
   type Space, type SpaceMember,
 } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
-import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { localKey, placeLocal, readLocal } from '@/app/lib/local-store';
 import { ownBundleOffer, learnPeerBundleOffer, isPeerBundleOffer, type PeerBundleOffer } from '@/app/lib/space-bundle-exchange';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { listSpaceSoftBlocks } from '@/app/lib/soft-blocks';
@@ -156,7 +156,11 @@ function writeSpace(next: Space): boolean {
   if (idx < 0) return false;
   const all = spaces.slice();
   all[idx] = next;
-  if (!writeLocal(SPACES_KEY, JSON.stringify(all))) return false;
+  // 6024: a write the store refused but the catch-up shelf took IS the
+  // device's Haus — every reader (`readLocal`) sees it and it survives a
+  // restart. Calling that "not written" rolled the server back while the
+  // device kept the new founder. Only a write that landed nowhere failed.
+  if (placeLocal(SPACES_KEY, JSON.stringify(all)) === 'nowhere') return false;
   notifySpacesChanged();
   return true;
 }

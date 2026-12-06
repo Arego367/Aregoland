@@ -212,7 +212,7 @@ import { getOwnSealCert, getOpeningKey } from "@/app/lib/device-seal-key";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
 import { signalingWsUrl } from "@/app/lib/server-base";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, placeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
 import { isFounderDevice } from "@/app/lib/founder-acting";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -3430,7 +3430,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                   const next = { ...local, channels: fresh.channels, rooms: fresh.rooms };
                   delete (next as any).subrooms;
                   existing[idx] = next;
-                  gained2957cx = !!writeLocal(SPACES_KEY, JSON.stringify(existing));
+                  // 6024: a write the catch-up shelf took is what this device reads — it gained the lists.
+                  gained2957cx = placeLocal(SPACES_KEY, JSON.stringify(existing)) !== "nowhere";
                   notifySpacesChanged();
                 }
               }
