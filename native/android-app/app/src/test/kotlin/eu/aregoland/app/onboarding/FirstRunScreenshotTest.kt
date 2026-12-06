@@ -15,6 +15,7 @@ import eu.aregoland.app.gallery.GalleryScreenshotTest.Variant
 import eu.aregoland.app.ui.onboarding.ConsentGate
 import eu.aregoland.app.ui.onboarding.DoorChoice
 import eu.aregoland.app.ui.onboarding.FirstRunPage
+import eu.aregoland.app.ui.onboarding.LevelChoice
 import eu.aregoland.app.ui.theme.AregolandTheme
 import org.junit.Rule
 import org.junit.Test
@@ -30,7 +31,8 @@ import java.util.Locale
  * The first run's gate and doors (cover 4476ap), photographed as the gallery
  * is — light/dark, 100/200 % text, German and Arabic, ATF on every window: the
  * privacy gate without and with the tick, the door choice (new device, with an
- * account already here, door A running, door A failed). Pictures:
+ * account already here, door A running, door A failed), the level step (none
+ * picked, 16 picked, refused with „Ohne Änderung weiter"). Pictures:
  * build/gallery/<variant>/firstrun-<nn>-<state>.png, packed into the build's zip.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -39,7 +41,7 @@ import java.util.Locale
 @OptIn(ExperimentalRoborazziApi::class)
 class FirstRunScreenshotTest(private val variant: Variant, private val picture: Picture) {
 
-    enum class Picture { CONSENT, CONSENT_TICKED, DOORS, DOORS_ACCOUNT_HERE, DOORS_BUSY, DOORS_FAILED }
+    enum class Picture { CONSENT, CONSENT_TICKED, DOORS, DOORS_ACCOUNT_HERE, DOORS_BUSY, DOORS_FAILED, LEVEL, LEVEL_PICKED, LEVEL_FAILED }
 
     @get:Rule
     val compose = createEmptyComposeRule()
@@ -62,10 +64,19 @@ class FirstRunScreenshotTest(private val variant: Variant, private val picture: 
             scenario.onActivity { activity ->
                 activity.setContent {
                     AregolandTheme {
-                        FirstRunPage(welcome = true) {
+                        val level = picture in setOf(Picture.LEVEL, Picture.LEVEL_PICKED, Picture.LEVEL_FAILED)
+                        FirstRunPage(welcome = !level) {
                             when (picture) {
                                 Picture.CONSENT, Picture.CONSENT_TICKED ->
                                     ConsentGate(picture == Picture.CONSENT_TICKED, {}, {}, {}, {})
+                                Picture.LEVEL, Picture.LEVEL_PICKED, Picture.LEVEL_FAILED -> LevelChoice(
+                                    level = if (picture == Picture.LEVEL) 0 else 16,
+                                    busy = false,
+                                    errorCode = if (picture == Picture.LEVEL_FAILED) "offline" else null,
+                                    onPick = {},
+                                    onSubmit = {},
+                                    onContinueAnyway = {},
+                                )
                                 else -> DoorChoice(
                                     accountHere = picture == Picture.DOORS_ACCOUNT_HERE,
                                     busy = picture == Picture.DOORS_BUSY,
