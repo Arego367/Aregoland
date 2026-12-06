@@ -23,13 +23,13 @@ say() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
 for f in "$HAND/$device.log"; do
 	[ "$(wc -l <"$f" 2>/dev/null || echo 0)" -gt 4000 ] && tail -2000 "$f" >"$f.tmp" && mv "$f.tmp" "$f"
 done
-xctestrun=$(ls "$HAND/$device"/*.xctestrun 2>/dev/null | head -1)
+xctestrun=$(ls "$HAND/$device"/*.xctestrun 2>/dev/null | sed -n 1p)
 [ -n "$xctestrun" ] || { say "no built hand for $device — devices/hand.sh install"; sleep 300; exit 1; }
 export TEST_RUNNER_KZ_HAND_TOKEN
 TEST_RUNNER_KZ_HAND_TOKEN=$(cat "$HAND/token" 2>/dev/null)
 case "$device" in
 	iphone)
-		udid=$(idevice_id -l 2>/dev/null | head -1)
+		udid=$(idevice_id -l 2>/dev/null | sed -n 1p)
 		[ -n "$udid" ] || { say "no iPhone on the cable"; exit 1; }
 		iproxy -u "$udid" -s 127.0.0.1 8701:8701 >>"$HAND/iproxy.log" 2>&1 &
 		proxy=$!

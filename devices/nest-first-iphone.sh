@@ -79,7 +79,7 @@ say() { echo "$(date -u +%H:%M:%S) $*"; }
 h() {
 	local out rc
 	out=$("$HAND" iphone "$@" 2>&1); rc=$?
-	if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'Connection reset'; then
+	if [ "$rc" -ne 0 ] && grep -q 'Connection reset' <<<"$out"; then
 		sleep 5
 		out=$("$HAND" iphone "$@" 2>&1); rc=$?
 	fi
@@ -91,9 +91,9 @@ try() { local out; if out=$(h "$@"); then say "  did: $*"; else say "  not there
 must() {
 	local out
 	if out=$(h "$@"); then say "  did: $*"; return 0; fi
-	say "FAILED: $* — $(printf '%s\n' "$out" | head -2 | tr '\n' ' ')"
+	say "FAILED: $* — $(printf '%s\n' "$out" | sed -n 1,2p | tr '\n' ' ')"
 	shot failed
-	h screen --no-shot | head -60
+	h screen --no-shot | sed -n 1,60p
 	console_show
 	exit 1
 }
@@ -134,7 +134,7 @@ console_wait() {
 fail() {
 	say "FAILED: $*"
 	shot failed
-	h screen --no-shot | head -60
+	h screen --no-shot | sed -n 1,60p
 	console_show
 	exit 1
 }
@@ -191,7 +191,7 @@ real_front() {
 	sleep "${1:-4}"
 }
 installed_version() {
-	xcrun devicectl device info apps --device "$udid" --bundle-id "$REAL" 2>/dev/null | grep -E "$REAL" | head -1
+	xcrun devicectl device info apps --device "$udid" --bundle-id "$REAL" 2>/dev/null | grep -E "$REAL" | sed -n 1p
 }
 # 5689u: a label tap only works on the screen. On the SE (667 pt) the restore
 # dialog's „Zurückholen" stood at y 678 and the start page's „Wolke" at 753 —
@@ -202,8 +202,8 @@ tap_visible() {
 	local label=$1 i tree screen_h line y hgt
 	for i in 1 2 3 4 5; do
 		tree=$(h screen --no-shot)
-		screen_h=$(printf '%s\n' "$tree" | head -1 | sed -nE 's/.* [0-9.]+x([0-9.]+) pt.*/\1/p')
-		line=$(printf '%s\n' "$tree" | grep -aE "\"($label)\" \[" | head -1)
+		screen_h=$(printf '%s\n' "$tree" | sed -n 1p | sed -nE 's/.* [0-9.]+x([0-9.]+) pt.*/\1/p')
+		line=$(printf '%s\n' "$tree" | grep -aE "\"($label)\" \[" | sed -n 1p)
 		if [ -n "$line" ]; then
 			set -- $(printf '%s' "$line" | sed -nE 's/.*\[[0-9.-]+,([0-9.-]+) [0-9.]+x([0-9.]+)\].*/\1 \2/p')
 			y=${1:-0} hgt=${2:-0}
@@ -235,7 +235,7 @@ notify_ask() {
 # So: read the switch's value, tap the box at its top left (inside the screen)
 # until it reads "1", scroll the page up, press „Weiter" and see the screen go.
 CONSENT='(Ich habe die Datenschutzerklärung gelesen|I have read the privacy policy)'
-consent_line() { h screen --no-shot | grep -E "^ *switch +\"$CONSENT" | head -1; }
+consent_line() { h screen --no-shot | grep -E "^ *switch +\"$CONSENT" | sed -n 1p; }
 consent() {
 	local line x y i
 	for i in 1 2 3 4 5; do
@@ -247,7 +247,7 @@ consent() {
 		h tap $((x + 28)) $((y + 28)) >/dev/null && say "  tapped the consent box at $((x + 28)),$((y + 28)) (round $i)"
 		sleep 2
 	done
-	case "$(consent_line)" in *'= "1"'*) ;; *) say "FAILED: the consent switch does not turn on"; shot failed; h screen --no-shot | head -40; exit 1 ;; esac
+	case "$(consent_line)" in *'= "1"'*) ;; *) say "FAILED: the consent switch does not turn on"; shot failed; h screen --no-shot | sed -n 1,40p; exit 1 ;; esac
 	h swipe up >/dev/null
 	sleep 2
 	for i in 1 2 3; do
@@ -257,7 +257,7 @@ consent() {
 		h swipe up >/dev/null
 		sleep 1
 	done
-	say "FAILED: the consent screen stays after „Weiter\""; shot failed; h screen --no-shot | head -40; exit 1
+	say "FAILED: the consent screen stays after „Weiter\""; shot failed; h screen --no-shot | sed -n 1,40p; exit 1
 }
 
 # the ad-hoc build's time (CFBundleVersion = its UTC minute) against the commit
@@ -272,7 +272,7 @@ build_vs_live() {
 	else echo "older (build $b, live commit $(TZ=UTC date -r "$live" +%Y%m%d%H%M))"; fi
 }
 
-udid=$(idevice_id -l 2>/dev/null | head -1)
+udid=$(idevice_id -l 2>/dev/null | sed -n 1p)
 [ -n "$udid" ] || { echo "error: no iPhone on the cable"; exit 2; }
 [ -x "$HAND" ] || { echo "error: no iPhone hand at $HAND — kz-device mac start <folder> hand install iphone"; exit 2; }
 
@@ -299,7 +299,7 @@ case "$part" in
 		else echo "ad-hoc build on the Mac: none at $BUILD"; fi
 		echo "on the iPhone: $(installed_version)"
 		[ -d "$BUILD" ] && echo "build vs live: $(build_vs_live)"
-		h screen --no-shot | head -3
+		h screen --no-shot | sed -n 1,3p
 		exit 0
 		;;
 	hold)
@@ -349,12 +349,12 @@ case "$part" in
 		sleep 4
 		code=''
 		for _ in 1 2 3 4 5 6 7 8 9 10; do
-			code=$(h screen --no-shot | grep -oE "$CODE_RE" | head -1)
+			code=$(h screen --no-shot | grep -oE "$CODE_RE" | sed -n 1p)
 			[ -n "$code" ] && break
 			sleep 3
 		done
 		shot devcode
-		[ -n "$code" ] || { say "FAILED: no AG1d code on the screen"; h screen --no-shot | head -60; exit 1; }
+		[ -n "$code" ] || { say "FAILED: no AG1d code on the screen"; h screen --no-shot | sed -n 1,60p; exit 1; }
 		parts=$(printf '%s' "$code" | awk -F: '{ print NF - 1 }')
 		echo "devcode = $code"
 		say "the code: ${#code} characters, $parts parts — paste ALL of it into the Linux app"
@@ -416,7 +416,7 @@ case "$part" in
 		tap_visible "Wolke|Cloud" || fail "„Wolke\" not reachable on the start page"
 		h wait "~Nest" --secs 30 >/dev/null || fail "the Wolke shows no Nest"
 		sleep 15
-		h screen --no-shot | head -40
+		h screen --no-shot | sed -n 1,40p
 		shot wolke
 		say "the iPhone is a device of the live account; the test app comes back"
 		console_show

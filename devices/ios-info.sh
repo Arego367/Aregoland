@@ -8,18 +8,18 @@ export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
 udid=$(iphone_id)
 [ -n "$udid" ] || { echo "no iPhone on the cable"; xcrun devicectl list devices; exit 2; }
 echo "== device $udid"
-xcrun devicectl device info details --device "$udid" 2>&1 | grep -iE 'name|osVersion|developerMode|pairing|ddi|tunnel|bootState|transport|reality|marketing' | head -40
+xcrun devicectl device info details --device "$udid" 2>&1 | grep -iE 'name|osVersion|developerMode|pairing|ddi|tunnel|bootState|transport|reality|marketing' | sed -n 1,40p
 echo "== apps (developer installed)"
-xcrun devicectl device info apps --device "$udid" --include-all-apps 2>&1 | grep -iE 'aregoland|Name ' | head -20
+xcrun devicectl device info apps --device "$udid" --include-all-apps 2>&1 | grep -iE 'aregoland|Name ' | sed -n 1,20p
 echo "== lock state"
-xcrun devicectl device info lockState --device "$udid" 2>&1 | head -10 || true
+xcrun devicectl device info lockState --device "$udid" 2>&1 | sed -n 1,10p || true
 echo "== display / developer mode"
-xcrun devicectl device info details --device "$udid" 2>&1 | grep -iE 'developerModeStatus|ddiServicesAvailable|screen|passcode' | head -10 || true
+xcrun devicectl device info details --device "$udid" 2>&1 | grep -iE 'developerModeStatus|ddiServicesAvailable|screen|passcode' | sed -n 1,10p || true
 echo "== devicectl device help"
-xcrun devicectl device --help 2>&1 | head -40
+xcrun devicectl device --help 2>&1 | sed -n 1,40p
 echo "== capture help"
-xcrun devicectl device capture --help 2>&1 | head -30 || true
-xcrun devicectl device screenshot --help 2>&1 | head -20 || true
+xcrun devicectl device capture --help 2>&1 | sed -n 1,30p || true
+xcrun devicectl device screenshot --help 2>&1 | sed -n 1,20p || true
 echo "== signing identities on the Mac"
 security find-identity -v -p codesigning | sed 's/[0-9A-F]\{40\}/<hash>/'
 exit 0

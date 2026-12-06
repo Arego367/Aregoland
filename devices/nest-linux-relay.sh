@@ -82,7 +82,7 @@ case "${1:-status}" in
 on)
 	for p in $(pids); do kill "$p" 2>/dev/null || true; echo "former relay ended (pid $p)"; done
 	sleep 1
-	if ss -ltn "sport = :$PORT" | grep -q ":$PORT"; then
+	if grep -q ":$PORT" <<<"$(ss -ltn "sport = :$PORT")"; then
 		echo "error: something else listens on 127.0.0.1:$PORT:"; ss -ltnp "sport = :$PORT"; exit 1
 	fi
 	write_relay

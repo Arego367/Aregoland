@@ -12,7 +12,7 @@ app_icon
 xcode_project
 signing_keychain
 # The Developer ID certificate Aras made from mac-devid-csr.sh's request.
-if ! security find-identity -v -p codesigning | grep -q 'Developer ID Application'; then
+if ! grep -q 'Developer ID Application' <<<"$(security find-identity -v -p codesigning)"; then
 	[ -f "$HOME/kz/developer-id.cer" ] || { echo "error: no Developer ID certificate — run mac-devid-csr first, Aras makes it from the request"; exit 2; }
 	security import "$HOME/kz/developer-id.cer" -k "$HOME/kz/signing.keychain-db"
 fi

@@ -12,9 +12,9 @@ set -u
 echo "--- hw"; sysctl -n hw.memsize | awk '{printf "RAM %.1f GiB\n", $1/1073741824}'
 echo "--- swap"; sysctl -n vm.swapusage
 echo "--- memory_pressure"; memory_pressure 2>/dev/null | tail -12
-echo "--- vm_stat"; vm_stat | head -25
+echo "--- vm_stat"; vm_stat | sed -n 1,25p
 echo "--- top 30 by resident size (rss KiB)"
-ps -axo pid,etime,rss,vsz,comm | sort -k3 -nr | head -30 | cut -c1-200
+ps -axo pid,etime,rss,vsz,comm | sort -k3 -nr | sed -n 1,30p | cut -c1-200
 echo "--- footprint (top 15)"
 top -l 1 -o mem -n 15 -stats pid,command,mem,cmprs,time 2>/dev/null | tail -17
 echo "--- swapfiles"; ls -la /System/Volumes/VM 2>/dev/null | tail -20

@@ -197,7 +197,7 @@ notary_check() {
 	echo "notarization $1: ${status:-unknown}"
 	case "$status" in
 		Accepted)
-			file=$(ls "$NOTARY/$1"/* 2>/dev/null | head -1)
+			file=$(ls "$NOTARY/$1"/* 2>/dev/null | sed -n 1p)
 			[ -n "$file" ] || { echo "no file kept for $1"; return 1; }
 			xcrun stapler staple "$file" && spctl -a -vv -t open --context context:primary-signature "$file" 2>&1
 			;;

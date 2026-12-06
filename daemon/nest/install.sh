@@ -196,7 +196,7 @@ console.log(got + " " + signedAt);
 CHECK_OUT=""
 if ! CHECK_OUT="$(NEST_TRUSTED_KEYS="$NEST_TRUSTED_KEYS" node -e "$NEST_SIGNED_CHECK_JS" "$TMP_DIR/SHA256SUMS" "$TMP_TAR" ${SIGS[@]+"${SIGS[@]}"} 2>"$TMP_DIR/check.err")"; then
   say "Das geladene Bundle ist NICHT von Aregoland signiert — Abbruch, nichts installiert."
-  say "  Grund: $(cat "$TMP_DIR/check.err" 2>/dev/null | head -c 300)"
+  say "  Grund: $(head -c 300 "$TMP_DIR/check.err" 2>/dev/null)"
   say "  Später erneut versuchen; bleibt es so, bitte melden."
   exit 1
 fi

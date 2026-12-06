@@ -117,7 +117,7 @@ log "version $VERSION, $(df -BG --output=avail "$CACHE" | tail -1 | tr -d ' ') f
 
 # Ubuntu's source of exactly this version, its patches applied.
 apt-get source --only-source "webkit2gtk=$VERSION" >"$WORK/source.log" 2>&1 || { tail -n 30 "$WORK/source.log"; fail "apt-get source"; }
-SRC="$(find "$WORK" -maxdepth 1 -type d -name 'webkit2gtk-*' | head -n 1)"
+SRC="$(find "$WORK" -maxdepth 1 -type d -name 'webkit2gtk-*' | sed -n 1p)"
 [ -d "$SRC" ] || fail "no unpacked source in $WORK"
 
 # Our patch (see OUR PATCH above). A source it does not fit stops the build —
@@ -321,12 +321,12 @@ TMP_LIB="$DEST.tmp/usr/lib/$ARCH_DIR"
 [ -f "$TMP_LIB/libjavascriptcoregtk-4.1.so.0" ] || fail "no libjavascriptcoregtk-4.1.so.0 in the install"
 [ -x "$TMP_LIB/webkit2gtk-4.1/WebKitWebProcess" ] || fail "no WebKitWebProcess in the install"
 # Ubuntu's library has no `webrtcbin` in it (measured: 0); ours must.
-strings -n 6 "$TMP_LIB/libwebkit2gtk-4.1.so.0" | grep -q webrtcbin || fail "the built library has no GStreamer WebRTC in it"
+grep -q webrtcbin <<<"$(strings -n 6 "$TMP_LIB/libwebkit2gtk-4.1.so.0")" || fail "the built library has no GStreamer WebRTC in it"
 # A release build: debug assertions compiled out (3425aw). The report function
 # („ASSERTION FAILED") is in every build; an ASSERT's own text is only in one
 # with NDEBUG missing — Ubuntu's library has none of this one, the first build
 # had two.
-if strings -n 6 "$TMP_LIB/libwebkit2gtk-4.1.so.0" | grep -q 'descendantDependentFlagsAreDirty'; then fail "the built library has debug assertions compiled in (NDEBUG missing)"; fi
+if grep -q 'descendantDependentFlagsAreDirty' <<<"$(strings -n 6 "$TMP_LIB/libwebkit2gtk-4.1.so.0")"; then fail "the built library has debug assertions compiled in (NDEBUG missing)"; fi
 
 # The page check: our library in a headless WebKit says RTCPeerConnection,
 # a data channel carries 8 MB without its sender waiting forever, and audio

@@ -32,7 +32,7 @@ if [ ! -x "$CARGO_HOME/bin/rustup" ]; then
 fi
 
 cd "$KZ_SRC/core"
-echo "building the core ($(rustup show active-toolchain 2>/dev/null | head -n 1 || true))…"
+echo "building the core ($(rustup show active-toolchain 2>/dev/null | sed -n 1p || true))…"
 cargo build --lib --locked --quiet
 LIB_DIR="$CARGO_TARGET_DIR/debug"
 [ -f "$LIB_DIR/libaregoland_core.dylib" ] || { echo "no libaregoland_core.dylib in $LIB_DIR"; exit 1; }
@@ -40,7 +40,7 @@ LIB_DIR="$CARGO_TARGET_DIR/debug"
 GEN="$KZ_SRC/native/shared/generated/bindings/swift"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-echo "compiling the Swift smoke ($(swiftc --version 2>&1 | head -n 1))…"
+echo "compiling the Swift smoke ($(swiftc --version 2>&1 | sed -n 1p))…"
 swiftc -module-name BindingsSmoke -O \
 	-Xcc -fmodule-map-file="$GEN/AregolandCoreFFI.modulemap" -I "$GEN" \
 	-L "$LIB_DIR" -laregoland_core -Xlinker -rpath -Xlinker "$LIB_DIR" \

@@ -22,8 +22,8 @@ DEV_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://dev.aregoland.eu/)
 curl -sf -o /dev/null https://app.aregoland.eu/ || { echo "app.aregoland.eu not reachable"; exit 1; }
 # 2973: /api/health, not GET /spaces — since 2945ag the directory answers
 # 404 without an app session, and this probe has none (run 8307 red).
-curl -sf http://127.0.0.1:3002/api/health | grep -q "\"status\":\"ok\"" || { echo "signaling-dev API not reachable"; exit 1; }
-curl -sf http://127.0.0.1:3001/api/health | grep -q "\"status\":\"ok\"" || { echo "signaling-prod API not reachable"; exit 1; }
+grep -q "\"status\":\"ok\"" <<<"$(curl -sf http://127.0.0.1:3002/api/health)" || { echo "signaling-dev API not reachable"; exit 1; }
+grep -q "\"status\":\"ok\"" <<<"$(curl -sf http://127.0.0.1:3001/api/health)" || { echo "signaling-prod API not reachable"; exit 1; }
 # 1103e: API-Pfade über die ÖFFENTLICHE Adresse prüfen, nicht nur
 # containerintern. Die beiden Zeilen darüber gehen direkt auf
 # 127.0.0.1:3001/3002 und sind darum blind dafür, ob nginx den
@@ -106,12 +106,12 @@ done
 # anderen Datei waere eine fehlende Pflichtangabe.
 DS_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/datenschutz)
 [ "$DS_CODE" = "200" ] || { echo "aregoland.eu/datenschutz answers $DS_CODE instead of 200 — mandatory document not reachable"; exit 1; }
-curl -sk https://aregoland.eu/datenschutz | grep -q "Verantwortlicher" \
+grep -q "Verantwortlicher" <<<"$(curl -sk https://aregoland.eu/datenschutz)" \
   || { echo "aregoland.eu/datenschutz answers but does not carry the statement (another file instead of the one in location = /datenschutz?)"; exit 1; }
 # Das Impressum (§ 5 DDG) liegt seit 1420 daneben, gleiche Bauart.
 IM_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/impressum)
 [ "$IM_CODE" = "200" ] || { echo "aregoland.eu/impressum answers $IM_CODE instead of 200 — mandatory document not reachable"; exit 1; }
-curl -sk https://aregoland.eu/impressum | grep -q "Angaben gemaess\|Angaben gemäß" \
+grep -q "Angaben gemaess\|Angaben gemäß" <<<"$(curl -sk https://aregoland.eu/impressum)" \
   || { echo "aregoland.eu/impressum answers but does not carry the imprint (another file instead of the one in location = /impressum?)"; exit 1; }
 # Die Nutzungsbedingungen (1718, DSA Art. 14) — erzeugt beim Bauen,
 # gleiche Bauart der Auslieferung. Gemessen an einem Satz aus
@@ -119,7 +119,7 @@ curl -sk https://aregoland.eu/impressum | grep -q "Angaben gemaess\|Angaben gem�
 # halb leeren Seite.
 NB_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/nutzungsbedingungen)
 [ "$NB_CODE" = "200" ] || { echo "aregoland.eu/nutzungsbedingungen answers $NB_CODE instead of 200 — mandatory document not reachable"; exit 1; }
-curl -sk https://aregoland.eu/nutzungsbedingungen | grep -q "Wann wir dir etwas wegnehmen" \
+grep -q "Wann wir dir etwas wegnehmen" <<<"$(curl -sk https://aregoland.eu/nutzungsbedingungen)" \
   || { echo "aregoland.eu/nutzungsbedingungen answers but does not carry the terms (another file instead of the one in location = /nutzungsbedingungen?)"; exit 1; }
 # 1420v: Alle drei App-Adressen liefern die App SELBST aus — kein
 # Sprung mehr von .de/.com auf .eu (Aras: keine Verlinkung, das
@@ -176,7 +176,7 @@ case "$(printf '%s' "$AL" | tail -1)" in
   "200 application/json"*) ;;
   *) echo "aregoland.de/.well-known/assetlinks.json answers \"$(printf '%s' "$AL" | tail -1)\" — is its location missing in deploy/nginx/aregoland.conf?"; exit 1 ;;
 esac
-printf '%s' "$AL" | grep -q '"package_name":"kz.aregoland.app","sha256_cert_fingerprints":\["[0-9A-F:]\{95\}"' \
+grep -q '"package_name":"kz.aregoland.app","sha256_cert_fingerprints":\["[0-9A-F:]\{95\}"' <<<"$AL" \
   || { echo "aregoland.de/.well-known/assetlinks.json does not name kz.aregoland.app with a fingerprint"; exit 1; }
 echo "  ok: aregoland.de/.well-known/assetlinks.json names the KZ app"
 # 3480 (card 2.3.10): „Schreib uns“ — aregoland.eu/support and /hilfe

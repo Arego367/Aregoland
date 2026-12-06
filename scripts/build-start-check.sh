@@ -37,6 +37,19 @@ if ! node scripts/check-button-wrap.mjs > "$DATEN/button-wrap.log" 2>&1; then
   exit 1
 fi
 
+# 6005 — no early-quitting reader right of a pipe in a shell script
+# (`| grep -q`, `| head`): under pipefail the writer gets SIGPIPE (141) and a
+# hit reads as a miss, about 1 in 1500 runs. The guard stood only in
+# core-flows-gate.sh Phase 0 and ran nowhere after 2869; by 6.12 the form was
+# back in 105 lines of 38 scripts. Static text scan over `git ls-files`, ~2 s.
+schritt "guard: no early-quitting reader right of a pipe (tests/rohr-abbruch.sh)"
+if ! timeout -k 10s 120s bash tests/rohr-abbruch.sh > "$DATEN/rohr-abbruch.log" 2>&1; then
+  cat "$DATEN/rohr-abbruch.log"
+  schritt "RED — a shell script quits reading a pipe early; replacement forms at the top of tests/rohr-abbruch.sh."
+  rm -rf -- "${DATEN:?}"
+  exit 1
+fi
+
 # 5969 — an announcement that appears is announced (cards 0.1.13 / 0.1.64).
 # The live-region guard stood only in tests/core-flows-gate.sh Phase 0, which
 # left the landing path with 2869 — and 13 silent announcements landed
@@ -155,7 +168,7 @@ if ! BILD="$(node scripts/signaling-image-files.mjs 2>"$DATEN/image-files.err")"
   rm -rf -- "${DATEN:?}"
   exit 1
 fi
-EINSTIEG="$(printf '%s\n' "$BILD" | head -n 1)"
+EINSTIEG="$(sed -n 1p <<<"$BILD")"
 APP=$(mktemp -d signaling-server/.image-start-XXXXXX) || { rm -rf -- "${DATEN:?}"; exit 2; }
 trap 'rm -rf -- "${APP:?}"' EXIT
 printf '%s\n' "$BILD" | tail -n +2 | while IFS= read -r f; do cp -p -- "signaling-server/$f" "$APP/"; done

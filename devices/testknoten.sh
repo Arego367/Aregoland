@@ -135,15 +135,15 @@ wait_healthy() {
 	for _ in $(seq 1 30); do
 		sleep 2
 		log=$(journal "$ab")
-		if printf '%s' "$log" | grep -qE 'node_auth_error|aus dem Haus entfernt|ERR_MODULE_NOT_FOUND|Pflicht|gehören zusammen|muss eine'; then
-			printf '%s\n' "$log" | grep -m3 -E 'node_auth_error|aus dem Haus entfernt|ERR_MODULE_NOT_FOUND|Pflicht|gehören zusammen|muss eine'; return 1
+		if grep -qE 'node_auth_error|aus dem Haus entfernt|ERR_MODULE_NOT_FOUND|Pflicht|gehören zusammen|muss eine' <<<"$log"; then
+			grep -m3 -E 'node_auth_error|aus dem Haus entfernt|ERR_MODULE_NOT_FOUND|Pflicht|gehören zusammen|muss eine' <<<"$log"; return 1
 		fi
-		if printf '%s' "$log" | grep -qE '^ +[A-Z2-9]( [A-Z2-9])+ – [A-Z2-9]( [A-Z2-9])+ *$'; then
+		if grep -qE '^ +[A-Z2-9]( [A-Z2-9])+ – [A-Z2-9]( [A-Z2-9])+ *$' <<<"$log"; then
 			echo "healthy: unpaired, Code S shown (testknoten code)"; return 0
 		fi
-		if printf '%s' "$log" | grep -q 'node_auth_ok'; then
+		if grep -q 'node_auth_ok' <<<"$log"; then
 			sleep 3
-			if journal "$ab" | grep -q 'Haus-Leitung offen'; then
+			if grep -q 'Haus-Leitung offen' <<<"$(journal "$ab")"; then
 				echo "healthy: paired, at the server, house line: $(line_answer)"
 			else
 				echo "healthy: paired, at the server (house line not open yet: it opens with the house state)"
@@ -176,7 +176,7 @@ update)
 			|| { echo "testknoten: the archive of ${stand:0:9} is not loadable from Forgejo — nothing laid"; exit 1; }
 		mkdir -p "$tmp/q"
 		tar -xzf "$tmp/a.tgz" -C "$tmp/q" --no-same-owner --wildcards '*/daemon/*' '*/src/app/lib/core/wasm/*' '*/scripts/lay-node-program.sh'
-		q=$(find "$tmp/q" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+		q=$(find "$tmp/q" -mindepth 1 -maxdepth 1 -type d | sed -n 1p)
 		bash "$q/scripts/lay-node-program.sh" "$q" "$tmp/neu"
 		( cd "$tmp/neu" && npm ci --omit=dev --no-audit --no-fund --loglevel=error >"$tmp/npm.log" 2>&1 ) \
 			|| { echo "testknoten: npm ci failed:"; tail -n 5 "$tmp/npm.log"; exit 1; }
@@ -247,7 +247,7 @@ code-a)
 	printf '%s\n' "$2" | $S tee "$DATA/pair-code-a" >/dev/null; $S chown "$USR:$USR" "$DATA/pair-code-a"
 	for _ in $(seq 1 30); do
 		sleep 2
-		z=$(journal "$ab" | grep -m1 -E 'Knoten verbunden: |Gepairt als|Code stimmt nicht|Kein gültiger Code A|Bestätigen fehlgeschlagen' || true)
+		z=$(grep -m1 -E 'Knoten verbunden: |Gepairt als|Code stimmt nicht|Kein gültiger Code A|Bestätigen fehlgeschlagen' <<<"$(journal "$ab")" || true)
 		[ -n "$z" ] && { echo "$z"; exit 0; }
 	done
 	echo "no answer after 60 s:"; journal "$ab" | tail -n 5
@@ -267,7 +267,7 @@ tunnel)
 		kh=${3:-}
 		[ -f "$kh" ] && grep -q "^\[$TUNNEL_HOST\]:1612 ssh-ed25519 " "$kh" || { echo "testknoten: tunnel on <file with the line [$TUNNEL_HOST]:1612 ssh-ed25519 …>"; exit 2; }
 		$S test -f "$TUNNEL_DIR/tunnel_ed25519" || { echo "testknoten: tunnel key first"; exit 2; }
-		grep "^\[$TUNNEL_HOST\]:1612 ssh-ed25519 " "$kh" | head -n 1 | $S tee "$TUNNEL_DIR/known_hosts" >/dev/null
+		grep "^\[$TUNNEL_HOST\]:1612 ssh-ed25519 " "$kh" | sed -n 1p | $S tee "$TUNNEL_DIR/known_hosts" >/dev/null
 		$S chmod 644 "$TUNNEL_DIR/known_hosts"
 		$S tee "/etc/systemd/system/$TUNNEL_UNIT.service" >/dev/null <<EOF
 [Unit]

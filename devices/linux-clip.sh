@@ -137,7 +137,7 @@ front)
 	real_pids() {
 		local p
 		for p in $(pgrep -u "$(id -u)" 2>/dev/null); do
-			{ cat "/proc/$p/environ" 2>/dev/null || true; } | tr '\0' '\n' | grep -qx "APPIMAGE=$REAL" && echo "$p"
+			grep -qx "APPIMAGE=$REAL" <<<"$({ cat "/proc/$p/environ" 2>/dev/null || true; } | tr '\0' '\n')" && echo "$p"
 		done
 		return 0
 	}
@@ -178,11 +178,11 @@ front)
 	# Closed with X it lies hidden in the tray (close_to_tray): a second start of
 	# the same AppImage only knocks on the running one (single instance, port
 	# 47907), which shows its window itself and ends. xdotool cannot map it.
-	if xwininfo -id "$win" 2>/dev/null | grep -q 'IsUnMapped'; then
+	if grep -q 'IsUnMapped' <<<"$(xwininfo -id "$win" 2>/dev/null)"; then
 		setsid nohup "$REAL" >/dev/null 2>&1 </dev/null &
 		for _ in $(seq 1 15); do
 			sleep 1
-			xwininfo -id "$win" 2>/dev/null | grep -q 'IsViewable' && break
+			grep -q 'IsViewable' <<<"$(xwininfo -id "$win" 2>/dev/null)" && break
 		done
 	fi
 	for _ in 1 2 3; do

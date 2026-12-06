@@ -247,7 +247,7 @@ if [[ "${build_linux}" == true ]]; then
     probe_dir="$(mktemp -d)"
     ( cd "${probe_dir}" && "$img" --appimage-extract >/dev/null ) || fail "$(basename "$img") lässt sich nicht entpacken"
     root="${probe_dir}/squashfs-root"
-    wk="$(find "${root}/usr/lib" -maxdepth 2 -name 'libwebkit2gtk-4.1.so.0' | head -n 1)"
+    wk="$(find "${root}/usr/lib" -maxdepth 2 -name 'libwebkit2gtk-4.1.so.0' | sed -n 1p)"
     [[ -n "${wk}" ]] || fail "$(basename "$img"): kein libwebkit2gtk-4.1 im AppImage"
     # No `grep -q`: it quits at the first hit, strings dies of SIGPIPE, and
     # pipefail turns that into a fail although WebRTC is there (run 11424, 3461ds).

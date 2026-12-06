@@ -21,7 +21,7 @@ app=$HOME/Applications/aregoland-test.AppImage
 ours() {
 	local p
 	for p in $(pgrep -u "$(id -u)" 2>/dev/null); do
-		tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null | grep -qx "APPIMAGE=$app" && echo "$p"
+		grep -qx "APPIMAGE=$app" <<<"$(tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null)" && echo "$p"
 	done
 	pgrep -f "$app" 2>/dev/null
 }
@@ -43,8 +43,8 @@ if command -v pw-cli >/dev/null; then
 	mic='{ factory.name=support.null-audio-sink node.name=kz-mic node.description="KZ Testmikrofon" media.class=Audio/Source/Virtual audio.position=[FL FR] object.linger=true }'
 	conf=$HOME/.config/pipewire/pipewire.conf.d/kz-testmikrofon.conf
 	[ -f "$conf" ] || { mkdir -p "$(dirname "$conf")" && printf 'context.objects = [\n  { factory = adapter args = %s }\n]\n' "$mic" >"$conf"; }
-	pw-cli ls Node 2>/dev/null | grep -q 'node.name = "kz-mic"' || pw-cli create-node adapter "$mic" >/dev/null 2>&1
-	pw-cli ls Node 2>/dev/null | grep -q 'node.name = "kz-mic"' && echo "microphone: KZ Testmikrofon (virtual, silent)" || echo "microphone: the virtual one could not be made - calls cannot be answered here"
+	grep -q 'node.name = "kz-mic"' <<<"$(pw-cli ls Node 2>/dev/null)" || pw-cli create-node adapter "$mic" >/dev/null 2>&1
+	grep -q 'node.name = "kz-mic"' <<<"$(pw-cli ls Node 2>/dev/null)" && echo "microphone: KZ Testmikrofon (virtual, silent)" || echo "microphone: the virtual one could not be made - calls cannot be answered here"
 fi
 # 3702: after an hour and a half of the loop WebKit's web process aborted with
 # „Too many open files" at the soft limit of 1024 - the app gets the hard limit

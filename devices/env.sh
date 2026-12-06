@@ -9,7 +9,7 @@ for t in node npm xcodebuild xcrun adb java rustc cargo; do
 		case "$t" in
 			xcodebuild) echo "$t: $(xcodebuild -version | tr '\n' ' ')" ;;
 			xcrun | adb) echo "$t: $(command -v "$t")" ;;
-			*) echo "$t: $("$t" --version 2>&1 | head -1)" ;;
+			*) echo "$t: $("$t" --version 2>&1 | sed -n 1p)" ;;
 		esac
 	else
 		echo "$t: -"

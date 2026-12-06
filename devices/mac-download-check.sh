@@ -83,7 +83,7 @@ if [ -n "$pid" ]; then
 	if kill -0 "$pid" 2>/dev/null; then echo "running: pid $pid, still up after 8 s"; else echo "FAIL ended within 8 s"; fail=1; fi
 else
 	echo "FAIL no process"; fail=1
-	ps axo pid,command | grep '[A]regoland.app' | head
+	ps axo pid,command | grep '[A]regoland.app' | sed -n 1,10p
 fi
 # what syspolicyd said about the start
 log show --last 2m --style compact --predicate 'process == "syspolicyd" AND eventMessage CONTAINS "Aregoland"' 2>/dev/null | tail -10

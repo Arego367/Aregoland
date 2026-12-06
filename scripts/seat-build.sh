@@ -199,7 +199,7 @@ kind_android() {
 	# tauri.settings.gradle — the same order as android-release.sh.
 	( cd gen/android && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung :tauri-plugin-aregolandnative:pruefeAusfuellLogik :tauri-plugin-aregolandnative:pruefePasskeyLogik :tauri-plugin-aregolandnative:pruefeAnrufTor :tauri-plugin-aregolandnative:pruefeFotoAuswahl :tauri-plugin-aregolandnative:pruefeHandyGalerie :tauri-plugin-aregolandnative:pruefeTeilenEingang ) || return 1
 	local apk
-	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | head -n 1)
+	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | sed -n 1p)
 	[ -n "$apk" ] || { log "no APK under gen/android/app/build/outputs/apk"; return 1; }
 	node "$REPO_ROOT/scripts/check-store-shell.mjs" "$apk" || return 1
 	ablegen android "$apk" "aregoland-tauri-debug-$SHORT.apk"
@@ -214,7 +214,7 @@ kind_android_test() {
 	cargo tauri icon icons/icon.png || return 1
 	cargo tauri android build --apk --debug --target aarch64 --config tauri.android-test.conf.json || return 1
 	local apk
-	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | head -n 1)
+	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | sed -n 1p)
 	[ -n "$apk" ] || { log "no APK under gen/android/app/build/outputs/apk"; return 1; }
 	node "$REPO_ROOT/scripts/check-store-shell.mjs" "$apk" --test || return 1
 	ablegen android-test "$apk" "aregoland-test-tauri-debug-$SHORT.apk"
@@ -230,7 +230,7 @@ kind_android_test() {
 		log "android-test: the x86_64 APK did not build — only the aarch64 one is laid"
 		return 0
 	fi
-	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | head -n 1)
+	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | sed -n 1p)
 	[ -n "$apk" ] || { log "android-test: no x86_64 APK under gen/android/app/build/outputs/apk — only the aarch64 one is laid"; return 0; }
 	node "$REPO_ROOT/scripts/check-store-shell.mjs" "$apk" --test || return 1
 	ablegen android-test "$apk" "aregoland-test-tauri-debug-x86_64-$SHORT.apk"
@@ -262,7 +262,7 @@ kind_windows() {
 	rm -f target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
 	cargo tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc --config "$ohne_updater" || return 1
 	local f
-	f=$(ls target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe 2>/dev/null | head -n 1)
+	f=$(ls target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe 2>/dev/null | sed -n 1p)
 	[ -n "$f" ] || { log "no *-setup.exe under target/x86_64-pc-windows-msvc/release/bundle/nsis"; return 1; }
 	node "$REPO_ROOT/scripts/check-store-shell.mjs" target/x86_64-pc-windows-msvc/release/aregoland-desktop.exe || return 1
 	ablegen windows "$f" "aregoland-windows-$SHORT-setup.exe"
@@ -275,7 +275,7 @@ kind_windows_test() {
 	rm -f target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
 	cargo tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc --config tauri.test.conf.json || return 1
 	local f
-	f=$(ls target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe 2>/dev/null | head -n 1)
+	f=$(ls target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe 2>/dev/null | sed -n 1p)
 	[ -n "$f" ] || { log "no *-setup.exe under target/x86_64-pc-windows-msvc/release/bundle/nsis"; return 1; }
 	node "$REPO_ROOT/scripts/check-store-shell.mjs" target/x86_64-pc-windows-msvc/release/aregoland-desktop.exe --test || return 1
 	ablegen windows-test "$f" "aregoland-test-windows-$SHORT-setup.exe"
@@ -317,7 +317,7 @@ kind_linux() {
 	rm -f target/release/bundle/appimage/*.AppImage
 	cargo tauri build --bundles appimage --config "$ohne_updater" || return 1
 	local f
-	f=$(ls target/release/bundle/appimage/*.AppImage 2>/dev/null | head -n 1)
+	f=$(ls target/release/bundle/appimage/*.AppImage 2>/dev/null | sed -n 1p)
 	[ -n "$f" ] || { log "no AppImage under target/release/bundle/appimage"; return 1; }
 	node "$REPO_ROOT/scripts/check-store-shell.mjs" target/release/aregoland-desktop || return 1
 	ablegen linux "$f" "aregoland-linux-$SHORT.AppImage"
@@ -330,7 +330,7 @@ kind_linux_test() {
 	rm -f target/release/bundle/appimage/*.AppImage
 	cargo tauri build --bundles appimage --config tauri.test.conf.json || return 1
 	local f
-	f=$(ls target/release/bundle/appimage/*.AppImage 2>/dev/null | head -n 1)
+	f=$(ls target/release/bundle/appimage/*.AppImage 2>/dev/null | sed -n 1p)
 	[ -n "$f" ] || { log "no AppImage under target/release/bundle/appimage"; return 1; }
 	node "$REPO_ROOT/scripts/check-store-shell.mjs" target/release/aregoland-desktop --test || return 1
 	ablegen linux-test "$f" "aregoland-test-linux-$SHORT.AppImage"

@@ -74,7 +74,10 @@ seq 1 400000 | sed -n 1p >/dev/null || rc=$?
   echo "rohr-abbruch ROT: die Ersatzform (sed -n 1p) endet mit $rc statt 0"; exit 1; }
 
 # ── 2. Das Muster ────────────────────────────────────────────────────────────
-MUSTER='(^|[^|])\|[[:space:]]*(head([[:space:]]|$)|grep([[:space:]][^|]*)?[[:space:]](-[A-Za-z]*[qmlL]|--(quiet|silent|max-count|files-with)))'
+# Die Optionen von grep reichen bis zum naechsten `|`, `;` oder `&` — nicht
+# darueber hinaus: sonst lief die Suche aus einem `echo "… | grep $p:"` in den
+# naechsten Befehl und hielt dessen `ss -lun` fuer grep -l (6005, nest-lab.sh).
+MUSTER='(^|[^|])\|[[:space:]]*(head([[:space:]]|$)|grep([[:space:]][^|;&]*)?[[:space:]](-[A-Za-z]*[qmlL]|--(quiet|silent|max-count|files-with)))'
 # Rot: genau die Formen, die hier am 16.09.2026 wirklich standen.
 ROT=(
   'if ! pveam list local | grep -q "$TEMPLATE"; then'
@@ -103,6 +106,7 @@ GRUEN=(
   "grep -nE 'a|b' datei"
   'a || head -1 datei'
   'head -1 datei'
+  'echo "— ss -lun | grep $p:"; $S ss -lun | grep -w -- "$p" || echo "x"'
 )
 for z in "${ROT[@]}"; do
   grep -qE "$MUSTER" <<<"$z" || { echo "rohr-abbruch ROT: das Muster uebersieht: $z"; exit 1; }

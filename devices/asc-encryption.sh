@@ -9,5 +9,5 @@
 set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 export ASC_KEY_FILE ASC_KEY_ID ASC_ISSUER_ID
-DOC=$(ls "$HOME"/kz/anssi-attestation-*.pdf 2>/dev/null | head -1 || true)
+DOC=$(ls "$HOME"/kz/anssi-attestation-*.pdf 2>/dev/null | sed -n 1p || true)
 python3 "$KZ_SRC/devices/asc-encryption.py" "${1:-status}" "$DOC"

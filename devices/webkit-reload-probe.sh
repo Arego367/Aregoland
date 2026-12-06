@@ -21,7 +21,7 @@ profile=${1:-}
 url=${2:-https://app.aregoland.eu/}
 mode=${3:-}
 if [ -z "$profile" ]; then
-	profile=$(find "$HOME/kz-testkonten" -maxdepth 2 -type d -iname '*webkit*' 2>/dev/null | grep -iv webkit2 | head -1)
+	profile=$(find "$HOME/kz-testkonten" -maxdepth 2 -type d -iname '*webkit*' 2>/dev/null | grep -iv webkit2 | sed -n 1p)
 fi
 [ -d "$profile" ] || { echo "no WebKit profile found (give the profile dir as the first argument):"; ls -la "$HOME/kz-testkonten" 2>&1; exit 2; }
 echo "profile: $profile"

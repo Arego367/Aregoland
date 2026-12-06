@@ -33,7 +33,7 @@ S="sudo -n"
 
 health() { curl -s -m 5 "http://127.0.0.1:$PORT/nest/health" 2>/dev/null || echo "(port $PORT answers nothing)"; }
 # Paired = the daemon holds an account secret; the pairing log says so at its end.
-paired() { $S grep -q "Kopplung abgeschlossen" "$PAIRLOG" 2>/dev/null || $S journalctl -u "$UNIT" --no-pager 2>/dev/null | grep -q "Schon gekoppelt\|Speicher-Gerät des Kontos"; }
+paired() { $S grep -q "Kopplung abgeschlossen" "$PAIRLOG" 2>/dev/null || grep -q "Schon gekoppelt\|Speicher-Gerät des Kontos" <<<"$($S journalctl -u "$UNIT" --no-pager 2>/dev/null)"; }
 
 case "${1:-status}" in
 install)

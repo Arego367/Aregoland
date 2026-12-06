@@ -247,7 +247,7 @@ HEALTH_WAIT="${AREGOLAND_SIGNALING_HEALTH_WAIT:-60}"
 healthy() {
   local port="$1" i
   for ((i = 0; i < HEALTH_WAIT; i += 2)); do
-    if curl -sf --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"status":"ok"'; then
+    if grep -q '"status":"ok"' <<<"$(curl -sf --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null)"; then
       return 0
     fi
     sleep 2

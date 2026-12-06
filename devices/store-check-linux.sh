@@ -21,7 +21,7 @@ log=$HOME/Applications/aregoland-check.log
 ours() {
 	local p
 	for p in $(pgrep -u "$(id -u)" 2>/dev/null); do
-		tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null | grep -qx "APPIMAGE=$app" && echo "$p"
+		grep -qx "APPIMAGE=$app" <<<"$(tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null)" && echo "$p"
 	done
 	pgrep -f "$app" 2>/dev/null
 }

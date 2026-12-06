@@ -16,7 +16,7 @@ log=$HOME/Applications/aregoland-test.log
 export DISPLAY=${DISPLAY:-:0}
 pids=$(for p in $(pgrep -u "$(id -u)" 2>/dev/null); do
 	[ -r "/proc/$p/environ" ] || continue
-	tr '\0' '\n' 2>/dev/null <"/proc/$p/environ" | grep -qx "APPIMAGE=$app" && echo "$p"
+	grep -qx "APPIMAGE=$app" <<<"$(tr '\0' '\n' 2>/dev/null <"/proc/$p/environ")" && echo "$p"
 done | sort -u)
 if [ -n "$pids" ]; then
 	echo "test app runs:"
@@ -24,7 +24,7 @@ if [ -n "$pids" ]; then
 	for p in $pids; do
 		echo "pid $p: $(ls /proc/$p/fd 2>/dev/null | wc -l) open files, limit $(awk '/Max open files/{print $4"/"$5}' /proc/$p/limits 2>/dev/null)"
 		# what they are (3702m): sockets, pipes, eventfds, memfds, files by path
-		for f in /proc/$p/fd/*; do readlink "$f" 2>/dev/null; done | sed -E 's/\[[0-9]+\]$//; s#^/memfd:.*#memfd#; s#^/dev/shm/.*#/dev/shm/*#; s#^(/tmp/[^/]*).*#\1/*#' | sort | uniq -c | sort -rn | head -8 | sed 's/^/    /'
+		for f in /proc/$p/fd/*; do readlink "$f" 2>/dev/null; done | sed -E 's/\[[0-9]+\]$//; s#^/memfd:.*#memfd#; s#^/dev/shm/.*#/dev/shm/*#; s#^(/tmp/[^/]*).*#\1/*#' | sort | uniq -c | sort -rn | sed -n 1,8p | sed 's/^/    /'
 	done
 else
 	echo "test app does NOT run"
@@ -36,8 +36,8 @@ tail -60 "$log" 2>/dev/null | cut -c1-300
 # 3702m: a call needs a microphone - the VM has no sound card
 echo "--- audio sources"
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
-if command -v pw-cli >/dev/null; then pw-cli ls Node 2>&1 | grep -E 'node.name|media.class' | paste - - | grep 'Audio/Source' | head -8
-elif command -v pactl >/dev/null; then pactl list short sources 2>&1 | head -8
+if command -v pw-cli >/dev/null; then pw-cli ls Node 2>&1 | grep -E 'node.name|media.class' | paste - - | grep 'Audio/Source' | sed -n 1,8p
+elif command -v pactl >/dev/null; then pactl list short sources 2>&1 | sed -n 1,8p
 else echo "neither pw-cli nor pactl"; fi
 echo "--- screen"
 if command -v gnome-screenshot >/dev/null && gnome-screenshot -f "$KZ_RESULT/screen.png" 2>/dev/null; then echo "screenshot: screen.png"

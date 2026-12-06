@@ -1120,7 +1120,7 @@ if [[ -n "$LINE_URL" ]]; then
   LINE_HTTPS="https://${LINE_URL#wss://}/house-line"
   LINE_OK=0
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if curl -fsS --max-time 5 "$LINE_HTTPS" 2>/dev/null | grep -q '"aregoland-house-line"'; then LINE_OK=1; break; fi
+    if grep -q '"aregoland-house-line"' <<<"$(curl -fsS --max-time 5 "$LINE_HTTPS" 2>/dev/null)"; then LINE_OK=1; break; fi
     sleep 1
   done
   if [[ "$LINE_OK" -eq 1 ]]; then

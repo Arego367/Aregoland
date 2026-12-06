@@ -108,7 +108,7 @@ say() {
 
 # The test app's process id (its executable inside AregolandTest.app).
 app_pid() {
-	pgrep -f '/AregolandTest\.app/Contents/MacOS/AregolandTest$' | head -1
+	pgrep -f '/AregolandTest\.app/Contents/MacOS/AregolandTest$' | sed -n 1p
 }
 
 # The WebKit network process serving the container $1 (default the test app):
@@ -159,7 +159,7 @@ refusals() {
 
 # 4910: Safari's own process (the browser, not one of its helpers).
 safari_pid() {
-	pgrep -f '/Safari\.app/Contents/MacOS/Safari$' | head -1
+	pgrep -f '/Safari\.app/Contents/MacOS/Safari$' | sed -n 1p
 }
 
 # 4910: Safari ended and started anew; $1 its network process, $2 says why.
@@ -265,7 +265,7 @@ EOF
 			launchctl bootout "$domain/$LABEL" 2>/dev/null
 			if launchctl bootstrap "$domain" "$PLIST" 2>&1; then
 				echo "mac-app-keeper: loaded in $domain"
-				launchctl print "$domain/$LABEL" 2>&1 | grep -E 'state|run interval|program' | head -5
+				launchctl print "$domain/$LABEL" 2>&1 | grep -E 'state|run interval|program' | sed -n 1,5p
 				say "installed ($domain)"
 				exit 0
 			fi
@@ -299,7 +299,7 @@ EOF
 		if [ -n "$net" ]; then echo "Safari's network process $net: $(refusals "$net") refused flows in the last 10 minutes (bound $BOUND)"
 		else echo "no network process of Safari"; fi
 		# 4670: a closed lid cuts the built-in microphone off — every call's capture waits 10 s
-		if ioreg -r -k AppleClamshellState -d 4 2>/dev/null | grep -q '"AppleClamshellState" = Yes'; then
+		if grep -q '"AppleClamshellState" = Yes' <<<"$(ioreg -r -k AppleClamshellState -d 4 2>/dev/null)"; then
 			echo "lid: CLOSED — the built-in microphone is cut off; every call start holds the test app's page 10 s (4670); a person opens it, then sudo killall coreaudiod (on the Mac) and a renew"
 		else echo "lid: open"; fi
 		exit 0

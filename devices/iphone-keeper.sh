@@ -131,7 +131,7 @@ older() {
 
 case "${1:-}" in
 	count | renew-net)
-		udid=$(idevice_id -l 2>/dev/null | head -1)
+		udid=$(idevice_id -l 2>/dev/null | sed -n 1p)
 		[ -n "$udid" ] || { echo "no iPhone on the cable"; exit 2; }
 		net=$(net_pid "$(xcrun devicectl device info processes --device "$udid" 2>/dev/null)")
 		[ -n "$net" ] || { echo "no WebKit network process on the iPhone"; exit 0; }
@@ -167,7 +167,7 @@ EOF
 			launchctl bootout "$domain/$LABEL" 2>/dev/null
 			if launchctl bootstrap "$domain" "$PLIST" 2>&1; then
 				echo "iphone-keeper: loaded in $domain"
-				launchctl print "$domain/$LABEL" 2>&1 | grep -E 'state|run interval|program' | head -5
+				launchctl print "$domain/$LABEL" 2>&1 | grep -E 'state|run interval|program' | sed -n 1,5p
 				say "installed ($domain)"
 				exec /bin/bash "$BASE/iphone-keeper.sh"
 			fi
@@ -194,7 +194,7 @@ if [ -n "$walk_until" ] && [ "$(date +%s)" -lt "$walk_until" ]; then
 	say "walk in the real app until $(date -r "$walk_until" '+%H:%M:%S') — nothing started"
 	exit 0
 fi
-udid=$(idevice_id -l 2>/dev/null | head -1)
+udid=$(idevice_id -l 2>/dev/null | sed -n 1p)
 [ -n "$udid" ] || { say "no iPhone on the cable"; exit 0; }
 procs=$(xcrun devicectl device info processes --device "$udid" 2>/dev/null)
 springboard=$(printf '%s\n' "$procs" | awk '/\/SpringBoard\.app\/SpringBoard *$/ { print $1; exit }')

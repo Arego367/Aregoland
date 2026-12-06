@@ -9,7 +9,7 @@
 set -uo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 set +e
-if [ $# -eq 0 ]; then notary history 2>&1 | head -40; exit 0; fi
+if [ $# -eq 0 ]; then notary history 2>&1 | sed -n 1,40p; exit 0; fi
 if [ $# -ge 2 ] && ! ls "$NOTARY/$1"/* >/dev/null 2>&1; then
 	case "$2" in "$HOME"/kz/runs/*.dmg) mkdir -p "$NOTARY/$1" && cp "$2" "$NOTARY/$1/" ;; *) echo "only a .dmg under ~/kz/runs"; exit 2 ;; esac
 fi

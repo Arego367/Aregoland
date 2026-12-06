@@ -62,7 +62,7 @@ last_start_line() { local n; n=$(grep -n "^KZNEST start" "$LOG" 2>/dev/null | ta
 # what the newest start wrote
 since_start() { sed -n "$(last_start_line),\$p" "$LOG" 2>/dev/null; }
 # paired: the newest start found the pairing, or made it and runs the Nest now
-paired() { since_start | grep -qE "Gekoppelt als|Schon gekoppelt"; }
+paired() { grep -qE "Gekoppelt als|Schon gekoppelt" <<<"$(since_start)"; }
 
 # Installing node@22 can upgrade a library the Mac's default node links
 # (03.11.2026: simdjson → node 26 died at start with „Library not loaded:
@@ -160,7 +160,7 @@ app)
 	open -n "$APP"
 	sleep 5
 	echo "started: $APP ($(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>/dev/null), built $(stat -f '%Sm' "$APP/Contents/MacOS/Aregoland"))"
-	pgrep -fl "$APP/Contents/MacOS" | head -2
+	pgrep -fl "$APP/Contents/MacOS" | sed -n 1,2p
 	;;
 code)
 	[ -f "$PLIST" ] || { echo "error: no test Nest — nest-local install first"; exit 2; }
@@ -168,12 +168,12 @@ code)
 	start=$(grep "^KZNEST start" "$LOG" 2>/dev/null | tail -1 | awk '{print $3}')
 	now=$(date +%s)
 	# Code S lives 5 minutes: one older than 4 is replaced by a fresh start
-	if [ -z "$start" ] || [ $((now - start)) -gt 240 ] || ! since_start | grep -q "Code S hinterlegt"; then
+	if [ -z "$start" ] || [ $((now - start)) -gt 240 ] || ! grep -q "Code S hinterlegt" <<<"$(since_start)"; then
 		echo "fresh code (the last one is older than 4 minutes or missing)"
 		launchctl kickstart -k "gui/$uid/$LABEL"
 		for _ in $(seq 1 30); do
 			sleep 2
-			since_start | grep -q "Code S hinterlegt" && break
+			grep -q "Code S hinterlegt" <<<"$(since_start)" && break
 		done
 	fi
 	block=$(since_start)
@@ -217,7 +217,7 @@ status)
 	# its connections, also those closed in the last ~30 s (TIME_WAIT); the
 	# listener and the health probe just above count too
 	echo "— connections on $PORT:"
-	netstat -an -p tcp 2>/dev/null | grep "127.0.0.1.$PORT " | head -12
+	netstat -an -p tcp 2>/dev/null | grep "127.0.0.1.$PORT " | sed -n 1,12p
 	# who refused the page's call, if one did: WebKit (mixed content) or the
 	# app's App Transport Security — both say so in the system log
 	echo "— refusals of the last 10 minutes (system log):"

@@ -31,10 +31,10 @@ for a in json.load(sys.stdin).get("assets", []):
 	curl -fsSL -o "$KZ_SRC/artifacts/$(basename "$url")" "$url" || { echo "download failed"; exit 1; }
 fi
 if [ "$want" = test ]; then
-	f=$(ls "$KZ_SRC"/artifacts/aregoland-test-*.AppImage 2>/dev/null | head -n 1)
+	f=$(ls "$KZ_SRC"/artifacts/aregoland-test-*.AppImage 2>/dev/null | sed -n 1p)
 	target=$HOME/Applications/aregoland-test.AppImage
 else
-	f=$(ls "$KZ_SRC"/artifacts/*.AppImage 2>/dev/null | grep -v '/aregoland-test-' | head -n 1)
+	f=$(ls "$KZ_SRC"/artifacts/*.AppImage 2>/dev/null | grep -v '/aregoland-test-' | sed -n 1p)
 	target=$HOME/Applications/aregoland-check.AppImage
 fi
 [ -n "$f" ] || { echo "no $want AppImage: give the run number, or send a folder with artifacts/*.AppImage"; exit 2; }

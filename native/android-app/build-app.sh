@@ -46,7 +46,7 @@ java_full="$("${JAVA_HOME}/bin/java" -version 2>&1 | sed -n 1p | sed -E 's/.*ver
 # ── Gradle ≥ 8.13 ────────────────────────────────────────────────────────────
 GRADLE_PIN=8.14.3
 GRADLE_SHA=bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531
-new_enough() { [[ "$(printf '%s\n8.13\n' "$1" | sort -V | head -n 1)" == "8.13" ]]; }
+new_enough() { [[ "$(printf '%s\n8.13\n' "$1" | sort -V | sed -n 1p)" == "8.13" ]]; }
 if [[ -z "${GRADLE_BIN:-}" ]]; then
   for g in $(ls -d "${HOME}"/.gradle/wrapper/dists/gradle-8.*-bin/*/gradle-8.*/bin/gradle 2>/dev/null | sort -V -r); do
     v="$(sed -E 's|.*/gradle-([0-9.]+)/bin/gradle$|\1|' <<<"$g")"

@@ -10,7 +10,7 @@
 set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 signing_keychain
-if security find-identity -v -p codesigning | grep -q 'Developer ID Application'; then
+if grep -q 'Developer ID Application' <<<"$(security find-identity -v -p codesigning)"; then
 	echo "a Developer ID identity is already in the keychain — nothing to do"; exit 0
 fi
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"; restore_default_keychain' EXIT

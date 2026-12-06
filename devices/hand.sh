@@ -48,11 +48,11 @@ case "${1:-}" in
 			# (a bundle still being written has no Info.plist yet)
 			[ -f "$r/Info.plist" ] || r=$(for b in $(ls -dt "$HOME"/Library/Developer/Xcode/DerivedData/Aregoland-*/Logs/Test/Test-AregolandHand-*.xcresult 2>/dev/null); do
 				[ -f "$b/Info.plist" ] && { echo "$b"; break; }; done)
-			[ -n "$r" ] && [ -f "$r/Info.plist" ] && { echo "— $d: $(basename "$r")"; xcrun xcresulttool get test-results summary --path "$r" 2>&1 | head -c 4000; echo; }
+			[ -n "$r" ] && [ -f "$r/Info.plist" ] && { echo "— $d: $(basename "$r")"; xcrun xcresulttool get test-results summary --path "$r" 2>&1 | { head -c 4000; cat >/dev/null; }; echo; }
 		done
 		# what the iPhone itself says about the runner: its crash and jetsam
 		# reports of the last day (the phone's clock), kept on the phone
-		udid=$(idevice_id -l 2>/dev/null | head -1)
+		udid=$(idevice_id -l 2>/dev/null | sed -n 1p)
 		if [ -n "$udid" ]; then
 			rep=$KZ_RESULT/iphone-reports
 			mkdir -p "$rep"
