@@ -24,6 +24,14 @@
 # does not get past it - 2.12.2026 kind stood silent 15:04-16:29 UTC behind
 # one while the keeper launched twice in vain. So the keeper presses the
 # dialog's close button (android:id/aerr_close) first, then launches.
+# 5965: a test app that has no activity left at all was ENDED, not set aside
+# (a Play Store update of Android System WebView stops every app using it:
+# events log "am_kill ... eu.aregoland.app.test ... stop com.google.android.
+# webview due to installPackageLI", then "proc died without state saved"; the
+# real app below it comes to the front). 22.11 and 6.12.2026 kind then stood
+# silent 24 min until the silence bound ran out. Such a test app is launched
+# in the next round, without waiting for $SilentMin minutes of silence - the
+# job and hand checks still go first.
 #
 #   kz-device laptop start <folder> galaxy-keeper install   lays this file as
 #       C:\kz\galaxy-keeper.ps1 with the task KZ-Galaxy-Keeper and runs one round
@@ -76,6 +84,14 @@ function Silent-Min {
 		return [int][Math]::Floor(((Get-Date).ToUniversalTime() - $last).TotalMinutes)
 	} catch { return $null }
 }
+# 5965: whether the test app still has an activity in any task (`dumpsys
+# activity activities` lists it as ActivityRecord{... eu.aregoland.app.test/
+# .MainActivity t<task>} - only a live record, not a task's intent or a recent);
+# $false = it was ended (WebView update, crash, low memory), not set aside
+function Has-Activity {
+	$a = Adb shell dumpsys activity activities
+	return $a -match ('ActivityRecord\{[^}]*' + [regex]::Escape($Package) + '/')
+}
 function Age-Min([string]$file) {
 	if (-not (Test-Path $file)) { return [int]::MaxValue }
 	return [int][Math]::Floor(((Get-Date) - (Get-Item $file).LastWriteTime).TotalMinutes)
@@ -99,6 +115,7 @@ switch ($Mode) {
 		"task $Task : $(if ($LASTEXITCODE -eq 0) { 'laid' } else { 'missing' })"
 		"$Role silent: $(Silent-Min) min (bound $SilentMin)"
 		"front on $Serial : $(if ($adb) { Front-Pkg } else { 'no adb' })"
+		"test app has an activity: $(if ($adb) { Has-Activity } else { 'no adb' }) (none = launched without the silence bound)"
 		"ANR dialog of the test app: $(if ($adb -and ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package)))) { 'yes' } else { 'no' })"
 		"job running: $(Test-Path $RunnerCurrent); last hand command: $(Age-Min $HandLog) min ago (quiet bound $HandQuietMin)"
 		"last launch by the keeper: $(Age-Min $Started) min ago (bound $BoundMin)"
@@ -116,10 +133,11 @@ if ((Age-Min $HandLog) -lt $HandQuietMin) { exit 0 }
 if (-not $adb) { Say 'no adb'; exit 0 }
 $state = (& $adb -s $Serial get-state 2>&1 | Out-String).Trim()
 if ($state -ne 'device') { Say "$Serial not on adb: $state"; exit 0 }
-$silent = Silent-Min
-if ($null -eq $silent -or $silent -lt $SilentMin) { exit 0 }
 $front = Front-Pkg
 if ($front -eq $Package) { exit 0 }
+$silent = Silent-Min
+$ended = -not (Has-Activity)
+if (-not $ended -and ($null -eq $silent -or $silent -lt $SilentMin)) { exit 0 }
 if ((Age-Min $Started) -lt $BoundMin) { exit 0 }
 $power = Adb shell dumpsys power
 if ($power -match 'mWakefulness=(Asleep|Dozing)') { Adb shell input keyevent 224 | Out-Null; Start-Sleep -Seconds 2 }
@@ -140,5 +158,5 @@ Adb shell monkey -p $Package -c android.intent.category.LAUNCHER 1 | Out-Null
 Set-Content -Path $Started -Value (Get-Date -Format s) -Encoding ASCII
 Start-Sleep -Seconds 6
 $now = Front-Pkg
-Say "$Role silent $silent min, front was $(if ($front) { $front } else { 'none' }) - launched ${Package}$anr, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
+Say "$Role silent $silent min$(if ($ended) { ', test app ended (no activity)' }), front was $(if ($front) { $front } else { 'none' }) - launched ${Package}$anr, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
 exit 0
