@@ -8,7 +8,22 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import eu.aregoland.app.account.DeviceKeys
+import eu.aregoland.app.account.FirstRunState
+import eu.aregoland.app.account.OwnAccount
+import eu.aregoland.app.account.OwnLevel
+import eu.aregoland.app.core.CoreHost
 import eu.aregoland.app.core.CoreSession
+import eu.aregoland.app.system.HardwareKeyStore
+import eu.aregoland.app.ui.onboarding.FirstRun
+import eu.aregoland.app.ui.onboarding.LevelStep
+import eu.aregoland.core.AppCore
+import eu.aregoland.core.ServerLine
 import eu.aregoland.app.system.RootDetector
 import eu.aregoland.app.ui.gallery.Gallery
 import eu.aregoland.app.ui.start.StartScreen
@@ -21,8 +36,9 @@ import eu.aregoland.app.ui.theme.AregolandTheme
  * app's rule): a short notice, app.aregoland.eu in the browser, the activity
  * ends — before the core is opened, so nothing of the account is read there.
  * Otherwise the core opens (CoreSession, 4076b) under the start screen
- * (4076c); once it is open, the app shows the building-block gallery until the
- * sign-in (4076d) and the dashboard (4076e) are built on the core.
+ * (4076c); once it is open, the first run (card 2 2.4.13a, cover 4476ar)
+ * stands until the onboarding marker is kept, then the building-block gallery
+ * until the dashboard (4076e) is built on the core.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,9 +56,33 @@ class MainActivity : ComponentActivity() {
                     onRetry = { CoreSession.retry(this) },
                     onWipe = { CoreSession.wipe(this) },
                 ) {
-                    Gallery()
+                    (CoreSession.state as? CoreHost.CoreStart.Open)?.let { AppEntry(it.core, CoreSession.world(this)) }
                 }
             }
+        }
+    }
+
+    /**
+     * The first run while the onboarding marker is not kept (read once when the
+     * core is open), then the gallery. Door A and the level step talk to the
+     * world's server through the core's line, signed by the hardware key.
+     */
+    @Composable
+    private fun AppEntry(core: AppCore, world: CoreHost.World) {
+        val firstRun = remember(core) { FirstRunState(core) }
+        var done by remember(core) { mutableStateOf(firstRun.onboardingDone()) }
+        if (done) {
+            Gallery()
+            return
+        }
+        val keys = remember(core) { DeviceKeys(core, world, HardwareKeyStore) }
+        val line = remember(core) { ServerLine.open(world.server) }
+        FirstRun(
+            state = firstRun,
+            createAccount = { OwnAccount(core, keys, line).create("") },
+            onComplete = { done = true },
+        ) { onDone ->
+            LevelStep(remember(core) { OwnLevel(core, keys, line) }, onDone)
         }
     }
 

@@ -27,7 +27,8 @@ object CoreSession {
 
     private var opening = false
 
-    private fun world(app: Context): CoreHost.World = when (val w = app.getString(R.string.aregoland_core_world)) {
+    /** The world this build opens (debug: test, store build: real). */
+    fun world(app: Context): CoreHost.World = when (val w = app.getString(R.string.aregoland_core_world)) {
         CoreHost.World.REAL.wire -> CoreHost.World.REAL
         CoreHost.World.TEST.wire -> CoreHost.World.TEST
         else -> error("aregoland_core_world is \"$w\"")

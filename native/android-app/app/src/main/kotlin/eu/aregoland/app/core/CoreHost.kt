@@ -35,7 +35,11 @@ object CoreHost {
         class Failed(val detail: String) : CoreStart
     }
 
-    enum class World(val wire: String) { REAL("real"), TEST("test") }
+    /** The world and its server (core/src/world.rs): live app.aregoland.eu, the test devices dev.aregoland.eu. */
+    enum class World(val wire: String, val server: String) {
+        REAL("real", "https://app.aregoland.eu"),
+        TEST("test", "https://dev.aregoland.eu"),
+    }
 
     private val PROFILE_ID = Regex("^[A-Za-z0-9_-]+$")
 
