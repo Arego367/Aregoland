@@ -1,0 +1,126 @@
+package eu.aregoland.app.ui.dashboard
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import eu.aregoland.app.dashboard.DashboardTiles
+
+/*
+ * The app's places after the first run (card 3, cover 4477f): the start page
+ * at the bottom and above it what was opened from it — a module tile, an
+ * avatar-menu entry, the weather. Back (the header's arrow and the system's
+ * back) takes the top page off; on the start page the system's back leaves
+ * the app as usual. The stack is kept over a rotation (rememberSaveable).
+ *
+ * Until a module's screen is native its place shows the placeholder page
+ * (designer order 4477i); a later slice puts its screen into [PlaceView]
+ * without touching the stack.
+ */
+
+/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`. */
+sealed interface Place {
+    val key: String
+
+    data class Module(val id: String) : Place {
+        override val key get() = "module:$id"
+    }
+
+    data class Menu(val entry: MenuEntry) : Place {
+        override val key get() = "menu:${entry.name}"
+    }
+
+    data object Weather : Place {
+        override val key get() = "weather"
+    }
+
+    companion object {
+        /** The place behind a saved key; null for a key no place has (an older app's). */
+        fun of(key: String): Place? = when {
+            key == "weather" -> Weather
+            key.startsWith("module:") -> key.removePrefix("module:").takeIf { it in TILE_NAMES }?.let(::Module)
+            key.startsWith("menu:") -> MenuEntry.entries.firstOrNull { it.name == key.removePrefix("menu:") }?.let(::Menu)
+            else -> null
+        }
+    }
+}
+
+/** The back stack above the start page: plain rules, so the JVM tests check them without a screen. */
+class PlaceStack(keys: List<String> = emptyList()) {
+    private val places = keys.mapNotNull(Place::of).toMutableList()
+
+    val top: Place? get() = places.lastOrNull()
+    val keys: List<String> get() = places.map { it.key }
+
+    fun open(place: Place) {
+        // The same place twice in a row would need two backs to leave it.
+        if (places.lastOrNull() != place) places += place
+    }
+
+    /** Takes the top page off; false on the start page (the system's back then leaves the app). */
+    fun back(): Boolean = places.removeLastOrNull() != null
+
+    /**
+     * Drops every module place whose tile the gate no longer shows (a level
+     * drop, the world switched off, the last house left) — the web's
+     * `isTileReachable` for an open screen. True when something was dropped.
+     */
+    fun dropUnreachable(shown: (String) -> Boolean): Boolean = places.removeAll { it is Place.Module && !shown(it.id) }
+}
+
+@Composable
+fun AppHome(model: DashboardTiles) {
+    var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val stack = remember { PlaceStack(saved) }
+    fun keep() {
+        saved = stack.keys
+    }
+
+    // A change of level, guardian switch or house may close an open module place.
+    var tick by remember { mutableIntStateOf(0) }
+    DisposableEffect(model) {
+        val stop = model.subscribe { tick++ }
+        onDispose { stop() }
+    }
+    LaunchedEffect(tick, saved) {
+        val inputs = model.gateInputs()
+        if (stack.dropUnreachable { model.tileShown(it, inputs) }) keep()
+    }
+
+    BackHandler(enabled = saved.isNotEmpty()) {
+        stack.back()
+        keep()
+    }
+    val open = { place: Place ->
+        stack.open(place)
+        keep()
+    }
+    val onMenu = { entry: MenuEntry -> open(Place.Menu(entry)) }
+
+    when (val top = saved.lastOrNull()?.let(Place::of)) {
+        null -> DashboardHome(
+            model = model,
+            onTile = { open(Place.Module(it)) },
+            onMenu = onMenu,
+            onWeather = { open(Place.Weather) },
+        )
+        else -> PlaceView(top, onBack = { stack.back(); keep() }, onMenu = onMenu)
+    }
+}
+
+/** What stands on a place: today always the placeholder page. */
+@Composable
+private fun PlaceView(place: Place, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    val page = when (place) {
+        is Place.Module -> placeholderFor(place.id)
+        is Place.Menu -> placeholderFor(place.entry)
+        Place.Weather -> weatherPlaceholder()
+    }
+    ModulePlaceholderScreen(page, onBack, onMenu)
+}

@@ -76,7 +76,7 @@ enum class MenuEntry(@StringRes val label: Int, @DrawableRes val glyph: Int) {
 }
 
 /** A tile's default name and glyph (DashboardScreen.tsx TILE_CATALOG). */
-private val TILE_NAMES: Map<String, Int> = mapOf(
+internal val TILE_NAMES: Map<String, Int> = mapOf(
     "menschen" to R.string.dashboard__menschen,
     "calendar" to R.string.dashboard__calendar,
     "cooking" to R.string.dashboard__cooking,
@@ -90,7 +90,7 @@ private val TILE_NAMES: Map<String, Int> = mapOf(
     "passwords" to R.string.dashboard__passwords,
 )
 
-private val TILE_GLYPHS: Map<String, Int> = mapOf(
+internal val TILE_GLYPHS: Map<String, Int> = mapOf(
     "menschen" to R.drawable.ic_users,
     "calendar" to R.drawable.ic_calendar,
     "cooking" to R.drawable.ic_cooking_pot,
@@ -204,27 +204,31 @@ fun DashboardScreen(
 /** 0.1.1 on the start page: no back; the weather slot on the left, the avatar menu on the right. */
 @Composable
 private fun DashboardHeader(onMenu: (MenuEntry) -> Unit, onWeather: () -> Unit, menuOpen: Boolean) {
-    var open by remember { mutableStateOf(menuOpen) }
     TopAppBar(
         title = { WeatherTeaser(onWeather) },
-        actions = {
-            Box {
-                IconButton(onClick = { open = true }) { Glyph(R.drawable.ic_user, label(R.string.common__menu)) }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                    MenuEntry.entries.forEach { entry ->
-                        DropdownMenuItem(
-                            text = { Text(label(entry.label)) },
-                            leadingIcon = { Glyph(entry.glyph, contentDescription = null) },
-                            onClick = {
-                                open = false
-                                onMenu(entry)
-                            },
-                        )
-                    }
-                }
-            }
-        },
+        actions = { AvatarMenu(onMenu, menuOpen) },
     )
+}
+
+/** The avatar named „Menü" and its entries (AppHeader.tsx), the same on every page's header. */
+@Composable
+internal fun AvatarMenu(onMenu: (MenuEntry) -> Unit, menuOpen: Boolean = false) {
+    var open by remember { mutableStateOf(menuOpen) }
+    Box {
+        IconButton(onClick = { open = true }) { Glyph(R.drawable.ic_user, label(R.string.common__menu)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MenuEntry.entries.forEach { entry ->
+                DropdownMenuItem(
+                    text = { Text(label(entry.label)) },
+                    leadingIcon = { Glyph(entry.glyph, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        onMenu(entry)
+                    },
+                )
+            }
+        }
+    }
 }
 
 /**

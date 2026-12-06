@@ -13,7 +13,9 @@ import com.github.takahirom.roborazzi.checkRoboAccessibility
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
 import eu.aregoland.app.gallery.GalleryScreenshotTest.Variant
 import eu.aregoland.app.ui.dashboard.DashboardScreen
+import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
 import eu.aregoland.app.ui.dashboard.faceOf
+import eu.aregoland.app.ui.dashboard.placeholderFor
 import eu.aregoland.app.ui.theme.AregolandTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -31,7 +33,8 @@ import java.util.Locale
  * The start page (cover 4477e), photographed as the gallery is — light/dark,
  * 100/200 % text, German and Arabic, ATF on every window: the default grid of
  * 2 columns, 3 columns with an own name, tone and icon, every tile hidden
- * (the hint), the avatar menu open. Pictures:
+ * (the hint), the avatar menu open, the page a tile opens before its module
+ * is native (Alltag with „Bald", Geld paused; 4477f). Pictures:
  * build/gallery/<variant>/dashboard-<nn>-<state>.png, packed into the build's zip.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -40,7 +43,7 @@ import java.util.Locale
 @OptIn(ExperimentalRoborazziApi::class)
 class DashboardScreenshotTest(private val variant: Variant, private val picture: Picture) {
 
-    enum class Picture { GRID, THREE_OWN, EMPTY, MENU }
+    enum class Picture { GRID, THREE_OWN, EMPTY, MENU, PLACE, PLACE_MONEY }
 
     @get:Rule
     val compose = createEmptyComposeRule()
@@ -71,6 +74,10 @@ class DashboardScreenshotTest(private val variant: Variant, private val picture:
             scenario.onActivity { activity ->
                 activity.setContent {
                     AregolandTheme {
+                        if (picture == Picture.PLACE || picture == Picture.PLACE_MONEY) {
+                            ModulePlaceholderScreen(placeholderFor(if (picture == Picture.PLACE) "calendar" else "money"), onBack = {}, onMenu = {})
+                            return@AregolandTheme
+                        }
                         DashboardScreen(
                             tiles = tiles,
                             columns = if (picture == Picture.THREE_OWN) 3 else 2,
