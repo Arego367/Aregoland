@@ -36,27 +36,36 @@ async function mount(page: Page): Promise<void> {
 }
 
 
+// 5812 (0.1.124): the detail is a page — its title is the header's h1, the
+// actions stand in its bottom bar, and delete asks in that bar (no window).
+// „Entfernen" turns into „Löschen" (5812at) — both are matched.
+const DEL = /^(Entfernen|Löschen)$/;
+
 test('A received invitation offers no edit, delete or duplicate', async ({ page }) => {
   await mount(page);
   await page.locator('#invitation-edits-host').getByText('Elternabend').first().click();
-  await expect(page.getByRole('heading', { name: 'Elternabend', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Elternabend', level: 1 })).toBeVisible();
+  await expect(page.locator('[data-event-page] [data-page-bar]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Bearbeiten' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: DEL })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Duplizieren' })).toHaveCount(0);
 });
 
 test('An own entry keeps edit and delete', async ({ page }) => {
   await mount(page);
   await page.locator('#invitation-edits-host').getByText('Laufen').first().click();
-  await expect(page.getByRole('heading', { name: 'Laufen', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Laufen', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Bearbeiten' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Entfernen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: DEL })).toBeVisible();
 });
 
 test('Editing one occurrence of a series deleted meanwhile saves it as a single entry', async ({ page }) => {
   await mount(page);
   await page.locator('#invitation-edits-host').getByText('Laufen').first().click();
   await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  // 5812: the scope choice is a page of its own, no window.
+  await expect(page.getByRole('heading', { name: 'Wiederkehrenden Termin bearbeiten', level: 1 })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: /Nur diesen Termin/ }).click();
   const title = page.locator('input[value="Laufen"]').first();
   await title.fill('Laufen im Park');
@@ -75,22 +84,25 @@ test('Editing one occurrence of a series deleted meanwhile saves it as a single 
   expect(stored[0].id).not.toBe('own-3194-serie');
 });
 
-test('3276: deleting a series asks twice, the scope is chosen in stage 1', async ({ page }) => {
+test('3276/5812: deleting a series asks twice in the page bar, the scope is chosen in stage 1', async ({ page }) => {
   await mount(page);
   await page.locator('#invitation-edits-host').getByText('Laufen').first().click();
-  await page.getByRole('button', { name: 'Entfernen' }).click();
-  const dlg = page.getByRole('alertdialog');
-  await expect(dlg.getByRole('radio', { name: 'Nur diesen Termin' })).toBeChecked();
-  await dlg.getByRole('radio', { name: 'Alle Termine der Serie' }).click();
-  await dlg.getByRole('button', { name: 'Entfernen', exact: true }).click();
-  await expect(dlg).toContainText('Die ganze Serie ist danach weg.');
-  // Ein zweiter Tipp auf dieselbe Stelle bricht ab — nichts ist weg.
-  await dlg.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await page.getByRole('button', { name: DEL }).click();
+  const bar = page.locator('[data-page-delete-stage]');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(bar).toContainText('„Laufen“');
+  await expect(bar.getByRole('radio', { name: 'Nur diesen Termin' })).toBeChecked();
+  await bar.getByRole('radio', { name: 'Alle Termine der Serie' }).click();
+  await bar.getByRole('button', { name: DEL }).click();
+  await expect(bar).toHaveAttribute('data-page-delete-stage', '2');
+  await expect(bar).toContainText('Die ganze Serie ist danach weg.');
+  // Ein zweiter Tipp auf dieselbe Stelle bricht ab — nichts ist weg.
+  await bar.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(bar).toHaveCount(0);
   expect(await call<unknown[]>(page, 'storedEvents')).toHaveLength(1);
-  await page.getByRole('button', { name: 'Entfernen' }).click();
-  await page.getByRole('alertdialog').getByRole('radio', { name: 'Alle Termine der Serie' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Entfernen', exact: true }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Ja, entfernen', exact: true }).click();
+  await page.getByRole('button', { name: DEL }).click();
+  await bar.getByRole('radio', { name: 'Alle Termine der Serie' }).click();
+  await bar.getByRole('button', { name: DEL }).click();
+  await bar.getByRole('button', { name: 'Ja, löschen', exact: true }).click();
   await expect.poll(() => call<unknown[]>(page, 'storedEvents')).toHaveLength(0);
 });

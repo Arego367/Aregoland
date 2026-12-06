@@ -257,7 +257,8 @@ test('Alltag: the task page stands beside the day view (4873n)', async ({ page }
   await expect(frame.locator('[data-column="event"] [data-event-page]')).toContainText('Spalten-Termin 4873');
   await expect(frame.locator('[data-column="day"] [aria-current="true"]')).toContainText('Spalten-Termin 4873');
   await expect(page.locator('.inset-visible[data-device-back]')).toHaveCount(0);
-  await frame.locator('[data-column="event"]').getByRole('button', { name: 'Schließen' }).click();
+  // 5812 (0.1.124): the appointment is a page — its back arrow closes it.
+  await frame.locator('[data-column="event"]').getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(frame).toHaveAttribute('data-columns', '1');
   // A list's pencil opens the list page as level 2.
   await frame.getByRole('button', { name: /^Listen/ }).click();

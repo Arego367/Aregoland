@@ -5395,38 +5395,42 @@ export function EventFormModal({
     } : undefined);
   };
 
-  // Vor-Dialog: Bei Klick auf Instanz einer wiederkehrenden Serie zuerst Scope wählen.
-  // It stands over the page now (3693): the page is the form, the sheet asks first.
-  const scopeSheet = isSeriesInstance && recurrenceScope === null ? (
-    <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
-      <div className="p-6">
-        <div className="flex items-center justify-between mb-4">
-          <DialogTitle className="text-lg font-bold">{t('calendar.recurEditPrompt')}</DialogTitle>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')}><X size={20} aria-hidden="true" /></Button>
-        </div>
-        <p className="text-sm text-fg-muted mb-5">{t('calendar.recurEditPromptHint')}</p>
-        <div className="flex flex-col gap-2">
-          <button
-            onClick={() => { setRecurrenceScope('one'); if (instanceDate) changeDate(instanceDate); }}
-            className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            {t('calendar.recurScopeOne')}
-          </button>
-          <button
-            onClick={() => { setRecurrenceScope('future'); if (instanceDate) changeDate(instanceDate); }}
-            className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            {t('calendar.recurScopeFuture')}
-          </button>
-          <button
-            onClick={() => { setRecurrenceScope('all'); if (initial?.date) changeDate(initial.date); }}
-            className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            {t('calendar.recurScopeAll')}
-          </button>
-        </div>
+  // Vor-Seite: Bei Klick auf Instanz einer wiederkehrenden Serie zuerst Scope wählen.
+  // 5812 (0.1.124): a page of its own under the one header „Wiederkehrenden
+  // Termin bearbeiten" — the heading „Was möchtest du ändern?" over one card
+  // with the three rows, no bar. The form stays mounted under it, hidden.
+  const scopePending = isSeriesInstance && recurrenceScope === null;
+  const scopeRow = "w-full min-h-[44px] p-3 text-start text-sm text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
+  const scopePage = scopePending ? (
+    <div className="flex-1 min-h-0 flex flex-col" data-event-scope-page="">
+      <AppHeader
+        title={t('calendar.recurEditPrompt')}
+        onBack={onClose}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+      <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <section className="max-w-lg mx-auto">
+          <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('calendar.recurEditPromptHint')}</h3>
+          <div className="bg-surface rounded-2xl border border-line divide-y divide-line overflow-hidden">
+            <button type="button" className={scopeRow}
+              onClick={() => { setRecurrenceScope('one'); if (instanceDate) changeDate(instanceDate); }}>
+              {t('calendar.recurScopeOne')}
+            </button>
+            <button type="button" className={scopeRow}
+              onClick={() => { setRecurrenceScope('future'); if (instanceDate) changeDate(instanceDate); }}>
+              {t('calendar.recurScopeFuture')}
+            </button>
+            <button type="button" className={scopeRow}
+              onClick={() => { setRecurrenceScope('all'); if (initial?.date) changeDate(initial.date); }}>
+              {t('calendar.recurScopeAll')}
+            </button>
+          </div>
+        </section>
       </div>
-    </BottomSheet>
+    </div>
   ) : null;
 
   const endTimeShown = customEndTimeInput || dayWindowEndTime(startTime, durationMinutes(duration, customDurationMinutes));
@@ -5846,7 +5850,7 @@ export function EventFormModal({
   const page = (
     <div className={columnPage ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans" : "inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"} data-event-form-page="">
       {/* 5812: while its settings page stands, the form stays mounted (input kept) but hidden. */}
-      <div className={formSettingsOpen ? "hidden" : "contents"}>
+      <div className={formSettingsOpen || scopePending ? "hidden" : "contents"}>
       <AppHeader
         title={initial && !isDuplicate ? t('calendar.editEvent') : t('calendar.newEvent')}
         onBack={onClose}
@@ -5926,7 +5930,7 @@ export function EventFormModal({
           onConfirm={() => onDelete(isSeriesInstance ? (recurrenceScope ?? 'one') : undefined)}
         />
       )}
-      {scopeSheet}
+      {scopePage}
     </div>
   );
   return columnPage
