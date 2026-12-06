@@ -298,7 +298,7 @@ async function rigOps() {
         const media = a.media !== undefined;
         const mediaId = 'cm-0000000000000003';
         let gotMedia: unknown[] = [];
-        let gotWanted: unknown[] = [];
+        const gotWanted: unknown[] = [];
         if (media) gotMedia = wantMedia(mediaId, (val(a.asked) as string[] | undefined) ?? ['peer']);
         if (a.wanted !== undefined) t.wanted.set(named, { resolve: (b: unknown) => gotWanted.push(b), timer: 0, promise: Promise.resolve(null) });
         await t.handleControl({ k: 'offer', id: 'o1', hash: named, area: 'documents', name: 'n', mime: 'application/pdf', size, chunks, ...(media ? { mediaId } : {}) }, 'peer');

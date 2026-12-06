@@ -31,7 +31,7 @@ import { installEnv, p256FromScalar, pattern } from './env';
 
 type Step = Record<string, unknown> & { op: string };
 
-let now = Date.UTC(2026, 10, 3, 11, 0, 0);
+const now = Date.UTC(2026, 10, 3, 11, 0, 0);
 const relayed: unknown[] = [];
 const timers: number[] = [];
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };

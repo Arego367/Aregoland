@@ -201,7 +201,7 @@ export async function build() {
     for (const [list, peer] of PEERS) {
       const args = { list, peer };
       // The core names whose proof to ask, in the web's order.
-      let ids: unknown[] = [];
+      const ids: unknown[] = [];
       let broken = false;
       if (list && peer) {
         const l = list as { invitedBy?: unknown; invitedMembers?: unknown };

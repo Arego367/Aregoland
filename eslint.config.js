@@ -187,11 +187,49 @@ export default tseslint.config(
   {
     // Node-Umgebung für Konfig- und Hilfsskripte außerhalb von src/. Ohne diesen
     // Block kennt eslint dort process/console nicht und meldet no-undef.
-    files: ["*.{js,mjs,cjs,ts}", "scripts/**/*.{js,mjs,cjs,ts}"],
+    // 6002: `devices/` holds the test-device drivers — Node scripts too.
+    files: ["*.{js,mjs,cjs,ts}", "scripts/**/*.{js,mjs,cjs,ts}", "devices/**/*.{js,mjs,cjs}"],
     languageOptions: {
       globals: {
         ...globals.node,
       },
+    },
+  },
+  {
+    // 6002: a `.cjs` file is CommonJS — `require` is its only import.
+    files: ["**/*.cjs"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+  {
+    // 6002: the tools beside the app (scripts/, the native vector writers in
+    // scripts/native-shared, the extension's stand-ins) get the app's own two
+    // lenient settings (the `src/**` block below): `any` allowed, and an unused
+    // name is fine when it starts with `_`. Until 6002 they stood under the
+    // strict defaults while nothing linted them before main (2869), and 120
+    // hits gathered unseen. As an error, not a warning: `--quiet` drops
+    // warnings, so here a warning would be silence.
+    files: ["scripts/**/*.{ts,mts,js,mjs}", "extension/**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "off",
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_",
+        },
+      ],
+    },
+  },
+  {
+    // 6002: the native vector writers feed numbers past what a double holds
+    // on purpose (`1e400` is Infinity, a 2^64 edge) — the core must refuse
+    // them the same way on every shell.
+    files: ["scripts/native-shared/vectors/**/*.ts"],
+    rules: {
+      "no-loss-of-precision": "off",
     },
   },
   {
@@ -202,7 +240,16 @@ export default tseslint.config(
     // Ein Skript, das keinen Browser hochfährt, gehört NICHT hier rein: sonst
     // fällt ein verirrtes `document` in einem reinen Node-Skript nicht mehr auf.
     // (`tests/` steht oben ganz auf der Ignorier-Liste und braucht das nicht.)
-    files: ["scripts/check-split-runtime.mjs"],
+    files: [
+      "scripts/check-split-runtime.mjs",
+      // 6002: these drive a browser or a WebView over CDP too — their
+      // `evaluate` bodies run in the page.
+      "scripts/listen-latch-start-check.mjs",
+      "scripts/measure-cold-start.mjs",
+      "scripts/devices/server-sender.mjs",
+      "devices/store-shots.cjs",
+      "devices/webkit-reload-probe.cjs",
+    ],
     languageOptions: {
       globals: {
         ...globals.node,
@@ -697,6 +744,7 @@ export default tseslint.config(
       "src/app/lib/bundle-integrity.ts", // checks the bundle's own files
       "src/app/lib/licences.ts", // the bundle's own `licences.json` (3640m), never the server
       "src/app/lib/diagnostics.ts", // the network probe counts requests
+      "src/app/screen-chunks.ts", // a HEAD on the page's own address — does the server answer before a hung piece reloads (4156); no data goes out
       "src/sw.ts", // the service worker passes the page's requests on
       // Identity and device of this account.
       "src/app/App.tsx", // `/whoami` at start
@@ -752,6 +800,7 @@ export default tseslint.config(
       "src/app/lib/call-cap-ticket.ts", // `/call-cap-ticket` — the server-signed call cap ticket of this identity, session token only (5714a)
       "src/app/lib/space-bans.ts", // `/space-ban`
       "src/app/lib/space-leave-sync.ts", // `/space-sync` as the identity that signed a parked leave request (3386) — its Haus binding is gone by then
+      "src/app/lib/space-member-continue.ts", // `/space-member-continue/verify` — a member's signed continuation onto a new identity (3301cr)
       "src/app/lib/space-nodes.ts", // `/space-node`, and since 2702x `/space-node-label` and the sealed `/space-node-send`
       "src/app/lib/space-truth.ts", // `/spaces/<id>/subscription`
       "src/app/lib/spaces-api.ts", // the house API, `/space-sync` among it (its answer: 2149)
@@ -762,6 +811,7 @@ export default tseslint.config(
       "src/app/lib/cloud-oauth-pkce.ts", // the cloud provider's token endpoint
       "src/app/lib/cloud-storage-adapter.ts", // the configured cloud provider
       "src/app/lib/nest/nest-auth.ts", // the own nest — `/nest/health` (signs?) and every authenticated request (`/nest/settings`, `/nest/objects`, `/nest/upload`, `/nest/object`, `/nest/recovery`, `/nest/sync`), and a guest's claim of a place on someone else's nest (`/nest/place/claim`, body sealed with the claim's key, 5738)
+      "src/app/lib/nest/nest-byte-transport.ts", // a `no-cors` `/nest/health` after a failed Nest call — does the device answer at all (4225); no token, the answer is never read
       "src/app/lib/nest/nest-recovery.ts", // the own nest (`/nest/recovery`)
       "src/app/lib/nest/nest-secret-handover.ts", // the own nest — `/nest/rotate`: the rotated account secret, sealed to the Nest's key and device-signed (2949f)
       "src/app/lib/space-cloud-api.ts", // `/space-cloud-file/*`
@@ -770,7 +820,7 @@ export default tseslint.config(
       "src/app/lib/signal/guardian-targets.ts", // `/call/guardian-targets`
       "src/app/lib/signal/push-wakeup.ts", // `/push/*` (wake, call, accept, reject, cancel)
       "src/app/lib/web-push.ts", // `/push/register`, `/push/vapid-public-key`
-      "src/app/lib/p2p-manager.ts", // `/turn-credentials`
+      "src/app/lib/turn-credentials.ts", // `/turn-credentials` — the TURN login for calls and the pair line, session token only (moved out of p2p-manager, 3724a)
       // Support.
       "src/app/lib/support-message.ts", // `/support/message` — the support window (2729); since 3295n `/support/followup`, since 3303o `/support/done`
       "src/app/lib/report-send.ts", // `/support/report` — „Melden" (3375bi); also reads the media originals by their own blob:/data: URLs

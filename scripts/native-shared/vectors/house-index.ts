@@ -107,7 +107,7 @@ export async function build() {
       step(name, () => r.save(kind as never, rec as never), { op: 'save', kind, record: J(rec) });
     const remove = (name: string, kind: string, space: string, id: string, at: number) =>
       step(name, () => r.remove(kind as never, space, id, at), { op: 'remove', kind, spaceId: space, id, at });
-    const set = (k: string, v: string | null) => (v === null ? ls.removeItem(k) : ls.setItem(k, v));
+    const _set = (k: string, v: string | null) => (v === null ? ls.removeItem(k) : ls.setItem(k, v));
 
     const folder = (id: string, extra: Record<string, unknown> = {}) => ({
       spaceId: SPACE, id, parentFolderId: null, name: `Ordner ${id}`, createdByDeviceId: ME, createdAt: iso(FIXED_NOW - 3 * DAY), updatedAt: iso(FIXED_NOW - 2 * DAY), ...extra,

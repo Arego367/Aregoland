@@ -25,8 +25,8 @@ const val = (t: unknown): unknown => (t === undefined ? undefined : JSON.parse(t
 const ME = 'a1a1a1a1a1a1a1a1a1a1a1a1';
 const SIS = 'b2b2b2b2b2b2b2b2b2b2b2b2';
 const X = 'c3c3c3c3c3c3c3c3c3c3c3c3';
-const N1 = 'node-1';
-const N2 = 'node-2';
+const _N1 = 'node-1';
+const _N2 = 'node-2';
 
 const SPEAKS: Scenario = {
   name: 'who may speak for a member over a line',

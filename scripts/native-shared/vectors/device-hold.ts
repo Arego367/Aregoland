@@ -88,7 +88,7 @@ export async function build() {
     const st = (step: Step, run: () => unknown) => steps.push({ step, run });
     const raw = (key: string, value: string | null) => st({ op: 'raw', key, value }, () => { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); });
     const clock = (ms: number) => st({ op: 'clock', ms }, () => { now += ms; });
-    const be = (who: { deviceId: string } | null, label: string) => raw('aregoland_identity', who ? JSON.stringify(who) : null);
+    const be = (who: { deviceId: string } | null, _label: string) => raw('aregoland_identity', who ? JSON.stringify(who) : null);
     const serve = (...a: Answer[]) => st({ op: 'serve', answers: a }, () => { answers.push(...a); });
     const SENT = 'aregoland_device_holds_sent';
     const WAIT = 'aregoland_device_hold_waiting';

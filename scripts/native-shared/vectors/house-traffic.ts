@@ -196,7 +196,7 @@ export async function build() {
       { deviceId: M, memberDevices: { devices: [{ deviceId: A }, { deviceId: M }, { deviceId: B }, { deviceId: ME }, { deviceId: A }, { deviceId: '' }, { deviceId: 7 }] } },
       { deviceId: FOUNDER },
     ]);
-    const sync = (target: string, p: unknown, opts?: Record<string, unknown>) =>
+    const sync = (_target: string, _p: unknown, _opts?: Record<string, unknown>) =>
       add.bind(null) as unknown as never; void sync;
     const ss = async (name: string, target: string, p: Record<string, unknown>, answers: Answer[], opts: Record<string, unknown> | undefined, o: Parameters<typeof add>[5] = {}) =>
       add(name, 'sendSpaceSync', { targetUserId: target, payload: p, opts }, answers, () => api.sendSpaceSync(target, p as { space_id: string }, opts as never), o);

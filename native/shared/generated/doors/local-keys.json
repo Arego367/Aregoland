@@ -1865,6 +1865,14 @@
       "declaredIn": "src/app/auth/eudi-recovery.ts"
     },
     {
+      "name": "aregoland_family_groups",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/family-group-migrate.ts"
+    },
+    {
       "name": "aregoland_family_groups_migrated_v1",
       "family": false,
       "reach": {

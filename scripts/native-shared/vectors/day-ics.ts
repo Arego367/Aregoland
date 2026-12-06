@@ -129,7 +129,7 @@ STATUS:CONFIRMED`));
 UID:fold-1
 DTSTART:20260901T090000
 DTEND:20260901T100000
-SUMMARY:Ein sehr langer Titel\, der umgebrochen
+SUMMARY:Ein sehr langer Titel, der umgebrochen
   wurde von Outlook
 DESCRIPTION:Zeile eins\\nZeile zwei\\\\Rückstrich \\x unbekannt\\
 \tweiter mit Tab`));

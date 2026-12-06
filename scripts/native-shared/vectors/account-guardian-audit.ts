@@ -72,7 +72,7 @@ export async function build() {
     const steps: Array<{ step: Step; run: () => unknown }> = [];
     const st = (step: Step, run: () => unknown) => steps.push({ step, run });
     const raw = (key: string, value: string | null) => st({ op: 'raw', key, value }, () => { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); });
-    const clock = (ms: number) => st({ op: 'clock', ms }, () => { now += ms; });
+    const _clock = (ms: number) => st({ op: 'clock', ms }, () => { now += ms; });
     const T = (m: number) => new RealDate(Date.UTC(2026, 10, 1, 8, m, 0)).toISOString();
     const entryG = (id: string, extra: Record<string, unknown> = {}) => ({ id, childId: 'A', guardianId: 'G', kategorie: 'konto', aktion: 'account_anchor_read', detail: '', zeitstempel: T(1), ...extra });
 

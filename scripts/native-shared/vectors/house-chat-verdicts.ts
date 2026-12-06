@@ -106,7 +106,7 @@ export async function build() {
     // ── the decrypt classes ──
     const CH = 'ch-dec';
     const AUTH = 'dev-author', ME = 'dev-me';
-    g.localStorage && (g.localStorage as Storage).setItem('aregoland_identity', JSON.stringify({ deviceId: ME }));
+    if (g.localStorage) (g.localStorage as Storage).setItem('aregoland_identity', JSON.stringify({ deviceId: ME }));
     const recKey = cr.generateSenderKeyBase64();
     const ownKey = cr.generateSenderKeyBase64();
     const strange = cr.generateSenderKeyBase64();

@@ -53,15 +53,15 @@ export async function build() {
     const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import('../../../src/app/auth/crypto');
     const { ensureAccountKeyCert } = await import('../../../src/app/lib/account-key-cert');
     const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } = await import('../../../src/app/lib/device-roster-share');
-    const sl = await import('../../../src/app/lib/sending-ledger');
+    const _sl = await import('../../../src/app/lib/sending-ledger');
     const dq = await import('../../../src/app/lib/delivery-queue');
     const dt = await import('../../../src/app/lib/delivery-targets');
     const crq = await import('../../../src/app/lib/circle-receipt-queues');
     const pin = await import('../../../src/app/lib/pinboard');
-    const chats = await import('../../../src/app/lib/chats');
+    const _chats = await import('../../../src/app/lib/chats');
     const gm = await import('../../../src/app/lib/menschen-group-members');
     const helpers = await import('../../../src/app/lib/app-helpers');
-    const dp = await import('../../../src/app/lib/delivery-pipeline');
+    const _dp = await import('../../../src/app/lib/delivery-pipeline');
 
     const newDevice = async () => {
       const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());

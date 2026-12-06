@@ -22,6 +22,7 @@
 import type { StandKeyClass } from './profile-merge-plan';
 import { identityPlacesAsk } from '@/app/lib/core/identity-places-core';
 import type { ProfileMeta } from '@/app/lib/profiles';
+import { readLocal } from '@/app/lib/local-store';
 
 /** A listing as it crosses: its id and how separated it says it is. */
 const metaFacts = (list: ProfileMeta[]) => list.map((p) => ({ id: p.id, separated: p.isSeparated ?? null }));
@@ -48,7 +49,7 @@ export async function returnToMainNamespace(): Promise<'stay' | 'switched'> {
   // `__p_<id>__` keys are gone would be restored as an empty namespace, and
   // the device would boot as a fresh account (the guard `leaveDeletedProfile`
   // had before H5).
-  const hasStand = (id: string) => localStorage.getItem(`${profiles.profileSnapshotPrefix(id)}aregoland_identity`) != null;
+  const hasStand = (id: string) => readLocal(`${profiles.profileSnapshotPrefix(id)}aregoland_identity`) != null;
   const candidates = [...listed, ...profiles.listOrphanProfileSnapshots()];
   const at = identityPlacesAsk<number | null>('mainOf', {
     active, candidates: candidates.map((p) => ({ id: p.id, separated: !!p.isSeparated, stand: hasStand(p.id) })),

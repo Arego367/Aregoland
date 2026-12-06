@@ -110,7 +110,7 @@ export async function build() {
     }
     share.saveFolderSharePolicy(S, 'fo-lock', { mode: 'restricted', roles: ['admin'], memberDeviceIds: [] } as never);
     share.saveFolderSharePolicy(S, 'fo-lock-2', { mode: 'restricted', roles: [], memberDeviceIds: [A] } as never);
-    const keyOf = (n: number) => ({ ...fkey.generateFolderKey() });
+    const keyOf = (_n: number) => ({ ...fkey.generateFolderKey() });
     const kLock = keyOf(1);
     const kOpen = keyOf(2);
     await cache.cacheFolderKey({ spaceId: S, folderId: 'fo-lock', folderKey: kLock, setBy: ME, setAt: ts, trust: 'authority' });

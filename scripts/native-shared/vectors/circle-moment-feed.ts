@@ -65,10 +65,10 @@ const GROUPS = j({
   ],
 });
 
-const post = (id: string, moment: Record<string, unknown>) => ({ kind: 'post', momentId: id, moment });
-const react = (id: string, at: number, on: boolean) => ({ kind: 'react', momentId: id, msg: { _t: 'moment_react', momentId: id, deviceId: 'dev-me', name: 'Ich', on, at: iso(at) } });
-const comment = (id: string, cid: string) => ({ kind: 'comment', momentId: id, msg: { _t: 'moment_comment', momentId: id, comment: { id: cid, authorDeviceId: 'dev-me', authorName: 'Ich', text: 'Hi', createdAt: iso(T0) } } });
-const revoke = (id: string, groupId?: string) => ({ kind: 'revoke', momentId: id, msg: { _t: 'moment_revoke', momentId: id, authorDeviceId: 'dev-me' }, ...(groupId ? { groupId } : {}) });
+const _post = (id: string, moment: Record<string, unknown>) => ({ kind: 'post', momentId: id, moment });
+const _react = (id: string, at: number, on: boolean) => ({ kind: 'react', momentId: id, msg: { _t: 'moment_react', momentId: id, deviceId: 'dev-me', name: 'Ich', on, at: iso(at) } });
+const _comment = (id: string, cid: string) => ({ kind: 'comment', momentId: id, msg: { _t: 'moment_comment', momentId: id, comment: { id: cid, authorDeviceId: 'dev-me', authorName: 'Ich', text: 'Hi', createdAt: iso(T0) } } });
+const _revoke = (id: string, groupId?: string) => ({ kind: 'revoke', momentId: id, msg: { _t: 'moment_revoke', momentId: id, authorDeviceId: 'dev-me' }, ...(groupId ? { groupId } : {}) });
 
 const many = (n: number, group: (i: number) => string | undefined, extra: (i: number) => Record<string, unknown> = () => ({})) =>
   Array.from({ length: n }, (_, i) => mk(`c${String(i).padStart(3, '0')}`, T0 - i * MIN, { ...(group(i) ? { groupId: group(i) } : {}), ...extra(i) }));

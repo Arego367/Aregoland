@@ -76,7 +76,7 @@ export async function build() {
     const core = await import('../../../src/app/lib/core/app-core');
     await core.whenCards?.();
     const w = await import('../../../src/app/lib/space-wishes');
-    const sig = await import('../../../src/app/lib/space-wishes-signature');
+    const _sig = await import('../../../src/app/lib/space-wishes-signature');
     const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import('../../../src/app/auth/crypto');
     const { ensureAccountKeyCert } = await import('../../../src/app/lib/account-key-cert');
     const { getAccountPublicKeyJwk } = await import('../../../src/app/lib/account-key');

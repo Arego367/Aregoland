@@ -36,7 +36,7 @@ export async function build() {
   const env = installEnv('house-wish-records-4016b');
   const g = globalThis as Record<string, unknown>;
   const RealDate = Date;
-  let clock = FIXED_NOW;
+  const clock = FIXED_NOW;
   const PinnedDate = class extends RealDate {
     constructor(...args: unknown[]) {
       if (args.length === 0) super(clock);

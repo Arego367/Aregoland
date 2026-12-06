@@ -51,7 +51,7 @@
 // --shots <dir> (screenshots on red, default ./server-sender-shots).
 // Dev only: the role and the test mode exist only there.
 
-/* global document, localStorage, window -- read inside page.evaluate / addInitScript, in the browser */
+// document, localStorage, window: read inside page.evaluate / addInitScript, in the browser (browser globals for this file: eslint.config.js).
 import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';

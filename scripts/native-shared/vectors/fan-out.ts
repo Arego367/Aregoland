@@ -86,9 +86,11 @@ export async function build() {
       }
     }
     class CallManager extends Fake {
-      constructor() { super(); pendingFake = this; }
+      // The explicit constructor stays: the vector was written with it (6002 — dropping it changed fan-out.json).
+      // eslint-disable-next-line @typescript-eslint/no-this-alias -- the fake hands itself out, as the old test did
+      constructor() { super(); _pendingFake = this; }
     }
-    let pendingFake: Fake | null = null;
+    let _pendingFake: Fake | null = null;
     const scope: Record<string, unknown> = {
       CallManager,
       MediaStream: class { tag = 'clone'; getTracks() { return []; } },
@@ -155,7 +157,7 @@ export async function build() {
           else if (k === 'ring') { const f = fakeOf(a[0] as string); f.ringing = a[1] as boolean; f.cb.ringing?.(); }
           else if (k === 'streams') { fakeOf(a[0] as string).cb.streams?.(`L:${a[0]}`, `R:${a[0]}`, false); }
           else if (k === 'accepted') { fakeOf(a[0] as string).cb.accepted?.(); }
-          else if (k === 'signal') { pendingFake = null; await o.handleSignal(a[0], { action: a[1], callType: a[2] }); wire(); }
+          else if (k === 'signal') { _pendingFake = null; await o.handleSignal(a[0], { action: a[1], callType: a[2] }); wire(); }
           else if (k === 'accept') { await o.acceptCall(); }
           else if (k === 'hangup') { o.hangup(...(a.length ? [a[0]] : [])); }
           else if (k === 'reject') { o.reject(); }

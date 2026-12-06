@@ -26,7 +26,7 @@ import { installEnv } from './env';
 
 type Step = Record<string, unknown> & { op: string };
 
-let now = Date.UTC(2026, 10, 18, 9, 0, 0);
+const now = Date.UTC(2026, 10, 18, 9, 0, 0);
 
 export async function build() {
   const env = installEnv('people-absence-vectors-4458g');

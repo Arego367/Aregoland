@@ -47,7 +47,7 @@ export async function build() {
     const gme = await import('../../../src/app/lib/group-membership-ended');
     const gep = await import('../../../src/app/lib/group-event-pending');
     const tasks = await import('../../../src/app/lib/tasks');
-    const dp = await import('../../../src/app/lib/delivery-pipeline');
+    const _dp = await import('../../../src/app/lib/delivery-pipeline');
 
     const newDevice = async () => {
       const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());

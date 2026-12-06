@@ -18,7 +18,7 @@
  */
 import { installEnv } from './env';
 
-const H = (n: number) => n.toString(16).padStart(2, '0').repeat(32);
+const _H = (n: number) => n.toString(16).padStart(2, '0').repeat(32);
 type Files = Record<string, { size: number; mtime: number; n: number }>;
 interface Round {
   name: string; mode: 'keep' | 'nestOnly';

@@ -19,7 +19,7 @@
  * re-render when new data arrives.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { serverHost } from "@/app/lib/server-base";
 import { CheckCircle2, ShieldCheck, ShieldAlert, Smartphone, Globe, RefreshCw, Package } from "lucide-react";
@@ -36,7 +36,7 @@ declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
 
 export function AppSecurityStatusBlock() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const version = useVersionSync();
   const [bundleStatus, setBundleStatus] = useState(getBundleIntegrityStatus());
 
@@ -70,14 +70,16 @@ export function AppSecurityStatusBlock() {
   const localCommit = getLocalBundleCommit();
   const localCommitShort = localCommit !== "unknown" ? localCommit.slice(0, 7) : __GIT_HASH__;
 
-  const lastSync = useMemo(() => {
+  // Formatted on every render (cheap): the app locale is read inside
+  // `formatDateTime`, so a language switch shows at once without a memo key.
+  const lastSync = (() => {
     if (!version.buildTime) return null;
     try {
       return formatDateTime(version.buildTime, { dateStyle: "short", timeStyle: "short" });
     } catch {
       return null;
     }
-  }, [version.buildTime, i18n.language]);
+  })();
 
   return (
     <div

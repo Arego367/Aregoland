@@ -45,10 +45,10 @@ export async function build() {
     const sl = await import('../../../src/app/lib/sending-ledger');
     const dq = await import('../../../src/app/lib/delivery-queue');
     const dt = await import('../../../src/app/lib/delivery-targets');
-    const crq = await import('../../../src/app/lib/circle-receipt-queues');
-    const pin = await import('../../../src/app/lib/pinboard');
+    const _crq = await import('../../../src/app/lib/circle-receipt-queues');
+    const _pin = await import('../../../src/app/lib/pinboard');
     const chats = await import('../../../src/app/lib/chats');
-    const dp = await import('../../../src/app/lib/delivery-pipeline');
+    const _dp = await import('../../../src/app/lib/delivery-pipeline');
 
     const newDevice = async () => {
       const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());

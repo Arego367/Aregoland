@@ -24,11 +24,6 @@
       "count": 3
     }
   },
-  "src/app/components/CloudScreen.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/app/components/DashboardScreen.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -45,11 +40,6 @@
     }
   },
   "src/app/components/KreisScreen.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/app/components/MenschenScreen.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -96,7 +86,7 @@
   },
   "src/app/hooks/use-push-routing.ts": {
     "react-hooks/exhaustive-deps": {
-      "count": 3
+      "count": 2
     }
   }
 }

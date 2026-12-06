@@ -43,7 +43,7 @@ export async function build() {
     // Loaded before the house is seeded: spaces-domain migrates the stored houses on load,
     // and in the full run it is loaded long before — the seed must not depend on the order.
     const s = await import('../../../src/app/lib/space-cloud-folder-secret-sync');
-    const tomb = await import('../../../src/app/lib/device-sync-tombstones');
+    const _tomb = await import('../../../src/app/lib/device-sync-tombstones');
     const xo = await import('../../../src/app/lib/cross-owner-crypto');
     const { deriveDeviceIdFromJwk } = await import('../../../src/app/auth/device-id');
     const id = Object.fromEntries(await Promise.all(Object.entries(KEYS).map(async ([k, v]) => [k, await deriveDeviceIdFromJwk(v.publicJwk)]))) as Record<keyof typeof KEYS, string>;

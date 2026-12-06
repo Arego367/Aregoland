@@ -24,7 +24,7 @@ import { installEnv } from './env';
 
 type Step = Record<string, unknown> & { op: string };
 
-let now = Date.UTC(2026, 10, 18, 9, 30, 0);
+const now = Date.UTC(2026, 10, 18, 9, 30, 0);
 
 export async function build() {
   // The missing-media list writes local times: the same zone on every machine (as the day writers do).

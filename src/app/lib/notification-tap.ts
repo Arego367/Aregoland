@@ -15,7 +15,7 @@
  * imports that file and has no core — nothing here may travel into it.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { deliveryAct, deliveryAsk } from "@/app/lib/core/delivery-core";
 import {
   NOTIFICATION_TARGET_EVENT,
@@ -316,7 +316,7 @@ const LAST_NATIVE_TID_KEY = localKey("aregoland_last_notification_tid", {
 
 function readLastNativeTid(): number | null {
   try {
-    const raw = localStorage.getItem(LAST_NATIVE_TID_KEY);
+    const raw = readLocal(LAST_NATIVE_TID_KEY);
     const n = raw === null ? NaN : Number(raw);
     return Number.isFinite(n) ? n : null;
   } catch {

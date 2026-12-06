@@ -1711,11 +1711,12 @@ export default function App() {
   // 577s: Nest-Auto-Aufnahme binden (No-Op im Browser). Steht ein Byte-Bereich
   // (Fotos/Videos) auf „automatisch ins Nest aufnehmen", schiebt der Manager neue
   // Galerie-Aufnahmen über denselben MediaStore-Observer direkt P2P ins Nest.
+  const nestCaptureDeviceId = identity?.deviceId;
   useEffect(() => {
-    if (!identity) return;
-    const cleanup = initNestCaptureManager(identity.deviceId);
+    if (!nestCaptureDeviceId) return;
+    const cleanup = initNestCaptureManager(nestCaptureDeviceId);
     return () => cleanup();
-  }, [identity?.deviceId]);
+  }, [nestCaptureDeviceId]);
 
   // 363z: Tap auf den eingehenden „Kontakt-Anfrage"-Toast öffnet direkt den
   // Antwort-Dialog (vorher passierte beim Antippen nichts). Wechselt auf die
@@ -4466,7 +4467,7 @@ export default function App() {
     await fanOutText(manager, me.deviceId, peerId, trimmed, msgId, {
       deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me),
     });
-  }, [incomingCall, rejectIncomingCall, manager, identity]);
+  }, [incomingCall, rejectIncomingCall, manager]);
 
   // 84b: Annehmen/Ablehnen aus der nativen Anruf-Benachrichtigung. Die native
   // Hülle dispatcht 'aregolandnative:call-accepted' bzw. '-rejected' mit dem

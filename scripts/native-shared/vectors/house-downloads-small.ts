@@ -70,7 +70,7 @@ export async function build() {
     const core = await import('../../../src/app/lib/core/app-core');
     await core.whenCards();
     const dl = await import('../../../src/app/lib/space-downloads');
-    const chunks = await import('../../../src/app/lib/space-download-chunks');
+    const _chunks = await import('../../../src/app/lib/space-download-chunks');
     const deleg = await import('../../../src/app/lib/space-cloud-delegation');
     const ent = await import('../../../src/app/lib/space-download-entitlements');
     const fk = await import('../../../src/app/lib/space-cloud-folder-key');

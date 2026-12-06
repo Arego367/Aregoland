@@ -26,7 +26,7 @@ import { installEnv, p256FromScalar, pattern } from './env';
 type Step = Record<string, unknown> & { op: string };
 type Answer = { status: number; body?: unknown } | 'throw';
 
-let now = Date.UTC(2026, 10, 13, 9, 0, 0);
+const now = Date.UTC(2026, 10, 13, 9, 0, 0);
 
 export async function build() {
   const env = installEnv('account-blocks-fsk-vectors-4455s');

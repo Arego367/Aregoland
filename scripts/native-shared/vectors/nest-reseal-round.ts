@@ -64,7 +64,7 @@ export async function build() {
     const T = getNestByteTransport();
     const t = T as unknown as { [k: string]: any };
 
-    const calls: string[] = [];
+    const _calls: string[] = [];
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const res = await realFetch(input as string, init);
       return res;

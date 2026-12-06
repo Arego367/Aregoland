@@ -664,7 +664,7 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
     } finally {
       setTesting(false);
     }
-  }, [onTestConnection, provider, local]);
+  }, [onTestConnection, provider, local, t]);
 
   // 2949h: a refused URL (other scheme, password over plain http to the
   // internet) is not taken over; the field itself says why.

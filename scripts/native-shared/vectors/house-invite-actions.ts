@@ -102,7 +102,7 @@ export async function build() {
     const { deriveDeviceIdFromJwk } = await import('../../../src/app/auth/crypto');
     const { setSessionToken } = await import('../../../src/app/auth/session-token');
     const { saveAlId } = await import('../../../src/app/auth/identity');
-    const api = await import('../../../src/app/lib/spaces-api');
+    const _api = await import('../../../src/app/lib/spaces-api');
     const learned = await import('../../../src/app/lib/learned-identity-keys');
     const xo = await import('../../../src/app/lib/cross-owner-crypto');
     const sc = await import('../../../src/app/lib/short-code-crypto');
@@ -122,11 +122,11 @@ export async function build() {
     const STRANGER = await deriveDeviceIdFromJwk(stranger.publicJwk);
     const privOf: Record<string, JsonWebKey> = { [ME]: me.privateJwk, [FOUNDER]: founder.privateJwk, [STRANGER]: stranger.privateJwk };
     const auth = { signingKey: { keyType: 'jwk', privateKeyJwk: me.privateJwk }, publicKeyJwk: me.publicJwk };
-    const founderAuth = { signingKey: { keyType: 'jwk', privateKeyJwk: founder.privateJwk }, publicKeyJwk: founder.publicJwk };
+    const _founderAuth = { signingKey: { keyType: 'jwk', privateKeyJwk: founder.privateJwk }, publicKeyJwk: founder.publicJwk };
     const identityOf = (id: string, k: typeof me) => JSON.stringify({ deviceId: id, displayName: 'Vektor', privateKeyJwk: k.privateJwk, publicKeyJwk: k.publicJwk, createdAt: '2026-10-21T12:00:00.000Z' });
     const TOKEN = 'c5e1f0a2'.repeat(8);
     const S = 'space-4009-b';
-    const S2 = 'space 4009/ü?&';
+    const _S2 = 'space 4009/ü?&';
     const AL = 'AL-P-4009B';
 
     const cases: Array<Record<string, unknown>> = [];

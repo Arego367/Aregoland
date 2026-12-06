@@ -41,23 +41,27 @@ import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { saveGroupMeta, saveGroupMembers, type GroupMember } from "@/app/lib/menschen-group-members";
 import { loadPendingShares, removePendingShare } from "@/app/lib/share-consent";
 import { mayJoinGroup } from "@/app/lib/group-guardian-admission";
-import { localKey } from "@/app/lib/local-store";
+import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 
-const GROUPS_KEY = "aregoland_family_groups";
+/**
+ * The legacy family record of a gone line. Only read once and dropped — except
+ * the records that may not be created yet, which are written back to wait for
+ * the guardian's yes (6002: through the store door, not raw).
+ */
+const GROUPS_KEY = localKey("aregoland_family_groups", {
+  stays: "device",
+  why: "Alt-Datensatz der Familie (vor 1039b), nur noch die zurückgestellten Einträge bis zum Ja des Verwalters; wird beim Rückbau gelesen und gelöscht.",
+});
 /** The once-only marker — the core reads and writes it (`familyMove`). */
 export const MIGRATED_KEY = localKey("aregoland_family_groups_migrated_v1", {
   stays: "marker",
   why: "Einmal-Merker: der Familien-Rückbau (1039b) ist auf diesem Gerät gelaufen.",
 });
 
-/** The legacy record's stored text (`localStorage`, past the shelf — an undeclared key of a gone line). */
+/** The legacy record's stored text — through `readLocal`, so a deferred rest the full store put on the shelf is seen too. */
 function readLegacyText(): string | null {
-  try {
-    return localStorage.getItem(GROUPS_KEY);
-  } catch {
-    return null;
-  }
+  return readLocal(GROUPS_KEY);
 }
 
 function dropLegacyStorage(): void {
@@ -179,11 +183,8 @@ export function migrateFamilyGroupsToNormalGroups(
     // Datensätze, die (noch) nicht angelegt werden dürfen, bleiben liegen und der
     // Lauf wiederholt sich beim nächsten Start: kommt das Ja des Verwalters,
     // entsteht die Gruppe dann — weggeworfen wäre sie für immer verloren.
-    try {
-      localStorage.setItem(GROUPS_KEY, plan.deferred);
-    } catch {
-      /* Speicher voll → der Datensatz ist nicht zu halten */
-    }
+    // A refused write lands on the catch-up shelf (`writeLocal`) instead of being lost.
+    writeLocal(GROUPS_KEY, plan.deferred);
     return changed;
   }
   moveAct({ op: "done" });

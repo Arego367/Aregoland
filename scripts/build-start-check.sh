@@ -66,6 +66,20 @@ for guard in tests/fixed-wait-guard.mjs tests/smoke-fixed-wait-guard.mjs; do
   fi
 done
 
+# 6002 — no lint error lands. `pnpm lint --quiet` ran only in core-flows-gate.sh
+# Phase 0 and left the landing path with 2869; main gathered 316 lint errors
+# unseen until the daily Phase 0 routine (5972d) ran it. Only the files this
+# commit changes (all of them when the lint's own setup changes), a few
+# seconds. The daily routine keeps the full `pnpm lint --quiet`.
+schritt "guard: eslint on the changed files (scripts/lint-changed.sh)"
+if ! timeout -k 10s 300s bash scripts/lint-changed.sh > "$DATEN/lint.log" 2>&1; then
+  tail -n 60 "$DATEN/lint.log"
+  schritt "RED — eslint finds an error in what this change touches."
+  rm -rf -- "${DATEN:?}"
+  exit 1
+fi
+tail -n 1 "$DATEN/lint.log" | sed 's/^/[build-start] /'
+
 # 5676 — its own budget INSIDE the gate's 1200 s. The gate's outer timeout
 # killed the whole run and said only "something hung" (run 21629): the build
 # log lay in $DATEN and nobody saw where it stood (it was the native-shared

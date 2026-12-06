@@ -7881,7 +7881,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // **P14**: Solange sie weg ist, steht es im Haus (siehe Kasten im Detail).
       onStateChange: (zustand) => setMetaLineDown(zustand === "down"),
     });
-  }, [meIn, closeSpaceMeta]);
+  }, [meIn, closeSpaceMeta, refreshMySoftBlocks]);
 
   // Cleanup WebSocket on unmount
   useEffect(() => {

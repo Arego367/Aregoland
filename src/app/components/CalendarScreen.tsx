@@ -1731,7 +1731,7 @@ export default function CalendarScreen({
       window.removeEventListener('aregoland-task-lists-changed', bumpTasks);
       window.removeEventListener('storage', bumpTasks);
     };
-  }, []);
+  }, [reloadEvents]);
 
   // Compute a visible range for recurrence expansion based on current view
   const expansionRange = useMemo(() => {
@@ -2676,7 +2676,7 @@ export default function CalendarScreen({
     }
     setShowProposalForm(false);
     setProposalFormDefaults({});
-  }, []);
+  }, [i18n]);
 
   // 1190 — Verwalter beantwortet Kind-Vorschlag.
   // Bei Annahme: legt einen normalen `CalendarEvent` lokal an (mit Kind als
@@ -2722,7 +2722,7 @@ export default function CalendarScreen({
       },
     }));
     removeProposalInboxEntry(entry.proposalId);
-  }, []);
+  }, [commitEvents]);
 
   // 1190 — Kind empfängt Antwort des Verwalters. DIE ARBEIT STEHT SEIT 1975 IM
   // SPEICHER (`applyReceivedProposalResponse`), nicht mehr hier: stand das Kind

@@ -1289,7 +1289,7 @@ export default function ChatScreen({
       if (callerId) notifyCallHandledElsewhere(callerId);
     }
     await cm.acceptCall();
-  }, [cm, t, roomId]);
+  }, [cm, roomId]);
 
   // 426: Anruf direkt aus dem Toast/Banner annehmen. App.tsx feuert dieses Event,
   // wenn der Nutzer dort schon „Annehmen" getippt hat. Wir merken das vor und

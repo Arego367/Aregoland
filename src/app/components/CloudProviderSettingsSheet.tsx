@@ -416,7 +416,7 @@ export function CloudProviderSettingsSheet({
     } catch (err) {
       setCredTest({ ok: false, detail: err instanceof Error ? err.message : String(err) });
     }
-  }, [credProvider, onTestConnection, credCfg]);
+  }, [credProvider, onTestConnection, credCfg, t]);
 
   const handleSubmitCred = useCallback(async () => {
     if (!signingKey || !credProvider) return;

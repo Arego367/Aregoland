@@ -54,7 +54,7 @@ export async function build() {
     const steps: Array<{ step: Step; run: () => unknown }> = [];
     const st = (step: Step, run: () => unknown) => steps.push({ step, run });
     const raw = (key: string, value: string | null) => st({ op: 'raw', key, value }, () => { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); });
-    const clock = (ms: number) => st({ op: 'clock', ms }, () => { now += ms; });
+    const _clock = (ms: number) => st({ op: 'clock', ms }, () => { now += ms; });
     const round = (childId: unknown, updatedAt: unknown, extra: Record<string, unknown> = {}) => ({ childId, guardianIds: ['G1', 'G2'], siblingIds: [], sentBy: childId, updatedAt, ...extra });
 
     raw('aregoland_identity', JSON.stringify({ deviceId: 'ME', displayName: 'Mama', publicKeyJwk: {}, privateKeyJwk: {} }));

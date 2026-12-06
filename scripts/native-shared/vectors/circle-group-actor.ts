@@ -19,7 +19,7 @@
  * — the committed file is the web app's behaviour from before the switch
  * (`core/tests/vectors_circle_group_actor.rs`).
  */
-import { installEnv, FIXED_NOW } from './env';
+import { installEnv } from './env';
 
 const J = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
 

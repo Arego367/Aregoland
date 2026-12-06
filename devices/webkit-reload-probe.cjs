@@ -32,7 +32,7 @@ const log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart
 // Runs in every document before the page's own code.
 const INIT = `(() => {
   const doc = Math.random().toString(36).slice(2, 6);
-  const say = (s) => { try { console.log("[probe " + doc + " " + Math.round(performance.now()) + "ms] " + s); } catch {} };
+  const say = (s) => { try { console.log("[probe " + doc + " " + Math.round(performance.now()) + "ms] " + s); } catch { /* already closed */ } };
   say("document start " + location.href);
   const open = IDBFactory.prototype.open;
   IDBFactory.prototype.open = function (name, version) {
@@ -43,8 +43,8 @@ const INIT = `(() => {
     req.addEventListener("error", () => say("idb error " + name + " " + (req.error && req.error.name)));
     req.addEventListener("success", () => {
       say("idb success " + name);
-      try { conns.add(req.result); } catch {}
-      try { req.result.addEventListener("versionchange", (e) => say("idb versionchange " + name + " -> " + e.newVersion)); } catch {}
+      try { conns.add(req.result); } catch { /* already closed */ }
+      try { req.result.addEventListener("versionchange", (e) => say("idb versionchange " + name + " -> " + e.newVersion)); } catch { /* already closed */ }
     });
     return req;
   };
@@ -213,12 +213,12 @@ const INIT = `(() => {
   const inv = await Promise.race([page.evaluate(() => window.__probeInventory && window.__probeInventory()), new Promise((r) => setTimeout(() => r("inventory timed out"), 10000))]).catch((e) => `inventory failed: ${e.message}`);
   log(`INVENTORY before reload: ${JSON.stringify(inv)}`);
   if (closeIdb) {
-    const n = await page.evaluate(() => { const c = [...(window.__probeIdb?.conns ?? [])]; c.forEach((d) => { try { d.close(); } catch {} }); return c.map((d) => d.name); }).catch((e) => `failed ${e.message}`);
+    const n = await page.evaluate(() => { const c = [...(window.__probeIdb?.conns ?? [])]; c.forEach((d) => { try { d.close(); } catch { /* already closed */ } }); return c.map((d) => d.name); }).catch((e) => `failed ${e.message}`);
     log(`close-idb: closed ${JSON.stringify(n)}`);
     await page.waitForTimeout(2000);
   }
   if (closeWs) {
-    const n = await page.evaluate(() => { const s = window.__probeSockets || []; s.forEach((w) => { try { w.close(); } catch {} }); return s.length; }).catch((e) => `failed ${e.message}`);
+    const n = await page.evaluate(() => { const s = window.__probeSockets || []; s.forEach((w) => { try { w.close(); } catch { /* already closed */ } }); return s.length; }).catch((e) => `failed ${e.message}`);
     log(`close-ws: closed ${n} socket(s) from the page`);
     await page.waitForTimeout(3000);
     openNow("after close-ws");
@@ -231,7 +231,7 @@ const INIT = `(() => {
     log(`INVENTORY after release-line: ${JSON.stringify(inv2)}`);
   }
   if (closeLineWs) {
-    const n = await page.evaluate(() => { const s = (window.__probeSockets || []).filter((w) => String(w.url).includes("/ws-signal") && w.readyState < 2); s.forEach((w) => { try { w.close(1000); } catch {} }); return s.length; }).catch((e) => `failed ${e.message}`);
+    const n = await page.evaluate(() => { const s = (window.__probeSockets || []).filter((w) => String(w.url).includes("/ws-signal") && w.readyState < 2); s.forEach((w) => { try { w.close(1000); } catch { /* already closed */ } }); return s.length; }).catch((e) => `failed ${e.message}`);
     log(`close-line-ws: closed ${n} signaling socket(s)`);
     await page.waitForTimeout(2000);
     openNow("after close-line-ws");

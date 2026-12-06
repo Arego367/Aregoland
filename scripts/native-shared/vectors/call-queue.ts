@@ -60,7 +60,7 @@ export async function build() {
       const sigs = new Map<string, Sig>();
       const sig = (id: string) => { if (!sigs.has(id)) sigs.set(id, { id }); return sigs.get(id)!; };
       let answers: Array<boolean | 'hold'> = [];
-      let pending: Array<(ok: boolean) => void> = [];
+      const pending: Array<(ok: boolean) => void> = [];
       let state = 'ringing';
       let caller = true;
       timers = [];

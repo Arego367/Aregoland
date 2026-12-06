@@ -47,7 +47,7 @@ import {
   type Space, type SpaceMember,
 } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
-import { localKey, writeLocal } from '@/app/lib/local-store';
+import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { ownBundleOffer, learnPeerBundleOffer, isPeerBundleOffer, type PeerBundleOffer } from '@/app/lib/space-bundle-exchange';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { listSpaceSoftBlocks } from '@/app/lib/soft-blocks';
@@ -145,7 +145,7 @@ export function spaceContinueCanonical(spaceId: string, oldId: string, newId: st
 
 function readRawSpaces(): Space[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+    const raw = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
     return Array.isArray(raw) ? raw as Space[] : [];
   } catch { return []; }
 }

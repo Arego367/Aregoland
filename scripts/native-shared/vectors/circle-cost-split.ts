@@ -38,8 +38,8 @@ import { FIXED_NOW, installEnv, sha256hex, utf8 } from './env';
 
 const MIN = 60_000;
 const T0 = FIXED_NOW;
-const R1 = 'me1:a1';
-const R2 = 'me1:b1';
+const _R1 = 'me1:a1';
+const _R2 = 'me1:b1';
 const EXP = 'aregoland_cost_expenses';
 const STL = 'aregoland_cost_settlements';
 

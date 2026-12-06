@@ -22,7 +22,7 @@ import { installEnv } from './env';
 
 type Step = Record<string, unknown> & { op: string };
 
-let now = Date.UTC(2026, 10, 17, 8, 0, 0);
+const now = Date.UTC(2026, 10, 17, 8, 0, 0);
 const DAY = 24 * 60 * 60 * 1000;
 
 export async function build() {

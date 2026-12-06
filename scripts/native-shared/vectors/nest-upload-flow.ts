@@ -100,7 +100,7 @@ export async function build() {
     if (a === 'throw') throw new TypeError('Failed to fetch');
     return new Response(a.body === undefined ? null : typeof a.body === 'string' ? a.body : JSON.stringify(fill(a.body)), { status: a.status });
   });
-  let clock = T0;
+  const clock = T0;
   const RealDate = Date;
   class ClockDate extends RealDate {
     constructor(...args: unknown[]) { if (args.length === 0) super(clock); else super(...(args as [number])); }

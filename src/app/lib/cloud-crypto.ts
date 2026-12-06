@@ -920,12 +920,12 @@ function loadFileWrapKey(secret: string): Promise<CryptoKey> {
  * Ein falscher Schlüssel scheitert am GCM-Tag — es wird nie still Müll geliefert.
  * Scheitern alle, gilt der Fehler des aktuellen.
  */
-async function withMasterKeys<T>(keys: MasterKeySet, use: (key: CryptoKey) => Promise<T>): Promise<T> {
+async function withMasterKeys<T>(keys: MasterKeySet, tryKey: (key: CryptoKey) => Promise<T>): Promise<T> {
   try {
-    return await use(keys.current);
+    return await tryKey(keys.current);
   } catch (err) {
     for (const key of keys.fallbacks) {
-      try { return await use(key); } catch { /* nächster */ }
+      try { return await tryKey(key); } catch { /* nächster */ }
     }
     throw err;
   }

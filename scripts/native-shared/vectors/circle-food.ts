@@ -31,8 +31,8 @@ import { FIXED_NOW, installEnv, sha256hex, utf8 } from './env';
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 const T0 = FIXED_NOW;
-const R1 = 'me1:a1';
-const R2 = 'me1:b1';
+const _R1 = 'me1:a1';
+const _R2 = 'me1:b1';
 
 const KEYS = ['aregoland_food_offers'] as const;
 

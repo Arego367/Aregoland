@@ -28,6 +28,9 @@ export function usePushRouting(opts: {
   onOpenWeather: () => void;
 }) {
   const { identity, onOpenWeather } = opts;
+  // The effects below that need only „is there an identity, and which device"
+  // hang on this one value (6002: exhaustive-deps sees what they read).
+  const deviceId = identity?.deviceId;
 
   // 2944d #25: Kommt der Import erst nach dem Abräumen an, wird nichts mehr
   // eingerichtet — sonst blieben dessen Zuhörer für immer hängen.
@@ -45,30 +48,30 @@ export function usePushRouting(opts: {
   // native Hülle spiegeln und bei Kontakt-/FSK-/Schalter-Änderungen aktuell
   // halten — so klingelt das gesperrte Gerät nur bei Kontakten.
   useEffect(() => {
-    if (!identity) return;
+    if (!deviceId) return;
     let cleanup: (() => void) | null = null;
     let cancelled = false;
     import("@/app/lib/native-call-gate").then(({ setupNativeCallContactsSync }) => {
       if (!cancelled) cleanup = setupNativeCallContactsSync();
     });
     return () => { cancelled = true; cleanup?.(); };
-  }, [identity?.deviceId]);
+  }, [deviceId]);
 
   // 3495cd: the muted chats into the shells — a wake-up naming only muted
   // chats posts nothing there, even with the app closed.
   useEffect(() => {
-    if (!identity) return;
+    if (!deviceId) return;
     let cleanup: (() => void) | null = null;
     let cancelled = false;
     import("@/app/lib/muted-wake-mirror").then(({ setupMutedChatsMirror }) => {
       if (!cancelled) cleanup = setupMutedChatsMirror();
     });
     return () => { cancelled = true; cleanup?.(); };
-  }, [identity?.deviceId]);
+  }, [deviceId]);
 
   // 2944d #2: Den ganzen Erinnerungs-Plan neu rechnen — beim Start dieser
   // Identität, täglich, beim Wiederkommen, bei Zeitzonen- und Sprachwechsel.
-  useEffect(() => (identity ? setupReminderReplan(identity.deviceId) : undefined), [identity?.deviceId]);
+  useEffect(() => (deviceId ? setupReminderReplan(deviceId) : undefined), [deviceId]);
 
   // Web-Push-Abo (350a) + Reminder-Schedule-Sync (350b): beim Start sicherstellen
   // und auf Settings-/Reminder-Wechsel reagieren.
