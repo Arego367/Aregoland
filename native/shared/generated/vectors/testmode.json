@@ -36943,11 +36943,14 @@
       "id": "connection.nest-one-code",
       "needs": [],
       "sections": [
-        "10.88"
+        "10.88",
+        "10.26",
+        "10.12"
       ],
       "steps": [
         "code",
         "name",
+        "mode",
         "words"
       ]
     },

@@ -13429,8 +13429,11 @@ const nestDiag = scenarioOf({
  * „Gerät verbinden“ (5927m); six, thirteen, a device code or a sentence are not.
  * `name`: the name a Nest's row in „Wolke → Geräte“ shows (5927n) — „Nest
  * (aregohome)“ as „aregohome“, a given name as it is, else the host, nothing
- * usable none. `words`: the page's texts stand, and the dropped dialog, the
- * Code A readout and „5 Minuten“ are gone.
+ * usable none. `mode` (10.12): a Nest without a choice keeps („Behalten“), a
+ * Nest set to „Nur Vorschau“ mirrors — on a made-up device row. `words`: the
+ * page's texts stand, and the dropped dialog, the Code A readout and
+ * „5 Minuten“ are gone. 10.26 is the pairing code read in `code`; the take-over
+ * (10.87) runs in `connection.nest-takeover`.
  */
 const nestOneCode = scenarioOf({
   id: 'connection.nest-one-code',
@@ -13458,6 +13461,18 @@ const nestOneCode = scenarioOf({
         const got = nestNameFrom(info);
         if (got !== want) throw new Error(`${JSON.stringify(info)} shows as ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
       }
+    });
+    await ctx.step('mode', async () => {
+      const { resolveCloudDeviceMode } = await import('@/app/auth/identity');
+      const { deriveKeepMode } = await import('@/app/lib/device-keep-mode');
+      const nest = {
+        deviceId: 'AC-5927-TEST-NEST', isSeparated: false, createdAt: '2026-12-01T08:00:00.000Z',
+        lastSeenAt: '2026-12-06T08:00:00.000Z', online: false, hasAttestation: false, isStorageDevice: true,
+      };
+      const kept = resolveCloudDeviceMode(nest);
+      if (kept !== 'storage' || deriveKeepMode(undefined, kept) !== 'keep') throw new Error(`a Nest without a choice reads ${kept}`);
+      const chosen = resolveCloudDeviceMode({ ...nest, cloudDeviceMode: 'mirror' });
+      if (chosen !== 'mirror' || deriveKeepMode('mirror', chosen) !== 'preview') throw new Error(`a Nest set to „Nur Vorschau" reads ${chosen}`);
     });
     await ctx.step('words', async () => {
       for (const key of [

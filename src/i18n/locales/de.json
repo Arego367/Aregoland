@@ -10354,6 +10354,7 @@
           "steps": {
             "code": "Nest-Code in „Gerät verbinden“ erkennen",
             "name": "Name des Nests in der Geräte-Liste",
+            "mode": "Nest behält ohne Wahl, „Nur Vorschau“ gilt",
             "words": "Texte von „Nest hinzufügen“"
           }
         },
