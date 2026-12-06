@@ -12,8 +12,8 @@
  *
  * This check sits in `pnpm build` (run.ts --check, no Gradle needed): every
  * such reference in the app's Kotlin must name a generated resource (or one
- * the app keeps under its own `res/` or declares with `resValue` in
- * `app/build.gradle.kts`). Red names file:line; the fix is either
+ * the app keeps under its own `res/`, declares with `resValue` in
+ * `app/build.gradle.kts` or copies there from the brand package). Red names file:line; the fix is either
  * to keep the key/icon in the web source or to point the Kotlin elsewhere.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -56,6 +56,8 @@ function available(root: string, outputs: Output[]): Record<Kind, Set<string>> {
   const gradle = path.join(root, ANDROID_APP_SRC, '..', 'build.gradle.kts');
   if (existsSync(gradle)) {
     for (const m of readFileSync(gradle, 'utf-8').matchAll(/resValue\(\s*"(string|plurals|array|drawable)"\s*,\s*"([^"]+)"/g)) have[m[1] as Kind].add(m[2]);
+    // Pictures the build copies out of the brand package (`copyLogo`: `eachFile { path = "aregoland_logo.png" }`, 0.1.66).
+    for (const m of readFileSync(gradle, 'utf-8').matchAll(/eachFile \{ path = "([a-z0-9_]+)\.png" \}/g)) have.drawable.add(m[1]);
   }
   const files: string[] = [];
   walk(path.join(root, ANDROID_APP_SRC), files);

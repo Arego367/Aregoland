@@ -7,6 +7,8 @@ import groovy.json.JsonSlurper
 //   * the theme   native/shared/generated/tokens/android/*.kt  (package eu.aregoland.tokens)
 //   * the glyphs  native/shared/generated/glyphs/android/ic_*.xml (copied into a
 //                 res folder `drawable/` at build time — the generator writes them flat)
+//   * the logo    icon/02_Android.zip 03_Web/android-chrome-512.png (0.1.66, copied
+//                 into `drawable-nodpi/aregoland_logo.png` at build time)
 //   * the words   native/shared/generated/strings/android/values*/strings.xml
 //                 (gitignored, 119 MB for all platforms; build-app.sh writes them first)
 plugins {
@@ -151,6 +153,18 @@ val copyGlyphs by tasks.registering(Sync::class) {
     into(glyphRes.map { it.dir("drawable") })
 }
 
+// The logo (0.1.66): the finished file from the brand package, never redrawn —
+// the tile with the atom at 512 px, drawn at 76 dp on the first run's welcome.
+val copyLogo by tasks.registering(Copy::class) {
+    description = "Copies the logo from icon/02_Android.zip into a res/drawable-nodpi folder"
+    from(zipTree(repoRoot.resolve("icon/02_Android.zip"))) {
+        include("03_Web/android-chrome-512.png")
+        eachFile { path = "aregoland_logo.png" }
+    }
+    includeEmptyDirs = false
+    into(glyphRes.map { it.dir("drawable-nodpi") })
+}
+
 val checkStrings by tasks.registering {
     description = "Fails when the generated string resources are missing"
     val values = generated.resolve("strings/android/values/strings.xml")
@@ -187,7 +201,7 @@ val checkCoreLibs by tasks.registering {
     }
 }
 
-tasks.named("preBuild") { dependsOn(copyGlyphs, checkStrings, checkVersionAboveTauri, checkCoreLibs) }
+tasks.named("preBuild") { dependsOn(copyGlyphs, copyLogo, checkStrings, checkVersionAboveTauri, checkCoreLibs) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.05.01")

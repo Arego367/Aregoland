@@ -220,7 +220,7 @@ private fun marked(text: String, c: AregolandColors): AnnotatedString {
 
 /** Glyphs grow with the text size (card 0 „Native"): sized in sp. */
 @Composable
-private fun glyphSize(size: TextUnit) = with(LocalDensity.current) { size.toDp() }
+internal fun glyphSize(size: TextUnit) = with(LocalDensity.current) { size.toDp() }
 
 @Composable
 private fun glyphId(name: String): Int {
