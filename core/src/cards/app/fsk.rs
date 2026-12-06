@@ -46,6 +46,18 @@ pub const SPACE_FSK_LEVELS: [i64; 5] = [0, 6, 12, 16, 18];
 pub const OWN_FSK_LEVELS: [i64; 5] = [12, 14, 16, 18, 21];
 /// From this level the account decides for itself (987).
 pub const SELF_DETERMINATION_FSK: i64 = 12;
+
+/// The privacy statement's current version (`privacy-consent.ts`, 535h; cf.
+/// `officialPrivacyDate`). Raising it re-asks nobody who finished the first
+/// run (2941br) — do not raise it before a consent-only gate exists.
+pub const PRIVACY_POLICY_VERSION: &str = "2026-10";
+
+/// `hasPrivacyConsent`: the committed record (never the shelf) names this
+/// version. Anything else — none, broken, another version — is no consent.
+fn consent_given(cx: &Context) -> bool {
+    let Some(raw) = text(cx.store.get_committed(&keys::AREGOLAND_PRIVACY_CONSENT).ok().flatten()) else { return false };
+    matches!(serde_json::from_str::<Value>(&raw), Ok(Value::Object(o)) if o.get("version").and_then(Value::as_str) == Some(PRIVACY_POLICY_VERSION))
+}
 /// Ages the EU wallet confirms (3304i); since 5022 each is an FSK level of its own.
 pub const PROVEN_AGES: [i64; 5] = [12, 14, 16, 18, 21];
 
@@ -294,6 +306,9 @@ pub enum FskAction {
     Relock {},
     /// `markOnboardingDone`.
     MarkOnboarding {},
+    /// `recordPrivacyConsent` (535h, 4476an): `{version, acceptedAt}` of the
+    /// current policy, on this device only; `ret` = stored.
+    RecordConsent {},
     /// `noteServerAccountState` — only known fields change.
     #[serde(rename_all = "camelCase")]
     ServerAccount { level: Option<Value>, is_child: Option<Value> },
@@ -337,6 +352,8 @@ pub enum FskQuery {
     SelfDetermined {},
     ProvenAge {},
     OnboardingDone {},
+    /// `hasPrivacyConsent` (535h, 4476an): a stored consent to THIS policy version.
+    Consent {},
     ServerAccount {},
     RaisedSince { since: f64 },
     /// `isStaleGuardianFsk(current, …)` — the caller's record (`null` is none).
@@ -528,6 +545,7 @@ impl Fsk {
             FskQuery::SelfDetermined {} => json!(self.level(cx) >= SELF_DETERMINATION_FSK as f64),
             FskQuery::ProvenAge {} => json!(self.proven_age(cx)),
             FskQuery::OnboardingDone {} => json!(self.onboarding_done(cx)),
+            FskQuery::Consent {} => json!(consent_given(cx)),
             FskQuery::ServerAccount {} => serde_json::to_value(&self.server).map_err(|e| CoreError::Format(e.to_string()))?,
             FskQuery::RaisedSince { since } => json!(self.last_account_raise as f64 > since),
             FskQuery::Stale { current, order_level, order_ts } => json!(is_stale_guardian_fsk(Some(&current), &order_level, &order_ts)),
@@ -697,6 +715,11 @@ impl Fsk {
             FskAction::MarkOnboarding {} => {
                 let _ = cx.store.put(&keys::AREGOLAND_ONBOARDING_DONE, b"1");
                 FskDone::quiet(Value::Null)
+            }
+            FskAction::RecordConsent {} => {
+                // The web's member order: version, then acceptedAt (`json!` would sort them).
+                let text = format!("{{\"version\":{},\"acceptedAt\":{}}}", json!(PRIVACY_POLICY_VERSION), json!(Self::now_iso(cx)));
+                FskDone::quiet(json!(cx.store.put(&keys::AREGOLAND_PRIVACY_CONSENT, text.as_bytes()).is_ok()))
             }
             FskAction::ServerAccount { level, is_child } => {
                 if let Some(l) = level.as_ref().and_then(|l| as_js_number(Some(l))).filter(|&l| is_account_level(l)) {

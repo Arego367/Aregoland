@@ -22,39 +22,27 @@
  * „Lokal löschen" keeps this record (LOCAL_DELETE_PRESERVED_KEYS, CEO 2941br).
  */
 
-import { writeLocal, localKey, subscribeLocalStore } from "@/app/lib/local-store";
+import { localKey, subscribeLocalStore } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 export const CONSENT_KEY = localKey("aregoland_privacy_consent", {
   stays: "marker",
   why: "Die beim Onboarding festgehaltene Zustimmung zur Datenschutzerklärung auf diesem Gerät.",
 });
 
-/** Aktuelle Fassung der Datenschutzerklärung (vgl. `officialPrivacyDate`). */
-export const PRIVACY_POLICY_VERSION = "2026-10";
-
-interface PrivacyConsent {
-  version: string;
-  acceptedAt: string; // ISO-8601
-}
+/**
+ * The current version, the record's shape and the check live in the core
+ * (card 0 part `fsk`, `PRIVACY_POLICY_VERSION`, 4476an) — the native apps keep
+ * the same consent the same way.
+ */
 
 /** Liegt eine gültige Zustimmung zur aktuellen Fassung lokal vor? */
 export function hasPrivacyConsent(): boolean {
-  try {
-    const raw = localStorage.getItem(CONSENT_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as Partial<PrivacyConsent>;
-    return parsed?.version === PRIVACY_POLICY_VERSION;
-  } catch {
-    return false;
-  }
+  return queryCard<boolean>(CoreCard.App, { fsk: { q: "consent" } });
 }
 
 /** Zustimmung lokal festhalten (wird nie zum Server geschickt). */
 export function recordPrivacyConsent(): void {
-  const entry: PrivacyConsent = {
-    version: PRIVACY_POLICY_VERSION,
-    acceptedAt: new Date().toISOString(),
-  };
-  writeLocal(CONSENT_KEY, JSON.stringify(entry));
+  actCard(CoreCard.App, { fsk: { op: "recordConsent" } });
 }
 
 /**

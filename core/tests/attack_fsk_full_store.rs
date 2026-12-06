@@ -93,3 +93,28 @@ fn a_refused_raise_keeps_the_lower_level_and_opens_nothing() {
     assert_eq!(level(&m), json!(12));
     assert_eq!(m.query(Card::App, json!({ "fsk": { "q": "has", "feature": "tile:discover" } })).unwrap(), json!(false));
 }
+
+/// The privacy consent (535h, 4476an): only a committed record of THIS
+/// version counts — a refused write, a broken or an older record is none.
+#[test]
+fn only_a_kept_consent_to_this_version_counts() {
+    let (mut m, store) = rig();
+    let consent = |m: &AppModel| m.query(Card::App, json!({ "fsk": { "q": "consent" } })).unwrap();
+    assert_eq!(consent(&m), json!(false));
+    for bad in ["", "kaputt", "null", "[]", "\"2026-10\"", r#"{"version":"2025-01"}"#, r#"{"version":202610}"#, r#"{"acceptedAt":"2026-10-01"}"#] {
+        store.put(&keys::AREGOLAND_PRIVACY_CONSENT, bad.as_bytes()).unwrap();
+        assert_eq!(consent(&m), json!(false), "{bad}");
+    }
+    store.remove(&keys::AREGOLAND_PRIVACY_CONSENT).unwrap();
+    store.full.store(true, Ordering::SeqCst);
+    assert_eq!(act(&mut m, json!({ "op": "recordConsent" }))["ret"], json!(false));
+    assert_eq!(consent(&m), json!(false), "a refused write is no consent");
+    store.full.store(false, Ordering::SeqCst);
+    assert_eq!(act(&mut m, json!({ "op": "recordConsent" }))["ret"], json!(true));
+    assert_eq!(consent(&m), json!(true));
+    let kept = String::from_utf8(store.get_committed(&keys::AREGOLAND_PRIVACY_CONSENT).unwrap().unwrap()).unwrap();
+    let v: Value = serde_json::from_str(&kept).unwrap();
+    assert_eq!(v["version"], json!("2026-10"));
+    assert!(kept.starts_with("{\"version\""), "the web's member order: {kept}");
+    assert!(v["acceptedAt"].as_str().unwrap().starts_with("2026-10-21T"), "{kept}");
+}
