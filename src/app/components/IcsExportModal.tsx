@@ -13,6 +13,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Download, X, Check, FileText, Calendar, Cake, Timer, Share2 } from "lucide-react";
 import Button from "./Button";
+import LiveRegion from "./LiveRegion";
 import RadioCardGroup from "./RadioCardGroup";
 import TextField from "./TextField";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
@@ -118,6 +119,8 @@ export default function IcsExportModal({ onClose }: Props) {
   );
 
   const [generating, setGenerating] = useState(false);
+  // 6008: an export that throws (core module, file) says so above the button.
+  const [failed, setFailed] = useState(false);
   const [done, setDone] = useState<null | "shared" | "downloaded">(null);
 
   const toggleLayer = (id: string) => {
@@ -150,6 +153,7 @@ export default function IcsExportModal({ onClose }: Props) {
   const handleExport = async () => {
     if (!canExport) return;
     setGenerating(true);
+    setFailed(false);
     try {
       const input: IcsExportInput = {
         ownEvents,
@@ -194,6 +198,8 @@ export default function IcsExportModal({ onClose }: Props) {
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setDone("downloaded");
+    } catch {
+      setFailed(true);
     } finally {
       setGenerating(false);
     }
@@ -328,6 +334,10 @@ export default function IcsExportModal({ onClose }: Props) {
           <FileText size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
           {t("calendar.icsExportBusyNote")}
         </p>
+
+        <LiveRegion tone="assertive">
+          {failed && <p className="text-sm text-danger mb-2">{t("common.error")}</p>}
+        </LiveRegion>
 
         {/* ── Aktion ─────────────────────────────────────────────────────── */}
         <Button onClick={handleExport} disabled={!canExport || generating} block className="font-bold">

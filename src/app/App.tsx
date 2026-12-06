@@ -2793,6 +2793,7 @@ export default function App() {
     const me = identity ?? loadIdentity();
     if (!me || groupMovesRunning.current) return;
     groupMovesRunning.current = true;
+    // 6008 silent-ok: background run at start, no person waits; a failed move is retried at the next start
     try {
       await migrateGroupsToBoundIds(me.deviceId);
       for (const move of pendingGroupMoveAnnouncements(me.deviceId)) {

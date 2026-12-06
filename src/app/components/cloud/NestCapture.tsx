@@ -74,6 +74,8 @@ export function NestCaptureControls({
    *  Zeile sähe der Nutzer nur einen Schalter, bei dem nichts passiert. */
   const [asking, setAsking] = useState(false);
   const [denied, setDenied] = useState(false);
+  // 6008: asking for access threw — the switch goes back off and says so.
+  const [askFailed, setAskFailed] = useState(false);
   const [accessMode, setAccessMode] = useState<MediaAccessMode | null>(
     () => getLastMediaAccessMode(),
   );
@@ -105,6 +107,7 @@ export function NestCaptureControls({
   const ask = useCallback(async (run: () => Promise<MediaPermissionOutcome>) => {
     setAsking(true);
     setDenied(false);
+    setAskFailed(false);
     try {
       const outcome = await run();
       setAccessMode(outcome.mode);
@@ -119,6 +122,11 @@ export function NestCaptureControls({
         // schon getan — dasselbe nochmal ist folgenlos.
         if (ownDeviceId) setNestAutoCapture(ownDeviceId, area, false);
       }
+    } catch {
+      // The switch never stays ON when nothing was granted (same as a denial).
+      setAuto(false);
+      if (ownDeviceId) setNestAutoCapture(ownDeviceId, area, false);
+      setAskFailed(true);
     } finally {
       setAsking(false);
     }
@@ -128,6 +136,7 @@ export function NestCaptureControls({
     if (!ownDeviceId) return;
     setAuto(next);
     setDenied(false);
+    setAskFailed(false);
     if (!next) {
       setNestAutoCapture(ownDeviceId, area, false);
       return;
@@ -145,6 +154,9 @@ export function NestCaptureControls({
     let failed: string[] = [];
     try {
       failed = await putFilesIntoNest(files, area);
+    } catch {
+      // 6008: nothing went in — every picked file is named as failed.
+      failed = files.map((f) => f.name);
     } finally {
       setPickFailed(failed);
       setBusy(false);
@@ -192,6 +204,9 @@ export function NestCaptureControls({
         onChange={toggle}
       />
       {/* Ansage-Bereiche stehen vorher schon da (0.1.64). */}
+      <LiveRegion tone="assertive">
+        {askFailed && <NoticeBox tone="danger">{t("common.error")}</NoticeBox>}
+      </LiveRegion>
       <LiveRegion tone="polite">
         {usesGallery && asking && (
           <NoticeBox tone="info">{t("settings.nestAutoCaptureAsking")}</NoticeBox>

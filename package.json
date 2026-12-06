@@ -8,7 +8,7 @@
   "scripts": {
     "build:extension": "tsx scripts/build-extension.ts",
     "generate": "tsx scripts/gen-locales.ts && tsx scripts/gen-bedienung-index.ts",
-    "build": "pnpm generate && node scripts/check-delete-confirm.mjs && node scripts/check-edit-sheet-label.mjs && node scripts/check-probe-root.mjs && node scripts/check-live-channel-gate.mjs && node scripts/check-diag-error.mjs && node scripts/check-nest-pair-text.mjs && node tests/gate-coverage-guard.mjs && node scripts/check-android-names.mjs && node scripts/check-core-wasm.mjs && tsx scripts/check-restore-groups.mjs && node scripts/check-lib-core.mjs && tsx scripts/native-shared/run.ts --check && tsc --noEmit && vite build && node scripts/check-store-bundle.mjs dist --as-built",
+    "build": "pnpm generate && node scripts/check-delete-confirm.mjs && node scripts/check-edit-sheet-label.mjs && node scripts/check-silent-tap.mjs && node scripts/check-probe-root.mjs && node scripts/check-live-channel-gate.mjs && node scripts/check-diag-error.mjs && node scripts/check-nest-pair-text.mjs && node tests/gate-coverage-guard.mjs && node scripts/check-android-names.mjs && node scripts/check-core-wasm.mjs && tsx scripts/check-restore-groups.mjs && node scripts/check-lib-core.mjs && tsx scripts/native-shared/run.ts --check && tsc --noEmit && vite build && node scripts/check-store-bundle.mjs dist --as-built",
     "native:gen": "tsx scripts/native-shared/run.ts --write",
     "core:wasm": "bash scripts/core-wasm.sh",
     "dev": "vite",

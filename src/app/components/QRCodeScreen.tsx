@@ -164,6 +164,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     addingContactRef.current = true;
     try {
       await addScannedContact();
+    } catch {
+      // 6008: a throw (key store, storage) must not end in silence.
+      setScanError(t('common.error'));
     } finally {
       addingContactRef.current = false;
     }
@@ -375,6 +378,8 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
         return;
       }
       setChildLinkRequested(true);
+    } catch {
+      setScanError(t('common.error'));
     } finally {
       setChildLinking(false);
     }

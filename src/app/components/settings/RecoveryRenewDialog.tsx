@@ -95,6 +95,8 @@ export default function RecoveryRenewDialog({ open, pending, onClose, onRenewed 
       setError(t(out.reason === "wrong"
         ? (from === "qr" ? "settings.nestRecoveryRenewWrongQr" : "settings.nestRecoveryRenewWrong")
         : "settings.nestRecoveryCopyFailed"));
+    } catch {
+      setError(t("settings.nestRecoveryCopyFailed"));
     } finally {
       setBusy(false);
     }
@@ -108,6 +110,8 @@ export default function RecoveryRenewDialog({ open, pending, onClose, onRenewed 
       if (out.ok) { onRenewed(out.key, true); return; }
       if (out.reason === "refused") setLearned(await pendingState().catch(() => null));
       else setError(t("settings.nestRecoveryCopyFailed"));
+    } catch {
+      setError(t("settings.nestRecoveryCopyFailed"));
     } finally {
       setBusy(false);
     }

@@ -84,7 +84,10 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
   const processPayload = async (payload: ContactSharePayload) => {
     if (processing.current) return;
     processing.current = true;
-    try { await processPayloadNow(payload); } finally { processing.current = false; }
+    try { await processPayloadNow(payload); }
+    // 6008: a throw (key store, storage) must not end in silence.
+    catch { setError(t('common.error')); }
+    finally { processing.current = false; }
   };
 
   const processPayloadNow = async (payload: ContactSharePayload) => {

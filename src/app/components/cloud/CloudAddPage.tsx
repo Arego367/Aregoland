@@ -75,6 +75,9 @@ export default function CloudAddPage({
     let failed: string[] = [];
     try {
       failed = await putFilesIntoNest(files, "byKind");
+    } catch {
+      // 6008: nothing went in — every picked file is named as failed.
+      failed = files.map((f) => f.name);
     } finally {
       setPutFailed(failed);
       setPutting(false);

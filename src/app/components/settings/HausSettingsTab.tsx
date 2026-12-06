@@ -420,6 +420,8 @@ function LeaveHouse({ space, me }: { space: MinimalSpace; me: MinimalSpaceMember
       // The request is parked and on its way; the house goes here at once.
       await purgeSpaceData(space.id);
       setOpen(false);
+    } catch {
+      setError(t('hausSettings.leaveFailed'));
     } finally {
       setBusy(false);
     }

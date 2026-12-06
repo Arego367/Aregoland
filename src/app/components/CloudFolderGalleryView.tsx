@@ -192,6 +192,7 @@ class ConcurrencyGate {
     } else {
       this.active += 1;
     }
+    // 6008 silent-ok: concurrency gate only frees its slot; the caller of run() catches and shows
     try {
       return await fn();
     } finally {

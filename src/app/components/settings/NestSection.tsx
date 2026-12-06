@@ -206,6 +206,8 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
       } else {
         setError(t("settings.nestRecoveryCopyFailed"));
       }
+    } catch {
+      setError(t("settings.nestRecoveryCopyFailed"));
     } finally {
       setBusy(false);
     }
@@ -248,6 +250,8 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
     setError(null);
     try {
       await ask();
+    } catch {
+      setError(t("settings.nestRecoveryCopyFailed"));
     } finally {
       setBusy(false);
     }
@@ -263,6 +267,8 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
       } else {
         setError(t("settings.nestRecoveryRemoveFailed"));
       }
+    } catch {
+      setError(t("settings.nestRecoveryRemoveFailed"));
     } finally {
       setBusy(false);
     }

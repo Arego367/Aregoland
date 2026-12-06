@@ -15,6 +15,7 @@ import { useState } from "react";
 import { Clock, Lock } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "@/app/components/Button";
+import LiveRegion from "@/app/components/LiveRegion";
 import {
   CenteredAlertDialog,
   AlertDialogTitle,
@@ -102,6 +103,8 @@ export function ClosingSpaceRow({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // 6008: a teardown that throws says so under its button.
+  const [failed, setFailed] = useState(false);
   const name = space.name ?? t("spaces.closingUnnamed");
 
   return (
@@ -146,11 +149,17 @@ export function ClosingSpaceRow({
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
-                try { await onTeardown(); } finally { setBusy(false); }
+                setFailed(false);
+                try { await onTeardown(); }
+                catch { setFailed(true); }
+                finally { setBusy(false); }
               }}
             >
               {t("spaces.closingTeardownButton")}
             </Button>
+            <LiveRegion tone="assertive">
+              {failed && <p className="text-xs text-danger text-center">{t("common.error")}</p>}
+            </LiveRegion>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-2 mb-5">

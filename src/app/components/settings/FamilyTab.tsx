@@ -439,6 +439,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // widerrufende Kontakt (öffnet den Bestätigungs-Dialog).
   const [revokeReleaseTarget, setRevokeReleaseTarget] = useState<{ deviceId: string; name: string } | null>(null);
   const [revokeReleaseBusy, setRevokeReleaseBusy] = useState(false);
+  // 6008: a revoke that throws keeps the dialog open and says so in it.
+  const [revokeReleaseError, setRevokeReleaseError] = useState<string | null>(null);
   const [childVisibleSpaceIds, setChildVisibleSpaceIds] = useState<string[] | null>(null);
   const [parentSpaces, setParentSpaces] = useState<{ id: string; name: string; color?: string; members?: ScopeMember[] }[]>([]);
   const [childNameSaving, setChildNameSaving] = useState(false);
@@ -650,6 +652,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         return;
       }
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
+    } catch {
+      setChildLinkError(t('common.error'));
     } finally {
       setChildLinkBusy(null);
     }
@@ -663,6 +667,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     setChildLinkError(null);
     try {
       await declineChildLinkRequest(identity, req);
+    } catch {
+      setChildLinkError(t('common.error'));
     } finally {
       setChildLinkBusy(null);
     }
@@ -682,6 +688,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       if (!await (granted ? grantChildLinkConsent : declineChildLinkConsent)(identity, req)) {
         setConsentError(t('settings.childLinkConsentSignError'));
       }
+    } catch {
+      setConsentError(t('common.error'));
     } finally {
       setConsentBusy(null);
     }
@@ -1564,6 +1572,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const handleRevokeRelease = async (deviceId: string) => {
       if (!identity) return;
       setRevokeReleaseBusy(true);
+      setRevokeReleaseError(null);
       try {
         // 503d: Widerruf über ALLE Geräte des Kindes — sonst behält ein zweites
         // Gerät den Kontakt in seiner Liste und bleibt für ihn erreichbar.
@@ -1571,9 +1580,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         await notifyContactRevoked(groupDevices.map(d => ({ childId: d.child_id, contactId: deviceId })));
         setGrantsVersion(v => v + 1);
         setReleaseDone(null);
+        setRevokeReleaseTarget(null);
+      } catch {
+        setGrantsVersion(v => v + 1);
+        setRevokeReleaseError(t('common.error'));
       } finally {
         setRevokeReleaseBusy(false);
-        setRevokeReleaseTarget(null);
       }
     };
 
@@ -3375,7 +3387,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         {/* 478: Freigabe eines Kontakts zurückziehen — zweistufig (0.1.8, 3276). */}
         <ConfirmDialog
           open={!!revokeReleaseTarget}
-          onOpenChange={(o) => { if (!o && !revokeReleaseBusy) setRevokeReleaseTarget(null); }}
+          onOpenChange={(o) => { if (!o && !revokeReleaseBusy) { setRevokeReleaseTarget(null); setRevokeReleaseError(null); } }}
           title={t('settings.childRevokeDialogTitle')}
           description={t('settings.childRevokeDialogDesc', { contact: revokeReleaseTarget?.name ?? '', name: childDisplayName })}
           confirmLabel={t('settings.childRevokeDialogTitle')}
@@ -3383,6 +3395,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           variant="delete"
           finalDescription={t('settings.childRevokeFinal', { contact: revokeReleaseTarget?.name ?? '', name: childDisplayName })}
           busy={revokeReleaseBusy}
+          error={revokeReleaseError}
           closeOnConfirm={false}
           onConfirm={() => { if (revokeReleaseTarget) void handleRevokeRelease(revokeReleaseTarget.deviceId); }}
         />

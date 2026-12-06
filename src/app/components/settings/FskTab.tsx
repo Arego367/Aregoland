@@ -13,6 +13,7 @@ import HelpLink from "../HelpLink";
 import { Group } from "./SettingsGroup";
 import FskLevelChoice from "../FskLevelChoice";
 import EudiWalletCard from "./EudiWalletCard";
+import LiveRegion from "../LiveRegion";
 
 interface FskTabProps {
   onBack: () => void;
@@ -26,6 +27,8 @@ interface FskTabProps {
 
 export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: FskTabProps) {
   const [generating, setGenerating] = useState(false);
+  // 6008: an anchor that could not be made says so under the button.
+  const [generateFailed, setGenerateFailed] = useState(false);
   const [currentEudiHash, setCurrentEudiHash] = useState<string | null>(() => getEudiHash());
 
   // The card reads level, origin and guardians straight from storage: render
@@ -235,6 +238,7 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
                   onClick={async () => {
                     if (generating) return;
                     setGenerating(true);
+                    setGenerateFailed(false);
                     try {
                       const candidate = generateEudiHashCandidate();
                       // 662: Konto-Anker neu erzeugt → dieses Gerät ist das erste
@@ -243,6 +247,8 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
                       ensureAccountSecret();
                       await registerEudiHash(candidate);
                       setCurrentEudiHash(candidate);
+                    } catch {
+                      setGenerateFailed(true);
                     } finally {
                       setGenerating(false);
                     }
@@ -251,6 +257,9 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
                   <KeyRound size={18} aria-hidden="true" />
                   {generating ? t('common.loading') : t('settings.fskEudiHashGenerateBtn')}
                 </Button>
+                <LiveRegion tone="assertive">
+                  {generateFailed && <p className="text-xs text-danger mt-2">{t('common.error')}</p>}
+                </LiveRegion>
               </div>
             )}
 

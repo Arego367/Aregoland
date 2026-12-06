@@ -62,6 +62,8 @@ export default function RecoveryAskDialog() {
     try {
       if (await answerRecoveryAskNo(ask)) await look();
       else setFailed(true);
+    } catch {
+      setFailed(true);
     } finally {
       setBusy(false);
     }

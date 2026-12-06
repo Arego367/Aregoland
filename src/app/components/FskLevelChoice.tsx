@@ -139,6 +139,9 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
       const res = await setOwnFskLevel(identity, level);
       if (!res.ok) { setErrorCode(res.errorCode); return; }
       onDone?.();
+    } catch {
+      // 6008: a throw (signing, key store) names the general reason.
+      setErrorCode("other");
     } finally {
       setBusy(false);
     }

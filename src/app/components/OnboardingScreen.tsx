@@ -3,7 +3,7 @@ import { useState, useRef, useCallback, useEffect, useId } from "react";
 import { nativeDeviceLog } from "@/app/lib/native/bridge";
 import DeviceHoldWaitingNotice from "./DeviceHoldWaitingNotice";
 import { useTranslation } from "@/i18n/react";
-import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy, Info } from "lucide-react";
+import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy, Info, CircleAlert } from "lucide-react";
 import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
@@ -284,6 +284,12 @@ export default function OnboardingScreen({ onComplete }: Props) {
 
   // ── Tür A: eigenes Konto ───────────────────────────────────────────────────
   const [verifying, setVerifying] = useState(false);
+  // 6008: a failed create (stored identity unreadable, key store refuses)
+  // used to end in a bare `finally` — the tap did nothing and nothing was
+  // shown. Regel 180: the error stands under the button until the reason is
+  // gone (a retry that succeeds clears it). Same as the native first run
+  // (4476, FirstRunScreens.DoorChoice `failed`).
+  const [createFailed, setCreateFailed] = useState(false);
 
   /**
    * Tür A — eigenes Konto. 1056m: EIN Griff, sonst nichts.
@@ -304,6 +310,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
   const createAccount = useCallback(async () => {
     if (verifying) return;
     setVerifying(true);
+    setCreateFailed(false);
     try {
       await createOwnAccount();
       // 1714: Der Merker wird HIER gesetzt, nicht erst nach der Stufen-Wahl.
@@ -313,6 +320,11 @@ export default function OnboardingScreen({ onComplete }: Props) {
       // der sichere Zustand, nicht der freiere (**P16**).
       markOnboardingDone();
       setMode("level");
+    } catch (err) {
+      // No onboarding marker on failure: the person stays at the doors and
+      // can try again; nothing half-made is let in.
+      console.warn("[onboarding] create account failed", err);
+      setCreateFailed(true);
     } finally {
       setVerifying(false);
     }
@@ -748,6 +760,20 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </span>
                 <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
               </button>
+
+              {/* 6008: the failure stands directly under the door card (Regel 180). */}
+              <LiveRegion tone="assertive">
+                {createFailed && (
+                  <NoticeBox tone="danger" icon={<CircleAlert size={16} />}>
+                    <div className="flex items-center gap-2" data-testid="onboarding-create-failed">
+                      <p className="flex-1 font-semibold">{t("common.error")}</p>
+                      <Button size="sm" onClick={createAccount} disabled={verifying}>
+                        {t("common.retry")}
+                      </Button>
+                    </div>
+                  </NoticeBox>
+                )}
+              </LiveRegion>
 
               <button
                 type="button"

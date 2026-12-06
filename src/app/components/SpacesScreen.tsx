@@ -1072,6 +1072,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Create-house runs once at a time (see handleCreateSpace).
   const creatingSpaceRef = useRef(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
+  const [createSpaceFailed, setCreateSpaceFailed] = useState(false);
   // Aufgabe 1170b: in der Templates-View aufgeklappte Kachel (zeigt die zwei
   // Aktions-Buttons „Sofort erstellen" + „Anpassen"). Nur eine Kachel zur Zeit
   // offen.
@@ -1617,6 +1618,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // 2945: onto the CURRENT stored house — the signed server call above
       // may have taken a passkey prompt, and a merge in between stays.
       patchSpace(selectedSpace.id, fresh => ({ ...fresh, fskLevels: res.fsk_stufen, fsk: fskLevelsFloor(res.fsk_stufen) }));
+    } catch {
+      setSpaceFskError('other');
     } finally {
       setSpaceFskSaving(false);
     }
@@ -1686,6 +1689,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // — darum bleibt das Blatt offen und trägt die Bestätigung, statt sie einem
   // Toast mitzugeben, der nach sechs Sekunden weg ist (0.1.56).
   const [cleanupResult, setCleanupResult] = useState<string | null>(null);
+  const [cleanupFailed, setCleanupFailed] = useState(false);
   // Absage in den Gründer-Einstellungen: die Unterschrift fürs Schließen kam
   // nicht zustande (Touch abgebrochen, Schlüssel-Chip sagt nein). Sie steht
   // unter ihrem eigenen Knopf und bleibt (0.1.56).
@@ -2506,6 +2510,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (anchorInFlight.current.has(spaceId)) return null;
     anchorInFlight.current.add(spaceId);
     let result: SpaceAnchorResult;
+    // 6008 silent-ok: helper; its tap caller (retryAnchor) catches, the others are background retries
     try {
       // 2942bb: a house with its AL-H id is anchored already — this is a renewal.
       const stored = loadSpaces().find(s => s.id === spaceId);
@@ -2649,6 +2654,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const retryAnchor = useCallback(async (space: Space) => {
     setAnchorRetrying(prev => new Set(prev).add(space.id));
     try { await syncSpaceAnchor(space.id, space.name); }
+    // 6008: a throw leaves the failure notice standing — it already says so.
+    catch (err) { console.warn('[spaces] anchor retry failed', err); }
     finally { setAnchorRetrying(prev => { const n = new Set(prev); n.delete(space.id); return n; }); }
   }, [syncSpaceAnchor]);
 
@@ -2677,6 +2684,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const wiederholen = async () => {
       if (laufend) return; // kein Stapel paralleler Läufe
       laufend = true;
+      // 6008 silent-ok: background retry loop of failed anchors; the failure notice stays at the house
       try {
         for (const offen of loadSpaceAnchorFailures()) {
           const space = spacesRef.current.find(s => s.id === offen.spaceId);
@@ -4880,8 +4888,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (creatingSpaceRef.current) return;
     creatingSpaceRef.current = true;
     setCreatingSpace(true);
+    setCreateSpaceFailed(false);
     try {
       await createSpaceNow();
+    } catch {
+      // 6008: a throw (id derivation, storage) says so under the button.
+      setCreateSpaceFailed(true);
     } finally {
       creatingSpaceRef.current = false;
       setCreatingSpace(false);
@@ -5907,6 +5919,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     if (Object.keys(decisions).length === 0) return;
     setCleanupBusy(true);
+    setCleanupFailed(false);
     try {
       const firstPass = applyMemberCleanup({
         members: selectedSpace.members,
@@ -6009,6 +6022,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
       setCleanupDecisions({});
       setCleanupResult(t('spaces.cleanupDone', { guests: result.guestIds.length, removed: result.removedIds.length }));
+    } catch {
+      setCleanupFailed(true);
     } finally {
       setCleanupBusy(false);
     }
@@ -7190,6 +7205,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const delay = randomBackfillDelay();
               setTimeout(() => {
                 void (async () => {
+                  // 6008 silent-ok: backfill answer to another device in the background, no person waits on it
                   try {
                     if (ws.readyState !== WebSocket.OPEN) return;
                     const myMsgs = loadSpaceChatMessages(channel.id);
@@ -8943,6 +8959,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setFtSentName({ spaceId: selectedSpace.id, targetId: ftTarget, name: ftName.trim() });
       setFtSheetOpen(false);
       setFtReloadTick(x => x + 1);
+    } catch {
+      setFtError(t('common.error'));
     } finally {
       setFtSubmitting(false);
     }
@@ -8972,6 +8990,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         return;
       }
       setFtReloadTick(x => x + 1);
+    } catch {
+      setFtWithdrawError(t('spaces.founderHandoverWithdrawFailed'));
     } finally {
       setFtBusy(false);
     }
@@ -9054,6 +9074,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }),
       });
       setFtReloadTick(x => x + 1);
+    } catch {
+      setFtAcceptError(t('common.error'));
     } finally {
       setFtBusy(false);
     }
@@ -10747,6 +10769,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             <Button onClick={handleCreateSpace} disabled={!name.trim() || creatingSpace} block className="py-4 font-bold shadow-lg shadow-accent/20">
               <Plus size={20}  aria-hidden="true" /> {t('spaces.createSpace')}
             </Button>
+            <LiveRegion tone="assertive">
+              {createSpaceFailed && <p className="text-sm text-danger text-center">{t('common.error')}</p>}
+            </LiveRegion>
           </div>
         </div>
       </div>
@@ -13727,7 +13752,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       variant="secondary"
                       block
                       className="mt-3 text-sm"
-                      onClick={() => { setCleanupDecisions({}); setCleanupResult(null); setCleanupOpen(true); }}
+                      onClick={() => { setCleanupDecisions({}); setCleanupResult(null); setCleanupFailed(false); setCleanupOpen(true); }}
                     >
                       <UserMinus size={14} aria-hidden="true" />
                       {t('spaces.cleanupInactive')}
@@ -17752,6 +17777,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <p>{cleanupResult}</p>
                 </NoticeBox>
               )}
+            </LiveRegion>
+            <LiveRegion tone="assertive">
+              {cleanupFailed && <NoticeBox tone="danger"><p>{t('common.error')}</p></NoticeBox>}
             </LiveRegion>
             {cleanupResult ? (
               <Button block onClick={() => { setCleanupResult(null); setCleanupOpen(false); }}>

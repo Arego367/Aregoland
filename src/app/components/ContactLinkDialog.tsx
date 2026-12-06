@@ -85,7 +85,10 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
   const handleAdd = async () => {
     if (busy.current) return;
     busy.current = true;
-    try { await handleAddNow(); } finally { busy.current = false; }
+    try { await handleAddNow(); }
+    // 6008: a throw (key store, storage) must not end in silence.
+    catch { setError(t('common.error')); }
+    finally { busy.current = false; }
   };
 
   const handleAddNow = async () => {

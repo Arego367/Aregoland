@@ -320,6 +320,9 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
       if (r === "sent" || r === "waiting") return true;
       setSwapError(t(r === "blocked" ? "ownProfiles.refusedBlocked" : "ownProfiles.swapErrFailed"));
       return false;
+    } catch {
+      setSwapError(t("ownProfiles.swapErrFailed"));
+      return false;
     } finally {
       setBusy(false);
       refresh();
