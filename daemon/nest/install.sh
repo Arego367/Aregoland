@@ -20,16 +20,19 @@
 #     Install — Speicher-Limit und Geräte-Name stellt man später in der App ein
 #     (Wolke → Nest-Eintrag auf der Wolke-Wurzel). S3 ist NICHT mehr Teil des Standard-Wegs.
 #
-# Am Ende KOPPELT der Installer interaktiv mit gegenseitigem Beweis (598b/598h):
-#   1. Er zeigt CODE S (6 Zeichen) — den tippt man in der App ein
-#      (Wolke → „+"-Menü in der Kopfzeile → „Nest hinzufügen").
-#   2. Die App zeigt „Ein Nest will sich verbinden" → Annehmen → zeigt CODE A.
-#   3. Code A (6 Zeichen) tippt man hier im Terminal ein. Erst dann gehört das Nest zum Konto.
+# Am Ende KOPPELT der Installer mit EINEM Code (5927k, vorher zwei Codes):
+#   Das Terminal zeigt einen 12-Zeichen-Code und den Weg in der App
+#   (Wolke → Hinzufügen → Nest hinzufügen). Wer ihn dort eintippt, verbindet das
+#   Nest sofort mit seinem Konto; am Ende steht hier „✓ Verbunden mit {Name} ({AL-ID}).“
+#   Der Code hat keine Zeitgrenze — er gilt, bis das Nest verbunden ist. Ein
+#   Terminal braucht die Kopplung nicht (auch `pct exec` ohne Terminal geht).
+#   Ist das Nest schon verbunden, fragt der Installer: „Neu mit deinem Konto
+#   verbinden? [J/n]“ (NEST_PAIR_AGAIN=j|n beantwortet es vorab).
 # Danach läuft das Nest als Dauer-Dienst (systemd) von selbst weiter.
 #
-# Geht das Terminal verloren oder bricht die Kopplung ab: später erneut koppeln mit
-#   sudo aregoland-nest-pair                                  (Terminal)
-#   sudo aregoland-nest-pair --code-a-file /run/nest-code-a   (ohne Terminal)
+# Bricht die Kopplung ab (Strg+C): später erneut verbinden mit
+#   sudo aregoland-nest-pair
+# Der Befehl liegt schon bereit, bevor gekoppelt wird.
 #
 # Das Bundle wird vor dem Entpacken gegen die SIGNIERTE Prüfsummen-Liste der
 # Auslieferung geprüft (5138: SHA256SUMS + SHA256SUMS.minisig, der Release-
@@ -215,6 +218,30 @@ tar -xzf "$TMP_TAR" -C "$APPDIR" --strip-components=1 || { say "Bundle konnte ni
 # 4225v: which bundle is installed — the updater compares it with the published one.
 echo "$EXPECTED_SHA" > "$APPDIR/.bundle-sha256"
 
+# ── 3b. Helfer-Befehl zum (erneuten) Koppeln — GLEICH hier, vor allem anderen ─
+# 5927k: er liegt bereit, bevor irgendetwas schiefgehen oder abgebrochen werden
+# kann (Strg+C in der Kopplung ließ ihn früher fehlen: „command not found“).
+# `sudo aregoland-nest-pair` zeigt einen neuen Code; auf einem schon
+# verbundenen Nest verbindet es neu mit DEMSELBEN Konto (5357, Daten bleiben).
+cat > /usr/local/bin/aregoland-nest-pair <<PAIR
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ \$EUID -ne 0 ]]; then echo "Bitte als root:  sudo aregoland-nest-pair" >&2; exit 1; fi
+if [[ ! -f "$ENV_FILE" || ! -f "$APPDIR/nest/index.js" ]]; then
+  echo "Das Nest ist nicht fertig installiert. Bitte den Installer erneut starten:" >&2
+  echo "  curl -fsSL https://aregoland.eu/nest/install | sudo bash" >&2
+  exit 1
+fi
+systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+# 2949f: hand the data back and start the service again on EVERY way out — a
+# failed or aborted pairing (set -e, Strg+C) left the service stopped and the
+# files owned by root, so it could not even come back by itself.
+trap 'chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"; systemctl start "$SERVICE_NAME" || true' EXIT
+set -a; . "$ENV_FILE"; set +a
+NEST_PAIR_INTERACTIVE=1 node "$APPDIR/nest/index.js"
+PAIR
+chmod 755 /usr/local/bin/aregoland-nest-pair
+
 # ── 4. System-Nutzer + Daten-Verzeichnis ─────────────────────────────────────
 if ! id "$NEST_USER" >/dev/null 2>&1; then
   useradd --system --home "$DATADIR" --shell /usr/sbin/nologin "$NEST_USER"
@@ -288,31 +315,6 @@ sed -e "s#__APPDIR__#$APPDIR#g" -e "s#__DATADIR__#$DATADIR#g" \
   "$APPDIR/nest/aregoland-nest.service" > "/etc/systemd/system/$SERVICE_NAME.service"
 systemctl daemon-reload
 
-# ── 8. Helfer-Befehl zum (erneuten) Koppeln installieren ─────────────────────
-# Falls das Terminal beim Install verloren geht oder die Kopplung abbricht, kann
-# der Besitzer jederzeit `sudo aregoland-nest-pair` aus einem echten Terminal
-# aufrufen — derselbe gegenseitige Ablauf (Code S → App, Code A → Terminal).
-cat > /usr/local/bin/aregoland-nest-pair <<PAIR
-#!/usr/bin/env bash
-set -euo pipefail
-if [[ \$EUID -ne 0 ]]; then echo "Bitte als root:  sudo aregoland-nest-pair" >&2; exit 1; fi
-# 2098bq: ohne echtes Terminal (Container) kommt Code A aus einer DATEI —
-#   sudo aregoland-nest-pair --code-a-file /run/aregoland-nest-code-a
-# Dann läuft die Kopplung abgesetzt weiter und der Code wird später hineingelegt:
-#   echo <Code A> > /run/aregoland-nest-code-a
-if [[ "\${1:-}" == "--code-a-file" ]]; then
-  export NEST_PAIR_CODE_A_FILE="\${2:?Pfad fehlt: --code-a-file /run/aregoland-nest-code-a}"
-fi
-systemctl stop "$SERVICE_NAME" 2>/dev/null || true
-# 2949f: hand the data back and start the service again on EVERY way out — a
-# failed or aborted pairing (set -e, Strg+C) left the service stopped and the
-# files owned by root, so it could not even come back by itself.
-trap 'chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"; systemctl start "$SERVICE_NAME" || true' EXIT
-set -a; . "$ENV_FILE"; set +a
-NEST_PAIR_INTERACTIVE=1 node "$APPDIR/nest/index.js"
-PAIR
-chmod 755 /usr/local/bin/aregoland-nest-pair
-
 # ── 8b. Updates (4225v) ──────────────────────────────────────────────────────
 # Das Nest hält sich selbst aktuell: ein Timer sieht alle 15 Minuten nach, ob
 # eine neue Version bereitliegt, und spielt sie nach der Einstellung aus der
@@ -342,32 +344,42 @@ systemctl daemon-reload
 systemctl enable --now aregoland-nest-update.timer aregoland-nest-update.path >/dev/null 2>&1 || \
   say "Hinweis: der Update-Timer ließ sich nicht einschalten — das Nest läuft, aktualisiert sich aber nicht selbst."
 
-# ── 9. Gegenseitige Kopplung im Vordergrund (Code S → App, Code A → Terminal) ─
+# ── 9. Kopplung mit EINEM Code (5927k) ───────────────────────────────────────
 # Als root koppeln (Identität + nest.db entstehen als root), danach DATADIR wieder
-# dem Dienst-Nutzer übergeben. Bei `curl … | bash` ist stdin die Pipe — das Nest
-# liest Code A selbst von /dev/tty (account-pairing.js). Ohne echtes Terminal
-# (headless) wird die Kopplung übersprungen; sie holt man dann mit aregoland-nest-pair nach.
+# dem Dienst-Nutzer übergeben. Ein Terminal braucht die Kopplung nicht mehr —
+# nur die Frage an ein schon verbundenes Nest („Neu mit deinem Konto
+# verbinden? [J/n]“) liest von /dev/tty, wenn es eins gibt (bei `curl … | bash`
+# ist stdin die Pipe). Ohne Terminal und ohne NEST_PAIR_AGAIN bleibt ein
+# verbundenes Nest, wie es ist.
+# Strg+C mitten in der Kopplung: Dienst trotzdem einrichten, Weg nennen, Ende.
+nest_pair_aborted() {
+  trap - INT
+  chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"
+  systemctl enable --now "$SERVICE_NAME" >/dev/null 2>&1 || true
+  say ""
+  say "Abgebrochen. Das Nest ist installiert und läuft. Verbinden später mit:"
+  say "  sudo aregoland-nest-pair"
+  exit 130
+}
+trap nest_pair_aborted INT
 set -a; . "$ENV_FILE"; set +a
 PAIRED=0
-if [[ -e /dev/tty ]]; then
-  # 5357: NEST_PAIR_INSTALL — a reinstall leaves a paired Nest as it is (no take-over wait).
-  if NEST_PAIR_INTERACTIVE=1 NEST_PAIR_INSTALL=1 node "$APPDIR/nest/index.js" </dev/tty; then
-    PAIRED=1
-  else
-    say "Kopplung nicht abgeschlossen — später erneut:  sudo aregoland-nest-pair"
-  fi
+PAIR_IN=/dev/null
+if { : </dev/tty; } 2>/dev/null; then PAIR_IN=/dev/tty; fi
+# 5357: NEST_PAIR_INSTALL — a linked Nest is asked first, never taken over unasked.
+if NEST_PAIR_INTERACTIVE=1 NEST_PAIR_INSTALL=1 NEST_PAIR_AGAIN="${NEST_PAIR_AGAIN:-}" node "$APPDIR/nest/index.js" <"$PAIR_IN"; then
+  PAIRED=1
 else
-  say "Kein interaktives Terminal erkannt — Kopplung danach nachholen:  sudo aregoland-nest-pair"
+  say "Nicht verbunden. Später erneut:  sudo aregoland-nest-pair"
 fi
+trap - INT
 chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"
 
 # ── 10. Dauer-Dienst starten (kommt nach Neustart von selbst wieder) ─────────
 systemctl enable --now "$SERVICE_NAME" >/dev/null 2>&1
 
-say ""
-if [[ "$PAIRED" -eq 1 ]]; then
-  say "Fertig — das Nest gehört jetzt zum Konto und läuft als Dauer-Dienst."
-else
-  say "Nest installiert und läuft. Zum Koppeln im Terminal:  sudo aregoland-nest-pair"
+# 5927k: after a pairing the last line is „✓ Verbunden mit …“ — nothing after it.
+if [[ "$PAIRED" -ne 1 ]]; then
+  say ""
+  say "Status:  systemctl status $SERVICE_NAME      Logs:  journalctl -u $SERVICE_NAME -f"
 fi
-say "Status:  systemctl status $SERVICE_NAME      Logs:  journalctl -u $SERVICE_NAME -f"

@@ -338,17 +338,22 @@ export async function decryptNestPairAnchor(myPrivateKeyJwk, myDeviceId, sealed)
   if (
     !obj || obj.v !== NEST_ANCHOR_VERSION ||
     typeof obj.eudi_hash !== 'string' || !obj.eudi_hash ||
-    typeof obj.code_a !== 'string' || !obj.code_a
+    // 5927k: one code — Code A is gone. An older app still sends it (ignored by
+    // the Nest pairing; the house node's pairing still checks it).
+    (obj.code_a != null && typeof obj.code_a !== 'string')
   ) {
     throw new Error('account_crypto_bad_anchor');
   }
   return {
     eudiHash: obj.eudi_hash,
-    codeA: String(obj.code_a),
+    codeA: typeof obj.code_a === 'string' ? obj.code_a : '',
     // 1301u: additiv — nur dieser Knoten kann die Zahl lesen; seine Bestätigung
     // beweist damit ihren Absender (`nestAckProof`). Ältere App: `null`.
     ackNonce: typeof obj.ack_nonce === 'string' && obj.ack_nonce ? obj.ack_nonce : null,
     scannerName: typeof obj.name === 'string' ? obj.name : null,
+    // 5927k: the AL-ID of the person who linked — shown in the terminal at the
+    // end („✓ Verbunden mit {Name} ({AL-ID})“). Older app: null.
+    alId: typeof obj.al_id === 'string' && obj.al_id.length <= 64 ? obj.al_id : null,
     // 4307g: the byte key + token (`nest_key`/`nest_auth`). An app from before
     // 4307g sends the account secret instead — turned into the same two values
     // here and dropped; this Nest never keeps it.

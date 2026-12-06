@@ -34,7 +34,7 @@ der Debian-13-Standardvorlage von Proxmox (2098bb): dort fehlen curl **und** wge
 Den Download-Schritt kann das Install-Skript nicht selbst übernehmen — es muss
 erst geladen sein.
 
-> Über `install-proxmox.sh` stellt sich die Frage nicht: das Skript installiert
+> Über `install-proxmox` stellt sich die Frage nicht: das Skript installiert
 > curl im Container, bevor es den Installer startet.
 
 Der Installer
@@ -48,7 +48,7 @@ Der Installer
 - holt die eine Laufzeit-Bibliothek (`better-sqlite3`) — WebSocket bringt Node
   seit Fassung 22 selbst mit (991c),
 - richtet den `systemd`-Dienst ein,
-- **koppelt interaktiv mit gegenseitigem Beweis** (siehe unten) und startet den Dienst.
+- **verbindet das Nest mit EINEM Code** (siehe unten) und startet den Dienst.
 
 **Keine technische Frage.** Alle Vorgaben sind fest: Server = der eine Aregoland-
 Server, Speicher = lokale Platte automatisch, kein Limit/Pfad/Backend beim
@@ -57,89 +57,87 @@ Install. Speicher-Limit und Geräte-Name stellt man **später in der App** ein
 bis dahin: freie Platte,
 Name „Nest (\<hostname\>)".
 
-## Kopplung — gegenseitiger Beweis (Code S ↔ Code A, 598b/598h)
+## Kopplung — ein Code (5927k; vorher Code S ↔ Code A, 598b/598h)
 
-Damit sich kein Mitleser dazwischenschiebt, gibt es einen **kurzen, tippbaren**
-Code in **jede** Richtung (Code S 12, Code A 6 Zeichen) — kein langes Key-Material, kein
-Copy-Paste, keine Aregoland-Installation auf dem Server-PC. Am Ende des Installs
-(oder jederzeit per `sudo aregoland-nest-pair`):
+Nach der Installation zeigt das Terminal nur das (Designer-Blatt
+`Designer/In-Bau/Nest-einrichten-Fassung2-5927.html`):
 
-1. Das Terminal zeigt **Code S** (12 Zeichen, „K 7 P 2 Q X – 9 D M R 4 T"). In der App:
-   > **Wolke → oben in der Kopfzeile auf „+" → „Nest hinzufügen"** → Code S eingeben.
+```
+Das Nest ist installiert.
 
-   Die ersten 6 Zeichen kennt der Server (Einmal-Code), die letzten 6 stammen
-   aus dem Schlüssel DIESES Nests (2949al). Die App prüft sie selbst: hat
-   jemand den Code mitgelesen und sich mit eigenem Schlüssel dazwischengedrängt,
-   passt die zweite Hälfte nicht, und es wird nichts übertragen. Ein Nest von
-   vor 2949al zeigt nur 6 Zeichen — die nimmt die App weiter an.
-2. Die App zeigt **„Ein Nest will sich verbinden"** mit den Infos des Nests
-   (Name/Host/System/Zeit — **keine technische ID**) → **Annehmen / Ablehnen**.
-3. Bei Annehmen zeigt die App **Code A** (6 Zeichen). Den tippt man **im Terminal** ein.
-   Das Nest prüft ihn gegen jeden Anker, der bis dahin angekommen ist — ein
-   Fremder, der seinen eigenen Code A vorausschickt, bringt die Eingabe des
-   Besitzers nicht mehr zum Scheitern.
+Gib diesen Code in der Aregoland-App ein
+(Wolke → Hinzufügen → Nest hinzufügen):
 
-> Code S gilt **5 Minuten** (Einmal-Code). Abgelaufen? Einfach erneut
-> `sudo aregoland-nest-pair` — es kommt ein frischer Code.
+    K 7 P 2 Q X – 9 D M R 4 T
 
-**Wie das mit „Server speichert nichts" zusammenpasst:** Code S ist ein
-**Einmal-Rendezvous** auf dem Signaling-Server (`/code`, 5 Min, beim Einlösen
-gelöscht — exakt der Kontakt-Kurzcode-Weg, nur für den Nest-Typ). Server-sichtbar
-sind dabei nur die öffentliche Geräte-Identität (deviceId + Public-Key, beides
-nicht geheim); der Info-Block (Name/Host/System/Zeit) reist **mit Code S
-verschlüsselt** (der Server sieht ihn nie im Klartext). Die deviceId ist **rein
-intern** (Inbox-Routing + Selbst-Zertifizierung) und wird **nirgends angezeigt** —
-das Nest ist ein normales Gerät unter dem Konto, der Name kommt später aus der App.
+Warte auf die App …
 
-Erst bei passendem Code A verknüpft sich das Nest. Die App verschlüsselt den
-Konto-Anker (eudi_hash) **zusammen mit Code A** Ende-zu-Ende gegen den Public-Key
+✓ Verbunden mit Aras (AL-7Q2K).
+```
+
+Wer den Code in der App eintippt, verbindet das Nest **sofort** mit seinem
+Konto — es gibt keinen Rückweg-Code (Code A) mehr. Aras' Wahl (5927i, Q1411):
+es ist eine frische Einrichtung; nimmt ein Fremder das Nest in diesem Moment,
+steht sein Name in der letzten Zeile, und man löscht das Nest und fängt neu an.
+
+- **Keine Zeitgrenze.** Der Code gilt, bis das Nest verbunden ist: das Nest legt
+  ihn jede Minute erneut auf den Server (`keepCode`; der Server verlängert
+  denselben Nest-Code, ein eingelöster, aber nicht zu Ende gebrachter liegt
+  danach wieder da).
+- **Die 12 Zeichen.** Die ersten 6 kennt der Server (Rendezvous), die letzten 6
+  stammen aus dem Schlüssel DIESES Nests (2949al). Die App prüft sie selbst: hat
+  sich jemand mit eigenem Schlüssel dazwischengedrängt, passt die zweite Hälfte
+  nicht, und es wird nichts übertragen.
+- **Kein Terminal nötig.** Die Kopplung liest nichts ein — sie läuft auch unter
+  `pct exec` (Proxmox) oder abgesetzt. Die Detail-Zeilen stehen in
+  `<NEST_DATA_DIR>/pairing.log` (`NEST_PAIR_VERBOSE=1` zeigt sie auch an).
+- **Abgebrochen (Strg+C)?** Der Dienst wird trotzdem eingerichtet. Später:
+  `sudo aregoland-nest-pair` — der Befehl liegt bereit, bevor gekoppelt wird.
+- **Abgewiesene Verknüpfung** (z. B. Kind-Gerät ohne Ja des Verwalters): die
+  Kopplung endet nicht, der Code gilt weiter.
+
+**Wie das mit „Server speichert nichts" zusammenpasst:** der Code ist ein
+Rendezvous auf dem Signaling-Server (`/code`, je 5 Min, beim Einlösen gelöscht —
+der Kontakt-Kurzcode-Weg, nur für den Nest-Typ). Server-sichtbar ist nur die
+öffentliche Geräte-Identität (deviceId + Public-Key); der Info-Block
+(Name/Host/System/Zeit) reist **mit dem Code verschlüsselt**. Die App
+verschlüsselt den Konto-Anker (eudi_hash, Byte-Material, Gutschein für den
+Speicher-Link, Name + AL-ID des Verbindenden) Ende-zu-Ende gegen den Public-Key
 des Nests und stellt ihn über den reinen Inbox-Relay zu — **der Server sieht nur
-Ciphertext und speichert nichts**. Das Nest entschlüsselt, prüft den am Terminal
-getippten Code A und verknüpft sich per EINEM `/identity/link` (selbst signiert,
-`role:'storage'`) als reines Speicher-Gerät — der Server setzt `cloud_device_mode`
-gleich im selben Aufruf auf `storage`, macht das Nest nie zum Konto-Anker und
-lehnt ab, falls das Konto noch kein primäres Personen-Gerät hat (611d).
+Ciphertext**. Das Nest nimmt den ersten Anker, der sich öffnen lässt, und
+verknüpft sich per EINEM `/identity/link` (selbst signiert, `role:'storage'`) als
+reines Speicher-Gerät — nie Konto-Anker; ohne Personen-Gerät im Konto lehnt der
+Server ab (611d).
 
-> Terminal verloren / Kopplung abgebrochen? Erneut koppeln:  `sudo aregoland-nest-pair`
-
-> **Nest übernehmen (5357):** Ist das Nest schon gekoppelt, startet
-> `sudo aregoland-nest-pair` die Übernahme: Code S wie oben, in der App unter
-> „Nest hinzufügen“ → „Code eingeben“. Die App zeigt dann „Dein Nest übernehmen“
-> und meldet die gewählten bisherigen Geräte ab. Übernehmen kann nur ein Gerät
-> DESSELBEN Kontos — der Code eines anderen Kontos beendet die Kopplung, nichts
-> ändert sich. Der Installer selbst (`NEST_PAIR_INSTALL=1`) lässt ein gekoppeltes
-> Nest wie es ist.
+**Schon verbundenes Nest.** Der Installer fragt
+„Dieses Nest ist schon verbunden. Neu mit deinem Konto verbinden? [J/n]“
+(Enter = ja; `NEST_PAIR_AGAIN=j|n` beantwortet es vorab; ohne Terminal bleibt es,
+wie es ist). `sudo aregoland-nest-pair` von Hand verbindet ohne Frage neu.
+Identität und Daten bleiben; verbinden kann es dann nur ein Gerät DESSELBEN
+Kontos (5357 Übernahme) — der Anker eines anderen Kontos wird übergangen.
 
 - **EUDI-Slot:** In der Testphase ist das Alter Selbstauskunft; der echte
   EUDI-Bind kommt später. Die Verknüpfung selbst ist schon der EUDI-Anker-Pfad.
 - **Kinder:** kein FSK-/Verwalter-Gate am Gerät — der Verwalter koppelt es; der
   Server propagiert Verwalter + FSK automatisch beim Verknüpfen.
 
-### Ohne echtes Terminal koppeln (Container)
-
-`aregoland-nest-pair` fragt Code A am Terminal ab (`/dev/tty`) — in einem
-Proxmox-Container gibt es keins: `pct exec` bringt keins mit und nimmt eine
-abgesetzte Sitzung beim Beenden mit. Ein Argument hilft nicht, weil die App Code A
-erst zeigt, NACHDEM Code S eingelöst ist. Eine **Datei** hilft:
-
-```bash
-sudo aregoland-nest-pair --code-a-file /run/aregoland-nest-code-a
-# … Code S ablesen, in der App eingeben, annehmen, Code A ablesen. Dann, von wo auch immer:
-echo ABC123 > /run/aregoland-nest-code-a
-```
-
-Es wird bis zu 15 Minuten gewartet, die erste nicht-leere Zeile gelesen und die
-Datei danach gelöscht. Am gegenseitigen Beweis ändert das nichts — Code A zeigt
-weiterhin nur die App.
-
 ## Proxmox-Container
 
-Auf dem Proxmox-Host (legt einen schlanken Debian-LXC an und führt darin den
-Ein-Befehl-Installer aus):
+Auf dem Proxmox-Host (Proxmox → Knoten → Shell). Legt einen schlanken
+Debian-LXC an, richtet darin das Nest ein und verbindet es — alles im selben
+Fenster, ohne `pct enter`, ohne Passwort:
 
 ```bash
-bash daemon/nest/install-proxmox.sh
+curl -fsSL https://aregoland.eu/nest/install-proxmox | bash
 ```
+
+- Die Konsole des Containers (Proxmox → Container → Konsole) öffnet ohne
+  Anmeldung (`--cmode shell`).
+- Neu verbinden, auf dem Host: `aregoland-nest-pair [<Container-ID>]`. Er setzt
+  auch bei älteren Containern `--cmode shell` und ruft drinnen
+  `aregoland-nest-pair` auf.
+- Ein Container einer älteren Fassung ohne den Host-Befehl:
+  `pct set <ID> --cmode shell` und `pct exec <ID> -- aregoland-nest-pair`.
 
 ## Große Dateien, Abbrüche, volles Nest
 
@@ -316,7 +314,9 @@ npx tsx tests/nest-piece-client.smoke.mjs  # App-Client des Stück-Wegs, Nest-Si
 npx tsx tests/nest-upload-queue.smoke.mjs  # Warteschlange: beim nächsten Kontakt weiter
 npx tsx tests/nest-mesh-resume.smoke.mjs   # fortsetzbarer Empfang zwischen eigenen Geräten
 npx tsx tests/nest-held-proof.smoke.mjs    # Beleg „liegt im Nest" vor dem Ersetzen des Originals
-npx tsx tests/nest-code-s-binding.smoke.mjs # Code S an den Nest-Schlüssel gebunden, Code A gegen jeden Anker
+npx tsx tests/nest-code-s-binding.smoke.mjs # Code an den Nest-Schlüssel gebunden
+node tests/nest-one-code.smoke.mjs         # 5927k: ein Code, Terminal-Zeilen, Code bleibt, letzte Zeile
+node tests/nest-takeover-pair.smoke.mjs    # 5357: Übernahme nur durch dasselbe Konto
 ```
 
 Die Smokes für die Limit-Mathematik und das Ablegen/Holen/Dopplung/Limit hat

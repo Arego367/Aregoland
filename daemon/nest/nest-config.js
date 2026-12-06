@@ -47,13 +47,20 @@ export function loadNestConfig() {
   // er den always-on-Dienst (systemd) startet, der die eigentliche Kopplung
   // durchführt. Kein Store-Zugriff, kein Netz.
   const printCodeOnly = ['1', 'true', 'yes'].includes(String(process.env.NEST_PRINT_CODE ?? '').toLowerCase());
-  // Pair-Interactive (598b): die gegenseitige Terminal-Kopplung im Vordergrund
-  // durchführen (Code S drucken, Anker abwarten, Code A am Terminal verlangen) und
+  // Pair-Interactive (598b; one code since 5927k): pair in the foreground
+  // (print the code, wait for the app's anchor, link) and
   // dann beenden — der Installer ruft das interaktiv auf, der always-on-Dienst
   // (systemd) startet danach den schon gekoppelten Knoten.
   const pairInteractive = ['1', 'true', 'yes'].includes(String(process.env.NEST_PAIR_INTERACTIVE ?? '').toLowerCase());
   // 5357: set by the installer's own pairing only — there a paired Nest stays as it is.
   const pairInstall = ['1', 'true', 'yes'].includes(String(process.env.NEST_PAIR_INSTALL ?? '').toLowerCase());
+  // 5927k: the answer to „Neu mit deinem Konto verbinden?“ given ahead
+  // (install-proxmox.sh asks on the host): 'yes' | 'no' | null (ask the terminal).
+  const pairAgainRaw = String(process.env.NEST_PAIR_AGAIN ?? '').trim().toLowerCase();
+  const pairAgain = ['j', 'ja', 'y', 'yes', '1'].includes(pairAgainRaw) ? 'yes'
+    : ['n', 'nein', 'no', '0'].includes(pairAgainRaw) ? 'no' : null;
+  // 5927k: the pairing's detail lines on the screen too (else only pairing.log).
+  const pairVerbose = ['1', 'true', 'yes'].includes(String(process.env.NEST_PAIR_VERBOSE ?? '').toLowerCase());
 
   // Byte-Backend: eigene Platte (fs, Default) oder S3 als knoten-internes Ziel.
   const backend = (process.env.NEST_STORAGE_BACKEND ?? 'fs').toLowerCase() === 's3' ? 's3' : 'fs';
@@ -87,17 +94,14 @@ export function loadNestConfig() {
   // der Aregoland-App kennt der Byte-Server selbst; das hier ist für den, der die
   // Oberfläche unter einem EIGENEN Namen ausliefert. Leer = nur die festen.
   const allowedOrigins = String(process.env.NEST_ALLOWED_ORIGINS ?? '');
-  // Code A aus einer DATEI statt vom Terminal (2098bq). Leer = Terminal, wie
-  // bisher. Nur für den Fall ohne Terminal (Container): die Kopplung läuft
-  // abgesetzt weiter und bekommt den Code später über diesen Pfad hinein.
-  const pairCodeAFile = String(process.env.NEST_PAIR_CODE_A_FILE ?? '').trim() || null;
+  // 5927k: NEST_PAIR_CODE_A_FILE (2098bq) is gone with Code A — one code, no input.
   // 4225v: where the root updater leaves its status (read only here). The
   // installer writes it into the env file; a Nest without updater has none.
   const updateStatusDir = String(process.env.NEST_UPDATE_STATUS_DIR ?? '').trim() || null;
 
   return {
-    serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly, printCodeOnly, pairInteractive, pairInstall,
+    serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly, printCodeOnly, pairInteractive, pairInstall, pairAgain, pairVerbose,
     backend, s3, storageLimitRaw, storageLimitBytes,
-    bytePort, byteHost, byteMaxBytes, allowedOrigins, pairCodeAFile, updateStatusDir,
+    bytePort, byteHost, byteMaxBytes, allowedOrigins, updateStatusDir,
   };
 }

@@ -1,38 +1,32 @@
-// Gegenseitige Terminal-Kopplung des Nest-Knotens (Aufgabe 598b, Kurzcodes 598h).
+// Kopplung des Nest-Knotens mit EINEM Code (5927k; vorher zwei Codes, 598b/598h).
 //
-// Der Knoten tritt einem bestehenden Konto bei — OHNE Bildschirm/Kamera, über das
-// Terminal des Besitzers (nur wer Zugriff auf den Server hat, kann koppeln). Es gibt
-// einen KURZEN (6-Zeichen), tippbaren Code in JEDE Richtung — kein langes Key-
-// Material, kein Copy-Paste, keine Aregoland-Installation auf dem Server-PC:
+// Der Knoten tritt einem bestehenden Konto bei — ohne Bildschirm/Kamera:
 //
-//  1. Der Knoten erzeugt seine Identität und hinterlegt sie als EINMAL-Rendezvous
-//     auf dem Signaling-Server (`/code`, 5 Min, single-use — wie der Kontakt-
-//     Kurzcode): server-sichtbar nur deviceId + Public-Key, der Info-Block
-//     (Name/Host/OS/Zeit) reist mit Code S verschlüsselt. Das Terminal zeigt nur
-//     den 6-Zeichen-CODE S — KEINE Aregoland-ID (die deviceId bleibt intern).
-//  2. Der Besitzer tippt Code S in der App ein (Wolke → „+"-Menü in der Kopfzeile
-//     → „Nest hinzufügen"). Die App
-//     löst den Code ein, holt Public-Key + Infos.
-//  3. Die App zeigt „Ein Nest will sich verbinden" mit den Infos → Annehmen/Ablehnen.
-//  4. Bei Annehmen erzeugt die App CODE A (6-Zeichen-Bestätigungs-Code), zeigt ihn an
-//     UND schickt ihn — zusammen mit dem Konto-Anker (eudi_hash) — Ende-zu-Ende
-//     verschlüsselt gegen den Public-Key des Knotens per Inbox-Relay zu. Der Server
-//     sieht nur Ciphertext, puffert nichts.
-//  5. Der Knoten entschlüsselt den Anker, kennt damit den erwarteten Code A und
-//     VERLANGT ihn am Terminal. Nur bei Übereinstimmung verknüpft er sich per
-//     EINEM /identity/link (selbst signiert, role:'storage') als Speicher-Gerät —
-//     der Server setzt cloud_device_mode='storage' im selben Aufruf (611d).
+//  1. Der Knoten erzeugt seine Identität und hinterlegt sie als Rendezvous auf
+//     dem Signaling-Server (`/code`): server-sichtbar nur deviceId + Public-Key,
+//     der Info-Block (Name/Host/OS/Zeit) reist mit dem Code verschlüsselt. Das
+//     Terminal zeigt den 12-Zeichen-Code (6 einmalige + 6 aus dem Schlüssel des
+//     Nests, `nestKeyHalf`) und den Weg in der App.
+//  2. Der Code hat für den Menschen KEINE Zeitgrenze: der Knoten legt ihn alle
+//     KEEP_CODE_MS erneut hin (der Server verlängert denselben Nest-Code, und
+//     ein eingelöster, aber nicht zu Ende gebrachter Code liegt danach wieder da)
+//     — bis das Nest verbunden ist.
+//  3. Der Besitzer tippt den Code in der App ein (Wolke → Hinzufügen → Nest
+//     hinzufügen). Die App löst ihn ein, prüft die Schlüssel-Hälfte und schickt
+//     den Konto-Anker Ende-zu-Ende verschlüsselt gegen den Public-Key des Knotens
+//     per Inbox-Relay. Der Server sieht nur Ciphertext.
+//  4. Der Knoten nimmt den ERSTEN Anker, der sich öffnen lässt, verknüpft sich
+//     per /identity/link als Speicher-Gerät und zeigt im Terminal, mit wem:
+//     „✓ Verbunden mit {Name} ({AL-ID}).“
 //
-// Sicherheit = gegenseitiger Kurzcode + enges Zeitfenster (SAS-Prinzip): Code S
-// reist Terminal→App (Mensch tippt ihn ein), Code A reist App→Terminal (Mensch
-// tippt ihn zurück). Wer nur Code S abgreift, kann den Knoten nicht kapern — ihm
-// fehlt der Terminal-Zugang für Code A (und der entschlüsselbare Anker).
-//
-// EUDI-Slot: In der Testphase ist das Alter Selbstauskunft — ein echter EUDI-Bind
-// kommt später (~2027). Die Verknüpfung selbst ist schon der EUDI-Anker-Pfad.
+// Sicherheit (Aras, 5927i/Q1411 „Nur der eine Code“): wer den Code zuerst
+// eintippt, bekommt das Nest. Es ist eine frische Einrichtung — nimmt ein Fremder
+// es in diesem Moment, steht sein Name im Terminal, und man löscht das Nest und
+// fängt neu an. Code A (der Rückweg-Code) ist damit weg. Ein schon verbundenes
+// Nest (Übernahme, 5357) nimmt weiter nur einen Anker DESSELBEN Kontos.
 
 import { createInterface } from 'readline';
-import { openSync, createReadStream, readFileSync, unlinkSync } from 'fs';
+import { openSync, closeSync, createReadStream, readFileSync, unlinkSync } from 'fs';
 import { hostname, type as osType, release as osRelease } from 'os';
 import { WebSocket } from '../websocket-client.js';
 import { importPrivateKey, signWithKey } from '../identity.js';
@@ -66,38 +60,43 @@ function collectNodeInfo(cfg) {
   };
 }
 
-/** Druckt den 6-Zeichen-Code S + die Anleitung in die Konsole. KEINE Aregoland-ID
- *  mehr — das Nest ist ein normales Gerät, seine deviceId bleibt intern. */
-function printPairingCode(code, log, keyHalf = '') {
-  log('');
-  log('═══════════════════════════════════════════════════════════════════════');
-  log('  Nest koppeln — Schritt 1 von 2');
-  log('');
-  log('  Gib diesen Code in der App ein:');
-  log('    Wolke → oben in der Kopfzeile auf „+" → „Nest hinzufügen" → Code eingeben');
-  log('');
-  log('  Code S:');
-  log('');
-  // 2949al: 12 characters — the one-time half and, after the dash, the half
-  // from this Nest's key (the app checks it; see nestKeyHalf).
-  log(`      ${code.split('').join(' ')}${keyHalf ? ` – ${keyHalf.split('').join(' ')}` : ''}`);
-  log('');
-  log('  Danach zeigt die App „Ein Nest will sich verbinden" → Annehmen.');
-  log('');
-  log('  Es gibt ZWEI Codes — einen hin, einen zurück:');
-  log('    • Code S (oben)      → in der APP eingeben');
-  log('    • Code A (App zeigt) → gleich HIER im Terminal eingeben');
-  log('  Nach dem Annehmen wartet hier eine Eingabe auf den App-Code (Code A).');
-  log('  (Der Code gilt 5 Minuten. Abgelaufen? Erneut:  sudo aregoland-nest-pair)');
-  log('  (Strg+C bricht ab.)');
-  log('═══════════════════════════════════════════════════════════════════════');
-  log('');
+/** 5927k: the time the Nest lays its code again (the server holds it 5 min). */
+export const KEEP_CODE_MS = 60 * 1000;
+
+/** 5927k: the only lines the person reads after the install (designer sheet
+ *  Nest-einrichten-Fassung2-5927, „Terminal, nach der Installation“). The app
+ *  path stands in NEST_APP_PATH — check-nest-pair-text.mjs holds it to the
+ *  app's own words. */
+export const NEST_APP_PATH = '(Wolke → Hinzufügen → Nest hinzufügen):';
+export function pairingCodeLines(code, keyHalf = '') {
+  return [
+    '',
+    'Das Nest ist installiert.',
+    '',
+    'Gib diesen Code in der Aregoland-App ein',
+    NEST_APP_PATH,
+    '',
+    // 2949al: 12 characters — the one-time half and, after the dash, the half
+    // from this Nest's key (the app checks it; see nestKeyHalf).
+    `    ${code.split('').join(' ')}${keyHalf ? ` – ${keyHalf.split('').join(' ')}` : ''}`,
+    '',
+    'Warte auf die App …',
+  ];
+}
+
+/** 5927k: the last line — who the Nest belongs to now. Text from the anchor,
+ *  so through terminalSafeName. */
+export function linkedLine(name, alId) {
+  const who = terminalSafeName(name) || 'deinem Konto';
+  const id = alId ? ` (${terminalSafeName(alId)})` : '';
+  return `✓ Verbunden mit ${who}${id}.`;
 }
 
 /**
  * Hinterlegt die öffentliche Identität (deviceId + Public-Key) plus den mit Code S
  * verschlüsselten Info-Block als EINMAL-Rendezvous auf dem Signaling-Server
- * (`/code`, 5 Min, single-use) und gibt Code S zurück. Exakt der Kontakt-Kurzcode-
+ * (`/code`) und gibt Code, Payload und Blob zurück (5927k: keepCode legt sie
+ * erneut hin). Exakt der Kontakt-Kurzcode-
  * Weg (share.ts), nur für den Nest-Typ. Bei (sehr seltener) Code-Kollision (409)
  * wird ein neuer Code probiert. Der Server sieht nur Public-Key + Ciphertext.
  */
@@ -112,10 +111,34 @@ async function registerNestRendezvous({ serverUrl, deviceId, publicKeyJwk, info,
       throw new Error(`Code-Hinterlegung fehlgeschlagen (HTTP ${res.status}): ${res.json?.error ?? res.text}`);
     }
     const returned = typeof res.json?.code === 'string' ? res.json.code : code;
-    log(`[nest-pairing] Code S hinterlegt (gültig 5 Min).`);
-    return returned;
+    log(`[nest-pairing] Code hinterlegt.`);
+    return { code: returned, payload, sealed };
   }
   throw new Error('Kurzcode konnte nicht vergeben werden (mehrfach kollidiert)');
+}
+
+/**
+ * 5927k: keeps the code there until the Nest is linked — no time limit for the
+ * person. Every `everyMs` the same code goes to the server again: a current
+ * server extends the same Nest code (200 `kept`); a redeemed code that did not
+ * end in a link (the app cancelled) is laid anew (200); an older server answers
+ * 409 while the code still stands — then it is simply still there. A failed
+ * post is tried again next time. `stop()` ends it.
+ */
+export function keepCode({ serverUrl, code, payload, sealed, log, everyMs = KEEP_CODE_MS, post = postJson }) {
+  let stopped = false;
+  const timer = setInterval(async () => {
+    if (stopped) return;
+    try {
+      const res = await post(serverUrl, '/code', { code, payload, sealed });
+      if (res.ok && !res.json?.kept) log('[nest-pairing] Code erneut hinterlegt.');
+      else if (!res.ok && res.status !== 409) log(`[nest-pairing] Code nicht erneuert (HTTP ${res.status}) — nächster Versuch gleich.`);
+    } catch (err) {
+      log(`[nest-pairing] Code nicht erneuert (${err.message}) — nächster Versuch gleich.`);
+    }
+  }, everyMs);
+  timer.unref?.();
+  return { stop() { stopped = true; clearInterval(timer); } };
 }
 
 /**
@@ -208,6 +231,12 @@ export function collectAnchors({
   let ws = null;
   let resolveFirst;
   const first = new Promise((resolve) => { resolveFirst = resolve; });
+  // 5927k: next() hands out the arrived anchors one after the other, in order.
+  let handed = 0;
+  const waiters = [];
+  const handOut = () => {
+    while (waiters.length && handed < anchors.length) waiters.shift()(anchors[handed++]);
+  };
 
   const connect = () => {
     if (closed) return;
@@ -258,6 +287,7 @@ export function collectAnchors({
         const anchor = { ...opened, from: typeof msg.from === 'string' ? msg.from : null };
         anchors.push(anchor);
         resolveFirst(anchor);
+        handOut();
       } catch (err) {
         // Fremder/kaputter Anker — ignorieren, weiter warten.
         log(`${tag} Anker nicht entschlüsselbar (wird ignoriert): ${err.message}`);
@@ -270,6 +300,7 @@ export function collectAnchors({
   return {
     first,
     anchors,
+    next() { return new Promise((resolve) => { waiters.push(resolve); handOut(); }); },
     close() { closed = true; try { ws?.close(); } catch {} },
   };
 }
@@ -541,34 +572,44 @@ export function sameAccountHash(a, b) {
 }
 
 /**
- * 5357: which arrived anchor the typed Code A picks. `foreign` — the code fits
- * an anchor of another account while only `onlyAccount` may pair (take-over).
+ * 5927k: whether an arrived anchor may link this Nest. A new Nest takes any
+ * anchor that opens; a Nest that is linked already (`onlyAccount`, 5357
+ * take-over) only one of that same account — another account's anchor is
+ * passed over and the Nest waits on.
  */
-export function pickAnchor(anchors, typed, onlyAccount = null) {
-  const hit = anchors.find((a) => normCode(a.codeA) === normCode(typed)) ?? null;
-  if (!hit) return { anchor: null, foreign: false };
-  if (onlyAccount && !sameAccountHash(hit.eudiHash, onlyAccount)) return { anchor: null, foreign: true };
-  return { anchor: hit, foreign: false };
+export function anchorFits(anchor, onlyAccount = null) {
+  if (!anchor || typeof anchor.eudiHash !== 'string' || !anchor.eudiHash) return false;
+  return !onlyAccount || sameAccountHash(anchor.eudiHash, onlyAccount);
 }
 
 /**
  * `onlyAccount` (5357): the take-over of a Nest that is paired already — only an
- * anchor of that same account (`eudi_hash`) may pair it anew. Code A of another
- * account's anchor ends the pairing with a plain line; nothing is linked.
+ * anchor of that same account (`eudi_hash`) may pair it anew; others are passed
+ * over with a plain line, nothing is linked for them.
+ *
+ * `say` (5927k): the lines the person reads (pairingCodeLines, linkedLine);
+ * `log` the details. Without `say` both go to `log`.
+ *
+ * `keepEveryMs` and `collect` exist for nest-one-code.smoke.mjs only.
  */
-export async function runNestPairing({ cfg, identity, store, log, onlyAccount = null }) {
+export async function runNestPairing({
+  cfg, identity, store, log, say = log, onlyAccount = null,
+  keepEveryMs = KEEP_CODE_MS, collect = collectAnchors, link = linkAsStorageDevice, ack = sendPairAck,
+  register = registerNestRendezvous,
+}) {
   const deviceId = await deriveDeviceIdFromJwk(identity.publicKeyJwk);
 
-  const code = await registerNestRendezvous({
+  const laid = await register({
     serverUrl: cfg.serverUrl,
     deviceId,
     publicKeyJwk: identity.publicKeyJwk,
     info: collectNodeInfo(cfg),
     log,
   });
-  printPairingCode(code, log, await nestKeyHalf(identity.publicKeyJwk, code));
+  for (const line of pairingCodeLines(laid.code, await nestKeyHalf(identity.publicKeyJwk, laid.code))) say(line);
+  const kept = keepCode({ serverUrl: cfg.serverUrl, ...laid, log, everyMs: keepEveryMs });
 
-  const collector = collectAnchors({
+  const collector = collect({
     wsUrl: cfg.wsUrl,
     deviceId,
     publicKeyJwk: identity.publicKeyJwk,
@@ -576,45 +617,44 @@ export async function runNestPairing({ cfg, identity, store, log, onlyAccount = 
     reconnectMs: cfg.pairingPollMs,
     log,
   });
-  const firstAnchor = await collector.first;
 
-  // Gegenseitiger Beweis: Code A am Terminal verlangen, BEVOR verknüpft wird —
-  // gegen JEDEN bis dahin angekommenen Anker (2949al).
+  // 5927k: the first anchor that fits links the Nest — no Code A. A link the
+  // server refuses (e.g. a child's device still waiting for the guardian's
+  // yes) does not end the pairing: the code stays, the next anchor may come.
   let chosen = null;
-  let foreign = false;
-  const confirmed = await confirmCodeA({
-    expected: (typed) => {
-      // 5357: the right code from a device of ANOTHER account — no retry, it ends here.
-      const pick = pickAnchor(collector.anchors, typed, onlyAccount);
-      chosen = pick.anchor;
-      foreign = pick.foreign;
-      return !!chosen || foreign;
-    },
-    scannerName: firstAnchor.scannerName,
-    log,
-    codeAFile: cfg.pairCodeAFile,
-  });
-  collector.close();
-  if (foreign) {
-    log('[nest-pairing] Dieses Nest gehört zu einem anderen Konto. Übernehmen kann es nur ein Gerät desselben Kontos — nichts wurde geändert.');
-    return null;
+  try {
+    for (;;) {
+      const anchor = await collector.next();
+      if (!anchorFits(anchor, onlyAccount)) {
+        say('Ein Gerät eines anderen Kontos wollte dieses Nest verbinden — abgewiesen. Warte weiter auf die App …');
+        continue;
+      }
+      try {
+        await link({
+          serverUrl: cfg.serverUrl,
+          eudiHash: anchor.eudiHash,
+          identity,
+          deviceId,
+          storageProof: anchor.storageProof,
+          log,
+        });
+        chosen = anchor;
+        break;
+      } catch (err) {
+        log(`[nest-pairing] Verknüpfen abgelehnt: ${err.message}`);
+        say('Das Verbinden hat nicht geklappt. Der Code gilt weiter — bitte in der App noch einmal eingeben.');
+      }
+    }
+  } finally {
+    kept.stop();
+    collector.close();
   }
-  if (!confirmed || !chosen) return null;
-  const { eudiHash, material, ackNonce, from, storageProof } = chosen;
-
-  await linkAsStorageDevice({
-    serverUrl: cfg.serverUrl,
-    eudiHash,
-    identity,
-    deviceId,
-    storageProof,
-    log,
-  });
+  const { eudiHash, material, ackNonce, from } = chosen;
 
   // Der App bestätigen, dass die Kopplung vollzogen ist (sonst „noch nicht
   // bestätigt"). Reiner Live-Relay an deren Inbox (Server speichert nichts).
   if (from) {
-    await sendPairAck({ wsUrl: cfg.wsUrl, scannerId: from, deviceId, ackNonce, log });
+    await ack({ wsUrl: cfg.wsUrl, scannerId: from, deviceId, ackNonce, log });
   }
 
   const account = {
@@ -627,12 +667,42 @@ export async function runNestPairing({ cfg, identity, store, log, onlyAccount = 
   };
   store.saveAccount(account);
   log('[nest-pairing] Kopplung abgeschlossen — dieses Nest ist jetzt ein Speicher-Gerät des Kontos.');
+  say('');
+  say(linkedLine(chosen.scannerName, chosen.alId));
   if (!material) {
     // Ältere App ohne Konto-Geheimnis im Anker (662): Kopplung steht, aber der
     // Byte-Empfang bleibt aus, bis mit einer aktuellen App neu gekoppelt wurde.
     log('[nest-pairing] HINWEIS: Die App hat kein Konto-Geheimnis mitgeschickt (alte App-Version). Byte-Empfang bleibt aus — App aktualisieren und erneut koppeln.');
   }
   return account;
+}
+
+/** 5927k: the question to a linked Nest at the install — the designer's words
+ *  (Nest-einrichten-Fassung2-5927, „Terminal, schon verbunden“). */
+export const PAIR_AGAIN_QUESTION = 'Dieses Nest ist schon verbunden. Neu mit deinem Konto verbinden? [J/n] ';
+
+/**
+ * 5927k: whether a linked Nest pairs anew at the install. `NEST_PAIR_AGAIN`
+ * answers it ahead (install-proxmox.sh asks on the host, where the terminal
+ * is); otherwise the terminal is asked — Enter is yes. No terminal and no
+ * answer: it stays as it is.
+ */
+export async function pairAgainAnswer(preset, askTty = askOnTty) {
+  if (preset === 'yes') return true;
+  if (preset === 'no') return false;
+  const typed = await askTty(PAIR_AGAIN_QUESTION);
+  if (typed == null) return false;
+  return !/^\s*n/i.test(typed);
+}
+
+function askOnTty(question) {
+  return new Promise((resolve) => {
+    let fd;
+    try { fd = openSync('/dev/tty', 'r'); } catch { resolve(null); return; }
+    const input = createReadStream(null, { fd, autoClose: false });
+    const rl = createInterface({ input, output: process.stdout, terminal: false });
+    rl.question(question, (answer) => { rl.close(); input.destroy(); try { closeSync(fd); } catch {} resolve(answer); });
+  });
 }
 
 /** Test-Einstieg auf {@link confirmCodeA} (siehe dort, warum es ihn gibt). */

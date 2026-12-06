@@ -31,11 +31,11 @@
 // Dokumente) ist Aufgabe 577h und dockt an der unten markierten Stelle an.
 
 import { join } from 'node:path';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, appendFileSync } from 'node:fs';
 import { loadNestConfig } from './nest-config.js';
 import { loadOrCreateIdentity } from '../identity.js';
 import { openNestStore } from './account-store.js';
-import { runNestPairing } from './account-pairing.js';
+import { runNestPairing, pairAgainAnswer } from './account-pairing.js';
 import { createFsStorage } from './fs-storage.js';
 import { createNestStorage, DISK_SAFETY_MARGIN_BYTES } from './nest-storage.js';
 import { openPlaceRegistry } from './places.js';
@@ -60,6 +60,15 @@ import { startTimeFlattener } from './child-place.js';
 
 const say = (...args) => console.log(...args);
 const log = say;
+
+/** 5927k: the pairing's detail lines — into <data>/pairing.log, not onto the screen. */
+function pairDetailLog(cfg) {
+  if (cfg.pairVerbose) return log;
+  const file = join(cfg.dataDir, 'pairing.log');
+  return (...args) => {
+    try { appendFileSync(file, `${new Date().toISOString()} ${args.join(' ')}\n`); } catch { /* no log is no reason to stop */ }
+  };
+}
 
 const QUOTA_MONITOR_INTERVAL_MS = 5 * 60 * 1000; // alle 5 min sichtbar loggen
 
@@ -413,39 +422,34 @@ async function main() {
     return;
   }
 
-  // Pair-Interactive (598b): die gegenseitige Kopplung im Vordergrund durchführen
-  // (Installer ruft das interaktiv auf). Code S drucken, Anker abwarten, Code A am
-  // Terminal verlangen, als Speicher-Gerät verknüpfen — dann beenden. Der always-on-
-  // Dienst (systemd) startet danach den bereits gekoppelten Knoten.
+  // Pair-Interactive (598b, one code since 5927k): pair in the foreground
+  // (installer, aregoland-nest-pair) and end — the always-on service (systemd)
+  // then starts the paired Nest. The person reads only the few lines of
+  // runNestPairing's `say`; the details go to <data>/pairing.log
+  // (NEST_PAIR_VERBOSE=1 prints them too).
   if (cfg.pairInteractive) {
+    const detail = pairDetailLog(cfg);
     const identity = await loadOrCreateIdentity(cfg.dataDir);
     const store = openNestStore(cfg.dataDir);
     const existing = store.loadAccount();
-    // 5357: the installer pairs only a Nest that is not paired yet (a reinstall
-    // must not wait for a code). By hand, `aregoland-nest-pair` on a paired Nest
-    // is the take-over: a device of the SAME account takes it over by Code S
-    // (5148p §H) — runNestPairing refuses an anchor of another account.
+    // 5357: a linked Nest pairs anew only with a device of the SAME account
+    // (take-over) — runNestPairing passes other accounts over.
+    // 5927k: the installer no longer stops at „Schon gekoppelt — nichts zu tun“;
+    // it asks (pairAgainAnswer). aregoland-nest-pair by hand asks nothing.
     if (existing?.material && cfg.pairInstall) {
-      log('[nest] Schon gekoppelt — nichts zu tun.');
-      store.close();
-      return;
+      const again = await pairAgainAnswer(cfg.pairAgain);
+      if (!again) {
+        say('Das Nest bleibt, wie es ist.');
+        store.close();
+        return;
+      }
     }
-    if (existing?.material) {
-      log('[nest] Schon mit einem Konto gekoppelt — Übernahme: nur ein Gerät desselben Kontos kann dieses Nest übernehmen.');
-      const account = await runNestPairing({ cfg, identity, store, log, onlyAccount: existing.eudiHash });
-      store.close();
-      if (!account) process.exitCode = 1;
-      return;
-    }
-    if (existing) {
-      // Bestands-Kopplung ohne Konto-Geheimnis (662): der Byte-Empfang braucht
-      // das Geheimnis aus dem Kopplungs-Anker — darum HIER neu koppeln lassen,
-      // statt in die Sackgasse „schon gekoppelt" zu laufen.
-      log('[nest] Gekoppelt, aber ohne Konto-Geheimnis (alte Kopplung) — Kopplung wird erneuert.');
-    }
-    const account = await runNestPairing({ cfg, identity, store, log });
+    const account = await runNestPairing({
+      cfg, identity, store, log: detail, say,
+      ...(existing?.material ? { onlyAccount: existing.eudiHash } : {}),
+    });
     store.close();
-    if (!account) process.exitCode = 1; // Code A fehlgeschlagen/abgebrochen
+    if (!account) process.exitCode = 1;
     return;
   }
 

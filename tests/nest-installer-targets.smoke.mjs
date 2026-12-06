@@ -58,8 +58,8 @@ try {
   const r1 = run(a, b);
   ok(r1.status === 0, `two folders: exit 0 (${r1.status}) ${r1.stderr.slice(-300)}`);
   for (const d of [a, b]) {
-    ok(JSON.stringify(nestFiles(d)) === JSON.stringify(["install", "nest-bundle.tar.gz", "nest-bundle.tar.gz.sha256", "nest-version.json"]),
-      `${path.basename(d)}/nest holds install + bundle + checksum + manifest (${nestFiles(d)})`);
+    ok(JSON.stringify(nestFiles(d)) === JSON.stringify(["install", "install-proxmox", "nest-bundle.tar.gz", "nest-bundle.tar.gz.sha256", "nest-version.json"]),
+      `${path.basename(d)}/nest holds install + install-proxmox + bundle + checksum + manifest (${nestFiles(d)})`);
     const tar = path.join(d, "nest/nest-bundle.tar.gz");
     const sum = path.join(d, "nest/nest-bundle.tar.gz.sha256");
     const want = existsSync(tar) ? createHash("sha256").update(readFileSync(tar)).digest("hex") : "";
@@ -100,7 +100,7 @@ try {
   // 3.
   const r2 = run();
   ok(r2.status === 0, `no arguments: exit 0 (${r2.status}) ${r2.stderr.slice(-300)}`);
-  ok(nestFiles(devOwn).length === 4 && nestFiles(appOwn).length === 4, "no arguments: dist-dev/ and dist-app/ filled");
+  ok(nestFiles(devOwn).length === 5 && nestFiles(appOwn).length === 5, "no arguments: dist-dev/ and dist-app/ filled");
   const tarOwn = existsSync(path.join(appOwn, "nest/nest-bundle.tar.gz")) ? readFileSync(path.join(appOwn, "nest/nest-bundle.tar.gz")) : null;
   ok(tarA && tarOwn && tarA.equals(tarOwn), "both ways write the same bytes (reproducible tar)");
 

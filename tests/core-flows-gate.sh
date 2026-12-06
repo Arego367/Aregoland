@@ -6200,12 +6200,20 @@ fi
   #   prepended before `if (normCode(typed) === normCode(expected)) return true;`
   #   (every file code accepted) -> red 'falscher Code kommt NICHT durch'.
   # ^ tests/nest-pair-code-a-file.smoke.mjs
-  # NEST TAKE-OVER BY CODE (5357): `aregoland-nest-pair` on a paired Nest takes
-  # only an anchor of the SAME account (`pickAnchor`, onlyAccount = held hash);
-  # Code A of another account's anchor ends the pairing, nothing is linked.
+  # NEST TAKE-OVER BY CODE (5357, one code since 5927k): `aregoland-nest-pair`
+  # on a paired Nest links only with an anchor of the SAME account (`anchorFits`,
+  # onlyAccount = held hash); another account's anchor is passed over, nothing
+  # is linked for it.
   # Mutant: tests/mutants/tests/nest-takeover-pair.smoke.mjs.patch — the account
   # check dropped -> RED 'another account is never chosen'.
   # ^ tests/nest-takeover-pair.smoke.mjs
+  # NEST ONE CODE (5927k): a Nest links with ONE code — the terminal shows only
+  # the designer's lines, the first anchor that opens links it, the code is laid
+  # again while it waits, the last line names who; a link the server refuses
+  # does not end the pairing.
+  # Mutant: tests/mutants/tests/nest-one-code.smoke.mjs.patch — a refused link
+  # ends the pairing -> RED 'refused link → waited for the next anchor'.
+  # ^ tests/nest-one-code.smoke.mjs
   # MELDE-STELLE DER CI-LAEUFE (1119): der Waechter ueber dem Waechter. Seit
   #       1119 kann `report-failure.py` eine Meldung auch BEWUSST unterdruecken —
   #       naemlich wenn der Lauf einen laengst ueberholten Stand geprueft hat.

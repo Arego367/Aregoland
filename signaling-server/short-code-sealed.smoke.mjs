@@ -14,6 +14,9 @@
 //   3. GET /code/:code erneut → 404 (single-use).
 //   4. POST /code mit kollidierendem (noch gültigem) Code → 409 code_taken.
 //   5. POST /code ohne Code (Alt-Client) → 200, Server vergibt selbst (kompat.).
+//   7. 5927k: a Nest code posted again with the SAME Nest payload only gets its
+//      time extended (200 kept, sealed unchanged); another Nest's payload on
+//      the same code is still a 409.
 //
 // 1057c: Der Kontakt-Kurzcode trägt eine Altersstufe (zeigen ab 12, einlösen ab
 // 16) und verlangt dafür den Session-Token aus dem signierten WS-Login. Das
@@ -29,6 +32,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { deriveDeviceIdFromJwk, buildNestRendezvousPayload } from '../daemon/nest/account-crypto.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('short-code-sealed.db');
@@ -168,6 +172,30 @@ try {
   const longBody = await postLong.json();
   assert(/^[A-Z2-9]{6}$/.test(longBody.code) && longBody.code !== TOO_LONG,
     `Langer Code verworfen, Server vergibt 6-stellig (${longBody.code})`);
+
+  // 7. 5927k: the Nest keeps its code alive by posting it again.
+  const nestPayload = async () => {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const { kty, crv, x, y } = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const jwk = { kty, crv, x, y };
+    return buildNestRendezvousPayload(await deriveDeviceIdFromJwk(jwk), jwk);
+  };
+  const NEST_CODE = 'N3STQ7';
+  const nestA = await nestPayload();
+  const nestB = await nestPayload();
+  const postNest = (payload, sealed) => fetch(`${BASE}/code`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: NEST_CODE, payload, sealed }),
+  });
+  assertEq((await postNest(nestA, 'enc:sc1:NESTA')).status, 200, 'Nest code first post');
+  const again = await postNest(nestA, 'enc:sc1:OTHER');
+  assertEq(again.status, 200, 'same Nest payload again → 200 (time extended)');
+  assertEq((await again.json()).kept, true, 'answer says kept');
+  assertEq((await postNest(nestB, 'enc:sc1:NESTB')).status, 409, 'another Nest on the same code → 409');
+  const getNest = await fetch(`${BASE}/code/${NEST_CODE}`);
+  assertEq(getNest.status, 200, 'Nest code still redeemable');
+  assertEq((await getNest.json()).sealed, 'enc:sc1:NESTA', 'name blob unchanged by the re-post');
+  assertEq((await postNest(nestA, 'enc:sc1:NESTA')).status, 200, 'redeemed Nest code laid again by the Nest');
 
   console.log('\nPASS: Kurzcode-Name nur Ciphertext, 409-Kollision, Alt-Kompat, langer Code verworfen.');
 } catch (err) {

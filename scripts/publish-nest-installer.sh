@@ -5,6 +5,8 @@
 # Installer-Skript in die ausgelieferten Frontend-Verzeichnisse, sodass es unter
 #
 #   https://aregoland.eu/nest/install          (das Installer-Skript)
+#   https://aregoland.eu/nest/install-proxmox  (5927k: legt auf einem Proxmox-
+#                                     Host den Container an und ruft darin install)
 #   https://aregoland.eu/nest/nest-bundle.tar.gz   (das fertige Nest-Programm)
 #   https://aregoland.eu/nest/nest-bundle.tar.gz.sha256   (SHA-256 des Bundles,
 #                                     `sha256sum`-Format; install.sh prüft damit
@@ -183,10 +185,11 @@ for ziel in "${ZIELE[@]}"; do
   D="$ziel/nest"
   mkdir -p "$D"
   cp "$NEST/install.sh" "$D/install"
+  cp "$NEST/install-proxmox.sh" "$D/install-proxmox"
   cp "$BUNDLE_TAR" "$D/nest-bundle.tar.gz"
   cp "$BUNDLE_SHA" "$D/nest-bundle.tar.gz.sha256"
   cp "$BUNDLE_MANIFEST" "$D/nest-version.json"
-  chmod 644 "$D/install" "$D/nest-bundle.tar.gz" "$D/nest-bundle.tar.gz.sha256" "$D/nest-version.json"
+  chmod 644 "$D/install" "$D/install-proxmox" "$D/nest-bundle.tar.gz" "$D/nest-bundle.tar.gz.sha256" "$D/nest-version.json"
   echo "→ $dist/nest/{install,nest-bundle.tar.gz,.sha256} bereitgestellt ($(stat -c%s "$D/nest-bundle.tar.gz") Bytes)"
   PUBLISHED=1
 done

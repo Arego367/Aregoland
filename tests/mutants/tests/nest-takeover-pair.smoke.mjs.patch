@@ -1,11 +1,11 @@
 --- a/daemon/nest/account-pairing.js
 +++ b/daemon/nest/account-pairing.js
-@@ -547,7 +547,7 @@
- export function pickAnchor(anchors, typed, onlyAccount = null) {
-   const hit = anchors.find((a) => normCode(a.codeA) === normCode(typed)) ?? null;
-   if (!hit) return { anchor: null, foreign: false };
--  if (onlyAccount && !sameAccountHash(hit.eudiHash, onlyAccount)) return { anchor: null, foreign: true };
-+  if (onlyAccount && false) return { anchor: null, foreign: true };
-   return { anchor: hit, foreign: false };
+@@ -579,7 +579,7 @@
+  */
+ export function anchorFits(anchor, onlyAccount = null) {
+   if (!anchor || typeof anchor.eudiHash !== 'string' || !anchor.eudiHash) return false;
+-  return !onlyAccount || sameAccountHash(anchor.eudiHash, onlyAccount);
++  return !onlyAccount || true;
  }
  
+ /**

@@ -17729,6 +17729,25 @@ const server = createServer(guardHttpHandler(async (req, res) => {
               if (rows[0]?.values?.length && rows[0].values[0][0] > now) taken = true;
             } catch {}
           }
+          // 5927k: a Nest code has no time limit for the person — it stays
+          // until the Nest is linked. The Nest posts its own code again every
+          // little while; the SAME Nest code (same canonical payload) only gets
+          // its time extended. Name blob, presence and the code stay as they
+          // were, so a re-post by anyone who knows the public payload changes
+          // nothing but the clock.
+          if (taken && isNestCode) {
+            const storedPayload = inMem && inMem.expires > now ? inMem.payload : (() => {
+              try { return db.exec(`SELECT payload FROM pairing_codes WHERE code = ?`, [code])[0]?.values?.[0]?.[0] ?? null; } catch { return null; }
+            })();
+            if (storedPayload === nestCanon) {
+              const expires = now + 300_000;
+              if (inMem) inMem.expires = expires;
+              try { db.run(`UPDATE pairing_codes SET expires = ? WHERE code = ?`, [expires, code]); } catch {}
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ code, kept: true }));
+              return;
+            }
+          }
           if (taken) {
             res.writeHead(409, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: 'code_taken' }));
