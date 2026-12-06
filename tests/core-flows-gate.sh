@@ -6217,9 +6217,17 @@ fi
   # NEST CODE IN „GERÄT VERBINDEN“ (5927m): the 12 characters of a Nest's
   # terminal are recognised (spaced, dashed, lower case) and open „Nest
   # hinzufügen“ with the code; shorter/longer texts and device codes are not.
-  # Mutant: tests/mutants/tests/nest-pair-open.smoke.mjs.patch — any 6–13
-  # characters taken -> RED 'not a Nest code'.
+  # The rule is the core's (card 10 part `nestCard`, `pasteCode`).
+  # Mutant: tests/mutants/tests/nest-pair-open.smoke.mjs.patch — the adapter
+  # asks only the first 13 characters -> RED 'the terminal line is a Nest code'.
   # ^ tests/nest-pair-open.smoke.mjs
+  # NEST ROW NAME (5927n): „Wolke → Geräte“ shows a Nest under its own name —
+  # the default „Nest (aregohome)“ as „aregohome“, a given name as it is, else
+  # the host; never „Gerät N“ or its address. The rule is the core's (card 10
+  # part `nestCard`, `shownName`).
+  # Mutant: tests/mutants/tests/nest-name.smoke.mjs.patch — the adapter hands
+  # the name in as the host -> RED 'the default name shows its host part'.
+  # ^ tests/nest-name.smoke.mjs
   # MELDE-STELLE DER CI-LAEUFE (1119): der Waechter ueber dem Waechter. Seit
   #       1119 kann `report-failure.py` eine Meldung auch BEWUSST unterdruecken —
   #       naemlich wenn der Lauf einen laengst ueberholten Stand geprueft hat.

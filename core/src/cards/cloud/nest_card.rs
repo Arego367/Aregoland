@@ -19,6 +19,8 @@
 //!   protocol as the platform's `new URL` reads it is handed in — each once,
 //!   at most 300 characters, a device id up to 100, at most 20; a guest
 //!   place's marker `guest` + `placeId` + `ownerName` kept together, 5738).
+//! * a Nest's pairing code pasted into „Gerät verbinden“ (`pasteCode`,
+//!   5927m) and the name a Nest's device row shows (`shownName`, 5927n).
 //!
 //! What stays on the web: WebCrypto (the signatures and their checks, the
 //! device id of a key), the account key, the stores, the sync pot.
@@ -279,6 +281,37 @@ fn clean(value: Option<&Jv>, protos: Option<&Jv>) -> Option<Jv> {
     Some(Jv::Arr(out))
 }
 
+/// JS `\s` / `trim()`: Unicode white space and line ends, U+FEFF too, NEL not.
+fn js_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
+/// 5927m: a Nest's pairing code pasted into „Gerät verbinden“ — spaces and
+/// dashes (`-`, `–`, `—`) dropped, upper case, exactly 12 of `A-Z 2-9`; else
+/// `None`. The terminal prints it as `K 7 P 2 Q X – 9 D M R 4 T`.
+pub fn paste_code(raw: &str) -> Option<String> {
+    let code: String = raw.to_uppercase().chars().filter(|&c| !js_space(c) && !matches!(c, '-' | '\u{2013}' | '\u{2014}')).collect();
+    (code.chars().count() == 12 && code.chars().all(|c| c.is_ascii_uppercase() || ('2'..='9').contains(&c))).then_some(code)
+}
+
+/// 5927n: the name a Nest's row shows — its default „Nest (aregohome)“ as
+/// „aregohome“, a name the person gave as it is (trimmed), else the host;
+/// `None` when nothing is usable (the row then says „Nest“).
+pub fn shown_name(name: Option<&str>, host: Option<&str>) -> Option<String> {
+    let name = name.unwrap_or("").trim_matches(js_space);
+    if !name.is_empty() {
+        let inner = name.strip_prefix("Nest (").and_then(|r| r.strip_suffix(')'))
+            .filter(|i| !i.is_empty() && !i.contains(['\n', '\r', '\u{2028}', '\u{2029}']));
+        let out = match inner {
+            Some(i) => i.trim_matches(js_space),
+            None => name,
+        };
+        return (!out.is_empty()).then(|| out.to_string());
+    }
+    let host = host.unwrap_or("").trim_matches(js_space);
+    (!host.is_empty()).then(|| host.to_string())
+}
+
 pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
     let s = |m: &mut Obj, k: &str| -> Result<String, CoreError> { m.string(k).map_err(bad) };
     let flag = |m: &mut Obj, k: &str| matches!(m.value(k), Some(Jv::Bool(true)));
@@ -387,7 +420,45 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
                 None => Value::Null,
             }
         }
+        "pasteCode" => match paste_code(&s(m, "raw")?) {
+            Some(c) => Value::String(c),
+            None => Value::Null,
+        },
+        "shownName" => {
+            let (name, host) = (m.opt_string("name").map_err(bad)?, m.opt_string("host").map_err(bad)?);
+            match shown_name(name.as_deref(), host.as_deref()) {
+                Some(n) => Value::String(n),
+                None => Value::Null,
+            }
+        }
         "limits" => serde_json::json!({ "endpoints": MAX_ENDPOINTS, "url": MAX_URL, "deviceId": MAX_DEVICE_ID }),
         other => return Err(bad(format!("cloud nestCard: unknown question `{other}`"))),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{paste_code, shown_name};
+
+    #[test]
+    fn paste_code_takes_the_terminal_line() {
+        assert_eq!(paste_code("K 7 P 2 Q X \u{2013} 9 D M R 4 T").as_deref(), Some("K7P2QX9DMR4T"));
+        assert_eq!(paste_code(" k7p2qx-9dmr4t\n").as_deref(), Some("K7P2QX9DMR4T"));
+        assert_eq!(paste_code("K7P2QX\u{2014}9DMR4T").as_deref(), Some("K7P2QX9DMR4T"));
+        for no in ["K7P2QX", "K7P2QX9DMR4TA", "K7P2QX9DMR40", "Hallo Welt 1234", "", "K7P2QX_9DMR4T"] {
+            assert_eq!(paste_code(no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn shown_name_is_the_nests_own() {
+        assert_eq!(shown_name(Some("Nest (aregohome)"), Some("aregohome")).as_deref(), Some("aregohome"));
+        assert_eq!(shown_name(Some("Nest ( keller-pi )"), None).as_deref(), Some("keller-pi"));
+        assert_eq!(shown_name(Some("  Speicher im Keller "), Some("pi")).as_deref(), Some("Speicher im Keller"));
+        assert_eq!(shown_name(Some("Nest"), None).as_deref(), Some("Nest"));
+        assert_eq!(shown_name(Some("Nest ()"), None).as_deref(), Some("Nest ()"));
+        assert_eq!(shown_name(Some(""), Some(" aregohome ")).as_deref(), Some("aregohome"));
+        assert_eq!(shown_name(Some("   "), None), None);
+        assert_eq!(shown_name(None, None), None);
+    }
 }

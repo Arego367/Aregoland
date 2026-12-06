@@ -67,6 +67,10 @@ import {
   ACCOUNT_SECRET_ROTATION_CHANGED_EVENT,
 } from "@/app/auth/account-secret-rotation";
 import { renameAccountDevice } from "@/app/lib/account-devices";
+import { setPeerDeviceName } from "@/app/lib/peer-device-names";
+import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
+import { knownNestName, nestNameFrom, rememberNestName } from "@/app/lib/nest/nest-name";
+import { sameDeviceId } from "@/app/lib/nest/nest-card";
 import { removeOtherDevices } from "@/app/lib/device-removal";
 import { buildDeviceCards, type DeviceCard } from "@/app/lib/device-directory";
 import { deviceKindIcon, formatDeviceLastSeen } from "@/app/components/settings/device-list-parts";
@@ -407,7 +411,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     const name = renameValue.trim();
     setBusyId(device.deviceId);
     try {
-      if (!renameAccountDevice(device.deviceId, name)) {
+      // 5927n: a Nest is in no roster — its name is the one this device keeps for it.
+      if (device.isStorageDevice ? !setPeerDeviceName(device.deviceId, name) : !renameAccountDevice(device.deviceId, name)) {
         setError(t('settings.deviceRenameFailed'));
         return;
       }
@@ -707,11 +712,25 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // angezeigt); Geräte ohne Steckbrief heißen jetzt „Gerät 1", „Gerät 2".
   const cards = useMemo(() => {
     const byId = new Map<string, DeviceCard>();
-    for (const c of buildDeviceCards(devices.map(d => d.deviceId))) byId.set(c.deviceId, c);
+    // 5927n: a Nest is no „Gerät N“ — it does not take a number from the others,
+    // its row carries its own name (remembered at pairing) or „Nest“.
+    for (const c of buildDeviceCards(devices.filter(d => !d.isStorageDevice).map(d => d.deviceId))) byId.set(c.deviceId, c);
+    for (const d of devices) {
+      if (!d.isStorageDevice) continue;
+      byId.set(d.deviceId, {
+        deviceId: d.deviceId,
+        label: knownNestName(d.deviceId) ?? t('settings.deviceArtNest'),
+        art: t('settings.deviceArtNest'),
+        kind: null,
+        appVersion: null,
+        lastSeenAt: getDeviceLastSeen(d.deviceId),
+        hasProfile: false,
+      });
+    }
     return byId;
     // cardTick zieht die lokalen Steckbriefe nach einem Umbenennen neu ein.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [devices, cardTick]);
+  }, [devices, cardTick, t]);
   const deviceLabel = (id: string) => cards.get(id)?.label ?? t('settings.deviceFallbackUnknown');
   const deviceRole = (device: LinkedDevice): string => {
     if (isElectedMain(device)) return t('settings.deviceRoleMain');
@@ -772,7 +791,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             aria-label={t('settings.deviceOpenAria', { device: label })}
             className="w-full flex items-center gap-3 p-3 text-start min-h-[56px] hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
           >
-            <SectionTile icon={deviceKindIcon(card?.kind)} tone={tone} />
+            <SectionTile icon={device.isStorageDevice ? Server : deviceKindIcon(card?.kind)} tone={tone} />
             <div className="flex-1 min-w-0">
               <div className="font-medium text-fg truncate">{label}</div>
               <div className="text-xs text-fg-muted truncate">{rowLine}</div>
@@ -992,7 +1011,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     <AppHeader
       title={viewedDevice ? deviceLabel(viewedDevice.deviceId) : t('settings.cloudDevicesTitle')}
       titleIcon={viewedDevice
-        ? (() => { const Icon = deviceKindIcon(cards.get(viewedDevice.deviceId)?.kind); return <Icon size={20} className="text-icon-teal" aria-hidden="true" />; })()
+        ? (() => { const Icon = viewedDevice.isStorageDevice ? Server : deviceKindIcon(cards.get(viewedDevice.deviceId)?.kind); return <Icon size={20} className="text-icon-teal" aria-hidden="true" />; })()
         : <MonitorSmartphone size={20} className="text-icon-teal" aria-hidden="true" />}
       onBack={viewedDevice ? () => setDeviceView(null) : onBack}
       onOpenProfile={onOpenProfile}
@@ -1267,7 +1286,11 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               <p className="text-sm text-fg-muted text-center py-6">{t('settings.devicesEmpty')}</p>
             ) : (
               <ul className="divide-y divide-line">
-                {devices.map((device) => renderDevice(device, 'row'))}
+                {/* 5927n: ONE row per Nest — where its address is known (native),
+                    the Nest's own row below stands for it. */}
+                {devices
+                  .filter((device) => !(device.isStorageDevice && nestEndpoints.some((ep) => !!ep.deviceId && sameDeviceId(ep.deviceId, device.deviceId))))
+                  .map((device) => renderDevice(device, 'row'))}
                 {nestEndpoints.map((ep) => (
                   <NestDeviceRow key={ep.url} endpoint={ep} onOpen={onOpenNest ? () => onOpenNest(ep.url) : undefined} />
                 ))}
@@ -1567,8 +1590,12 @@ function NestDeviceRow({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onO
   const seen = useNestSeen(endpoint.deviceId || (state.kind === 'ok' ? state.settings.deviceId : null));
   // 5740: a place on someone else's Nest is „Nest von {Name}" and has no key to hand over.
   const guest = guestPlaceOf(endpoint);
-  const name = guest ? guestNestName(guest, t)
-    : state.kind === 'ok' && state.settings.deviceName.trim() ? state.settings.deviceName.trim() : endpoint.url;
+  // 5927n: the Nest's own name („Nest (aregohome)“ → „aregohome“), else the one
+  // remembered at pairing, else „Nest“ — never its address.
+  const nestId = endpoint.deviceId || (state.kind === 'ok' ? state.settings.deviceId : null);
+  const told = state.kind === 'ok' ? nestNameFrom({ name: state.settings.deviceName }) : null;
+  useEffect(() => { if (!guest) rememberNestName(nestId, told); }, [guest, nestId, told]);
+  const name = guest ? guestNestName(guest, t) : told ?? knownNestName(nestId) ?? t('settings.deviceArtNest');
   const stateText = state.kind === 'loading' ? t('settings.nestSettingsChecking')
     : state.kind === 'unauthorized' && !guest ? t('settings.nestKeyMissingTitle')
       : state.kind === 'refused' ? t('settings.nestSettingsRefused')

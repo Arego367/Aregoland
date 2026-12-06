@@ -53,6 +53,7 @@ import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import i18n from "@/i18n/i18n";
 import TextField from "../TextField";
+import { nestNameFrom, rememberNestName } from "@/app/lib/nest/nest-name";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -113,15 +114,17 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
   const [signOff, setSignOff] = useState<Set<string>>(new Set());
 
   // Auf die Erfolgs-Bestätigung des Knotens warten — nur für den laufenden Versuch.
-  const settle = useCallback((mine: number, confirmed: boolean) => {
+  const settle = useCallback((mine: number, confirmed: boolean, to: NestPairInfo) => {
     if (attempt.current !== mine) return;
+    // 5927n: the Nest's own name for its row in „Wolke → Geräte“ (the server keeps none).
+    if (confirmed) rememberNestName(to.deviceId, nestNameFrom(to));
     setState((cur) => (cur === 'waiting' ? (confirmed ? 'sent' : 'unconfirmed') : cur));
     if (confirmed) onLinked?.();
   }, [onLinked]);
 
-  const armWait = useCallback(async (deviceId: string) => {
+  const armWait = useCallback(async (to: NestPairInfo) => {
     const mine = attempt.current;
-    settle(mine, await waitForNestPairAck(deviceId, ACK_TIMEOUT_MS));
+    settle(mine, await waitForNestPairAck(to.deviceId, ACK_TIMEOUT_MS), to);
   }, [settle]);
 
   // 5927l: send the anchor and wait — the ack listener BEFORE sending (no lost ack).
@@ -147,7 +150,7 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
       setState('error');
       return;
     }
-    settle(mine, await ackPromise);
+    settle(mine, await ackPromise, to);
   }, [t, settle]);
 
   const submitCode = useCallback(async (typed?: string) => {
@@ -260,7 +263,7 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
   const keepWaiting = useCallback(() => {
     if (!target) return;
     setState('waiting');
-    void armWait(target.deviceId);
+    void armWait(target);
   }, [target, armWait]);
 
   const formatTs = (iso?: string): string | null => {

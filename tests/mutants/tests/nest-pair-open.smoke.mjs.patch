@@ -1,11 +1,11 @@
 --- a/src/app/lib/nest/nest-pair-open.ts
 +++ b/src/app/lib/nest/nest-pair-open.ts
-@@ -9,7 +9,7 @@
+@@ -10,7 +10,7 @@
+  * `pasteCode`); while the cards module loads, nothing counts as a Nest code.
   */
  export function nestCodeFromText(raw: string): string | null {
-   const code = String(raw ?? "").toUpperCase().replace(/[\s\-\u2013\u2014]/g, "");
--  return /^[A-Z2-9]{12}$/.test(code) ? code : null;
-+  return /^[A-Z2-9]{6,13}$/.test(code) ? code : null;
+-  return queryCardOr<string | null, null>(CoreCard.Cloud, { nestCard: { q: "pasteCode", raw: String(raw ?? "") } }, null);
++  return queryCardOr<string | null, null>(CoreCard.Cloud, { nestCard: { q: "pasteCode", raw: String(raw ?? "").slice(0, 13) } }, null);
  }
  
  /** 5927m: open the page „Nest hinzufügen“ with this code and connect there
