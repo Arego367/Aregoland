@@ -19,11 +19,12 @@
  * is the web app's behaviour from before the switch
  * (`core/tests/vectors_nest_reseal_round.rs`).
  */
-import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { listenOnFreePort } from './byte-server-port';
 import { installEnv, pattern } from './env';
 
 const SECRET = 'secret-nest-reseal-5200o';
@@ -36,6 +37,9 @@ export async function build() {
   const realSetTimeout = globalThis.setTimeout;
   const dirs: string[] = [];
   const handles: Array<{ close: () => void }> = [];
+  // 6006: what the rounds met (server lines, refused requests, each round's answer) — only for the error below.
+  const trace: string[] = [];
+  const note = (line: string) => { trace.push(line); if (trace.length > 400) trace.shift(); };
   try {
     // A clock that moves one millisecond per reading: two signed requests never
     // share a stamp (the Nest refuses a replay), and every run reads the same times.
@@ -55,7 +59,6 @@ export async function build() {
     const { createNestStorage } = await import('../../../daemon/nest/nest-storage.js');
     const { createFolderStore } = await import('../../../daemon/nest/folder-store.js');
     const { startByteServer } = await import('../../../daemon/nest/byte-server.js');
-    const { smokePort } = await import('../../../signaling-server/test-port.mjs');
     const core = await import('../../../src/app/lib/core/app-core');
     await core.whenCards();
     const { getNestByteTransport } = await import('../../../src/app/lib/nest/nest-byte-transport');
@@ -79,11 +82,18 @@ export async function build() {
       const storage = createNestStorage({ backend, store, limitBytes: null });
       const folders = createFolderStore(store.db);
       await lay({ storage, folders, store, backend });
-      const cfg = { bytePort: await smokePort(), byteHost: '127.0.0.1', byteMaxBytes: 1 << 20, allowedOrigins: '', dataDir: join(dir, 'data') };
-      const handle = startByteServer({ cfg, nestStorage: storage, accountSecret: SECRET, store, account: { deviceId: 'AC-5200-O000', deviceName: 'Nest' } });
-      await once(handle.server, 'listening');
+      // 6006: a kernel-given port, not smokePort's shared start (byte-server-port.ts).
+      const { handle, port } = await listenOnFreePort((bytePort) => startByteServer({
+        cfg: { bytePort, byteHost: '127.0.0.1', byteMaxBytes: 1 << 20, allowedOrigins: '', dataDir: join(dir, 'data') },
+        nestStorage: storage, accountSecret: SECRET, store, account: { deviceId: 'AC-5200-O000', deviceName: 'Nest' },
+        log: (line: string) => note(`server ${line}`),
+      }));
+      handle.server.prependListener('request', (req: IncomingMessage, res: ServerResponse) => {
+        res.on('finish', () => { if (res.statusCode !== 200) note(`${req.method} ${req.url} → ${res.statusCode}`); });
+      });
       handles.push({ close: () => { handle.close(); store.close(); } });
-      const url = `http://127.0.0.1:${cfg.bytePort}`;
+      const url = `http://127.0.0.1:${port}`;
+      note(`case on ${url}`);
       T.setEndpoints([{ url, deviceId: 'AC-5200-O000' }] as never);
       t.ownDeviceId = 'device a/ü';
       t.stopped = false;
@@ -107,6 +117,7 @@ export async function build() {
       for (let i = 0; i < (opts.twice ? 2 : 1); i++) {
         if (i === 1) n.storage.restHeldIntact = real;
         const r = await T.resealRound(n.url);
+        note(`${name} round ${i + 1}: ${JSON.stringify(r)}${auth.nestUnreachable(n.url) ? ' (Nest held unreachable)' : ''}`);
         out.push({ ret: r, left: counts(n.store) });
       }
       // What lies sealed now, as this device reads it back.
@@ -135,6 +146,13 @@ export async function build() {
     await roundCase('a round holds at most 40 contents', async ({ storage }) => {
       for (let k = 100; k < 143; k++) await storage.accept(sha(file(k, 500)), 'documents', file(k, 500), { name: `d${k}.pdf`, mime: 'application/pdf' });
     });
+
+    // 6006: a gate under load once wrote every round with nothing moved — the
+    // committed file and check() both say so, but not why. Fail here with
+    // what the rounds met, so the next such run names its cause.
+    if (!rounds.some((r) => r.rounds.some((x) => (x.ret as { moved: number }).moved > 0))) {
+      throw new Error(`nest-reseal-round: no round moved anything — what the rounds met:\n  ${trace.slice(-80).join('\n  ')}`);
+    }
 
     // When a round is started again: kickReseal with the round stood in.
     const kicks = [];

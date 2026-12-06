@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
+import { listenOnFreePort } from './byte-server-port';
 import { type Scenario, type Step, j, play, problemsOf, text, throws, withRig } from './people';
 
 const step = (op: string, args: Record<string, unknown> = {}): Step => {
@@ -93,7 +94,6 @@ async function rigOps() {
   const { createNestStorage } = await import('../../../daemon/nest/nest-storage.js');
   const { createFsStorage } = await import('../../../daemon/nest/fs-storage.js');
   const { startByteServer } = await import('../../../daemon/nest/byte-server.js');
-  const { smokePort } = await import('../../../signaling-server/test-port.mjs');
   const vec = JSON.parse(readFileSync(new URL('../../../native/shared/generated/vectors/nest.json', import.meta.url), 'utf8'));
 
   const me = await createIdentity('Ich');
@@ -106,14 +106,14 @@ async function rigOps() {
   const nestId = await (await import('../../../daemon/nest/account-crypto.js')).deriveDeviceIdFromJwk(nestKeys.publicKeyJwk);
   const nstore = openNestStore(dir);
   const mailStore = nestMail.openMailStore(nstore.db);
-  const cfg = { bytePort: await smokePort(), byteHost: '127.0.0.1', byteMaxBytes: 1 << 20, allowedOrigins: '', dataDir: join(dir, 'data') };
-  const server = startByteServer({
-    cfg, nestStorage: createNestStorage({ backend: createFsStorage(dir), store: nstore, limitBytes: null }),
+  // 6006: a kernel-given port, not smokePort's shared start (byte-server-port.ts).
+  const { handle: server, port: bytePort } = await listenOnFreePort((port) => startByteServer({
+    cfg: { bytePort: port, byteHost: '127.0.0.1', byteMaxBytes: 1 << 20, allowedOrigins: '', dataDir: join(dir, 'data') },
+    nestStorage: createNestStorage({ backend: createFsStorage(dir), store: nstore, limitBytes: null }),
     accountSecret: vec.material.accountSecret, store: nstore, account: { deviceId: nestId, deviceName: 'Nest (v)' },
     identity: nestKeys, mailStore,
-  });
-  await once(server.server, 'listening');
-  const ep = { url: `http://127.0.0.1:${cfg.bytePort}`, deviceId: nestId };
+  }));
+  const ep = { url: `http://127.0.0.1:${bytePort}`, deviceId: nestId };
   const material = await deriveNestByteMaterial(vec.material.eudiHash, vec.material.accountSecret);
   const box = nestMail.createNestMailbox({ line: { nonce: () => 'n', send: () => true }, nestId, identity: nestKeys, mailStore });
 
