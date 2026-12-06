@@ -26,6 +26,8 @@ const SWEEP_KEY = 'aregoland_chat_media_swept';
 const ORPHAN_KEY = 'aregoland_chat_media_orphans';
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
+/** Texts `Date.parse` reads the same in every time zone: ISO with `Z` or an offset, a date-only ISO form, or one naming GMT/UTC or an offset. */
+const ZONED = /(?:Z|[+-]\d\d:?\d\d|GMT|UTC)$|^\d{4}(?:-\d\d(?:-\d\d)?)?$|GMT[+-]\d{4}$/;
 
 type World = {
   /** The swept marker's stored value. */
@@ -49,12 +51,16 @@ export async function build() {
       if (!src.includes(line)) throw new Error(`chat-media-sweep vectors: \`${line}\` is gone from ${FILE}`);
     }
     let calls: unknown[] = [];
+    let zoneFault: string | null = null;
     let world: World = { store: {} };
     const RealDate = Date;
     class FakeDate extends RealDate {
       static now() { return NOW; }
       static parse(s: string) {
         const r = RealDate.parse(s);
+        // 5655c: a text read as local time gives another number in another
+        // time zone — the vectors must not depend on where they are written.
+        if (Number.isFinite(r) && !ZONED.test(s.trim())) zoneFault = `chat-media-sweep vectors: \`${s}\` parses in the local time zone`;
         calls.push(['parse', s, r]);
         return r;
       }
@@ -103,6 +109,7 @@ export async function build() {
       } catch (e) {
         ret = `throws ${(e as Error).name}`;
       }
+      if (zoneFault) throw new Error(zoneFault);
       steps.push({ name, world: start, ret, calls: J(calls) });
     };
 
@@ -118,7 +125,7 @@ export async function build() {
       ['exactly a day', iso(NOW - DAY)], ['a day and a moment', iso(NOW - DAY - 1)], ['a year ago', iso(NOW - 365 * DAY)],
       ['an hour ahead', iso(NOW + HOUR)], ['far ahead', '2999-01-01T00:00:00.000Z'],
       ['a date only, today', '2026-10-21'], ['a date only, two days ago', '2026-10-19'],
-      ['a number', '0'], ['a long number', String(NOW)], ['a local form', 'Wed Oct 21 2026 11:00:00 GMT+0000'],
+      ['a bare year', '2000Z'], ['a long number', String(NOW)], ['a local form', 'Wed Oct 21 2026 11:00:00 GMT+0000'],
       ['an invalid day', '2026-02-31T00:00:00.000Z'], ['JSON null', 'null'], ['spaces', '   '],
     ];
     for (const [what, marker] of markers) await add(`due: ${what}`, { ...base, marker });

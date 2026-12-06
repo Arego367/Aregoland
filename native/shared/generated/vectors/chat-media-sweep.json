@@ -80,10 +80,10 @@
       "world": "{\"store\":{\"aregoland_msg_c1\":\"[{\\\"id\\\":\\\"m-a\\\",\\\"type\\\":\\\"image\\\",\\\"mediaId\\\":\\\"a\\\"}]\"},\"metas\":{\"direct\":[\"a\",\"b\"]},\"marker\":\"2026-10-19\"}"
     },
     {
-      "calls": "[[\"read\",\"aregoland_chat_media_swept\"],[\"parse\",\"0\",946681200000],[\"keys\",[\"aregoland_msg_c1\"]],[\"read\",\"aregoland_msg_c1\"],[\"read\",\"aregoland_delivery_queue\"],[\"read\",\"aregoland_space_chats\"],[\"read\",\"aregoland_space_chat_pending_decrypt\"],[\"read\",\"aregoland_chat_media_orphans\"],[\"list\",\"direct\"],[\"delete\",[]],[\"write\",\"aregoland_chat_media_swept\",\"2026-10-21T12:00:00.000Z\"],[\"write\",\"aregoland_chat_media_orphans\",\"{\\\"b\\\":1792584000000}\"]]",
-      "name": "due: a number",
+      "calls": "[[\"read\",\"aregoland_chat_media_swept\"],[\"parse\",\"2000Z\",946684800000],[\"keys\",[\"aregoland_msg_c1\"]],[\"read\",\"aregoland_msg_c1\"],[\"read\",\"aregoland_delivery_queue\"],[\"read\",\"aregoland_space_chats\"],[\"read\",\"aregoland_space_chat_pending_decrypt\"],[\"read\",\"aregoland_chat_media_orphans\"],[\"list\",\"direct\"],[\"delete\",[]],[\"write\",\"aregoland_chat_media_swept\",\"2026-10-21T12:00:00.000Z\"],[\"write\",\"aregoland_chat_media_orphans\",\"{\\\"b\\\":1792584000000}\"]]",
+      "name": "due: a bare year",
       "ret": null,
-      "world": "{\"store\":{\"aregoland_msg_c1\":\"[{\\\"id\\\":\\\"m-a\\\",\\\"type\\\":\\\"image\\\",\\\"mediaId\\\":\\\"a\\\"}]\"},\"metas\":{\"direct\":[\"a\",\"b\"]},\"marker\":\"0\"}"
+      "world": "{\"store\":{\"aregoland_msg_c1\":\"[{\\\"id\\\":\\\"m-a\\\",\\\"type\\\":\\\"image\\\",\\\"mediaId\\\":\\\"a\\\"}]\"},\"metas\":{\"direct\":[\"a\",\"b\"]},\"marker\":\"2000Z\"}"
     },
     {
       "calls": "[[\"read\",\"aregoland_chat_media_swept\"],[\"parse\",\"1792584000000\",null],[\"keys\",[\"aregoland_msg_c1\"]],[\"read\",\"aregoland_msg_c1\"],[\"read\",\"aregoland_delivery_queue\"],[\"read\",\"aregoland_space_chats\"],[\"read\",\"aregoland_space_chat_pending_decrypt\"],[\"read\",\"aregoland_chat_media_orphans\"],[\"list\",\"direct\"],[\"delete\",[]],[\"write\",\"aregoland_chat_media_swept\",\"2026-10-21T12:00:00.000Z\"],[\"write\",\"aregoland_chat_media_orphans\",\"{\\\"b\\\":1792584000000}\"]]",
