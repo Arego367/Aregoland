@@ -122,7 +122,7 @@ import { allowSpaceAgain, purgeChannelData } from "@/app/lib/space-purge";
 import { deletedBySender, listGained, listIdsOf, listKnownByChanged, recordListKnownBy, removalsKnownToSender } from "@/app/lib/space-list-known-by";
 import { dropNamedDeletions, listDeletedSet, listEntriesNewToDevice, noteListDeleted, roomsWithoutDeleted, withoutDeleted } from "@/app/lib/space-list-deleted";
 import { syncLeavesGatedFieldsOpen } from "@/app/lib/space-sync-gated-hold";
-import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck, pullFromGuardians } from "@/app/lib/guardian-relay-outbox";
+import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck, pullFromGuardians, GUARDIAN_RELAY_QUEUED } from "@/app/lib/guardian-relay-outbox";
 import { replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { replaceTimetableForSpace } from "@/app/lib/timetable";
 import { replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -5255,6 +5255,10 @@ export function useInboxListener(args: InboxListenerArgs) {
     // 2802i: a house member to watch (house cloud open, cross-owner copy held)
     // — same full list, the house named as the reason.
     listenEarly(window, HOUSE_MEMBER_WATCH_CHANGED, onOutboxChanged, 'use-inbox-listener');
+    // 4014t: a report to the guardians was queued — ask the same full list
+    // again, so its answer (`noteGuardianPresence`) judges who is online now
+    // and not as at the last sign-on.
+    listenEarly(window, GUARDIAN_RELAY_QUEUED, onOutboxChanged, 'use-inbox-listener');
 
     // 1377f: Das Ziel sitzt im Paar-Raum mit mir → es hat mich als Kontakt.
     // Der Server sagt einem Absender ohne Grund nicht mehr, ob seine Kopplung
@@ -5340,6 +5344,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       window.removeEventListener(SESSION_TOKEN_REFUSED_EVENT, onTokenRefused);
       window.removeEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
       window.removeEventListener(HOUSE_MEMBER_WATCH_CHANGED, onOutboxChanged);
+      window.removeEventListener(GUARDIAN_RELAY_QUEUED, onOutboxChanged);
       window.removeEventListener(PAIR_PEER_PRESENT_EVENT, onPairPeer);
       window.removeEventListener(PAIR_REFUSED_EVENT, onPairRefused);
       window.removeEventListener(FILE_REFUSED_EVENT, onFileRefused);

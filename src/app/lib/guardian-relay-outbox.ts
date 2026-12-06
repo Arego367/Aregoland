@@ -912,6 +912,7 @@ export async function enqueueSealedGuardianRelay(
   if (r.refused) return false;
   const wo = placed(r);
   logGuardianOut(relayKind(stub), placementWord(wo, sealed.length > 0));
+  if (wo !== "nowhere") askFreshPresence();
   return wo === "stored";
 }
 
@@ -950,7 +951,52 @@ export function queueGuardianRelay(payload: Record<string, unknown>): GuardianRe
   if (r.refused) return "refused";
   const wo = placed(r);
   logGuardianOut(relayKind(payload), placementWord(wo, true));
+  if (wo !== "nowhere") askFreshPresence();
   return wo;
+}
+
+/**
+ * 4014t — A QUEUED REPORT ASKS FOR A FRESH PRESENCE SNAPSHOT. The child signs on
+ * hidden and gets no running presence pushes; its picture of which guardian
+ * devices are online comes from `auth_ok` and from the answers to its own
+ * `update_presence`. A guardian device that came online AFTER that picture
+ * counted as offline for every report queued later: nothing went out, and a
+ * report that wakes nobody (a child from 12 asking for a house above its
+ * level) waited until the guardian's next sign-on — seen on dev (4014t): the
+ * guardian with the app open got the house request only after a reload. So
+ * every queued entry fires this event; the line answers it with the full
+ * `update_presence` (`use-inbox-listener.ts`), and its answer runs
+ * {@link noteGuardianPresence}, which flushes against the fresh picture.
+ * Coalesced: at most one event per {@link FRESH_PRESENCE_GAP_MS}, a trailing
+ * one at the end of the gap — a flood of stranger requests is not a flood of
+ * presence questions (the server meters them per line anyway).
+ */
+export const GUARDIAN_RELAY_QUEUED = "aregoland:guardian-relay-queued";
+export const FRESH_PRESENCE_GAP_MS = 2000;
+let lastFreshPresence = 0;
+let freshPresenceTimer: ReturnType<typeof setTimeout> | null = null;
+
+function emitFreshPresence(): void {
+  try {
+    window.dispatchEvent(new CustomEvent(GUARDIAN_RELAY_QUEUED));
+  } catch {
+    /* no window (tests) */
+  }
+}
+
+function askFreshPresence(): void {
+  const wait = lastFreshPresence + FRESH_PRESENCE_GAP_MS - Date.now();
+  if (wait <= 0) {
+    lastFreshPresence = Date.now();
+    emitFreshPresence();
+    return;
+  }
+  if (freshPresenceTimer) return;
+  freshPresenceTimer = setTimeout(() => {
+    freshPresenceTimer = null;
+    lastFreshPresence = Date.now();
+    emitFreshPresence();
+  }, wait);
 }
 
 /**

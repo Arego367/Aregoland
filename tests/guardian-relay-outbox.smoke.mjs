@@ -1274,5 +1274,29 @@ ok(afterDecision.some((i) => i.payload.t === "contact_scan_request"),
   ok(forgetSiblingGuardianRelay("r-newer") === false, "15: an end of something not here changes nothing");
 }
 
+// ── 16) 4014t: a queued report asks for a fresh presence snapshot ──────────────
+// The child's picture of who is online is as old as its sign-on; a guardian who
+// came online later counted as offline for every report queued afterwards, and
+// a report that wakes nobody waited for his next sign-on. Queueing now fires
+// GUARDIAN_RELAY_QUEUED (the line answers with update_presence) — coalesced, so
+// a flood of entries is not a flood of questions.
+{
+  const { GUARDIAN_RELAY_QUEUED, FRESH_PRESENCE_GAP_MS } = await import("../src/app/lib/guardian-relay-outbox.ts");
+  const fired = [];
+  const before = globalThis.dispatchEvent;
+  globalThis.dispatchEvent = (e) => { if (e?.type === GUARDIAN_RELAY_QUEUED) fired.push(Date.now()); return true; };
+  await sleep(FRESH_PRESENCE_GAP_MS + 50); // out of any gap an earlier case opened
+  clearQueue();
+  enqueueGuardianRelay({ ...PAYLOAD, from_device_id: "fresh-presence-1" });
+  ok(fired.length === 1, "16: a queued report asks for a fresh presence snapshot at once");
+  for (let i = 0; i < 40; i++) enqueueGuardianRelay({ ...PAYLOAD, from_device_id: `fresh-presence-flood-${i}` });
+  ok(fired.length === 1, "16: a flood inside the gap asks no more at once");
+  await until(() => fired.length >= 2, FRESH_PRESENCE_GAP_MS + 2000);
+  await sleep(FRESH_PRESENCE_GAP_MS + 200);
+  ok(fired.length === 2, `16: one trailing question at the end of the gap (${fired.length})`);
+  globalThis.dispatchEvent = before;
+  clearQueue();
+}
+
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);
