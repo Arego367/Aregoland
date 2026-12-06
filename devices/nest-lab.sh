@@ -30,6 +30,11 @@
 #       file under the Nest's data that holds it (grep -a, also nest.db-wal).
 #   kz-device nest start <folder> nest-lab versions
 #       which daemon each unit runs, and the laid ones.
+#   kz-device nest start <folder> nest-lab turn [port …]
+#       card 10 P241's VM lines, read only (5357m): `systemctl is-active
+#       aregoland-nest-turn`, the UDP and TCP listeners on 3478, 5349 and every
+#       port named (e.g. `turn 13478 15349`), and the last [nest-relay] lines
+#       of aregoland-nest's journal.
 #
 # The Galaxy reaches aregoland-nest through the laptop (devices/nest-galaxy.ps1,
 # relay to 8765; `on second` = aregoland-nest2 on 8766, 5665). Runs as the VM's job user `test`, which has sudo (4237o).
@@ -190,5 +195,17 @@ versions)
 	fi
 	true
 	;;
-*) echo "nest-lab: lay <name> <commit|main> | keep-installed <name> | use <unit> <name|installed> | third install|code|code-a|remove | evidence <unit> [word …] | versions"; exit 2 ;;
+turn)
+	shift
+	ports=(3478 5349 "$@")
+	for p in "${ports[@]}"; do [[ "$p" =~ ^[0-9]{1,5}$ ]] || { echo "nest-lab turn: ports are numbers"; exit 2; }; done
+	echo "systemctl is-active aregoland-nest-turn: $($S systemctl is-active aregoland-nest-turn 2>/dev/null || true)"
+	for p in "${ports[@]}"; do
+		echo "— ss -lun | grep $p:"; $S ss -lun | grep -w -- "$p" || echo "  (nothing listens on UDP $p)"
+		echo "— ss -ltn | grep $p:"; $S ss -ltn | grep -w -- "$p" || echo "  (nothing listens on TCP $p)"
+	done
+	echo "— journal aregoland-nest, last [nest-relay] lines:"
+	$S journalctl -u aregoland-nest -n 400 --no-pager 2>/dev/null | grep -F '[nest-relay]' | tail -n 10 || echo "  (none)"
+	;;
+*) echo "nest-lab: lay <name> <commit|main> | keep-installed <name> | use <unit> <name|installed> | third install|code|code-a|remove | evidence <unit> [word …] | versions | turn [port …]"; exit 2 ;;
 esac
