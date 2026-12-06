@@ -43,7 +43,6 @@ src/app/lib/camera-capture.ts	GLUE	0	platform: getUserMedia constraints, canvas 
 src/app/lib/channel-join-retry.ts	GLUE	0	platform: timer re-sending a house chat line's join after channel_access_denied; who may read is the server's rule (5923)
 src/app/lib/chat-back.ts	VIEW	0	screens: navigation target
 src/app/lib/chat-file-handoff.ts	GLUE	0	platform: in-memory handoff TTL
-src/app/lib/chat-media.ts	MIXED	150	to move: media storage form, migration, orphan sweep, preview reduction
 src/app/lib/chat-signals-receive.ts	LOGIC	40	to move (4349): chat signal receive rules, canonical room + only the sender's own message
 src/app/lib/chat-storage-state.ts	GLUE	0	platform: session state + event
 src/app/lib/child-alias-memory-sync.ts	GLUE	0	platform: sync-pot wiring; merge rule lives in core child_aliases.rs (4456b)

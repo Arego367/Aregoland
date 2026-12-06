@@ -94,7 +94,7 @@ export async function build() {
       }
       return drive(c.text, scope, { strict: true, name: FILE }).value as (...a: unknown[]) => any;
     };
-    for (const name of ['ask']) {
+    for (const name of ['ask', 'carrierOf', 'shapesOf']) {
       const f = fn(name, false);
       if (f) scope[name] = f;
     }

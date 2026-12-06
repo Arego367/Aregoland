@@ -8,11 +8,17 @@
  * grace (a broken map starts it again), what falls, and the marker written
  * before the orphan map.
  *
- * Both functions are cut from the file and run as they are; localStorage,
- * the media store's listing and deletion, `Date.now` and `Date.parse` stand
- * in with each step's data (`world`). What was read, parsed, listed, deleted
- * and written is recorded (`calls`). Replayed by the core in
- * `core/tests/vectors_chat_media_sweep.rs`.
+ * Both functions are cut from the file and run as they are (since 5656 the
+ * adapter's `sweepOrphanedChatMedia` over the core part `chatmediasweep`);
+ * localStorage, the media store's listing and deletion, `Date.now` and
+ * `Date.parse` stand in with each step's data (`world`). What was read,
+ * parsed, listed, deleted and written is recorded (`calls`). Replayed by the
+ * core in `core/tests/vectors_chat_media_sweep.rs`.
+ *
+ * 5656: the adapter reads every key the core names before the core parses
+ * them; the web before stopped at the first text that threw. Reads change
+ * nothing, so in a step that threw the reads after that text are left out
+ * (`cutAfterThrow`) — the replay takes the core's further reads the same way.
  */
 import { readFileSync } from 'node:fs';
 import { cut, drive } from '../../../tests/harness/source-reader.mjs';
@@ -47,9 +53,13 @@ export async function build() {
   const env = installEnv('chat-media-sweep-4933i');
   try {
     const src = readFileSync(FILE, 'utf-8');
-    for (const line of ['const SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;', 'const ORPHAN_GRACE_MS = 30 * 24 * 60 * 60 * 1000;', 'localKey("aregoland_chat_media_swept"', 'localKey("aregoland_chat_media_orphans"']) {
+    // The day and the 30-day grace stand in the core (`chat_media_sweep.rs`) since 5656.
+    const sweepLines = src.includes('const SWEEP_INTERVAL_MS') ? ['const SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;', 'const ORPHAN_GRACE_MS = 30 * 24 * 60 * 60 * 1000;'] : [];
+    for (const line of [...sweepLines, 'localKey("aregoland_chat_media_swept"', 'localKey("aregoland_chat_media_orphans"']) {
       if (!src.includes(line)) throw new Error(`chat-media-sweep vectors: \`${line}\` is gone from ${FILE}`);
     }
+    const core = await import('../../../src/app/lib/core/app-core');
+    await core.whenCards?.();
     let calls: unknown[] = [];
     let zoneFault: string | null = null;
     let world: World = { store: {} };
@@ -66,6 +76,7 @@ export async function build() {
       }
     }
     const scope: Record<string, unknown> = {
+      queryCard: core.queryCard, CoreCard: core.CoreCard,
       Number, String, Math, JSON, Error, Map, Set, Object, Array, Promise, TypeError, SyntaxError,
       Date: FakeDate,
       SWEEP_KEY, ORPHAN_KEY,
@@ -89,13 +100,49 @@ export async function build() {
       },
       writeLocalBackground: (key: string, value: string) => { calls.push(['write', key, value]); return true; },
     };
-    const fn = (name: string) => {
+    const fn = (name: string, need = true) => {
       const c = cut(FILE, name);
-      if (!c.node) throw new Error(`chat-media-sweep vectors: ${name} is gone`);
+      if (!c.node) {
+        if (need) throw new Error(`chat-media-sweep vectors: ${name} is gone`);
+        return undefined;
+      }
       return drive(c.text, scope, { strict: true, name: FILE }).value as (...a: unknown[]) => any;
     };
-    scope.collectReferencedMediaIds = fn('collectReferencedMediaIds');
-    const sweep = fn('sweepOrphanedChatMedia');
+    // HEAD's scan, or the adapter's helper.
+    for (const name of ['collectReferencedMediaIds', 'ask']) {
+      const f = fn(name, false);
+      if (f) scope[name] = f;
+    }
+    const sweep = fn('sweepOrphanedChatMedia')!;
+
+    /**
+     * Does this text stop the scan — broken JSON, or house chats (or their
+     * buffer) that are `null` (`Object.values` throws)? A history that reads
+     * nothing is `[]`; the other keys that read nothing are passed over.
+     */
+    const stops = (key: string, text: string | null) => {
+      try {
+        if (key.startsWith('aregoland_msg_')) { JSON.parse(text ?? '[]'); return false; }
+        if (!text) return false;
+        return JSON.parse(text) === null && key !== 'aregoland_delivery_queue';
+      } catch {
+        return true;
+      }
+    };
+    /** In a step that threw, the reads after the text that stopped the scan are cut. */
+    const cutAfterThrow = (trace: unknown[]) => {
+      const from = trace.findIndex((c) => Array.isArray(c) && c[0] === 'keys');
+      if (from < 0) return trace;
+      for (let i = from + 1; i < trace.length; i++) {
+        const c = trace[i] as unknown[];
+        if (c[0] !== 'read') break;
+        const key = c[1] as string;
+        if (key !== SWEEP_KEY && key !== ORPHAN_KEY && stops(key, world.store[key] ?? null)) {
+          return trace.slice(0, i + 1); // after it the adapter only read
+        }
+      }
+      return trace;
+    };
 
     const steps: Array<Record<string, unknown>> = [];
     const add = async (name: string, w: World) => {
@@ -108,6 +155,7 @@ export async function build() {
         ret = null;
       } catch (e) {
         ret = `throws ${(e as Error).name}`;
+        calls = cutAfterThrow(calls);
       }
       if (zoneFault) throw new Error(zoneFault);
       steps.push({ name, world: start, ret, calls: J(calls) });

@@ -24,13 +24,70 @@
 
 import type { BinarySource, BinaryMediaKind } from "@/app/lib/cloud-backup-engine";
 import type { CloudBackupCategoryId } from "@/app/lib/cloud-backup-scope";
-import { makePreviewFromDataUrl, makePreview, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
+import { makePreviewFromDataUrl, makePreview, dataUrlToBlob } from "@/app/lib/media-preview";
 import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 import { bytesToBase64 } from "@/app/lib/file-chunk-store";
 import { logDiag } from "@/app/lib/diagnostics";
 import { sealText, openText, sealBlob, openBlob, isSealedBytes, type SealedBytes } from "@/app/lib/media-at-rest";
 import { writeLocal, writeLocalBackground, localKey, movedLocalKey, localStorageKeys, readLocal } from "@/app/lib/local-store";
 import { diagErrorText } from "@/app/lib/diag-error";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+
+/*
+ * 4933i (cover 5656): the rules are the core's — card App, four parts
+ * (card 0 0.134.8):
+ *   - `chatmediaform` (`core/src/cards/app/chat_media_form.rs`): the kind of a
+ *     medium, the split at the storage border, the way back (wire and
+ *     screen), filling a second delivery, bytes fetched from an own device,
+ *     what a read does with an old record and the compare-and-swap of its
+ *     sealing;
+ *   - `chatmediabackup` (`chat_media_backup.rs`): the backup list, read and
+ *     write with the raw envelope, the view, the reduction to the preview;
+ *   - `chatmediamigration` (`chat_media_migration.rs`): which histories move,
+ *     laying the moved messages back, the house chats, when the run is done;
+ *   - `chatmediasweep` (`chat_media_sweep.rs`): when the sweep runs, which
+ *     keys name a medium, what falls and what is written after.
+ * The bytes never cross: a message goes as its first characters and flags,
+ * sizes as `String(n)`. IndexedDB, the sealing, object addresses, base64,
+ * the clock, the ids, the events and localStorage stay here.
+ */
+type ChatMediaPart = "chatmediaform" | "chatmediabackup" | "chatmediamigration" | "chatmediasweep";
+
+function ask<T>(part: ChatMediaPart, q: string, a: unknown): T {
+  return queryCard<T>(CoreCard.App, { [part]: { q, a: JSON.stringify(a) } });
+}
+
+/**
+ * A message as the core reads it: its kind, the first five characters of
+ * `fileData` (enough to tell a DataURL; cut on code points, so no half
+ * surrogate pair crosses), its blob's size and type, its MIME and media id.
+ * A truthy `fileData` that is no text throws a TypeError, as before the move.
+ */
+function carrierOf(msg: MediaCarrier): unknown {
+  return {
+    type: msg.type,
+    lead: msg.fileData ? Array.from(msg.fileData.slice(0, 10)).slice(0, 5).join("") : undefined,
+    blob: msg.fileBlob ? { size: String(msg.fileBlob.size), type: msg.fileBlob.type } : null,
+    mime: msg.fileMime,
+    mediaId: msg.mediaId,
+  };
+}
+
+/** What lies at a stored medium for the `chatmediaform` questions, `null` for none. */
+function heldOf(media: Pick<ChatMedia, "blob" | "dataUrl"> | null): unknown {
+  return media ? { blob: !!media.blob, dataUrl: !!media.dataUrl } : null;
+}
+
+/** What lies at a stored medium for the `chatmediabackup` questions, `null` for none. */
+function mediaOf(media: ChatMedia | null): unknown {
+  if (!media) return null;
+  return {
+    blob: media.blob ? { size: String(media.blob.size), type: media.blob.type } : null,
+    mime: media.mime,
+    dataUrl: !!media.dataUrl,
+    preview: media.preview != null,
+  };
+}
 
 /**
  * Ab welcher Größe ein Medium roh als Blob liegt statt als DataURL.
@@ -42,6 +99,10 @@ import { diagErrorText } from "@/app/lib/diag-error";
  *
  * 8 MiB: deutlich über allem, was Kamera und Sprachaufnahme erzeugen, und weit
  * unter der Zeichenketten-Grenze — dazwischen ist der alte Weg unbedenklich.
+ *
+ * 4933i: the core decides by this border (`chatmediaform`,
+ * `BLOB_MEDIA_MIN_BYTES` in `chat_media_form.rs`); the value stays here for
+ * the readers that name it.
  */
 export const BLOB_MEDIA_MIN_BYTES = 8 * 1024 * 1024;
 
@@ -236,15 +297,16 @@ async function resealLegacy(legacy: ChatMedia): Promise<void> {
       const req = os.get(legacy.id);
       req.onsuccess = () => {
         const cur = req.result as StoredChatMedia | undefined;
-        if (
-          cur && !cur.sealed
-          && (cur.dataUrl ?? "") === legacy.dataUrl
-          && cur.preview === legacy.preview
-          && cur.mime === legacy.mime
-          && (cur.blob?.size ?? -1) === (legacy.blob?.size ?? -1)
-        ) {
-          os.put(sealed);
-        }
+        // The plaintext fields the core compares (`reseal`).
+        const plain = (r: Partial<ChatMedia>) => ({
+          dataUrl: r.dataUrl, preview: r.preview, mime: r.mime,
+          blobSize: r.blob ? String(r.blob.size) : null,
+        });
+        const same = ask<boolean>("chatmediaform", "reseal", {
+          cur: cur ? { ...plain(cur), sealed: !!cur.sealed } : null,
+          legacy: plain(legacy),
+        });
+        if (same) os.put(sealed);
       };
       req.onerror = () => reject(req.error);
       tx.oncomplete = () => resolve();
@@ -313,10 +375,7 @@ export function newChatMediaId(): string {
  * und damit ein „Foto & Video" ist.
  */
 export function chatMediaKindOf(type: string | undefined, mime: string | undefined): ChatMediaKind {
-  if (type === "audio") return "voice";
-  if (type === "image") return "photo";
-  if (mime?.startsWith("image/") || mime?.startsWith("video/")) return "photo";
-  return "file";
+  return ask<ChatMediaKind>("chatmediaform", "kindOf", { type, mime });
 }
 
 /**
@@ -356,7 +415,7 @@ export async function putChatMedia(media: ChatMedia): Promise<void> {
     // zurück.
     tx.onabort = () => reject(tx.error ?? new Error("chat_media_tx_aborted"));
   });
-  notifyHolding(media.id, !!(media.blob || media.dataUrl));
+  notifyHolding(media.id, ask<boolean>("chatmediaform", "held", heldOf(media)));
 }
 
 /**
@@ -391,11 +450,10 @@ async function putChatMediaBlob(args: {
  */
 export async function getChatMediaBlob(id: string): Promise<Blob | null> {
   const media = await getChatMedia(id);
-  if (!media) return null;
-  if (media.blob) return media.blob;
-  if (!media.dataUrl) return null;
-  const info = dataUrlToBlob(media.dataUrl);
-  return info?.blob ?? null;
+  const from = ask<"blob" | "dataUrl" | null>("chatmediaform", "blobOf", { stored: heldOf(media) });
+  if (from === "blob") return media!.blob!;
+  if (from === "dataUrl") return dataUrlToBlob(media!.dataUrl)?.blob ?? null;
+  return null;
 }
 
 /**
@@ -416,8 +474,11 @@ export async function getChatMedia(id: string): Promise<ChatMedia | null> {
   if (!stored) return null;
   const media = await openChatMedia(stored);
   if (!media) return null;
-  if (!stored.sealed && (media.blob || media.dataUrl || media.preview)) void resealLegacy(media);
-  if (stored.sealed && media.blob) openedBlobMedia.set(id, media);
+  const after = ask<{ reseal: boolean; cache: boolean }>("chatmediaform", "afterRead", {
+    sealed: !!stored.sealed, blob: !!media.blob, dataUrl: !!media.dataUrl, preview: !!media.preview,
+  });
+  if (after.reseal) void resealLegacy(media);
+  if (after.cache) openedBlobMedia.set(id, media);
   return media;
 }
 
@@ -444,21 +505,6 @@ function releaseObjectUrl(id: string): void {
   if (!url) return;
   objectUrls.delete(id);
   try { URL.revokeObjectURL(url); } catch { /* schon weg */ }
-}
-
-/**
- * Die anzeigbare Adresse eines Mediums — DataURL beim kleinen, Objekt-Adresse
- * beim großen (blob-gestützten). Beide passen gleichermaßen in ein `<img src>`
- * oder einen Download-Verweis.
- */
-async function getChatMediaUrl(id: string): Promise<string | null> {
-  const media = await getChatMedia(id);
-  if (media?.blob) return urlForBlob(id, media.blob);
-  // `|| null`, nicht `?? null`: ein aufs Spiegelbild reduziertes Medium trägt
-  // `dataUrl === ""` (Behalten je Gerät) — das ist KEINE nutzbare URL. So bekommt
-  // jeder Verbraucher (auch ein künftiger mit `?? fallback`) sauber `null` statt
-  // eines leeren Strings, den er für ein Bild halten könnte.
-  return media?.dataUrl || null;
 }
 
 /** Liegt dieses Medium hier? Fragt gezielt, ohne die Bytes zu laden. */
@@ -583,13 +629,6 @@ async function unopenableChatMediaIds(origin: ChatMediaOrigin): Promise<Set<stri
   return bad;
 }
 
-/**
- * The version a record that does not open reports to the backup engine: older
- * than any backup, so a restore fetches the medium again (the engine skips a
- * candidate that is not newer than the local version).
- */
-const UNOPENABLE_VERSION = new Date(0).toISOString();
-
 // ── Die Speicher-Grenze: hier wird getrennt ─────────────────────────────────
 
 /**
@@ -611,6 +650,21 @@ interface MediaCarrier {
   fileMime?: string;
   mediaId?: string;
 }
+
+/**
+ * The core's way for one message at the storage border (`carry`): keep it,
+ * make small raw bytes a DataURL first (`inline`), take the first-store way
+ * (`external`), or file the bytes — `head` goes in front of bare base64,
+ * `null` when it is a DataURL already.
+ */
+type CarryWay =
+  | { do: "keep" | "external" }
+  | { do: "inline"; mime: string }
+  | { do: "putBlob"; kind: ChatMediaKind; mime: string; newId: boolean }
+  | { do: "put"; kind: ChatMediaKind; head: string | null; newId: boolean };
+
+/** Which bytes stand for a message (`resolve`); `head` as in {@link CarryWay}. */
+type ResolveWay = { from: "storedBlob" | "storedDataUrl" | "msgBlob" | "fileData"; head: string | null };
 
 /**
  * 3435l: a medium the store refused stays at its message and is never parked
@@ -640,53 +694,40 @@ export async function externalizeMedia<T extends MediaCarrier>(
   msg: T,
   origin: ChatMediaOrigin,
 ): Promise<T> {
-  // Die Bytes liegen als Blob bei (so kommt jede gestückelt übertragene Datei
-  // an). GROSSE werden roh abgelegt — eine DataURL daraus zu bauen hieße, die
-  // ganze Datei als eine Zeichenkette in den Speicher zu holen, und genau das
-  // ist die Grenze, die hier fällt. KLEINE gehen weiter den bewährten Weg, damit
-  // Spiegelbild-Reduzierung, Sicherung und Geräte-Spiegel unverändert greifen.
-  if (msg.fileBlob && !msg.mediaId) {
-    if (msg.fileBlob.size < BLOB_MEDIA_MIN_BYTES) {
-      const small = { ...msg, fileData: await blobToDataUrl(msg.fileBlob, msg.fileMime) };
-      delete small.fileBlob;
-      return externalizeMedia(small, origin);
-    }
-    const id = newChatMediaId();
-    try {
+  // Small raw bytes become a DataURL first (`inline`); large ones are filed
+  // raw — a DataURL of them would hold the whole file in one string.
+  const way = ask<CarryWay>("chatmediaform", "carry", { external: true, msg: carrierOf(msg) });
+  if (way.do === "inline") {
+    const small = { ...msg, fileData: await blobToDataUrl(msg.fileBlob!, msg.fileMime) };
+    delete small.fileBlob;
+    return externalizeMedia(small, origin);
+  }
+  if (way.do !== "put" && way.do !== "putBlob") return msg;
+  const id = newChatMediaId();
+  try {
+    if (way.do === "putBlob") {
       await putChatMediaBlob({
         id,
-        kind: chatMediaKindOf(msg.type, msg.fileMime ?? msg.fileBlob.type),
+        kind: chatMediaKindOf(msg.type, msg.fileMime ?? msg.fileBlob!.type),
         origin,
-        blob: msg.fileBlob,
-        mime: msg.fileMime ?? msg.fileBlob.type,
+        blob: msg.fileBlob!,
+        mime: msg.fileMime ?? msg.fileBlob!.type,
       });
-    } catch (err) {
-      noteStoreRefused(err);
-      return msg; // Bytes bleiben am Blob hängen — der Aufrufer entscheidet
+    } else {
+      await putChatMedia({
+        id,
+        kind: chatMediaKindOf(msg.type, msg.fileMime),
+        origin,
+        dataUrl: (way.head ?? "") + msg.fileData!,
+        storedAt: new Date().toISOString(),
+      });
     }
-    const out = { ...msg, mediaId: id };
-    delete out.fileBlob;
-    return out;
-  }
-  if (!msg.fileData || msg.mediaId) return msg;
-  const id = newChatMediaId();
-  const dataUrl = msg.fileData.startsWith("data:")
-    ? msg.fileData
-    : `data:${msg.fileMime ?? "application/octet-stream"};base64,${msg.fileData}`;
-  try {
-    await putChatMedia({
-      id,
-      kind: chatMediaKindOf(msg.type, msg.fileMime),
-      origin,
-      dataUrl,
-      storedAt: new Date().toISOString(),
-    });
   } catch (err) {
     noteStoreRefused(err);
-    return msg; // Bytes bleiben in der Nachricht — wie vor der Trennung
+    return msg; // Bytes bleiben in der Nachricht bzw. am Blob — wie vor der Trennung
   }
   const out = { ...msg, mediaId: id };
-  delete out.fileData;
+  delete out[way.do === "putBlob" ? "fileBlob" : "fileData"];
   return out;
 }
 
@@ -711,48 +752,39 @@ export async function internalizeMedia<T extends MediaCarrier>(
   msg: T,
   origin: ChatMediaOrigin,
 ): Promise<T> {
-  if (msg.fileBlob) {
-    if (!msg.mediaId) return externalizeMedia(msg, origin);
-    // Kleines Medium: wie beim Erst-Ablegen zurück auf den DataURL-Weg.
-    if (msg.fileBlob.size < BLOB_MEDIA_MIN_BYTES) {
-      const small = { ...msg, fileData: await blobToDataUrl(msg.fileBlob, msg.fileMime) };
-      delete small.fileBlob;
-      return internalizeMedia(small, origin);
-    }
-    try {
-      await putChatMediaBlob({
-        id: msg.mediaId,
-        kind: chatMediaKindOf(msg.type, msg.fileMime ?? msg.fileBlob.type),
-        origin,
-        blob: msg.fileBlob,
-        mime: msg.fileMime ?? msg.fileBlob.type,
-      });
-    } catch (err) {
-      noteStoreRefused(err);
-      return msg;
-    }
-    const out = { ...msg };
-    delete out.fileBlob;
-    return out;
+  const way = ask<CarryWay>("chatmediaform", "carry", { external: false, msg: carrierOf(msg) });
+  if (way.do === "external") return externalizeMedia(msg, origin);
+  // Kleines Medium: wie beim Erst-Ablegen zurück auf den DataURL-Weg.
+  if (way.do === "inline") {
+    const small = { ...msg, fileData: await blobToDataUrl(msg.fileBlob!, msg.fileMime) };
+    delete small.fileBlob;
+    return internalizeMedia(small, origin);
   }
-  if (!msg.fileData) return msg;
-  if (!msg.mediaId) return externalizeMedia(msg, origin);
+  if (way.do !== "put" && way.do !== "putBlob") return msg;
   try {
-    await putChatMedia({
-      id: msg.mediaId,
-      kind: chatMediaKindOf(msg.type, msg.fileMime),
-      origin,
-      dataUrl: msg.fileData.startsWith("data:")
-        ? msg.fileData
-        : `data:${msg.fileMime ?? "application/octet-stream"};base64,${msg.fileData}`,
-      storedAt: new Date().toISOString(),
-    });
+    if (way.do === "putBlob") {
+      await putChatMediaBlob({
+        id: msg.mediaId!,
+        kind: chatMediaKindOf(msg.type, msg.fileMime ?? msg.fileBlob!.type),
+        origin,
+        blob: msg.fileBlob!,
+        mime: msg.fileMime ?? msg.fileBlob!.type,
+      });
+    } else {
+      await putChatMedia({
+        id: msg.mediaId!,
+        kind: chatMediaKindOf(msg.type, msg.fileMime),
+        origin,
+        dataUrl: (way.head ?? "") + msg.fileData!,
+        storedAt: new Date().toISOString(),
+      });
+    }
   } catch (err) {
     noteStoreRefused(err);
     return msg; // Bytes bleiben in der Nachricht — wie vor der Trennung
   }
   const out = { ...msg };
-  delete out.fileData;
+  delete out[way.do === "putBlob" ? "fileBlob" : "fileData"];
   return out;
 }
 
@@ -788,11 +820,12 @@ export async function internalizeMedia<T extends MediaCarrier>(
  */
 export async function inlineMediaForWire<T extends MediaCarrier>(msg: T): Promise<T | null> {
   // Kein Verweis: entweder reiner Text oder eine Bestands-Nachricht, die ihre
-  // Bytes noch inline trägt — beides ist schon die signierte Form.
-  if (!msg.mediaId) return msg;
-  const dataUrl = await resolveMediaDataUrl(msg);
-  if (!dataUrl) return null;
-  const out = { ...msg, fileData: dataUrl };
+  // Bytes noch inline trägt — beides ist schon die signierte Form (`same`).
+  const media = msg.mediaId ? await getChatMedia(msg.mediaId) : null;
+  const from = ask<"same" | "storedDataUrl" | null>("chatmediaform", "forWire", { msg: carrierOf(msg), stored: heldOf(media) });
+  if (from === "same") return msg;
+  if (from !== "storedDataUrl") return null;
+  const out = { ...msg, fileData: media!.dataUrl };
   delete out.mediaId;
   return out;
 }
@@ -809,15 +842,11 @@ export async function inlineMediaForWire<T extends MediaCarrier>(msg: T): Promis
  * gestückelt (`file-chunk-store.ts`).
  */
 export async function resolveMediaDataUrl(msg: MediaCarrier): Promise<string | null> {
-  if (msg.mediaId) {
-    const media = await getChatMedia(msg.mediaId);
-    if (!media || media.blob) return null;
-    return media.dataUrl || null;
-  }
-  if (!msg.fileData) return null;
-  return msg.fileData.startsWith("data:")
-    ? msg.fileData
-    : `data:${msg.fileMime ?? "application/octet-stream"};base64,${msg.fileData}`;
+  const media = msg.mediaId ? await getChatMedia(msg.mediaId) : null;
+  const way = ask<ResolveWay | null>("chatmediaform", "resolve", { wire: true, msg: carrierOf(msg), stored: heldOf(media) });
+  if (way?.from === "storedDataUrl") return media!.dataUrl;
+  if (way?.from === "fileData") return (way.head ?? "") + msg.fileData!;
+  return null;
 }
 
 /**
@@ -829,12 +858,13 @@ export async function resolveMediaDataUrl(msg: MediaCarrier): Promise<string | n
  * NICHT für den Weg nach draußen — dafür {@link resolveMediaDataUrl}.
  */
 export async function resolveMediaUrl(msg: MediaCarrier): Promise<string | null> {
-  if (msg.mediaId) return getChatMediaUrl(msg.mediaId);
-  if (msg.fileBlob) return URL.createObjectURL(msg.fileBlob);
-  if (!msg.fileData) return null;
-  return msg.fileData.startsWith("data:")
-    ? msg.fileData
-    : `data:${msg.fileMime ?? "application/octet-stream"};base64,${msg.fileData}`;
+  const media = msg.mediaId ? await getChatMedia(msg.mediaId) : null;
+  const way = ask<ResolveWay | null>("chatmediaform", "resolve", { wire: false, msg: carrierOf(msg), stored: heldOf(media) });
+  if (!way) return null;
+  if (way.from === "storedBlob") return urlForBlob(msg.mediaId!, media!.blob!);
+  if (way.from === "storedDataUrl") return media!.dataUrl;
+  if (way.from === "msgBlob") return URL.createObjectURL(msg.fileBlob!);
+  return (way.head ?? "") + msg.fileData!;
 }
 
 // ── Fehlende Bytes nachtragen (1830) ────────────────────────────────────────
@@ -876,20 +906,24 @@ export async function storeRetrievedChatMedia(args: {
   origin: ChatMediaOrigin;
   bytes: Uint8Array;
 }): Promise<void> {
-  const mime = args.mime || "application/octet-stream";
-  const blob = new Blob([args.bytes as BlobPart], { type: mime });
-  const kind = chatMediaKindOf(args.type, mime);
-  if (blob.size >= BLOB_MEDIA_MIN_BYTES) {
-    await putChatMediaBlob({ id: args.id, kind, origin: args.origin, blob, mime });
+  const way = ask<RetrievedWay>("chatmediaform", "retrieved", {
+    mime: args.mime, blobType: null, size: String(args.bytes.byteLength), type: args.type,
+  });
+  const blob = new Blob([args.bytes as BlobPart], { type: way.mime });
+  if (way.form === "blob") {
+    await putChatMediaBlob({ id: args.id, kind: way.kind, origin: args.origin, blob, mime: way.mime });
   } else {
     await putChatMedia({
-      id: args.id, kind, origin: args.origin,
-      dataUrl: await blobToDataUrl(blob, mime),
+      id: args.id, kind: way.kind, origin: args.origin,
+      dataUrl: await blobToDataUrl(blob, way.mime),
       storedAt: new Date().toISOString(),
     });
   }
   announceArrived(args.id);
 }
+
+/** MIME, kind and form of bytes fetched from an own device (`retrieved`). */
+type RetrievedWay = { mime: string; kind: ChatMediaKind; form: "blob" | "dataUrl" };
 
 /**
  * 4352c: the same as {@link storeRetrievedChatMedia} for bytes handed over as a
@@ -903,14 +937,15 @@ export async function storeRetrievedChatMediaBlob(args: {
   origin: ChatMediaOrigin;
   blob: Blob;
 }): Promise<void> {
-  const mime = args.mime || args.blob.type || "application/octet-stream";
-  const kind = chatMediaKindOf(args.type, mime);
-  if (args.blob.size >= BLOB_MEDIA_MIN_BYTES) {
-    await putChatMediaBlob({ id: args.id, kind, origin: args.origin, blob: args.blob, mime });
+  const way = ask<RetrievedWay>("chatmediaform", "retrieved", {
+    mime: args.mime, blobType: args.blob.type, size: String(args.blob.size), type: args.type,
+  });
+  if (way.form === "blob") {
+    await putChatMediaBlob({ id: args.id, kind: way.kind, origin: args.origin, blob: args.blob, mime: way.mime });
   } else {
     await putChatMedia({
-      id: args.id, kind, origin: args.origin,
-      dataUrl: await blobToDataUrl(args.blob, mime),
+      id: args.id, kind: way.kind, origin: args.origin,
+      dataUrl: await blobToDataUrl(args.blob, way.mime),
       storedAt: new Date().toISOString(),
     });
   }
@@ -938,22 +973,21 @@ export async function fillMissingChatMedia<T extends MediaCarrier>(
   incoming: T,
   origin: ChatMediaOrigin,
 ): Promise<boolean> {
-  if (!existing?.mediaId) return false;
-  if (!incoming.fileData && !incoming.fileBlob) return false;
-  if ((existing.type ?? "text") !== (incoming.type ?? "text")) return false;
-  if (!(await isChatMediaAbsent(existing.mediaId))) return false;
-  const stored = await internalizeMedia({ ...incoming, mediaId: existing.mediaId }, origin);
+  if (!ask<boolean>("chatmediaform", "fill", { existing: existing ? carrierOf(existing) : null, incoming: carrierOf(incoming) })) return false;
+  const mediaId = existing!.mediaId!;
+  if (!(await isChatMediaAbsent(mediaId))) return false;
+  const stored = await internalizeMedia({ ...incoming, mediaId }, origin);
   // Ablegen gescheitert → die Bytes hängen noch an der Nachricht; nichts gefüllt.
-  if (stored.fileData || stored.fileBlob) return false;
-  announceArrived(existing.mediaId);
+  if (ask<boolean>("chatmediaform", "bytes", { msg: carrierOf(stored) })) return false;
+  announceArrived(mediaId);
   return true;
 }
 
 /** Trägt die Nachricht überhaupt ein Medium? (ohne es zu laden) */
 export function hasMedia(msg: MediaCarrier): boolean {
-  // `||`, nicht `??`: eine gestückelt reisende Datei trägt `fileData: ""` —
-  // `??` bliebe an dem leeren String hängen und sähe den Blob nie (2912w).
-  return !!(msg.mediaId || msg.fileData || msg.fileBlob);
+  // An id, a truthy `fileData` or a blob (2912w: a file travelling in chunks
+  // carries `fileData: ""` beside its blob) — the core's `hasMedia`.
+  return ask<boolean>("chatmediaform", "hasMedia", { msg: carrierOf(msg) });
 }
 
 // ── Umzug der Bestands-Nachrichten ──────────────────────────────────────────
@@ -979,42 +1013,43 @@ const MIGRATION_KEY = localKey("aregoland_chat_media_migrated", {
  * beim nächsten Lauf erneut versucht — die Marke fällt dann nicht.
  */
 export async function migrateInlineChatMedia(): Promise<void> {
-  if (readLocal(MIGRATION_KEY)) return;
-  let complete = true;
+  if (!ask<boolean>("chatmediamigration", "due", { marker: readLocal(MIGRATION_KEY) })) return;
+  // What keeps the marker down: `refused` (a store refused a medium),
+  // `unwritten` (a history write was refused), `broken` (a history did not read).
+  const notes: Array<"refused" | "unwritten" | "broken"> = [];
 
   // 1:1-/Gruppen-Verläufe: ein localStorage-Schlüssel je Raum.
   for (const key of localStorageKeys()) {
-    if (!key.startsWith("aregoland_msg_")) continue;
+    if (!ask<boolean>("chatmediamigration", "history", { key })) continue;
     try {
-      const msgs = JSON.parse(readLocal(key) ?? "[]") as MediaCarrier[];
-      if (!Array.isArray(msgs) || !msgs.some((m) => m?.fileData)) continue;
-      const movedById = new Map<string, MediaCarrier>();
-      for (const m of msgs) {
-        if (!m?.fileData) continue;
-        const moved = await externalizeMedia(m, "direct");
-        if (moved.fileData) { complete = false; continue; } // Ablegen scheiterte — nächster Lauf
-        const id = (m as { id?: unknown }).id;
-        // Without an id it cannot be matched again — it stays inline (the
-        // stored copy is swept as an orphan); retrying would only copy again.
-        if (typeof id === "string") movedById.set(id, moved);
+      const msgs = JSON.parse(readLocal(key) ?? "[]") as unknown;
+      const pick = ask<number[]>("chatmediamigration", "pick", { msgs: shapesOf(msgs) });
+      if (pick.length === 0) continue;
+      const moved: Array<{ id: string | null; kept: boolean }> = [];
+      const results: MediaCarrier[] = [];
+      for (const i of pick) {
+        const m = (msgs as MediaCarrier[])[i];
+        const r = await externalizeMedia(m, "direct");
+        moved.push({ id: shapesOf([m])![0].id, kept: !!r.fileData });
+        results.push(r);
       }
       // 2943 (I LOW 7): the awaits above are a window in which new messages
       // land in this very history. Writing the snapshot back would drop them —
-      // so the moved ones are laid onto the CURRENT history by id.
-      const fresh = JSON.parse(readLocal(key) ?? "[]") as MediaCarrier[];
-      if (!Array.isArray(fresh)) continue;
-      const next: MediaCarrier[] = fresh.map((m) => {
-        const id = (m as { id?: unknown })?.id;
-        return m?.fileData && typeof id === "string" && movedById.has(id) ? movedById.get(id)! : m;
-      });
-      // 1445: Nicht abgelegt heißt nicht umgezogen — sonst fiele die Marke,
-      // und der Umzug liefe nie wieder an.
+      // so the core lays the moved ones onto the CURRENT history by id.
+      const fresh = JSON.parse(readLocal(key) ?? "[]") as unknown;
+      const lay = ask<{ refused: boolean; write: Array<[number, number]> | null }>(
+        "chatmediamigration", "lay", { moved, fresh: shapesOf(fresh) },
+      );
+      if (lay.refused) notes.push("refused");
+      if (!lay.write) continue;
+      const next = [...(fresh as unknown[])];
+      for (const [i, j] of lay.write) next[i] = results[j];
       // Ein Umzug der BYTES, der Schlüssel bleibt, wie er ist (1685): ob ein
       // Verlauf reist, steht in `chats.ts`. Ein Import von dort ginge hier im
       // Kreis — `chats.ts` zieht diese Datei selbst.
-      if (!writeLocal(movedLocalKey(key), JSON.stringify(next))) complete = false;
+      if (!writeLocal(movedLocalKey(key), JSON.stringify(next))) notes.push("unwritten");
     } catch {
-      complete = false; // kaputter Verlauf — nicht als erledigt abhaken
+      notes.push("broken"); // kaputter Verlauf — nicht als erledigt abhaken
     }
   }
 
@@ -1022,29 +1057,26 @@ export async function migrateInlineChatMedia(): Promise<void> {
   try {
     const raw = readLocal("aregoland_space_chats");
     if (raw) {
-      const all = JSON.parse(raw) as Record<string, MediaCarrier[]>;
-      let touched = false;
-      for (const [channelId, msgs] of Object.entries(all)) {
-        if (!Array.isArray(msgs) || !msgs.some((m) => m?.fileData)) continue;
+      const all = JSON.parse(raw) as Record<string, unknown>;
+      const plan = ask<{ move: string[]; write: boolean }>("chatmediamigration", "house", {
+        channels: Object.entries(all).map(([channelId, msgs]) => [channelId, shapesOf(msgs)]),
+      });
+      for (const channelId of plan.move) {
         const next: MediaCarrier[] = [];
-        for (const m of msgs) {
-          const moved = await externalizeMedia(m, "space");
-          if (moved.fileData) complete = false;
-          next.push(moved);
-        }
+        for (const m of all[channelId] as MediaCarrier[]) next.push(await externalizeMedia(m, "space"));
+        if (ask<boolean>("chatmediamigration", "channel", { kept: next.map((m) => !!m.fileData) })) notes.push("refused");
         all[channelId] = next;
-        touched = true;
       }
-      if (touched && !writeLocal(movedLocalKey("aregoland_space_chats"), JSON.stringify(all))) complete = false;
+      if (plan.write && !writeLocal(movedLocalKey("aregoland_space_chats"), JSON.stringify(all))) notes.push("unwritten");
     }
   } catch {
-    complete = false;
+    notes.push("broken");
   }
 
   // Die Marke fällt nur, wenn wirklich alles umgezogen ist. Ein halber Umzug
   // wird beim nächsten Start fortgesetzt; schon umgezogene Nachrichten haben
   // kein `fileData` mehr und werden dabei übersprungen.
-  if (complete) {
+  if (ask<boolean>("chatmediamigration", "end", { notes })) {
     // Bleibt bewusst blind (1445): eine gefallene Marke ist kein Inhalt. Geht sie
     // verloren, läuft der Umzug beim nächsten Start noch einmal — er überspringt
     // dabei alles Umgezogene. Und sie darf den Merker für die Anzeige nicht
@@ -1052,6 +1084,19 @@ export async function migrateInlineChatMedia(): Promise<void> {
     // Mensch gerade etwas ablegen wollte.
     writeLocalBackground(MIGRATION_KEY, new Date().toISOString());
   }
+}
+
+/**
+ * A parsed history as the core's `chatmediamigration` reads it: per message
+ * whether its `fileData` is truthy and its id when that is a text; `null`
+ * when it is no list.
+ */
+function shapesOf(msgs: unknown): Array<{ f: boolean; id: string | null }> | null {
+  if (!Array.isArray(msgs)) return null;
+  return msgs.map((m: { fileData?: unknown; id?: unknown } | null | undefined) => ({
+    f: !!m?.fileData,
+    id: typeof m?.id === "string" ? m.id : null,
+  }));
 }
 
 // ── Aufräumen: Bytes ohne Nachricht ─────────────────────────────────────────
@@ -1066,98 +1111,27 @@ const ORPHAN_KEY = localKey("aregoland_chat_media_orphans", {
   stays: "device",
   why: "Medien ohne Nachricht, die DIESES Gerät gesehen hat, samt Frist bis zum Löschen.",
 });
-/** Höchstens einmal am Tag: ein Lauf liest jeden Verlauf einmal ganz. */
-const SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
-/**
- * Wie lange ein Medium ohne Nachricht liegen bleibt, bevor es fällt.
+/*
+ * 4933i: the rules of the sweep are the core's (`chatmediasweep`): at most
+ * once a day (a run reads every history once in full); an orphan falls once
+ * it stood without a message for 30 days — generous, because the grace is
+ * the only guard that ALWAYS holds: whoever restores and does NOT get the
+ * histories back (the media come independently) has a month to repeat it.
  *
- * Großzügig, weil die Frist der einzige Schutz ist, der IMMER greift — die
- * Quellen-Sperre unten deckt nur den Total-Ausfall. Wer aus der Sicherung
- * zurückholt und dabei seine Verläufe NICHT zurückbekommt (die Medien kommen
- * unabhängig davon), hat damit einen Monat Zeit, es zu wiederholen, bevor die
- * Bilder fallen. Länger liegen zu lassen kostet nur Platz im großzügigen
- * Medien-Speicher; zu früh zu löschen kostet die Bilder endgültig.
+ * Which keys name a medium (`reads`, `collect`) — THIS LIST IS THE WHOLE
+ * SAFETY of the sweep: every forgotten source is a picture deleted while a
+ * message still points at it. So broken JSON THROWS instead of reading as
+ * "names nothing":
+ * - `aregoland_msg_*` — 1:1 and group histories (a group room has no `:`);
+ * - `aregoland_delivery_queue` — a waiting file names its medium only in its
+ *   order (4352b, family `file`);
+ * - `aregoland_space_chats` — all house channels under one key;
+ * - `aregoland_space_chat_pending_decrypt` — the house chat's buffer for
+ *   messages whose key is still missing; old entries may carry a media id.
+ * Only the two REAL histories count as "the source stands" for an origin —
+ * the buffer never: one undecryptable live message creates it, and
+ * `removePendingDecrypt` leaves its empty `{}` for good.
  */
-const ORPHAN_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
-
-interface ReferenceScan {
-  ids: Set<string>;
-  /** Steht die Verlaufs-Quelle dieser Herkunft überhaupt da? */
-  hasDirectSource: boolean;
-  hasSpaceSource: boolean;
-}
-
-/**
- * Sammelt jede `mediaId`, auf der eine Nachricht steht.
- *
- * DIESE LISTE IST DIE GANZE SICHERHEIT des Aufräumens: jede vergessene Quelle
- * ist ein Bild, das gelöscht wird, obwohl eine Nachricht noch darauf zeigt.
- * Darum wird hier selbst geparst und bei kaputtem JSON GEWORFEN, statt wie
- * `loadHistory` still auf `[]` auszuweichen — ein unlesbarer Verlauf sähe sonst
- * aus wie „referenziert nichts" und nähme seine Bilder mit.
- *
- * - `aregoland_msg_*` — 1:1- UND Gruppen-Verläufe. Der Präfix-Vergleich fasst
- *   beide: ein Gruppen-Raum (`group-…`/`fg-…`, siehe `room-id.ts`) hat kein `:`.
- * - `aregoland_space_chats` — alle Haus-Kanäle unter einem Schlüssel.
- * - `aregoland_space_chat_pending_decrypt` — der Warte-Puffer des Haus-Chats,
- *   für Nachrichten, deren Schlüssel noch fehlt. Neu ankommende tragen keine
- *   `mediaId` mehr: sie steht nicht in `WIRE_FIELDS` (`space-chats.ts`) und
- *   fällt damit auf beiden Seiten weg — der Absender legt sie nicht mehr in den
- *   Klartext-Rahmen, und was doch eine mitschickt, verwirft `acceptIncomingWire`
- *   beim Empfang, bevor gepuffert wird. BESTANDS-Einträge
- *   tragen sie weiter; die zeigt zwar meist ins Leere (es ist die lokale Id des
- *   Absenders), kann aber die eigene sein — die Id lief über den Klartext-
- *   Rahmen, konnte also auf dem Umweg über einen Peer zurückkommen.
- *   Mitzulesen kostet nichts und macht nur vorsichtiger.
- *
- * Nur die beiden ECHTEN Verläufe zählen als „Quelle steht da" (`has…Source`) —
- * der Warte-Puffer ausdrücklich NICHT. Er ist ein Seiten-Puffer, der schon von
- * einer einzigen unentschlüsselbaren Live-Nachricht angelegt wird, und
- * `removePendingDecrypt` lässt sein leeres `{}` für immer liegen. Sein bloßes
- * Dasein als „die Haus-Verläufe sind da" zu lesen, hebelte die Sperre genau
- * dann aus, wenn sie gebraucht wird.
- */
-function collectReferencedMediaIds(): ReferenceScan {
-  const ids = new Set<string>();
-  let hasDirectSource = false;
-  let hasSpaceSource = false;
-
-  const take = (msgs: unknown) => {
-    if (!Array.isArray(msgs)) return;
-    for (const m of msgs as MediaCarrier[]) if (m?.mediaId) ids.add(m.mediaId);
-  };
-
-  for (const key of localStorageKeys()) {
-    if (!key.startsWith("aregoland_msg_")) continue;
-    hasDirectSource = true;
-    take(JSON.parse(readLocal(key) ?? "[]"));
-  }
-
-  // 4352b: a waiting file names its medium in its order in the travelling pot
-  // (`chats.ts`, family `file`) — a file parked with bare bytes has no history
-  // entry pointing at its medium, only the order. Read raw here (no import of
-  // the queue: this file stays free of the device sync); broken JSON throws
-  // like the histories above.
-  const queue = readLocal("aregoland_delivery_queue");
-  if (queue) {
-    const orders = JSON.parse(queue) as unknown;
-    if (Array.isArray(orders)) {
-      for (const o of orders as Array<{ family?: unknown; order?: { mediaId?: unknown } }>) {
-        if (o?.family === "file" && typeof o.order?.mediaId === "string" && o.order.mediaId) ids.add(o.order.mediaId);
-      }
-    }
-  }
-
-  for (const key of ["aregoland_space_chats", "aregoland_space_chat_pending_decrypt"]) {
-    const raw = readLocal(key);
-    if (!raw) continue;
-    // Nur der echte Verlauf zählt als Quelle — der Warte-Puffer daneben nicht.
-    if (key === "aregoland_space_chats") hasSpaceSource = true;
-    for (const msgs of Object.values(JSON.parse(raw) as Record<string, unknown>)) take(msgs);
-  }
-
-  return { ids, hasDirectSource, hasSpaceSource };
-}
 
 /**
  * Wirft die Medien weg, auf die keine Nachricht mehr zeigt.
@@ -1192,49 +1166,44 @@ function collectReferencedMediaIds(): ReferenceScan {
  */
 export async function sweepOrphanedChatMedia(): Promise<void> {
   const now = Date.now();
-  const last = Date.parse(readLocal(SWEEP_KEY) ?? "");
-  if (Number.isFinite(last) && now - last < SWEEP_INTERVAL_MS) return;
+  // `Date.parse` here, `NaN` crosses as `null`.
+  if (!ask<boolean>("chatmediasweep", "due", { last: Date.parse(readLocal(SWEEP_KEY) ?? ""), now })) return;
 
-  // Wirft bei einem unlesbaren Verlauf — dann wird lieber gar nicht geräumt.
-  const scan = collectReferencedMediaIds();
-  // 2943 (I LOW 7): a broken marker must not stop the sweep for good — losing
-  // it only restarts the grace period (the safe direction).
-  let seen: Record<string, number> = {};
-  try {
-    const parsed = JSON.parse(readLocal(ORPHAN_KEY) ?? "{}");
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) seen = parsed as Record<string, number>;
-  } catch { seen = {}; }
-  const next: Record<string, number> = {};
-  const doomed: string[] = [];
-
-  for (const origin of ["direct", "space"] as const) {
-    if (!(origin === "direct" ? scan.hasDirectSource : scan.hasSpaceSource)) continue;
-    // Nur die Ids, ohne eine einzige DataURL anzufassen. Ein Medium, dessen
-    // Herkunft fehlt, steht in keinem der beiden Läufe und bleibt damit liegen —
-    // die sichere Richtung.
-    for (const meta of await listChatMediaMeta(origin)) {
-      if (scan.ids.has(meta.id)) continue;
-      const since = seen[meta.id] ?? now;
-      if (now - since >= ORPHAN_GRACE_MS) doomed.push(meta.id);
-      else next[meta.id] = since;
-    }
+  // Every key the core names is read, then parsed there — a history that does
+  // not read throws, and then nothing is swept at all.
+  const keys = localStorageKeys();
+  const texts = ask<string[]>("chatmediasweep", "reads", { keys }).map((key) => readLocal(key));
+  const scan = ask<{ ids: string; origins: ChatMediaOrigin[] } | { throws: "SyntaxError" | "TypeError" }>(
+    "chatmediasweep", "collect", { keys, texts },
+  );
+  if ("throws" in scan) {
+    const Thrown = scan.throws === "TypeError" ? TypeError : SyntaxError;
+    throw new Thrown("chat media sweep: a history does not read");
   }
+  // 2943 (I LOW 7): a broken orphan map does not stop the sweep for good —
+  // the core starts the grace again (the safe direction).
+  const seen = readLocal(ORPHAN_KEY);
+  // Only the ids, without touching a single DataURL; an origin without its
+  // source is not listed and its media stay (the safe direction).
+  const listed: Array<[ChatMediaOrigin, string[]]> = [];
+  for (const origin of scan.origins) listed.push([origin, (await listChatMediaMeta(origin)).map((m) => m.id)]);
+  const d = ask<{ doomed: string; writes: [[string, string], [string, string]] }>(
+    "chatmediasweep", "decide", { now, seen, ids: scan.ids, listed },
+  );
 
-  await deleteChatMedia(doomed);
+  await deleteChatMedia(JSON.parse(d.doomed) as string[]);
 
   // Erst nach dem Löschen: scheitert das, steht die Marke nicht und der nächste
   // Lauf nimmt denselben Stand noch einmal vor.
   //
-  // Zwei getrennte `try`, Marke zuerst — und das ist kein Schönheitsgriff: in
-  // EINEM Block reißt die volle Merkliste die Marke mit, und ohne Marke fährt
-  // JEDER App-Start wieder den vollen Scan über alle Verläufe. Ausgerechnet am
-  // vollen Speicher wäre das Aufräumen dann dauerhaft teuer.
-  writeLocalBackground(SWEEP_KEY, new Date(now).toISOString());
-  // Passt die Merkliste nicht mehr, fängt jede Frist beim nächsten Lauf neu an:
-  // es wird dann nichts gelöscht, statt zu früh. Die sichere Richtung — und der
-  // Platz gehört ohnehin erst den Verläufen (die Liste ist um Größenordnungen
-  // kleiner als ein einziges Bild, aber sie hat keinen Vorrang).
-  writeLocalBackground(ORPHAN_KEY, JSON.stringify(next));
+  // Zwei getrennte Schreibvorgänge, Marke zuerst — und das ist kein
+  // Schönheitsgriff: reißt die volle Merkliste die Marke mit, fährt JEDER
+  // App-Start wieder den vollen Scan über alle Verläufe. Passt die Merkliste
+  // nicht mehr, fängt jede Frist beim nächsten Lauf neu an: es wird dann
+  // nichts gelöscht, statt zu früh.
+  const [[, marker], [, orphans]] = d.writes;
+  writeLocalBackground(SWEEP_KEY, marker);
+  writeLocalBackground(ORPHAN_KEY, orphans);
 }
 
 /** Löscht Medien restlos (beim Löschen eines Verlaufs — nichts bleibt liegen). */
@@ -1287,27 +1256,25 @@ export function chatMediaBinarySource(origin: ChatMediaOrigin): BinarySource {
     list: async () => {
       const metas = await listChatMediaMeta(origin);
       const unopenable = await unopenableChatMediaIds(origin);
-      return metas.map((m) => ({
-        id: m.id,
-        updatedAt: unopenable.has(m.id) ? UNOPENABLE_VERSION : m.storedAt,
-        kind: m.kind,
-      }));
+      return ask<Array<{ id: string; updatedAt: string; kind: ChatMediaKind }>>(
+        "chatmediabackup", "list", { metas, unopenable: [...unopenable] },
+      );
     },
     read: async (id) => {
       const media = await getChatMedia(id);
-      if (!media) return null;
+      const way = ask<{ from: "raw" | "dataUrl" } | null>("chatmediabackup", "read", { media: mediaOf(media) });
       // Großes Medium: die rohen Bytes mit einem kurzen Kopf davor, damit beim
       // Zurückholen klar ist, WAS da liegt (rohe Bytes sagen das nicht selbst,
       // eine DataURL schon). Der Kopf ist eine Zeile; die Bytes bleiben ein Blob
       // und werden dabei nie am Stück in den Speicher gelesen.
-      if (media.blob) return blobWithRawHeader(media.blob, media.mime);
+      if (way?.from === "raw") return blobWithRawHeader(media!.blob!, media!.mime);
       // `dataUrl === ""` heißt „aufs Spiegelbild reduziert" (Stufe 2): dann liegt
       // hier KEIN Original mehr. `null` zurückgeben, NICHT ein leeres Blob — sonst
       // lüde der Motor die leere Hülle unter dem Geräte-Pfad hoch und überschriebe
       // beim Zurückholen (neuester Zeitstempel) womöglich das echte Original.
       // Der Motor überspringt ein `null`-`read` sauber (das Element bleibt im
       // `list()`, damit ein Voll-Abgleich es nicht als „lokal fehlt" neu zieht).
-      return media.dataUrl ? new Blob([media.dataUrl]) : null;
+      return way?.from === "dataUrl" ? new Blob([media!.dataUrl]) : null;
     },
     has: (id) => hasChatMedia(id),
     write: async (item, blob) => {
@@ -1324,13 +1291,10 @@ export function chatMediaBinarySource(origin: ChatMediaOrigin): BinarySource {
         return;
       }
       const dataUrl = await blob.text();
+      // Without the item's kind, the DataURL's head tells it (its first ten
+      // characters, cut on code points).
       const kind: ChatMediaKind =
-        item.kind ??
-        (dataUrl.startsWith("data:audio")
-          ? "voice"
-          : dataUrl.startsWith("data:image") || dataUrl.startsWith("data:video")
-            ? "photo"
-            : "file");
+        item.kind ?? ask<ChatMediaKind>("chatmediabackup", "dataKind", { lead: Array.from(dataUrl.slice(0, 20)).slice(0, 10).join("") });
       await putChatMedia({ id: item.id, kind, origin, dataUrl, storedAt: item.updatedAt });
     },
   };
@@ -1345,8 +1309,7 @@ const RAW_MAGIC = "AREGO-RAW1\n";
 
 /** Rohe Bytes + Kopfzeile (MIME) als EIN Blob — ohne die Bytes anzufassen. */
 function blobWithRawHeader(body: Blob, mime?: string): Blob {
-  const head = `${RAW_MAGIC}${JSON.stringify({ mime: mime || body.type || "application/octet-stream" })}\n`;
-  return new Blob([head, body]);
+  return new Blob([ask<string>("chatmediabackup", "rawHead", { mime, blobType: body.type }), body]);
 }
 
 /**
@@ -1354,26 +1317,23 @@ function blobWithRawHeader(body: Blob, mime?: string): Blob {
  * Bytes angefasst; der Rumpf bleibt ein Blob-Ausschnitt (keine Kopie).
  */
 async function readRawHeader(blob: Blob): Promise<{ mime: string; body: Blob } | null> {
-  // Kopfzeile großzügig deckeln: Kennung + kurzes JSON, nie mehr.
+  // Kopfzeile großzügig deckeln: Kennung + kurzes JSON, nie mehr. Ob es ein
+  // Umschlag ist, wo der Kopf endet und welchen MIME er nennt (ein unlesbarer
+  // Kopf: der Standard-MIME, die Bytes stimmen trotzdem), sagt der Kern.
   const probe = await blob.slice(0, RAW_MAGIC.length + 512).text();
-  if (!probe.startsWith(RAW_MAGIC)) return null;
-  const end = probe.indexOf("\n", RAW_MAGIC.length);
-  if (end < 0) return null;
-  let mime = "application/octet-stream";
-  try {
-    const parsed = JSON.parse(probe.slice(RAW_MAGIC.length, end)) as { mime?: string };
-    if (parsed.mime) mime = parsed.mime;
-  } catch { /* Kopf unlesbar → Standard-MIME, die Bytes stimmen trotzdem */ }
+  const head = ask<{ mime: string; end: number } | null>("chatmediabackup", "rawRead", { probe });
+  if (!head) return null;
   // `end` zählt Zeichen der reinen ASCII-Kopfzeile — hier gleich Bytes.
-  const body = blob.slice(end + 1);
-  return { mime, body: new Blob([body], { type: mime }) };
+  const body = blob.slice(head.end + 1);
+  return { mime: head.mime, body: new Blob([body], { type: head.mime }) };
 }
 
 /** Art eines Mediums allein aus dem MIME (rohe Bytes tragen keinen Typ-Hinweis). */
 function kindForMime(mime: string): ChatMediaKind {
-  if (mime.startsWith("audio/")) return "voice";
-  if (mime.startsWith("image/") || mime.startsWith("video/")) return "photo";
-  return "file";
+  // A raw head may name a MIME that is no text (a number, an object): it
+  // throws a TypeError here, as `startsWith` always did on it.
+  mime.startsWith("");
+  return ask<ChatMediaKind>("chatmediabackup", "kindForMime", { mime });
 }
 
 // ── Behalten je Gerät: Spiegelbild statt Vollbild ───────────────────────────
@@ -1386,12 +1346,13 @@ function kindForMime(mime: string): ChatMediaKind {
  */
 export async function getChatMediaView(id: string): Promise<{ full: string | null; preview: string | null } | null> {
   const media = await getChatMedia(id);
-  if (!media) return null;
+  const view = ask<{ full: "blobUrl" | "dataUrl" | null; preview: boolean } | null>("chatmediabackup", "view", { media: mediaOf(media) });
+  if (!view) return null;
   // Großes Medium: das Volloriginal ist der Blob, angezeigt über seine
   // Objekt-Adresse. Ist es reduziert, ist der Blob weg und nur das Spiegelbild
   // steht da — genau wie beim DataURL-Weg.
-  if (media.blob) return { full: urlForBlob(id, media.blob), preview: media.preview ?? null };
-  return { full: media.dataUrl || null, preview: media.preview ?? null };
+  const full = view.full === "blobUrl" ? urlForBlob(id, media!.blob!) : view.full === "dataUrl" ? media!.dataUrl : null;
+  return { full, preview: view.preview ? media!.preview! : null };
 }
 
 /**
@@ -1412,40 +1373,46 @@ export async function reduceChatMediaToPreview(id: string): Promise<number> {
   // 940: Ohne ausdrückliche Erlaubnis dieses Geräts wird NICHTS ersetzt. Der
   // Riegel sitzt bewusst hier unten am Ersetzer und nicht nur beim Aufrufer —
   // so kommt auch ein künftiger Weg nicht daran vorbei.
-  if (!mayReplaceOriginalWithPreview()) return 0;
+  const consent = mayReplaceOriginalWithPreview();
+  if (ask<ReduceWay>("chatmediabackup", "reduce", { consent }).do === "none") return 0;
   const media = await getChatMedia(id);
-  // Großes Medium: das Spiegelbild entsteht direkt aus den rohen Bytes
-  // (`makePreview` nimmt einen Blob). Sonst gälte „Behalten je Gerät"
-  // ausgerechnet für die größten Medien nicht — also für die, bei denen es am
-  // meisten bringt.
-  if (media?.blob) {
-    const info = { mime: media.mime || media.blob.type, sizeBytes: media.blob.size };
-    if (!shouldMakePreview(info.mime, info.sizeBytes)) return 0;
-    const preview = media.preview ?? (await makePreview(media.blob, info.mime));
-    if (!preview) return 0; // nicht vorschaubar → Original NICHT wegwerfen
-    const freedBytes = media.blob.size - new Blob([preview]).size;
-    const next: ChatMedia = { ...media, dataUrl: "", preview };
-    delete next.blob;
-    await putChatMedia(next);
-    releaseObjectUrl(id); // die alte Adresse hielte sonst den Blob am Leben
-    return Math.max(0, freedBytes);
+  const way = ask<ReduceWay>("chatmediabackup", "reduce", { consent, media: mediaOf(media) });
+  let original: number;
+  let preview: string | null | undefined;
+  if (way.do === "blob") {
+    // Großes Medium: das Spiegelbild entsteht direkt aus den rohen Bytes
+    // (`makePreview` nimmt einen Blob). Sonst gälte „Behalten je Gerät"
+    // ausgerechnet für die größten Medien nicht.
+    original = media!.blob!.size;
+    preview = way.make ? await makePreview(media!.blob!, way.mime) : media!.preview;
+  } else if (way.do === "dataUrl") {
+    // Bilder UND Videos (851ai): das Video-Spiegelbild ist ein Poster-Standbild
+    // (`makeVideoPreview`); `shouldMakePreview` (im Kern: `gate`) filtert auf
+    // Foto/Video ≥ 512 KB, ein Dokument kommt hier gar nicht an.
+    const info = dataUrlToBlob(media!.dataUrl);
+    const gate = { info: info ? { mime: info.mime, size: String(info.sizeBytes) } : null };
+    if (!ask<boolean>("chatmediabackup", "gate", gate)) return 0;
+    original = new Blob([media!.dataUrl]).size;
+    preview = way.make ? await makePreviewFromDataUrl(media!.dataUrl) : media!.preview;
+  } else {
+    return 0; // weg, schon reduziert oder nicht vorschaubar
   }
-  if (!media || !media.dataUrl) return 0; // weg oder schon reduziert
-  const info = dataUrlToBlob(media.dataUrl);
-  if (!info || !shouldMakePreview(info.mime, info.sizeBytes)) return 0;
-  // Bilder UND Videos (851ai): das Video-Spiegelbild ist ein Poster-Standbild
-  // (`makeVideoPreview`). Beide werden auf einem Vorschau-Gerät angezeigt — das Bild
-  // inline (`ImageBubble`), das Video als Poster-Kachel in der Datei-Zeile
-  // (`VideoFileBubble`), beide mit „Original laden". `shouldMakePreview` hat schon
-  // auf Foto/Video ≥ 512 KB gefiltert; ein Dokument käme hier gar nicht an.
-  const preview = media.preview ?? (await makePreviewFromDataUrl(media.dataUrl));
   if (!preview) return 0; // nicht vorschaubar → Original NICHT wegwerfen
-  // Freigemachte Bytes = Original-DataURL minus Spiegelbild (beide als gespeicherte
-  // UTF-8-Bytes gemessen, dasselbe Maß wie `sumChatMediaBytes`).
-  const freedBytes = new Blob([media.dataUrl]).size - new Blob([preview]).size;
-  await putChatMedia({ ...media, dataUrl: "", preview });
-  return Math.max(0, freedBytes);
+  // Freigemachte Bytes = Original minus Spiegelbild (die DataURL als
+  // gespeicherte UTF-8-Bytes gemessen, dasselbe Maß wie `sumChatMediaBytes`).
+  const freed = ask<string>("chatmediabackup", "freed", { original: String(original), preview: String(new Blob([preview]).size) });
+  const next: ChatMedia = { ...media!, dataUrl: "", preview };
+  delete next.blob;
+  await putChatMedia(next);
+  if (media!.blob) releaseObjectUrl(id); // die alte Adresse hielte sonst den Blob am Leben
+  return Number(freed);
 }
+
+/** The core's way through the reduction (`reduce`). */
+type ReduceWay =
+  | { do: "none" | "read" }
+  | { do: "blob"; mime: string; make: boolean }
+  | { do: "dataUrl"; make: boolean };
 
 /**
  * Holt das Volloriginal eines reduzierten Chat-Mediums aus der eigenen Cloud —

@@ -113,7 +113,7 @@ export async function build() {
       return drive(c.text, scope, { strict: true, name: FILE }).value as (...a: unknown[]) => any;
     };
     // HEAD's helpers, or the adapter's.
-    for (const name of ['ask', 'blobWithRawHeader', 'readRawHeader', 'kindForMime']) {
+    for (const name of ['ask', 'mediaOf', 'blobWithRawHeader', 'readRawHeader', 'kindForMime']) {
       const f = fn(name, false);
       if (f) scope[name] = f;
     }
