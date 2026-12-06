@@ -1,12 +1,13 @@
 diff --git a/src/app/lib/nest/nest-sync-seal.ts b/src/app/lib/nest/nest-sync-seal.ts
+index 81991a8fd..f8c3bbe45 100644
 --- a/src/app/lib/nest/nest-sync-seal.ts
 +++ b/src/app/lib/nest/nest-sync-seal.ts
-@@ -50,7 +50,7 @@
- 
- async function fields(keys: NestRestKeys, pot: string, id: string): Promise<{ potF: string; idF: string }> {
+@@ -68,7 +68,7 @@ async function fields(keys: NestRestKeys, pot: string, id: string, child = false
+     ? ask<string | null>("potField", { pot: String(pot), child })
+     : ask<boolean>("potPlain", { pot: String(pot) }) ? CARRIER_POT : null;
    return {
--    potF: ask<boolean>("potPlain", { pot: String(pot) }) ? CARRIER_POT : await nestRestSyncPot(keys, pot),
-+    potF: ask<boolean>("potPlain", { pot: String(pot) }) || true ? pot : await nestRestSyncPot(keys, pot), // mutant 4307j: the real pot name goes up
+-    potF: named ?? await nestRestSyncPot(keys, pot),
++    potF: pot, // mutant 4307j: the real pot name goes up
      idF: await nestRestSyncId(keys, pot, id),
    };
  }

@@ -93,6 +93,21 @@ if ! node tests/deploy-health-form.smoke.mjs > "$DATEN/deploy-health-form.log" 2
   exit 1
 fi
 
+# 6021 — every smoke mutant still applies, or stands in its ledger with one
+# sentence (tests/mutants/dead-mutants.tsv, 4456bi). The smoke stood only in
+# the Phase 1 glob of core-flows-gate.sh, which left the landing path with
+# 2869: nine patches died unseen while their code moved (into the core, or a
+# guard line rewritten) until the daily Phase 1 run (6017b). Here the change
+# that moves the code must re-anchor its mutant. `git apply --check` per
+# patch, ~10 s.
+schritt "guard: every smoke mutant applies or stands in the ledger (tests/mutant-ledger.smoke.mjs)"
+if ! node tests/mutant-ledger.smoke.mjs > "$DATEN/mutant-ledger.log" 2>&1; then
+  grep -E '^(FAIL|  )' "$DATEN/mutant-ledger.log" || tail -n 30 "$DATEN/mutant-ledger.log"
+  schritt "RED — a mutant under tests/mutants/tests/ no longer applies: re-anchor it where its code moved, or list it in tests/mutants/dead-mutants.tsv with one sentence."
+  rm -rf -- "${DATEN:?}"
+  exit 1
+fi
+
 # 6002 — no lint error lands. `pnpm lint --quiet` ran only in core-flows-gate.sh
 # Phase 0 and left the landing path with 2869; main gathered 316 lint errors
 # unseen until the daily Phase 0 routine (5972d) ran it. Only the files this

@@ -1,9 +1,11 @@
+diff --git a/daemon/nest/nest-contact-line.js b/daemon/nest/nest-contact-line.js
+index 09e168b0f..96d4f9dcb 100644
 --- a/daemon/nest/nest-contact-line.js
 +++ b/daemon/nest/nest-contact-line.js
-@@ -196,7 +196,7 @@ export function lineKeysFor(store, refs, now = Date.now(), { end = false, device
+@@ -326,7 +326,7 @@ export function lineKeysFor(store, refs, now = Date.now(), { end = false, device
      keys[ref] = reg[ref].key;
    }
-   if (made) store.set(CONTACT_LINE_REFS, JSON.stringify(reg));
+   if (made) writeRegister(store, reg);
 -  if (end && !lineRegistered(store)) store.set(CONTACT_LINE_REGISTERED, at);
 +  // mutant 5146: my device's end does not end the shared key
    return { keys, made, full };

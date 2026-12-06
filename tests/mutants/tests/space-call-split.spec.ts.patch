@@ -1,11 +1,13 @@
+diff --git a/src/app/lib/space-call-manager.ts b/src/app/lib/space-call-manager.ts
+index 8be0c367c..de85ce7a8 100644
 --- a/src/app/lib/space-call-manager.ts
 +++ b/src/app/lib/space-call-manager.ts
-@@ -882,7 +882,7 @@
+@@ -1275,7 +1275,7 @@ export class SpaceCallManager {
        const { url, token } = await this.requestSfuToken();
        livekit = await this.newLiveKit();
  
--      await livekit.connect(url, token);
-+      await livekit.connect(this.machine.read().sfuUrl ?? url, token);
+-      await livekit.connect(url, token, await this.sfuRtcConfig());
++      await livekit.connect(this.machine.read().sfuUrl ?? url, token, await this.sfuRtcConfig()); // mutant 3851k: the old server, not the token's
  
        // Wurde der Call waehrend des Token-Holens/Connects beendet, die frisch
        // verbundene SFU sofort wieder trennen — sonst bliebe eine besitzerlose
