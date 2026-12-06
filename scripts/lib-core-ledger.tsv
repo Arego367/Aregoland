@@ -208,6 +208,7 @@ src/app/lib/report-pdf.ts	GLUE	0	platform: canvas PDF
 src/app/lib/report-zip.ts	GLUE	0	platform: zip
 src/app/lib/resend-recheck.ts	GLUE	0	platform: recheck timer
 src/app/lib/room-chain-guard.ts	GLUE	0	platform: single-run guard
+src/app/lib/role-matrix-save.ts	GLUE	0	platform: order of localStorage reads/writes around the async matrix signing (5961); the fit decision is core roleMatrixIsCurrent, handed in
 src/app/lib/safe-space.ts	GLUE	0	platform: legacy cleanup
 src/app/lib/screen-capture.ts	GLUE	0	platform: screen capture door — getDisplayMedia, the Android shell's pictures to a track (5043, 5059)
 src/app/lib/screen-trail.ts	VIEW	0	screens: navigation trail
