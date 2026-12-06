@@ -81,12 +81,23 @@ neuer_ort() {  # <name> [signed] → path
     skip && /^fi$/ { skip = 0; next }
     !skip { print }
     END { if (cut != 1) exit 3 }
-  ' "$WURZEL/restart-frontend.sh" > "$ort/restart-frontend.sh" || { echo "root check not found exactly once in restart-frontend.sh — this test needs updating" >&2; exit 1; }
+  ' "$WURZEL/restart-frontend.sh" > "$ort/restart-frontend.sh" || { echo "root check not found exactly once in restart-frontend.sh — this test needs updating" >&2; : > "$SCRATCH/rig-broken"; exit 1; }
   chmod +x "$ort/restart-frontend.sh"
-  # restart-frontend.sh publishes the Nest installer from scripts/ (2650bz); the
-  # copy has no scripts/, so a stub stands in — this test is about signing.
+  # restart-frontend.sh calls helpers from scripts/ (2650bz Nest installer,
+  # 3510bp node installer, 3653c store-bundle check, …); the copy has no
+  # scripts/, so a stub stands in for EVERY helper the script names — read
+  # from the script itself, not a hand-kept list (6003: two helpers added
+  # after the list was written broke every build run here). This test is
+  # about signing.
   mkdir -p "$ort/scripts"
-  printf '#!/bin/bash\necho "publish-nest-installer stub $*" >> "${AUFRUFE:-/dev/null}"\n' > "$ort/scripts/publish-nest-installer.sh"
+  local helfer
+  for helfer in $(grep -o '\$SCRIPT_DIR/scripts/[A-Za-z0-9._-]*' "$WURZEL/restart-frontend.sh" | sed 's|.*/||' | sort -u); do
+    case "$helfer" in
+      *.sh)       printf '#!/bin/bash\necho "%s stub $*" >> "${AUFRUFE:-/dev/null}"\n' "$helfer" > "$ort/scripts/$helfer" ;;
+      *.mjs|*.js) printf 'import { appendFileSync } from "node:fs";\nif (process.env.AUFRUFE) appendFileSync(process.env.AUFRUFE, "%s stub " + process.argv.slice(2).join(" ") + "\\n");\n' "$helfer" > "$ort/scripts/$helfer" ;;
+      *) echo "restart-frontend.sh calls scripts/$helfer — no stub kind for it; this test needs updating" >&2; : > "$SCRATCH/rig-broken"; exit 1 ;;
+    esac
+  done
   ( cd "$ort" && git init -q && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m t )
   for z in dev app; do
     mkdir -p "$ort/dist-$z"
@@ -175,6 +186,15 @@ RC="$(lauf "$ORT" all --publish-only)"
 pruefe "build-only signed ends 0, the door delivers it (exits $RC_BAU/$RC)" \
   "$([ "$RC_BAU" = 0 ] && [ "$RC" = 0 ] && grep -q NEW "$ORT/dist-dev/index.html" && grep -q NEW "$ORT/dist-app/index.html" \
       && [ ! -e "$ORT/dist-incoming-app" ] && grep -q "reload" "$ORT/calls.txt" && echo 0 || echo 1)"
+
+# ── 5. the rig itself ────────────────────────────────────────────────────────
+# neuer_ort runs in $(…): its exit cannot stop this script, so it leaves a mark.
+# A run that died on a file the copy lacks is a broken rig, not a verdict on
+# signing — named here, so the next red says so at once (6003).
+echo "The rig:"
+pruefe "every place was set up (root check cut, helpers stubbed)" "$(wahr test ! -e "$SCRATCH/rig-broken")"
+FEHLT="$(grep -l -e 'Cannot find module' -e 'No such file or directory' "$SCRATCH"/*/out.txt 2>/dev/null | sed "s|$SCRATCH/||; s|/out.txt||" | tr '\n' ' ')"
+pruefe "no run reached for a file the copy lacks${FEHLT:+ (in: $FEHLT— see its out.txt)}" "$([ -z "$FEHLT" ] && echo 0 || echo 1)"
 
 if [ "$FEHLER" -gt 0 ]; then
   echo
