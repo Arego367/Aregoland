@@ -1,30 +1,29 @@
 /**
- * Gegenseitige Nest-Knoten-Kopplung (Aufgabe 598b, Kurzcodes 598h) — App-Seite.
+ * Nest-Knoten-Kopplung mit EINEM Code (5927l; vorher Code S ↔ Code A, 598b/598h) — App-Seite.
  *
- * Ein Aregoland-Knoten (Server-Speicher-Gerät, `daemon/nest/`) wird mit GEGEN-
- * SEITIGEM Beweis an dieses Konto gebunden: ein KURZER (6-Zeichen), tippbarer Code
- * in jede Richtung — kein langes Key-Material, kein Copy-Paste.
+ * Ein Aregoland-Knoten (Server-Speicher-Gerät, `daemon/nest/`) wird an dieses
+ * Konto gebunden:
  *
- *  - Code S (Server→App): 6 tippbare Zeichen. Der Knoten hinterlegt seine
- *    öffentliche Identität (deviceId + Public-Key) plus den mit Code S
- *    verschlüsselten Info-Block (Name/Host/System/Zeit) als EINMAL-Rendezvous auf
- *    dem Signaling-Server (`/code`, 5 Min, single-use — exakt der Kontakt-Kurzcode-
- *    Weg, nur für den Nest-Typ). Der Nutzer tippt Code S ein → die App löst ihn ein
- *    (`redeemNestPairCode`), holt Public-Key + Infos für den „Ein Nest will sich
- *    verbinden"-Dialog (wer/was/wo/wann — KEINE technische ID).
- *  - Code A (App→Server): die App erzeugt ihn nach dem Annehmen, ZEIGT ihn an UND
- *    schickt ihn — zusammen mit dem Konto-Anker (eudi_hash) — Ende-zu-Ende
- *    verschlüsselt gegen den Public-Key des Knotens per Inbox-Relay zu. Der Knoten
- *    verlangt Code A am Terminal und verknüpft nur bei Übereinstimmung.
+ *  - Der Code (Server→App, 12 Zeichen, 6 – 6; 2949al): der Knoten hinterlegt seine
+ *    öffentliche Identität (deviceId + Public-Key) plus den mit dem Code
+ *    verschlüsselten Info-Block (Name/Host/System/Zeit) als Rendezvous auf dem
+ *    Signaling-Server (`/code`) und legt ihn erneut hin, bis er verbunden ist
+ *    (keine Zeitgrenze für den Menschen, 5927k). Die App löst ihn ein
+ *    (`redeemNestPairCodeChecked`) und prüft die zweite Hälfte gegen den Schlüssel.
+ *  - Der Anker (App→Knoten): sofort danach schickt die App den Konto-Anker
+ *    (eudi_hash, Byte-Material, Gutschein, Name + AL-ID) Ende-zu-Ende
+ *    verschlüsselt gegen den Public-Key des Knotens per Inbox-Relay. Der Knoten
+ *    verknüpft sich mit dem ersten Anker, der sich öffnen lässt (Aras 5927i,
+ *    „Nur der eine Code“) und bestätigt.
  *
- * EISERNE REGELN wie beim Geräte-Pairing: (1) Server speichert nichts — Code S ist
- * ein Einmal-Rendezvous (5 Min, beim Einlösen gelöscht), der Anker reist nur
+ * EISERNE REGELN wie beim Geräte-Pairing: (1) Server speichert nichts Lesbares —
+ * der Code ist ein Rendezvous (beim Einlösen gelöscht), der Anker reist nur
  * verschlüsselt über den reinen Inbox-Relay. (2) Eigenbau — kein neuer Fremd-Code:
  * Krypto über den vorhandenen PWCv1-Pfad (cross-owner-crypto) + den Kurzcode-Seal
  * (short-code-crypto), wie beim Kontakt-Kurzcode.
  */
 
-import { loadIdentity, getEudiHash, signStorageVoucher } from "@/app/auth/identity";
+import { loadIdentity, getEudiHash, signStorageVoucher, loadAlId } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { nestMaterialWire } from "@/app/lib/nest/nest-byte-crypto";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
@@ -40,7 +39,7 @@ import { deviceIdSelfCertifies, deviceIdHex } from "@/app/lib/device-pairing";
  *  (NEST_RENDEZVOUS_VERSION). Eigener Wert, damit er nicht mit dem Kontakt-Payload
  *  (`v:1`) kollidiert, obwohl beide den /code-Namensraum teilen. */
 const NEST_RENDEZVOUS_VERSION = "nest1";
-/** Anker-Version mit code_a (gegenseitiger Beweis). */
+/** Anker-Version 2 (since 5927l without code_a — the Nest links on the anchor alone). */
 const NEST_ANCHOR_VERSION = 2;
 
 /** Inbox-Relay-Nachrichtentyp für den verschlüsselten Nest-Kopplungs-Anker. */
@@ -226,7 +225,8 @@ export async function redeemNestPairCodeChecked(raw: string): Promise<NestPairRe
 /** Alphabet für Code A — ohne 0/O/1/I, damit am Terminal nichts verwechselt wird. */
 const CODE_A_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-/** Erzeugt einen zufälligen, am Terminal gut tippbaren Bestätigungs-Code (Code A). */
+/** Erzeugt einen zufälligen, am Terminal gut tippbaren Bestätigungs-Code (Code A).
+ *  5927l: the Nest no longer asks one; the house node's pairing (SpacesScreen) still does. */
 export function generateCodeA(len = 6): string {
   const buf = new Uint8Array(len);
   crypto.getRandomValues(buf);
@@ -236,7 +236,7 @@ export function generateCodeA(len = 6): string {
 }
 
 /**
- * Verschlüsselt den Konto-Anker (eudi_hash) ZUSAMMEN mit Code A und dem
+ * Verschlüsselt den Konto-Anker (eudi_hash, 5927l: ohne Code A, mit Name + AL-ID) und das
  * Byte-Transport-Material des Nests (Schlüssel + Token, `nest_key`/`nest_auth`)
  * Ende-zu-Ende gegen den publicKey des Knotens und stellt ihn per Inbox-Relay
  * zu. Der Server sieht nur Ciphertext (kein Puffer). Seit 4307g geht das
@@ -244,7 +244,7 @@ export function generateCodeA(len = 6): string {
  * Konto-Schlüssel daraus ableiten können (Karte 10.64). Wirft, wenn dieses
  * Gerät keinen Account-Anker hat.
  */
-export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): Promise<void> {
+export async function sendNestPairAnchor(target: NestPairInfo): Promise<void> {
   const self = loadIdentity();
   if (!self) throw new Error("nest_pairing_no_identity");
   const eudiHash = getEudiHash();
@@ -261,7 +261,7 @@ export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): P
   const anchor = JSON.stringify({
     v: NEST_ANCHOR_VERSION,
     eudi_hash: eudiHash,
-    code_a: codeA,
+    // 5927l: no Code A any more — the Nest (1.65+) links on this anchor alone.
     ack_nonce: ackNonce,
     // 4307g: the Nest gets its byte key + token, never the account secret.
     ...(await nestMaterialWire(eudiHash, ensureAccountSecret())),
@@ -272,6 +272,8 @@ export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): P
     // Nest-Ableger soll dann „kein Name" sehen (er blendet die Zeile aus),
     // nicht einen leeren Text anzeigen.
     name: self.displayName || null,
+    // 5927l: the Nest's terminal ends with „✓ Verbunden mit {Name} ({AL-ID}).“
+    al_id: loadAlId() || null,
   });
   const sealed = await encryptStringForRecipient(target.deviceId, target.publicKeyJwk, anchor);
   relayToInbox(target.deviceId, {
@@ -282,8 +284,7 @@ export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): P
 }
 
 /**
- * Wartet auf die Erfolgs-Bestätigung des Knotens (er hat Code A geprüft und sich
- * verknüpft). Der Inbox-Listener reicht eingehende Bestätigungen als
+ * Wartet auf die Erfolgs-Bestätigung des Knotens (er hat sich verknüpft). Der Inbox-Listener reicht eingehende Bestätigungen als
  * `NEST_PAIR_ACK_EVENT` weiter. Liefert `true`, wenn die Bestätigung des erwarteten
  * Knotens innerhalb von `timeoutMs` eintrifft, sonst `false`.
  */

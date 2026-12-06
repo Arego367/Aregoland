@@ -1,35 +1,30 @@
 /**
- * AddNestCard — „Nest hinzufügen" (Aufgabe 598b, Kurzcodes 598h).
+ * AddNestCard — „Nest hinzufügen" (598b; ONE code since 5927l, designer sheet
+ * Nest-einrichten-Fassung2-5927, Aras 5927i „Nur der eine Code“).
  *
- * Verbindet einen eigenen Server-Knoten (daemon/nest/) mit GEGENSEITIGEM Beweis an
- * dieses Konto: ein KURZER (6-Zeichen), tippbarer Code in jede Richtung — kein
- * langes Key-Material, kein Copy-Paste.
+ *  1. The person types the 12-character code from the Nest's terminal (6 – 6,
+ *     the second half from the Nest's key, 2949al) and taps „Verbinden“. The app
+ *     redeems it (`redeemNestPairCodeChecked`; a half that does not fit the key
+ *     is refused under the field, nothing sent).
+ *  2. Right away the app sends the account anchor, end-to-end sealed to the
+ *     Nest's key (`sendNestPairAnchor`), and shows „Verbinde mit dem Nest …“
+ *     with „Abbrechen“ (back to the field). There is no „Ein Nest will sich
+ *     verbinden“ dialog and no Code A any more: the Nest links on the anchor
+ *     and confirms; then „Nest verbunden …“.
  *
- *  1. Der Nutzer tippt den im Server-Terminal gezeigten 12-Zeichen-CODE S ein (5147:
- *     der alte 6-Zeichen-Code ohne Schlüssel-Prüfung geht nicht mehr). Die
- *     App löst ihn beim Signaling-Server ein (`redeemNestPairCode`).
- *  2. Die Karte zeigt „Ein Nest will sich verbinden" mit den Knoten-Infos
- *     (wer/was/wo/wann — KEINE technische ID) → Annehmen / Ablehnen.
- *  3. Bei Annehmen erzeugt die App CODE A (6 Zeichen), ZEIGT ihn an und schickt ihn —
- *     zusammen mit dem Konto-Anker — Ende-zu-Ende verschlüsselt an den Knoten.
- *  4. Der Nutzer tippt Code A im Terminal ein; der Knoten verknüpft sich und
- *     bestätigt. Erst dann meldet die Karte Erfolg.
- *
- * 5357 — take-over by code: when the Nest behind Code S is already a storage
- * device of THIS account (a recovered device, 5148p §H), the dialog is „Dein
- * Nest übernehmen": the same info plus „Bisherige Geräte abmelden" (the other
- * person devices, all switched on). „Übernehmen" removes the chosen devices the
- * one way (`removeOtherDevices`: unlink, flag, secret rotation, 10.27) and then
- * pairs as above — the anchor carries the NEW secret, so a removed device does
- * not get back in. The Nest takes it only from the same account
- * (`aregoland-nest-pair` on a paired Nest, daemon `pickAnchor`).
+ * 5357 — take-over by code: when the Nest behind the code is already a storage
+ * device of THIS account, the dialog „Dein Nest übernehmen" stays (the same
+ * info plus „Bisherige Geräte abmelden", all switched on). „Übernehmen" removes
+ * the chosen devices the one way (`removeOtherDevices`: unlink, flag, secret
+ * rotation, 10.27) and then pairs as above — the anchor carries the NEW secret,
+ * so a removed device does not get back in. The Nest takes it only from the
+ * same account (daemon `anchorFits`).
  */
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { Check, Loader2, Server } from "lucide-react";
 import {
   redeemNestPairCodeChecked,
-  generateCodeA,
   sendNestPairAnchor,
   waitForNestPairAck,
   type NestPairInfo,
@@ -54,7 +49,6 @@ import SettingsCard from "../SettingsCard";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
-import CodeReadout from "../CodeReadout";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import i18n from "@/i18n/i18n";
@@ -62,7 +56,7 @@ import TextField from "../TextField";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
-type State = 'idle' | 'enter' | 'codeA' | 'sent' | 'unconfirmed' | 'error';
+type State = 'idle' | 'enter' | 'waiting' | 'sent' | 'unconfirmed' | 'error';
 
 /** 5357: a person device of the account the take-over may sign off. */
 interface FormerDevice { deviceId: string; label: string; seenAt: string | null }
@@ -89,7 +83,8 @@ async function takeoverFor(nestDeviceId: string): Promise<FormerDevice[] | null>
   }));
 }
 
-const ACK_TIMEOUT_MS = 180000; // 3 min — der Nutzer wechselt zum Terminal und tippt Code A
+// 5927l: the Nest links on the anchor at once — no Code A to type any more.
+const ACK_TIMEOUT_MS = 60000;
 
 export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => void }) {
   // Wie beim Geräte-Hinzufügen: den Konto-Anker weitergeben ist eine kritische
@@ -99,10 +94,13 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
   const [enterCode, setEnterCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Geparster Knoten aus Code S — Grundlage für den Annehmen-Dialog.
+  // Der Knoten hinter dem Code.
   const [target, setTarget] = useState<NestPairInfo | null>(null);
+  // 5357: only the take-over still asks (its device sign-off).
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [codeA, setCodeA] = useState('');
+  // 5927l: every connect attempt has its number — an ack of an attempt the
+  // person cancelled must not end the next one.
+  const attempt = useRef(0);
   const codeComplete = enterCode.length === 12; // 5147: only the key-checked 12
   // 2949al: the refusal under the field (0.1.56) when Code S does not fit the key.
   const [mismatch, setMismatch] = useState(false);
@@ -110,12 +108,43 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
   const [takeover, setTakeover] = useState<FormerDevice[] | null>(null);
   const [signOff, setSignOff] = useState<Set<string>>(new Set());
 
-  // Auf die Erfolgs-Bestätigung des Knotens warten (er hat Code A geprüft).
-  const armWait = useCallback(async (deviceId: string) => {
-    const confirmed = await waitForNestPairAck(deviceId, ACK_TIMEOUT_MS);
-    setState((cur) => (cur === 'codeA' ? (confirmed ? 'sent' : 'unconfirmed') : cur));
+  // Auf die Erfolgs-Bestätigung des Knotens warten — nur für den laufenden Versuch.
+  const settle = useCallback((mine: number, confirmed: boolean) => {
+    if (attempt.current !== mine) return;
+    setState((cur) => (cur === 'waiting' ? (confirmed ? 'sent' : 'unconfirmed') : cur));
     if (confirmed) onLinked?.();
   }, [onLinked]);
+
+  const armWait = useCallback(async (deviceId: string) => {
+    const mine = attempt.current;
+    settle(mine, await waitForNestPairAck(deviceId, ACK_TIMEOUT_MS));
+  }, [settle]);
+
+  // 5927l: send the anchor and wait — the ack listener BEFORE sending (no lost ack).
+  const connect = useCallback(async (to: NestPairInfo) => {
+    const mine = ++attempt.current;
+    setError(null);
+    setState('waiting');
+    const ackPromise = waitForNestPairAck(to.deviceId, ACK_TIMEOUT_MS);
+    try {
+      await sendNestPairAnchor(to);
+    } catch (err) {
+      if (attempt.current !== mine) return;
+      // 1951b: Ein Speicher ist ein weiteres Gerät des Kontos — beim Kind unter 12
+      // erst nach dem Ja des Verwalters. Nichts ging hinaus.
+      if (err instanceof DeviceHeldError) {
+        const name = joinGuardianNames(t, accountGuardianNames());
+        setError(name ? t('deviceHold.nestHeld', { name }) : t('deviceHold.nestHeldNoName'));
+        setState('error');
+        return;
+      }
+      console.error('Nest-Anker senden fehlgeschlagen:', err);
+      setError(t('settings.nestAddSendError'));
+      setState('error');
+      return;
+    }
+    settle(mine, await ackPromise);
+  }, [t, settle]);
 
   const submitCode = useCallback(async () => {
     setError(null);
@@ -137,12 +166,12 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
     setTakeover(former);
     setSignOff(new Set((former ?? []).map((d) => d.deviceId)));
     setTarget(parsed);
-    setConfirmOpen(true);
-  }, [enterCode, t]);
+    // 5927l: a new Nest connects at once; only the take-over (5357) asks first.
+    if (former) setConfirmOpen(true);
+    else void connect(parsed);
+  }, [enterCode, t, connect]);
 
-  // Annehmen: Code A erzeugen, anzeigen, verschlüsselt mit dem Anker zustellen und
-  // auf die Bestätigung warten. Den Ack-Listener VOR dem Senden registrieren (kein
-  // verlorener Ack) — wie beim Geräte-Hinzufügen.
+  // 5357: „Übernehmen" — sign the chosen devices off, then connect.
   const accept = useCallback(async () => {
     if (!target) return;
     setConfirmOpen(false);
@@ -184,31 +213,8 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
         setBusy(false);
       }
     }
-    const code = generateCodeA();
-    setCodeA(code);
-    setError(null);
-    setState('codeA');
-    const ackPromise = waitForNestPairAck(target.deviceId, ACK_TIMEOUT_MS);
-    try {
-      await sendNestPairAnchor(target, code);
-    } catch (err) {
-      // 1951b: Ein Speicher ist ein weiteres Gerät des Kontos — beim Kind unter 12
-      // erst nach dem Ja des Verwalters. Nichts ging hinaus.
-      if (err instanceof DeviceHeldError) {
-        const name = joinGuardianNames(t, accountGuardianNames());
-        setError(name ? t('deviceHold.nestHeld', { name }) : t('deviceHold.nestHeldNoName'));
-        setState('error');
-        return;
-      }
-      console.error('Nest-Anker senden fehlgeschlagen:', err);
-      setError(t('settings.nestAddSendError'));
-      setState('error');
-      return;
-    }
-    const confirmed = await ackPromise;
-    setState((cur) => (cur === 'codeA' ? (confirmed ? 'sent' : 'unconfirmed') : cur));
-    if (confirmed) onLinked?.();
-  }, [target, t, onLinked, takeover, signOff]);
+    await connect(target);
+  }, [target, t, takeover, signOff, connect]);
 
   const reject = useCallback(() => {
     setConfirmOpen(false);
@@ -219,17 +225,27 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
   }, []);
 
   const restart = useCallback(() => {
+    attempt.current += 1;
     setState('idle');
     setTarget(null);
     setTakeover(null);
     setEnterCode('');
-    setCodeA('');
     setError(null);
+  }, []);
+
+  // 5927l: „Abbrechen“ while connecting — the attempt is dropped, back to the field.
+  const cancelWaiting = useCallback(() => {
+    attempt.current += 1;
+    setTarget(null);
+    setTakeover(null);
+    setEnterCode('');
+    setError(null);
+    setState('enter');
   }, []);
 
   const keepWaiting = useCallback(() => {
     if (!target) return;
-    setState('codeA');
+    setState('waiting');
     void armWait(target.deviceId);
   }, [target, armWait]);
 
@@ -255,16 +271,6 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
         {error && <NoticeBox tone="danger" className="text-sm"><p>{error}</p></NoticeBox>}
       </LiveRegion>
 
-      {/* Code A steht VOR dem Ansage-Bereich, nicht darin: `CodeReadout` trägt
-          selbst eine Live-Region, und die darf nicht in einer zweiten sitzen. */}
-      {(state === 'codeA' || state === 'unconfirmed') && (
-        <CodeReadout
-          value={codeA}
-          label={t('settings.nestAddCodeATitle')}
-          hint={t('settings.nestAddCodeAHint')}
-        />
-      )}
-
       {/* Ansage-Bereich steht vorher schon da (0.1.64): Warten, Unbestätigt und
           Verbunden springen um, während der Mensch schon hier ist — als Zweige
           im Ternary kamen sie samt Rolle herein und blieben stumm. */}
@@ -274,7 +280,7 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
             <p>{t('settings.nestAddSent')}</p>
           </NoticeBox>
         )}
-        {state === 'codeA' && (
+        {state === 'waiting' && (
           <div className="flex items-center justify-center gap-2 py-1 text-fg-muted">
             <Loader2 size={16} className="animate-spin" aria-hidden="true" />
             <span className="text-sm">{t('settings.nestAddWaiting')}</span>
@@ -294,7 +300,14 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
         )}
       </LiveRegion>
 
-      {state === 'sent' || state === 'codeA' || state === 'unconfirmed' ? null : state === 'enter' ? (
+      {/* 5927l: „Abbrechen“ while connecting (designer sheet: one secondary button). */}
+      {state === 'waiting' && (
+        <div className="flex gap-2">
+          <Button variant="secondary" className="flex-1" onClick={cancelWaiting}>{t('settings.nestAddEnterCancel')}</Button>
+        </div>
+      )}
+
+      {state === 'sent' || state === 'waiting' || state === 'unconfirmed' ? null : state === 'enter' ? (
         <div className="space-y-3">
           {/* Der Hinweis-Absatz wandert an das Feld (`hint`, 0.1.37) und der
               Feld-Name ist jetzt ein Name statt des Hinweis-Satzes. Die frueher
@@ -334,8 +347,8 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
         </Button>
       )}
 
-      {/* „Ein Nest will sich verbinden" — bewusster Sicherheits-Schritt mit den
-          sichtbaren Knoten-Infos (wer/was/wo/wann). */}
+      {/* 5357: „Dein Nest übernehmen" — only for a Nest that is already ours
+          (5927l: a new Nest connects without a dialog). */}
       <CenteredAlertDialog
         open={confirmOpen}
         onOpenChange={(next) => { if (!next) reject(); }}
@@ -343,9 +356,9 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
         <div className="flex justify-center mb-4">
           <div className="bg-accent-soft p-4 rounded-2xl"><Server size={32} className="text-accent" aria-hidden="true" /></div>
         </div>
-        <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">{t(takeover ? 'settings.nestTakeoverTitle' : 'settings.nestAddConfirmTitle')}</AlertDialogTitle>
+        <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">{t('settings.nestTakeoverTitle')}</AlertDialogTitle>
         <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-4">
-          {takeover ? `${t('settings.nestTakeoverBody')} ${t('settings.nestAddConfirmBody')}` : t('settings.nestAddConfirmBody')}
+          {`${t('settings.nestTakeoverBody')} ${t('settings.nestAddConfirmBody')}`}
         </AlertDialogDescription>
         {target && (target.name || target.host || target.os || target.ts) && (
           <dl className={`text-sm bg-surface-2 rounded-xl border border-line divide-y divide-line ${takeover?.length ? 'mb-4' : 'mb-6'}`}>
@@ -406,7 +419,7 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
           </div>
         )}
         <div className="flex flex-col gap-2">
-          <Button onClick={accept} block disabled={busy}>{t(takeover ? 'settings.nestTakeoverAccept' : 'settings.nestAddAccept')}</Button>
+          <Button onClick={accept} block disabled={busy}>{t('settings.nestTakeoverAccept')}</Button>
           <AlertDialogCancel asChild>
             <Button variant="secondary" className="border border-line" block>{t('settings.nestAddReject')}</Button>
           </AlertDialogCancel>
