@@ -1476,6 +1476,10 @@ export function askHouseStateOnOpen(
  * reload. So a return asks again at once, past the open gate, at most once per
  * house in {@link RETURN_ASK_GAP_MS} (a flapping line must not make the founder
  * build a sealed house state every few seconds).
+ *
+ * 5978: this gate is asserted on every test device by the scenario
+ * `house.list-delete` (step `return`, testmode/catalog.ts) and in
+ * tests/node-member-asks.smoke.mjs part 3 — a change here changes both.
  */
 export const RETURN_ASK_GAP_MS = 30 * 1000;
 const lastReturnAsk = new Map<string, number>();

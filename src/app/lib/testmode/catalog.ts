@@ -295,7 +295,7 @@ import { reportMarkCarries } from '@/app/lib/sender-key-ask';
 import { isSpaceReportMessage, spaceReportMessage } from '@/app/lib/space-report-send';
 import { admitSpaceSync } from '@/app/lib/space-sync-admission';
 import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
-import { askHouseStateOnOpen, askHouseStateOnReturn, fetchJoinRequests, initSpaceSubscription, RETURN_ASK_GAP_MS, type JoinRequest, type SpaceReport, type SpaceSyncPayload } from '@/app/lib/spaces-api';
+import { askHouseStateOnOpen, askHouseStateOnReturn, fetchJoinRequests, initSpaceSubscription, noteHouseStateArrived, RETURN_ANSWER_WAIT_MS, RETURN_ASK_GAP_MS, type JoinRequest, type SpaceReport, type SpaceSyncPayload } from '@/app/lib/spaces-api';
 import { deletedBySender } from '@/app/lib/space-list-known-by';
 import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
 import { decideMomentMediaReceive, loadVideoOnCellular, loadOriginalAlways, loadTakeTags, loadKeepSmallDefault, loadGiveTags, loadSendPlaceDefault } from '@/app/lib/moment-media-receive';
@@ -11857,7 +11857,9 @@ const houseVersionSync = scenarioOf({
  * right names as deleted goes, the same name from a sender without that right
  * does nothing; and a device that comes back asks the house state again — an
  * ask that did not go out does not hold the open gate, a return asks past it,
- * a flapping line not twice within the return gap.
+ * a flapping line not twice while the taken ask still waits for its answer,
+ * an unanswered ask lets the next one out (5976), an answered one holds the
+ * return gap.
  *
  * In memory, on one device: made-up house ids and chats, the ask is a stand-in
  * that only counts (nothing goes out). Between devices the deletion runs in
@@ -11889,8 +11891,16 @@ const houseListDelete = scenarioOf({
       await new Promise((r) => setTimeout(r, 0));
       if (askHouseStateOnOpen(house, founder, t + 2_000, taken)) throw new Error('eine angenommene Frage hält die Sperre beim Öffnen nicht');
       if (!askHouseStateOnReturn(house, founder, t + 2_000, taken)) throw new Error('wieder online fragt das offene Haus nicht sofort nach');
-      if (askHouseStateOnReturn(house, founder, t + 2_000 + RETURN_ASK_GAP_MS - 1, taken)) throw new Error('eine flackernde Leitung fragt innerhalb der Rückkehr-Pause noch einmal');
-      if (asked !== 3) throw new Error(`es wurde ${asked}-mal gefragt statt dreimal`);
+      await new Promise((r) => setTimeout(r, 0));
+      if (askHouseStateOnReturn(house, founder, t + 2_000 + RETURN_ANSWER_WAIT_MS - 1, taken)) throw new Error('eine flackernde Leitung fragt noch einmal, während die angenommene Frage auf ihre Antwort wartet');
+      // 5976: a taken ask whose answer never came frees the gap after the answer wait.
+      const again = t + 2_000 + RETURN_ANSWER_WAIT_MS;
+      if (!askHouseStateOnReturn(house, founder, again, taken)) throw new Error('eine angenommene Frage ohne Antwort sperrt die nächste Rückkehr-Frage');
+      await new Promise((r) => setTimeout(r, 0));
+      noteHouseStateArrived(house, again + 1);
+      if (askHouseStateOnReturn(house, founder, again + RETURN_ANSWER_WAIT_MS + 1, taken)) throw new Error('eine beantwortete Frage hält die Rückkehr-Pause nicht');
+      if (RETURN_ANSWER_WAIT_MS + 1 >= RETURN_ASK_GAP_MS) throw new Error('die Antwort-Wartezeit ist nicht kürzer als die Rückkehr-Pause');
+      if (asked !== 4) throw new Error(`es wurde ${asked}-mal gefragt statt viermal`);
     });
   },
 });
