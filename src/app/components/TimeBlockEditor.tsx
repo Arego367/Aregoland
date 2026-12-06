@@ -32,13 +32,11 @@ import {
 } from "lucide-react";
 import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
-import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
 import ChoicePills from "./ChoicePills";
 import MultiSelect from "./MultiSelect";
 import Badge from "./Badge";
-import SettingsCard from "./SettingsCard";
-import { CenteredDialog, DialogTitle, type Layer } from "@/app/components/ui/AppDialog";
+import { type Layer } from "@/app/components/ui/AppDialog";
 import Toggle from "@/app/components/Toggle";
 import type {
   TimeBlock,
@@ -1029,11 +1027,15 @@ export function effectiveBlockType(b: TimeBlock): string {
 // Dialog über dem Zeitblock-Editor. Eingebaute Typen sind bearbeitbar (Name/
 // Icon/Farbe/Vorrang als Override), eigene Typen zusätzlich löschbar.
 function BlockTypeManager({
-  defs, onPersist, onClose,
+  defs, onPersist, onClose, zClass, header,
 }: {
   defs: BlockTypeDef[];
   onPersist: (def: BlockTypeDef) => void;
   onClose: () => void;
+  /** Its layer: one above the „Zeitblöcke" page it is opened from (5812). */
+  zClass: string;
+  /** The one app header's account menu (0.1.1). */
+  header: { onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void };
 }) {
   const { t } = useTranslation();
   // null = Liste; "__new__" = neuer Typ; sonst = ID des bearbeiteten Typs.
@@ -1102,21 +1104,36 @@ function BlockTypeManager({
 
   const CurrentIcon = blockTypeIconComponent(icon);
 
-  return (
-    <CenteredDialog open onClose={onClose} layer="stacked" size="md" ariaLabel={t('calendar.manageTypes')}>
-      <div className="flex items-center justify-between mb-4">
-        <DialogTitle className="text-lg font-bold text-fg">{t('calendar.manageTypes')}</DialogTitle>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')}>
-          <X size={18} aria-hidden="true" />
-        </Button>
-      </div>
-
+  // 5812 (0.1.124 „The page pattern"): „Typen verwalten" is a page of its
+  // own over „Zeitblöcke" — the one header (back closes; while a type is
+  // edited, back returns to the list), the head „Deine Typen" over one card
+  // with a row per type, „+ Neuer Typ" the main action in the bottom bar.
+  // A type being edited stands in one card under its head, „Abbrechen" ·
+  // „Speichern" in the bar. Before 5812 a CenteredDialog.
+  const heading = (text: string) => (
+    <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{text}</h3>
+  );
+  const editedDef = editingId && editingId !== "__new__" ? defs.find((d) => d.id === editingId) : undefined;
+  return createPortal(
+    <div className={`inset-visible ${zClass} flex flex-col bg-background text-fg font-sans safe-edges`} data-block-type-page="">
+      <AppHeader
+        title={t('calendar.manageTypes')}
+        onBack={editingId === null ? onClose : () => setEditingId(null)}
+        onOpenProfile={header.onOpenProfile}
+        onOpenQRCode={header.onOpenQRCode}
+        onOpenSettings={header.onOpenSettings}
+        onOpenHelp={header.onOpenHelp}
+      />
+      <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+      <section className="max-w-lg mx-auto">
       {editingId === null ? (
-        <div className="space-y-2">
+        <>
+          {heading(t('calendar.typesYours'))}
+          <div className="bg-surface rounded-2xl border border-line divide-y divide-line">
           {defs.map((d) => {
             const Glyph = blockTypeIconComponent(d.icon);
             return (
-              <div key={d.id} className="flex items-center gap-2 rounded-xl bg-surface px-3 py-2">
+              <div key={d.id} className="flex items-center gap-2 px-3 py-1.5">
                 <span className="text-fg-muted shrink-0"><Glyph size={16} aria-hidden="true" /></span>
                 <span className="flex-1 min-w-0 truncate text-sm text-fg">{blockTypeLabel(d, t)}</span>
                 {d.locksPriority && (
@@ -1133,10 +1150,12 @@ function BlockTypeManager({
               </div>
             );
           })}
-          <AddEntryButton className="mt-2" label={t('calendar.addType')} onClick={startNew} />
-        </div>
+          </div>
+        </>
       ) : (
-        <div className="space-y-4">
+        <>
+        {heading(editedDef ? blockTypeLabel(editedDef, t) : t('calendar.addType'))}
+        <div className="bg-surface rounded-2xl border border-line p-3 space-y-4">
           {/* Name. Das gewählte Symbol sass vorher IM Feld (absolut positioniert
               über einem `ps-8`-Innenabstand); das Eingabefeld (0.1.37) hat dafür
               keinen Platz und nimmt von aussen auch keinen — es steht jetzt
@@ -1182,7 +1201,7 @@ function BlockTypeManager({
           </div>
 
           {/* Vorrang */}
-          <div className="rounded-xl border border-line px-3 py-2.5">
+          <div className="border-t border-line pt-3">
             <div className="flex items-center justify-between gap-3">
               <label className="text-sm text-fg-muted">{t('calendar.typeLocksPriority')}</label>
               <Toggle checked={locksPriority} onChange={setLocksPriority} aria-label={t('calendar.typeLocksPriority')} />
@@ -1190,13 +1209,27 @@ function BlockTypeManager({
             <p className="text-xs text-fg-muted mt-1">{t('calendar.typeLocksPriorityHint')}</p>
           </div>
 
-          <div className="flex gap-2 pt-1">
-            <Button variant="ghost" onClick={() => setEditingId(null)} className="flex-1">{t('common.cancel')}</Button>
-            <Button onClick={save} disabled={editingId === "__new__" && !name.trim()} className="flex-1 font-bold">{t('common.save')}</Button>
-          </div>
         </div>
+        </>
       )}
-    </CenteredDialog>
+      </section>
+      </div>
+      <PageBar>
+        {editingId === null ? (
+          <Button block className="font-bold" onClick={startNew}>
+            <Plus size={16} aria-hidden="true" /> {t('calendar.addType')}
+          </Button>
+        ) : (
+          <>
+            <Button variant="secondary" block onClick={() => setEditingId(null)}>{t('common.cancel')}</Button>
+            <Button block className="font-bold" onClick={save} disabled={editingId === "__new__" && !name.trim()}>
+              <Check size={16} aria-hidden="true" /> {t('common.save')}
+            </Button>
+          </>
+        )}
+      </PageBar>
+    </div>,
+    document.body,
   );
 }
 
@@ -1659,6 +1692,8 @@ export function TimeBlockEditor({
           defs={blockTypeDefs}
           onPersist={persistBlockType}
           onClose={() => setShowTypeManager(false)}
+          zClass={layer === 'stacked' ? 'z-[61]' : 'z-[41]'}
+          header={{ onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }}
         />
       )}
     </div>,
