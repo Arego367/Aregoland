@@ -18,6 +18,11 @@
 //   D. shown „Anzeigename", house „Anzeigename" → the name goes.
 //   E. the read itself: session token in the header, only the three values,
 //      no token → no request, a refusal or a throw → null.
+//   F. 6007: the read teaches the listed founder's key — a joiner from
+//      „Häuser entdecken" never met the founder live, `sealFor` had no key and
+//      the request went out nameless („Unbekannt" at the founder). Learned only
+//      when the key's fingerprint is the named founder id; the read happens
+//      before anything is sealed.
 //
 // Runs as:  npx tsx tests/join-identity-fresh.smoke.mjs
 
@@ -25,6 +30,11 @@ import { cut, drive, settle } from "./harness/source-reader.mjs";
 
 // The read goes through `apiUrl` — the page's own origin in a browser.
 globalThis.window ??= { location: { origin: "https://app.test", protocol: "https:", host: "app.test" }, dispatchEvent: () => true, addEventListener() {}, removeEventListener() {} };
+// 6007: the learned key store keeps its rows in localStorage.
+if (!globalThis.localStorage) {
+  const m = new Map();
+  globalThis.localStorage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } };
+}
 import ts from "typescript";
 
 let failed = 0;
@@ -139,6 +149,48 @@ async function run(shown, fresh) {
     ok(await ha.readHouseJoinIdentity("space-1") === null, "E a throw is no answer");
     answer = () => ({ ok: true, json: async () => ({ joinIdentity: "all" }) });
     ok(await ha.readHouseJoinIdentity("space-1") === null, "E an unknown value is no answer");
+  } finally {
+    globalThis.fetch = realFetch;
+    clearSessionToken();
+  }
+}
+
+// D2 — the read (which teaches the founder key, F) comes before the request is sealed and sent.
+{
+  const r = await run("displayName", "displayName");
+  const order = r.calls.map((c) => c.name);
+  ok(order.indexOf("readHouseJoinIdentity") >= 0 && order.indexOf("readHouseJoinIdentity") < order.indexOf("sendHouseJoin"), "D2 the fresh read (founder key) runs before the request is sealed and sent");
+}
+
+// F — 6007: the listed founder's key
+{
+  const { setSessionToken, clearSessionToken } = await import("../src/app/auth/session-token.ts");
+  const { deriveDeviceIdFromJwk } = await import("../src/app/auth/device-id.ts");
+  const { getLearnedIdentityKey } = await import("../src/app/lib/learned-identity-keys.ts");
+  const fresh = async () => {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", pair.publicKey);
+    const jwk = { kty, crv, x, y };
+    return { jwk, id: await deriveDeviceIdFromJwk(jwk) };
+  };
+  const founder = await fresh();
+  const other = await fresh();
+  const realFetch = globalThis.fetch;
+  let answer = () => ({ ok: true, json: async () => ({ joinIdentity: "displayName" }) });
+  globalThis.fetch = async () => answer();
+  try {
+    setSessionToken("tok-6007");
+    ok(getLearnedIdentityKey(founder.id) === null, "F before the read the founder's key is unknown");
+    answer = () => ({ ok: true, json: async () => ({ joinIdentity: "displayName", founderId: founder.id, founderKey: founder.jwk }) });
+    ok(await ha.readHouseJoinIdentity("space-1") === "displayName", "F the requirement still comes back beside the key");
+    const learned = getLearnedIdentityKey(founder.id);
+    ok(!!learned && learned.x === founder.jwk.x && learned.y === founder.jwk.y, "F the listed founder's key is learned — sealFor can seal name and AL-ID for him");
+    const victim = await fresh();
+    answer = () => ({ ok: true, json: async () => ({ joinIdentity: "displayName", founderId: victim.id, founderKey: other.jwk }) });
+    await ha.readHouseJoinIdentity("space-1");
+    ok(getLearnedIdentityKey(victim.id) === null, "F a key whose fingerprint is not the named founder is dropped");
+    answer = () => ({ ok: true, json: async () => ({ joinIdentity: "none", founderId: other.id, founderKey: "junk" }) });
+    ok(await ha.readHouseJoinIdentity("space-1") === "none" && getLearnedIdentityKey(other.id) === null, "F a malformed key is ignored and the read still answers");
   } finally {
     globalThis.fetch = realFetch;
     clearSessionToken();

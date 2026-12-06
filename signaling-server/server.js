@@ -8429,6 +8429,25 @@ function presenceSnapshotFor(ids, askerId, raeume = null) {
   return { statuses, keys, sealCerts };
 }
 
+/**
+ * 6007: the public identity key (and seal cert) of a LISTED house's founder for
+ * a joiner — `{ founderId, founderKey, founderSealCert? }`, or null. Same
+ * memory-only source and same ban rule as {@link presenceSnapshotFor}; the
+ * reason is the public listing itself, which already names `gruender_id`.
+ */
+function listedFounderKey(founderId, askerId) {
+  try {
+    if (!founderId || isContactBanned(founderId, askerId)) return null;
+    const live = getOnlineIdentityKey(founderId);
+    const key = oeffentlicherP256(live || getLastProvenIdentityKey(founderId));
+    if (!key) return null;
+    const cert = live ? onlineSealCerts.get(founderId) : lastProvenSealCerts.get(founderId)?.cert;
+    return { founderId, founderKey: key, ...(cert ? { founderSealCert: cert } : {}) };
+  } catch {
+    return null;
+  }
+}
+
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
 const wsSessions       = new Map(); // WebSocket → { device_id, fsk_stufe }
 // 3301 (F6): the person's FURTHER identities proven on a line (`auth_identity`,
@@ -19192,9 +19211,20 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // a stale dialog never hands over a name the house no longer asks for. Read
   // from the public listing first (what „Häuser entdecken" showed), else from
   // any code of the house. Same door as the listing: a proven app session, or a
-  // bare 404. Says nothing but the requirement; `null` = the server knows none.
+  // bare 404. Says the requirement; `null` = the server knows none.
+  //
+  // 6007 (card 6.15): for a LISTED house it also hands the founder's public
+  // identity key (and seal cert), so a joiner who found the house in „Häuser
+  // entdecken" and never met the founder live can seal name and AL-ID for him.
+  // Before, that request went out without its sealed blob and the founder saw
+  // „Unbekannt" with no Kennung. The key comes from the same memory-only source
+  // as a presence answer (online, else last proven; 374: no key is stored) and
+  // the app learns it only when its fingerprint is the founder's id — the
+  // server cannot slip in another key. An invite code carries it already
+  // (2957ac); a house the founder banned the asker from gets none.
   if (req.method === 'GET' && req.url?.startsWith('/spaces/join-identity/')) {
-    if (!provenCallerFromSession(req)) { res.writeHead(404); res.end(); return; }
+    const asker = provenCallerFromSession(req);
+    if (!asker) { res.writeHead(404); res.end(); return; }
     try {
       const spaceId = decodePathSegment(req.url.slice('/spaces/join-identity/'.length).split('?')[0]);
       const allowed = ['none', 'displayName', 'fullName'];
@@ -19202,16 +19232,19 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         const v = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
         return allowed.includes(v) ? v : null;
       };
-      const listed = spaceId ? first(db.exec(
-        `SELECT join_identity FROM public_spaces WHERE space_id = ? AND oeffentlich = 1 AND space_id NOT IN (${DELISTED_SPACES_SQL}) LIMIT 1`,
+      const listedRows = spaceId ? db.exec(
+        `SELECT join_identity, gruender_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1 AND space_id NOT IN (${DELISTED_SPACES_SQL}) LIMIT 1`,
         [spaceId],
-      )) : null;
+      ) : [];
+      const listed = first(listedRows);
       const coded = !listed && spaceId ? first(db.exec(
         `SELECT join_identity FROM invite_registry WHERE space_id = ? AND space_id <> '' ORDER BY created_at DESC LIMIT 1`,
         [spaceId],
       )) : null;
+      const founder = listedRows.length && listedRows[0].values.length ? String(listedRows[0].values[0][1] || '') : '';
+      const founderKeys = founder ? listedFounderKey(founder, asker) : null;
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ joinIdentity: listed ?? coded ?? null }));
+      res.end(JSON.stringify({ joinIdentity: listed ?? coded ?? null, ...(founderKeys ?? {}) }));
     } catch {
       res.writeHead(400); res.end();
     }

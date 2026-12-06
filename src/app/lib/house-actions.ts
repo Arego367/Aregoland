@@ -17,7 +17,7 @@ import { ownShareableNameAs } from "@/app/lib/app-helpers";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { ownNameToNewContacts } from "@/app/lib/own-name-gate";
 import { isFounderDevice } from "@/app/lib/founder-acting";
-import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
+import { getLearnedIdentityKey, learnPresenceKeyAndSealCert } from "@/app/lib/learned-identity-keys";
 import { decryptStringWithCode, encryptStringWithCode } from "@/app/lib/short-code-crypto";
 import type { SpaceBanNotice } from "@/app/lib/space-bans";
 import { createSpaceDeath, isSpaceDead, recordSpaceDeath, rememberClosedSpace, setPurgePending, type SpaceDeath } from "@/app/lib/space-death";
@@ -278,12 +278,33 @@ export async function readHouseJoinIdentity(spaceId: string): Promise<JoinIdenti
       signal: stop.signal,
     });
     if (!res.ok) return null;
-    const body = await res.json() as { joinIdentity?: unknown };
+    const body = await res.json() as { joinIdentity?: unknown; founderId?: unknown; founderKey?: unknown; founderSealCert?: unknown };
+    await learnListedFounderKey(body);
     return pickJoinIdentity(body?.joinIdentity);
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * 6007 (card 6.15): the founder key the fresh read hands for a LISTED house.
+ * A joiner who found the house in „Häuser entdecken" never met the founder
+ * live, so `sealFor` had no key and the request went out without its sealed
+ * name and AL-ID — the founder saw „Unbekannt". Learned only when the key's
+ * fingerprint is the named id (`learnPresenceKeyAndSealCert`, the presence
+ * door), so a server cannot slip in another key; the seal cert counts only
+ * after that check. Never throws: without a key the join runs as before.
+ */
+export async function learnListedFounderKey(body: { founderId?: unknown; founderKey?: unknown; founderSealCert?: unknown } | null | undefined): Promise<boolean> {
+  const id = typeof body?.founderId === "string" ? body.founderId : "";
+  const key = body?.founderKey;
+  if (!id || !key || typeof key !== "object" || Array.isArray(key)) return false;
+  try {
+    return await learnPresenceKeyAndSealCert(id, key as JsonWebKey, body?.founderSealCert ? { [id]: body.founderSealCert } : null);
+  } catch {
+    return false;
   }
 }
 

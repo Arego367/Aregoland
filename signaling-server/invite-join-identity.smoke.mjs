@@ -14,6 +14,10 @@
 //       codes, the other house its own, an unknown house null; without a
 //       proven session a bare 404. A public house without codes reads its
 //       listing.
+//   J7. 6007: the fresh read of a LISTED house also hands its founder's public
+//       key (the founder is online, so the server holds it in memory) — the
+//       joiner from „Häuser entdecken" can then seal name and AL-ID for him.
+//       A house known only by its codes hands no key (the code carries it).
 //
 // Run: node signaling-server/invite-join-identity.smoke.mjs
 
@@ -141,6 +145,16 @@ try {
   ok((await anchorAs(founder, LISTED)).status === 200 && (await list(founder, LISTED, 'fullName')).status === 200, 'setup: a public house listed with „voller Name"');
   ok(await current(LISTED) === 'fullName', 'J6 a listed house without codes reads its listing');
   ok((await list(founder, LISTED, 'none')).status === 200 && await current(LISTED) === 'none', 'J6 the listing switched to „Nichts" reads none');
+  {
+    const r = await fetch(`${BASE}/spaces/join-identity/${encodeURIComponent(LISTED)}`, { headers: { 'x-session-token': token } });
+    const j = await r.json().catch(() => ({}));
+    ok(j.founderId === founder.id && j.founderKey?.x === founder.jwk.x && j.founderKey?.y === founder.jwk.y,
+      'J7 a listed house\'s fresh read hands the founder\'s own key');
+    ok(Object.keys(j.founderKey ?? {}).sort().join(',') === 'crv,kty,x,y', 'J7 only the four public fields of the key travel');
+    const c = await fetch(`${BASE}/spaces/join-identity/${encodeURIComponent(HOUSE)}`, { headers: { 'x-session-token': token } });
+    const cj = await c.json().catch(() => ({}));
+    ok(!('founderKey' in cj) && !('founderId' in cj), 'J7 a house known only by its codes hands no key');
+  }
   ok((await setJoin(founder, HOUSE, 'fullName')).status === 200 && await lookup('FDR2C3') === 'fullName', 'J2 a later choice holds again');
 } catch (err) {
   failed++;
