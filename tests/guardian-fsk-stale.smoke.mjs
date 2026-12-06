@@ -291,15 +291,18 @@ console.log("\n── die zwei Schreiber (1714) ──");
   eq(loadFsk().method, "self", "und sie sagt, worauf sie ruht (method 'self')");
   ok(loadFsk().verified === true, "eine selbst gewählte Stufe über 0 gilt als bestätigt");
 
-  ok(applySelfChosenFsk(6) === true, "Selbstwahl SENKT: 18 → 6 (die neue Richtung)");
-  eq(loadFsk().level, 6, "die Stufe steht auf 6");
+  // 5022: a person chooses 0 or one of the five ages (FSK_LEVELS); 6 is the
+  // guardian's level only, so the lowering step goes 18 → 12.
+  ok(applySelfChosenFsk(12) === true, "Selbstwahl SENKT: 18 → 12 (die neue Richtung)");
+  eq(loadFsk().level, 12, "die Stufe steht auf 12");
 
-  ok(applySelfChosenFsk(0) === true, "Selbstwahl bis ganz herunter: 6 → 0");
+  ok(applySelfChosenFsk(0) === true, "Selbstwahl bis ganz herunter: 12 → 0");
   eq(loadFsk().level, 0, "die Stufe steht auf 0");
   eq(loadFsk().verified, false, "und auf 0 ist niemand bestätigt");
   eq(loadFsk().method, null, "auf 0 steht auch keine Herkunft mehr");
 
   ok(applySelfChosenFsk(7) === false, "eine Stufe, die es nicht gibt, wird abgelehnt");
+  ok(applySelfChosenFsk(6) === false, "die 6 waehlt nur der Verwalter, nicht man selbst (5022)");
   eq(loadFsk().level, 0, "und ändert nichts");
 
   // Die Gegenrichtung: der VERBÜRGTE Weg senkt weiterhin nicht. Das ist 1079 und
@@ -366,8 +369,11 @@ console.log("\n── die Rück-Sperre nimmt nur mit, was der Verwalter hielt �
   // Ohne diesen Halt waere (3) auch mit der Regel „method self bleibt immer"
   // gruen — und dann bliebe eine selbst gewaehlte 6 stehen, die der Verwalter
   // sehr wohl haelt.
+  // Since 5022 a 6 can no longer be chosen anew; a self-chosen 6 from before
+  // still lies on devices, so it is written as the record it is.
   store.clear(); initFsk();
-  applySelfChosenFsk(6);
+  saveFsk({ level: 6, verified: true, verifiedAt: T1, method: "self", eudiHash: null });
+  eq(loadFsk()?.method, "self", "(Vorlauf: eine alte selbst gewaehlte 6 liegt da)");
   ok(relockAfterGuardianLoss() === true && stumm(), "eine selbst gewaehlte 6 faellt trotzdem");
 
   // (5) Ausnahme 1 (Tuer A) unveraendert: EUDI MIT Anker bleibt auch unter 12.
