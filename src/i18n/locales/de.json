@@ -10722,6 +10722,14 @@
             "back": "Zeile öffnet die Seite, Zurück zur Liste",
             "gear": "Zahnrad auf „Neuer Termin“ und Monat"
           }
+        },
+        "page-pattern": {
+          "title": "Alltag-Fenster als Seiten",
+          "steps": {
+            "detail": "Termin als Seite mit Karten und Balken",
+            "delete": "Löschen fragt im Balken, zweistufig",
+            "color": "„Farbe wählen“ als Seite"
+          }
         }
       },
       "house": {

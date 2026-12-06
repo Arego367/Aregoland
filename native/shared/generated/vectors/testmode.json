@@ -26637,6 +26637,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.page-pattern",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -27682,6 +27686,10 @@
           },
           {
             "id": "calendar.settings-pages",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.page-pattern",
             "st": "reihe"
           },
           {
@@ -28774,6 +28782,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.page-pattern",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -29823,6 +29835,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.page-pattern",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -30859,6 +30875,10 @@
           },
           {
             "id": "calendar.settings-pages",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.page-pattern",
             "st": "reihe"
           },
           {
@@ -31233,6 +31253,7 @@
           "calendar.week-days",
           "calendar.alltag-settings",
           "calendar.settings-pages",
+          "calendar.page-pattern",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -31441,6 +31462,7 @@
           "calendar.week-days",
           "calendar.alltag-settings",
           "calendar.settings-pages",
+          "calendar.page-pattern",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -31659,6 +31681,7 @@
           "calendar.week-days",
           "calendar.alltag-settings",
           "calendar.settings-pages",
+          "calendar.page-pattern",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -31881,6 +31904,7 @@
           "calendar.week-days",
           "calendar.alltag-settings",
           "calendar.settings-pages",
+          "calendar.page-pattern",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -32118,6 +32142,7 @@
           "calendar.week-days",
           "calendar.alltag-settings",
           "calendar.settings-pages",
+          "calendar.page-pattern",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -36449,6 +36474,22 @@
         "pages",
         "back",
         "gear"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.page-pattern",
+      "needs": [],
+      "sections": [
+        "0.1.124",
+        "0.1.8",
+        "5.25",
+        "5.27"
+      ],
+      "steps": [
+        "detail",
+        "delete",
+        "color"
       ]
     },
     {
