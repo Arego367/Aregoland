@@ -15,21 +15,25 @@
 # and ends "Phase 0 green" (measured 6.12.2026: lint, rohr-abbruch and
 # live-region red, verdict green).
 #
-# PHASE 1, THE STATIC HALF (6017b): the same cut left the ~1000 smokes of
-# Phase 1 (every tests/*.smoke.mjs, tests/gate-runs.bash) running nowhere too;
+# PHASE 1 (6017): the same cut left the ~1000 smokes of Phase 1 (every
+# tests/*.smoke.mjs, tests/gate-runs.bash) running nowhere too;
 # tests/deploy-health-form.smoke.mjs was red on main from 1.11 to 6.12 unseen
-# (6015). The ceo decided at 6017b: the static ones — no device, no server, no
-# browser — run here as well, after the Phase 0 guards. The set is the gate's
-# own Phase 1 glob (same file, same derivation) minus PHASE1_NOT_STATIC below,
-# so a new smoke runs here from its first day. What needs a device stays with
-# the test devices (2869). Measured 6.12.2026 on a copy of main: 963 static
-# smokes, 8 at a time ~6 min (46 CPU min), 10 red (tasks named at 6017).
+# (6015). The ceo decided at 6017b that the static ones run here, after the
+# Phase 0 guards, and at 6017d that the local-server ones join them — none of
+# them needs a device; what does stays with the test devices (2869). The set
+# is the gate's own Phase 1 glob (same file, same derivation), so a new smoke
+# runs here from its first day. The static ones run in parallel; the ones on
+# PHASE1_SERIAL below (own server, fixed port, browser) run one at a time
+# after them, so no two can meet on a port. Measured 6.12.2026 on a copy of
+# main: 963 parallel (8 at a time) + 51 serial, ~11 min in all, 10 red
+# (tasks at 6017), all 51 serial ones green.
 #
 #   bash scripts/phase0-guards.sh [--only phase0|phase1]
 #                                        exit 0 = every guard and smoke green
 #                                        exit 1 = at least one red (named at the end)
 #                                        exit 2 = a list could not be read
-#   PHASE1_PARALLEL=<n>                  static smokes at a time (default 8)
+#   PHASE1_PARALLEL=<n>                  static smokes at a time (default 8;
+#                                        PHASE1_SERIAL always one at a time)
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
@@ -87,14 +91,16 @@ for cmd in "${GUARDS[@]}"; do
     tail -n 30 "$log" | sed 's/^/    /'
   fi
 done
-# ── Phase 1, static half (6017b) ─────────────────────────────────────────────
-# `path|reason`, one sentence why a smoke does not run here. Sorted 6.12.2026
-# by what each file does (a spawned signaling server, a byte or HTTP server on
-# a port, a live WebSocket line, a launched browser) and by the needs column of
-# tests/gate-classes.json. A static smoke never stands here for being red:
-# a red one gets a task (Regel 144), an obsolete one is deleted.
-PHASE1_NOT_STATIC=(
-  "tests/backup-aufbewahrung.smoke.mjs|gate-classes: needs host state"
+# ── Phase 1 (6017b static, 6017d local server) ───────────────────────────────
+# `path|reason`, one sentence why a smoke runs alone, after the parallel batch.
+# Sorted 6.12.2026 by what each file does (a spawned signaling server, a byte
+# or HTTP server on a port — several on fixed ports, not smokePort() — a live
+# WebSocket line, a launched browser) and by the needs column of
+# tests/gate-classes.json. Serial costs only time; a smoke that opens a port
+# and is missing here can meet another on it. Never a place for a red one:
+# red gets a task (Regel 144), obsolete gets deleted.
+PHASE1_SERIAL=(
+  "tests/backup-aufbewahrung.smoke.mjs|gate-classes.json: needs host state"
   "tests/child-switches-signature.smoke.mjs|starts the signaling server on a local port"
   "tests/folder-sync.smoke.mjs|opens a local server on a port"
   "tests/haus-kennung-bindung.smoke.mjs|starts the signaling server on a local port"
@@ -157,20 +163,21 @@ if [ "$ONLY" != phase0 ]; then
   # shellcheck source=../tests/gate-runs.bash
   source tests/gate-runs.bash
   gate_laeufe "$GATE"
-  declare -A NOT_STATIC=()
-  for e in "${PHASE1_NOT_STATIC[@]}"; do
+  declare -A SERIAL_SET=()
+  for e in "${PHASE1_SERIAL[@]}"; do
     f="${e%%|*}"
-    NOT_STATIC["$f"]=1
+    SERIAL_SET["$f"]=1
     # A stale entry hides nothing today but would hide a new file of the same
     # name tomorrow — the list stays true to the tree.
     if [ ! -f "$f" ]; then
-      echo "[phase0-guards] RED    PHASE1_NOT_STATIC names $f, which is gone — drop the entry here."
-      RED+=("PHASE1_NOT_STATIC: $f gone")
+      echo "[phase0-guards] RED    PHASE1_SERIAL names $f, which is gone — drop the entry here."
+      RED+=("PHASE1_SERIAL: $f gone")
     fi
   done
   STATIC=()
+  SERIAL=()
   for f in "${SMOKE_TESTS[@]}"; do
-    [ -n "${NOT_STATIC[$f]:-}" ] || STATIC+=("$f")
+    if [ -n "${SERIAL_SET[$f]:-}" ]; then SERIAL+=("$f"); else STATIC+=("$f"); fi
   done
   # Anchor, like the Phase 0 one: 963 on 6.12.2026. Far fewer means the glob
   # or the gate's call form changed — a green run about nothing.
@@ -185,7 +192,7 @@ if [ "$ONLY" != phase0 ]; then
     rm -rf -- "${LOGS:?}"
     exit 2
   fi
-  echo "[phase0-guards] Phase 1 static: ${#STATIC[@]} smokes, ${PHASE1_PARALLEL:-8} at a time (${#PHASE1_NOT_STATIC[@]} not static, listed in this file)"
+  echo "[phase0-guards] Phase 1: ${#STATIC[@]} static smokes, ${PHASE1_PARALLEL:-8} at a time, then ${#SERIAL[@]} with a server or browser, one at a time"
   t0=$(date +%s)
   mkdir -p "$LOGS/p1"
   # Each smoke under its own budget and its own log; the exit code lands in
@@ -194,7 +201,13 @@ if [ "$ONLY" != phase0 ]; then
     f="$1"; log="$2/p1/$(basename "$f" .smoke.mjs).log"
     timeout -k 10s 300s "$3" "$f" > "$log" 2>&1 < /dev/null
     echo $? > "$log.rc"' _ {} "$LOGS" "$TSX"
-  for f in "${STATIC[@]}"; do
+  # The PHASE1_SERIAL ones: one at a time, after the parallel batch has ended.
+  for f in "${SERIAL[@]}"; do
+    log="$LOGS/p1/$(basename "$f" .smoke.mjs).log"
+    timeout -k 10s 300s "$TSX" "$f" > "$log" 2>&1 < /dev/null
+    echo $? > "$log.rc"
+  done
+  for f in "${STATIC[@]}" "${SERIAL[@]}"; do
     log="$LOGS/p1/$(basename "$f" .smoke.mjs).log"
     rc=$(cat "$log.rc" 2>/dev/null || echo "no exit code")
     SMOKES_RUN=$((SMOKES_RUN + 1))
@@ -204,14 +217,14 @@ if [ "$ONLY" != phase0 ]; then
       tail -n 30 "$log" | sed 's/^/    /'
     fi
   done
-  echo "[phase0-guards] Phase 1 static done in $(( $(date +%s) - t0 ))s"
+  echo "[phase0-guards] Phase 1 done in $(( $(date +%s) - t0 ))s"
 fi
 rm -rf -- "${LOGS:?}"
 
 echo
 TOTAL=$(( ${#GUARDS[@]} + SMOKES_RUN ))
 if [ "${#RED[@]}" -eq 0 ]; then
-  echo "[phase0-guards] all ${#GUARDS[@]} guards and ${SMOKES_RUN} static smokes green."
+  echo "[phase0-guards] all ${#GUARDS[@]} guards and ${SMOKES_RUN} Phase 1 smokes green."
   exit 0
 fi
 echo "[phase0-guards] ${#RED[@]} of ${TOTAL} runs RED — one task each, with its cause (Regel 144):"
