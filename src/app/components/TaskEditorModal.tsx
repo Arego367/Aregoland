@@ -48,7 +48,7 @@ import {
   Copy,
   Check,
 } from "lucide-react";
-import { ConfirmDialog } from "@/app/components/ui/AppDialog";
+import { PageDeleteQuestion } from "./PageBar";
 import type {
   Task,
   TaskList,
@@ -1810,32 +1810,6 @@ export default function TaskEditorModal({
             onClose={() => setCreatingList(false)}
           />
         )}
-        {/* 3276: Löschen fragt zweimal (0.1.8). */}
-        {editing && initial && onDelete && (
-          <ConfirmDialog
-            open={confirmDelete}
-            onOpenChange={setConfirmDelete}
-            layer="stacked"
-            title={t("day.taskDeleteTitle", { title: title.trim() || initial?.title || "" })}
-            confirmLabel={t("day.editorDelete")}
-            cancelLabel={t("common.cancel")}
-            variant="delete"
-            finalDescription={t(initial?.recurrence ? "day.taskDeleteFinalSeries" : "day.taskDeleteFinal")}
-            onConfirm={onDelete}
-          >
-            {/* 4851e: a house task is the house's — deleting it removes it for
-                every member (room_task_remove), nobody is asked. */}
-            {house ? (
-              <NoticeBox tone="warning" icon={<Users size={16} aria-hidden="true" />}>
-                {t("day.editorHouseTaskDeleteHint")}
-              </NoticeBox>
-            ) : sharedMemberCount > 0 && (
-              <NoticeBox tone="warning" icon={<Users size={16} aria-hidden="true" />}>
-                {t("day.editorTaskDeleteSharedHint")}
-              </NoticeBox>
-            )}
-          </ConfirmDialog>
-        )}
     </>
   );
 
@@ -1873,7 +1847,29 @@ export default function TaskEditorModal({
       {/* The one main action stays in sight, outside the scrolling list, never
           disabled (4390, Q683); „Abbrechen" went — back does the same. Read
           only (somebody else's task): no button that only closes (0.1.8). */}
-      {(!readOnly || (editing && onDelete)) && (
+      {/* 3276/5812 (0.1.124): Löschen fragt zweimal (0.1.8) — im Balken dieser
+          Seite, kein Fenster darüber. */}
+      {confirmDelete && editing && initial && onDelete ? (
+        <PageDeleteQuestion
+          title={t("day.taskDeleteTitle", { title: title.trim() || initial?.title || "" })}
+          confirmLabel={t("day.editorDelete")}
+          finalDescription={t(initial?.recurrence ? "day.taskDeleteFinalSeries" : "day.taskDeleteFinal")}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => { setConfirmDelete(false); onDelete(); }}
+        >
+          {/* 4851e: a house task is the house's — deleting it removes it for
+              every member (room_task_remove), nobody is asked. */}
+          {house ? (
+            <NoticeBox tone="warning" icon={<Users size={16} aria-hidden="true" />}>
+              {t("day.editorHouseTaskDeleteHint")}
+            </NoticeBox>
+          ) : sharedMemberCount > 0 && (
+            <NoticeBox tone="warning" icon={<Users size={16} aria-hidden="true" />}>
+              {t("day.editorTaskDeleteSharedHint")}
+            </NoticeBox>
+          )}
+        </PageDeleteQuestion>
+      ) : (!readOnly || (editing && onDelete)) && (
         <div className={`shrink-0 border-t border-line bg-background ${SCREEN_EDGE} py-3`}>
           {/* 4894 (Q774/Q780): „Aufgabe bearbeiten" — Löschen · Duplizieren in
               one row, „Speichern" full width under it, every one with icon and
