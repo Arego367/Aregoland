@@ -8,12 +8,13 @@
  * Essen plant der Wochenplan in Kochen (0.1.106), der Gerüst-Schritt weist dorthin.
  *
  * Weicher Plan: nichts ist Pflicht. Alles Angelegte bleibt erhalten, auch wenn
- * man mittendrin schließt. Bausteine nur aus dem Design-System (0.1): AdaptiveSheet,
+ * man mittendrin schließt. Eine eigene Seite (0.1.124, 5812). Bausteine nur aus dem Design-System (0.1): AppHeader, PageBar,
  * StatusCard, NoticeBox, SectionTile, Button. Kein Server (eiserne Regel) — Essen
  * und Aufgaben syncen nur zwischen den eigenen Geräten.
  */
 
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import SelectField from "./SelectField";
 import { useTranslation } from "@/i18n/react";
 import {
@@ -21,7 +22,6 @@ import {
   Utensils,
   ListChecks,
   Plus,
-  X,
   Check,
   CalendarClock,
 } from "lucide-react";
@@ -30,7 +30,8 @@ import type {
   BlockTypeDef,
   Task,
 } from "@/app/types";
-import { AdaptiveSheet } from "./ui/AppDialog";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import { PageBar } from "./PageBar";
 import Button from "./Button";
 import TextField from "./TextField";
 import StatusCard from "./StatusCard";
@@ -89,9 +90,15 @@ interface WeekPlanDialogProps {
   day: string;
   timeBlocks: TimeBlock[];
   blockTypeCatalog: BlockTypeDef[];
+  /** The one app header's account menu (0.1.1) — a page of its own since 5812. */
+  onOpenProfile?: () => void;
+  onOpenQRCode?: () => void;
+  onOpenSettings?: () => void;
+  onOpenHelp?: () => void;
 }
 
 const STEP_COUNT = WEEK_PLAN_STEP_COUNT;
+const noop = () => {};
 
 export default function WeekPlanDialog({
   open,
@@ -99,6 +106,10 @@ export default function WeekPlanDialog({
   day,
   timeBlocks,
   blockTypeCatalog,
+  onOpenProfile = noop,
+  onOpenQRCode = noop,
+  onOpenSettings = noop,
+  onOpenHelp,
 }: WeekPlanDialogProps) {
   const { t } = useTranslation();
   const [cookingUse, setCookingUse] = useState(() => loadDayLayout().cooking.use);
@@ -169,195 +180,195 @@ export default function WeekPlanDialog({
   };
 
 
-  return (
-    <AdaptiveSheet
-      open={open}
-      onClose={onClose}
-      size="lg"
-      ariaLabel={t("day.weekPlanTitle")}
-    >
-      <div className="space-y-4">
-        {/* Kopf: Kachel + Titel + Wochen-Spanne + Schließen */}
-        <header className="flex items-start gap-3">
-          <SectionTile icon={CalendarRange} tone="violet" />
-          <div className="flex-1 min-w-0">
-            <h2 className="text-base font-bold text-fg">{t("day.weekPlanTitle")}</h2>
-            <p className="text-xs text-fg-muted mt-0.5">{rangeLabel}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("common.close")}
-            className="shrink-0 min-h-[44px] min-w-[44px] -me-2 flex items-center justify-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
-        </header>
+  if (!open) return null;
 
-        {/* Schritt-Punkte */}
-        <div className="flex items-center gap-1.5" aria-hidden="true">
-          {Array.from({ length: STEP_COUNT }, (_, i) => (
-            <span
-              key={i}
-              className={`h-2 rounded-full transition-all ${
-                i === step ? "w-6 bg-accent" : "w-2 bg-line"
-              }`}
-            />
-          ))}
-        </div>
-
-        {/* ── Schritt 0: Gerüst (Zeitblöcke) ── */}
-        {step === 0 && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <CalendarRange size={18} className="text-accent" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-fg">{t("day.weekPlanStepBlocks")}</h3>
+  // 5812 (0.1.124 „The page pattern"): „Woche planen" is a page of its own —
+  // the one header (back closes), each step one card with its heading, the
+  // step's actions fixed in the bottom bar: „Weiter" in step 0; „Zurück" above
+  // „Fertig" in the last step. Before 5812 an AdaptiveSheet.
+  const heading = (text: string) => (
+    <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{text}</h3>
+  );
+  const card = "bg-surface rounded-2xl border border-line divide-y divide-line";
+  return createPortal(
+    <div className="inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges" data-week-plan-page="">
+      <AppHeader
+        title={t("day.weekPlanTitle")}
+        onBack={onClose}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+      <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <section className="max-w-lg mx-auto">
+          {heading(step === 0 ? t("day.weekPlanStepBlocks") : t("day.weekPlanTasksTitle"))}
+          <div className={card}>
+            {/* Kachel + Wochen-Spanne + Schritt-Punkte */}
+            <div className="p-3 flex items-start gap-3">
+              <SectionTile icon={step === 0 ? CalendarRange : ListChecks} tone="violet" />
+              <div className="flex-1 min-w-0">
+                <p className="text-xs text-fg-muted">{rangeLabel}</p>
+                <div className="flex items-center gap-1.5 mt-2" aria-hidden="true">
+                  {Array.from({ length: STEP_COUNT }, (_, i) => (
+                    <span
+                      key={i}
+                      className={`h-2 rounded-full transition-all ${
+                        i === step ? "w-6 bg-accent" : "w-2 bg-line"
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
-            <p className="text-sm text-fg-muted leading-relaxed">{t("day.weekPlanIntro")}</p>
-            {timeBlocks.length === 0 ? (
-              <NoticeBox tone="accent" icon={<CalendarClock size={16} />}>
-                {t("day.weekPlanBlocksNone")}
-              </NoticeBox>
-            ) : (
-              <StatusCard
-                tone="accent"
-                icon={<Check size={20} aria-hidden="true" />}
-                title={t("day.weekPlanBlocksHave", { count: timeBlocks.length })}
-                description={t("day.weekPlanBlocksHaveDesc")}
-              />
+
+            {/* ── Schritt 0: Gerüst (Zeitblöcke) ── */}
+            {step === 0 && (
+              <>
+                <p className="p-3 text-sm text-fg-muted leading-relaxed">{t("day.weekPlanIntro")}</p>
+                <div className="p-3 space-y-3">
+                  {timeBlocks.length === 0 ? (
+                    <NoticeBox tone="accent" icon={<CalendarClock size={16} />}>
+                      {t("day.weekPlanBlocksNone")}
+                    </NoticeBox>
+                  ) : (
+                    <StatusCard
+                      tone="accent"
+                      icon={<Check size={20} aria-hidden="true" />}
+                      title={t("day.weekPlanBlocksHave", { count: timeBlocks.length })}
+                      description={t("day.weekPlanBlocksHaveDesc")}
+                    />
+                  )}
+                  {/* Essen is planned in Kochen's Wochenplan (0.1.106) — this step points there. */}
+                  <NoticeBox tone="info" icon={<Utensils size={16} aria-hidden="true" />}>
+                    <span className="block">{t("day.weekPlanMealsInCooking")}</span>
+                    {cookingUse ? (
+                      <Button variant="ghost" size="sm" className="ps-0" onClick={() => { onClose(); openCooking({ view: "week" }); }}>
+                        {t("day.weekPlanToWeek")}
+                      </Button>
+                    ) : (
+                      <Button variant="ghost" size="sm" className="ps-0" onClick={() => updateDayLayout((l) => ({ ...l, cooking: { ...l.cooking, use: true } }))}>
+                        {t("day.weekPlanCookingOn")}
+                      </Button>
+                    )}
+                  </NoticeBox>
+                </div>
+              </>
             )}
-            {/* Essen is planned in Kochen's Wochenplan (0.1.106) — this step points there. */}
-            <NoticeBox tone="info" icon={<Utensils size={16} aria-hidden="true" />}>
-              <span className="block">{t("day.weekPlanMealsInCooking")}</span>
-              {cookingUse ? (
-                <Button variant="ghost" size="sm" className="ps-0" onClick={() => { onClose(); openCooking({ view: "week" }); }}>
-                  {t("day.weekPlanToWeek")}
-                </Button>
-              ) : (
-                <Button variant="ghost" size="sm" className="ps-0" onClick={() => updateDayLayout((l) => ({ ...l, cooking: { ...l.cooking, use: true } }))}>
-                  {t("day.weekPlanCookingOn")}
-                </Button>
-              )}
-            </NoticeBox>
-          </div>
-        )}
 
-        {/* ── Schritt 1: Aufgaben (von unten) ── */}
-        {step === 1 && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <ListChecks size={18} className="text-accent" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-fg">{t("day.weekPlanTasksTitle")}</h3>
-            </div>
-            <p className="text-sm text-fg-muted leading-relaxed">{t("day.weekPlanTasksHint")}</p>
-
-            <form onSubmit={handleAddTask} className="space-y-2">
-              <div className="flex gap-2">
-                <TextField
-                  value={taskTitle}
-                  onChange={setTaskTitle}
-                  placeholder={t("day.weekPlanTaskPlaceholder")}
-                  ariaLabel={t("day.weekPlanTaskPlaceholder")}
-                  className="flex-1 min-w-0"
-                />
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="icon"
-                  disabled={!taskTitle.trim()}
-                  aria-label={t("day.weekPlanTaskAdd")}
-                  className="shrink-0"
-                >
-                  <Plus size={18} aria-hidden="true" />
-                </Button>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <SelectField
-                  value={taskDay}
-                  onChange={setTaskDay}
-                  ariaLabel={t("day.weekPlanTaskDayLabel")}
-                  options={[
-                    { value: "", label: t("day.weekPlanTaskDayNone") },
-                    ...weekDays.map((iso, i) => ({
-                      value: iso,
-                      label: `${weekdaysShort[i]} ${dayNum(iso)}.`,
-                    })),
-                  ]}
-                />
-                {timeBlocks.length > 0 && (
-                  <SelectField
-                    value={taskBlockId}
-                    onChange={setTaskBlockId}
-                    ariaLabel={t("day.weekPlanTaskBlockLabel")}
-                    options={[
-                      { value: "", label: t("day.weekPlanTaskBlockNone") },
-                      ...timeBlocks.map((b) => ({
-                        value: b.id,
-                        label: `${b.name} · ${b.startTime}–${b.endTime}`,
-                      })),
-                    ]}
-                  />
-                )}
-              </div>
-            </form>
-
-            {createdTasks.length > 0 && (
-              <div className="space-y-1">
-                <p className="text-xs font-semibold text-fg-muted px-1">
-                  {t("day.weekPlanTasksAdded")}
-                </p>
-                {createdTasks.map((tk) => {
-                  const block = tk.timeBlockId
-                    ? timeBlocks.find((b) => b.id === tk.timeBlockId)
-                    : undefined;
-                  const BlockIcon = block
-                    ? blockTypeIconComponent(getBlockTypeDef(block.blockType, blockTypeCatalog).icon)
-                    : null;
-                  return (
-                    <div
-                      key={tk.id}
-                      className="flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-2 text-sm text-fg"
+            {/* ── Schritt 1: Aufgaben (von unten) ── */}
+            {step === 1 && (
+              <>
+                <p className="p-3 text-sm text-fg-muted leading-relaxed">{t("day.weekPlanTasksHint")}</p>
+                <form onSubmit={handleAddTask} className="p-3 space-y-2">
+                  <div className="flex gap-2">
+                    <TextField
+                      value={taskTitle}
+                      onChange={setTaskTitle}
+                      placeholder={t("day.weekPlanTaskPlaceholder")}
+                      ariaLabel={t("day.weekPlanTaskPlaceholder")}
+                      className="flex-1 min-w-0"
+                    />
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="icon"
+                      disabled={!taskTitle.trim()}
+                      aria-label={t("day.weekPlanTaskAdd")}
+                      className="shrink-0"
                     >
-                      <Check size={14} className="shrink-0 text-icon-green" aria-hidden="true" />
-                      <span className="flex-1 min-w-0 truncate">{tk.title}</span>
-                      {BlockIcon && block && (
-                        <span className="shrink-0 inline-flex items-center gap-1 text-xs text-fg-muted">
-                          <BlockIcon size={12} aria-hidden="true" />
-                          {block.name}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                      <Plus size={18} aria-hidden="true" />
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <SelectField
+                      value={taskDay}
+                      onChange={setTaskDay}
+                      ariaLabel={t("day.weekPlanTaskDayLabel")}
+                      options={[
+                        { value: "", label: t("day.weekPlanTaskDayNone") },
+                        ...weekDays.map((iso, i) => ({
+                          value: iso,
+                          label: `${weekdaysShort[i]} ${dayNum(iso)}.`,
+                        })),
+                      ]}
+                    />
+                    {timeBlocks.length > 0 && (
+                      <SelectField
+                        value={taskBlockId}
+                        onChange={setTaskBlockId}
+                        ariaLabel={t("day.weekPlanTaskBlockLabel")}
+                        options={[
+                          { value: "", label: t("day.weekPlanTaskBlockNone") },
+                          ...timeBlocks.map((b) => ({
+                            value: b.id,
+                            label: `${b.name} · ${b.startTime}–${b.endTime}`,
+                          })),
+                        ]}
+                      />
+                    )}
+                  </div>
+                </form>
+
+                {createdTasks.length > 0 && (
+                  <div className="p-3 space-y-1">
+                    <p className="text-xs font-semibold text-fg-muted px-1">
+                      {t("day.weekPlanTasksAdded")}
+                    </p>
+                    {createdTasks.map((tk) => {
+                      const block = tk.timeBlockId
+                        ? timeBlocks.find((b) => b.id === tk.timeBlockId)
+                        : undefined;
+                      const BlockIcon = block
+                        ? blockTypeIconComponent(getBlockTypeDef(block.blockType, blockTypeCatalog).icon)
+                        : null;
+                      return (
+                        <div
+                          key={tk.id}
+                          className="flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-2 text-sm text-fg"
+                        >
+                          <Check size={14} className="shrink-0 text-icon-green" aria-hidden="true" />
+                          <span className="flex-1 min-w-0 truncate">{tk.title}</span>
+                          {BlockIcon && block && (
+                            <span className="shrink-0 inline-flex items-center gap-1 text-xs text-fg-muted">
+                              <BlockIcon size={12} aria-hidden="true" />
+                              {block.name}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="p-3">
+                  <NoticeBox tone="info">{t("day.weekPlanSoftNote")}</NoticeBox>
+                </div>
+              </>
             )}
-
-            <NoticeBox tone="info">{t("day.weekPlanSoftNote")}</NoticeBox>
           </div>
-        )}
-
-        {/* Navigation. „Fertig" tritt im letzten Schritt an die Stelle von „Weiter"
-            und bleibt in DIESER Zeile — es ist der Ausgang eines geführten Ablaufs
-            (0.1.8, vierter Fall), kein eigener Fuß-Knopf unter der Anlege-Form.
-            Als solcher stünde er in Konkurrenz zum Anlegen darüber — genau der
-            Fehler aus dem Zeitblock-Editor (5.10). */}
-        <div className="flex gap-2 pt-1">
-          {step > 0 && (
-            <Button variant="secondary" onClick={() => setStep((s) => s - 1)} className="flex-1">
-              {t("common.back")}
-            </Button>
-          )}
-          {step < STEP_COUNT - 1 ? (
-            <Button variant="primary" onClick={() => setStep((s) => s + 1)} className="flex-1">
-              {t("common.next")}
-            </Button>
-          ) : (
-            <Button variant="primary" onClick={onClose} className="flex-1">
-              {t("day.weekPlanDone")}
-            </Button>
-          )}
-        </div>
+        </section>
       </div>
-    </AdaptiveSheet>
+      {/* The bar (0.1.124): the main action — „Weiter", in the last step
+          „Fertig" (the exit of a guided flow, 0.1.8 fourth case) — full width
+          and last; „Zurück" stands above it. */}
+      <PageBar>
+        {step > 0 && (
+          <Button variant="secondary" onClick={() => setStep((s) => s - 1)} block>
+            {t("common.back")}
+          </Button>
+        )}
+        {step < STEP_COUNT - 1 ? (
+          <Button variant="primary" onClick={() => setStep((s) => s + 1)} block className="font-bold">
+            {t("common.next")}
+          </Button>
+        ) : (
+          <Button variant="primary" onClick={onClose} block className="font-bold">
+            {t("day.weekPlanDone")}
+          </Button>
+        )}
+      </PageBar>
+    </div>,
+    document.body,
   );
 }

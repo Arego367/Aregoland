@@ -426,6 +426,8 @@ interface DayViewProps {
    */
   /** The task or list page (3694, 3695) is open — the screen around goes inert under it. */
   onTaskPageOpenChange?: (open: boolean) => void;
+  /** 5812: „Woche planen" is a page over the screen (0.1.124) — the screen under it goes inert. */
+  onWeekPlanOpenChange?: (open: boolean) => void;
   /** 4873n: the task page alone (not the list page) — it may stand as a column (0.1.120). */
   onTaskEditorOpenChange?: (open: boolean) => void;
   /** 4873ag: opening another page in Alltag closes this view's task/list page (one at a time, 0.1.120). */
@@ -473,6 +475,7 @@ export default function DayView({
   onOpenListConsumed,
   onDialogOpenChange,
   onTaskPageOpenChange,
+  onWeekPlanOpenChange,
   onTaskEditorOpenChange,
   closePages,
   openEventId = null,
@@ -634,6 +637,10 @@ export default function DayView({
     onTaskPageOpenChange?.(taskPageOpen);
   }, [taskPageOpen, onTaskPageOpenChange]);
   useEffect(() => () => onTaskPageOpenChange?.(false), [onTaskPageOpenChange]);
+  useEffect(() => {
+    onWeekPlanOpenChange?.(weekPlanOpen);
+  }, [weekPlanOpen, onWeekPlanOpenChange]);
+  useEffect(() => () => onWeekPlanOpenChange?.(false), [onWeekPlanOpenChange]);
   useEffect(() => {
     onTaskEditorOpenChange?.(!!editingTask);
   }, [editingTask, onTaskEditorOpenChange]);
@@ -1695,8 +1702,8 @@ export default function DayView({
         })()}
       </div>
 
-      {/* Wochenplan-Hilfe (5.63): der geführte Dialog — über `open` gesteuert
-          (hängt per Portal am Dokument), darum außerhalb der
+      {/* Wochenplan-Hilfe (5.63): die geführte Seite (0.1.124, 5812) — über
+          `open` gesteuert (hängt per Portal am Dokument), darum außerhalb der
           AnimatePresence-Gruppe. */}
       <WeekPlanDialog
         open={weekPlanOpen}
@@ -1704,6 +1711,10 @@ export default function DayView({
         day={day}
         timeBlocks={timeBlocks}
         blockTypeCatalog={blockTypeCatalog}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
       />
 
       <AnimatePresence>

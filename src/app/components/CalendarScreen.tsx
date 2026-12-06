@@ -3010,6 +3010,8 @@ export default function CalendarScreen({
   // hang at the document like the ones opened here; this screen goes inert
   // under all of them.
   const [dayTaskPageOpen, setDayTaskPageOpen] = useState(false);
+  // 5812: „Woche planen" is a page over this screen too (0.1.124).
+  const [dayWeekPlanOpen, setDayWeekPlanOpen] = useState(false);
   // 4873n: the task page alone — it stands as Alltag's second column on a wide window (0.1.120).
   const [dayTaskEditorOpen, setDayTaskEditorOpen] = useState(false);
   // 4873ag: what is open from the day view, one at a time (0.1.120). When one
@@ -3081,7 +3083,7 @@ export default function CalendarScreen({
     onCircleCreateDone?.();
   }, [dayTaskPageOpen, detailEvent, showForm, onCircleCreateDone]);
   // 5812: the appointment is a page too (0.1.124) — the screen under it goes inert.
-  const pageOver = showForm || showNewTask || showNewList || dayTaskPageOpen || !!detailEvent;
+  const pageOver = showForm || showNewTask || showNewList || dayTaskPageOpen || !!detailEvent || dayWeekPlanOpen;
   // Die Dialoge der Tagesansicht meldet DayView selbst (2944b #14).
   const dayDialogOpenRef = useRef(false);
   const handleDayDialogOpenChange = useCallback((open: boolean) => { dayDialogOpenRef.current = open; }, []);
@@ -3674,6 +3676,7 @@ export default function CalendarScreen({
         <DayView
           onDialogOpenChange={handleDayDialogOpenChange}
           onTaskPageOpenChange={setDayTaskPageOpen}
+          onWeekPlanOpenChange={setDayWeekPlanOpen}
           onTaskEditorOpenChange={setDayTaskEditorOpen}
           closePages={dayPagesClose}
           openEventId={detailEvent?.id ?? null}
