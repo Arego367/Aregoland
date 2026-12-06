@@ -344,4 +344,20 @@ mod server_tests {
         );
         assert_eq!(r, Err(CoreFault::Refused { rule: "sign".into() }));
     }
+
+    struct MustNotSign;
+    impl RequestSigner for MustNotSign {
+        fn sign(&self, c: String) -> Option<String> {
+            panic!("an open route asked for a signature over {c:?}")
+        }
+    }
+
+    #[test]
+    fn an_open_route_is_sent_without_asking_the_signer() {
+        // 4476x: the attestation nonce comes before any key exists. Nobody
+        // listens on port 9, so a call that was sent answers Net.
+        let line = ServerLine::open("http://127.0.0.1:9".into()).unwrap();
+        let r = line.call("attestation-challenge".into(), String::new(), vec![], "[]".into(), "[]".into(), None, None, Box::new(MustNotSign));
+        assert!(matches!(r, Err(CoreFault::Net { .. })), "{r:?}");
+    }
 }

@@ -239,6 +239,9 @@ pub static ROUTES: &[Route] = &[
     r("child-device-holds", Post, "/child-settings/device-holds", Signed(cat(&[Id, L("child_device_holds"), Ts], "guardian_id", Some("guardian_public_key_jwk")))),
     r("child-device-hold-answer", Post, "/child-settings/device-holds", Signed(cat(&[Id, L("child_device_hold_answer"), F("child_id"), F("target_id"), YesNo("approve"), Ts], "guardian_id", Some("guardian_public_key_jwk")))),
     // ── account, identity (30845–33635) ────────────────────────────────────
+    // 589e: the attestation nonce a new device key bakes in, before any key
+    // exists — no proof (4476x).
+    r("attestation-challenge", Post, "/attestation/challenge", Open),
     r("eudi-sandbox-start", Post, "/eudi/sandbox/start", Signed(cat(&[Id, L("eudi_sandbox_start"), Ts], "device_id", Some("public_key_jwk")))),
     r("eudi-register", Post, "/eudi/register", Signed(cat(&[Id, L("eudi_register"), F("eudi_hash"), Ts], "device_id", Some("public_key_jwk")))),
     // 31390: the token of any proven caller; the signature only without one.

@@ -101,6 +101,12 @@ fun main(args: Array<String>) {
     }
     if (asked?.contains("smoke-device") != true) fail("the signer was not asked for the canonical string (got $asked)")
     try { line.call("no-such-route", "d", emptyList(), "[]", "[]", null, null, object : RequestSigner { override fun sign(canonical: String): String? = null }); fail("an unknown route went through") } catch (e: CoreFault.Format) { }
+    // An open route (4476x, the attestation nonce) is sent without asking any
+    // signer: the dead port answers CoreFault.Net, never a signer call.
+    try {
+        line.call("attestation-challenge", "", emptyList(), "[]", "[]", null, null, object : RequestSigner { override fun sign(canonical: String): String? = fail("an open route asked for a signature") })
+        fail("a call to a dead port answered")
+    } catch (e: CoreFault.Net) { }
     line.close()
 
     core = AppCore.open(path, key, "test")

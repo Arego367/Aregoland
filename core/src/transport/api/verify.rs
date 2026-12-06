@@ -223,6 +223,8 @@ pub fn verify(route: &Route, req: &HttpRequest, server: &ServerState) -> Result<
     let token_caller = server.session_caller(p.header("x-session-token")).map(String::from);
     match &route.auth {
         Auth::Session => token_caller.ok_or(SESSION_REQUIRED),
+        // Anyone: no caller is proven (the empty id).
+        Auth::Open => Ok(String::new()),
         // SignedWithToken: the token only lifts the body cap (server 24108).
         Auth::Signed(sig) | Auth::NodeKey(sig) | Auth::SignedWithToken(sig) => check_signature(sig, &p, server),
         Auth::SessionOrSigned(sig) => {

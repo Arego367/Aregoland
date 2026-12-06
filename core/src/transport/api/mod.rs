@@ -77,7 +77,7 @@ use crate::formats::cloud::parse_iso_ms;
 
 // ── the catalogue's types ───────────────────────────────────────────────────
 
-/// One signed (or session-bound) route of the server.
+/// One route of the server: signed, session-bound, or open (no proof).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Route {
     /// A stable name — the route tag where the canonical string has one.
@@ -110,12 +110,16 @@ pub enum Auth {
     SignedWithToken(Sig),
     /// A house node's own key (`verifySignatureWithJwk` / stored node key).
     NodeKey(Sig),
+    /// No proof at all: the server answers anyone (`/attestation/challenge`,
+    /// 589e — a nonce that is worthless without the hardware that bakes it
+    /// into a key). Never signed, never a token (4476x).
+    Open,
 }
 
 impl Auth {
     pub fn sig(&self) -> Option<&Sig> {
         match self {
-            Auth::Session => None,
+            Auth::Session | Auth::Open => None,
             Auth::Signed(s) | Auth::SessionOrSigned(s) | Auth::SessionElseSigned(s) | Auth::SessionAndSigned(s) | Auth::SignedWithToken(s) | Auth::NodeKey(s) => Some(s),
         }
     }
@@ -911,7 +915,7 @@ impl ApiCall {
         let auth = self.call.route.auth;
         let token = tokens.token_for(&self.call.signer_id, now).map(String::from);
         // A token stands in for the signature on a callerIsDevice route.
-        let token_only = matches!(auth, Auth::Session) || (matches!(auth, Auth::SessionOrSigned(_) | Auth::SessionElseSigned(_)) && token.is_some());
+        let token_only = matches!(auth, Auth::Session | Auth::Open) || (matches!(auth, Auth::SessionOrSigned(_) | Auth::SessionElseSigned(_)) && token.is_some());
         if auth.needs_session() && token.is_none() {
             self.phase = Phase::Done;
             return Step::Done(Answer::Refused(Refusal::NoSession));

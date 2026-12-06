@@ -359,3 +359,31 @@ fn space_fsk_set_signs_the_set_not_the_order() {
     assert!(texts.windows(2).all(|w| w[0] == w[1]), "the signed string depends on the order: {texts:?}");
     assert!(texts[0].ends_with("|[12,16,18]"), "{}", texts[0]);
 }
+
+/// 4476x: an open route carries no proof — no signature, stamp, key or
+/// token, whatever the caller holds — and the server answers anyone. Only
+/// the attestation nonce is open.
+#[test]
+fn open_routes_carry_no_proof() {
+    let open: Vec<_> = ROUTES.iter().filter(|r| matches!(r.auth, Auth::Open)).map(|r| r.name).collect();
+    assert_eq!(open, ["attestation-challenge"]);
+    let r = ROUTES.iter().find(|r| r.name == "attestation-challenge").unwrap();
+    assert!(r.auth.sig().is_none() && !r.auth.takes_session() && !r.auth.needs_session());
+    let w = who(40);
+    let p = api::prepare(&api::Call::new(r, &w.id), 1_700_000_000_000).unwrap();
+    assert_eq!(p.canonical, None);
+    let req = p.finish(None, Some("tok-a"));
+    assert_eq!(req.path, "/attestation/challenge");
+    assert!(req.headers.iter().all(|(n, _)| !n.starts_with("x-")), "{:?}", req.headers);
+    let body = String::from_utf8(req.body.clone()).unwrap();
+    assert!(!body.contains("signature") && !body.contains("timestamp") && !body.contains(&w.id), "{body}");
+    assert_eq!(verify::verify(r, &req, &server_for(&w, false, None)), Ok(String::new()), "the server answers anyone");
+    // The state machine sends it at once, never asking for a signature.
+    let mut tokens = SessionTokens::new();
+    assert!(tokens.adopt(&w.id, &json!({"type": "auth_ok", "session_token": "tok-a"}), 1_700_000_000_000));
+    let mut call = ApiCall::new(api::Call::new(r, &w.id));
+    match call.start(1_700_000_000_000, &tokens) {
+        Step::Send(req) => assert!(req.headers.iter().all(|(n, _)| n != "x-session-token"), "{:?}", req.headers),
+        other => panic!("{other:?}"),
+    }
+}
