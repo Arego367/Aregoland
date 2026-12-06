@@ -4950,12 +4950,15 @@ const dayBirthdays = scenarioOf({
       if (birthdayAges(mmdd, now.getFullYear() + 1, now) !== null) throw new Error('ein Geburtsjahr in der Zukunft ergibt ein Alter');
     });
     await ctx.step('reminder', async () => {
+      // Fixed day.month. hour:minute, not toLocaleString — same text under every app language (6018).
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const day = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
       const at = birthdayReminderDate(new Date(2027, 2, 31, 9, 30), { count: 1, unit: 'months' });
       if (at.getFullYear() !== 2027 || at.getMonth() !== 1 || at.getDate() !== 28 || at.getHours() !== 9 || at.getMinutes() !== 30) {
-        throw new Error(`einen Monat vor dem 31.03. erinnert es am ${at.toLocaleString('de-DE')} statt am 28.02. um 9:30`);
+        throw new Error(`einen Monat vor dem 31.03. erinnert es am ${day(at)} ${at.getHours()}:${pad(at.getMinutes())} statt am 28.02. um 9:30`);
       }
       const week = birthdayReminderDate(new Date(2027, 2, 31, 9, 30), { count: 1, unit: 'weeks' });
-      if (week.getMonth() !== 2 || week.getDate() !== 24) throw new Error(`eine Woche vor dem 31.03. erinnert es am ${week.toLocaleDateString('de-DE')}`);
+      if (week.getMonth() !== 2 || week.getDate() !== 24) throw new Error(`eine Woche vor dem 31.03. erinnert es am ${day(week)}`);
     });
     await ctx.step('shown', async () => {
       const shown = shownBirthdays();
