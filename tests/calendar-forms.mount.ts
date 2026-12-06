@@ -60,7 +60,10 @@ function BlockHost({ initial }: { initial: TimeBlock[] }) {
 export async function mountBlocks(initial: TimeBlock[]): Promise<void> {
   await seed();
   savedBlocks = null;
-  createRoot(host()).render(React.createElement(BlockHost, { initial }));
+  // 5812: the editor is a page portalled to the body at z-40 — the host must not lie over it.
+  const h = host();
+  h.style.zIndex = '0';
+  createRoot(h).render(React.createElement(BlockHost, { initial }));
   await new Promise((r) => setTimeout(r, 200));
 }
 

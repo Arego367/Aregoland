@@ -272,7 +272,15 @@ export function OwnTasksRow() {
 // ── Wochenansicht ─────────────────────────────────────────────────────────────
 
 /** The rows of the group „Wochenansicht"; the last one is „Wochenplanung vorschlagen" (Aras Q859). */
-export function WeekViewRows() {
+/** The one app header's account menu (0.1.1) for a page opened from these rows (5812). */
+export type RowsHeader = {
+  onOpenProfile?: () => void;
+  onOpenQRCode?: () => void;
+  onOpenSettings?: () => void;
+  onOpenHelp?: () => void;
+};
+
+export function WeekViewRows({ header = {} }: { header?: RowsHeader } = {}) {
   const { t } = useTranslation();
   const cfg = useDaysConfig();
   const blocks = useTimeBlocks();
@@ -384,6 +392,7 @@ export function WeekViewRows() {
             onSave={(next) => { persistTimeBlockList(next); }}
             startAdding={editor.adding}
             onClose={() => setEditor(null)}
+            {...header}
           />
         )}
       </AnimatePresence>

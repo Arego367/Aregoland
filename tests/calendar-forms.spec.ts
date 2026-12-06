@@ -45,6 +45,12 @@ async function call<T = unknown>(page: Page, name: string, ...args: unknown[]): 
 
 const DND_LIST = { enabled: false, allowedContacts: ['AL-TEST-OMA-3197'], notificationMode: 'silent' };
 
+/** 5812 (0.1.124): the editor is a page — its first section „Deine Zeitblöcke"
+ *  holds the stored blocks; the add card under it carries the same sections. */
+function list(page: Page) {
+  return page.locator('[data-time-block-page] section').first();
+}
+
 async function openBlock(page: Page): Promise<void> {
   await page.getByText(/^Arbeit \|/).click();
 }
@@ -58,8 +64,8 @@ test('Opening the „Nicht stören" section does not switch it on, and the conta
   await page.goto('/');
   await call(page, 'mountBlocks', { doNotDisturb: DND_LIST });
   await openBlock(page);
-  await page.getByRole('button', { name: /^Nicht stören/ }).click();
-  await expect(page.getByRole('switch', { name: 'Nicht stören' })).toHaveAttribute('aria-checked', 'false');
+  await list(page).getByRole('button', { name: /^Nicht stören/ }).click();
+  await expect(list(page).getByRole('switch', { name: 'Nicht stören' })).toHaveAttribute('aria-checked', 'false');
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   const dnd = await savedDnd(page);
   expect(dnd?.enabled).toBe(false);
@@ -70,11 +76,11 @@ test('Switching „Nicht stören" off keeps its contact list', async ({ page }) 
   await page.goto('/');
   await call(page, 'mountBlocks', { doNotDisturb: { ...DND_LIST, enabled: true } });
   await openBlock(page);
-  await expect(page.getByRole('button', { name: /^Nicht stören Aktiv/ })).toBeVisible();
-  const sw = page.getByRole('switch', { name: 'Nicht stören' });
-  if (!(await sw.isVisible())) await page.getByRole('button', { name: /^Nicht stören/ }).click();
+  await expect(list(page).getByRole('button', { name: /^Nicht stören Aktiv/ })).toBeVisible();
+  const sw = list(page).getByRole('switch', { name: 'Nicht stören' });
+  if (!(await sw.isVisible())) await list(page).getByRole('button', { name: /^Nicht stören/ }).click();
   await sw.click();
-  await expect(page.getByRole('button', { name: /^Nicht stören Aus/ })).toBeVisible();
+  await expect(list(page).getByRole('button', { name: /^Nicht stören Aus/ })).toBeVisible();
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   const dnd = await savedDnd(page);
   expect(dnd?.enabled).toBe(false);
@@ -98,8 +104,9 @@ test('A holiday that ends before it starts is said and blocks saving', async ({ 
 test('A 29 February in a year without it is said and not stored', async ({ page }) => {
   await page.goto('/');
   await call(page, 'mountCalendarWithBirthday');
-  await page.getByRole('button', { name: /einstellen$/ }).first().click();
-  // 4947f: the gear scrolls to „Geburtstage“; name and date stand open there.
+  // 5812: birthdays stand on the page „Monatsansicht" — the Monat view's gear opens it.
+  await page.getByRole('tab', { name: 'Monat', exact: true }).click();
+  await page.getByRole('button', { name: 'Monatsansicht einstellen' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Lea');
   const date = page.getByLabel('Datum', { exact: true });
   await date.fill('29.02.2023');

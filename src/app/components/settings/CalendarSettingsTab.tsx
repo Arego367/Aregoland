@@ -575,7 +575,7 @@ function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQ
           {/* Wochenansicht (3300d/e): Tage, Wochentage, Stunden, Zeitblöcke, Woche planen. */}
           {page === "week" && (
           <Group id="calendar-settings-weekView" title={t('daySettings.weekTitle')}>
-            <WeekViewRows />
+            <WeekViewRows header={{ onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }} />
           </Group>
           )}
 

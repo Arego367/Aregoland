@@ -4,7 +4,7 @@
  * types. Moved out of `CalendarScreen` (3300e): it opens from Settings →
  * Alltag → Wochenansicht as well as from the task editor („+ Zeitblock").
  */
-import { useState, useMemo, useEffect, useCallback, type CSSProperties } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef, type CSSProperties } from "react";
 import SelectField from "./SelectField";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
@@ -28,8 +28,9 @@ import {
   Bell,
   Users,
   PenLine,
+  Plus,
 } from "lucide-react";
-import { FLUSH_EDGE } from "./AppHeader";
+import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
@@ -67,7 +68,8 @@ import {
   saveBlockTypeCatalog,
 } from "@/app/lib/block-types";
 import { Palmtree } from "lucide-react";
-import { EntityManagerSheet } from "./EntityManagerSheet";
+import { createPortal } from "react-dom";
+import { PageBar } from "./PageBar";
 import { readLocal } from "@/app/lib/local-store";
 
 
@@ -1198,8 +1200,11 @@ function BlockTypeManager({
   );
 }
 
+const noopHeader = () => {};
+
 export function TimeBlockEditor({
   blocks, onSave, onClose, layer, startAdding = false,
+  onOpenProfile = noopHeader, onOpenQRCode = noopHeader, onOpenSettings = noopHeader, onOpenHelp,
 }: {
   blocks: TimeBlock[];
   onSave: (blocks: TimeBlock[]) => void;
@@ -1208,7 +1213,17 @@ export function TimeBlockEditor({
   startAdding?: boolean;
   /** `stacked`, wenn der Editor aus einem anderen Dialog heraus aufgeht (5.39). */
   layer?: Layer;
+  /** The one app header's account menu (0.1.1) — a page of its own since 5812. */
+  onOpenProfile?: () => void;
+  onOpenQRCode?: () => void;
+  onOpenSettings?: () => void;
+  onOpenHelp?: () => void;
 }) {
+  // 5812: opened from „Zeitblock hinzufügen" elsewhere, the page stands scrolled to its add card.
+  const addRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (startAdding) addRef.current?.scrollIntoView({ block: "start" });
+  }, [startAdding]);
   const { t } = useTranslation();
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
   // Vollnamen für die Sprachausgabe: auf der Pille steht „Mo", vorgelesen wird
@@ -1333,15 +1348,12 @@ export function TimeBlockEditor({
   };
 
 
-  const renderAddBlockForm = (closeForm: () => void) => (
-        <SettingsCard className="space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-fg-muted font-bold uppercase">{t('calendar.addTimeBlock')}</p>
-            <Button variant="ghost" size="icon" onClick={closeForm} aria-label={t('common.close')}>
-              <X size={14} aria-hidden="true" />
-            </Button>
-          </div>
-
+  // 5812 (0.1.124): the add form is the page's second card „Zeitblock
+  // hinzufügen" — always open, its parts split by lines; its action
+  // „+ Zeitblock hinzufügen" stands in the page's bottom bar.
+  const addValid = !!addName.trim() && addDays.length > 0 && addWindowValid && addExceptionsValid;
+  const addBlockForm = (
+        <div className="bg-surface rounded-2xl border border-line divide-y divide-line [&>*]:p-3">
           {/* Name */}
           <div>
             <TextField
@@ -1589,33 +1601,59 @@ export function TimeBlockEditor({
               </div>
           </CollapsibleSection>
 
-          <Button variant="secondary" block className="font-bold"
-            onClick={() => { addBlock(); closeForm(); }}
-            disabled={!addName.trim() || addDays.length === 0 || !addWindowValid || !addExceptionsValid}>
-            + {t('calendar.addTimeBlock')}
-          </Button>
-        </SettingsCard>
+        </div>
   );
 
-  return (
-    <EntityManagerSheet
-      title={t('calendar.timeBlocks')}
-      addLabel={t('calendar.addTimeBlock')}
-      layer={layer}
-      onClose={onClose}
-      hint={editing.length > 0 ? t('calendar.priorityHint') : undefined}
-      renderAddForm={renderAddBlockForm}
-      initialAddOpen={startAdding}
-    >
-      {editing.length === 0 && (
-        <p className="text-sm text-fg-muted text-center py-4">{t('calendar.noTimeBlocks')}</p>
-      )}
-      <SortableList items={editing.map((b) => b.id)} onReorder={handleReorder} activation={blockDragActivation}>
-        {editing.map((b, i) => (
-          <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdaysFull={WEEKDAYS_FULL_ADD} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock}
-            blockTypeDefs={blockTypeDefs} onManageTypes={() => setShowTypeManager(true)} allBlocks={editing} />
-        ))}
-      </SortableList>
+  // 5812 (0.1.124 „The page pattern"): „Zeitblöcke" is a page of its own —
+  // the one header (back closes), the heading „Deine Zeitblöcke" over the list
+  // (each block is its own coloured card, so no card around them), the heading
+  // „Zeitblock hinzufügen" over the add form, its action fixed in the bottom
+  // bar. Before 5812 an EntityManagerSheet. Over a page or sheet it came from
+  // (`layer="stacked"`) it stands one layer higher.
+  const heading = (text: string) => (
+    <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{text}</h3>
+  );
+  return createPortal(
+    <div className={`inset-visible ${layer === 'stacked' ? 'z-[60]' : 'z-40'} flex flex-col bg-background text-fg font-sans safe-edges`} data-time-block-page="">
+      <AppHeader
+        title={t('calendar.timeBlocks')}
+        onBack={onClose}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+      <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-lg mx-auto space-y-6">
+          <section>
+            {heading(t('calendar.timeBlocksYours'))}
+            {editing.length === 0 ? (
+              <div className="bg-surface rounded-2xl border border-line">
+                <p className="p-3 text-sm text-fg-muted text-center py-4">{t('calendar.noTimeBlocks')}</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <SortableList items={editing.map((b) => b.id)} onReorder={handleReorder} activation={blockDragActivation}>
+                  {editing.map((b, i) => (
+                    <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdaysFull={WEEKDAYS_FULL_ADD} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock}
+                      blockTypeDefs={blockTypeDefs} onManageTypes={() => setShowTypeManager(true)} allBlocks={editing} />
+                  ))}
+                </SortableList>
+                <p className="text-xs text-fg-muted text-center px-2">{t('calendar.priorityHint')}</p>
+              </div>
+            )}
+          </section>
+          <section ref={addRef}>
+            {heading(t('calendar.addTimeBlock'))}
+            {addBlockForm}
+          </section>
+        </div>
+      </div>
+      <PageBar>
+        <Button block className="font-bold" onClick={addBlock} disabled={!addValid}>
+          <Plus size={16} aria-hidden="true" /> {t('calendar.addTimeBlock')}
+        </Button>
+      </PageBar>
       {showTypeManager && (
         <BlockTypeManager
           defs={blockTypeDefs}
@@ -1623,7 +1661,8 @@ export function TimeBlockEditor({
           onClose={() => setShowTypeManager(false)}
         />
       )}
-    </EntityManagerSheet>
+    </div>,
+    document.body,
   );
 }
 

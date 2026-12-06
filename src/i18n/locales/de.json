@@ -4507,6 +4507,7 @@
     "rsvpMaybe2": "Vielleicht",
     "shieldedBadge": "Nur als „belegt“ gezeigt",
     "timeBlocks": "Zeitblöcke",
+    "timeBlocksYours": "Deine Zeitblöcke",
     "noTimeBlocks": "Keine Zeitblöcke definiert",
     "blockEndBeforeStart": "Das Ende muss nach dem Beginn liegen – ein Zeitblock läuft nicht über Mitternacht.",
     "addTimeBlock": "Zeitblock hinzufügen",

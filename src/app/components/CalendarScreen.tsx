@@ -3966,6 +3966,10 @@ export default function CalendarScreen({
             blocks={timeBlocks}
             onSave={handleBlockEditorSave}
             layer={blockEditor.stacked ? "stacked" : undefined}
+            onOpenProfile={onOpenProfile}
+            onOpenQRCode={onOpenQRCode}
+            onOpenSettings={onOpenSettings}
+            onOpenHelp={onOpenHelp}
             onClose={() => {
               blockCreatedRef.current = null;
               lastCreatedBlockRef.current = null;
