@@ -26241,6 +26241,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.live-region",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -27282,6 +27286,10 @@
           },
           {
             "id": "connection.button-wrap",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.live-region",
             "st": "reihe"
           },
           {
@@ -28354,6 +28362,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.live-region",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -29399,6 +29411,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.live-region",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -30427,6 +30443,10 @@
           },
           {
             "id": "connection.button-wrap",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.live-region",
             "st": "reihe"
           },
           {
@@ -31101,6 +31121,7 @@
           "connection.select-touch",
           "connection.dialog-centre",
           "connection.button-wrap",
+          "connection.live-region",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -31308,6 +31329,7 @@
           "connection.select-touch",
           "connection.dialog-centre",
           "connection.button-wrap",
+          "connection.live-region",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -31515,6 +31537,7 @@
           "connection.select-touch",
           "connection.dialog-centre",
           "connection.button-wrap",
+          "connection.live-region",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -31735,6 +31758,7 @@
           "connection.select-touch",
           "connection.dialog-centre",
           "connection.button-wrap",
+          "connection.live-region",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -31968,6 +31992,7 @@
           "connection.select-touch",
           "connection.dialog-centre",
           "connection.button-wrap",
+          "connection.live-region",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -33926,6 +33951,20 @@
         "row",
         "word",
         "tap"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.live-region",
+      "needs": [],
+      "sections": [
+        "0.1.13",
+        "0.1.64"
+      ],
+      "steps": [
+        "frame",
+        "error",
+        "late"
       ]
     },
     {

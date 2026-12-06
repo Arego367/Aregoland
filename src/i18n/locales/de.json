@@ -10075,6 +10075,14 @@
             "tap": "Jeder Knopf bleibt mindestens 44 × 44 groß"
           }
         },
+        "live-region": {
+          "title": "Ansagen werden vorgelesen",
+          "steps": {
+            "frame": "Leerer Ansage-Bereich steht schon, Text kommt hinein",
+            "error": "Fehlerzeile steht schon, Fehler kommt hinein",
+            "late": "Lade-Hinweis kommt in denselben Bereich"
+          }
+        },
         "silent-restart": {
           "title": "Stiller Neustart",
           "steps": {
