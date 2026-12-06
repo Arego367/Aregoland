@@ -18,6 +18,10 @@
 //      `buttonClasses({ className: … })` whose className carries
 //      `whitespace-nowrap` or `text-nowrap`. (`truncate` stays allowed: it
 //      clips with an ellipsis inside the box, it does not overflow.)
+//   C  The page action row `PageBarRow` (src/app/components/PageBar.tsx)
+//      giving its buttons equal halves (`flex-1`) instead of sizing them by
+//      their words (`flex-auto`): at 320 px equal halves wrapped „Duplizieren"
+//      into two lines while „Löschen" had room to spare (task 6001).
 //
 // ── Exceptions stand at the place, not here ─────────────────────────────────
 //
@@ -31,6 +35,7 @@ import ts from 'typescript';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const SRC = path.join(ROOT, 'src');
 const BUTTON = path.join(SRC, 'app', 'components', 'Button.tsx');
+const PAGE_BAR = path.join(SRC, 'app', 'components', 'PageBar.tsx');
 const MARKER = 'button-wrap-ok:';
 const MARKER_REASON_MIN = 20;
 const MARKER_LOOKBACK = 6;
@@ -60,7 +65,7 @@ function literalText(node) {
   return parts.join(' ');
 }
 
-export function checkSource(file, text, { isButton = false } = {}) {
+export function checkSource(file, text, { isButton = false, isPageBar = false } = {}) {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const lines = text.split('\n');
   const findings = [];
@@ -77,6 +82,13 @@ export function checkSource(file, text, { isButton = false } = {}) {
       if (NOWRAP.test(classes)) report(node, 'A', 'buttonClasses carries whitespace-nowrap/text-nowrap — a squeezed label overflows its button');
       if (!/\bwhitespace-normal\b/.test(classes)) report(node, 'A', 'buttonClasses lacks whitespace-normal — the label must wrap when the button is squeezed');
       if (!/(?<![\w-])wrap-anywhere(?![\w-])/.test(classes)) report(node, 'A', 'buttonClasses lacks wrap-anywhere — one long word would overflow');
+    }
+
+    // C — PageBarRow sizes its buttons by their words.
+    if (isPageBar && ts.isFunctionDeclaration(node) && node.name?.text === 'PageBarRow') {
+      const classes = literalText(node.body);
+      if (/(?<![\w-])flex-1(?![\w-])/.test(classes)) report(node, 'C', 'PageBarRow gives equal halves (flex-1) — a longer word wraps at 320 px while its neighbour has room');
+      if (!/\[&>\*\]:flex-auto(?![\w-])/.test(classes)) report(node, 'C', 'PageBarRow lacks [&>*]:flex-auto — its buttons must start from their own words');
     }
 
     // B — <Button className=…>
@@ -112,6 +124,10 @@ const CASES = [
     export function buttonClasses() { return cn("inline-flex", "font-semibold whitespace-normal wrap-anywhere", TAP); }` },
   { name: 'A: base without wrap-anywhere', button: true, expect: ['A'], code: `
     export function buttonClasses() { return cn("inline-flex", "whitespace-normal", TAP); }` },
+  { name: 'C: PageBarRow equal halves', pageBar: true, expect: ['C', 'C'], code: `
+    export function PageBarRow({ children }) { return <div className="flex items-center gap-2 [&>*]:flex-1">{children}</div>; }` },
+  { name: 'C: PageBarRow by words passes', pageBar: true, expect: [], code: `
+    export function PageBarRow({ children }) { return <div className="flex items-center gap-2 [&>*]:flex-auto">{children}</div>; }` },
   { name: 'B: Button className nowrap', expect: ['B'], code: `
     export const X = () => <div className="flex gap-2"><Button className="flex-1 whitespace-nowrap">{t('a')}</Button></div>;` },
   { name: 'B: Button template className text-nowrap', expect: ['B'], code: `
@@ -135,7 +151,7 @@ const CASES = [
 function calibrate() {
   let bad = 0;
   for (const c of CASES) {
-    const got = checkSource(`calibration/${c.name}.tsx`, c.code, { isButton: !!c.button }).map((f) => f.form).sort();
+    const got = checkSource(`calibration/${c.name}.tsx`, c.code, { isButton: !!c.button, isPageBar: !!c.pageBar }).map((f) => f.form).sort();
     const want = [...c.expect].sort();
     if (got.join(',') !== want.join(',')) {
       bad++;
@@ -165,10 +181,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
   }
   const findings = [];
   for (const f of sourceFiles(SRC)) {
-    findings.push(...checkSource(path.relative(ROOT, f), fs.readFileSync(f, 'utf8'), { isButton: f === BUTTON }));
+    findings.push(...checkSource(path.relative(ROOT, f), fs.readFileSync(f, 'utf8'), { isButton: f === BUTTON, isPageBar: f === PAGE_BAR }));
   }
   if (!fs.readFileSync(BUTTON, 'utf8').includes('function buttonClasses')) {
     findings.push({ file: path.relative(ROOT, BUTTON), line: 1, form: 'A', what: 'function buttonClasses not found — the check cannot see the base classes' });
+  }
+  if (!fs.readFileSync(PAGE_BAR, 'utf8').includes('function PageBarRow')) {
+    findings.push({ file: path.relative(ROOT, PAGE_BAR), line: 1, form: 'C', what: 'function PageBarRow not found — the check cannot see the row classes' });
   }
   if (findings.length) {
     console.error(`✗ Button labels wrap (0 App Module.md 0.1.7, task 5900): ${findings.length} place(s):`);

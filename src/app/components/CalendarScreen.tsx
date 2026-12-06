@@ -5882,22 +5882,22 @@ export function EventFormModal({
       <div className={`shrink-0 border-t border-line bg-background ${SCREEN_EDGE} py-3`}>
         <div className="max-w-lg mx-auto flex flex-col gap-2">
           {editing && (onDelete || onDuplicate) && (
-            <div className="flex items-center gap-2">
+            <PageBarRow>
               {onDelete && (
                 <Button
                   variant="secondary"
                   onClick={() => setConfirmDelete(true)}
-                  className="flex-1 text-danger hover:bg-danger-soft"
+                  className="text-danger hover:bg-danger-soft"
                 >
                   <Trash2 size={16} aria-hidden="true" /> {t('day.editorDelete')}
                 </Button>
               )}
               {onDuplicate && (
-                <Button variant="secondary" onClick={onDuplicate} className="flex-1">
+                <Button variant="secondary" onClick={onDuplicate}>
                   <Copy size={16} aria-hidden="true" /> {t('calendar.duplicate')}
                 </Button>
               )}
-            </div>
+            </PageBarRow>
           )}
           <Button onClick={handleSave} block className="font-bold">
             {editing ? (

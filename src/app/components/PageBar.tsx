@@ -35,9 +35,15 @@ export function PageBar({ children, className }: { children: ReactNode; classNam
   );
 }
 
-/** The row above the main action: the other actions side by side, each `flex-1`. */
+/**
+ * The row above the main action: the other actions side by side, filling the
+ * row. Each starts from its own words (`flex-auto`, not equal halves `flex-1`)
+ * and the room left is shared: at 320 px „Löschen · Duplizieren" both keep
+ * their word on one line, where equal halves squeezed „Duplizieren" into two
+ * (6001; the label wraps since 5900). Guard: scripts/check-button-wrap.mjs C.
+ */
 export function PageBarRow({ children }: { children: ReactNode }) {
-  return <div className="flex items-center gap-2 [&>*]:flex-1">{children}</div>;
+  return <div className="flex items-center gap-2 [&>*]:flex-auto">{children}</div>;
 }
 
 export function PageDeleteQuestion({

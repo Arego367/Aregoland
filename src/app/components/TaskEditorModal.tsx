@@ -48,7 +48,7 @@ import {
   Copy,
   Check,
 } from "lucide-react";
-import { PageDeleteQuestion } from "./PageBar";
+import { PageBarRow, PageDeleteQuestion } from "./PageBar";
 import type {
   Task,
   TaskList,
@@ -1873,25 +1873,26 @@ export default function TaskEditorModal({
         <div className={`shrink-0 border-t border-line bg-background ${SCREEN_EDGE} py-3`}>
           {/* 4894 (Q774/Q780): „Aufgabe bearbeiten" — Löschen · Duplizieren in
               one row, „Speichern" full width under it, every one with icon and
-              word (in one row the words do not fit at 390 px; so from 320). */}
+              word (in one row the words do not fit at 390 px; so from 320). The
+              row sizes by the words, PageBarRow (6001). */}
           <div className="max-w-lg mx-auto flex flex-col gap-2">
             {editing && (onDelete || (onSaveAsNew && !readOnly)) && (
-              <div className="flex items-center gap-2">
+              <PageBarRow>
                 {onDelete && (
                   <Button
                     variant="secondary"
                     onClick={() => setConfirmDelete(true)}
-                    className="flex-1 text-danger hover:bg-danger-soft"
+                    className="text-danger hover:bg-danger-soft"
                   >
                     <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
                   </Button>
                 )}
                 {onSaveAsNew && !readOnly && (
-                  <Button variant="secondary" onClick={() => void handleDuplicate()} disabled={copying} className="flex-1">
+                  <Button variant="secondary" onClick={() => void handleDuplicate()} disabled={copying}>
                     <Copy size={16} aria-hidden="true" /> {t("calendar.duplicate")}
                   </Button>
                 )}
-              </div>
+              </PageBarRow>
             )}
             {!readOnly && (
               <Button onClick={handleSave} block className="font-bold">
