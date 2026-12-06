@@ -4,10 +4,14 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import eu.aregoland.tokens.AccentTone
 import eu.aregoland.tokens.AregolandColors
 import eu.aregoland.tokens.AregolandShape
@@ -21,6 +25,11 @@ import eu.aregoland.tokens.aregolandColorScheme
  * the corner radii as Material's shape scale. The typeface and the text size
  * follow the device (Native-Bausteine-3496.md 2b) — Material's own type scale,
  * scaled by the system font scale.
+ *
+ * A word breaks only between words or with a hyphen (designer 4476bk: at
+ * 200 % „Datenschutzerklärung" broke as „Datenschutzerklär" / „ung"): every
+ * style of the scale hyphenates by the text's language and balances its lines
+ * as a paragraph — set here once, so no screen can miss it.
  */
 @Composable
 fun AregolandTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
@@ -29,9 +38,32 @@ fun AregolandTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable (
         MaterialTheme(
             colorScheme = aregolandColorScheme(dark),
             shapes = AregolandShapes,
+            typography = AregolandTypography,
             content = content,
         )
     }
+}
+
+private fun TextStyle.wordsWhole(): TextStyle = copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph)
+
+private val AregolandTypography: Typography = Typography().run {
+    Typography(
+        displayLarge = displayLarge.wordsWhole(),
+        displayMedium = displayMedium.wordsWhole(),
+        displaySmall = displaySmall.wordsWhole(),
+        headlineLarge = headlineLarge.wordsWhole(),
+        headlineMedium = headlineMedium.wordsWhole(),
+        headlineSmall = headlineSmall.wordsWhole(),
+        titleLarge = titleLarge.wordsWhole(),
+        titleMedium = titleMedium.wordsWhole(),
+        titleSmall = titleSmall.wordsWhole(),
+        bodyLarge = bodyLarge.wordsWhole(),
+        bodyMedium = bodyMedium.wordsWhole(),
+        bodySmall = bodySmall.wordsWhole(),
+        labelLarge = labelLarge.wordsWhole(),
+        labelMedium = labelMedium.wordsWhole(),
+        labelSmall = labelSmall.wordsWhole(),
+    )
 }
 
 private val AregolandShapes = Shapes(
