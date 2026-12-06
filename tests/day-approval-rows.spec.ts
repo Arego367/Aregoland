@@ -72,11 +72,13 @@ test('… and open while one member is not done yet, whatever the master record 
 test('The owner-only card offers no „Verschieben"; a plain task of mine still has one', async ({ page }) => {
   await page.goto('/');
   await call(page, 'mountDay', 'hold');
-  // 3300c: snoozing runs through the card's „Verschieben" menu, not a hold.
+  // 3300c: snoozing runs through the card's „Verschieben", not a hold.
+  // 5812ar (0.1.124): it opens the page „Verschieben"; back closes it.
   await host(page).getByRole('button', { name: 'Blumen gießen: Verschieben' }).click();
-  await expect(page.getByRole('menu')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  const snooze = page.locator('[data-snooze-page]');
+  await expect(snooze.getByRole('button', { name: 'Auf morgen' })).toBeVisible();
+  await snooze.getByRole('button', { name: 'Zurück', exact: true }).click();
+  await expect(snooze).toHaveCount(0);
   await expect(row(page, 'Müll rausbringen')).toBeVisible();
   await expect(host(page).getByRole('button', { name: 'Müll rausbringen: Verschieben' })).toHaveCount(0);
 });

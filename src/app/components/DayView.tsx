@@ -157,7 +157,9 @@ import { PALETTE_BORDER_CLASS, PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/l
 import { eventColorSurface, isFreeColor, toEventColor } from "@/app/lib/event-colors";
 import { spaceSurfacePaint } from "@/app/lib/space-text-color";
 import SelectField from "./SelectField";
-import AppMenu, { AppContextMenu, type AppMenuAction } from "./AppMenu";
+import { AppContextMenu, type AppMenuAction } from "./AppMenu";
+import { createPortal } from "react-dom";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import ShoppingListBlock from "./ShoppingListBlock";
 import { isShoppingListShown } from "@/app/lib/shopping-list-place";
 import { SHOPPING_CHANGED_EVENT, listShoppingScopes, shoppingSelfId } from "@/app/lib/shopping-list";
@@ -2592,6 +2594,45 @@ export function snoozeActions(
   }));
 }
 
+/**
+ * „Verschieben" as a page of its own (5812ar, 0 App Module 0.1.124): the one
+ * header „Verschieben" (back closes), the heading „Verschieben auf" over one
+ * card with a row per choice — Auf morgen, Aufs Wochenende, Nächste Woche —
+ * and no bar: a row is the act. Portalled to the body over the screen. The
+ * card opening it has no account menu at hand — the header's menu is a noop.
+ */
+function SnoozePage({ actions, onClose }: { actions: AppMenuAction[]; onClose: () => void }) {
+  const { t } = useTranslation();
+  const noop = () => {};
+  return createPortal(
+    <div className="inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges" data-snooze-page="">
+      <AppHeader title={t("day.cardSnooze")} onBack={onClose} onOpenProfile={noop} onOpenQRCode={noop} onOpenSettings={noop} />
+      <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <section className="max-w-lg mx-auto">
+          <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t("day.snoozeTo")}</h3>
+          <div className="bg-surface rounded-2xl border border-line divide-y divide-line overflow-hidden">
+            {actions.map((a) => {
+              const Icon = a.icon;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={a.onClick}
+                  className="w-full min-h-[44px] p-3 flex items-center gap-3 text-start text-sm text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+                >
+                  {Icon && <Icon size={16} className="shrink-0 text-fg-muted" aria-hidden="true" />}
+                  {a.label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function daysUntilWeekend(iso: string): number {
   const d = parseIsoDate(iso);
   const dow = d.getDay();
@@ -4540,6 +4581,8 @@ export function TaskCard({
   const openTaskId = useContext(OpenTaskContext);
   const { t } = useTranslation();
   const cardRef = useRef<HTMLDivElement>(null);
+  // 5812ar (0.1.124): „Verschieben" opens a page of its own, no menu.
+  const [snoozeOpen, setSnoozeOpen] = useState(false);
   const occ = parseTaskOccurrenceId(item.id);
   const masterId = occ ? occ.masterId : item.id;
   const master = allTasks.find((tk) => tk.id === masterId) ?? item;
@@ -4691,16 +4734,16 @@ export function TaskCard({
               <Button size="sm" className={CARD_BUTTON} onClick={() => onDone(item.id, cardRef.current?.offsetHeight)} aria-label={t("day.cardDoneAria", { title: item.title })}>
                 {t("day.cardDone")}
               </Button>
-              <AppMenu
-                align="start"
-                trigger={
-                  <Button variant="secondary" size="sm" className={CARD_BUTTON}>
-                    <span className="sr-only">{t("day.cardSnoozeAria", { title: item.title })}</span>
-                    <span aria-hidden="true">{t("day.cardSnooze")}</span>
-                  </Button>
-                }
-                actions={snoozeActions(day, t, (until) => onSnooze(item.id, until))}
-              />
+              <Button variant="secondary" size="sm" className={CARD_BUTTON} onClick={() => setSnoozeOpen(true)}>
+                <span className="sr-only">{t("day.cardSnoozeAria", { title: item.title })}</span>
+                <span aria-hidden="true">{t("day.cardSnooze")}</span>
+              </Button>
+              {snoozeOpen && (
+                <SnoozePage
+                  actions={snoozeActions(day, t, (until) => { setSnoozeOpen(false); onSnooze(item.id, until); })}
+                  onClose={() => setSnoozeOpen(false)}
+                />
+              )}
               {onCancel && (
                 <Button variant="soft" tone="danger" size="sm" className={CARD_BUTTON} onClick={() => onCancel(item.id, cardRef.current?.offsetHeight)} aria-label={t("day.cardCancelAria", { title: item.title })}>
                   {t("day.cardCancel")}

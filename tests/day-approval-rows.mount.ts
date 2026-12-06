@@ -80,7 +80,8 @@ export async function mountDay(kind: 'withdraw' | 'ownerOnly' | 'ownerOnlyOpen' 
   document.getElementById(HOST_ID)?.remove();
   const host = document.createElement('div');
   host.id = HOST_ID;
-  host.style.cssText = 'position:fixed;inset:0;z-index:9999;overflow:auto;background:var(--background);';
+  // 5812: z-index 0 — pages portal to the body at z-40 (0.1.124); the app root is hidden.
+  host.style.cssText = 'position:fixed;inset:0;z-index:0;overflow:auto;background:var(--background);';
   document.body.appendChild(host);
   createRoot(host).render(React.createElement(DayView, { day, onOpenEvent: () => {} }));
   await new Promise((r) => setTimeout(r, 250));

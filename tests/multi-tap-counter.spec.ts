@@ -130,7 +130,8 @@ test('a long press on the minus or the number opens no menu', async ({ page }) =
   await expect(page.getByRole('spinbutton', { name: NAME })).toHaveAttribute('aria-valuenow', '3');
 
   await page.getByRole('button', { name: 'Ein Glas Wasser, jedes Mal wenn ich aufstehe: Verschieben' }).click();
-  await expect(menuItem, 'counter-check: „Verschieben" opens the snooze menu').toBeVisible();
+  // 5812ar (0.1.124): „Verschieben" opens its page.
+  await expect(page.locator('[data-snooze-page]').getByRole('button', { name: 'Auf morgen' }), 'counter-check: „Verschieben" opens the snooze page').toBeVisible();
 });
 
 // 5267v (card 5 5.49): with „Wie oft am Tag" the card counts on until the

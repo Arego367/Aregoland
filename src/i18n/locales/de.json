@@ -8961,6 +8961,7 @@
     "withdrawalInDelivery": "Rückzug in Zustellung",
     "withdrawalNotDelivered": "Rückzug nicht zugestellt",
     "taskUncheck": "Wieder offen",
+    "snoozeTo": "Verschieben auf",
     "snoozeTomorrow": "Auf morgen",
     "snoozeWeekend": "Aufs Wochenende",
     "snoozeNextWeek": "Nächste Woche",
