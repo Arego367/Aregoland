@@ -4,6 +4,7 @@ import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle, FullScreenDialog } from "../ui/AppDialog";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import TextField from "../TextField";
 import ChoicePills from "../ChoicePills";
 import CollapsibleSection from "../CollapsibleSection";
@@ -197,7 +198,9 @@ function ScanPage({
         {/* bg-black bleibt: das ist die Fläche, auf der das Kamerabild läuft — Inhalt, keine Theme-Fläche (0.1.27). */}
         <div id="passwords-scan-region" className="w-full aspect-square rounded-2xl overflow-hidden bg-black" />
         <p className={progress ? "text-sm font-semibold text-fg" : "text-sm text-fg-muted"}>{message}</p>
-        {cameraError && <NoticeBox tone="warning">{cameraError}</NoticeBox>}
+        <LiveRegion tone="assertive">
+          {cameraError && <NoticeBox tone="warning">{cameraError}</NoticeBox>}
+        </LiveRegion>
         <InlineError>{refusal}</InlineError>
         <ScannedElsewhereNotice result={other} onRetry={restart} />
         {!scanning && !cameraError && !other && <p className="sr-only">{t("passwords.scanStarting")}</p>}

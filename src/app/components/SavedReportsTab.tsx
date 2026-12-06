@@ -52,6 +52,7 @@ import { resolveContactAlId } from "@/app/lib/app-helpers";
 import { newSupportRequestId } from "@/app/lib/support-message";
 import { buildReportFiles, shareReportFiles } from "@/app/lib/report-share";
 import NoticeBox from "./NoticeBox";
+import LiveRegion from "./LiveRegion";
 import PageReportSheet from "./PageReportSheet";
 import { pageQuote } from "@/app/lib/page-report";
 import { usePageCore } from "@/app/hooks/use-page-core";
@@ -390,21 +391,23 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
                   <Button variant="secondary" block className="mt-3" onClick={() => void checkNow()} disabled={checking}>
                     {checking ? t("help.reportChecking") : t("help.reportCheckNow")}
                   </Button>
-                  {check?.state === "ok" && (
-                    <NoticeBox tone="accent" className="mt-2" icon={<CheckCircle2 size={16} aria-hidden="true" />}>
-                      <span className="text-sm"><b>{t("help.reportCheckOkTitle")}</b> {t("help.reportCheckOkBody", { when: utcTime(check.since) })}</span>
-                    </NoticeBox>
-                  )}
-                  {check?.state === "changed" && (
-                    <NoticeBox tone="danger" className="mt-2" icon={<TriangleAlert size={16} aria-hidden="true" />}>
-                      <span className="text-sm"><b>{t("help.reportCheckChangedTitle")}</b> {t("help.reportCheckChangedBody")}</span>
-                    </NoticeBox>
-                  )}
-                  {check?.state === "unknown" && (
-                    <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} aria-hidden="true" />}>
-                      <span className="text-sm"><b>{t("help.reportCheckUnknownTitle")}</b> {t("help.reportCheckUnknownBody")}</span>
-                    </NoticeBox>
-                  )}
+                  <LiveRegion tone="polite">
+                    {check?.state === "ok" && (
+                      <NoticeBox tone="accent" className="mt-2" icon={<CheckCircle2 size={16} aria-hidden="true" />}>
+                        <span className="text-sm"><b>{t("help.reportCheckOkTitle")}</b> {t("help.reportCheckOkBody", { when: utcTime(check.since) })}</span>
+                      </NoticeBox>
+                    )}
+                    {check?.state === "changed" && (
+                      <NoticeBox tone="danger" className="mt-2" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+                        <span className="text-sm"><b>{t("help.reportCheckChangedTitle")}</b> {t("help.reportCheckChangedBody")}</span>
+                      </NoticeBox>
+                    )}
+                    {check?.state === "unknown" && (
+                      <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+                        <span className="text-sm"><b>{t("help.reportCheckUnknownTitle")}</b> {t("help.reportCheckUnknownBody")}</span>
+                      </NoticeBox>
+                    )}
+                  </LiveRegion>
                   <InlineError>{check?.state === "offline" ? t("chat.report.refusalOffline") : null}</InlineError>
                 </>
               ) : (
@@ -644,11 +647,13 @@ function AmendView({ rep, onBack, ...slots }: { rep: SavedReport; onBack: () => 
                 <ReportCheckRow key={r} on={reasons.has(r)} onToggle={() => toggleReason(r)}>{t(`chat.report.reason.${r}`)}</ReportCheckRow>
               ))}
             </div>
-            {reasons.has("threat") && (
-              <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} />}>
-                <span className="text-sm"><b>{t("chat.report.dangerTitle")}</b> {t("chat.report.dangerBody")}</span>
-              </NoticeBox>
-            )}
+            <LiveRegion tone="polite">
+              {reasons.has("threat") && (
+                <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} />}>
+                  <span className="text-sm"><b>{t("chat.report.dangerTitle")}</b> {t("chat.report.dangerBody")}</span>
+                </NoticeBox>
+              )}
+            </LiveRegion>
           </section>
           <TextField form="multiline" rows={3} label={t("chat.report.noteLabel")} value={note} onChange={setNote} maxLength={REPORT_LIMITS.note} />
           {blockOffered && (

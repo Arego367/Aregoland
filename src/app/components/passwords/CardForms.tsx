@@ -6,6 +6,7 @@ import Button from "../Button";
 import TextField from "../TextField";
 import ChoicePills from "../ChoicePills";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import InlineError from "../InlineError";
 import ActionRow from "../ActionRow";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
@@ -287,7 +288,9 @@ export function TicketScanPage({ onCode, onClose }: { onCode: (code: VaultCode) 
         {/* bg-black bleibt: Fläche des Kamerabilds — Inhalt, keine Theme-Fläche (0.1.27). */}
         <div id="ticket-scan-region" className="w-full aspect-square rounded-2xl overflow-hidden bg-black" />
         <p className="text-sm text-fg-muted">{t("passwords.ticketScanHint")}</p>
-        {cameraError && <NoticeBox tone="warning">{cameraError}</NoticeBox>}
+        <LiveRegion tone="assertive">
+          {cameraError && <NoticeBox tone="warning">{cameraError}</NoticeBox>}
+        </LiveRegion>
         <InlineError>{refusal}</InlineError>
         <Button variant="secondary" block onClick={onClose}>
           {t("common.cancel")}
@@ -326,7 +329,9 @@ export function CardScanPage({ onRead, onType, onClose }: { onRead: (code: Vault
         {/* bg-black bleibt: Fläche des Kamerabilds — Inhalt, keine Theme-Fläche (0.1.27). */}
         <div id="card-scan-region" className="w-full aspect-square rounded-2xl overflow-hidden bg-black" />
         <p className="text-sm text-fg-muted">{t("passwords.cardScanHint")}</p>
-        {cameraError && <NoticeBox tone="warning">{cameraError}</NoticeBox>}
+        <LiveRegion tone="assertive">
+          {cameraError && <NoticeBox tone="warning">{cameraError}</NoticeBox>}
+        </LiveRegion>
         <Button variant="secondary" block onClick={onType}>
           <Keyboard size={16} aria-hidden="true" />
           {t("passwords.addCardType")}

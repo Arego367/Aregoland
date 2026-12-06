@@ -165,7 +165,9 @@ export default function RecoveryRenewDialog({ open, pending, onClose, onRenewed 
       {face === "scan" && (
         <div className="mb-4 space-y-2">
           <div id={SCAN_REGION} className="w-full rounded-xl overflow-hidden" />
-          {scanner.cameraError && <NoticeBox tone="warning"><p>{scanner.cameraError}</p></NoticeBox>}
+          <LiveRegion tone="assertive">
+            {scanner.cameraError && <NoticeBox tone="warning"><p>{scanner.cameraError}</p></NoticeBox>}
+          </LiveRegion>
         </div>
       )}
 

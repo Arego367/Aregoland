@@ -12,6 +12,7 @@ import { useTranslation } from "@/i18n/react";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
+import LiveRegion from "./LiveRegion";
 
 const REGION = "recovery-key-scan-region";
 
@@ -40,7 +41,9 @@ export default function RecoveryKeyScanner({ onRead, onCancel }: {
   return (
     <div className="mb-3 space-y-2">
       <div id={REGION} className="w-full rounded-xl overflow-hidden" />
-      {scanner.cameraError && <NoticeBox tone="warning"><p>{scanner.cameraError}</p></NoticeBox>}
+      <LiveRegion tone="assertive">
+        {scanner.cameraError && <NoticeBox tone="warning"><p>{scanner.cameraError}</p></NoticeBox>}
+      </LiveRegion>
       <Button variant="secondary" block onClick={() => { scanner.stop(); onCancel(); }}>{t("common.cancel")}</Button>
     </div>
   );

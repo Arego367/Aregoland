@@ -849,9 +849,11 @@ export default function SpaceDownloadsTab({
               );
             })}
         </div>
-        {grantError && (
-          <NoticeBox tone="danger" className="mt-3">{t('spaceDownloads.errGrantNotStored')}</NoticeBox>
-        )}
+        <LiveRegion tone="assertive">
+          {grantError && (
+            <NoticeBox tone="danger" className="mt-3">{t('spaceDownloads.errGrantNotStored')}</NoticeBox>
+          )}
+        </LiveRegion>
         <NoticeBox tone="info" className="mt-3">{t('spaceDownloads.grantsRevokeHint')}</NoticeBox>
         <div className="flex justify-end mt-4">
           <DialogClose asChild>

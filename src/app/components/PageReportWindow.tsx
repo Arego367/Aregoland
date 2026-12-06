@@ -19,6 +19,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ArrowLeft, CheckCircle2, ChevronRight, Download, Lock, Send, Smartphone, TriangleAlert } from "lucide-react";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
+import LiveRegion from "./LiveRegion";
 import InlineError from "./InlineError";
 import ReportCheckRow from "./ReportCheckRow";
 import { TextFieldPlain } from "./TextFieldCore";
@@ -284,11 +285,13 @@ function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurue
             </ReportCheckRow>
           ))}
         </div>
-        {reasons.has("threat") && (
-          <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} />}>
-            <span className="text-sm"><b>Ist jemand gerade in Gefahr?</b> Ruf sofort 110 (Polizei) oder 112. Die Meldung liest niemand sofort.</span>
-          </NoticeBox>
-        )}
+        <LiveRegion tone="polite">
+          {reasons.has("threat") && (
+            <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} />}>
+              <span className="text-sm"><b>Ist jemand gerade in Gefahr?</b> Ruf sofort 110 (Polizei) oder 112. Die Meldung liest niemand sofort.</span>
+            </NoticeBox>
+          )}
+        </LiveRegion>
         {reasons.has("copyright") && (
           <div className="mt-3 space-y-2">
             <p className="text-xs text-fg-muted">Sag, welches Werk es ist und wem es gehört. Mit deinem Namen lässt sich die Meldung später vor Gericht verwenden.</p>

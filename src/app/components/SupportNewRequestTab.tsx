@@ -27,6 +27,7 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import InlineError from "./InlineError";
 import NoticeBox from "./NoticeBox";
+import LiveRegion from "./LiveRegion";
 import SettingRow from "./SettingRow";
 import SettingsCard from "./SettingsCard";
 import TextField from "./TextField";
@@ -151,25 +152,27 @@ export default function SupportNewRequestTab({
             disabled={sending}
           />
 
-          {hints.length > 0 && (
-            <NoticeBox tone="info" icon={<Lightbulb size={14} aria-hidden="true" />}>
-              <p className="font-semibold">{t("help.newRequestHints")}</p>
-              <ul className="mt-1 space-y-1">
-                {hints.map((e) => (
-                  <li key={e.file}>
-                    <button
-                      type="button"
-                      onClick={() => onOpenChapter(e.file)}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] text-accent underline text-start"
-                    >
-                      <BookOpen size={14} aria-hidden="true" className="shrink-0" />
-                      {e.title}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </NoticeBox>
-          )}
+          <LiveRegion tone="polite">
+            {hints.length > 0 && (
+              <NoticeBox tone="info" icon={<Lightbulb size={14} aria-hidden="true" />}>
+                <p className="font-semibold">{t("help.newRequestHints")}</p>
+                <ul className="mt-1 space-y-1">
+                  {hints.map((e) => (
+                    <li key={e.file}>
+                      <button
+                        type="button"
+                        onClick={() => onOpenChapter(e.file)}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] text-accent underline text-start"
+                      >
+                        <BookOpen size={14} aria-hidden="true" className="shrink-0" />
+                        {e.title}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </NoticeBox>
+            )}
+          </LiveRegion>
 
           {files.length > 0 && (
             <ul className="space-y-1" aria-label={t("help.supportWindowAttach")}>

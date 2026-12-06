@@ -32,6 +32,7 @@ import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "@/app/components/Button";
 import NoticeBox from "@/app/components/NoticeBox";
+import LiveRegion from "@/app/components/LiveRegion";
 import InlineError from "@/app/components/InlineError";
 import TextField from "@/app/components/TextField";
 import ReportCheckRow from "@/app/components/ReportCheckRow";
@@ -463,11 +464,13 @@ export default function ReportSheet(props: ReportSheetProps) {
                   </ReportCheckRow>
                 ))}
               </div>
-              {reasons.has("threat") && (
-                <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} />}>
-                  <span className="text-sm"><b>{t("chat.report.dangerTitle")}</b> {t("chat.report.dangerBody")}</span>
-                </NoticeBox>
-              )}
+              <LiveRegion tone="polite">
+                {reasons.has("threat") && (
+                  <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} />}>
+                    <span className="text-sm"><b>{t("chat.report.dangerTitle")}</b> {t("chat.report.dangerBody")}</span>
+                  </NoticeBox>
+                )}
+              </LiveRegion>
             </section>
 
             <TextField

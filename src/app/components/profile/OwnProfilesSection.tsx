@@ -461,11 +461,13 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
               ))}
             </div>
           </CollapsibleSection>
-          {newHaus && (
-            <NoticeBox tone="warning">
-              {t("ownProfiles.linkHint", { haus: nameOfSpace(newHaus), a: mainName, b: newName.trim() || t("ownProfiles.createTitle") })}
-            </NoticeBox>
-          )}
+          <LiveRegion tone="polite">
+            {newHaus && (
+              <NoticeBox tone="warning">
+                {t("ownProfiles.linkHint", { haus: nameOfSpace(newHaus), a: mainName, b: newName.trim() || t("ownProfiles.createTitle") })}
+              </NoticeBox>
+            )}
+          </LiveRegion>
           <div className="flex gap-2">
             <Button onClick={() => { void handleCreate(); }} disabled={busy || !newName.trim()} block className="flex-1">
               {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
@@ -534,11 +536,13 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
             />
             <p className="text-xs text-fg-muted mt-2">{t("ownProfiles.useHint")}</p>
           </div>
-          {useHaus && useTarget && (
-            <NoticeBox tone="warning">
-              {t("ownProfiles.linkHint", { haus: nameOfSpace(useHaus), a: mainName, b: useTarget.nickname })}
-            </NoticeBox>
-          )}
+          <LiveRegion tone="polite">
+            {useHaus && useTarget && (
+              <NoticeBox tone="warning">
+                {t("ownProfiles.linkHint", { haus: nameOfSpace(useHaus), a: mainName, b: useTarget.nickname })}
+              </NoticeBox>
+            )}
+          </LiveRegion>
           <InlineError id="verwenden-absage">{swapError}</InlineError>
           <div className="flex gap-2">
             <Button onClick={() => { void confirmUse(); }} disabled={busy || !useHaus} block className="flex-1">

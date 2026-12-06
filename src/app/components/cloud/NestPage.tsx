@@ -876,9 +876,11 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                           </div>
                         </>
                       )}
-                      {up.state === "failed" && !attention.shown && (
-                        <NoticeBox tone="warning">{t("cloud.nestPage.updateFailed", { v: settings.version ?? "" })}</NoticeBox>
-                      )}
+                      <LiveRegion tone="polite">
+                        {up.state === "failed" && !attention.shown && (
+                          <NoticeBox tone="warning">{t("cloud.nestPage.updateFailed", { v: settings.version ?? "" })}</NoticeBox>
+                        )}
+                      </LiveRegion>
                     </>
                   ) : (
                     <NoticeBox tone="info">{t("cloud.nestPage.noUpdater")}</NoticeBox>
@@ -966,14 +968,16 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
               onToggle={() => setRelayOpen((o) => !o)}
             >
               <div className="p-3 space-y-3" data-nest-relay={relay.state}>
-                {relay.error && (
-                  <NoticeBox tone="warning">
-                    {t("cloud.nestPage.relayError", { reason: t(relay.error === "start" ? "cloud.nestPage.relayErrorStart" : "cloud.nestPage.relayErrorSetup") })}
-                  </NoticeBox>
-                )}
-                {relay.closedPort !== null && (
-                  <NoticeBox tone="warning">{t("cloud.nestPage.relayClosed", { port: relay.closedPort })}</NoticeBox>
-                )}
+                <LiveRegion tone="polite">
+                  {relay.error && (
+                    <NoticeBox tone="warning">
+                      {t("cloud.nestPage.relayError", { reason: t(relay.error === "start" ? "cloud.nestPage.relayErrorStart" : "cloud.nestPage.relayErrorSetup") })}
+                    </NoticeBox>
+                  )}
+                  {relay.closedPort !== null && (
+                    <NoticeBox tone="warning">{t("cloud.nestPage.relayClosed", { port: relay.closedPort })}</NoticeBox>
+                  )}
+                </LiveRegion>
                 {relay.notInstalled && <NoticeBox tone="info">{t("cloud.nestPage.relayNoUpdater")}</NoticeBox>}
                 <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.relayPortsIntro")}</p>
                 <ReadoutField label={t("cloud.nestPage.relayPortsLabel")} rows={3} copy value={relayPortLines(settings.relay.needs, t)} />

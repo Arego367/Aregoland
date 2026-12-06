@@ -7,6 +7,7 @@ import { hasFskFor } from "@/app/lib/fsk-catalog";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
 import InlineError from "../InlineError";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import { loadBlocked, loadBlockedLabel, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
 import { loadRelayStart, setRelayStart } from "@/app/lib/call-path";
@@ -461,11 +462,13 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
 
           <Group title={t('settings.menschenPage.groupList')}>
             <Row label={t('settings.menschenPage.tabsRow')}>
-              {tabsNotSaved && (
-                <NoticeBox tone="warning" icon={<AlertTriangle size={13} aria-hidden="true" />}>
-                  {t('settings.menschenTabsNotSaved')}
-                </NoticeBox>
-              )}
+              <LiveRegion tone="assertive">
+                {tabsNotSaved && (
+                  <NoticeBox tone="warning" icon={<AlertTriangle size={13} aria-hidden="true" />}>
+                    {t('settings.menschenTabsNotSaved')}
+                  </NoticeBox>
+                )}
+              </LiveRegion>
               <div role="radiogroup" aria-label={t('settings.menschenPage.tabsRow')} className="bg-surface-2 rounded-2xl border border-line overflow-hidden divide-y divide-line">
                 {menschenTabs.map((tab) => {
                   const isActive = tab.id === activeMenschenTab?.id;

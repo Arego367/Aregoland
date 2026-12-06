@@ -1,24 +1,30 @@
 {
   "about": "Ledger of conditionally mounted NoticeBox/StatusCard without an announcement above them. Checked by `node tests/live-region-guard.smoke.mjs --ledger` in the maintenance loop, never in the deploy gate (2238). One entry per place: file, key (hash of the box's own source, whitespace collapsed — not its line), a readable snippet, and why it is an explain-box and not an announcement.",
-  "measuredAt": "7c808e73",
+  "measuredAt": "ef0d2e40 plus 5972c",
   "entries": [
     {
       "file": "src/app/components/CalendarScreen.tsx",
-      "key": "711c1d5e759c",
-      "snippet": "event.id.startsWith(\"invite-\") && event.revoked && ( <div className=\"mt-4\"> <NoticeBox tone=\"warning\" icon={<AlertTriangle size={16} aria-h…",
+      "key": "5cb1b980704a",
+      "snippet": "event.id.startsWith(\"invite-\") && event.revoked && ( <div> <NoticeBox tone=\"warning\" icon={<AlertTriangle size={16} aria-hidden=\"true\" />}>…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
       "file": "src/app/components/ChatScreen.tsx",
-      "key": "8610c862f8c8",
+      "key": "83d52f526c13",
       "snippet": "!isGroup && !isBlocked(chatId) && restoreCanAsk && ( <NoticeBox tone=\"info\" icon={<History size={16} />}> <p className=\"font-semibold mb-1\"…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/DayView.tsx",
-      "key": "eaa568dbbd22",
-      "snippet": "isToday && rewardConfig.enabled && ( <StatusCard tone=\"warning\" icon={<Award size={20} />} title={t(\"reward.points\", { count: rewardStats.t…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+      "file": "src/app/components/CookingImport.tsx",
+      "key": "601cfaa0b6d3",
+      "snippet": "found.uncertainIds.length > 0 && ( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />}>{t(\"cooking.add.photoUnc…",
+      "why": "5972: part of the photo-read result: the whole `found` branch replaces the picker at once, the result box above is the change itself; this one only qualifies it."
+    },
+    {
+      "file": "src/app/components/CookingRecipeForm.tsx",
+      "key": "0705baa5d805",
+      "snippet": "uncertain.size > 0 && ( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />}>{t(\"cooking.formFromPhoto\")}</Notic…",
+      "why": "5972: the form opened from a photo shows this from its first paint (`uncertain` is set before the form mounts); an explain-box, not an announcement."
     },
     {
       "file": "src/app/components/DayView.tsx",
@@ -28,14 +34,14 @@
     },
     {
       "file": "src/app/components/DayView.tsx",
-      "key": "fa8f0d6bb02f",
-      "snippet": "master.revoked && ( <div className=\"ms-8 mb-1\"> <NoticeBox tone=\"warning\" icon={<AlertTriangle size={16} aria-hidden=\"true\" />}> <p classNa…",
+      "key": "a4155bc1e310",
+      "snippet": "master.revoked && ( <div className={`${indentClass} mb-1`}> <NoticeBox tone=\"warning\" icon={<AlertTriangle size={16} aria-hidden=\"true\" />}…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/DiaryScreen.tsx",
-      "key": "57fcee5365ce",
-      "snippet": "recorder.recording && ( <NoticeBox tone=\"danger\" icon={<Mic size={18} aria-hidden=\"true\" />}> {t(\"diary.recording\", { seconds: recorder.sec…",
+      "file": "src/app/components/DayView.tsx",
+      "key": "eaa568dbbd22",
+      "snippet": "isToday && rewardConfig.enabled && ( <StatusCard tone=\"warning\" icon={<Award size={20} />} title={t(\"reward.points\", { count: rewardStats.t…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -46,15 +52,39 @@
     },
     {
       "file": "src/app/components/DiaryScreen.tsx",
+      "key": "57fcee5365ce",
+      "snippet": "recorder.recording && ( <NoticeBox tone=\"danger\" icon={<Mic size={18} aria-hidden=\"true\" />}> {t(\"diary.recording\", { seconds: recorder.sec…",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/DiaryScreen.tsx",
       "key": "59448851a0a9",
       "snippet": "!writing && <NoticeBox tone=\"info\">{t(\"diary.empty\")}</NoticeBox>",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
+      "file": "src/app/components/FskLevelChoice.tsx",
+      "key": "09c388a51d50",
+      "snippet": "!supervised && ( <div className=\"p-3\"> <NoticeBox tone=\"info\" icon={<Info size={20} aria-hidden=\"true\" />}> <p>{t(\"settings.fskPhaseNotice\"…",
+      "why": "5972: the phase sentence of the level choice stands there when the page opens; nothing switches it while the person is on the page."
+    },
+    {
+      "file": "src/app/components/FskLevelChoice.tsx",
+      "key": "e8ec4e4b2c8b",
+      "snippet": "!supervised && ( <NoticeBox tone=\"info\" icon={<Info size={20} aria-hidden=\"true\" />}> <p>{t(\"settings.fskPhaseNotice\")}</p> </NoticeBox> )",
+      "why": "2990: the phase sentence that always stood above the level choice, now hidden for a supervised child under 12 (it cannot read it). It stands there when the view opens — an explain-box, not an announcement."
+    },
+    {
       "file": "src/app/components/GroupProfileScreen.tsx",
-      "key": "4cec370abd24",
-      "snippet": "ownerUnknown && !isSystem && ( <NoticeBox tone=\"warning\" icon={<UsersIcon size={16} aria-hidden=\"true\" />} className=\"mb-2\" > {t(\"groupProf…",
+      "key": "0de668e1e9fd",
+      "snippet": "ownerUnknown && ( <NoticeBox tone=\"warning\" icon={<UsersIcon size={16} aria-hidden=\"true\" />} className=\"mb-2\" > {t(\"groupProfile.ownerUnkn…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/GroupTimetablePage.tsx",
+      "key": "1b3f8d1e44b0",
+      "snippet": "!canEdit && nurName && ( <NoticeBox tone=\"info\" icon={<Lock size={16} />}>{nurName}</NoticeBox> )",
+      "why": "5972: read-only note of a timetable the person may not edit; it follows the page and their role, set before the page shows."
     },
     {
       "file": "src/app/components/KreisScreen.tsx",
@@ -75,10 +105,16 @@
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/ProfileScreen.tsx",
-      "key": "d75990ec6ffd",
-      "snippet": "!birthdayPreview && ( <NoticeBox tone=\"info\" icon={<EyeOff size={14} aria-hidden=\"true\" />}> {t('birthday.partsNoneHint')} </NoticeBox> )",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+      "file": "src/app/components/PasswordsScreen.tsx",
+      "key": "5a8b88d12c4a",
+      "snippet": "autofillAvailable && !autofill?.enabled && !hintDismissed && ( <NoticeBox tone=\"accent\" icon={<Smartphone size={16} aria-hidden=\"true\" />}>…",
+      "why": "5972: autofill offer on the passwords page; it stands when the page opens and only goes when the person dismisses or enables it themselves."
+    },
+    {
+      "file": "src/app/components/PasswordsScreen.tsx",
+      "key": "ed866ae8cc68",
+      "snippet": "( <NoticeBox tone=\"info\">{t(\"passwords.empty\")}</NoticeBox> )",
+      "why": "5972: empty-state text of the passwords list: the list itself is what the page shows on opening."
     },
     {
       "file": "src/app/components/ProfileScreen.tsx",
@@ -87,9 +123,9 @@
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/PublicSpace.tsx",
-      "key": "4a0eaa62b4f1",
-      "snippet": "nummer && ( <NoticeBox tone=\"accent\" icon={<Check size={14} aria-hidden=\"true\" />} className=\"mt-3\"> Deine Meldung ist bei Aregoland angeko…",
+      "file": "src/app/components/ProfileScreen.tsx",
+      "key": "d75990ec6ffd",
+      "snippet": "!birthdayPreview && ( <NoticeBox tone=\"info\" icon={<EyeOff size={14} aria-hidden=\"true\" />}> {t('birthday.partsNoneHint')} </NoticeBox> )",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -99,15 +135,21 @@
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/RoomCloudRightsSheet.tsx",
-      "key": "c7e27c16b9ab",
-      "snippet": "!maySign && ( <NoticeBox tone=\"info\">{t('spaceCloud.roomRights.readOnlyHint')}</NoticeBox> )",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+      "file": "src/app/components/RestoreChoiceDialog.tsx",
+      "key": "979f57b96e6e",
+      "snippet": "!wayBack && <NoticeBox tone=\"info\">{t(\"restore.basicsHint\")}</NoticeBox>",
+      "why": "5972: explains the basics-only restore inside the dialog; it is decided when the dialog opens (`wayBack`), not later."
     },
     {
       "file": "src/app/components/RoomCloudRightsSheet.tsx",
       "key": "01758c706add",
       "snippet": "( <NoticeBox tone=\"info\">{t('spaceCloud.roomRights.noRooms')}</NoticeBox> )",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/RoomCloudRightsSheet.tsx",
+      "key": "c7e27c16b9ab",
+      "snippet": "!maySign && ( <NoticeBox tone=\"info\">{t('spaceCloud.roomRights.readOnlyHint')}</NoticeBox> )",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -124,14 +166,8 @@
     },
     {
       "file": "src/app/components/SpaceDownloadsTab.tsx",
-      "key": "9ed05df1c012",
-      "snippet": "onDevice.size > 0 && storageMayBeEvicted() && ( <NoticeBox tone=\"info\">{t('spaceDownloads.mayEvictNote')}</NoticeBox> )",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/SpaceDownloadsTab.tsx",
-      "key": "f8048583cd32",
-      "snippet": "fAccess === 'open' && fFile != null && fFile.size > OPEN_SINGLE_WARN_BYTES && fFile.size <= OPEN_SINGLE_MAX_BYTES && ( <NoticeBox tone=\"war…",
+      "key": "79f43707a437",
+      "snippet": "fAccess === 'open' && fFile != null && fFile.size > downloadLimits().openSingleWarnBytes && fFile.size <= downloadLimits().openSingleMaxByt…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -142,44 +178,20 @@
     },
     {
       "file": "src/app/components/SpaceDownloadsTab.tsx",
+      "key": "9ed05df1c012",
+      "snippet": "onDevice.size > 0 && storageMayBeEvicted() && ( <NoticeBox tone=\"info\">{t('spaceDownloads.mayEvictNote')}</NoticeBox> )",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/SpaceDownloadsTab.tsx",
       "key": "bc8a23f15f04",
       "snippet": "publicTarget?.publicListed && ( <NoticeBox tone=\"info\">{t('spaceDownloads.publicRemoveHint')}</NoticeBox> )",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
       "file": "src/app/components/SpacesScreen.tsx",
-      "key": "5f9c553a83bf",
-      "snippet": "requestClosed && ( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />} className=\"w-full\" > <span id={`join-clo…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/SpacesScreen.tsx",
-      "key": "ef3c76591632",
+      "key": "2b465a49709a",
       "snippet": "wishUnanswered && ( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />} className=\"w-full\" > <div className=\"fl…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/SpacesScreen.tsx",
-      "key": "95a84933715c",
-      "snippet": "myCallBlock && !spaceDead && ( <NoticeBox tone=\"warning\" icon={<Lock size={14} aria-hidden=\"true\" />}> <span className=\"font-semibold\"> {t(…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/SpacesScreen.tsx",
-      "key": "ddbdda41e1f5",
-      "snippet": "!e2eReady && hasOtherMembers && ( <div className=\"px-4 pt-3 shrink-0\"> <NoticeBox tone=\"warning\" icon={<Unlock size={14} />}> {t('spaces.ch…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/SpacesScreen.tsx",
-      "key": "46978aeb3405",
-      "snippet": "( <div className=\"px-4 py-3 border-t border-line shrink-0\"> <NoticeBox tone=\"warning\" icon={<Lock size={14} aria-hidden=\"true\" />}> <span c…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/SpacesScreen.tsx",
-      "key": "fdc7e109f257",
-      "snippet": "fskApprovalRevoked && ( <NoticeBox tone=\"warning\">{t('spaces.fskApprovalRevoked')}</NoticeBox> )",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -190,8 +202,32 @@
     },
     {
       "file": "src/app/components/SpacesScreen.tsx",
+      "key": "46978aeb3405",
+      "snippet": "( <div className=\"px-4 py-3 border-t border-line shrink-0\"> <NoticeBox tone=\"warning\" icon={<Lock size={14} aria-hidden=\"true\" />}> <span c…",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/SpacesScreen.tsx",
       "key": "58f3acaf9e00",
       "snippet": "founderTransfer && status === \"withdrawn\" && ( <NoticeBox tone=\"info\">{t('spaces.founderHandoverStatusWithdrawn')}</NoticeBox> )",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/SpacesScreen.tsx",
+      "key": "5f9c553a83bf",
+      "snippet": "requestClosed && ( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />} className=\"w-full\" > <span id={`join-clo…",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/SpacesScreen.tsx",
+      "key": "5fc2f992b503",
+      "snippet": "kandidaten.length === 0 && ( <NoticeBox tone=\"warning\">{t('spaces.founderHandoverNoAdmins')}</NoticeBox> )",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/SpacesScreen.tsx",
+      "key": "95a84933715c",
+      "snippet": "myCallBlock && !spaceDead && ( <NoticeBox tone=\"warning\" icon={<Lock size={14} aria-hidden=\"true\" />}> <span className=\"font-semibold\"> {t(…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -202,20 +238,62 @@
     },
     {
       "file": "src/app/components/SpacesScreen.tsx",
-      "key": "5fc2f992b503",
-      "snippet": "kandidaten.length === 0 && ( <NoticeBox tone=\"warning\">{t('spaces.founderHandoverNoAdmins')}</NoticeBox> )",
+      "key": "ddbdda41e1f5",
+      "snippet": "!e2eReady && hasOtherMembers && ( <div className=\"px-4 pt-3 shrink-0\"> <NoticeBox tone=\"warning\" icon={<Unlock size={14} />}> {t('spaces.ch…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
+      "file": "src/app/components/SpacesScreen.tsx",
+      "key": "f8150bde2831",
+      "snippet": "membersRoom && ( <NoticeBox tone=\"info\" className=\"mb-3\"> <div className=\"flex items-center justify-between gap-2\"> <span>{t('spaces.member…",
+      "why": "5972: members-room note at the top of the room view; it belongs to the room being opened, not to a later event."
+    },
+    {
+      "file": "src/app/components/SpacesScreen.tsx",
+      "key": "fdc7e109f257",
+      "snippet": "fskApprovalRevoked && ( <NoticeBox tone=\"warning\">{t('spaces.fskApprovalRevoked')}</NoticeBox> )",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/SupportThreadTab.tsx",
+      "key": "41baab39e7e4",
+      "snippet": "( <NoticeBox tone=\"warning\" icon={<Info size={14} aria-hidden=\"true\" />}> {t(\"help.supportWindowFilesMissing\", { count: ticket.filesMissing…",
+      "why": "5972: part of the ticket as loaded: files missing on the server is a property of the ticket shown, present on opening."
+    },
+    {
+      "file": "src/app/components/SupportThreadTab.tsx",
+      "key": "42878743e1ba",
+      "snippet": "status === \"done\" && ( <NoticeBox tone=\"info\" icon={<Info size={14} aria-hidden=\"true\" />}> <p>{t(\"help.requestDoneNotice\", { when: support…",
+      "why": "5972: done state of the support request, part of the ticket as loaded when the thread opens."
+    },
+    {
+      "file": "src/app/components/SupportThreadTab.tsx",
+      "key": "d092677a4172",
+      "snippet": "justSent && ( <NoticeBox tone=\"accent\" icon={<Check size={14} aria-hidden=\"true\" />}> {t(\"help.requestArrived\")} </NoticeBox> )",
+      "why": "5972: the thread view opens with this after sending (`justSent` set by the navigation); the whole view changes, so the reader meets it on opening."
+    },
+    {
       "file": "src/app/components/TaskEditorModal.tsx",
-      "key": "cebb210cf036",
-      "snippet": "initial && onDelete && !readOnly && confirmDelete && sharedMemberCount > 0 && ( <NoticeBox tone=\"warning\" className=\"mt-4\" icon={<Users siz…",
+      "key": "09f8727672df",
+      "snippet": "( <NoticeBox tone=\"warning\" icon={<Users size={16} aria-hidden=\"true\" />}> {t(\"day.editorHouseTaskDeleteHint\")} </NoticeBox> )",
+      "why": "5972: delete hint for a house task inside the delete confirmation; the whole confirmation appears together with it."
+    },
+    {
+      "file": "src/app/components/TaskEditorModal.tsx",
+      "key": "7e2d2cc9c56e",
+      "snippet": "sharedMemberCount > 0 && ( <NoticeBox tone=\"warning\" icon={<Users size={16} aria-hidden=\"true\" />}> {t(\"day.editorTaskDeleteSharedHint\")} <…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
       "file": "src/app/components/TaskListEditorModal.tsx",
-      "key": "025cc22ac36d",
-      "snippet": "initial && onDelete && !readOnly && confirmDelete && sharedMemberCount > 0 && ( <NoticeBox tone=\"warning\" className=\"mt-4\" icon={<Users siz…",
+      "key": "576ef5af7f32",
+      "snippet": "sharedMemberCount > 0 && ( <NoticeBox tone=\"warning\" icon={<Users size={16} aria-hidden=\"true\" />}> {t(\"day.editorListDeleteSharedHint\")} <…",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/WeekPlanDialog.tsx",
+      "key": "1a692ecda6a7",
+      "snippet": "( <StatusCard tone=\"accent\" icon={<Check size={20} aria-hidden=\"true\" />} title={t(\"day.weekPlanBlocksHave\", { count: timeBlocks.length })}…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -225,10 +303,124 @@
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/WeekPlanDialog.tsx",
-      "key": "1a692ecda6a7",
-      "snippet": "( <StatusCard tone=\"accent\" icon={<Check size={20} aria-hidden=\"true\" />} title={t(\"day.weekPlanBlocksHave\", { count: timeBlocks.length })}…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+      "file": "src/app/components/cloud/CredProviderFields.tsx",
+      "key": "6bc388a57d39",
+      "snippet": "<NoticeBox tone=\"warning\">{t('cloud.providers.setup.s3.httpNeedsApp')}</NoticeBox>",
+      "why": "5972: returned by S3EndpointNotice; the frame stands at its call site (LiveRegion around <S3EndpointNotice>, CredProviderFields), which the counter cannot see across components."
+    },
+    {
+      "file": "src/app/components/cloud/CredProviderFields.tsx",
+      "key": "ce382e28f53a",
+      "snippet": "<NoticeBox tone=\"info\">{t('cloud.providers.setup.s3.prefixDetected', { prefix: info.detectedPrefix })}</NoticeBox>",
+      "why": "5972: returned by S3EndpointNotice; the frame stands at its call site (LiveRegion around <S3EndpointNotice>, CredProviderFields), which the counter cannot see across components."
+    },
+    {
+      "file": "src/app/components/cloud/CredProviderFields.tsx",
+      "key": "f3d538234a07",
+      "snippet": "<NoticeBox tone=\"warning\">{t('cloud.providers.setup.s3.prefixIsBucket', { bucket })}</NoticeBox>",
+      "why": "5972: returned by S3EndpointNotice; the frame stands at its call site (LiveRegion around <S3EndpointNotice>, CredProviderFields), which the counter cannot see across components."
+    },
+    {
+      "file": "src/app/components/cloud/NestGuestsCard.tsx",
+      "key": "8bacda53ae0a",
+      "snippet": "slot === \"over\" && <NoticeBox tone=\"accent\">{t(\"cloud.nestPage.guestsOver\", { count: seats, max: view.guestsMax })}</NoticeBox>",
+      "why": "5972: guest seat count of the Nest as loaded with the guests card; it stands when the card opens."
+    },
+    {
+      "file": "src/app/components/cloud/NestGuestsCard.tsx",
+      "key": "9c83ce8beb0f",
+      "snippet": "chosen.child && <NoticeBox tone=\"info\">{t(\"cloud.nestPage.inviteChild\", { name: chosen.name })}</NoticeBox>",
+      "why": "5972: inside the invite form for the chosen contact; the form section appears as a whole with it when a contact is picked."
+    },
+    {
+      "file": "src/app/components/cloud/NestGuestsCard.tsx",
+      "key": "9f030485c638",
+      "snippet": "slot === \"none\" && <NoticeBox tone=\"accent\">{t(\"cloud.nestPage.guestsNone\")}</NoticeBox>",
+      "why": "5972: guest seat count of the Nest as loaded with the guests card; it stands when the card opens."
+    },
+    {
+      "file": "src/app/components/cloud/NestGuestsCard.tsx",
+      "key": "a40ccc54f057",
+      "snippet": "slot === \"full\" && <NoticeBox tone=\"accent\">{t(\"cloud.nestPage.guestsFull\", { max: view.guestsMax })}</NoticeBox>",
+      "why": "5972: guest seat count of the Nest as loaded with the guests card; it stands when the card opens."
+    },
+    {
+      "file": "src/app/components/cloud/NestGuestsCard.tsx",
+      "key": "f5ba8f45a06f",
+      "snippet": "slot === \"noneWith\" && <NoticeBox tone=\"accent\">{t(\"cloud.nestPage.guestsNoneWith\", { count: seats })}</NoticeBox>",
+      "why": "5972: guest seat count of the Nest as loaded with the guests card; it stands when the card opens."
+    },
+    {
+      "file": "src/app/components/cloud/NestPage.tsx",
+      "key": "25b009a9e0f2",
+      "snippet": "guest && until != null && ( <div data-nest-guest-leaving=\"\"> <NoticeBox tone=\"warning\" icon={<TriangleAlert size={16} />}> {guestLeavingTex…",
+      "why": "5972: guest place leaving notice: a state of the place (30 days read-only) shown at the top when the Nest page opens."
+    },
+    {
+      "file": "src/app/components/cloud/NestPage.tsx",
+      "key": "25ecc24bb37a",
+      "snippet": "resealLeft(state) > 0 && <NoticeBox tone=\"info\">{t(\"cloud.nestPage.resealLeft\", { count: resealLeft(state) })}</NoticeBox>",
+      "why": "5972: reseal progress of the Nest as loaded with the settings section; a state, not an event during the visit."
+    },
+    {
+      "file": "src/app/components/cloud/NestPage.tsx",
+      "key": "63dad8e9ff02",
+      "snippet": "settings.rest !== 1 && <NoticeBox tone=\"warning\">{t(\"cloud.nestPage.restOutdated\")}</NoticeBox>",
+      "why": "5972: Nest settings state (outdated rest format) shown with the settings section as loaded."
+    },
+    {
+      "file": "src/app/components/cloud/NestPage.tsx",
+      "key": "b2430b931384",
+      "snippet": "( <NoticeBox tone=\"info\">{t(\"cloud.nestPage.noUpdater\")}</NoticeBox> )",
+      "why": "5972: no updater on this Nest: a fixed property of the installation, present when the section opens."
+    },
+    {
+      "file": "src/app/components/cloud/NestPage.tsx",
+      "key": "b57250a3174a",
+      "snippet": "relay.notInstalled && <NoticeBox tone=\"info\">{t(\"cloud.nestPage.relayNoUpdater\")}</NoticeBox>",
+      "why": "5972: relay not installed: a fixed property of the Nest, present when the relay section opens."
+    },
+    {
+      "file": "src/app/components/passwords/AddOtpFlow.tsx",
+      "key": "f927fee83371",
+      "snippet": "refused > 0 && ( <NoticeBox tone=\"warning\" icon={<TriangleAlert size={16} aria-hidden=\"true\" />}> {t(\"passwords.selectRefused\", { count: re…",
+      "why": "5972: the selection sheet opens with the refused count already known; it stands from the first paint of the sheet."
+    },
+    {
+      "file": "src/app/components/passwords/AutofillSettingsSheet.tsx",
+      "key": "1041057ef994",
+      "snippet": "noLock && ( <NoticeBox tone=\"warning\" icon={<TriangleAlert size={16} aria-hidden=\"true\" />}> {t(\"passwords.autofillNoScreenLock\")} </Notice…",
+      "why": "5972: no screen lock on the device: read when the autofill sheet opens, it stands there from the start."
+    },
+    {
+      "file": "src/app/components/passwords/AutofillSettingsSheet.tsx",
+      "key": "efe3f08f367f",
+      "snippet": "( <NoticeBox tone=\"info\">{t(\"passwords.passkeyProviderTooOldText\")}</NoticeBox> )",
+      "why": "5972: passkey provider too old: a device property read when the sheet opens."
+    },
+    {
+      "file": "src/app/components/passwords/AutofillSettingsSheet.tsx",
+      "key": "f5abf3f4ca8e",
+      "snippet": "providerNoLock && ( <NoticeBox tone=\"warning\" icon={<TriangleAlert size={16} aria-hidden=\"true\" />}> {t(\"passwords.passkeyProviderNoScreenL…",
+      "why": "5972: provider without screen lock: a device property read when the sheet opens."
+    },
+    {
+      "file": "src/app/components/passwords/CardForms.tsx",
+      "key": "05ffe23afa9f",
+      "snippet": "!card && prefill && ( <NoticeBox tone=\"accent\" icon={<Check size={16} aria-hidden=\"true\" />}> {prefill.source === \"scan\" ? t(\"passwords.car…",
+      "why": "5972: the card form opens prefilled from a scan or import and says so from its first paint."
+    },
+    {
+      "file": "src/app/components/passwords/CardForms.tsx",
+      "key": "2b49ff3a3432",
+      "snippet": "!ticket && ( <NoticeBox tone=\"accent\" icon={<Check size={16} aria-hidden=\"true\" />}> {wallet ? t(\"passwords.walletTaken\") : t(\"passwords.ti…",
+      "why": "5972: the ticket form opens with what was taken over and says so from its first paint."
+    },
+    {
+      "file": "src/app/components/profile/OwnProfilesSection.tsx",
+      "key": "b38227b43546",
+      "snippet": "!eudi && fskOk && ( <NoticeBox tone=\"warning\">{t(\"settings.profilesEudiRequired\")}</NoticeBox> )",
+      "why": "5972: EUDI requirement for more profiles: an account property, standing when the section opens."
     },
     {
       "file": "src/app/components/settings/AddDeviceByQrCard.tsx",
@@ -244,15 +436,21 @@
     },
     {
       "file": "src/app/components/settings/AppLockTab.tsx",
+      "key": "2b7e2dbabb76",
+      "snippet": "!lockConfigured && ( <NoticeBox tone=\"info\" icon={<AlertCircle size={14} aria-hidden=\"true\" />}> {t(\"appLock.settingsAutoNeedsFactor\")} </N…",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/settings/AppLockTab.tsx",
       "key": "519530b3ab67",
       "snippet": "webAuthnSupported && !platformAvail && ( <NoticeBox tone=\"info\" icon={<AlertCircle size={14} aria-hidden=\"true\" />}> {t(\"appLock.settingsBi…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/settings/AppLockTab.tsx",
-      "key": "2b7e2dbabb76",
-      "snippet": "!lockConfigured && ( <NoticeBox tone=\"info\" icon={<AlertCircle size={14} aria-hidden=\"true\" />}> {t(\"appLock.settingsAutoNeedsFactor\")} </N…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+      "file": "src/app/components/settings/CalendarSettingsTab.tsx",
+      "key": "095c4196413b",
+      "snippet": "subsEnded && ( <NoticeBox tone=\"info\"> <p>{t('calendarSettings.subsEndedNotice')}</p> <Button variant=\"secondary\" size=\"sm\" className=\"mt-2…",
+      "why": "5972: ended calendar subscriptions: a stored state shown when the calendar settings open."
     },
     {
       "file": "src/app/components/settings/CallDiagnosticsSection.tsx",
@@ -262,14 +460,14 @@
     },
     {
       "file": "src/app/components/settings/CloudOffloadViews.tsx",
-      "key": "db6879b3b403",
-      "snippet": "onCellular && !allowCellular && ( <NoticeBox tone=\"warning\">{t('settings.autoUploadCellularDetected')}</NoticeBox> )",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+      "key": "2257af6d8ea9",
+      "snippet": "accessKnownToRemoved && ( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />}> {t('settings.cloudSyncAccessKnow…",
+      "why": "5972: 2949s: the cloud access is older than the last device removal — a stored state, shown when the view opens."
     },
     {
       "file": "src/app/components/settings/CloudOffloadViews.tsx",
-      "key": "aa97e8eb5053",
-      "snippet": "!ready && ( <NoticeBox tone=\"info\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />}>{t('settings.cloudSyncNotReady')}</NoticeBox> )",
+      "key": "3dc460d4d938",
+      "snippet": "( <NoticeBox tone=\"info\">{t('settings.cloudRestoreNothing')}</NoticeBox> )",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -280,14 +478,26 @@
     },
     {
       "file": "src/app/components/settings/CloudOffloadViews.tsx",
-      "key": "3dc460d4d938",
-      "snippet": "( <NoticeBox tone=\"info\">{t('settings.cloudRestoreNothing')}</NoticeBox> )",
+      "key": "aa97e8eb5053",
+      "snippet": "!ready && ( <NoticeBox tone=\"info\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />}>{t('settings.cloudSyncNotReady')}</NoticeBox> )",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/settings/CloudOffloadViews.tsx",
+      "key": "db6879b3b403",
+      "snippet": "onCellular && !allowCellular && ( <NoticeBox tone=\"warning\">{t('settings.autoUploadCellularDetected')}</NoticeBox> )",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
       "file": "src/app/components/settings/DataDeletionSection.tsx",
-      "key": "4808235e2c36",
-      "snippet": "istGruender && ( <NoticeBox tone=\"warning\" className=\"mb-6\"> {t('settings.resetConfirmTransferWarn')} </NoticeBox> )",
+      "key": "1164572d84ba",
+      "snippet": "otherProfiles > 0 && ( <NoticeBox tone=\"warning\"> {t('settings.localDeleteOtherProfilesRescue', { count: otherProfiles })} </NoticeBox> )",
+      "why": "5972: inside the local-delete confirmation, which appears as a whole; the other profiles count is known when it opens."
+    },
+    {
+      "file": "src/app/components/settings/DataDeletionSection.tsx",
+      "key": "818970654d3f",
+      "snippet": "istGruender && ( <NoticeBox tone=\"warning\"> {t('settings.resetConfirmTransferWarn')} </NoticeBox> )",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -304,8 +514,8 @@
     },
     {
       "file": "src/app/components/settings/FamilyTab.tsx",
-      "key": "c96e828e82af",
-      "snippet": "isSelfDetermined && ( <NoticeBox tone=\"info\" icon={<ShieldCheck size={18} aria-hidden=\"true\" />}> <p className=\"font-medium\">{t('settings.c…",
+      "key": "c0cf05aa8127",
+      "snippet": "!!coGuardians?.length && ( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={16} aria-hidden=\"true\" />}> {t('settings.childUnlinkConfirm…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -316,20 +526,14 @@
     },
     {
       "file": "src/app/components/settings/FamilyTab.tsx",
-      "key": "e35ba86d2b03",
-      "snippet": "( <NoticeBox tone=\"info\" icon={<Download size={18} aria-hidden=\"true\" />}> {t('settings.childExportSelfDeterminedNotice', { name: childDisp…",
+      "key": "e2a2e01844ee",
+      "snippet": "isSelfDetermined && ( <NoticeBox tone=\"info\" icon={<ShieldCheck size={18} aria-hidden=\"true\" />}> <p className=\"font-medium\">{t('settings.c…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
       "file": "src/app/components/settings/FamilyTab.tsx",
-      "key": "c23ef576fd11",
-      "snippet": "!!coGuardians?.length && ( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={16} aria-hidden=\"true\" />} className=\"mb-4\"> {t('settings.c…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/settings/GdprExportDialog.tsx",
-      "key": "afd2eb47ec8b",
-      "snippet": "( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />}> {t(\"settings.gdprExportMediaUnavailable\")} </NoticeBox> )",
+      "key": "e35ba86d2b03",
+      "snippet": "( <NoticeBox tone=\"info\" icon={<Download size={18} aria-hidden=\"true\" />}> {t('settings.childExportSelfDeterminedNotice', { name: childDisp…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -345,45 +549,33 @@
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
+      "file": "src/app/components/settings/GdprExportDialog.tsx",
+      "key": "afd2eb47ec8b",
+      "snippet": "( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />}> {t(\"settings.gdprExportMediaUnavailable\")} </NoticeBox> )",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
       "file": "src/app/components/settings/HausSettingsTab.tsx",
       "key": "f87967941d10",
       "snippet": "onCellular && !helper.mobileData && ( <NoticeBox tone=\"warning\">{t('spaces.mobileDataDetected')}</NoticeBox> )",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/settings/MenschenSettingsTab.tsx",
-      "key": "b28a45294033",
-      "snippet": "!isChildAccount && !requestsAllowed && ( <NoticeBox tone=\"info\" icon={<UserX size={13} aria-hidden=\"true\" />}> {t('settings.discoverableNee…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+      "file": "src/app/components/settings/KreisSettingsTab.tsx",
+      "key": "468ba369bfd8",
+      "snippet": "cloudReady === false && ( <div className=\"p-3\"> <NoticeBox tone=\"warning\">{t(\"kreis.settings.keepNoCloud\")}</NoticeBox> </div> )",
+      "why": "5972: no cloud for keeping moments: read when the Kreis settings open, it stands there from the start."
     },
     {
-      "file": "src/app/components/settings/MenschenSettingsTab.tsx",
-      "key": "67f452c848a2",
-      "snippet": "discoverable && !discoverabilityLocked && requestsAllowed && ( <NoticeBox tone=\"warning\" icon={<Clock size={13} aria-hidden=\"true\" />}> {t(…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/settings/MenschenSettingsTab.tsx",
-      "key": "4d2290dce953",
-      "snippet": "isChildAccount && ( <NoticeBox tone=\"accent\" icon={<Baby size={14} aria-hidden=\"true\" />}> {t('settings.childNotDiscoverable')} </NoticeBox…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/settings/MenschenSettingsTab.tsx",
-      "key": "28878a4f8347",
-      "snippet": "liveGatePending && ( <NoticeBox tone=\"info\" icon={<Clock size={14} aria-hidden=\"true\" />}> {t('settings.selfUnlockLiveGate')} </NoticeBox> )",
+      "file": "src/app/components/settings/NotificationsTab.tsx",
+      "key": "15bc6a918bc6",
+      "snippet": "masterOn && notif.calls && fsiMissing && ( <div className=\"p-3\"> <NoticeBox tone=\"warning\" icon={<PhoneCall size={16} aria-hidden=\"true\" />…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
       "file": "src/app/components/settings/NotificationsTab.tsx",
       "key": "533fbd7eeae6",
       "snippet": "deadText && ( <NoticeBox tone={deadReason === \"no-wake-channel\" ? \"warning\" : \"danger\"} icon={<BellRing size={16} aria-hidden=\"true\" />} > …",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/settings/NotificationsTab.tsx",
-      "key": "15bc6a918bc6",
-      "snippet": "masterOn && notif.calls && fsiMissing && ( <div className=\"p-3\"> <NoticeBox tone=\"warning\" icon={<PhoneCall size={16} aria-hidden=\"true\" />…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -412,9 +604,21 @@
     },
     {
       "file": "src/app/components/settings/RescueBeforeWipeDialog.tsx",
+      "key": "9210aa026e5e",
+      "snippet": "!keepsAccount && ( <NoticeBox tone=\"info\" className=\"mb-3\"> {t(\"settings.rescueBeforeWipeNotAccount\")} </NoticeBox> )",
+      "why": "5972: inside the rescue dialog, decided when it opens (`keepsAccount`)."
+    },
+    {
+      "file": "src/app/components/settings/RescueBeforeWipeDialog.tsx",
       "key": "b99980eff92e",
       "snippet": "cloudBackupExists && ( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />} className=\"mb-3\"> {t(\"settings.rescu…",
       "why": "2099b: whether a cloud backup exists is read once on opening and does not change in the standing dialog — an explain-box. The confirmation after backing up in the same dialog is an announcement and stands in the `LiveRegion` (2304)."
+    },
+    {
+      "file": "src/app/components/settings/SecuritySettingsTab.tsx",
+      "key": "319ffb567e83",
+      "snippet": "listStatus.loaded && !listBusy && listStale && ( <NoticeBox tone=\"warning\" icon={<AlertCircle size={16} aria-hidden=\"true\" />}> {t('setting…",
+      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
       "file": "src/app/components/settings/SecuritySettingsTab.tsx",
@@ -430,26 +634,14 @@
     },
     {
       "file": "src/app/components/settings/SecuritySettingsTab.tsx",
-      "key": "e806dddfe17d",
-      "snippet": "listBusy && ( <NoticeBox tone=\"info\" icon={<Download size={16} aria-hidden=\"true\" />}> {listProgress ?? t('settings.linkSafetyLoadingStart'…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/settings/SecuritySettingsTab.tsx",
       "key": "cde7265294fa",
       "snippet": "!listStatus.loaded && linkSafety && !listBusy && ( <NoticeBox tone=\"warning\" icon={<AlertCircle size={16} aria-hidden=\"true\" />}> {t('setti…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
       "file": "src/app/components/settings/SecuritySettingsTab.tsx",
-      "key": "319ffb567e83",
-      "snippet": "listStatus.loaded && !listBusy && listStale && ( <NoticeBox tone=\"warning\" icon={<AlertCircle size={16} aria-hidden=\"true\" />}> {t('setting…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/settings/StorageLimitTab.tsx",
-      "key": "1e086fd9b1ab",
-      "snippet": "keyStore && ( <StatusCard tone={keyStore.full ? \"danger\" : \"neutral\"} icon={<Boxes size={18} aria-hidden=\"true\" />} title={ keyStore.full ?…",
+      "key": "e806dddfe17d",
+      "snippet": "listBusy && ( <NoticeBox tone=\"info\" icon={<Download size={16} aria-hidden=\"true\" />}> {listProgress ?? t('settings.linkSafetyLoadingStart'…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -459,16 +651,40 @@
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
+      "file": "src/app/components/spaces/CalendarFeedSection.tsx",
+      "key": "c31ff2b27e4f",
+      "snippet": "alterFeed && knoten !== undefined && ( <NoticeBox tone=\"warning\"> <p> {mitAdresse ? t(\"spaces.calendarSubOldGoneWithAddress\") : knoten?.kin…",
+      "why": "5972: old calendar feed address: a property of the feed shown with the section as loaded."
+    },
+    {
+      "file": "src/app/components/spaces/CalendarFeedSection.tsx",
+      "key": "d316caeeace7",
+      "snippet": "( <NoticeBox tone=\"warning\" icon={<span className=\"block w-2 h-2 rounded-full bg-surface-2 mt-1\" />}> <b>{t(\"spaces.calendarSubOfflineLead\"…",
+      "why": "5972: node offline note of the calendar feed section, part of the node state the section loads on opening."
+    },
+    {
       "file": "src/app/components/spaces/WebsiteBlockSheet.tsx",
       "key": "ec7f0ffb6398",
       "snippet": "schaltetAus && ( <NoticeBox tone=\"warning\"> Du hast alles geleert. Speicherst du so, geht der Baustein aus — leer kann er nicht öffentlich …",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/FskLevelChoice.tsx",
-      "key": "e8ec4e4b2c8b",
-      "snippet": "!supervised && ( <NoticeBox tone=\"info\" icon={<Info size={20} aria-hidden=\"true\" />}> <p>{t(\"settings.fskPhaseNotice\")}</p> </NoticeBox> )",
-      "why": "2990: the phase sentence that always stood above the level choice, now hidden for a supervised child under 12 (it cannot read it). It stands there when the view opens — an explain-box, not an announcement."
+      "file": "src/app/components/spaces/WebsiteSection.tsx",
+      "key": "e9a9c1004de7",
+      "snippet": "( <NoticeBox tone=\"warning\" icon={<span className=\"block w-2 h-2 rounded-full bg-surface-2 mt-1\" />}> <b>Knoten offline</b> — deine Seite i…",
+      "why": "5972: node offline note of the website section, part of the node state the section loads on opening."
+    },
+    {
+      "file": "src/app/components/spaces/WishesTab.tsx",
+      "key": "aaa3d8b52d24",
+      "snippet": "lock && ( <NoticeBox tone=\"warning\"> <p>{t(\"spaces.wishes.lockedUntil\", { date: date(lock.until) })}</p> {lock.reason && <p className=\"mt-1…",
+      "why": "5972: wishes locked until a date: a state of the house shown when the wishes tab opens."
+    },
+    {
+      "file": "src/app/components/testmode/TestRolePickScreen.tsx",
+      "key": "f86f3ebd0802",
+      "snippet": "lost && ( <NoticeBox tone=\"warning\"> {t(\"testmode.role.lostAtStart\", { role: t(`testmode.role.names.${lost}`, { defaultValue: lost }) })} <…",
+      "why": "5972: test mode only: the role lost at start, shown on the role pick screen from its first paint."
     }
   ]
 }

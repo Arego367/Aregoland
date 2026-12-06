@@ -7586,7 +7586,9 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment, openAt }: 
       </div>
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-6 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3">
-          {archiveFailed && <NoticeBox tone="warning">{t("kreis.momentsArchiveFailed")}</NoticeBox>}
+          <LiveRegion tone="polite">
+            {archiveFailed && <NoticeBox tone="warning">{t("kreis.momentsArchiveFailed")}</NoticeBox>}
+          </LiveRegion>
           {filter === "all" && !level && !selected && <MomentKeepNoticeCard />}
           {filter === "all" && !level && !selected && <OnThisDayCard moments={allMoments} onOpenMoment={openOne} />}
           {filter !== "all" && labelCrumb ? (

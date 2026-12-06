@@ -10129,15 +10129,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           jemand ihn liest (Aras, 1138b). Eigene volle Zeile
                           (`w-full` in der umbrechenden Reihe, 1207) statt in die
                           schmale Knopf-Spalte gequetscht. */}
-                      {banNotice && (
-                        <NoticeBox
-                          tone="danger"
-                          icon={<Ban size={14} aria-hidden="true" />}
-                          className="w-full"
-                        >
-                          {spaceBanNoticeText(t, banNotice)}
-                        </NoticeBox>
-                      )}
+                      <LiveRegion tone="polite">
+                        {banNotice && (
+                          <NoticeBox
+                            tone="danger"
+                            icon={<Ban size={14} aria-hidden="true" />}
+                            className="w-full"
+                          >
+                            {spaceBanNoticeText(t, banNotice)}
+                          </NoticeBox>
+                        )}
+                      </LiveRegion>
                       {requestClosed && (
                         <NoticeBox
                           tone="warning"

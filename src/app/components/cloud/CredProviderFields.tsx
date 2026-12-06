@@ -13,6 +13,7 @@ import SelectField from '@/app/components/SelectField';
 import TextField from '@/app/components/TextField';
 import NumberField from '@/app/components/NumberField';
 import NoticeBox from '@/app/components/NoticeBox';
+import LiveRegion from '@/app/components/LiveRegion';
 import Badge from '@/app/components/Badge';
 import type { TFunction } from '@/i18n/lookup';
 import { inspectS3Endpoint, s3EndpointProblem } from '@/app/lib/s3-endpoint';
@@ -382,7 +383,9 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
             autoComplete="url"
             spellCheck={false}
           />
-          <S3EndpointNotice endpoint={String(local.endpoint || '')} bucket={String(local.bucket || '')} />
+          <LiveRegion tone="polite">
+            <S3EndpointNotice endpoint={String(local.endpoint || '')} bucket={String(local.bucket || '')} />
+          </LiveRegion>
           <TextField
             label={t('cloud.providers.setup.s3.region')}
             value={String(local.region || '')}
