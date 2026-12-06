@@ -84,7 +84,10 @@ done
 # and the deploy of that commit was red against a bundle that could
 # not carry them yet. A NEW public bundle file goes into this list
 # the same way; nothing about the content of the bundle is asserted here.
-for F in nest/install nest/nest-bundle.tar.gz nest/nest-bundle.tar.gz.sha256 knoten/install knoten/knoten-bundle.tar.gz knoten/knoten-bundle.tar.gz.sha256; do
+# 6015: nest/install-proxmox (5927k) and nest/nest-version.json (4225v) were
+# laid into the bundle but never probed here; tests/deploy-health-form.smoke.mjs
+# saw it from 1.11 and ran nowhere — it runs in scripts/build-start-check.sh now.
+for F in nest/install nest/install-proxmox nest/nest-bundle.tar.gz nest/nest-bundle.tar.gz.sha256 nest/nest-version.json knoten/install knoten/knoten-bundle.tar.gz knoten/knoten-bundle.tar.gz.sha256; do
   if [ ! -f "/srv/aregoland/live/current/$F" ]; then
     echo "  wait: $F is not in the live bundle yet (it comes with the next live) — nothing for nginx to serve"
     continue

@@ -79,6 +79,20 @@ for guard in tests/fixed-wait-guard.mjs tests/smoke-fixed-wait-guard.mjs; do
   fi
 done
 
+# 6015 — every file a scripts/publish-*-installer.sh lays into the bundle has
+# its nginx location and its probe in the deploy's health check, and no
+# workflow sends a quoted remote script (3533). The smoke stood only in the
+# Phase 1 glob of core-flows-gate.sh, which left the landing path with 2869:
+# nest/nest-version.json (1.11) and nest/install-proxmox (5927k) went in
+# unprobed and it stayed red unseen. Static text scans, < 1 s.
+schritt "guard: published bundle files are probed by the health check (tests/deploy-health-form.smoke.mjs)"
+if ! node tests/deploy-health-form.smoke.mjs > "$DATEN/deploy-health-form.log" 2>&1; then
+  grep -E '^✗' "$DATEN/deploy-health-form.log" || tail -n 30 "$DATEN/deploy-health-form.log"
+  schritt "RED — a published installer file has no nginx location or no probe in .forgejo/scripts/deploy-health.sh."
+  rm -rf -- "${DATEN:?}"
+  exit 1
+fi
+
 # 6002 — no lint error lands. `pnpm lint --quiet` ran only in core-flows-gate.sh
 # Phase 0 and left the landing path with 2869; main gathered 316 lint errors
 # unseen until the daily Phase 0 routine (5972d) ran it. Only the files this
