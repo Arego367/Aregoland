@@ -1479,7 +1479,6 @@
     "deviceAddUnconfirmed": "Le nouvel appareil ne s'est pas encore manifesté — il n'était probablement pas en ligne. Assure-toi qu'il est ouvert et connecté à Internet, puis scanne à nouveau.",
     "deviceAddRetry": "Scanner à nouveau",
     "deviceAddPasteBtn": "Coller un code à la place",
-    "deviceAddPasteHint": "Pour un appareil sans caméra (p. ex. un appareil de stockage Nest sur un serveur) : colle ici le code de couplage qui y est affiché.",
     "deviceAddPastePlaceholder": "Colle le code de couplage ici …",
     "deviceAddPasteConnect": "Connecter l'appareil",
     "deviceAddPasteCancel": "Annuler",

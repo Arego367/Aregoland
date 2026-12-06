@@ -1477,7 +1477,6 @@
     "deviceAddUnconfirmed": "Nova naprava se še ni odzvala — verjetno ni bila online. Prepričaj se, da je odprta in povezana z internetom, nato skeniraj znova.",
     "deviceAddRetry": "Skeniraj znova",
     "deviceAddPasteBtn": "Namesto tega prilepi kodo",
-    "deviceAddPasteHint": "Za napravo brez kamere (npr. napravo za shrambo Nest na strežniku): tam prikazano kodo za povezovanje prilepi tukaj.",
     "deviceAddPastePlaceholder": "Sem prilepi kodo za povezovanje …",
     "deviceAddPasteConnect": "Poveži napravo",
     "deviceAddPasteCancel": "Prekliči",

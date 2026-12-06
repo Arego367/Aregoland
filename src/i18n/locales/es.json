@@ -1479,7 +1479,6 @@
     "deviceAddUnconfirmed": "El nuevo dispositivo aún no ha respondido — probablemente no estaba en línea. Asegúrate de que esté abierto y conectado a internet, y vuelve a escanear.",
     "deviceAddRetry": "Volver a escanear",
     "deviceAddPasteBtn": "Pegar el código en su lugar",
-    "deviceAddPasteHint": "Para un dispositivo sin cámara (p. ej. un dispositivo de almacenamiento Nest en un servidor): pega aquí el código de vinculación que muestra allí.",
     "deviceAddPastePlaceholder": "Pegar aquí el código de vinculación …",
     "deviceAddPasteConnect": "Conectar el dispositivo",
     "deviceAddPasteCancel": "Cancelar",

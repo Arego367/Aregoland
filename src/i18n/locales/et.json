@@ -1479,7 +1479,6 @@
     "deviceAddUnconfirmed": "Uus seade ei ole veel vastanud — see ei olnud arvatavasti võrgus. Veendu, et see on avatud ja internetiga ühendatud, ning skaneeri siis uuesti.",
     "deviceAddRetry": "Skaneeri uuesti",
     "deviceAddPasteBtn": "Kleebi kood selle asemel",
-    "deviceAddPasteHint": "Kaamerata seadme jaoks (nt Nest'i salvestusseade serveris): kleebi siia seal kuvatud sidumiskood.",
     "deviceAddPastePlaceholder": "Kleebi sidumiskood siia …",
     "deviceAddPasteConnect": "Ühenda seade",
     "deviceAddPasteCancel": "Tühista",

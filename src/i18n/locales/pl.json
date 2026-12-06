@@ -1477,7 +1477,6 @@
     "deviceAddUnconfirmed": "Nowe urządzenie jeszcze się nie odezwało — prawdopodobnie nie było online. Upewnij się, że jest otwarte i połączone z internetem, a następnie zeskanuj ponownie.",
     "deviceAddRetry": "Zeskanuj ponownie",
     "deviceAddPasteBtn": "Wklej kod zamiast tego",
-    "deviceAddPasteHint": "Dla urządzenia bez kamery (np. urządzenie pamięci Nest na serwerze): wklej tutaj wyświetlony tam kod parowania.",
     "deviceAddPastePlaceholder": "Wklej tutaj kod parowania…",
     "deviceAddPasteConnect": "Połącz urządzenie",
     "deviceAddPasteCancel": "Anuluj",

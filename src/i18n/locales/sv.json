@@ -1477,7 +1477,6 @@
     "deviceAddUnconfirmed": "Den nya enheten har ännu inte svarat — den var förmodligen inte online. Se till att den är öppen och ansluten till internet, och skanna sedan igen.",
     "deviceAddRetry": "Skanna igen",
     "deviceAddPasteBtn": "Klistra in kod istället",
-    "deviceAddPasteHint": "För en enhet utan kamera (t.ex. en Nest-lagringsenhet på en server): klistra in kopplingskoden som visas där.",
     "deviceAddPastePlaceholder": "Klistra in kopplingskod här …",
     "deviceAddPasteConnect": "Anslut enhet",
     "deviceAddPasteCancel": "Avbryt",

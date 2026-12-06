@@ -1477,7 +1477,6 @@
     "deviceAddUnconfirmed": "Den nye enheten har ikke meldt tilbake ennå — den var trolig ikke online. Sørg for at den er åpen og tilkoblet internett, og skann deretter på nytt.",
     "deviceAddRetry": "Skann på nytt",
     "deviceAddPasteBtn": "Lim inn kode i stedet",
-    "deviceAddPasteHint": "For en enhet uten kamera (f.eks. en Nest-lagringsenhet på en server): lim inn koblingskoden som vises der, her.",
     "deviceAddPastePlaceholder": "Lim inn koblingskode her …",
     "deviceAddPasteConnect": "Koble til enhet",
     "deviceAddPasteCancel": "Avbryt",

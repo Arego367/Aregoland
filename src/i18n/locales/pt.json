@@ -1479,7 +1479,6 @@
     "deviceAddUnconfirmed": "O dispositivo novo ainda não respondeu — provavelmente não estava online. Certifica-te de que está aberto e ligado à Internet e digitaliza depois novamente.",
     "deviceAddRetry": "Digitalizar novamente",
     "deviceAddPasteBtn": "Colar código em alternativa",
-    "deviceAddPasteHint": "Para um dispositivo sem câmara (p. ex. um dispositivo de armazenamento Nest num servidor): cola aqui o código de emparelhamento aí mostrado.",
     "deviceAddPastePlaceholder": "Colar aqui o código de emparelhamento …",
     "deviceAddPasteConnect": "Ligar dispositivo",
     "deviceAddPasteCancel": "Cancelar",

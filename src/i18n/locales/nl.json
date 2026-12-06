@@ -1477,7 +1477,6 @@
     "deviceAddUnconfirmed": "Het nieuwe apparaat heeft nog niet gereageerd — het was vermoedelijk niet online. Zorg dat het geopend is en verbonden met internet, en scan dan opnieuw.",
     "deviceAddRetry": "Opnieuw scannen",
     "deviceAddPasteBtn": "In plaats daarvan code plakken",
-    "deviceAddPasteHint": "Voor een apparaat zonder camera (bijv. een Nest-opslagapparaat op een server): plak hier de daar getoonde koppelcode.",
     "deviceAddPastePlaceholder": "Koppelcode hier plakken…",
     "deviceAddPasteConnect": "Apparaat verbinden",
     "deviceAddPasteCancel": "Annuleren",

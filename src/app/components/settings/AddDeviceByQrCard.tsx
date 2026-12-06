@@ -22,6 +22,7 @@
  * es um das Gerät des KINDES, darum hat er den Zeigen-Zweig nicht.
  */
 
+import { nestCodeFromText, openNestPairWithCode } from "@/app/lib/nest/nest-pair-open";
 import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { Check, X, Loader2, QrCode, Camera, Terminal, Users } from "lucide-react";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
@@ -219,6 +220,17 @@ export default function AddDeviceByQrCard({
       const raw = pasteCode.trim();
       setPasteCode('');
       await pairVault(raw);
+      return;
+    }
+    // 5927m: a Nest's code (12 characters from its terminal) belongs to „Nest
+    // hinzufügen“ — the page opens with it and connects there (designer 5927j:
+    // a page, no dialog on top). Not on the guardian's way (`deliver`): a child's
+    // Nest is not paired from there.
+    const nestCode = !deliver ? nestCodeFromText(pasteCode) : null;
+    if (nestCode) {
+      setPasteActive(false);
+      setPasteCode('');
+      openNestPairWithCode(nestCode);
       return;
     }
     const target = await parseDeviceAddQrPayload(pasteCode.trim());

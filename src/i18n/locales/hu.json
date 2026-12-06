@@ -1479,7 +1479,6 @@
     "deviceAddUnconfirmed": "Az új eszköz még nem jelentkezett vissza — valószínűleg nem volt online. Győződj meg róla, hogy nyitva van és csatlakozik az internethez, majd olvasd be újra.",
     "deviceAddRetry": "Újbóli beolvasás",
     "deviceAddPasteBtn": "Inkább kód beillesztése",
-    "deviceAddPasteHint": "Kamera nélküli eszközhöz (pl. egy szerveren futó Nest tárolóeszközhöz): illeszd be ide az ott megjelenő párosítási kódot.",
     "deviceAddPastePlaceholder": "Illeszd be ide a párosítási kódot …",
     "deviceAddPasteConnect": "Eszköz csatlakoztatása",
     "deviceAddPasteCancel": "Mégse",

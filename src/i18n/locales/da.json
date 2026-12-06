@@ -1477,7 +1477,6 @@
     "deviceAddUnconfirmed": "Den nye enhed har endnu ikke svaret — den var sandsynligvis ikke online. Sørg for, at den er åben og forbundet til internettet, og scan så igen.",
     "deviceAddRetry": "Scan igen",
     "deviceAddPasteBtn": "Indsæt kode i stedet",
-    "deviceAddPasteHint": "Til en enhed uden kamera (f.eks. en Nest-lagerenhed på en server): indsæt den viste koblingskode her.",
     "deviceAddPastePlaceholder": "Indsæt koblingskode her …",
     "deviceAddPasteConnect": "Forbind enhed",
     "deviceAddPasteCancel": "Annuller",

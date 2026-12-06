@@ -1645,7 +1645,6 @@
     "deviceAddUnconfirmed": "Noul dispozitiv nu a răspuns încă — probabil nu a fost online. Asigură-te că este deschis și conectat la internet, apoi scanează din nou.",
     "deviceAddRetry": "Scanează din nou",
     "deviceAddPasteBtn": "Inserează codul în schimb",
-    "deviceAddPasteHint": "Pentru un dispozitiv fără cameră (de ex. un dispozitiv de stocare Nest pe un server): inserează aici codul de asociere afișat acolo.",
     "deviceAddPastePlaceholder": "Inserează aici codul de asociere…",
     "deviceAddPasteConnect": "Conectează dispozitivul",
     "deviceAddPasteCancel": "Anulează",

@@ -1478,7 +1478,6 @@
     "deviceAddUnconfirmed": "Naujas įrenginys dar nepranešė atgal — tikriausiai jis nebuvo prisijungęs. Įsitikinkite, kad jis atvertas ir prijungtas prie interneto, tada nuskaitykite dar kartą.",
     "deviceAddRetry": "Nuskaityti dar kartą",
     "deviceAddPasteBtn": "Vietoj to įklijuoti kodą",
-    "deviceAddPasteHint": "Įrenginiui be kameros (pvz., Nest saugyklos įrenginiui serveryje): įklijuokite čia ten rodomą susiejimo kodą.",
     "deviceAddPastePlaceholder": "Čia įklijuokite susiejimo kodą …",
     "deviceAddPasteConnect": "Prijungti įrenginį",
     "deviceAddPasteCancel": "Atšaukti",

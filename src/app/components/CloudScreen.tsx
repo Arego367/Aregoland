@@ -137,6 +137,9 @@ interface CloudScreenProps {
    */
   nestDeepLink?: { nestId: string | null; nonce: number } | null;
   onNestDeepLinkConsumed?: () => void;
+  /** 5927m: a Nest code typed in „Gerät verbinden“ — open „Nest hinzufügen“ with it and connect. */
+  nestPairRequest?: { code: string; nonce: number } | null;
+  onNestPairRequestConsumed?: () => void;
 }
 
 /** 5561: how long the Nest page may take to show its box after a notice tap (the Nest is asked first). */
@@ -215,7 +218,7 @@ function isDeletableNow(iso: string | null | undefined): boolean {
   return Number.isFinite(t) && t <= Date.now();
 }
 
-export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenCloudSettings, onOpenHelp, initialNestView, onInitialNestViewConsumed, nestDeepLink, onNestDeepLinkConsumed }: CloudScreenProps) {
+export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenCloudSettings, onOpenHelp, initialNestView, onInitialNestViewConsumed, nestDeepLink, onNestDeepLinkConsumed, nestPairRequest, onNestPairRequestConsumed }: CloudScreenProps) {
   const { t } = useTranslation();
 
   const identity = useMemo(() => loadIdentity(), []);
@@ -242,6 +245,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // (Reset im App-State), damit ein späteres normales Wolke-Öffnen wieder die
   // Datei-Wurzel zeigt.
   const [nestView, setNestView] = useState<null | 'home' | 'pair'>(initialNestView ?? null);
+  // 5927m: the code „Nest hinzufügen“ starts with (from „Gerät verbinden“); its nonce remounts the card.
+  const [nestPairCode, setNestPairCode] = useState<{ code: string; nonce: number } | null>(null);
   // 5121: „Hinzufügen" as its own page (the „Neu" submenu moved there), and
   // „Gerät verbinden" from it opens the Geräte page with its panel open.
   const [addView, setAddView] = useState(false);
@@ -317,6 +322,17 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     stopNestBoxWait.current = stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nestDeepLink?.nonce]);
+  // 5927m: „Gerät verbinden“ got a Nest's code — the page „Nest hinzufügen“
+  // opens with it (one page at a time, as openSub) and connects there.
+  useEffect(() => {
+    if (!nestPairRequest) return;
+    onNestPairRequestConsumed?.();
+    setPhoneView(false); setNestPageUrl(null); setNestRescueFrom(null); setNestArea(null);
+    setAddView(false); setDevicesConnect(false);
+    setNestPairCode({ code: nestPairRequest.code, nonce: nestPairRequest.nonce });
+    setNestView('pair');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nestPairRequest?.nonce]);
 
   const [renameTarget, setRenameTarget] = useState<{ kind: EntryKind; id: string; name: string } | null>(null);
   const [renameName, setRenameName] = useState('');
@@ -1250,7 +1266,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <AppHeader
           title={t('settings.nestAddTitle')}
           titleIcon={<Server size={20} className="text-icon-teal" aria-hidden="true" />}
-          onBack={() => setNestView(null)}
+          onBack={() => { setNestPairCode(null); setNestView(null); }}
           onOpenProfile={onOpenProfile}
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
@@ -1258,7 +1274,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         />
         <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
           <div className="max-w-lg mx-auto">
-            <AddNestCard t={t} onLinked={() => setNestView('home')} />
+            <AddNestCard
+              key={nestPairCode?.nonce ?? 'pair'}
+              t={t}
+              initialCode={nestPairCode?.code}
+              onLinked={() => { setNestPairCode(null); setNestView('home'); }}
+            />
             {/* 4225y (designer 4225ae): the Nest's address — pairing does not
                 store it, so it is entered here, below the code steps. */}
             {isTauri() && (
@@ -1291,7 +1312,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // One page at a time next to the folders: opening one closes the one before.
   const openSub = (open: () => void) => {
     setPhoneView(false); setNestView(null); setNestPageUrl(null); setNestRescueFrom(null); setNestArea(null);
-    setAddView(false); setDevicesConnect(false);
+    setAddView(false); setDevicesConnect(false); setNestPairCode(null);
     open();
   };
 

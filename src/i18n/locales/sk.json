@@ -1477,7 +1477,6 @@
     "deviceAddUnconfirmed": "Nové zariadenie sa ešte neozvalo — pravdepodobne nebolo online. Uisti sa, že je otvorené a pripojené na internet, a potom naskenuj znova.",
     "deviceAddRetry": "Naskenovať znova",
     "deviceAddPasteBtn": "Namiesto toho vložiť kód",
-    "deviceAddPasteHint": "Pre zariadenie bez kamery (napr. úložné zariadenie Nest na serveri): vlož sem tam zobrazený párovací kód.",
     "deviceAddPastePlaceholder": "Sem vlož párovací kód …",
     "deviceAddPasteConnect": "Pripojiť zariadenie",
     "deviceAddPasteCancel": "Zrušiť",

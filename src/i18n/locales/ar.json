@@ -1479,7 +1479,6 @@
     "deviceAddUnconfirmed": "لم يرد الجهاز الجديد بعد — على الأرجح لم يكن متصلاً. تأكد من أنه مفتوح ومتصل بالإنترنت، ثم امسح الرمز مرة أخرى.",
     "deviceAddRetry": "مسح مرة أخرى",
     "deviceAddPasteBtn": "لصق الرمز بدلاً من ذلك",
-    "deviceAddPasteHint": "لجهاز بدون كاميرا (مثل جهاز تخزين Nest على خادم): الصق هنا رمز الاقتران المعروض هناك.",
     "deviceAddPastePlaceholder": "الصق رمز الاقتران هنا …",
     "deviceAddPasteConnect": "ربط الجهاز",
     "deviceAddPasteCancel": "إلغاء",

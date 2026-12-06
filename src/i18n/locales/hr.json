@@ -1477,7 +1477,6 @@
     "deviceAddUnconfirmed": "Novi uređaj još se nije javio — vjerojatno nije bio online. Provjeri je li otvoren i povezan s internetom, pa ponovno skeniraj.",
     "deviceAddRetry": "Skeniraj ponovno",
     "deviceAddPasteBtn": "Umjesto toga umetni kod",
-    "deviceAddPasteHint": "Za uređaj bez kamere (npr. Nest uređaj za pohranu na poslužitelju): ovdje umetni kod za uparivanje prikazan tamo.",
     "deviceAddPastePlaceholder": "Ovdje umetni kod za uparivanje …",
     "deviceAddPasteConnect": "Poveži uređaj",
     "deviceAddPasteCancel": "Odustani",

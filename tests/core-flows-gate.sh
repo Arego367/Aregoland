@@ -6214,6 +6214,12 @@ fi
   # Mutant: tests/mutants/tests/nest-one-code.smoke.mjs.patch — a refused link
   # ends the pairing -> RED 'refused link → waited for the next anchor'.
   # ^ tests/nest-one-code.smoke.mjs
+  # NEST CODE IN „GERÄT VERBINDEN“ (5927m): the 12 characters of a Nest's
+  # terminal are recognised (spaced, dashed, lower case) and open „Nest
+  # hinzufügen“ with the code; shorter/longer texts and device codes are not.
+  # Mutant: tests/mutants/tests/nest-pair-open.smoke.mjs.patch — any 6–13
+  # characters taken -> RED 'not a Nest code'.
+  # ^ tests/nest-pair-open.smoke.mjs
   # MELDE-STELLE DER CI-LAEUFE (1119): der Waechter ueber dem Waechter. Seit
   #       1119 kann `report-failure.py` eine Meldung auch BEWUSST unterdruecken —
   #       naemlich wenn der Lauf einen laengst ueberholten Stand geprueft hat.

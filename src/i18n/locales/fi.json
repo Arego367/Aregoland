@@ -1479,7 +1479,6 @@
     "deviceAddUnconfirmed": "Uusi laite ei ole vielä vastannut — se ei luultavasti ollut verkossa. Varmista, että se on auki ja yhteydessä internetiin, ja skannaa sitten uudelleen.",
     "deviceAddRetry": "Skannaa uudelleen",
     "deviceAddPasteBtn": "Liitä koodi sen sijaan",
-    "deviceAddPasteHint": "Laitteelle, jossa ei ole kameraa (esim. Nest-tallennuslaite palvelimella): liitä siellä näytetty pariutuskoodi tähän.",
     "deviceAddPastePlaceholder": "Liitä pariutuskoodi tähän …",
     "deviceAddPasteConnect": "Yhdistä laite",
     "deviceAddPasteCancel": "Peruuta",

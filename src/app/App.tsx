@@ -240,6 +240,7 @@ import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHand
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { initNestCaptureManager } from "@/app/lib/nest/nest-capture-manager";
+import { NEST_PAIR_OPEN_EVENT } from "@/app/lib/nest/nest-pair-open";
 import { flushNativeColdStartCalls, suppressSystemIncomingCallUi, nativeSetWeatherWidgetLocation, nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { noteCallRoom } from "@/app/lib/signal/call-room-token";
 import { loadOwnSenderKey } from "@/app/lib/sender-keys";
@@ -492,6 +493,18 @@ export default function App() {
   // schon offen war.
   // 5561: a tapped Nest notice — the Wolke opens that Nest's page at its box (`nonce` re-triggers an open Wolke).
   const [cloudNestDeepLink, setCloudNestDeepLink] = useState<{ nestId: string | null; nonce: number } | null>(null);
+  // 5927m: a Nest code typed in „Gerät verbinden“ opens „Nest hinzufügen“ with it.
+  const [cloudNestPair, setCloudNestPair] = useState<{ code: string; nonce: number } | null>(null);
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const code = (e as CustomEvent<{ code?: string }>).detail?.code;
+      if (typeof code !== "string" || !code) return;
+      setCloudNestPair({ code, nonce: Date.now() });
+      setCurrentScreen("cloud");
+    };
+    window.addEventListener(NEST_PAIR_OPEN_EVENT, handler);
+    return () => window.removeEventListener(NEST_PAIR_OPEN_EVENT, handler);
+  }, []);
   const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen" | GearSettingsSubmenu; nonce: number } | null>(null);
   // Absage am eingehenden Anruf (Annehmen ging nicht) — sie steht im Banner
   // unter dessen Knöpfen und hält es offen (`0 App Module.md` 0.1.56).
@@ -6059,6 +6072,8 @@ export default function App() {
             onInitialNestViewConsumed={() => setPendingCloudNest(null)}
             nestDeepLink={cloudNestDeepLink}
             onNestDeepLinkConsumed={() => setCloudNestDeepLink(null)}
+            nestPairRequest={cloudNestPair}
+            onNestPairRequestConsumed={() => setCloudNestPair(null)}
           />
         )}
         {screenOpen && currentScreen === "weather" && (

@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-pair-open.ts
++++ b/src/app/lib/nest/nest-pair-open.ts
+@@ -9,7 +9,7 @@
+  */
+ export function nestCodeFromText(raw: string): string | null {
+   const code = String(raw ?? "").toUpperCase().replace(/[\s\-\u2013\u2014]/g, "");
+-  return /^[A-Z2-9]{12}$/.test(code) ? code : null;
++  return /^[A-Z2-9]{6,13}$/.test(code) ? code : null;
+ }
+ 
+ /** 5927m: open the page „Nest hinzufügen“ with this code and connect there

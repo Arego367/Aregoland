@@ -1479,7 +1479,6 @@
     "deviceAddUnconfirmed": "L-apparat il-ġdid għadu ma weġibx — probabbilment ma kienx onlajn. Kun żgur li jkun miftuħ u konness mal-internet, u mbagħad erġa’ skennja.",
     "deviceAddRetry": "Erġa’ skennja",
     "deviceAddPasteBtn": "Minflok waħħal kodiċi",
-    "deviceAddPasteHint": "Għal apparat mingħajr kamera (eż. apparat tal-ħażna Nest fuq server): waħħal hawn il-kodiċi ta’ konnessjoni li jidher hemmhekk.",
     "deviceAddPastePlaceholder": "Waħħal il-kodiċi ta’ konnessjoni hawn …",
     "deviceAddPasteConnect": "Qabbad l-apparat",
     "deviceAddPasteCancel": "Ikkanċella",

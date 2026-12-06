@@ -1537,7 +1537,6 @@
     "deviceAddUnconfirmed": "The new device hasn't reported back yet — it was probably not online. Make sure it's open and connected to the internet, then scan again.",
     "deviceAddRetry": "Scan again",
     "deviceAddPasteBtn": "Paste a code instead",
-    "deviceAddPasteHint": "For a device without a camera (e.g. a Nest storage device on a server): paste the pairing code shown there here.",
     "deviceAddPastePlaceholder": "Paste pairing code here …",
     "deviceAddPasteConnect": "Connect device",
     "deviceAddPasteCancel": "Cancel",

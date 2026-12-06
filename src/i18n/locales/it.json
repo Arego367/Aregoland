@@ -1479,7 +1479,6 @@
     "deviceAddUnconfirmed": "Il nuovo dispositivo non ha ancora risposto — probabilmente non era online. Assicurati che sia aperto e connesso a Internet, poi scansiona di nuovo.",
     "deviceAddRetry": "Scansiona di nuovo",
     "deviceAddPasteBtn": "Incolla invece un codice",
-    "deviceAddPasteHint": "Per un dispositivo senza fotocamera (ad es. un dispositivo di archiviazione Nest su un server): incolla qui il codice di accoppiamento che vi è mostrato.",
     "deviceAddPastePlaceholder": "Incolla il codice di accoppiamento qui …",
     "deviceAddPasteConnect": "Connetti il dispositivo",
     "deviceAddPasteCancel": "Annulla",

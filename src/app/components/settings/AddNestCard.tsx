@@ -21,7 +21,7 @@
  * same account (daemon `anchorFits`).
  */
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { Check, Loader2, Server } from "lucide-react";
 import {
   redeemNestPairCodeChecked,
@@ -86,12 +86,16 @@ async function takeoverFor(nestDeviceId: string): Promise<FormerDevice[] | null>
 // 5927l: the Nest links on the anchor at once — no Code A to type any more.
 const ACK_TIMEOUT_MS = 60000;
 
-export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => void }) {
+/**
+ * `initialCode` (5927m): a Nest's code typed in „Gerät verbinden“ — the card
+ * starts in the field with it and connects at once (on a confirmed device).
+ */
+export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLinked?: () => void; initialCode?: string }) {
   // Wie beim Geräte-Hinzufügen: den Konto-Anker weitergeben ist eine kritische
   // Aktion — nur auf einem EUDI-bestätigten Gerät.
   const trusted = useDeviceTrust();
-  const [state, setState] = useState<State>('idle');
-  const [enterCode, setEnterCode] = useState('');
+  const [state, setState] = useState<State>(initialCode ? 'enter' : 'idle');
+  const [enterCode, setEnterCode] = useState(initialCode ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Der Knoten hinter dem Code.
@@ -146,13 +150,14 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
     settle(mine, await ackPromise);
   }, [t, settle]);
 
-  const submitCode = useCallback(async () => {
+  const submitCode = useCallback(async (typed?: string) => {
+    const code = typed ?? enterCode;
     setError(null);
     setMismatch(false);
     setBusy(true);
     let parsed: NestPairInfo | null = null;
     try {
-      const res = await redeemNestPairCodeChecked(enterCode);
+      const res = await redeemNestPairCodeChecked(code);
       // 2949al: the second half does not fit the key that answered — someone
       // else registered this code. No dialog, nothing sent.
       if (res.kind === 'mismatch') { setBusy(false); setMismatch(true); return; }
@@ -170,6 +175,15 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
     if (former) setConfirmOpen(true);
     else void connect(parsed);
   }, [enterCode, t, connect]);
+
+  // 5927m: came with a code from „Gerät verbinden“ — connect once, as if „Verbinden“
+  // was tapped (only on a confirmed device; else the field waits with the code in it).
+  const startedWith = useRef(false);
+  useEffect(() => {
+    if (startedWith.current || !initialCode || initialCode.length !== 12 || !trusted) return;
+    startedWith.current = true;
+    void submitCode(initialCode);
+  }, [initialCode, trusted, submitCode]);
 
   // 5357: „Übernehmen" — sign the chosen devices off, then connect.
   const accept = useCallback(async () => {
@@ -307,7 +321,9 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
         </div>
       )}
 
-      {state === 'sent' || state === 'waiting' || state === 'unconfirmed' ? null : state === 'enter' ? (
+      {/* 5927m: the field only on a confirmed device — a code handed in from
+          „Gerät verbinden“ waits behind the banner like a typed one would. */}
+      {state === 'sent' || state === 'waiting' || state === 'unconfirmed' ? null : state === 'enter' && trusted ? (
         <div className="space-y-3">
           {/* Der Hinweis-Absatz wandert an das Feld (`hint`, 0.1.37) und der
               Feld-Name ist jetzt ein Name statt des Hinweis-Satzes. Die frueher
@@ -323,7 +339,7 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
             charset={/[A-Z2-9]/}
             value={enterCode}
             onChange={(v) => { setEnterCode(v.toUpperCase()); setMismatch(false); }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && codeComplete && !busy) submitCode(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && codeComplete && !busy) void submitCode(); }}
             label={t('settings.nestAddEnterLabel')}
             hint={t('settings.nestAddEnterHint')}
             error={mismatch ? t('settings.nestAddMismatch') : undefined}
@@ -332,7 +348,7 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
             <Button variant="secondary" className="flex-1" onClick={() => { setState('idle'); setEnterCode(''); setError(null); }}>
               {t('settings.nestAddEnterCancel')}
             </Button>
-            <Button className="flex-1" onClick={submitCode} disabled={!codeComplete || busy}>
+            <Button className="flex-1" onClick={() => void submitCode()} disabled={!codeComplete || busy}>
               {busy
                 ? <span className="flex items-center justify-center gap-2"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {t('settings.nestAddEnterConnect')}</span>
                 : t('settings.nestAddEnterConnect')}
