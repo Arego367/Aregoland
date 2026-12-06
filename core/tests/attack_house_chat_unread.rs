@@ -145,3 +145,96 @@ fn replays_and_floods_are_bounded() {
     assert_eq!(call(&mut r.m, "countUnseenChannels", json!({ "channels": chans }), false, NOW).unwrap(), json!(0));
     assert!(t.elapsed() < Duration::from_secs(60), "took {:?}", t.elapsed());
 }
+
+// ── 5999: the answer and the resends ────────────────────────────────────────
+
+fn ack(ids: &[&str], space: &str) -> Value {
+    json!({ "kind": "space-report-ack", "space_id": space, "report_ids": ids, "versionMeta": { "version": -1 } })
+}
+
+fn due(r: &mut Rig, now: i64) -> Vec<String> {
+    let plan = call(&mut r.m, "planReportResends", json!({}), true, now).unwrap();
+    let mut to: Vec<String> = plan["due"].as_array().unwrap().iter().flat_map(|d| d["to"].as_array().unwrap().iter().map(|t| t.as_str().unwrap().to_string())).collect();
+    to.sort();
+    to
+}
+
+fn park(r: &mut Rig, id: &str, to: &[&str], now: i64) -> Value {
+    let msg = json!({ "kind": "space-report", "space_id": S, "reports": [report(id, json!({}))], "versionMeta": { "version": -1 } });
+    call(&mut r.m, "parkReportSend", json!({ "message": msg, "to": to }), true, now).unwrap()
+}
+
+/// A forged answer ends no resend: not from a device not waited on, not for
+/// another house, not through another envelope, not a malformed one.
+#[test]
+fn a_forged_answer_ends_no_resend() {
+    let mut r = rig();
+    house(&r);
+    assert_eq!(park(&mut r, "r-1", &[ME, X], NOW), json!(true));
+    let forged = [
+        (ack(&["r-1"], S), S, "zz"),
+        (ack(&["r-1"], "space-2"), "space-2", ME),
+        (ack(&["r-1"], S), "space-2", ME),
+        (json!({ "kind": "space-report-ack", "space_id": S, "report_ids": [] }), S, ME),
+        (json!({ "kind": "space-report-ack", "space_id": S, "report_ids": [5] }), S, ME),
+        (json!({ "kind": "space-report", "space_id": S, "report_ids": ["r-1"] }), S, ME),
+    ];
+    for (m, env, from) in forged {
+        let out = call(&mut r.m, "applyIncomingSpaceReportAck", json!({ "message": m, "envelopeSpaceId": env, "senderId": from }), true, NOW).unwrap();
+        assert_eq!(out, json!(false), "{m} via {env} from {from}");
+    }
+    assert_eq!(due(&mut r, NOW + 10_000), vec![ME.to_string(), X.to_string()]);
+    // The real answer ends it for that device only.
+    let out = call(&mut r.m, "applyIncomingSpaceReportAck", json!({ "message": ack(&["r-1"], S), "envelopeSpaceId": S, "senderId": X }), true, NOW).unwrap();
+    assert_eq!(out, json!(true));
+    assert_eq!(due(&mut r, NOW + 3_600_000), vec![ME.to_string()]);
+}
+
+/// The resends are bounded: growing gaps, at most an hour apart, seven days,
+/// at most fifty parked; a house gone here ends them.
+#[test]
+fn resends_are_bounded() {
+    let mut r = rig();
+    house(&r);
+    park(&mut r, "r-1", &[ME], NOW);
+    let mut at = NOW;
+    let mut sends = 0;
+    while at < NOW + 8 * 86_400_000 {
+        at += 1_000;
+        let plan = call(&mut r.m, "planReportResends", json!({}), true, at).unwrap();
+        sends += plan["due"].as_array().unwrap().len();
+        match plan["next"].as_f64() {
+            Some(n) => {
+                assert!(n - at as f64 <= 3_600_000.0, "a gap over an hour");
+                at = n as i64 - 1_000;
+            }
+            None => break,
+        }
+    }
+    assert!(at <= NOW + 7 * 86_400_000 + 3_600_000, "past seven days: {at}");
+    assert!((150..=200).contains(&sends), "{sends} sends in seven days");
+    for i in 0..60 {
+        park(&mut r, &format!("f-{i}"), &[ME], NOW);
+    }
+    let list: Value = serde_json::from_str(&r.committed("aregoland_space_report_pending").unwrap()).unwrap();
+    assert_eq!(list.as_array().unwrap().len(), 50);
+    assert_eq!(list[0]["reportId"], json!("f-10"));
+    r.raw("aregoland_spaces", &json!("[]"));
+    assert!(due(&mut r, NOW + 60_000).is_empty());
+    assert_eq!(r.committed("aregoland_space_report_pending").as_deref(), Some("[]"));
+}
+
+/// The answer names only the reports this device holds in that house.
+#[test]
+fn the_answer_names_only_held_reports() {
+    let mut r = rig();
+    house(&r);
+    assert_eq!(take(&mut r, vec![report("r-1", json!({}))], P, S, S), 1);
+    let msg = json!({ "kind": "space-report", "space_id": S, "reports": [report("r-1", json!({})), report("r-9", json!({}))], "versionMeta": { "version": -1 } });
+    let a = call(&mut r.m, "spaceReportAck", json!({ "message": msg, "envelopeSpaceId": S }), false, NOW).unwrap();
+    assert_eq!(a["report_ids"], json!(["r-1"]));
+    assert_eq!(a["versionMeta"]["version"], json!(-1));
+    assert_eq!(call(&mut r.m, "spaceReportAck", json!({ "message": msg, "envelopeSpaceId": "space-2" }), false, NOW).unwrap(), json!(null));
+    let other = json!({ "kind": "space-report", "space_id": S, "reports": [report("r-9", json!({}))] });
+    assert_eq!(call(&mut r.m, "spaceReportAck", json!({ "message": other, "envelopeSpaceId": S }), false, NOW).unwrap(), json!(null));
+}

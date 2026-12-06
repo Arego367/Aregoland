@@ -195,7 +195,7 @@ import { decideNotif } from "@/app/lib/notif-gate";
 import { claimContactAddedNotice, showContactAddedNotice } from "@/app/lib/contact-added-notice";
 import { answerContactRequest, postContactRequestNotice, requestActionsOn } from "@/app/lib/contact-request-notice";
 import { postAppNotification } from "@/app/lib/app-notification";
-import { applyIncomingSpaceReport, isSpaceReportMessage } from "@/app/lib/space-report-send";
+import { answerSpaceReport, applyIncomingSpaceReport, applyIncomingSpaceReportAck, isSpaceReportAckMessage, isSpaceReportMessage, startSpaceReportResends, stopSpaceReportResends } from "@/app/lib/space-report-send";
 import { targetForSpace } from "@/app/lib/notification-tap";
 import { spaceEventAllowed, type SpaceEventClass } from "@/app/lib/menschen-rooms";
 import { type P2PManager, FILE_REFUSED_EVENT, PAIR_PEER_PRESENT_EVENT, PAIR_REFUSED_EVENT } from "@/app/lib/p2p-manager";
@@ -1239,6 +1239,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           startContactRequestResends(identity);
           // 3386: parked leave requests go out again once the line stands.
           startSpaceLeaveResends();
+          // 5999: sent reports not yet answered by their recipient go out again.
+          startSpaceReportResends();
           // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle).
           // Aufgabe 287: nur wenn der Server die sensiblen Felder mitgeschickt hat
           // (is_child vorhanden = Eigentümer-Nachweis akzeptiert). Fehlt das Feld
@@ -2904,6 +2906,14 @@ export function useInboxListener(args: InboxListenerArgs) {
                   if (sp) announceNewReports(sp, added);
                 } catch { /* ignore */ }
               }
+              // 5999: the sender learns it arrived — new or a resend of one
+              // held here; until then it sends again (`space-report-send.ts`).
+              answerSpaceReport(payload, encSpaceId, encSender);
+              return;
+            }
+            // 5999: a recipient's answer to my report — it ends the resends to that device.
+            if (isSpaceReportAckMessage(payload)) {
+              if (encSender) applyIncomingSpaceReportAck(payload, encSpaceId, encSender);
               return;
             }
             // 2114d: A member asks this device for its own chat sender key of
@@ -5356,6 +5366,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       resetIdentityProofState();
       stopContactRequestResends();
       stopSpaceLeaveResends();
+      stopSpaceReportResends();
       if (unprovenReloginTimer !== null) {
         clearTimeout(unprovenReloginTimer);
         unprovenReloginTimer = null;

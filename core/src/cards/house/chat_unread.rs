@@ -21,6 +21,17 @@
 //!   sender's own account (an anonymous one names nobody), at most 20, only
 //!   reports for my roles (the merge of `sync/merges.rs`).
 //!
+//! * **The answer and the resends** (5999): the server relays a report live
+//!   only and says „taken" whether or not the recipient got it; a member
+//!   with a soft block has no full sync to heal a missed frame. So every
+//!   report sent is parked here (`aregoland_space_report_pending`) per
+//!   recipient device until that device answers (`space-report-ack`, the ids
+//!   it holds — sent by the recipient, counted only from a device the report
+//!   is still waited on by), the house is gone here, or seven days passed.
+//!   The resend gaps grow: 10 s, 20 s, 60 s, then 5 min doubling up to an
+//!   hour. The receiver takes a report once (by id), so a resend changes
+//!   nothing there but the answer.
+//!
 //! `Date.parse` of a time not in ISO form is asked of the web (`dateParse`);
 //! the event after a taken report and the sending stay on the web.
 
@@ -31,15 +42,20 @@ use super::sync::members::{self as mb, dot, truthy};
 use crate::cards::cooking::jsx::Lit;
 use crate::cards::dashboard::{read_local, write_local};
 use crate::cards::people::js::number;
+use crate::cards::people::js as pjs;
 use crate::doors::{keys, LocalKey};
 use crate::jsv::jv::{u16s, Jv};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 11] = [
+pub const OPS: [&str; 16] = [
     "markChannelRead", "channelReadAt", "channelHasUnseen", "seedChannelRead", "countUnseenChannels", "noteChannelGap", "channelHasGap",
     "forgetChannelRead", "isSpaceReportMessage", "spaceReportMessage", "applyIncomingSpaceReportRecord",
+    "isSpaceReportAckMessage", "spaceReportAck", "parkReportSend", "applyIncomingSpaceReportAck", "planReportResends",
 ];
-pub const WRITERS: [&str; 5] = ["markChannelRead", "seedChannelRead", "noteChannelGap", "forgetChannelRead", "applyIncomingSpaceReportRecord"];
+pub const WRITERS: [&str; 8] = [
+    "markChannelRead", "seedChannelRead", "noteChannelGap", "forgetChannelRead", "applyIncomingSpaceReportRecord",
+    "parkReportSend", "applyIncomingSpaceReportAck", "planReportResends",
+];
 
 /// How far ahead of now a time may lie before it says nothing.
 pub const MAX_FUTURE_SKEW_MS: f64 = 10.0 * 60.0 * 1000.0;
@@ -334,6 +350,224 @@ fn apply(r: &Run, msg: Option<&Jv>, env: Option<&Jv>, sender: Option<&Jv>, me: O
     Ok(added)
 }
 
+// ── the answer and the resends (5999) ───────────────────────────────────────
+
+/// How long a sent report is resent while no answer comes.
+pub const REPORT_RESEND_KEEP_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+/// More parked sends than this: the oldest goes (one sheet parks one).
+pub const REPORT_PENDING_MAX: usize = 50;
+const ACK_KIND: &str = "space-report-ack";
+
+/// The gap before the resend after `tries` sends: 10 s, 20 s, 60 s, then
+/// 5 min doubling up to an hour.
+pub fn report_resend_gap(tries: f64) -> f64 {
+    let t = if tries.is_finite() && tries > 0.0 { tries.floor() } else { 0.0 };
+    match t as i64 {
+        0 => 10_000.0,
+        1 => 20_000.0,
+        2 => 60_000.0,
+        n => (300_000.0 * 2f64.powi(((n - 3).min(10)) as i32)).min(3_600_000.0),
+    }
+}
+
+/// `isSpaceReportAckMessage(payload)`: kind, a house id, at most 20 report ids.
+fn is_ack(p: Option<&Jv>) -> bool {
+    let Some(p) = p.filter(|p| p.is_obj()) else { return false };
+    p.get("kind").is_some_and(|k| k.is_str(ACK_KIND))
+        && matches!(p.get("space_id"), Some(Jv::Str(t)) if !t.is_empty())
+        && matches!(p.get("report_ids"), Some(Jv::Arr(a)) if !a.is_empty() && a.len() as f64 <= SPACE_REPORT_MESSAGE_MAX && a.iter().all(|x| matches!(x, Jv::Str(t) if !t.is_empty())))
+}
+
+/// The stored house of `env`, `None` when this device has none.
+fn stored_space(r: &Run, env: Option<&Jv>) -> Option<Jv> {
+    let Some(Jv::Arr(spaces)) = read_local(r.cx, &keys::AREGOLAND_SPACES).and_then(|t| Jv::parse(&t)) else { return None };
+    let env = env?;
+    spaces.into_iter().find(|sp| sp.get("id").is_some_and(|id| id.strict_eq(env)))
+}
+
+/// `spaceReportAck(message, envelopeSpaceId)`: the answer to a report message
+/// — the ids of its reports this device holds in that house — or `null`.
+fn ack_for(r: &Run, msg: Option<&Jv>, env: Option<&Jv>) -> S<Jv> {
+    if !is_report(msg)? || !matches!(env, Some(Jv::Str(t)) if !t.is_empty()) {
+        return Ok(Jv::Null);
+    }
+    if !msg.and_then(|m| m.get("space_id")).is_some_and(|s| s.strict_eq(env.unwrap())) {
+        return Ok(Jv::Null);
+    }
+    let Some(space) = stored_space(r, env) else { return Ok(Jv::Null) };
+    let held: Vec<Jv> = match space.get("reports") {
+        Some(Jv::Arr(a)) => a.iter().filter_map(|x| x.get("id").cloned()).collect(),
+        _ => Vec::new(),
+    };
+    let mut ids = Vec::new();
+    if let Some(Jv::Arr(reports)) = msg.and_then(|m| m.get("reports")) {
+        for rep in reports.iter().take(SPACE_REPORT_MESSAGE_MAX as usize) {
+            if let Some(id @ Jv::Str(t)) = rep.get("id") {
+                if !t.is_empty() && held.iter().any(|h| h.strict_eq(id)) && !ids.iter().any(|x: &Jv| x.strict_eq(id)) {
+                    ids.push(id.clone());
+                }
+            }
+        }
+    }
+    if ids.is_empty() {
+        return Ok(Jv::Null);
+    }
+    let mut o = Lit::new();
+    o.set("kind", Some(s(ACK_KIND))).set("space_id", env.cloned()).set("report_ids", Some(Jv::Arr(ids))).set("versionMeta", Some(stale_meta()));
+    Ok(o.done())
+}
+
+/// The parked sends: entries with a house, a report id, a message and the
+/// devices still waited on; `[]` for anything unreadable.
+fn pending_sends(r: &Run) -> Vec<Jv> {
+    let raw = pjs::read(r.cx, &keys::AREGOLAND_SPACE_REPORT_PENDING).unwrap_or_else(|| "[]".into());
+    let Some(Jv::Arr(list)) = pjs::parse_stored(&raw) else { return Vec::new() };
+    list.into_iter()
+        .filter(|p| {
+            matches!(p.get("spaceId"), Some(Jv::Str(_)))
+                && matches!(p.get("reportId"), Some(Jv::Str(_)))
+                && p.get("message").is_some_and(|m| m.is_obj())
+                && matches!(p.get("waiting"), Some(Jv::Arr(_)))
+        })
+        .collect()
+}
+
+fn write_sends(r: &Run, list: Vec<Jv>) -> bool {
+    if r.write && !r.ask.needs() {
+        return pjs::write(r.cx, &keys::AREGOLAND_SPACE_REPORT_PENDING, &Jv::Arr(list).text());
+    }
+    true
+}
+
+fn num_of(v: Option<&Jv>) -> f64 {
+    match v {
+        Some(Jv::Num(n)) if n.is_finite() => *n,
+        _ => 0.0,
+    }
+}
+
+/// `parkReportSend(message, to)`: a report message just sent to `to` waits
+/// for each device's answer. `true` = parked.
+fn park(r: &Run, msg: Option<&Jv>, to: Option<&Jv>) -> S<bool> {
+    if !is_report(msg)? {
+        return Ok(false);
+    }
+    let msg = msg.unwrap();
+    let (Some(space @ Jv::Str(_)), Some(Jv::Arr(reports))) = (msg.get("space_id"), msg.get("reports")) else { return Ok(false) };
+    let Some(id @ Jv::Str(t)) = reports.first().and_then(|x| x.get("id")) else { return Ok(false) };
+    if t.is_empty() {
+        return Ok(false);
+    }
+    let mut waiting: Vec<Jv> = Vec::new();
+    if let Some(Jv::Arr(a)) = to {
+        for d in a {
+            if matches!(d, Jv::Str(t) if !t.is_empty()) && !waiting.iter().any(|w| w.strict_eq(d)) {
+                waiting.push(d.clone());
+            }
+        }
+    }
+    if waiting.is_empty() {
+        return Ok(false);
+    }
+    let mut list = pending_sends(r);
+    list.retain(|p| !p.get("reportId").is_some_and(|x| x.strict_eq(id)));
+    let mut e = Jv::obj();
+    e.set("spaceId", space.clone());
+    e.set("reportId", id.clone());
+    e.set("message", msg.clone());
+    e.set("waiting", Jv::Arr(waiting));
+    e.set("parkedAt", Jv::Num(r.at));
+    e.set("tries", Jv::Num(0.0));
+    e.set("nextAt", Jv::Num(r.at + report_resend_gap(0.0)));
+    e.set("until", Jv::Num(r.at + REPORT_RESEND_KEEP_MS));
+    list.push(Jv::Obj(e));
+    while list.len() > REPORT_PENDING_MAX {
+        list.remove(0);
+    }
+    Ok(write_sends(r, list))
+}
+
+/// `applyIncomingSpaceReportAck(msg, envelopeSpaceId, senderId)`: the
+/// answering device is waited on no more for the ids it names, in that house
+/// only. `true` = something changed.
+fn apply_ack(r: &Run, msg: Option<&Jv>, env: Option<&Jv>, sender: Option<&Jv>) -> bool {
+    if !is_ack(msg) || !matches!(sender, Some(Jv::Str(t)) if !t.is_empty()) {
+        return false;
+    }
+    let (msg, sender) = (msg.unwrap(), sender.unwrap());
+    let Some(env) = env.filter(|e| msg.get("space_id").is_some_and(|s| s.strict_eq(e))) else { return false };
+    let Some(Jv::Arr(ids)) = msg.get("report_ids") else { return false };
+    let mut changed = false;
+    let mut list = pending_sends(r);
+    for p in list.iter_mut() {
+        if !p.get("spaceId").is_some_and(|x| x.strict_eq(env)) || !p.get("reportId").is_some_and(|x| ids.iter().any(|i| i.strict_eq(x))) {
+            continue;
+        }
+        if let Jv::Obj(o) = p {
+            if let Some(Jv::Arr(w)) = o.get_mut("waiting") {
+                let before = w.len();
+                w.retain(|d| !d.strict_eq(sender));
+                changed |= w.len() != before;
+            }
+        }
+    }
+    if !changed {
+        return false;
+    }
+    list.retain(|p| matches!(p.get("waiting"), Some(Jv::Arr(w)) if !w.is_empty()));
+    write_sends(r, list)
+}
+
+/// `planReportResends()`: the sends due now (`{ message, to }` each, counted
+/// as sent), the ended ones dropped (answered, house gone here, past seven
+/// days), and `next` — when the next one is due, `null` when none waits.
+fn plan_resends(r: &Run) -> Jv {
+    let now = r.at;
+    let list = pending_sends(r);
+    let before = list.len();
+    let mut keep = Vec::new();
+    let mut due = Vec::new();
+    let mut next: Option<f64> = None;
+    let mut houses: Vec<(Jv, bool)> = Vec::new();
+    let mut changed = false;
+    for mut p in list {
+        let ended = num_of(p.get("until")) <= now || !matches!(p.get("waiting"), Some(Jv::Arr(w)) if !w.is_empty());
+        let space = p.get("spaceId").cloned().unwrap_or(Jv::Null);
+        let have = match houses.iter().find(|(h, _)| h.strict_eq(&space)) {
+            Some((_, b)) => *b,
+            None => {
+                let b = stored_space(r, Some(&space)).is_some();
+                houses.push((space, b));
+                b
+            }
+        };
+        if ended || !have {
+            continue;
+        }
+        let mut at = num_of(p.get("nextAt"));
+        if at <= now {
+            let tries = num_of(p.get("tries")) + 1.0;
+            at = now + report_resend_gap(tries);
+            let mut d = Lit::new();
+            d.set("message", p.get("message").cloned()).set("to", p.get("waiting").cloned());
+            due.push(d.done());
+            if let Jv::Obj(o) = &mut p {
+                o.set("tries", Jv::Num(tries));
+                o.set("nextAt", Jv::Num(at));
+            }
+            changed = true;
+        }
+        next = Some(next.map_or(at, |n: f64| n.min(at)));
+        keep.push(p);
+    }
+    if changed || keep.len() != before {
+        write_sends(r, keep);
+    }
+    let mut o = Lit::new();
+    o.set("due", Some(Jv::Arr(due))).set("next", Some(next.map_or(Jv::Null, Jv::Num)));
+    o.done()
+}
+
 pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let mut a = |k: &str| js::arg(m, k);
     Ok(Some(match op {
@@ -378,6 +612,20 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             let (msg, env, from, me) = (a("message")?, a("envelopeSpaceId")?, a("senderId")?, a("myDeviceId")?);
             apply(r, msg.as_ref(), env.as_ref(), from.as_ref(), me.as_ref())?
         }
+        "isSpaceReportAckMessage" => Jv::Bool(is_ack(a("payload")?.as_ref())),
+        "spaceReportAck" => {
+            let (msg, env) = (a("message")?, a("envelopeSpaceId")?);
+            ack_for(r, msg.as_ref(), env.as_ref())?
+        }
+        "parkReportSend" => {
+            let (msg, to) = (a("message")?, a("to")?);
+            Jv::Bool(park(r, msg.as_ref(), to.as_ref())?)
+        }
+        "applyIncomingSpaceReportAck" => {
+            let (msg, env, from) = (a("message")?, a("envelopeSpaceId")?, a("senderId")?);
+            Jv::Bool(apply_ack(r, msg.as_ref(), env.as_ref(), from.as_ref()))
+        }
+        "planReportResends" => plan_resends(r),
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }

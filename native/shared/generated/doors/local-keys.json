@@ -4004,6 +4004,14 @@
       "declaredIn": "src/app/lib/space-removal-sync.ts"
     },
     {
+      "name": "aregoland_space_report_pending",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/space-report-send.ts"
+    },
+    {
       "name": "aregoland_space_report_seen",
       "family": false,
       "reach": {

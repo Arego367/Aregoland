@@ -48,7 +48,7 @@ import { sendSpaceSync } from './spaces-api';
 import { loadSpaces, type Space } from './spaces-domain';
 import { loadOwnSenderKey } from './sender-keys';
 import { distributeOwnSenderKey } from './sender-key-distribution';
-import { isSpaceReportMessage } from './space-report-send';
+import { isSpaceReportAckMessage, isSpaceReportMessage } from './space-report-send';
 import { isSpaceLeaveMessage } from './space-leave-sync';
 import { CoreCard, actCard, queryCard } from './core/app-core';
 
@@ -108,7 +108,8 @@ export const SENDER_KEY_ASK_SYNC_OPTS = { noFanout: true, report: true } as cons
  */
 export function reportMarkCarries(payload: unknown): boolean {
   // 4015ah: a leave rides the mark too — a soft-blocked member may still leave.
-  return skAsk<boolean>('carries', { payload: payload === undefined ? null : payload, report: isSpaceReportMessage(payload), leave: isSpaceLeaveMessage(payload) });
+  // 5999: so does the answer to a report — it is part of the report's way.
+  return skAsk<boolean>('carries', { payload: payload === undefined ? null : payload, report: isSpaceReportMessage(payload) || isSpaceReportAckMessage(payload), leave: isSpaceLeaveMessage(payload) });
 }
 
 /** The shape check at the entry (S13). `null` = not an ask we read. */
