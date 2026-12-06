@@ -171,7 +171,7 @@ async function koppeln(alt: Geraet, neu: Geraet): Promise<void> {
     w.__anker = null;
     window.addEventListener(pairing.DEVICE_ADD_ANCHOR_EVENT, (e: Event) => {
       const detail = (e as CustomEvent).detail;
-      void pairing.decodeReceivedAccountAnchor(detail.sealed).then((dec) => { w.__anker = { ...dec, from: detail.from }; });
+      void pairing.decodeReceivedAccountAnchorWithProof(detail.sealed).then((dec) => { w.__anker = { ...dec, from: detail.from }; });
     });
     return pairing.buildDeviceAddQrPayload(loadIdentity()!);
   });
@@ -189,12 +189,13 @@ async function koppeln(alt: Geraet, neu: Geraet): Promise<void> {
   }, code);
   await neu.page.waitForFunction(() => !!(window as unknown as { __anker: unknown }).__anker, undefined, { timeout: 30_000 });
   await neu.page.evaluate(async (name) => {
-    const a = (window as unknown as { __anker: { eudiHash: string; accountSecret: string | null; ackNonce: string | null; from: string } }).__anker;
+    const a = (window as unknown as { __anker: { eudiHash: string; accountSecret: string | null; ackNonce: string | null; linkProof?: never; from: string } }).__anker;
     const id = await import('/src/app/auth/identity.ts');
     const ackDeviceId = id.loadIdentity()!.deviceId;
     const rec = await id.recoverByEudiHash(a.eudiHash);
     if (!rec.found) throw new Error('Konto nicht gefunden');
-    await id.addThisDeviceToEudi(a.eudiHash, rec.existing, name);
+    // 5713: the voucher the anchor brought, as OnboardingScreen passes it — without it the server refuses the link.
+    await id.addThisDeviceToEudi(a.eudiHash, rec.existing, name, { linkProof: a.linkProof ?? null });
     const { setAccountSecret } = await import('/src/app/auth/account-secret.ts');
     if (a.accountSecret) setAccountSecret(a.accountSecret);
     const { markDeviceNeedsInitialSnapshot } = await import('/src/app/lib/device-sync.ts');

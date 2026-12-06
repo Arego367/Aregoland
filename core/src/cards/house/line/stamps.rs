@@ -35,7 +35,7 @@ use serde_json::Value;
 
 use super::super::js::{self, R};
 use super::super::sync::ask::{Ask, Run};
-use super::super::sync::members::{dot, truthy};
+use super::super::sync::members::{dot, opt, truthy};
 use super::gated::founder_gone_action;
 use crate::cards::house::store;
 use crate::jsv::jv::{lossy, Jv};
@@ -96,7 +96,10 @@ pub fn stamp_ok(s: &str) -> bool {
 
 /// The stamp of `field` in `space.fieldStamps`, if well-formed.
 fn stamp_of(space: Option<&Jv>, field: &str) -> R<Option<String>> {
-    let stamps = dot(space, "fieldStamps")?;
+    // 4014ag: a house this device does not hold yet (`local` undefined) has
+    // no stamps — reading it with `dot` threw, and every first house sync to
+    // a device without the house was dropped (a second own device, 6:P43).
+    let stamps = opt(space, "fieldStamps")?;
     Ok(match stamps.as_ref().and_then(|s| s.get(field)) {
         Some(Jv::Str(u)) => Some(lossy(u)).filter(|s| stamp_ok(s)),
         _ => None,
@@ -150,7 +153,7 @@ pub fn stamp(args: Option<&Jv>) -> R<Value> {
         return Ok(stamps_value(&list));
     }
     for (f, _) in STAMPED {
-        let changed = norm(f, dot(before.as_ref(), f)?.as_ref()) != norm(f, dot(after.as_ref(), f)?.as_ref());
+        let changed = norm(f, opt(before.as_ref(), f)?.as_ref()) != norm(f, opt(after.as_ref(), f)?.as_ref());
         if !changed || stamp_of(before.as_ref(), f)? != stamp_of(after.as_ref(), f)? {
             continue;
         }
@@ -192,7 +195,7 @@ pub fn pick(ask: &mut Ask, args: Option<&Jv>) -> R<Value> {
         if !may(ask, group) {
             continue;
         }
-        let present = !matches!(dot(incoming.as_ref(), f)?, None | Some(Jv::Null));
+        let present = !matches!(opt(incoming.as_ref(), f)?, None | Some(Jv::Null));
         let li = stamp_of(local.as_ref(), f)?;
         // a stamp from the future counts as now
         let ii = stamp_of(incoming.as_ref(), f)?.map(|s| if stamp_ok(&now) && s > now { now.clone() } else { s });
@@ -218,7 +221,7 @@ pub fn pick(ask: &mut Ask, args: Option<&Jv>) -> R<Value> {
             }
             continue;
         }
-        let differs = norm(f, dot(incoming.as_ref(), f)?.as_ref()) != norm(f, dot(local.as_ref(), f)?.as_ref());
+        let differs = norm(f, opt(incoming.as_ref(), f)?.as_ref()) != norm(f, opt(local.as_ref(), f)?.as_ref());
         if fallback && differs && li.is_some() {
             own_newer = true;
         }
@@ -309,5 +312,28 @@ mod tests {
         assert!(!stamp_ok("yesterday"));
         assert!(!stamp_ok("2026-12-05T11:00:00Z"));
         assert!(stamp_ok(NEW));
+    }
+
+    /// 4014ag (6:P43): the first house sync to a device that does not hold
+    /// the house yet — `local` is undefined. It threw (`dot` on undefined) and
+    /// the whole sync was dropped; now every present field is taken.
+    #[test]
+    fn pick_without_a_local_house_takes_the_incoming_fields() {
+        let a = format!(r#"{{"incoming":{{"name":"P43 Haus","description":"d","fieldStamps":{{"name":"{OLD}"}}}},"fallbackTake":true,"now":"{NOW}"}}"#);
+        let v = pick_all_may(&a);
+        let take: Vec<&str> = v["take"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+        assert!(take.contains(&"name") && take.contains(&"description"));
+        assert_eq!(v["stamps"]["name"], OLD);
+        assert_eq!(v["ownNewer"], false);
+        // the not-newer path without a local house reads it the same way
+        let b = format!(r#"{{"incoming":{{"name":"x"}},"fallbackTake":false,"now":"{NOW}"}}"#);
+        assert_eq!(pick_all_may(&b)["ownNewer"], false);
+    }
+
+    /// The same for the stamps of a change without `before` or `after`.
+    #[test]
+    fn stamp_without_a_house_is_none() {
+        let a = format!(r#"{{"now":"{NOW}"}}"#);
+        assert_eq!(stamp(Some(&jv(&a))).unwrap(), Value::Null);
     }
 }
