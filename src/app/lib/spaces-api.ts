@@ -1488,7 +1488,13 @@ export function askHouseStateOnReturn(
 ): boolean {
   if (!spaceId || !founderId) return false;
   const last = lastReturnAsk.get(spaceId);
-  if (last !== undefined && now - last < RETURN_ASK_GAP_MS) return false;
+  // 5976 (6:P10, third return): a TAKEN ask is not an answered one — the
+  // founder's answer goes live to this device's inbox line, and right after
+  // coming back that line was often still down (its backoff stood at 60 s), so
+  // the answer was lost and the gap kept every later ask quiet. Only an ask
+  // whose answer arrived (or one younger than RETURN_ANSWER_WAIT_MS) holds it.
+  if (last !== undefined && now - last < RETURN_ASK_GAP_MS
+    && (now - last < RETURN_ANSWER_WAIT_MS || houseStateArrivedSince(spaceId, last))) return false;
   lastOpenAsk.delete(spaceId);
   // 5922 (6:P10 run 1): right at `online` the session is often not back yet —
   // an ask that did not go out frees the return gap too, so the retry
@@ -1500,8 +1506,31 @@ export function askHouseStateOnReturn(
   return true;
 }
 
-/** 5922: after coming back online the open house asks at once and again after these delays; a taken ask holds the gap, so the later ones fall silent. */
-export const RETURN_ASK_RETRY_MS: readonly number[] = [5_000, 20_000];
+/** 5922: after coming back online the open house asks at once and again after these delays; 5976: until an answer arrived — then the later ones fall silent ({@link returnAskAnswered}). */
+export const RETURN_ASK_RETRY_MS: readonly number[] = [5_000, 20_000, 45_000, 90_000];
+
+/** 5976: how long a taken return ask waits for its answer before the next may go out. */
+export const RETURN_ANSWER_WAIT_MS = 8_000;
+const lastStateArrived = new Map<string, number>();
+
+/** 5976: a house state (`space_sync` with the house's fields) arrived for this house — the inbox listener says so. */
+export function noteHouseStateArrived(spaceId: string, now = Date.now()): void {
+  if (spaceId) lastStateArrived.set(spaceId, now);
+}
+
+/** 5976: did a house state for this house arrive at or after `since`? */
+export function houseStateArrivedSince(spaceId: string, since: number): boolean {
+  const at = lastStateArrived.get(spaceId);
+  return at !== undefined && at >= since;
+}
+
+/** 5976: the return that began at `since` is answered — the retries fall silent. */
+export function returnAskAnswered(spaceId: string, since: number): boolean {
+  return houseStateArrivedSince(spaceId, since);
+}
+
+/** 5976: the inbox line (use-inbox-listener) is open again — answers can arrive; the open house asks again. */
+export const INBOX_LINE_OPEN_EVENT = "aregoland-inbox-line-open";
 
 /** 5922: back online — every house's next opening asks again (what changed while away). */
 export function forgetHouseOpenAsks(): void {

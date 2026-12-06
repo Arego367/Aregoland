@@ -96,7 +96,7 @@ import ReportsTab from "./spaces/ReportsTab";
 import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
 import { offerKeyPackageToHouseNodes } from "@/app/lib/node-mls";
 import { decideJoinViaNode, nodeJoinRequestsFor, NODE_JOIN_REQUESTS_EVENT } from "@/app/lib/node-join";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, askHouseStateOnOpen, askHouseStateOnReturn, forgetHouseOpenAsks, RETURN_ASK_RETRY_MS, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type FskFloor } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, askHouseStateOnOpen, askHouseStateOnReturn, forgetHouseOpenAsks, RETURN_ASK_RETRY_MS, returnAskAnswered, INBOX_LINE_OPEN_EVENT, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type FskFloor } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -7941,12 +7941,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const onOnline = () => {
       forgetHouseOpenAsks();
       askNow();
-      // The session is often not back at `online` — try again; a taken ask holds the gap.
-      for (const ms of RETURN_ASK_RETRY_MS) timers.push(setTimeout(askNow, ms));
+      // The session is often not back at `online` — try again. 5976: until the
+      // answer arrived (the inbox line it comes on may be up only later).
+      const since = Date.now();
+      const retry = () => {
+        const h = returnAskRef.current;
+        if (h && !returnAskAnswered(h.id, since)) askHouseStateOnReturn(h.id, h.founderId);
+      };
+      for (const ms of RETURN_ASK_RETRY_MS) timers.push(setTimeout(retry, ms));
     };
     window.addEventListener("online", onOnline);
+    // 5976: the inbox line is open again — what the founder answered while it
+    // was down is lost (the server buffers no house frame), so ask once more.
+    window.addEventListener(INBOX_LINE_OPEN_EVENT, askNow);
     return () => {
       window.removeEventListener("online", onOnline);
+      window.removeEventListener(INBOX_LINE_OPEN_EVENT, askNow);
       for (const t of timers) clearTimeout(t);
     };
   }, []);

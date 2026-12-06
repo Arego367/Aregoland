@@ -83,7 +83,7 @@ import { replayUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unr
 import { endInAppCalendarSubscriptions } from "@/app/lib/calendar-subscriptions";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { nodeGrantsForJoinAnswer, sendJoinNameToNode } from "@/app/lib/node-join";
-import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, setInviteJoinIdentity, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
+import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, noteHouseStateArrived, INBOX_LINE_OPEN_EVENT, sendInviteHeartbeat, setInviteJoinIdentity, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -3065,6 +3065,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         if (msg.type === 'space_sync' && typeof msg.space_id === 'string') {
+          // 5976: a house state arrived — the return ask (SpacesScreen) stops retrying.
+          if (typeof msg.founderId === 'string' && typeof msg.name === 'string') noteHouseStateArrived(msg.space_id);
           spaceSyncApplyChain = spaceSyncApplyChain.then(async () => {
            try {
             // 863: Autorisierungs-Prelude (async) auf einem frischen Schnappschuss —
@@ -5100,6 +5102,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         nativeDeviceLog('signal: line open');
         if (currentWs === ws) startBeat(ws);
         void handleOpen(ws).catch(() => {});
+        // 5976: an open house asks for its state again — what was answered while this line was down is lost.
+        if (currentWs === ws) { try { window.dispatchEvent(new Event(INBOX_LINE_OPEN_EVENT)); } catch { /* ignore */ } }
       };
       // 1859: A frame that ends in the server's attestation is checked before it
       // is handled — the check is asynchronous (WebCrypto). Frames behind it wait
@@ -5177,6 +5181,19 @@ export function useInboxListener(args: InboxListenerArgs) {
     if (typeof document !== 'undefined') {
       listenEarly(document, 'visibilitychange', onVisibilityChange, 'use-inbox-listener');
     }
+
+    // 5976: back on the net — a line that is not open comes up at once instead
+    // of after its backoff (up to 60 s after minutes offline). Meanwhile every
+    // live frame to this device was lost — the founder's answer to the house's
+    // return ask too (6:P10: a deleted chat stayed listed until a reload).
+    const onOnline = () => {
+      if (unmounted) return;
+      if (currentWs && (currentWs.readyState === WebSocket.OPEN || currentWs.readyState === WebSocket.CONNECTING)) return;
+      if (reconnectTimer !== null) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      reconnectAttempt = 0;
+      connect();
+    };
+    window.addEventListener('online', onOnline);
 
     // 448bv: Handy entsperrt (native ACTION_USER_PRESENT → 'aregolandnative:user-unlocked').
     // Anders als der Foreground (onVisibilityChange) bleibt die App dabei evtl. im
@@ -5317,6 +5334,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }
+      window.removeEventListener('online', onOnline);
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
       window.removeEventListener(IDENTITY_REPROVE_EVENT, onReprove);
       window.removeEventListener(SESSION_TOKEN_REFUSED_EVENT, onTokenRefused);
