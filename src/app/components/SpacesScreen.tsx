@@ -1396,6 +1396,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // `connectToChannel`, aufgerufen wenn ein Sender-Key-Share eintrifft
   // (gepufferte, bisher unentschluesselbare Nachrichten erneut versuchen).
   const retryPendingDecryptRef = useRef<(() => Promise<void>) | null>(null);
+  // 6009: told by the open channel line when the house changed — it asks the
+  // room again for posts it refused on the older house.
+  const channelHouseChangedRef = useRef<(() => void) | null>(null);
+  useEffect(() => { channelHouseChangedRef.current?.(); }, [selectedSpace]);
   useEffect(() => {
     const unsub = subscribeSenderKeysChanged(() => {
       setSenderKeysVersion(v => v + 1);
@@ -6506,6 +6510,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // open them, with the key they failed on (RAM only — after a restart
         // such a message gets one retry with whatever key is held then).
         const staleKeyParked = new Map<string, string>();
+        // 6009: the open channel as the current house holds it (roles edited
+        // since the line opened); the opened copy when the house lost it.
+        const liveChannel = (): SpaceChannel => {
+          const space = selectedSpaceRef.current;
+          if (!space || space.id !== channel.spaceId) return channel;
+          return collectSpaceChannels(space).find(c => c.id === channel.id) ?? channel;
+        };
+        // 6009: a post was refused (not a member / may not write) since the last
+        // digest. Not marked seen — but nobody sends it again on their own.
+        let refusedSinceAsk = false;
         const heldSenderKeyFor = (authorId: string): string | null =>
           loadReceivedSenderKey(authorId, channel.id)?.keyBase64 ?? null;
         const processIncomingMsg = async (
@@ -6548,8 +6562,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           {
             const admitMember = selectedSpaceRef.current?.members.find(m => memberHasDevice(m, msg.authorId));
             const admitRoles = admitMember ? memberRoleList(admitMember) : [];
-            const admission = await admitToPendingDecrypt(msg, admitRoles, channel);
+            // 6009: the channel's write roles as the house holds them NOW, not
+            // as they stood when this line opened — after a role edit the
+            // closure's copy is stale and refused a writer's posts as
+            // `not-writer` until the chat was left and opened again.
+            const admission = await admitToPendingDecrypt(msg, admitRoles, liveChannel());
             if (admission !== "admit") {
+              // 6009: a refusal may stand on a house this device has not caught
+              // up with yet — the next house change asks the room again.
+              if (admission !== "key-mismatch") refusedSinceAsk = true;
               console.warn("[space-chat] rejecting message before buffering — not a member, no channel write access or key mismatch", {
                 msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId, admission,
               });
@@ -6829,6 +6850,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           scheduleKeyAsk(0);
         };
         retryPendingDecryptRef.current = retryPendingDecrypt;
+        // 6009: the house changed (roles, members) while posts stood refused —
+        // ask the room once more; the backfill brings them through the gate
+        // that now reads the fresh house. Past the answerers' cooldown, else
+        // they drop the ask.
+        let refusedAskTimer: ReturnType<typeof setTimeout> | null = null;
+        channelHouseChangedRef.current = () => {
+          if (!refusedSinceAsk || refusedAskTimer) return;
+          refusedAskTimer = setTimeout(() => {
+            refusedAskTimer = null;
+            if (!refusedSinceAsk || ws.readyState !== WebSocket.OPEN) return;
+            logDiag("chat", "posts refused before a house change — asking again", `ch=${shortId(channel.id)}`);
+            sendDigest();
+          }, DIGEST_FOLLOWUP_MS);
+        };
 
         // 2114d: Ask the authors whose sender key this device is missing. Before
         // this, the only way such a key arrived was the author redistributing on
@@ -6956,6 +6991,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             digest.lastMessageTimestamp = floor;
           }
           digestHeldIds = heldIdSet(held);
+          refusedSinceAsk = false; // 6009: this ask fetches them again
           roundGapKnown = null; // 1646bg: neue Runde, neue Auskunft
           ws.send(JSON.stringify({ type: "space-chat-digest", ...digest, ...(opts?.back === true ? { back: true } : {}) }));
           // 1646bf: erst NACH dem wirklichen Senden — solange nichts hinausging,
@@ -8164,6 +8200,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setFileProgress({});
     setFileTooBig({});
     retryPendingDecryptRef.current = null; // 664: Anlauf nur bei offenem Channel
+    channelHouseChangedRef.current = null; // 6009
     setOpenChannel(null);
     setChatMessages([]);
     // Angefangener Text bleibt beim Kanal liegen (Support #91) — `useDraft`
