@@ -82,9 +82,24 @@ fn only_a_real_envelope_reads_as_raw_bytes() {
     // a truthy MIME that is no text stays what it is, and has no kind (the web throws).
     let r = read(&format!("{MAGIC}{{\"mime\":5}}\nBODY"));
     assert_eq!((r["mime"].clone(), r["kind"].clone()), (json!(5), Value::Null));
-    // the end counts UTF-16 units, as the web's indexOf.
-    // `{"mime":"😀"}` is 13 units (the emoji two), 16 bytes.
-    assert_eq!(read(&format!("{MAGIC}{{\"mime\":\"😀\"}}\n"))["end"], json!(11 + 13));
+    // the end is a byte offset (5956): the probe carries each byte as one
+    // character. `{"mime":"😀"}` is 15 bytes (the emoji four), 13 UTF-16 units.
+    let bytes = |b: &[u8]| b.iter().map(|&x| x as char).collect::<String>();
+    let r = read(&bytes(format!("{MAGIC}{{\"mime\":\"😀\"}}\nBODY").as_bytes()));
+    assert_eq!((r["mime"].clone(), r["end"].clone()), (json!("😀"), json!(11 + 15)));
+    // a non-ASCII MIME: the body starts right behind the head's newline, not
+    // inside it (the defect of 5956 restored `\nBÖDY` for `BÖDY`).
+    let blob = format!("{MAGIC}{{\"mime\":\"bild/ä\"}}\nBÖDY");
+    let r = read(&bytes(blob.as_bytes()));
+    assert_eq!(r["mime"], json!("bild/ä"));
+    assert_eq!(&blob.as_bytes()[r["end"].as_u64().unwrap() as usize + 1..], "BÖDY".as_bytes());
+    // a broken byte in the head stays one byte: U+FFFD in the MIME, the end exact.
+    let mut b = MAGIC.as_bytes().to_vec();
+    b.extend_from_slice(b"{\"mime\":\"a/\xff\"}\nB");
+    let r = read(&bytes(&b));
+    assert_eq!((r["mime"].clone(), r["end"].clone()), (json!("a/\u{fffd}"), json!(b.len() - 2)));
+    // a decoded text is no probe: a character past U+00FF is refused.
+    assert!(ask(&m, "rawRead", json!({ "probe": format!("{MAGIC}{{\"mime\":\"ā\"}}\n") })).is_err());
     // the head's end must lie within the 523 characters of the probe; a longer probe is refused.
     let at = |pad: usize| format!("{MAGIC}{{\"mime\":\"a/{}\"}}\n", "x".repeat(pad));
     assert_eq!(read(&at(498))["end"], json!(522));

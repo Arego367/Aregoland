@@ -148,7 +148,7 @@ impl Run<'_> {
 
     fn raw_read(&self, blob: &Value) -> Option<(Value, Value, Value)> {
         let bytes = &blob_bytes(blob);
-        let probe = String::from_utf8_lossy(&bytes[..bytes.len().min(523)]).into_owned();
+        let probe: String = bytes[..bytes.len().min(523)].iter().map(|&b| b as char).collect();
         let a = ask(self.m, "rawRead", json!({ "probe": probe }));
         if a.is_null() {
             return None;

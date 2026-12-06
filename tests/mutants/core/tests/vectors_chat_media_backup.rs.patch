@@ -1,6 +1,6 @@
 --- a/core/src/cards/app/chat_media_backup.rs
 +++ b/core/src/cards/app/chat_media_backup.rs
-@@ -261,7 +261,7 @@
+@@ -277,7 +277,7 @@
      for m in metas {
          let o = object(m, "meta")?;
          let id = text(o, "id")?;

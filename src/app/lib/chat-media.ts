@@ -1320,10 +1320,13 @@ async function readRawHeader(blob: Blob): Promise<{ mime: string; body: Blob } |
   // Kopfzeile großzügig deckeln: Kennung + kurzes JSON, nie mehr. Ob es ein
   // Umschlag ist, wo der Kopf endet und welchen MIME er nennt (ein unlesbarer
   // Kopf: der Standard-MIME, die Bytes stimmen trotzdem), sagt der Kern.
-  const probe = await blob.slice(0, RAW_MAGIC.length + 512).text();
+  // The probe carries each byte as one character (0–255), never decoded
+  // text: so `end` is a byte offset, also for a non-ASCII MIME or a broken
+  // byte in the head (5956 — a decoded text cut the body too early).
+  const bytes = new Uint8Array(await blob.slice(0, RAW_MAGIC.length + 512).arrayBuffer());
+  const probe = String.fromCharCode(...bytes);
   const head = ask<{ mime: string; end: number } | null>("chatmediabackup", "rawRead", { probe });
   if (!head) return null;
-  // `end` zählt Zeichen der reinen ASCII-Kopfzeile — hier gleich Bytes.
   const body = blob.slice(head.end + 1);
   return { mime: head.mime, body: new Blob([body], { type: head.mime }) };
 }

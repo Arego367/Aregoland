@@ -76,7 +76,7 @@ export async function build() {
     let world: World = {};
     const scope: Record<string, unknown> = {
       queryCard: core.queryCard, CoreCard: core.CoreCard,
-      Number, String, Math, JSON, Error, Map, Set, Object, Array, Promise, Blob,
+      Number, String, Math, JSON, Error, Map, Set, Object, Array, Promise, Blob, Uint8Array,
       Date,
       listChatMediaMeta: async (origin: string) => {
         calls.push(['listMeta', origin]);

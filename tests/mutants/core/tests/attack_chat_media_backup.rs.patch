@@ -1,6 +1,6 @@
 --- a/core/src/cards/app/chat_media_backup.rs
 +++ b/core/src/cards/app/chat_media_backup.rs
-@@ -109,7 +109,7 @@
+@@ -121,7 +121,7 @@
      if let Some((_, ty)) = &m.blob {
          return Some(Some(raw_head(&head_mime(m.mime.as_deref(), Some(ty)))));
      }

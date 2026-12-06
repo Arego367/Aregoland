@@ -2035,7 +2035,7 @@
     },
     {
       "args": "[\"direct\",{\"id\":\"cm-w\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"blob\":{\"b64\":\"QVJFR08tUkFXMQp7Im1pbWUiOiJiaWxkL8OkIn0KQsOWRFk=\",\"size\":{\"num\":\"35\"},\"text\":\"AREGO-RAW1\\n{\\\"mime\\\":\\\"bild/ä\\\"}\\nBÖDY\",\"type\":\"\"}}]",
-      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"CkLDlkRZ\",\"size\":{\"num\":\"6\"},\"text\":\"\\nBÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"file\",\"mime\":\"bild/ä\",\"origin\":\"direct\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
+      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"QsOWRFk=\",\"size\":{\"num\":\"5\"},\"text\":\"BÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"file\",\"mime\":\"bild/ä\",\"origin\":\"direct\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
       "fn": "write",
       "name": "write direct: an envelope, non-ASCII MIME null",
       "ret": "null",
@@ -2043,7 +2043,7 @@
     },
     {
       "args": "[\"space\",{\"id\":\"cm-w\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"blob\":{\"b64\":\"QVJFR08tUkFXMQp7Im1pbWUiOiJiaWxkL8OkIn0KQsOWRFk=\",\"size\":{\"num\":\"35\"},\"text\":\"AREGO-RAW1\\n{\\\"mime\\\":\\\"bild/ä\\\"}\\nBÖDY\",\"type\":\"\"}}]",
-      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"CkLDlkRZ\",\"size\":{\"num\":\"6\"},\"text\":\"\\nBÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"file\",\"mime\":\"bild/ä\",\"origin\":\"space\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
+      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"QsOWRFk=\",\"size\":{\"num\":\"5\"},\"text\":\"BÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"file\",\"mime\":\"bild/ä\",\"origin\":\"space\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
       "fn": "write",
       "name": "write space: an envelope, non-ASCII MIME null",
       "ret": "null",
@@ -2051,7 +2051,7 @@
     },
     {
       "args": "[\"direct\",{\"id\":\"cm-w\",\"kind\":\"voice\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"blob\":{\"b64\":\"QVJFR08tUkFXMQp7Im1pbWUiOiJiaWxkL8OkIn0KQsOWRFk=\",\"size\":{\"num\":\"35\"},\"text\":\"AREGO-RAW1\\n{\\\"mime\\\":\\\"bild/ä\\\"}\\nBÖDY\",\"type\":\"\"}}]",
-      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"CkLDlkRZ\",\"size\":{\"num\":\"6\"},\"text\":\"\\nBÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"voice\",\"mime\":\"bild/ä\",\"origin\":\"direct\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
+      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"QsOWRFk=\",\"size\":{\"num\":\"5\"},\"text\":\"BÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"voice\",\"mime\":\"bild/ä\",\"origin\":\"direct\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
       "fn": "write",
       "name": "write direct: an envelope, non-ASCII MIME \"voice\"",
       "ret": "null",
@@ -2059,7 +2059,7 @@
     },
     {
       "args": "[\"space\",{\"id\":\"cm-w\",\"kind\":\"voice\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"blob\":{\"b64\":\"QVJFR08tUkFXMQp7Im1pbWUiOiJiaWxkL8OkIn0KQsOWRFk=\",\"size\":{\"num\":\"35\"},\"text\":\"AREGO-RAW1\\n{\\\"mime\\\":\\\"bild/ä\\\"}\\nBÖDY\",\"type\":\"\"}}]",
-      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"CkLDlkRZ\",\"size\":{\"num\":\"6\"},\"text\":\"\\nBÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"voice\",\"mime\":\"bild/ä\",\"origin\":\"space\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
+      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"QsOWRFk=\",\"size\":{\"num\":\"5\"},\"text\":\"BÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"voice\",\"mime\":\"bild/ä\",\"origin\":\"space\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
       "fn": "write",
       "name": "write space: an envelope, non-ASCII MIME \"voice\"",
       "ret": "null",
@@ -2067,7 +2067,7 @@
     },
     {
       "args": "[\"direct\",{\"id\":\"cm-w\",\"kind\":null,\"updatedAt\":\"2025-01-01T00:00:00.000Z\"},{\"blob\":{\"b64\":\"QVJFR08tUkFXMQp7Im1pbWUiOiJiaWxkL8OkIn0KQsOWRFk=\",\"size\":{\"num\":\"35\"},\"text\":\"AREGO-RAW1\\n{\\\"mime\\\":\\\"bild/ä\\\"}\\nBÖDY\",\"type\":\"\"}}]",
-      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"CkLDlkRZ\",\"size\":{\"num\":\"6\"},\"text\":\"\\nBÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"file\",\"mime\":\"bild/ä\",\"origin\":\"direct\",\"storedAt\":\"2025-01-01T00:00:00.000Z\"}]]",
+      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"QsOWRFk=\",\"size\":{\"num\":\"5\"},\"text\":\"BÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"file\",\"mime\":\"bild/ä\",\"origin\":\"direct\",\"storedAt\":\"2025-01-01T00:00:00.000Z\"}]]",
       "fn": "write",
       "name": "write direct: an envelope, non-ASCII MIME null",
       "ret": "null",
@@ -2075,7 +2075,7 @@
     },
     {
       "args": "[\"space\",{\"id\":\"cm-w\",\"kind\":null,\"updatedAt\":\"2025-01-01T00:00:00.000Z\"},{\"blob\":{\"b64\":\"QVJFR08tUkFXMQp7Im1pbWUiOiJiaWxkL8OkIn0KQsOWRFk=\",\"size\":{\"num\":\"35\"},\"text\":\"AREGO-RAW1\\n{\\\"mime\\\":\\\"bild/ä\\\"}\\nBÖDY\",\"type\":\"\"}}]",
-      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"CkLDlkRZ\",\"size\":{\"num\":\"6\"},\"text\":\"\\nBÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"file\",\"mime\":\"bild/ä\",\"origin\":\"space\",\"storedAt\":\"2025-01-01T00:00:00.000Z\"}]]",
+      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"QsOWRFk=\",\"size\":{\"num\":\"5\"},\"text\":\"BÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"file\",\"mime\":\"bild/ä\",\"origin\":\"space\",\"storedAt\":\"2025-01-01T00:00:00.000Z\"}]]",
       "fn": "write",
       "name": "write space: an envelope, non-ASCII MIME null",
       "ret": "null",
@@ -2083,7 +2083,7 @@
     },
     {
       "args": "[\"direct\",{\"id\":\"cm-w\",\"kind\":\"\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"blob\":{\"b64\":\"QVJFR08tUkFXMQp7Im1pbWUiOiJiaWxkL8OkIn0KQsOWRFk=\",\"size\":{\"num\":\"35\"},\"text\":\"AREGO-RAW1\\n{\\\"mime\\\":\\\"bild/ä\\\"}\\nBÖDY\",\"type\":\"\"}}]",
-      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"CkLDlkRZ\",\"size\":{\"num\":\"6\"},\"text\":\"\\nBÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"\",\"mime\":\"bild/ä\",\"origin\":\"direct\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
+      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"QsOWRFk=\",\"size\":{\"num\":\"5\"},\"text\":\"BÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"\",\"mime\":\"bild/ä\",\"origin\":\"direct\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
       "fn": "write",
       "name": "write direct: an envelope, non-ASCII MIME \"\"",
       "ret": "null",
@@ -2091,7 +2091,7 @@
     },
     {
       "args": "[\"space\",{\"id\":\"cm-w\",\"kind\":\"\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"blob\":{\"b64\":\"QVJFR08tUkFXMQp7Im1pbWUiOiJiaWxkL8OkIn0KQsOWRFk=\",\"size\":{\"num\":\"35\"},\"text\":\"AREGO-RAW1\\n{\\\"mime\\\":\\\"bild/ä\\\"}\\nBÖDY\",\"type\":\"\"}}]",
-      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"CkLDlkRZ\",\"size\":{\"num\":\"6\"},\"text\":\"\\nBÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"\",\"mime\":\"bild/ä\",\"origin\":\"space\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
+      "calls": "[[\"putBlob\",{\"blob\":{\"blob\":{\"b64\":\"QsOWRFk=\",\"size\":{\"num\":\"5\"},\"text\":\"BÖDY\",\"type\":\"\"}},\"id\":\"cm-w\",\"kind\":\"\",\"mime\":\"bild/ä\",\"origin\":\"space\",\"storedAt\":\"2026-10-21T12:00:00.000Z\"}]]",
       "fn": "write",
       "name": "write space: an envelope, non-ASCII MIME \"\"",
       "ret": "null",
@@ -2102,7 +2102,7 @@
       "calls": "[]",
       "fn": "rawRead",
       "name": "raw read: an envelope, non-ASCII MIME",
-      "ret": "{\"body\":{\"blob\":{\"b64\":\"CkLDlkRZ\",\"size\":{\"num\":\"6\"},\"text\":\"\\nBÖDY\",\"type\":\"\"}},\"mime\":\"bild/ä\"}",
+      "ret": "{\"body\":{\"blob\":{\"b64\":\"QsOWRFk=\",\"size\":{\"num\":\"5\"},\"text\":\"BÖDY\",\"type\":\"\"}},\"mime\":\"bild/ä\"}",
       "world": "{}"
     },
     {

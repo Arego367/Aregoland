@@ -12,17 +12,18 @@
 //!   all (`null` — never an empty shell that could overwrite the original);
 //! * **a write** (`rawRead`, `dataKind`, `kindForMime`): whether the bytes
 //!   fetched back are such a raw envelope (the head within its first 523
-//!   characters, a broken head gives the default MIME), where the body
-//!   starts, and the kind of a medium from its MIME or its DataURL head;
+//!   bytes, handed in one byte per character; a broken head gives the
+//!   default MIME), where the body starts (a byte offset, 5956), and the
+//!   kind of a medium from its MIME or its DataURL head;
 //! * **the view** (`view`): full original and/or preview at this device;
 //! * **the reduction to the preview** (`reduce`, `gate`, `freed`, 851ag/940):
 //!   nothing without this device's consent, the raw-bytes way and the
 //!   DataURL way, the `shouldMakePreview` gate, and the bytes freed —
 //!   `max(0, original − preview)`.
 //!
-//! The bytes never cross: the web sends the first characters of a probe or a
-//! DataURL, flags for what lies at a record, sizes as JavaScript's
-//! `String(n)`. The store, the sealing, the object addresses, the preview
+//! The bytes never cross: the web sends the first bytes of a probe or the
+//! first characters of a DataURL, flags for what lies at a record, sizes as
+//! JavaScript's `String(n)`. The store, the sealing, the object addresses, the preview
 //! making and the blobs stay on the web.
 
 use serde_json::{json, Map, Value};
@@ -79,12 +80,23 @@ pub fn raw_head(mime: &str) -> String {
 
 /// What `readRawHeader` reads from a probe: `None` when it is no raw
 /// envelope; else the MIME (any truthy value the head names, else the
-/// default) and the end of the head line in UTF-16 units.
+/// default) and the end of the head line as a BYTE offset into the blob.
+///
+/// The probe carries the blob's first bytes one per character (U+0000 to
+/// U+00FF, `String.fromCharCode` of each byte), so a character index here is
+/// a byte offset there — whatever the head holds: a non-ASCII MIME or a
+/// broken byte (5956; a decoded text counted UTF-16 units and cut the body
+/// too early). The head line itself is decoded as UTF-8 here, a broken
+/// sequence becoming U+FFFD, as the web's `TextDecoder` does.
 pub fn raw_read(probe: &str) -> Option<(Value, usize)> {
     let rest = probe.strip_prefix(RAW_MAGIC)?;
-    let at = rest.find('\n')?;
-    let end = RAW_MAGIC.len() + rest[..at].encode_utf16().count();
-    let mime = crate::js::parse(&rest[..at])
+    let line: Vec<u8> = rest.chars().take_while(|&c| c != '\n').map(|c| c as u32 as u8).collect();
+    if line.len() == rest.chars().count() {
+        return None;
+    }
+    let end = RAW_MAGIC.len() + line.len();
+    let head = String::from_utf8_lossy(&line);
+    let mime = crate::js::parse(&head)
         .and_then(|p| p.as_object().and_then(|o| o.get("mime")).cloned())
         .filter(|m| crate::js::truthy(Some(m)))
         .unwrap_or_else(|| json!(OCTET));
@@ -239,11 +251,15 @@ fn media(v: &Value) -> Result<Option<Media>, CoreError> {
     Ok(Some(Media { blob, mime: opt_text(o, "mime")?, data_url: flag(o, "dataUrl")?, preview: flag(o, "preview")? }))
 }
 
-/// The probe: `blob.slice(0, RAW_MAGIC.length + 512).text()` — every byte
-/// decodes to at most one UTF-16 unit, so a longer probe is none.
+/// The probe: the bytes of `blob.slice(0, RAW_MAGIC.length + 512)`, one
+/// character each (5956) — a character past U+00FF means decoded text was
+/// handed in, whose index would be no byte offset; a longer probe is none.
 fn probe(a: &Map<String, Value>) -> Result<String, CoreError> {
     let p = text(a, "probe")?;
-    if p.encode_utf16().count() > RAW_MAGIC.len() + HEAD_MAX {
+    if p.chars().any(|c| c as u32 > 0xFF) {
+        return Err(bad("the probe carries a character that is no byte".into()));
+    }
+    if p.chars().count() > RAW_MAGIC.len() + HEAD_MAX {
         return Err(bad("the probe is longer than the head may be".into()));
     }
     Ok(p)
