@@ -136,8 +136,6 @@
     "momentRevokeAria": "Оттегляне на този момент",
     "momentPhotoFailed": "Снимката не можа да бъде обработена.",
     "settings": {
-      "keepAllHint": "По подразбиране. Нищо не се изнася и не се смалява.",
-      "keepBothHint": "Което настъпи първо",
       "keepAge3m": "3 месеца"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · Една снимка",

@@ -136,8 +136,6 @@
     "momentRevokeAria": "Wycofaj ten moment",
     "momentPhotoFailed": "Nie udało się przetworzyć zdjęcia.",
     "settings": {
-      "keepAllHint": "Ustawienie domyślne. Nic nie jest przenoszone ani zmniejszane.",
-      "keepBothHint": "Co nastąpi wcześniej",
       "keepAge3m": "3 miesiące"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · Jedno zdjęcie",

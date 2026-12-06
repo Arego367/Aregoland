@@ -136,8 +136,6 @@
     "momentRevokeAria": "Povuci ovaj trenutak",
     "momentPhotoFailed": "Fotografija nije mogla biti obrađena.",
     "settings": {
-      "keepAllHint": "Zadana postavka. Ništa se ne premješta niti smanjuje.",
-      "keepBothHint": "Što nastupi prije",
       "keepAge3m": "3 mjeseca"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · {{count}} slika",

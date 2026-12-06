@@ -136,8 +136,6 @@
     "momentRevokeAria": "Atšaukti šią akimirką",
     "momentPhotoFailed": "Nepavyko apdoroti nuotraukos.",
     "settings": {
-      "keepAllHint": "Numatytoji nuostata. Niekas neperkeliama ir nesumažinama.",
-      "keepBothHint": "Kas įvyks anksčiau",
       "keepAge3m": "3 mėnesiai"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · {{count}} nuotrauka",

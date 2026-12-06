@@ -137,8 +137,6 @@
     "momentRevokeAria": "Peruuta tämä hetki",
     "momentPhotoFailed": "Kuvaa ei voitu käsitellä.",
     "settings": {
-      "keepAllHint": "Oletus. Mitään ei siirretä pois eikä pienennetä.",
-      "keepBothHint": "Kumpi tahansa tapahtuu ensin",
       "keepAge3m": "3 kuukautta"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · Yksi kuva",

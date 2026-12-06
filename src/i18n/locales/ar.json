@@ -137,8 +137,6 @@
     "momentRevokeAria": "سحب هذه اللحظة",
     "momentPhotoFailed": "تعذّرت معالجة الصورة.",
     "settings": {
-      "keepAllHint": "الإعداد الافتراضي. لا يُنقل شيء ولا يُصغَّر.",
-      "keepBothHint": "أيهما يحدث أولًا",
       "keepAge3m": "3 أشهر"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · صورة واحدة",

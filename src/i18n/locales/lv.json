@@ -136,8 +136,6 @@
     "momentRevokeAria": "Atsaukt šo mirkli",
     "momentPhotoFailed": "Foto neizdevās apstrādāt.",
     "settings": {
-      "keepAllHint": "Noklusējums. Nekas netiek pārvietots vai samazināts.",
-      "keepBothHint": "Kas notiek pirmais",
       "keepAge3m": "3 mēneši"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · {{count}} attēls",

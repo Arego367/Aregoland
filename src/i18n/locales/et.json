@@ -137,8 +137,6 @@
     "momentRevokeAria": "Võta see hetk tagasi",
     "momentPhotoFailed": "Fotot ei õnnestunud töödelda.",
     "settings": {
-      "keepAllHint": "Vaikimisi. Midagi ei teisaldata ega vähendata.",
-      "keepBothHint": "See, mis juhtub varem",
       "keepAge3m": "3 kuud"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · Üks pilt",

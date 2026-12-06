@@ -136,8 +136,6 @@
     "momentRevokeAria": "Stiahnuť tento moment",
     "momentPhotoFailed": "Fotku sa nepodarilo spracovať.",
     "settings": {
-      "keepAllHint": "Predvolené nastavenie. Nič sa nepresúva ani nezmenšuje.",
-      "keepBothHint": "Čo nastane skôr",
       "keepAge3m": "3 mesiace"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · Jeden obrázok",

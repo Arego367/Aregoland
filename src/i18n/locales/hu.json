@@ -137,8 +137,6 @@
     "momentRevokeAria": "Ennek a pillanatnak a visszavonása",
     "momentPhotoFailed": "A fotót nem sikerült feldolgozni.",
     "settings": {
-      "keepAllHint": "Alapbeállítás. Semmi sem kerül át máshová, és semmi sem lesz kisebb.",
-      "keepBothHint": "Amelyik előbb bekövetkezik",
       "keepAge3m": "3 hónap"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · Egy kép",

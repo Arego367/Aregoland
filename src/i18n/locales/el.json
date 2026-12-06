@@ -137,8 +137,6 @@
     "momentRevokeAria": "Απόσυρση αυτής της στιγμής",
     "momentPhotoFailed": "Δεν ήταν δυνατή η επεξεργασία της φωτογραφίας.",
     "settings": {
-      "keepAllHint": "Προεπιλογή. Τίποτα δεν μεταφέρεται αλλού ούτε μικραίνει.",
-      "keepBothHint": "Ό,τι συμβεί πρώτο",
       "keepAge3m": "3 μήνες"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · Μία εικόνα",

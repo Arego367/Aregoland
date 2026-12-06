@@ -157,8 +157,6 @@
     "momentRevokeAria": "Retrage acest moment",
     "momentPhotoFailed": "Poza nu a putut fi procesată.",
     "settings": {
-      "keepAllHint": "Implicit. Nimic nu este mutat sau micșorat.",
-      "keepBothHint": "Ce se întâmplă mai întâi",
       "keepAge3m": "3 luni"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · O imagine",
@@ -2198,7 +2196,6 @@
     "layerColorReset": "Resetează la culoarea Spațiului",
     "requestCalendar": "Solicită calendarul",
     "invitees": "Invitați",
-    "inviteeRemove": "Elimină {{name}} din invitați",
     "yourResponse": "Răspunsul tău",
     "eventRevokedDeletedTitle": "Șters de creator",
     "eventRevokedDeletedBody": "Cine a creat evenimentul l-a șters. Poți să îl păstrezi — devine atunci al tău — sau să îl ștergi.",

@@ -137,8 +137,6 @@
     "momentRevokeAria": "Retirar este momento",
     "momentPhotoFailed": "Não foi possível processar a foto.",
     "settings": {
-      "keepAllHint": "Predefinição. Nada é transferido nem reduzido.",
-      "keepBothHint": "O que acontecer primeiro",
       "keepAge3m": "3 meses"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · {{count}} imagem",

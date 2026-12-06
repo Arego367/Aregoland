@@ -136,8 +136,6 @@
     "momentRevokeAria": "Træk dette øjeblik tilbage",
     "momentPhotoFailed": "Fotoet kunne ikke behandles.",
     "settings": {
-      "keepAllHint": "Standard. Intet flyttes ud eller gøres mindre.",
-      "keepBothHint": "Det, der sker først",
       "keepAge3m": "3 måneder"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · Ét billede",

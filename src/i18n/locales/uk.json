@@ -136,8 +136,6 @@
     "momentRevokeAria": "Відкликати цей момент",
     "momentPhotoFailed": "Не вдалося обробити фото.",
     "settings": {
-      "keepAllHint": "За замовчуванням. Нічого не виноситься й не зменшується.",
-      "keepBothHint": "Що настане раніше",
       "keepAge3m": "3 місяці"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · {{count}} фото",

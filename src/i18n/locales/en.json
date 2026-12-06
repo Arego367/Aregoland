@@ -145,8 +145,6 @@
     "momentRevokeAria": "Take back this moment",
     "momentPhotoFailed": "The photo could not be processed.",
     "settings": {
-      "keepAllHint": "Default. Nothing is moved out or made smaller.",
-      "keepBothHint": "Whichever comes first",
       "keepAge3m": "3 months"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · One picture",

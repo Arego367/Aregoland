@@ -136,8 +136,6 @@
     "momentRevokeAria": "Dit moment intrekken",
     "momentPhotoFailed": "De foto kon niet worden verwerkt.",
     "settings": {
-      "keepAllHint": "Standaard. Niets wordt verplaatst of verkleind.",
-      "keepBothHint": "Wat het eerst gebeurt",
       "keepAge3m": "3 maanden"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · Eén afbeelding",

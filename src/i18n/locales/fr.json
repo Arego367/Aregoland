@@ -137,8 +137,6 @@
     "momentRevokeAria": "Retirer ce moment",
     "momentPhotoFailed": "La photo n'a pas pu être traitée.",
     "settings": {
-      "keepAllHint": "Par défaut. Rien n’est déplacé ni réduit.",
-      "keepBothHint": "Ce qui arrive en premier",
       "keepAge3m": "3 mois"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · {{count}} image",

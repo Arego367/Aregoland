@@ -241,12 +241,22 @@ ok(codeFunde.length === 0, `fest eingebauter Text hält P15 — gefunden: ${code
 const sprachen = readdirSync(path.join(root, "src/i18n/locales")).filter((f) => f.endsWith(".json") && f !== "de.json");
 ok(sprachen.length === 26, `26 Übersetzungen gefunden (${sprachen.length}) — sonst greift der Scan zu kurz`);
 
+// Plural forms are one unit (src/i18n/locale-complete.ts): Czech, Polish,
+// Russian … need `_two`/`_few`/`_many`, which German never has. Such a form
+// is the translation of the German text of the same base key (6022), so it
+// counts as having a German original when de.json holds ANY form of that base.
+const ZAHLFORM = /_(zero|one|two|few|many|other)$/;
+const deBasen = new Set([...de.keys()].map((k) => k.replace(ZAHLFORM, "")));
+const hatOriginal = (pfad) => de.has(pfad) || (ZAHLFORM.test(pfad) && deBasen.has(pfad.replace(ZAHLFORM, "")));
+ok(!hatOriginal("spaces.bookingFreeSlots_few_x") && hatOriginal("spaces.bookingFreeSlots_few") && !hatOriginal("spaces.noSuchKey_few"),
+  "plural forms count only for a German base key");
+
 const fremd = [];
 const uebersetzungen = new Map();
 for (const datei of sprachen) {
   const m = ladeSprache(datei);
   uebersetzungen.set(datei, m);
-  for (const pfad of m.keys()) if (!de.has(pfad)) fremd.push(`${datei}: ${pfad}`);
+  for (const pfad of m.keys()) if (!hatOriginal(pfad)) fremd.push(`${datei}: ${pfad}`);
 }
 ok(fremd.length === 0, `kein Sprachbündel trägt einen Schlüssel ohne deutsches Original — gefunden: ${fremd.slice(0, 8).join(" | ") || "nichts"}${fremd.length > 8 ? ` (+${fremd.length - 8})` : ""}`);
 

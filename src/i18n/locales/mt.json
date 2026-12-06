@@ -137,8 +137,6 @@
     "momentRevokeAria": "Irtira dan il-mument",
     "momentPhotoFailed": "Ir-ritratt ma setax jiġi pproċessat.",
     "settings": {
-      "keepAllHint": "Default. Xejn ma jitneħħa jew isir iżgħar.",
-      "keepBothHint": "Dak li jiġri l-ewwel",
       "keepAge3m": "3 xhur"
     },
     "onThisDaySubtitle_one": "{{date}} · {{years}} · Stampa waħda",
