@@ -26525,6 +26525,10 @@
             "st": "reihe"
           },
           {
+            "id": "chat.incoming-transfer",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -27562,6 +27566,10 @@
           },
           {
             "id": "connection.module-gear",
+            "st": "reihe"
+          },
+          {
+            "id": "chat.incoming-transfer",
             "st": "reihe"
           },
           {
@@ -28642,6 +28650,10 @@
             "st": "reihe"
           },
           {
+            "id": "chat.incoming-transfer",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -29683,6 +29695,10 @@
             "st": "reihe"
           },
           {
+            "id": "chat.incoming-transfer",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -30707,6 +30723,10 @@
           },
           {
             "id": "connection.module-gear",
+            "st": "reihe"
+          },
+          {
+            "id": "chat.incoming-transfer",
             "st": "reihe"
           },
           {
@@ -31165,6 +31185,7 @@
           "connection.column-frame",
           "connection.module-gear",
           "chat.background-fetch",
+          "chat.incoming-transfer",
           "media.moment-video-cellular",
           "media.moment-audio",
           "media.moment-comment-emoji",
@@ -31371,6 +31392,7 @@
           "connection.column-frame",
           "connection.module-gear",
           "chat.background-fetch",
+          "chat.incoming-transfer",
           "media.moment-video-cellular",
           "media.moment-audio",
           "media.moment-comment-emoji",
@@ -31584,6 +31606,7 @@
           "chat.text",
           "chat.read-mark",
           "chat.background-fetch",
+          "chat.incoming-transfer",
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
@@ -31803,6 +31826,7 @@
           "chat.text",
           "chat.read-mark",
           "chat.background-fetch",
+          "chat.incoming-transfer",
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
@@ -32035,6 +32059,7 @@
           "chat.text",
           "chat.read-mark",
           "chat.background-fetch",
+          "chat.incoming-transfer",
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
@@ -35614,6 +35639,21 @@
         "sign",
         "wake",
         "nest"
+      ]
+    },
+    {
+      "category": "chat",
+      "id": "chat.incoming-transfer",
+      "needs": [],
+      "sections": [
+        "0.1.111"
+      ],
+      "steps": [
+        "kind",
+        "running",
+        "stalled",
+        "second-head",
+        "end"
       ]
     },
     {

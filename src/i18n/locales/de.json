@@ -10414,6 +10414,16 @@
             "wake": "Ein Weckruf erreicht die Seite",
             "nest": "Ein Weckruf holt die Post aus der Box"
           }
+        },
+        "incoming-transfer": {
+          "title": "Datei unterwegs im Chat",
+          "steps": {
+            "kind": "Die Art der Datei wird erkannt",
+            "running": "Die Blase zeigt, wie viel angekommen ist",
+            "stalled": "Nach 20 Sekunden ohne Stück steht „Angehalten“",
+            "second-head": "Dieselbe Datei von einem zweiten Gerät bleibt eine Blase",
+            "end": "Nach der Übergabe verschwindet die Blase"
+          }
         }
       },
       "media": {
