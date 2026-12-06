@@ -3083,7 +3083,7 @@ export default function CalendarScreen({
     onCircleCreateDone?.();
   }, [dayTaskPageOpen, detailEvent, showForm, onCircleCreateDone]);
   // 5812: the appointment is a page too (0.1.124) — the screen under it goes inert.
-  const pageOver = showForm || showNewTask || showNewList || dayTaskPageOpen || !!detailEvent || dayWeekPlanOpen;
+  const pageOver = showForm || showNewTask || showNewList || dayTaskPageOpen || !!detailEvent || dayWeekPlanOpen || showDatePicker;
   // Die Dialoge der Tagesansicht meldet DayView selbst (2944b #14).
   const dayDialogOpenRef = useRef(false);
   const handleDayDialogOpenChange = useCallback((open: boolean) => { dayDialogOpenRef.current = open; }, []);
@@ -3644,6 +3644,8 @@ export default function CalendarScreen({
         onPick={jumpToDate}
         ariaLabel={t('calendar.pickDateTitle')}
         pickMonth={view === "month"}
+        // 5812as (0.1.124): Alltag's „Datum wählen" is a page of its own.
+        page={{ onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }}
       />
 
       {/* Konflikt-Pille (Welle D / 1080b) — über dem Tagesraster */}

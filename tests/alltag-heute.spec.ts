@@ -208,7 +208,7 @@ test('Alltag-Zeile: eine Zeile ab 320 px, Datum wächst mit dem Platz, Datum öf
 
   // Ein Tipp aufs Datum öffnet die Datumswahl.
   await datum.click();
-  await expect(page.getByRole('dialog', { name: 'Datum wählen' })).toBeVisible();
+  await expect(page.locator('[data-date-page]') /* 5812as: a page (0.1.124) */).toBeVisible();
 });
 
 /**
@@ -225,7 +225,7 @@ test('Monat: das Datum öffnet die Monatswahl, ein Monat wird gewählt', async (
   await tabs.getByRole('tab', { name: 'Monat', exact: true }).click();
   await leiste(page).locator('[data-bar-date]').click();
 
-  const blatt = page.getByRole('dialog', { name: 'Datum wählen' });
+  const blatt = page.locator('[data-date-page]') /* 5812as: a page (0.1.124) */;
   await expect(blatt).toBeVisible();
   const jahr = new Date().getFullYear();
   const gruppe = blatt.getByRole('group', { name: 'Monat wählen' });
@@ -268,5 +268,5 @@ test('Monat: das Datum öffnet die Monatswahl, ein Monat wird gewählt', async (
   // „Tag" behält die Tage.
   await tabs.getByRole('tab', { name: 'Tag', exact: true }).click();
   await leiste(page).locator('[data-bar-date]').click();
-  await expect(page.getByRole('dialog', { name: 'Datum wählen' }).getByRole('grid')).toBeVisible();
+  await expect(page.locator('[data-date-page]') /* 5812as: a page (0.1.124) */.getByRole('grid')).toBeVisible();
 });

@@ -207,6 +207,7 @@
     "pickYearOf": "{{month}} – Jahr wählen",
     "previousYear": "Voriges Jahr",
     "nextYear": "Nächstes Jahr",
+    "pickDay": "Tag wählen",
     "pickMonth": "Monat wählen",
     "typeYear": "Oder Jahr eingeben",
     "typeYearPlaceholder": "z. B. 1500",

@@ -7,6 +7,9 @@ import { cn } from "./ui/utils";
 import LiveRegion from "./LiveRegion";
 import { getMonthGrid, localDate, pickerStart, toDateStr, YEAR_PICKER_START, YEAR_PICKER_END, YEARS_PER_PAGE, yearPageStart } from "@/app/lib/calendar-grid";
 import NumberField from "./NumberField";
+import { createPortal } from "react-dom";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import { PageBar } from "./PageBar";
 
 // Die beiden eigenen Auswähler des Eingabefelds (`0 App Module.md` 0.1.37).
 // Sie ersetzen die Auswähler, die `<input type="date">`/`type="time"` vom
@@ -84,6 +87,11 @@ interface DatePickerSheetProps {
    * (clamped to its end).
    */
   pickMonth?: boolean;
+  /**
+   * 5812as: show it as a page of its own (0.1.124) — Alltag's „Datum wählen".
+   * Carries the one header's account menu (0.1.1).
+   */
+  page?: { onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void };
 }
 
 /** The twelve month names of a locale, long („Januar") or short („Jan."). */
@@ -100,7 +108,7 @@ export const PICKER_WEEK_ROWS = 6;
  * erwartet: Pfeile ± 1 Tag / ± 1 Woche, Bild auf/ab ± 1 Monat, Pos1/Ende an den
  * Wochenrand, Eingabe/Leertaste wählt.
  */
-export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickMonth = false }: DatePickerSheetProps) {
+export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickMonth = false, page }: DatePickerSheetProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const today = useMemo(() => new Date(), []);
@@ -228,8 +236,8 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickM
 
   const navCls = NAV_BUTTON_CLASS;
 
-  return (
-    <AdaptiveSheet open={open} onClose={onClose} size="sm" padding="compact" ariaLabel={ariaLabel}>
+  const inner = (
+    <>
       <div className="flex items-center gap-1 mb-3">
         <button
           type="button"
@@ -243,7 +251,7 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickM
         {/* Der Name des Blattes ist sein Zweck, nicht der gerade gezeigte Monat
             — sonst hieße derselbe Dialog jeden Monat anders. Der Monat steht
             sichtbar daneben und wird beim Blättern angesagt (`aria-live`). */}
-        <DialogTitle className="sr-only">{ariaLabel}</DialogTitle>
+        {!page && <DialogTitle className="sr-only">{ariaLabel}</DialogTitle>}
         {/* live-region-ok: the title swaps with the view the person picked; paging changes the text inside the standing one. */}
         {mode === "days" ? (
           // The month title is the door to the year view (3300b) — a real
@@ -283,15 +291,18 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickM
         >
           <ChevronRight size={20} aria-hidden="true" className="rtl-mirror" />
         </button>
-        <DialogClose asChild>
-          <button
-            type="button"
-            aria-label={t("common.close")}
-            className={navCls}
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
-        </DialogClose>
+        {/* 5812as: on the page, back closes — no X. */}
+        {!page && (
+          <DialogClose asChild>
+            <button
+              type="button"
+              aria-label={t("common.close")}
+              className={navCls}
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          </DialogClose>
+        )}
       </div>
 
       {mode === "months" ? (
@@ -327,11 +338,13 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickM
               );
             })}
           </div>
+          {!page && (
           <div className="mt-3">
             <Button variant="secondary" size="sm" block onClick={() => pick(new Date())}>
               {t("common.today")}
             </Button>
           </div>
+          )}
         </div>
       ) : mode === "years" ? (
         <div>
@@ -438,13 +451,46 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickM
         ))}
       </div>
 
+      {!page && (
       <div className="mt-3">
         <Button variant="secondary" size="sm" block onClick={() => pick(new Date())}>
           {t("common.today")}
         </Button>
       </div>
+      )}
       </>
       )}
+    </>
+  );
+  // 5812as (0 App Module 0.1.124): as Alltag's „Datum wählen" the picker is a
+  // page — the one header with its name (back closes), the heading „Tag
+  // wählen" (Monat wählen / Jahr wählen in those views) over one card with the
+  // month row and the grid, „Heute" the main action in the bottom bar.
+  if (page) {
+    if (!open) return null;
+    return createPortal(
+      <div className="inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges" data-date-page="">
+        <AppHeader title={ariaLabel} onBack={onClose} onOpenProfile={page.onOpenProfile} onOpenQRCode={page.onOpenQRCode} onOpenSettings={page.onOpenSettings} onOpenHelp={page.onOpenHelp} />
+        <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+          <section className="max-w-lg mx-auto">
+            <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">
+              {mode === "years" ? t("common.pickYear") : mode === "months" ? t("common.pickMonth") : t("common.pickDay")}
+            </h3>
+            <div className="bg-surface rounded-2xl border border-line p-3">{inner}</div>
+          </section>
+        </div>
+        <PageBar>
+          <Button block className="font-bold" onClick={() => pick(new Date())}>
+            {t("common.today")}
+          </Button>
+        </PageBar>
+      </div>,
+      document.body,
+    );
+  }
+  return (
+    <AdaptiveSheet open={open} onClose={onClose} size="sm" padding="compact" ariaLabel={ariaLabel}>
+      {inner}
     </AdaptiveSheet>
   );
 }
