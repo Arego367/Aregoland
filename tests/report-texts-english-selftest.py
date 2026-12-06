@@ -102,6 +102,27 @@ def umlaut_words():
 
 # ── Extraction ───────────────────────────────────────────────────────────────
 
+def is_environ(node):
+    """`os.environ` (or a bare `environ` imported from os)."""
+    return ((isinstance(node, ast.Attribute) and node.attr == "environ")
+            or (isinstance(node, ast.Name) and node.id == "environ"))
+
+
+def env_name_args(node):
+    """The variable-name constants of one environment lookup: the first
+    argument of `os.environ.get/pop/setdefault(…)` and `os.getenv(…)`, or the
+    subscript of `os.environ[…]`."""
+    if isinstance(node, ast.Call) and node.args:
+        f = node.func
+        if ((isinstance(f, ast.Attribute) and f.attr in ("get", "pop", "setdefault") and is_environ(f.value))
+                or (isinstance(f, ast.Attribute) and f.attr == "getenv")
+                or (isinstance(f, ast.Name) and f.id == "getenv")):
+            return [node.args[0]]
+    if isinstance(node, ast.Subscript) and is_environ(node.value):
+        return [node.slice]
+    return []
+
+
 def strings_in(node):
     """All string constants below an AST node, in source order — without
     docstrings (they are code comments) and without bare identifiers such as
@@ -120,9 +141,14 @@ def strings_in(node):
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
                 and isinstance(n.func.value, ast.Name) and n.func.value.id == "re"
                 for arg in n.args[:1] for a in ast.walk(arg)}
+    # An environment variable name (`os.environ.get("GEPRUEFT")`,
+    # `os.getenv(…)`, `os.environ["…"]`) is a name the workflow hands over —
+    # code, not ticket text (6004: it read "GEPRUEFT" as German prose).
+    env_names = {id(a) for n in ast.walk(node) for a in env_name_args(n)}
     found = [n for n in ast.walk(node)
              if isinstance(n, ast.Constant) and isinstance(n.value, str)
              and id(n) not in docstrings and id(n) not in patterns and id(n) not in keys
+             and id(n) not in env_names
              and not IDENTIFIER.match(n.value)]
     found.sort(key=lambda n: (n.lineno, n.col_offset))
     return "\n".join(n.value for n in found)
@@ -240,6 +266,14 @@ def main():
     check("rule stays quiet on English",
           german("The deploy was stopped: the gate is red, so nothing went out. "
                  "Please fix and push again; `backup-secrets.sh pruefen` stays.", proper, ui) == [])
+
+    # Sanity: an environment variable name is code, never ticket text — but
+    # the text around it still is (6004).
+    env_probe = strings_in(ast.parse(
+        "t = 'Tested: ' + os.environ.get('GEPRUEFT', '') + os.getenv('WAECHTER', '')"
+        " + os.environ['PRUEFUNG']\nu = 'Der Lauf'"))
+    check("environment variable names are not ticket text",
+          german(env_probe, proper, ui) == ["Der"], repr(env_probe))
 
     sites = report_sites()
     check("report sites found", len(sites) >= 8, f"({len(sites)})")
