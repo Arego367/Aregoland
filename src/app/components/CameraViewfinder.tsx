@@ -16,6 +16,7 @@ import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useOverlayLayer } from "@/app/components/ui/overlay";
 import { useTranslation } from "@/i18n/react";
 import type { CameraMode } from "@/app/lib/camera-capture";
+import LiveRegion from "./LiveRegion";
 
 export interface CameraViewfinderProps {
   open: boolean;
@@ -75,14 +76,18 @@ export default function CameraViewfinder({ open, stream, mode, recording = false
           className="inset-visible z-50 bg-black flex flex-col items-center justify-center"
           data-camera-viewfinder={mode}
         >
-          {mode === "video" && recording && (
-            <div className="absolute top-4 inset-x-0 flex justify-center z-10 pointer-events-none" role="status">
+          {/* 5969: the region stands from the viewfinder's first frame, so
+              „recording" is announced when it starts (0.1.64). The ticking
+              clock is hidden from the reader — inside a status it would be
+              read out every second. */}
+          <LiveRegion tone="polite" className="absolute top-4 inset-x-0 flex justify-center z-10 pointer-events-none">
+            {mode === "video" && recording && (
               <span className="flex items-center gap-2 bg-danger text-danger-fg rounded-full px-3 py-1.5 text-sm font-mono">
                 <span className="w-2 h-2 rounded-full bg-white animate-pulse" aria-hidden="true" />
-                {clock(seconds)} · {t("chat.recording.running")}
+                <span aria-hidden="true">{clock(seconds)} · </span>{t("chat.recording.running")}
               </span>
-            </div>
-          )}
+            )}
+          </LiveRegion>
           <button
             type="button"
             data-device-back

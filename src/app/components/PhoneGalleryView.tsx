@@ -32,6 +32,7 @@ import { ensureMediaPermission, getLastMediaAccessMode, MEDIA_ACCESS_CHANGED_EVE
 import ReadingPlaceholder from '@/app/components/ReadingPlaceholder';
 import { useReadPhase } from '@/app/hooks/use-read-phase';
 import { placeholderCount, rememberedRows, rememberRows } from '@/app/lib/list-shape';
+import LiveRegion from './LiveRegion';
 
 export interface PhoneGalleryHeaderNav {
   onOpenProfile: () => void;
@@ -273,6 +274,7 @@ export default function PhoneGalleryView(props: PhoneGalleryViewProps) {
         )}
 
         {/* 4433ae (0.1.116): the phone's own photos are read — nothing for 150 ms, then grey tiles, after 10 s the notice. */}
+        {/* live-region-ok: the placeholder enters grey and silent; its late notice comes later inside its own standing root (ReadingPlaceholder, 5969). */}
         {state === 'loading' && readPhase !== 'idle' && (
           <ReadingPlaceholder phase={readPhase} shape="tiles" count={placeholderTiles} gridClassName={GALLERY_GRID} />
         )}
@@ -304,9 +306,11 @@ export default function PhoneGalleryView(props: PhoneGalleryViewProps) {
           <p className="text-center text-fg-muted py-12 text-sm">{t('cloud.phoneGallery.empty')}</p>
         )}
 
-        {loadError && state !== 'loading' && (
-          <p role="alert" className="text-sm text-danger py-2">{failedText}</p>
-        )}
+        <LiveRegion tone="assertive">
+          {loadError && state !== 'loading' && (
+            <p className="text-sm text-danger py-2">{failedText}</p>
+          )}
+        </LiveRegion>
 
         {state === 'list' && (
           <CloudFolderGalleryView

@@ -30,7 +30,6 @@ import AddEntryButton from "../AddEntryButton";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
 import InlineError from "../InlineError";
-import LiveRegion from "../LiveRegion";
 import NoticeBox from "../NoticeBox";
 import SectionTile from "../SectionTile";
 import SelectField from "../SelectField";
@@ -204,9 +203,7 @@ export default function NestGuestsCard({ nestUrl, formatStorage }: { nestUrl: st
                 ? t("cloud.nestPage.guestEndInvited", { name: ending.name })
                 : t("cloud.nestPage.guestEndActive", { name: ending.name })}
             </p>
-            <LiveRegion tone="assertive">
-              {endFailed && <InlineError>{t("cloud.nestPage.relaySaveFailed")}</InlineError>}
-            </LiveRegion>
+            <InlineError>{endFailed ? t("cloud.nestPage.relaySaveFailed") : null}</InlineError>
             <div className="flex gap-2">
               <Button variant="secondary" className="flex-1" onClick={() => setEnding(null)} disabled={endBusy}>{t("common.cancel")}</Button>
               <Button variant="danger" className="flex-1" onClick={endPlace} disabled={endBusy} aria-busy={endBusy}>
@@ -239,9 +236,7 @@ export default function NestGuestsCard({ nestUrl, formatStorage }: { nestUrl: st
                 {chosen.child && <NoticeBox tone="info">{t("cloud.nestPage.inviteChild", { name: chosen.name })}</NoticeBox>}
               </>
             )}
-            <LiveRegion tone="assertive">
-              {sendFailed && <InlineError>{t(sendFailed)}</InlineError>}
-            </LiveRegion>
+            <InlineError>{sendFailed ? t(sendFailed) : null}</InlineError>
             <div className="flex gap-2">
               <Button variant="secondary" className="flex-1" onClick={closeForm} disabled={sending}>{t("common.cancel")}</Button>
               <Button className="flex-1" onClick={send} disabled={!canSend} aria-busy={sending}>{t("cloud.nestPage.inviteSend")}</Button>
@@ -260,9 +255,7 @@ export default function NestGuestsCard({ nestUrl, formatStorage }: { nestUrl: st
               />
               <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.guestsMaxHint", { max: view.ceiling })}</p>
             </div>
-            <LiveRegion tone="assertive">
-              {maxFailed && <InlineError>{t("cloud.nestPage.relaySaveFailed")}</InlineError>}
-            </LiveRegion>
+            <InlineError>{maxFailed ? t("cloud.nestPage.relaySaveFailed") : null}</InlineError>
             {/* 5354p (Aras Q1342/Q1345): no seat free → a clear notice where the button stood, nobody has to go. */}
             {slot === "button" && <AddEntryButton label={t("cloud.nestPage.guestInvite")} onClick={openForm} />}
             {slot === "full" && <NoticeBox tone="accent">{t("cloud.nestPage.guestsFull", { max: view.guestsMax })}</NoticeBox>}

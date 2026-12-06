@@ -21,6 +21,7 @@ import { loadIdentity } from '@/app/auth/identity';
 import { loadCloudFileBlob } from '@/app/lib/cloud-file-io';
 import { formatBytes } from '@/app/lib/storage-limit';
 import type { PhoneGalleryHeaderNav } from '@/app/components/PhoneGalleryView';
+import LiveRegion from './LiveRegion';
 
 interface Crumb { id: string | null; name: string }
 
@@ -110,6 +111,7 @@ export default function CloudPickerPage({ nav, onSend, onCancel }: CloudPickerPa
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <p className="text-sm text-fg-muted mb-3">{t('cloud.picker.shareHint')}</p>
+        {/* live-region-ok: the loading line takes the place of the whole folder view when a folder opens; it is no notice added to a standing page. */}
         {loading ? (
           <div className="flex items-center justify-center py-8 gap-2 text-fg-muted" role="status">
             <Loader2 size={18} className="animate-spin" aria-hidden="true" />
@@ -163,7 +165,9 @@ export default function CloudPickerPage({ nav, onSend, onCancel }: CloudPickerPa
             })}
           </ul>
         )}
-        {error && <p role="alert" className="text-sm text-danger py-2">{error}</p>}
+        <LiveRegion tone="assertive">
+          {error && <p className="text-sm text-danger py-2">{error}</p>}
+        </LiveRegion>
       </div>
       <div className="border-t border-line bg-background px-4 py-3 flex items-center gap-3">
         <span className="flex-1 text-sm text-fg-muted" aria-live="polite">{hint}</span>

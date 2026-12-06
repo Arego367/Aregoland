@@ -115,15 +115,15 @@ export default function NestInviteGuestView() {
     setView(read());
   };
 
-  if (!view.offers.length && !view.childNotices.length && !accepted) {
-    // The announce region stays mounted so the notice is read when it comes (0.1.64).
-    return <LiveRegion tone="polite">{null}</LiveRegion>;
-  }
-
+  // 5969: ONE root in every state (0.1.64, Bauform B). An early return of a
+  // bare LiveRegion beside this <div> swapped the node when the first offer
+  // came, and the „accepted" region inside was mounted anew. Empty, the root
+  // only drops its spacing; the region below stands from the first render.
+  const empty = !view.offers.length && !view.childNotices.length && !accepted;
   const name = open ? nameOf(open) : "";
 
   return (
-    <div className="mb-4 space-y-3" data-nest-invite-guest="">
+    <div className={empty ? undefined : "mb-4 space-y-3"} data-nest-invite-guest="">
       {view.childNotices.map((h) => (
         <NoticeBox key={`child-${h.id}`} tone="info" className="space-y-2">
           <p>{t("cloud.nestInvite.childNotice", { name: nameOf(h) })}</p>

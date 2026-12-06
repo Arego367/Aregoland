@@ -12,6 +12,7 @@ import { RefreshCw } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import NoticeBox from "./NoticeBox";
 import Button from "./Button";
+import LiveRegion from "./LiveRegion";
 import type { ReadPhase } from "@/app/hooks/use-read-phase";
 
 /** Name widths and second-line widths, varying per row (the sheet's rhythm). */
@@ -32,10 +33,22 @@ export interface ReadingPlaceholderProps {
 }
 
 export default function ReadingPlaceholder({ phase, shape, count, gridClassName }: ReadingPlaceholderProps) {
+  // 5969: ONE standing root over both phases (0.1.64, Bauform B). The grey
+  // shapes come first and the late notice replaces them in place — a root
+  // that only carried `role="status"` in the late branch kept the node and
+  // gained the role with the text (Bauform C), so the notice stayed silent.
+  return (
+    <LiveRegion tone="polite">
+      <PlaceholderBody phase={phase} shape={shape} count={count} gridClassName={gridClassName} />
+    </LiveRegion>
+  );
+}
+
+function PlaceholderBody({ phase, shape, count, gridClassName }: ReadingPlaceholderProps) {
   const { t } = useTranslation();
   if (phase === "late") {
     return (
-      <div role="status" aria-live="polite" className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         <NoticeBox tone="warning" icon={<RefreshCw size={18} />}>
           <div className="flex flex-col gap-1">
             <span className="font-semibold">{t("common.readingLateTitle")}</span>

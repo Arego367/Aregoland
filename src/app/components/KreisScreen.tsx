@@ -7648,6 +7648,7 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment, openAt }: 
             </>
           ) : all.length === 0 ? (
             archived === null
+              // live-region-ok: the placeholder enters grey and silent; its late notice comes later inside its own standing root (ReadingPlaceholder, 5969).
               ? readPhase === "idle" ? null : <ReadingPlaceholder phase={readPhase} shape="tiles" count={placeholderTiles} gridClassName={`grid gap-3 ${periodCols === 2 ? "grid-cols-2" : "grid-cols-3"}`} />
               : <p className="text-sm text-fg-muted">{t("kreis.momentsEmpty")}</p>
           ) : (

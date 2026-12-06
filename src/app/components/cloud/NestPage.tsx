@@ -1035,7 +1035,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                     </div>
                   </>
                 )}
-                {relayFailed && <InlineError>{t("cloud.nestPage.relaySaveFailed")}</InlineError>}
+                <InlineError>{relayFailed ? t("cloud.nestPage.relaySaveFailed") : null}</InlineError>
                 {relay.showAddress && (
                   <p className="text-xs text-fg-muted px-1">
                     {settings.relay.publicIp
@@ -1221,9 +1221,7 @@ function NestFolderCard({ nestUrl }: { nestUrl: string }) {
         )}
         {/* 4237y: the system dialog and its answer take seconds (tester 4237x: ~6 s) — the button says it works. */}
         <AddEntryButton label={t("cloud.nestPage.folderAdd")} onClick={add} disabled={adding} aria-busy={adding} icon={adding ? SpinningLoader : undefined} />
-        <LiveRegion tone="assertive">
-          {addError && <InlineError>{addError}</InlineError>}
-        </LiveRegion>
+        <InlineError>{addError}</InlineError>
         {free != null && (
           <ProgressBar
             title={t("cloud.nestPage.folderSpace")}

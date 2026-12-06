@@ -37,6 +37,19 @@ if ! node scripts/check-button-wrap.mjs > "$DATEN/button-wrap.log" 2>&1; then
   exit 1
 fi
 
+# 5969 — an announcement that appears is announced (cards 0.1.13 / 0.1.64).
+# The live-region guard stood only in tests/core-flows-gate.sh Phase 0, which
+# left the landing path with 2869 — and 13 silent announcements landed
+# unseen (CameraViewfinder, cloud pickers, the Nest page …). Static, on the
+# syntax tree, ~7 s. Its ledger half (--ledger) stays in maintenance (2238).
+schritt "guard: announcements stand before their text (tests/live-region-guard.smoke.mjs)"
+if ! node tests/live-region-guard.smoke.mjs > "$DATEN/live-region.log" 2>&1; then
+  cat "$DATEN/live-region.log"
+  schritt "RED — an announcement is mounted together with its text and stays silent."
+  rm -rf -- "${DATEN:?}"
+  exit 1
+fi
+
 # 5676 — its own budget INSIDE the gate's 1200 s. The gate's outer timeout
 # killed the whole run and said only "something hung" (run 21629): the build
 # log lay in $DATEN and nobody saw where it stood (it was the native-shared

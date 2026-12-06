@@ -256,7 +256,9 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickM
           >
             <span aria-live="polite">{monthTitle(locale, cursor)}</span>
           </button>
-        ) : mode === "months" ? (
+        ) : mode === "months" ?
+          // live-region-ok: the year title opens with the month view itself; paging changes the text inside the standing one.
+          (
           // 4927o: the month picker's title is the year — the same door to the year view.
           <button
             type="button"
