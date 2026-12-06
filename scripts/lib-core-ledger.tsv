@@ -263,6 +263,7 @@ src/app/lib/testmode/camera-lease.ts	TEST	0	test mode: camera lease per shared c
 src/app/lib/testmode/child-link-partner.ts	TEST	0	test mode: test mode
 src/app/lib/testmode/death-tidy.ts	TEST	0	test mode: test house death tidy
 src/app/lib/testmode/device-probe.ts	TEST	0	test mode: test mode
+src/app/lib/testmode/guardian-relay-partner.ts	TEST	0	test mode: child half of family.guardian-relay (4014az)
 src/app/lib/testmode/house-partner.ts	TEST	0	test mode: test scenario
 src/app/lib/testmode/metrics.ts	TEST	0	test mode: the test device figures
 src/app/lib/testmode/mls-lifecycle.ts	TEST	0	test mode: test scenario
