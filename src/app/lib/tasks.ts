@@ -53,7 +53,7 @@
  * twin of the core's rule, asked per task in the views.
  */
 
-import type { ShareableName } from "@/app/lib/shareable-name";
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import type { TaskCancelMark } from "@/app/types";
 export { CANCEL_MARK_ONE_OFF } from "@/app/lib/task-cancel";
 import type {
@@ -365,7 +365,8 @@ function dispatchInviteRemovalMessages(task: Task): void {
       _t: "task_invite_decline",
       taskId: task.id,
       deviceId: plan.deviceId,
-      name: "name" in plan ? (plan.name as ShareableName) : ownShareableNameAs(plan.nameOf),
+      // The member's name the task holds came in on the wire; read back from the core through `wireName`.
+      name: "name" in plan ? wireName(plan.name) : ownShareableNameAs(plan.nameOf),
       updatedAt: nowIso(),
     };
     window.dispatchEvent(new CustomEvent("aregoland-send-task-invite-decline", {

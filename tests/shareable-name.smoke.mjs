@@ -214,6 +214,10 @@ const STAYS = {
   // or stays on this device (a saved report). It never reaches the reported person or anyone else. The name is
   // the one this device shows, so the reporter recognises it; who it is, the server says by the AL-ID it
   // resolves from the Aregoland-ID itself.
+  // 6023: „Wen lädst du ein?" (5739/5354g) — the name labels the place on the owner's OWN Nest guest list;
+  // the offer to the contact carries only `ownerName` (ownShareableName), never this name.
+  "src/app/components/cloud/nest-state.ts|GuestCandidate.name":
+    "Name eines Platzes auf der Gästeliste des EIGENEN Nests (5739) — geht nur ans eigene Nest; das Angebot an den Kontakt trägt nur `ownerName`.",
   "src/app/lib/report-send.ts|ReportTarget.name":
     "Meldung an Aregoland (Support-Eingang, 3375bi) — nie zu einem anderen Menschen; der Name ist der, unter dem der Meldende die Person kennt, die AL-ID löst der Server selbst auf.",
   "src/app/lib/report-send.ts|ReportMessage.senderName":
