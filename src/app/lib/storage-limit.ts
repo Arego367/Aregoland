@@ -32,23 +32,32 @@ import { getStoragePersistState, refreshStorageEstimate } from "@/app/lib/storag
 import { localWriteFailure, measureLocalStore, readLocal, writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { showAppToast } from "@/app/lib/app-toast";
 import i18n from "@/i18n/i18n";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
 const KEY_PREFIX = "aregoland.storage.limit.v1.";
-const UNLIMITED = "unlimited";
 export const STORAGE_LIMIT_CHANGED_EVENT = "aregoland-storage-limit-changed";
 
-/** Ab diesem Anteil des Limits gilt der Speicher als „fast voll". */
-export const STORAGE_NEAR_RATIO = 0.9;
-
-/**
- * Ab diesem Anteil der vom Browser ZUGETEILTEN Menge gilt der Geräte-Speicher
- * selbst als voll — unabhängig davon, ob der Nutzer ein eigenes Limit gesetzt hat
- * (940). Ohne diese zweite Schwelle bliebe der häufigste Fall stumm: Standard ist
- * KEIN Limit, dann rechnet die ganze Limit-Mechanik oben gar nicht mit.
+/*
+ * 4933h: the rules are the core's (card App part `storagelimit`,
+ * `core/src/cards/app/storage_limit.rs`, card 0 0.134.8): how the stored
+ * limit reads back and is written, the pressure (near from 90 % of the
+ * limit), when a second copy is left out (from 1 MB, at 90 %), when the
+ * device itself is tight (a full key store, 90 % of the quota), whether a
+ * file can lie here at all, the groups of the key store, how often the
+ * estimate, the warning and the notice come, and a size for people.
+ * Numbers cross as `String(n)`. The device's store, the estimate, the last
+ * times, the toasts and the change event stay here.
  */
-export const DEVICE_QUOTA_NEAR_RATIO = 0.9;
+function ask<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { storagelimit: { q, a: JSON.stringify(a) } });
+}
 
-/** Nur „große" Medien erfasst das Nicht-doppeln (kleine kosten nichts). */
+/** A number as it crosses: `String(n)`, none as `null`. */
+function num(n: number | null): string | null {
+  return n === null ? null : String(n);
+}
+
+/** Nur „große" Medien erfasst das Nicht-doppeln (kleine kosten nichts) — der Wert des Kerns, für den Smoke. */
 export const LARGE_MEDIA_BYTES = 1024 * 1024; // 1 MB
 
 /** `null` = kein Limit (Unbegrenzt, Default). */
@@ -80,9 +89,8 @@ export function loadStorageLimit(): StorageLimit {
       const legacy = legacyLimitKey();
       raw = legacy ? readLocal(legacy) : null;
     }
-    if (raw === null || raw === UNLIMITED) return null;
-    const n = Number(raw);
-    return Number.isFinite(n) && n > 0 ? n : null;
+    const n = ask<string | null>("limitOf", { raw });
+    return n === null ? null : Number(n);
   } catch {
     return null;
   }
@@ -105,7 +113,7 @@ export function loadStorageLimit(): StorageLimit {
  * etwas ab. Genau der Fall, fuer den der Zaehler gedacht ist.
  */
 export function saveStorageLimit(bytes: StorageLimit): boolean {
-  const written = writeLocal(LIMIT_KEY, bytes === null ? UNLIMITED : String(Math.floor(bytes)));
+  const written = writeLocal(LIMIT_KEY, ask<string>("rawOf", { bytes: num(bytes) }));
   try {
     window.dispatchEvent(new CustomEvent(STORAGE_LIMIT_CHANGED_EVENT));
   } catch {
@@ -141,11 +149,8 @@ export function pressureFrom(
   limitBytes: number | null,
   quotaBytes: number | null,
 ): StoragePressure {
-  if (limitBytes === null || limitBytes <= 0 || usageBytes === null) {
-    return { usageBytes, quotaBytes, limitBytes, ratio: null, near: false, over: false };
-  }
-  const ratio = usageBytes / limitBytes;
-  return { usageBytes, quotaBytes, limitBytes, ratio, near: ratio >= STORAGE_NEAR_RATIO, over: ratio >= 1 };
+  const p = ask<{ ratio: string | null; near: boolean; over: boolean }>("pressure", { usage: num(usageBytes), limit: num(limitBytes) });
+  return { usageBytes, quotaBytes, limitBytes, ratio: p.ratio === null ? null : Number(p.ratio), near: p.near, over: p.over };
 }
 
 /**
@@ -159,10 +164,7 @@ export function shouldSkipCopyFor(
   usageBytes: number | null,
   limitBytes: number | null,
 ): boolean {
-  if (limitBytes === null || limitBytes <= 0) return false;
-  if (usageBytes === null) return false;
-  if (incomingBytes < LARGE_MEDIA_BYTES) return false;
-  return (usageBytes + incomingBytes) / limitBytes >= STORAGE_NEAR_RATIO;
+  return ask<boolean>("skipCopy", { incoming: String(incomingBytes), usage: num(usageBytes), limit: num(limitBytes) });
 }
 
 /**
@@ -176,9 +178,7 @@ export function isDeviceStorageTight(usageBytes: number | null, quotaBytes: numb
   // `estimate()` nie sieht. Ist er voll, ist der Platz eng, egal was die
   // Schätzung unten sagt. Und das ist nichts Geratenes: es steht fest, weil ein
   // Schreibvorgang WIRKLICH abgelehnt wurde.
-  if (isKeyStoreFull()) return true;
-  if (usageBytes === null || quotaBytes === null || quotaBytes <= 0) return false;
-  return usageBytes / quotaBytes >= DEVICE_QUOTA_NEAR_RATIO;
+  return ask<boolean>("tight", { full: isKeyStoreFull(), usage: num(usageBytes), quota: num(quotaBytes) });
 }
 
 /**
@@ -198,57 +198,14 @@ export function isKeyStoreFull(): boolean {
   return localWriteFailure() === "full";
 }
 
-/**
- * Wofür der Platz im Schlüssel-Speicher draufgeht — Anfang → Name für den
- * Menschen (1445r).
- *
- * **Warum eine Tabelle und keine feste Ansage.** Heute sind es die Momente, die
- * den Platz auffressen (Fotos und Videos liegen dort als Text; eigenes
- * Deckblatt 1461). Das darf die Anzeige aber nicht behaupten, sondern messen:
- * wer aufräumen soll, muss wissen, wo es bei IHM klemmt — nicht, wo es bei den
- * meisten klemmt.
- *
- * **Warum hier reine Zeichenketten stehen und nicht importierte Konstanten**
- * (anders als in `storage-watch-keys.ts`, wo genau das verboten ist): Dort
- * ließe ein umbenannter Schlüssel den Warn-Hinweis still verschwinden — der
- * Schaden wäre unsichtbar. Hier fällt ein umbenannter Schlüssel in „Sonstiges",
- * die Summe stimmt weiter, und die Anzeige bleibt wahr. Dafür bleibt diese
- * Datei frei von den ~26 Modulen, die das Register mitzieht — sie hängt an
- * jedem Medien-Schreibvorgang.
- *
- * Die Reihenfolge entscheidet: der ERSTE passende Anfang gewinnt. Längere,
- * genauere Anfänge stehen darum vor kürzeren.
+/*
+ * Wofür der Platz im Schlüssel-Speicher draufgeht (1445r): die Tabelle
+ * Anfang → Name für den Menschen steht seit 4933h im Kern (Teil
+ * `storagelimit`, Frage `groups`). Reine Zeichenketten statt importierter
+ * Schlüssel-Konstanten, der erste passende Anfang gewinnt, der Rest fällt in
+ * „Sonstiges" — so bleibt die Summe wahr, auch wenn ein Schlüssel umbenannt
+ * wird, und diese Datei frei vom Schlüssel-Register.
  */
-const STORAGE_USAGE_GROUPS: { prefix: string; labelKey: string }[] = [
-  { prefix: "aregoland_moments", labelKey: "settings.storageLimit.groupMoments" },
-  { prefix: "aregoland_chat", labelKey: "settings.storageLimit.groupChats" },
-  { prefix: "aregoland_space_chat", labelKey: "settings.storageLimit.groupChats" },
-  { prefix: "aregoland_diary", labelKey: "settings.storageLimit.groupDiary" },
-  { prefix: "aregoland_passwords", labelKey: "settings.storageLimit.groupPasswords" },
-  { prefix: "aregoland_vault_cards", labelKey: "settings.storageLimit.groupPasswords" },
-  { prefix: "aregoland_vault_filter", labelKey: "settings.storageLimit.groupPasswords" },
-  { prefix: "aregoland_vault_passkeys", labelKey: "settings.storageLimit.groupPasswords" },
-  { prefix: "aregoland_calendar", labelKey: "settings.storageLimit.groupCalendar" },
-  { prefix: "aregoland_contacts", labelKey: "settings.storageLimit.groupPeople" },
-  { prefix: "aregoland_weather", labelKey: "settings.storageLimit.groupWeather" },
-  { prefix: "aregoland_air_cache_", labelKey: "settings.storageLimit.groupWeather" },
-  { prefix: "aregoland_marine_cache_", labelKey: "settings.storageLimit.groupWeather" },
-  { prefix: "aregoland_climate_cache_", labelKey: "settings.storageLimit.groupWeather" },
-  { prefix: "aregoland_pinboard", labelKey: "settings.storageLimit.groupSpaces" },
-  { prefix: "aregoland_poll", labelKey: "settings.storageLimit.groupSpaces" },
-  { prefix: "aregoland_shopping", labelKey: "settings.storageLimit.groupSpaces" },
-  { prefix: "aregoland_budget", labelKey: "settings.storageLimit.groupSpaces" },
-  { prefix: "aregoland_group_", labelKey: "settings.storageLimit.groupSpaces" },
-  { prefix: "aregoland_attachment_", labelKey: "settings.storageLimit.groupSpaces" },
-  { prefix: "aregoland_pending_guardian_deliveries", labelKey: "settings.storageLimit.groupFamily" },
-  { prefix: "aregoland_child", labelKey: "settings.storageLimit.groupFamily" },
-  { prefix: "aregoland_audit_", labelKey: "settings.storageLimit.groupFamily" },
-  { prefix: "aregoland_theme", labelKey: "settings.storageLimit.groupAppearance" },
-  { prefix: "aregoland_background", labelKey: "settings.storageLimit.groupAppearance" },
-];
-
-/** Sammel-Zeile für alles, was in keine Gruppe fällt. */
-const STORAGE_USAGE_OTHER_LABEL = "settings.storageLimit.groupOther";
 
 /** Eine Zeile der Aufschlüsselung: wofür der Platz draufgeht. */
 export interface KeyStoreGroup {
@@ -265,15 +222,7 @@ export interface KeyStoreGroup {
  */
 export function measureKeyStore(): { chars: number; groups: KeyStoreGroup[]; full: boolean } {
   const { chars, entries } = measureLocalStore();
-  const sums = new Map<string, number>();
-  for (const entry of entries) {
-    const hit = STORAGE_USAGE_GROUPS.find((g) => entry.key.startsWith(g.prefix));
-    const label = hit?.labelKey ?? STORAGE_USAGE_OTHER_LABEL;
-    sums.set(label, (sums.get(label) ?? 0) + entry.chars);
-  }
-  const groups = [...sums]
-    .map(([labelKey, groupChars]) => ({ labelKey, chars: groupChars }))
-    .sort((a, b) => b.chars - a.chars);
+  const groups = ask<KeyStoreGroup[]>("groups", { entries: entries.map((e) => [e.key, String(e.chars)]) });
   return { chars, groups, full: isKeyStoreFull() };
 }
 
@@ -313,18 +262,15 @@ export type StorageFitBlocker = {
  * weder das eine gesetzt noch die andere bekannt, wird nichts behauptet.
  */
 export function storageFitBlocker(sizeBytes: number): StorageFitBlocker | null {
-  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return null;
-  const limit = loadStorageLimit();
-  if (limit !== null && sizeBytes > limit) return { reason: "limit", capacityBytes: limit };
-  const { quotaBytes } = getStoragePersistState();
-  if (quotaBytes !== null && quotaBytes > 0 && sizeBytes > quotaBytes) {
-    return { reason: "device", capacityBytes: quotaBytes };
-  }
-  return null;
+  const blocker = ask<{ reason: StorageFitBlocker["reason"]; capacityBytes: string } | null>("fit", {
+    size: String(sizeBytes),
+    limit: num(loadStorageLimit()),
+    quota: num(getStoragePersistState().quotaBytes),
+  });
+  return blocker === null ? null : { reason: blocker.reason, capacityBytes: Number(blocker.capacityBytes) };
 }
 
 let lastEstimateAt = 0;
-const ESTIMATE_THROTTLE_MS = 20_000;
 
 /**
  * Zieht die Belegungs-Schätzung höchstens alle 20 s neu (fire-and-forget) —
@@ -333,7 +279,7 @@ const ESTIMATE_THROTTLE_MS = 20_000;
  */
 export function maybeRefreshStorageEstimate(): void {
   const now = Date.now();
-  if (now - lastEstimateAt < ESTIMATE_THROTTLE_MS) return;
+  if (!ask<boolean>("refreshDue", { now: String(now), last: String(lastEstimateAt) })) return;
   lastEstimateAt = now;
   void refreshStorageEstimate();
 }
@@ -358,7 +304,6 @@ export class StorageLimitSkip extends Error {
 }
 
 let lastWarnAt = 0;
-const WARN_COOLDOWN_MS = 10 * 60 * 1000;
 
 /**
  * Kurze Warnung, dass der Speicher am Limit ist und neue große Medien nicht
@@ -367,7 +312,7 @@ const WARN_COOLDOWN_MS = 10 * 60 * 1000;
  */
 export function warnStorageLimitReached(): void {
   const now = Date.now();
-  if (now - lastWarnAt < WARN_COOLDOWN_MS) return;
+  if (!ask<boolean>("warnDue", { now: String(now), last: String(lastWarnAt) })) return;
   lastWarnAt = now;
   try {
     // Ein Ausfall im Hintergrund: hier hat gerade niemand einen Knopf gedrückt,
@@ -389,15 +334,14 @@ export function warnStorageLimitReached(): void {
 // ── Hinweis statt Aufräumen (940) ────────────────────────────────────────────
 
 let lastTightNoticeAt = 0;
-let tightNoticeCount = 0;
-/**
- * Wie oft der Hinweis nach EINEM App-Start höchstens kommt. Die 10-Minuten-Drossel
- * allein genügt hier nicht: Der Sicherungs-Lauf tickt alle 5 Minuten, ein
- * dauerhaft volles Gerät bekäme also alle 10 Minuten denselben Toast — genau das
- * „Dauer-Nörgeln", das nicht sein soll. Nach dem dritten Mal ist die Botschaft
- * angekommen; wer die App neu startet und immer noch eng ist, wird wieder erinnert.
+/*
+ * Wie oft der Hinweis nach EINEM App-Start höchstens kommt, sagt der Kern
+ * (`noticeDue`: dreimal, und höchstens alle 10 Minuten). Die 10-Minuten-Drossel
+ * allein genügt nicht: Der Sicherungs-Lauf tickt alle 5 Minuten, ein dauerhaft
+ * volles Gerät bekäme sonst alle 10 Minuten denselben Toast — genau das
+ * „Dauer-Nörgeln", das nicht sein soll.
  */
-const MAX_TIGHT_NOTICES_PER_SESSION = 3;
+let tightNoticeCount = 0;
 
 /**
  * Kurzer Hinweis, dass der Platz eng wird und die App von sich aus NICHTS
@@ -410,9 +354,8 @@ const MAX_TIGHT_NOTICES_PER_SESSION = 3;
  * der Hinweis nur den einen Weg, der bleibt.
  */
 export function noticeCleanupNotAllowed(opts: { cloudOff?: boolean } = {}): void {
-  if (tightNoticeCount >= MAX_TIGHT_NOTICES_PER_SESSION) return;
   const now = Date.now();
-  if (lastTightNoticeAt !== 0 && now - lastTightNoticeAt < WARN_COOLDOWN_MS) return;
+  if (!ask<boolean>("noticeDue", { now: String(now), last: String(lastTightNoticeAt), count: String(tightNoticeCount) })) return;
   lastTightNoticeAt = now;
   tightNoticeCount++;
   try {
@@ -429,14 +372,5 @@ export function noticeCleanupNotAllowed(opts: { cloudOff?: boolean } = {}): void
 
 /** Menschlich lesbare Byte-Größe (1024er-Basis, B/KB/MB/GB/TB). */
 export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let n = bytes;
-  let i = 0;
-  while (n >= 1024 && i < units.length - 1) {
-    n /= 1024;
-    i++;
-  }
-  const rounded = n >= 100 || i === 0 ? Math.round(n) : Math.round(n * 10) / 10;
-  return `${rounded} ${units[i]}`;
+  return ask<string>("format", { bytes: String(bytes) });
 }

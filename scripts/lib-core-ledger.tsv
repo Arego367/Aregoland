@@ -245,7 +245,6 @@ src/app/lib/space-tiles.ts	GLUE	0	platform: key
 src/app/lib/space-wishes-node.ts	GLUE	0	platform: seal/post to node
 src/app/lib/space-wishes-notify.ts	GLUE	0	platform: in-app notice
 src/app/lib/spaces-events.ts	GLUE	0	platform: events
-src/app/lib/storage-limit.ts	MIXED	60	to move: storage pressure, skip-copy policy
 src/app/lib/storage-persist.ts	GLUE	0	platform: storage.persist
 src/app/lib/storage-read.ts	GLUE	0	platform: error classify
 src/app/lib/storage-watch-keys.ts	VIEW	0	screens: key lists per screen
