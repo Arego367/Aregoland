@@ -11,12 +11,17 @@
  * reading the help screen's list). `pnpm build` fails when the committed file
  * differs from the TS source.
  *
- * The file is the source's data as it is: every country (today only DE), the
+ * The legal pages (cover 4476ao) as `content/legal-pages.json`: which locale
+ * keys, blocks and glyphs the privacy statement and the terms show, held
+ * together with the web components by `legal-pages.ts`.
+ *
+ * The emergency file is the source's data as it is: every country (today only DE), the
  * fallback country, categories and contacts in source order, no field added.
  */
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { checkLegalPages, LEGAL_OUT, legalPagesJson } from './legal-pages';
 import type { Part } from './types';
 
 export const EMERGENCY_SOURCE = 'src/app/data/emergencyContacts.ts';
@@ -35,10 +40,13 @@ export const part: Part = {
       defaultCountry: mod.DEFAULT_EMERGENCY_COUNTRY,
       countries: mod.emergencyContactsByCountry,
     };
-    return [{ path: EMERGENCY_OUT, data: `${JSON.stringify(data, null, 2)}\n` }];
+    return [
+      { path: EMERGENCY_OUT, data: `${JSON.stringify(data, null, 2)}\n` },
+      { path: LEGAL_OUT, data: legalPagesJson() },
+    ];
   },
-  async verify(_root, outputs) {
-    const bad: string[] = [];
+  async verify(root, outputs) {
+    const bad: string[] = checkLegalPages(root);
     const data = JSON.parse(String(outputs[0].data));
     if (typeof data.defaultCountry !== 'string' || !data.countries?.[data.defaultCountry]) {
       bad.push(`content: the fallback country ${data.defaultCountry} has no hotlines`);
