@@ -20,11 +20,11 @@
  * (`core/tests/vectors_nest_reseal_round.rs`).
  */
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { listenOnFreePort } from './byte-server-port';
+import { notingThrows, scratchDir, scratchFree } from './scratch-dir';
 import { installEnv, pattern } from './env';
 
 const SECRET = 'secret-nest-reseal-5200o';
@@ -75,7 +75,7 @@ export async function build() {
 
     // A fresh Nest in the old form for each case.
     const nestWith = async (lay: (h: { storage: any; folders: any; store: any; backend: any }) => Promise<void>) => {
-      const dir = mkdtempSync(join(tmpdir(), 'nest-reseal-round-'));
+      const dir = scratchDir('nest-reseal-round-'); // 6006: off the host's root disk (scratch-dir.ts)
       dirs.push(dir);
       const store = openNestStore(dir);
       const backend = createFsStorage(dir);
@@ -85,7 +85,8 @@ export async function build() {
       // 6006: a kernel-given port, not smokePort's shared start (byte-server-port.ts).
       const { handle, port } = await listenOnFreePort((bytePort) => startByteServer({
         cfg: { bytePort, byteHost: '127.0.0.1', byteMaxBytes: 1 << 20, allowedOrigins: '', dataDir: join(dir, 'data') },
-        nestStorage: storage, accountSecret: SECRET, store, account: { deviceId: 'AC-5200-O000', deviceName: 'Nest' },
+        // 6006: the server swallows its handler's errors into a 500 — note them here.
+        nestStorage: notingThrows(storage, 'storage', note), accountSecret: SECRET, store: notingThrows(store, 'store', note), account: { deviceId: 'AC-5200-O000', deviceName: 'Nest' },
         log: (line: string) => note(`server ${line}`),
       }));
       handle.server.prependListener('request', (req: IncomingMessage, res: ServerResponse) => {
@@ -151,7 +152,7 @@ export async function build() {
     // committed file and check() both say so, but not why. Fail here with
     // what the rounds met, so the next such run names its cause.
     if (!rounds.some((r) => r.rounds.some((x) => (x.ret as { moved: number }).moved > 0))) {
-      throw new Error(`nest-reseal-round: no round moved anything — what the rounds met:\n  ${trace.slice(-80).join('\n  ')}`);
+      throw new Error(`nest-reseal-round: no round moved anything — what the rounds met:\n  ${[...trace.slice(-80), scratchFree()].join('\n  ')}`);
     }
 
     // When a round is started again: kickReseal with the round stood in.

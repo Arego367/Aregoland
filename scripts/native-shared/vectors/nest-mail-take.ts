@@ -14,13 +14,13 @@
  * file is the web app's behaviour from before the switch
  * (`core/tests/vectors_nest_mail_take.rs`).
  */
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { listenOnFreePort } from './byte-server-port';
+import { scratchDir } from './scratch-dir';
 import { type Scenario, type Step, j, play, problemsOf, text, throws, withRig } from './people';
 
 const step = (op: string, args: Record<string, unknown> = {}): Step => {
@@ -98,10 +98,11 @@ async function rigOps() {
 
   const me = await createIdentity('Ich');
   await (await import('../../../src/app/lib/account-key')).ensureAccountKey();
-  const ben = await daemonIdentity.loadOrCreateIdentity(mkdtempSync(join(tmpdir(), 'take-ben-')));
+  const dirs = [scratchDir('take-ben-'), scratchDir('take-mal-'), scratchDir('take-nest-')];
+  const ben = await daemonIdentity.loadOrCreateIdentity(dirs[0]);
   const benId = await deriveDeviceIdFromJwk(ben.publicKeyJwk);
-  const mal = await daemonIdentity.loadOrCreateIdentity(mkdtempSync(join(tmpdir(), 'take-mal-')));
-  const dir = mkdtempSync(join(tmpdir(), 'take-nest-'));
+  const mal = await daemonIdentity.loadOrCreateIdentity(dirs[1]);
+  const dir = dirs[2];
   const nestKeys = await daemonIdentity.loadOrCreateIdentity(dir);
   const nestId = await (await import('../../../daemon/nest/account-crypto.js')).deriveDeviceIdFromJwk(nestKeys.publicKeyJwk);
   const nstore = openNestStore(dir);
@@ -219,7 +220,10 @@ async function rigOps() {
       default: throw new Error(`people vectors: no op ${st.op}`);
     }
   };
-  const close = () => { server.server.closeAllConnections?.(); server.close(); };
+  const close = () => {
+    server.server.closeAllConnections?.(); server.close(); nstore.close();
+    for (const d of dirs) rmSync(d, { recursive: true, force: true }); // 6006: scratch-dir.ts lies in the checkout
+  };
   return { run, close };
 }
 
