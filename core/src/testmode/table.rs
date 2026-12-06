@@ -463,6 +463,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.nest-view", "connection", &[], &["10.60", "10.1", "10.84"], &["attention", "guest", "kind", "route", "words"], None),
     // 5355: the Nest page's card „Diagnose" — reader, rows, the sent text, words; local only.
     row("connection.nest-diag", "connection", &[], &["10.85"], &["reader", "rows", "text", "words"], None),
+    // 5927o: one-code Nest pairing as read here — a pasted Nest code, the device row's name, words; local only.
+    row("connection.nest-one-code", "connection", &[], &["10.88"], &["code", "name", "words"], None),
     // 5356b: our own Argon2id on the device — RFC vector, both sets timed (figures), a weak record refused; once a day.
     row("connection.argon2", "connection", &[], &["0.134.1"], &["rfc", "default", "fallback", "refuse"], Some(24.0 * HOUR)),
     // 5356t: the Konto-Rettung page's recovery key — shown words and QR open it, a sealed copy opens with them, words; once a day (Argon2id).

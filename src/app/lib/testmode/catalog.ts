@@ -13423,6 +13423,64 @@ const nestDiag = scenarioOf({
 });
 
 /**
+ * 5927o (card 10 10.88): pairing a Nest with ONE code, as this device reads it —
+ * local only, nothing sent. `code`: the 12 characters as the Nest's terminal
+ * prints them (6 – 6, spaced, lower case, a plain dash) are a Nest code for
+ * „Gerät verbinden“ (5927m); six, thirteen, a device code or a sentence are not.
+ * `name`: the name a Nest's row in „Wolke → Geräte“ shows (5927n) — „Nest
+ * (aregohome)“ as „aregohome“, a given name as it is, else the host, nothing
+ * usable none. `words`: the page's texts stand, and the dropped dialog, the
+ * Code A readout and „5 Minuten“ are gone.
+ */
+const nestOneCode = scenarioOf({
+  id: 'connection.nest-one-code',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await whenCards();
+    const { nestCodeFromText } = await import('@/app/lib/nest/nest-pair-open');
+    const { nestNameFrom } = await import('@/app/lib/nest/nest-name');
+    await ctx.step('code', async () => {
+      for (const typed of ['K 7 P 2 Q X \u2013 9 D M R 4 T', 'k7p2qx9dmr4t', ' K7P2QX-9DMR4T\n']) {
+        if (nestCodeFromText(typed) !== 'K7P2QX9DMR4T') throw new Error(`„${typed}" is not read as a Nest code`);
+      }
+      for (const no of ['K7P2QX', 'K7P2QX9DMR4TA', 'K7P2QX9DMR40', 'AG1dQ2hlY2tzdW1tZWQtZGV2aWNlLWNvZGU', 'Hallo Welt', '']) {
+        if (nestCodeFromText(no) !== null) throw new Error(`„${no}" is taken as a Nest code`);
+      }
+    });
+    await ctx.step('name', async () => {
+      const cases: Array<[{ name?: string; host?: string }, string | null]> = [
+        [{ name: 'Nest (aregohome)', host: 'aregohome' }, 'aregohome'],
+        [{ name: '  Speicher im Keller ', host: 'pi' }, 'Speicher im Keller'],
+        [{ name: '', host: ' aregohome ' }, 'aregohome'],
+        [{ name: '   ' }, null],
+      ];
+      for (const [info, want] of cases) {
+        const got = nestNameFrom(info);
+        if (got !== want) throw new Error(`${JSON.stringify(info)} shows as ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+      }
+    });
+    await ctx.step('words', async () => {
+      for (const key of [
+        'settings.nestAddHint', 'settings.nestAddEnterHint', 'settings.nestAddWaiting', 'settings.nestAddInvalid',
+        'settings.nestAddUnconfirmed', 'settings.deviceArtNest', 'settings.deviceAddPasteWhy', 'settings.deviceAddPasteHint',
+      ]) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`no text for ${key}`);
+      }
+      for (const gone of ['settings.nestAddConfirmTitle', 'settings.nestAddCodeATitle']) {
+        if (i18n.exists(gone)) throw new Error(`the dropped text ${gone} still stands`);
+      }
+      if (i18n.language === 'de') {
+        for (const key of ['settings.nestAddHint', 'settings.nestAddInvalid', 'settings.nestAddEnterHint']) {
+          if (/Code A|5 Minuten/.test(i18n.t(key))) throw new Error(`${key} still names Code A or 5 Minuten`);
+        }
+        if (/Nest/.test(i18n.t('settings.deviceAddPasteWhy'))) throw new Error('„Code einfügen statt scannen" still sends a Nest there');
+      }
+    });
+  },
+});
+
+/**
  * 5356b (card 0 0.134.1): our own Argon2id on this device — the device run
  * for memory and speed. `rfc`: RFC 9106 §5.3 gives its tag here too. `default`:
  * a record of the default set (m = 64 MiB, t = 3, p = 4) derives, the time in
@@ -14658,6 +14716,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   worldSettings,
   nestView,
   nestDiag,
+  nestOneCode,
   argon2Measure,
   wrapRows,
   recoveryKeyPage,

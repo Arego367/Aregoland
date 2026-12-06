@@ -10349,6 +10349,14 @@
             "words": "Texte der Seiten"
           }
         },
+        "nest-one-code": {
+          "title": "Nest mit einem Code verbinden",
+          "steps": {
+            "code": "Nest-Code in „Gerät verbinden“ erkennen",
+            "name": "Name des Nests in der Geräte-Liste",
+            "words": "Texte von „Nest hinzufügen“"
+          }
+        },
         "nest-diag": {
           "title": "Nest-Karte „Diagnose“ lesen",
           "steps": {
