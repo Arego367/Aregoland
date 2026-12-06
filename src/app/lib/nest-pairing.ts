@@ -23,7 +23,9 @@
  * (short-code-crypto), wie beim Kontakt-Kurzcode.
  */
 
-import { loadIdentity, getEudiHash, signStorageVoucher, loadAlId } from "@/app/auth/identity";
+import { loadIdentity, getEudiHash, signStorageVoucher, loadAlId, readOwnClusterDevices, type LinkedDevice } from "@/app/auth/identity";
+import { sameDeviceId } from "@/app/lib/nest/nest-card";
+import { buildDeviceCards } from "@/app/lib/device-directory";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { nestMaterialWire } from "@/app/lib/nest/nest-byte-crypto";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
@@ -315,4 +317,44 @@ export function waitForNestPairAck(targetDeviceId: string, timeoutMs = 120000): 
     window.addEventListener(NEST_PAIR_ACK_EVENT, handler);
     const timer = setTimeout(() => finish(false), timeoutMs);
   });
+}
+
+/** 5357: a person device of the account the take-over may sign off. */
+export interface NestTakeoverDevice { deviceId: string; label: string; seenAt: string | null }
+
+/**
+ * 5357: the take-over rule on one device list. The Nest behind Code S must be
+ * a storage device of the list; then the devices offered for sign-off are the
+ * other person devices — never this one (`own`), never a storage device. Not
+ * ours → null (the first pairing as before). `same` compares device ids in
+ * both written forms (`sameDeviceId`; handed in so the rule runs on its own).
+ */
+export function takeoverDeviceIds(
+  devices: Pick<LinkedDevice, "deviceId" | "isStorageDevice">[],
+  own: string,
+  nestDeviceId: string,
+  same: (a: string, b: string) => boolean,
+): string[] | null {
+  if (!devices.some((d) => d.isStorageDevice && same(d.deviceId, nestDeviceId))) return null;
+  return devices.filter((d) => !d.isStorageDevice && !same(d.deviceId, own)).map((d) => d.deviceId);
+}
+
+/**
+ * 5357: is the Nest behind Code S already a storage device of this account?
+ * Then the other person devices with their names. Only an answer that lists
+ * this device counts (1131a): anything else is the first pairing as before.
+ */
+export async function nestTakeoverFor(nestDeviceId: string): Promise<NestTakeoverDevice[] | null> {
+  const own = loadIdentity()?.deviceId;
+  await whenCards(); // sameDeviceId is closed while the cards module loads
+  const snap = await readOwnClusterDevices().catch(() => null);
+  if (!own || !snap || snap.self !== "listed") return null;
+  const ids = takeoverDeviceIds(snap.devices, own, nestDeviceId, sameDeviceId);
+  if (!ids) return null;
+  const cards = new Map(buildDeviceCards(ids).map((c) => [c.deviceId, c]));
+  return ids.map((id) => ({
+    deviceId: id,
+    label: cards.get(id)?.label ?? "",
+    seenAt: cards.get(id)?.lastSeenAt ?? null,
+  }));
 }

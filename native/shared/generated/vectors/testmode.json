@@ -26221,6 +26221,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-takeover",
+            "st": "reihe"
+          },
+          {
             "id": "connection.accent-painted",
             "st": "reihe"
           },
@@ -27274,6 +27278,10 @@
           },
           {
             "id": "connection.root-house",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-takeover",
             "st": "reihe"
           },
           {
@@ -28358,6 +28366,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-takeover",
+            "st": "reihe"
+          },
+          {
             "id": "connection.accent-painted",
             "st": "reihe"
           },
@@ -29415,6 +29427,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-takeover",
+            "st": "reihe"
+          },
+          {
             "id": "connection.accent-painted",
             "st": "reihe"
           },
@@ -30455,6 +30471,10 @@
           },
           {
             "id": "connection.root-house",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-takeover",
             "st": "reihe"
           },
           {
@@ -31154,6 +31174,7 @@
           "connection.root-node-page",
           "connection.root-node-calendar",
           "connection.node-pairing-code",
+          "connection.nest-takeover",
           "connection.house-line-check",
           "connection.node-frames-line",
           "connection.accent-painted",
@@ -31364,6 +31385,7 @@
           "connection.root-node-page",
           "connection.root-node-calendar",
           "connection.node-pairing-code",
+          "connection.nest-takeover",
           "connection.house-line-check",
           "connection.node-frames-line",
           "connection.accent-painted",
@@ -31574,6 +31596,7 @@
           "connection.root-node-page",
           "connection.root-node-calendar",
           "connection.node-pairing-code",
+          "connection.nest-takeover",
           "connection.house-line-check",
           "connection.node-frames-line",
           "connection.accent-painted",
@@ -31797,6 +31820,7 @@
           "connection.root-node-page",
           "connection.root-node-calendar",
           "connection.node-pairing-code",
+          "connection.nest-takeover",
           "connection.house-line-check",
           "connection.node-frames-line",
           "connection.accent-painted",
@@ -32033,6 +32057,7 @@
           "connection.root-node-page",
           "connection.root-node-calendar",
           "connection.node-pairing-code",
+          "connection.nest-takeover",
           "connection.house-line-check",
           "connection.node-frames-line",
           "connection.accent-painted",
@@ -33905,6 +33930,19 @@
         "register",
         "redeem",
         "foreign-key"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-takeover",
+      "needs": [],
+      "sections": [
+        "10.87"
+      ],
+      "steps": [
+        "rule",
+        "foreign",
+        "own"
       ]
     },
     {

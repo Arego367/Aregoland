@@ -123,9 +123,9 @@ import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
 import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature, verifyData } from '@/app/auth/crypto';
 import { linkVaultDevice, unlinkVaultDevice } from '@/app/lib/passwords/vault-device-api';
 import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
-import { nestKeyHalf } from '@/app/lib/nest-pairing';
+import { nestKeyHalf, nestTakeoverFor, takeoverDeviceIds } from '@/app/lib/nest-pairing';
 import { redeemNodePairCode } from '@/app/lib/node-pairing';
-import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
+import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, readOwnClusterDevices, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
 import { checkChildNotice, signChildNotice } from '@/app/lib/child-notice-signing';
 import { getAccountPublicKeyJwk } from '@/app/lib/account-key';
@@ -7963,6 +7963,57 @@ const nodePairingCode = scenarioOf({
 });
 
 /**
+ * 5357 (card 10.87): the Nest take-over by code — which Code S turns „Nest
+ * hinzufügen" into „Dein Nest übernehmen", and which devices that dialog
+ * offers to sign off. Reads only: nothing is linked, paired or signed off — a
+ * test device must never sign off the rig's other devices; the sign-off is the
+ * device list's one way (removeOtherDevices), walked by hand in P272.
+ *  - `rule`: the rule on a made-up list — only a storage device of the list is
+ *    a take-over, and the offer is every other person device, never this one,
+ *    never a Nest;
+ *  - `foreign`: a Nest key outside the account is no take-over (first pairing);
+ *  - `own`: the account's own Nest is one, and the offer is exactly the other
+ *    person devices of the real device list (skipped without a Nest).
+ */
+const nestTakeover = scenarioOf({
+  id: 'connection.nest-takeover',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await ctx.step('rule', async () => {
+      const same = (a: string, b: string) => a === b;
+      const list = [
+        { deviceId: 'ich', isStorageDevice: false },
+        { deviceId: 'handy', isStorageDevice: false },
+        { deviceId: 'nest', isStorageDevice: true },
+        { deviceId: 'nest2', isStorageDevice: true },
+      ];
+      const offer = takeoverDeviceIds(list, 'ich', 'nest', same);
+      if (JSON.stringify(offer) !== '["handy"]') throw new Error(`angeboten: ${JSON.stringify(offer)} statt ["handy"]`);
+      if (takeoverDeviceIds(list, 'ich', 'fremd', same) !== null) throw new Error('ein fremdes Nest galt als Übernahme');
+      if (takeoverDeviceIds(list, 'ich', 'handy', same) !== null) throw new Error('ein Personen-Gerät galt als Nest');
+    });
+    await ctx.step('foreign', async () => {
+      const key = await throwawayNodeKey();
+      const got = await nestTakeoverFor(key.deviceId);
+      if (got !== null) throw new Error('ein Nest außerhalb des Kontos wurde zur Übernahme angeboten');
+    });
+    const me = loadIdentity()?.deviceId;
+    const snap = await readOwnClusterDevices();
+    if (!me || snap.self !== 'listed') throw new Error(`Geräte-Liste nicht lesbar (${snap.self})`);
+    const nest = snap.devices.find((d) => d.isStorageDevice);
+    if (!nest) { ctx.skip('own', 'kein Nest in diesem Konto'); return; }
+    await ctx.step('own', async () => {
+      const got = await nestTakeoverFor(nest.deviceId);
+      if (!got) throw new Error('das eigene Nest galt nicht als Übernahme');
+      const want = snap.devices.filter((d) => !d.isStorageDevice && d.deviceId !== me).map((d) => d.deviceId).sort();
+      const offered = got.map((d) => d.deviceId).sort();
+      if (JSON.stringify(offered) !== JSON.stringify(want)) throw new Error(`angeboten ${offered.length}, erwartet ${want.length} Geräte`);
+      ctx.figures?.({ offered: offered.length });
+    });
+  },
+});
+
+/**
  * 5582 (card 6.73 „The house line address list"): a member takes a node's
  * house line address only when the node key the house's grant names signed
  * exactly it. There is no test node rig (Aras 3299at), so this device plays
@@ -14534,6 +14585,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   rootNodePage,
   rootNodeCalendar,
   nodePairingCode,
+  nestTakeover,
   houseLineCheck,
   nodeFramesLine,
   accentPainted,

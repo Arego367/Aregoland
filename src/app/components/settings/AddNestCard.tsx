@@ -27,18 +27,18 @@ import {
   redeemNestPairCodeChecked,
   sendNestPairAnchor,
   waitForNestPairAck,
+  nestTakeoverFor,
   type NestPairInfo,
+  type NestTakeoverDevice,
 } from "@/app/lib/nest-pairing";
 import { DeviceHeldError, accountGuardianNames, joinGuardianNames } from "@/app/lib/device-hold";
-import { readOwnClusterDevices, loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
+import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
 import { sameDeviceId } from "@/app/lib/nest/nest-card";
-import { buildDeviceCards } from "@/app/lib/device-directory";
 import { removeOtherDevices } from "@/app/lib/device-removal";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
 import { handOverSecretToNests } from "@/app/lib/nest/nest-secret-handover";
 import { formatDeviceLastSeen } from "./device-list-parts";
 import Toggle from "../Toggle";
-import { whenCards } from "@/app/lib/core/app-core";
 import {
   CenteredAlertDialog,
   AlertDialogTitle,
@@ -58,31 +58,6 @@ import { nestNameFrom, rememberNestName } from "@/app/lib/nest/nest-name";
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
 type State = 'idle' | 'enter' | 'waiting' | 'sent' | 'unconfirmed' | 'error';
-
-/** 5357: a person device of the account the take-over may sign off. */
-interface FormerDevice { deviceId: string; label: string; seenAt: string | null }
-
-/**
- * 5357: is the Nest behind Code S already a storage device of this account?
- * Then the other person devices (never this one, never a storage device) are
- * offered for sign-off. Only an answer that lists this device counts (1131a):
- * anything else is the first pairing as before.
- */
-async function takeoverFor(nestDeviceId: string): Promise<FormerDevice[] | null> {
-  const own = loadIdentity()?.deviceId;
-  await whenCards(); // sameDeviceId is closed while the cards module loads
-  const snap = await readOwnClusterDevices().catch(() => null);
-  if (!own || !snap || snap.self !== 'listed') return null;
-  const ours = snap.devices.some((d) => d.isStorageDevice && sameDeviceId(d.deviceId, nestDeviceId));
-  if (!ours) return null;
-  const former = snap.devices.filter((d) => !d.isStorageDevice && d.deviceId !== own);
-  const cards = new Map(buildDeviceCards(former.map((d) => d.deviceId)).map((c) => [c.deviceId, c]));
-  return former.map((d) => ({
-    deviceId: d.deviceId,
-    label: cards.get(d.deviceId)?.label ?? '',
-    seenAt: cards.get(d.deviceId)?.lastSeenAt ?? null,
-  }));
-}
 
 // 5927l: the Nest links on the anchor at once — no Code A to type any more.
 const ACK_TIMEOUT_MS = 60000;
@@ -110,7 +85,7 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
   // 2949al: the refusal under the field (0.1.56) when Code S does not fit the key.
   const [mismatch, setMismatch] = useState(false);
   // 5357: set = the Nest is already ours (take-over); the devices to sign off.
-  const [takeover, setTakeover] = useState<FormerDevice[] | null>(null);
+  const [takeover, setTakeover] = useState<NestTakeoverDevice[] | null>(null);
   const [signOff, setSignOff] = useState<Set<string>>(new Set());
 
   // Auf die Erfolgs-Bestätigung des Knotens warten — nur für den laufenden Versuch.
@@ -169,7 +144,7 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
       parsed = null;
     }
     if (!parsed) { setBusy(false); setError(t('settings.nestAddInvalid')); return; }
-    const former = await takeoverFor(parsed.deviceId);
+    const former = await nestTakeoverFor(parsed.deviceId);
     setBusy(false);
     setTakeover(former);
     setSignOff(new Set((former ?? []).map((d) => d.deviceId)));

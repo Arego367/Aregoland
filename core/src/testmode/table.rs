@@ -72,6 +72,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.root-node-page", "connection", &[], &["6.73", "0.1.104"], &["page", "proof", "report"], None),
     row("connection.root-node-calendar", "connection", &[], &["6.54", "6.73"], &["node", "old-gone"], None),
     row("connection.node-pairing-code", "connection", &[], &["6.73"], &["register", "redeem", "foreign-key"], None),
+    // 5357: the Nest take-over by code — reads only, nothing signed off.
+    row("connection.nest-takeover", "connection", &[], &["10.87"], &["rule", "foreign", "own"], None),
     // 5582: a node's house line address counts only as its granted key signed it.
     row("connection.house-line-check", "connection", &[], &["6.73"], &["sign", "check", "forged"], None),
     // 5645c: the node's own frames over the house line — Wünsche (6.136) and page reports (6.67).

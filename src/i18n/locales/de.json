@@ -9973,6 +9973,14 @@
             "once": "Jeder Rahmen wird nur einmal geöffnet"
           }
         },
+        "nest-takeover": {
+          "title": "Nest übernehmen per Code",
+          "steps": {
+            "rule": "Nur ein Nest des Kontos gilt als Übernahme",
+            "foreign": "Ein fremdes Nest wird normal verbunden",
+            "own": "Das eigene Nest bietet die anderen Geräte zum Abmelden an"
+          }
+        },
         "accent-painted": {
           "title": "Akzentfarbe gut lesbar",
           "steps": {
