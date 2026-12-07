@@ -30,7 +30,7 @@
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
 import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { logDiag } from '@/app/lib/diagnostics';
-import { logCallDiag } from '@/app/lib/call-diagnostics';
+import { candidateTypesText, ICE_PAIRS_EVENT, logCallDiag, pairTallyText } from '@/app/lib/call-diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
 import { callStart, loadRelayStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
@@ -1953,8 +1953,27 @@ export class SpaceCallManager {
           this.dropMeshLine(meshPeer);
         }, this.meshShakyGraceMs);
       }
-      if (s === 'failed') this.dropMeshLine(meshPeer);
+      if (s === 'failed') void this.reportAndDropFailedLine(meshPeer);
     };
+  }
+
+  /**
+   * 6027: a line that failed said only „failed" — the pc was closed at once
+   * and with it every word of why (safari-mac↔kind, 7.12: neither side ever
+   * connected). Its candidates and pairs go into the trail first, then the
+   * line goes. The stats wait at most 1 s.
+   */
+  private async reportAndDropFailedLine(meshPeer: MeshPeer): Promise<void> {
+    const { pc, deviceId } = meshPeer;
+    const stats = await Promise.race([
+      readStats(pc),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000)),
+    ]).catch(() => null);
+    logCallDiag(
+      ICE_PAIRS_EVENT,
+      `Haus-Leitung an=${deviceId.slice(0, 12)}… ${stats ? `${pairTallyText(stats)}; ${candidateTypesText(stats)}` : 'Statistik kam nicht'}; ice=${pc.iceConnectionState} sammeln=${pc.iceGatheringState}`,
+    );
+    this.dropMeshLine(meshPeer);
   }
 
   /** 5382: this line is lost — its workers, its connection and its participant go. */

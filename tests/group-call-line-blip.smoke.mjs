@@ -8,7 +8,8 @@
 //   1. 'disconnected', then 'connected' within the grace: the line and the
 //      participant stay, its connection is not closed.
 //   2. 'disconnected' past the grace: the line goes, its connection is closed.
-//   3. 'failed' ends the line at once.
+//   3. 'failed' ends the line at once, and (6027) its pairs and candidates
+//      stand in the call trail first.
 //
 // Counter-check (tests/mutants/tests/group-call-line-blip.smoke.mjs.patch):
 // drop the line on 'disconnected' at once again → 1 goes red.
@@ -99,6 +100,8 @@ await (await import("../src/app/lib/core/app-core.ts")).whenCards?.();
 const { setSessionToken } = await import("../src/app/auth/session-token.ts");
 setSessionToken("smoke-session");
 const { SpaceCallManager } = await import("../src/app/lib/space-call-manager.ts");
+const callDiag = await import("../src/app/lib/call-diagnostics.ts");
+callDiag.setCallDiagnosticsEnabled(true);
 
 let failed = 0;
 function ok(cond, msg) {
@@ -180,6 +183,8 @@ console.log("\n── 3: 'failed' ──");
   a.pc.report("failed");
   await settle();
   ok(!line("aaaa-3", "bbbb-3") && a.pc.closed, "3: a failed line goes at once");
+  const trail = callDiag.callKeyLinesSince(0) ?? "";
+  ok(/ICE-Paare: Haus-Leitung an=bbbb-3… relay\/relay succeeded gewählt 1; lokal relay 1, fern relay 1/.test(trail), `3: the failed line's pairs stand in the trail (${trail.slice(0, 160)})`);
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

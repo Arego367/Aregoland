@@ -353,6 +353,24 @@ export function pairTallyText(stats: Map<string, Record<string, unknown>>): stri
 }
 
 /**
+ * 6027: the candidates each side had, by type — „lokal host 2 srflx 1, fern
+ * keine" says the other side's candidates never arrived; no relay among the
+ * own ones says the relay was not reached. Types only, never an address.
+ */
+export function candidateTypesText(stats: Map<string, Record<string, unknown>>): string {
+  const side = (type: string) => {
+    const counts = new Map<string, number>();
+    for (const r of stats.values()) {
+      if (r.type !== type) continue;
+      const k = String(r.candidateType ?? "?");
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    return counts.size ? [...counts].map(([k, n]) => `${k} ${n}`).join(" ") : "keine";
+  };
+  return `lokal ${side("local-candidate")}, fern ${side("remote-candidate")}`;
+}
+
+/**
  * 3766: the lines of a call that say where it broke — a signal lost on the
  * way (3721), a failed or ignored accept, whether the answer went out — one
  * of each with how often, in order. They stand in the middle of a trail, the
