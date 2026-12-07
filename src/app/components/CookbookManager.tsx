@@ -222,6 +222,7 @@ export default function CookbookManager({ onClose }: { onClose: () => void }) {
             onDelete={() => removeRecipe(r.id)}
             deleteTitle={t("cookbook.deleteTitle", { name: r.name })}
             deleteFinal={t("cookbook.deleteFinal", { name: r.name })}
+            deleteLabel={t("common.delete")}
             expandedContent={(close) => (
               <RecipeForm
                 initial={r}

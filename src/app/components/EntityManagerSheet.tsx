@@ -211,8 +211,15 @@ export type EntityManagerRowProps = {
   deleteTitle?: string;
   /** Stufe 2: EIN Satz, was danach weg ist. */
   deleteFinal?: string;
-  /** Text des Lösch-Knopfs in Stufe 1. Default „Entfernen". */
-  deleteLabel?: string;
+  /**
+   * Text des Lösch-Knopfs in Stufe 1; Stufe 2 macht daraus „Ja, …".
+   * Pflicht, ohne Default (6039): Die Zeile weiß nicht, ob sie etwas zerstört
+   * („Löschen", Regel 179) oder nur jemanden herausnimmt („Entfernen" — ein
+   * Haus-Mitglied lässt sich wieder einladen). Der alte stille Rückfall auf
+   * „Löschen" stand im Widerspruch zum Kommentar hier und ließ die
+   * Mitglieder-Zeile „Löschen" sagen. Jeder Aufrufer legt sich also fest.
+   */
+  deleteLabel: string;
   dragHandle?: ReactNode;
   defaultOpen?: boolean;
   className?: string;
@@ -274,8 +281,8 @@ export function EntityManagerRow({
           <button
             type="button"
             onClick={handleDeleteClick}
-            aria-label={deleteLabel ?? t("common.delete")}
-            title={deleteLabel ?? t("common.delete")}
+            aria-label={deleteLabel}
+            title={deleteLabel}
             className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-fg-muted hover:text-danger"
           >
             <Trash2 size={14} aria-hidden="true" />
@@ -303,7 +310,7 @@ export function EntityManagerRow({
       onOpenChange={(o) => { if (!o) disarmDelete(entryId); }}
       layer="stacked"
       title={deleteTitle ?? t("common.delete")}
-      confirmLabel={deleteLabel ?? t("common.delete")}
+      confirmLabel={deleteLabel}
       cancelLabel={t("common.cancel")}
       variant="delete"
       finalDescription={deleteFinal}

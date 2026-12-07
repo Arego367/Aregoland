@@ -32,6 +32,7 @@ function Harness() {
       onDelete: () => setDeleted((n) => n + 1),
       deleteTitle: 'Rezept „Spaghetti“ löschen?',
       deleteFinal: '„Spaghetti“ ist danach aus deinem Kochbuch weg.',
+      deleteLabel: 'Löschen',
     }),
   );
 }

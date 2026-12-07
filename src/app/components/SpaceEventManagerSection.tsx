@@ -406,6 +406,7 @@ function SpaceEventRow({ event, canManage, onWeb, formatDate, onOpen }: SpaceEve
       onDelete={undefined}
       deleteTitle={t("spaces.spaceEventDeleteTitle", { title: event.title })}
       deleteFinal={t("spaces.spaceEventDeleteFinal", { title: event.title })}
+      deleteLabel={t("common.delete")}
     />
   );
 }
