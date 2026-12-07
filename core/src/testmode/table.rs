@@ -302,6 +302,10 @@ pub const SCENARIOS: &[Row] = &[
     row("house.member-cleanup", "house", &[], &["6.82"], &["filter", "protected", "apply"], None),
     // 6008f: the founder side on the core, made-up houses — age-level sets (6.49), a failed anchor kept and cleared (6.112), a hand-over without our approval refused and ordered (6.117). Nothing leaves the device.
     row("house.founder-side", "house", &[], &["6.49", "6.112", "6.117"], &["levels", "anchor", "transfer", "newer"], None),
+    // 6008g: the contact share link on this device, a made-up card — round trip, refusal, what the server reads (4.33). Nothing leaves the device.
+    row("connection.share-link", "connection", &[], &["4.33"], &["link", "refuse", "server"], None),
+    // 6008g: withdrawing a call approval on the core, made-up child and contact — pot id, signed answer, stamp, forged answers change nothing (4.45).
+    row("family.revoke-call", "family", &[], &["4.45"], &["pot", "signed", "stamp", "forged"], None),
     row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),
     row("chat.read-mark", "chat", &["partner"], &["4.129"], &["partner", "answer", "read", "mark"], None),
     // 4892ag: the background fetch on one device — sign rule, wake-up to the page, Nest mail on a message wake-up (4.132, 0.1.68).

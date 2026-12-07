@@ -10419,6 +10419,14 @@
             "ports": "Kasten „Ports für deinen Router“",
             "words": "Texte der Karte"
           }
+        },
+        "share-link": {
+          "title": "Kontakt-Link teilen",
+          "steps": {
+            "link": "Die Kontaktkarte kommt unverändert aus dem Link zurück",
+            "refuse": "Ein kaputter oder fremder Link ergibt keine Karte",
+            "server": "Der Server liest weder Namen noch AL-ID"
+          }
         }
       },
       "chat": {
@@ -11189,6 +11197,15 @@
             "settle": "Ein Ausgleich zählt erst, wenn der Empfänger ihn bestätigt",
             "names": "Wer kein Kontakt ist, behält den Namen aus der Ausgabe",
             "gone": "Die Test-Ausgabe ist danach weg"
+          }
+        },
+        "revoke-call": {
+          "title": "Anruf-Freigabe zurücknehmen",
+          "steps": {
+            "pot": "Ein gehaltener Widerruf heißt nach Kind und Kontakt",
+            "signed": "Die Antwort des Kindes nennt Kind, Kontakt, Zeit und Stempel",
+            "stamp": "Nur ein Stempel aus Ziffern zählt",
+            "forged": "Eine gefälschte Antwort ändert nichts"
           }
         }
       }

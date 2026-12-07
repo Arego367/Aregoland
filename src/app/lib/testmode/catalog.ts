@@ -12047,6 +12047,98 @@ const houseFounderSide = scenarioOf({
 });
 
 /**
+ * 6008g (card 4.33): the contact share link `?qr=` on this device, a made-up
+ * card only — nothing is saved, nothing leaves the device. `link`: the card
+ * (with umlauts and an emoji in the name) goes into `https://app.aregoland.eu/?qr=`
+ * and comes back out of the link's one parameter unchanged; `refuse`: a broken
+ * parameter, another version or a card without its nonce reads as no card at
+ * all; `server`: what the server may read of the card has the name emptied and
+ * no AL-ID, the key, expiry and nonce kept.
+ */
+const connectionShareLink = scenarioOf({
+  id: 'connection.share-link',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const { encodePayload, decodePayload, serverVisiblePayload } = await import('@/app/auth/share');
+    const { shareLinkUrl } = await import('@/app/lib/share-link');
+    const card = {
+      v: 1 as const, deviceId: `tl-geraet-${newNonce()}`, displayName: 'Testlauf Jürgen 🌱',
+      publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'testlauf-x', y: 'testlauf-y' } as JsonWebKey,
+      exp: Date.now() + 60_000, n: newNonce(), al_id: 'AL-TEST-0001',
+    };
+    await ctx.step('link', async () => {
+      const url = shareLinkUrl('qr', encodePayload(card));
+      if (!url.startsWith('https://app.aregoland.eu/?qr=')) throw new Error(`der Link beginnt nicht mit https://app.aregoland.eu/?qr=: ${url.slice(0, 40)}`);
+      const params = new URL(url).searchParams;
+      if ([...params.keys()].join(',') !== 'qr') throw new Error(`der Link trägt mehr als den einen Parameter: ${[...params.keys()].join(',')}`);
+      const back = decodePayload(params.get('qr') ?? '');
+      if (!back) throw new Error('die Karte kommt aus dem Link nicht wieder heraus');
+      if (back.deviceId !== card.deviceId || back.displayName !== card.displayName || back.n !== card.n || back.exp !== card.exp || back.al_id !== card.al_id) throw new Error('die Karte kommt verändert aus dem Link');
+      if (JSON.stringify(back.publicKeyJwk) !== JSON.stringify(card.publicKeyJwk)) throw new Error('der Schlüssel kommt verändert aus dem Link');
+    });
+    await ctx.step('refuse', async () => {
+      if (decodePayload('kaputt!!') !== null) throw new Error('ein kaputter Parameter gilt als Karte');
+      if (decodePayload(encodePayload({ ...card, v: 2 } as unknown as typeof card)) !== null) throw new Error('eine Karte einer anderen Fassung gilt');
+      if (decodePayload(encodePayload({ ...card, n: undefined } as unknown as typeof card)) !== null) throw new Error('eine Karte ohne Nonce gilt');
+    });
+    await ctx.step('server', async () => {
+      const seen = serverVisiblePayload(card);
+      if (seen.displayName !== '') throw new Error('der Server liest den Namen');
+      if ('al_id' in seen) throw new Error('der Server liest die AL-ID');
+      if (seen.deviceId !== card.deviceId || seen.n !== card.n || seen.exp !== card.exp || JSON.stringify(seen.publicKeyJwk) !== JSON.stringify(card.publicKeyJwk)) throw new Error('Kennung, Schlüssel, Ablauf oder Nonce fehlen dem Server');
+    });
+  },
+});
+
+/**
+ * 6008g (card 4.45): withdrawing a call approval on this device's core, a
+ * made-up child and contact only — nothing is withdrawn, held or sent.
+ * `pot`: a held revoke is named by child and contact; `signed`: what the child
+ * signs back names child, contact and time, and binds the guardian's stamp and
+ * an outcome only when there is one; `stamp`: only a stamp of digits is read,
+ * anything else as none; `forged`: an answer without a signature or with
+ * a key that is not the child's changes nothing.
+ */
+const familyRevokeCall = scenarioOf({
+  id: 'family.revoke-call',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const g = await import('@/app/lib/contact-grants');
+    const child = `tl-kind-${newNonce()}`;
+    const contact = `tl-kontakt-${newNonce()}`;
+    const ts = '2026-12-07T00:00:00.000Z';
+    await ctx.step('pot', async () => {
+      const id = g.revokePotId({ childId: child, contactId: contact });
+      if (id !== `${child}|${contact}`) throw new Error(`der gehaltene Widerruf heißt ${id}`);
+    });
+    await ctx.step('signed', async () => {
+      const plain = g.contactRevokeAckSignedData(child, contact, ts, '');
+      if (plain !== `${child}revoke_contact_child_ack${contact}${ts}`) throw new Error(`die Antwort ohne Stempel lautet ${plain}`);
+      const stamped = g.contactRevokeAckSignedData(child, contact, ts, '1796600000000');
+      if (stamped !== `${plain}|1796600000000`) throw new Error(`die Antwort bindet den Stempel nicht: ${stamped}`);
+      const failed = g.contactRevokeAckSignedData(child, contact, ts, '1796600000000', 'failed');
+      if (failed !== `${stamped}|failed`) throw new Error(`die Antwort bindet den Ausgang nicht: ${failed}`);
+    });
+    await ctx.step('stamp', async () => {
+      if (g.revokeDeliveryAt('1796600000000') !== '1796600000000') throw new Error('ein Stempel aus Ziffern wird nicht gelesen');
+      for (const raw of ['abc', '12abc', '-5', null, 1.5]) {
+        if (g.revokeDeliveryAt(raw) !== '') throw new Error(`${JSON.stringify(raw)} wird als Stempel gelesen`);
+      }
+    });
+    await ctx.step('forged', async () => {
+      const grantsBefore = g.loadCallGrants().length;
+      await g.handleContactRevokedAck({ child_id: child, contact_device_id: contact, timestamp: ts });
+      await g.handleContactRevokedAck({
+        child_id: child, contact_device_id: contact, timestamp: ts, delivery_at: '1796600000000',
+        child_public_key_jwk: { kty: 'EC', crv: 'P-256', x: 'testlauf-x', y: 'testlauf-y' }, signature: 'testlauf',
+      });
+      if (g.loadCallGrants().length !== grantsBefore) throw new Error('eine gefälschte Antwort änderte die Freigaben');
+      if (g.loadHeldContactRevokes([child]).length !== 0) throw new Error('eine gefälschte Antwort legte einen Widerruf an');
+    });
+  },
+});
+
+/**
  * 4882f (card 6.12): Buchungs-Slots on this device's core — a made-up
  * Vorlage in a Haus that does not exist (nothing is distributed, nothing
  * leaves the device), removed again at the end. The date reads like the
@@ -14935,6 +15027,8 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseAttachmentStorage,
   houseMemberCleanup,
   houseFounderSide,
+  connectionShareLink,
+  familyRevokeCall,
   chatText,
   readMark,
   backgroundFetch,

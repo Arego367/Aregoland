@@ -26099,6 +26099,12 @@
             "t": 900
           },
           {
+            "id": "connection.share-link",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.nest-notice",
             "s": "4.*",
             "st": "vorn",
@@ -26166,6 +26172,12 @@
           },
           {
             "id": "family.child-calendar-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "family.revoke-call",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27174,6 +27186,12 @@
             "t": 900
           },
           {
+            "id": "connection.share-link",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.nest-notice",
             "s": "4.*",
             "st": "vorn",
@@ -27241,6 +27259,12 @@
           },
           {
             "id": "family.child-calendar-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "family.revoke-call",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28250,6 +28274,12 @@
             "t": 900
           },
           {
+            "id": "connection.share-link",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.nest-notice",
             "s": "4.*",
             "st": "vorn",
@@ -28347,6 +28377,12 @@
           },
           {
             "id": "family.child-calendar-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "family.revoke-call",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -29295,6 +29331,12 @@
             "t": 900
           },
           {
+            "id": "connection.share-link",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.nest-notice",
             "s": "4.*",
             "st": "vorn",
@@ -29422,6 +29464,12 @@
           },
           {
             "id": "family.child-calendar-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "family.revoke-call",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30344,6 +30392,12 @@
             "t": 900
           },
           {
+            "id": "connection.share-link",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.nest-notice",
             "s": "4.*",
             "st": "vorn",
@@ -30483,6 +30537,12 @@
           },
           {
             "id": "family.child-calendar-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "family.revoke-call",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31324,6 +31384,7 @@
           "connection.house-heartbeat",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.share-link",
           "connection.nest-carry",
           "connection.world",
           "connection.world-settings",
@@ -31420,6 +31481,7 @@
           "family.timetable-copy",
           "family.guardian-delivery",
           "family.child-calendar-invite",
+          "family.revoke-call",
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
@@ -31537,6 +31599,7 @@
           "connection.house-heartbeat",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.share-link",
           "connection.nest-carry",
           "connection.world",
           "connection.world-settings",
@@ -31634,6 +31697,7 @@
           "family.timetable-copy",
           "family.guardian-delivery",
           "family.child-calendar-invite",
+          "family.revoke-call",
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
@@ -31755,6 +31819,7 @@
           "connection.house-heartbeat",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.share-link",
           "connection.nest-carry",
           "connection.world",
           "connection.world-settings",
@@ -31859,6 +31924,7 @@
           "family.guardian-relay",
           "family.guardian-delivery",
           "family.child-calendar-invite",
+          "family.revoke-call",
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
@@ -31982,6 +32048,7 @@
           "connection.house-heartbeat",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.share-link",
           "connection.nest-carry",
           "connection.world",
           "connection.world-settings",
@@ -32093,6 +32160,7 @@
           "family.guardian-relay",
           "family.guardian-delivery",
           "family.child-calendar-invite",
+          "family.revoke-call",
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
@@ -32222,6 +32290,7 @@
           "connection.house-heartbeat",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.share-link",
           "connection.nest-carry",
           "connection.world",
           "connection.world-settings",
@@ -32336,6 +32405,7 @@
           "family.guardian-relay",
           "family.guardian-delivery",
           "family.child-calendar-invite",
+          "family.revoke-call",
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
@@ -35848,6 +35918,33 @@
         "anchor",
         "transfer",
         "newer"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.share-link",
+      "needs": [],
+      "sections": [
+        "4.33"
+      ],
+      "steps": [
+        "link",
+        "refuse",
+        "server"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.revoke-call",
+      "needs": [],
+      "sections": [
+        "4.45"
+      ],
+      "steps": [
+        "pot",
+        "signed",
+        "stamp",
+        "forged"
       ]
     },
     {
