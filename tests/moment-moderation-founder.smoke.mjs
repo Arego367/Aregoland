@@ -382,6 +382,8 @@ console.log("\n── (11) Sende-Weg ──────────────�
     const conn = { roomId: "raum-caro", channel: { readyState: "open", send: (x) => wire.push(x) } };
     const self = {
       ausweis: () => "raum-caro",
+      // 5984b: the cut way hands its packet to the manager's plain send (the core's row).
+      sendPlain: (await import("../src/app/lib/p2p-manager.ts")).P2PManager.prototype.sendPlain,
       conns: new Map([["raum-caro", conn]]),
       isEncryptionReady: (c) => c === conn,
       chatFailClosed: async () => false,

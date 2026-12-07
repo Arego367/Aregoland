@@ -53,7 +53,7 @@ const { resendNotDue, noteDoorSend, resendSpacingMs, RESEND_THROTTLE_MS, RESEND_
 const { resendFromQueue } = await import("../src/app/lib/delivery-resend.ts");
 const { deliver, deliveryTargetsFor } = await import("../src/app/lib/delivery-pipeline.ts");
 const { admitSendRoom } = await import("../src/app/lib/send-room.ts");
-const { SEND_WAY_KINDS } = await import("../src/app/lib/p2p-manager.ts");
+const { sendWayKinds } = await import("../src/app/lib/p2p-manager.ts");
 const { addTaskPending, flushTaskPendingQueue, loadTaskPending } = await import("../src/app/lib/task-invitations.ts");
 const { addCalendarPending, flushCalendarPendingQueue, loadCalendarPending } = await import("../src/app/lib/calendar-invitations.ts");
 
@@ -139,7 +139,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   const count = new Map();
   const bump = (weg) => count.set(weg, (count.get(weg) ?? 0) + 1);
   const ja = (weg) => async () => { bump(weg); return true; };
-  const mitAusweis = (weg) => async (r) => { bump(weg); return admitSendRoom(r, weg, SEND_WAY_KINDS[weg]) !== null; };
+  const mitAusweis = (weg) => async (r) => { bump(weg); return admitSendRoom(r, weg, sendWayKinds(weg)) !== null; };
   const manager = {
     peerSupportsHaveAsk: () => false,
     peerSupportsPlanAck: () => true,

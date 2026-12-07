@@ -281,7 +281,7 @@ const { resendFromQueue } = await import("../src/app/lib/delivery-resend.ts");
 const { admitSendRoom, sendRoomRejections } = await import("../src/app/lib/send-room.ts");
 // Die ECHTE Zuordnung Weg -> Zeile: steht dort eine falsche, weist der Nachbau
 // unten eine rechtmaessige Sendung ab und dieser Lauf wird rot (1825ai).
-const { SEND_WAY_KINDS } = await import("../src/app/lib/p2p-manager.ts");
+const { sendWayKinds } = await import("../src/app/lib/p2p-manager.ts");
 const { openResendWave } = sonde;
 const { addTaskPending, flushTaskPendingQueue } = await import("../src/app/lib/task-invitations.ts");
 const { addCalendarPending, flushCalendarPendingQueue } = await import("../src/app/lib/calendar-invitations.ts");
@@ -1121,7 +1121,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
 {
   const raum = `${ICH}:wq-peer-0000000000000`;
   const ja = async () => true;
-  const mitAusweis = (weg) => async (r) => admitSendRoom(r, weg, SEND_WAY_KINDS[weg]) !== null;
+  const mitAusweis = (weg) => async (r) => admitSendRoom(r, weg, sendWayKinds(weg)) !== null;
   const abgewiesenVorher = sendRoomRejections();
   const manager = {
     peerSupportsHaveAsk: () => false,

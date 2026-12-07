@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/send_table.rs
++++ b/core/src/cards/app/send_table.rs
+@@ -115,7 +115,7 @@
+     ("sendShoppingList", CONTENT, "shopping_list_post"),
+     ("sendPoll", CONTENT, "poll_post"),
+     ("sendTimetablePlan", CONTENT, "timetable_plan"),
+-    ("sendCostItem", CONTENT, "cost_item"),
++    ("sendCostItem", CONTENT, "budget_item"), // mutant 2943: a cost item sealed as a budget item
+     ("sendBudgetItem", CONTENT, "budget_item"),
+     ("sendPocketMoneyEntry", CONTENT, "pocket_money_entry"),
+     ("sendFamilyReward", CONTENT, "family_reward"),

@@ -212,18 +212,10 @@ ok(gruppe.size === 3, `Vorbedingung: die drei Gruppen-Wege sind gefunden (${[...
  * Weg verschickt. Fehlt ein Weg, sendet er gar nichts mehr (geschlossen, aber
  * still) — darum ist die Vollstaendigkeit hier ein Anker, kein Nebensatz.
  */
-const tabelle = new Map();
-ts.forEachChild(sf, (n) => {
-  if (!ts.isVariableStatement(n)) return;
-  const d = n.declarationList.declarations[0];
-  if (!d || d.name.getText(sf) !== "SEND_WAY_KINDS" || !d.initializer) return;
-  const obj = ts.isAsExpression(d.initializer) || ts.isSatisfiesExpression?.(d.initializer) ? d.initializer.expression : d.initializer;
-  const roh = ts.isAsExpression(obj) || ts.isSatisfiesExpression?.(obj) ? obj.expression : obj;
-  for (const pr of roh.properties ?? []) {
-    if (!ts.isPropertyAssignment(pr) || !ts.isArrayLiteralExpression(pr.initializer)) continue;
-    tabelle.set(pr.name.getText(sf), pr.initializer.elements.map((e) => e.getText(sf).replace(/['"]/g, "")));
-  }
-});
+// 5984b: the table is the core's (card App part `sendtable`, `send_table.rs`);
+// the manager only reads it — so it is read here the same way.
+const { sendWays, sendWayKinds } = await import("../src/app/lib/p2p-manager.ts");
+const tabelle = new Map(sendWays().map((w) => [w, [...(sendWayKinds(w) ?? [])]]));
 ok(tabelle.size > 0, `Vorbedingung: die Zuordnung Weg -> Zeile ist gefunden (${tabelle.size} Wege)`);
 const ohneZeile = [...einzel.keys(), ...gruppe].filter((w) => !tabelle.has(w));
 warnPoint(ohneZeile.length === 0, `jeder Weg mit Ausweis steht in der Zuordnung${ohneZeile.length ? " — FEHLT: " + ohneZeile.join(", ") : ""}`);

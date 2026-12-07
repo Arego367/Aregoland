@@ -881,6 +881,8 @@ const groupSendTypes = [
   const conn = { roomId: "raum-ben", channel: { readyState: "open", send: (x) => wire.push(x) } };
   const pollSelf = {
     ausweis: () => "raum-ben",
+    // 5984b: the cut way hands its packet to the manager's plain send (the core's row).
+    sendPlain: (await import("../src/app/lib/p2p-manager.ts")).P2PManager.prototype.sendPlain,
     conns: new Map([["raum-ben", conn]]),
     isEncryptionReady: (x) => x === conn,
     chatFailClosed: async () => false,

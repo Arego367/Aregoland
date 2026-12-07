@@ -190,7 +190,7 @@ const missingInSource = [...classified].filter((n) => !declared.includes(n));
 ok(missingInSource.length === 0,
   `no dead entry in the lists (no longer in the code: ${missingInSource.join(', ') || '—'})`);
 
-const { P2PManager, SEND_WAY_KINDS } = await import('../src/app/lib/p2p-manager.ts');
+const { P2PManager, sendWayKinds } = await import('../src/app/lib/p2p-manager.ts');
 const { resendFromQueue } = await import('../src/app/lib/delivery-resend.ts');
 const { deriveRoomId } = await import('../src/app/auth/share.ts');
 
@@ -249,7 +249,7 @@ async function callSend(m, name) {
         return m[name](room, probe, 'g1', 'x', 'y');
     }
   };
-  const kinds = GROUP_KIND[name] ? [GROUP_KIND[name]] : SEND_WAY_KINDS[name];
+  const kinds = GROUP_KIND[name] ? [GROUP_KIND[name]] : sendWayKinds(name);
   try {
     const r = kinds
       ? await resendFromQueue({ kind: kinds[0], roomId: ROOM, receipt: null, unackedBefore: null, via: 'queue' }, shape)

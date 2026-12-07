@@ -105,63 +105,28 @@ import type { DeliveryKind } from '@/app/lib/delivery-pipeline';
  * rufen. Eine falsche Zeile hier wiese eine rechtmaessige Sendung ab, und das
  * waere schlimmer als das Loch — darum faehrt `send-room-ausweis.smoke.mjs`
  * jeden Weg mit seiner eigenen und mit einer fremden Sorte.
+ *
+ * 5984b: the table itself is the core's (card App part `sendtable`,
+ * `send_table.rs`, card 0 0.134.8) — here it is only read.
  */
-export const SEND_WAY_KINDS = {
-  send: ['message'],
-  sendTaskDiscussion: ['message'],
-  sendFile: ['file'],
-  sendCalendarInvite: ['calendar'],
-  sendCalendarInviteCancel: ['calendar-revoke'],
-  sendTaskInvite: ['task'],
-  sendTaskInviteRevoke: ['task-revoke'],
-  sendTaskListInvite: ['task-list'],
-  sendTaskListInviteRevoke: ['task-list-revoke'],
-  sendMoment: ['group-moment'],
-  sendMomentRevoke: ['group-moment'],
-  sendMomentReact: ['group-moment'],
-  sendMomentComment: ['group-moment'],
-  sendPinboard: ['group-area'],
-  sendBringList: ['group-area'],
-  sendFoodOffer: ['group-area'],
-  sendMealSuggestion: ['meal-suggestion'],
-  sendPoll: ['group-area'],
-  sendTimetablePlan: ['group-area'],
-  sendCostItem: ['group-area'],
-  sendBudgetItem: ['group-area'],
-  sendGroupAreaConfig: ['group-area-switch'],
-  sendEdit: ['message-edit'],
-  sendDelete: ['message-delete'],
-  sendChatClear: ['chat-clear'],
-  sendHistoryRestoreRequest: ['history-restore-ask'],
-  sendHistoryRestoreChunk: ['history-restore-grant'],
-  sendCalendarResyncOffer: ['calendar-resync'],
-  sendBookingRelay: ['booking'],
-  sendRoomTaskUpsert: ['room-task'],
-  sendRoomTaskComment: ['room-task'],
-  sendRoomTaskRemove: ['room-task-revoke'],
-  sendShoppingList: ['shopping-list'],
-  sendPocketMoneyConfig: ['pocket-money'],
-  sendPocketMoneyEntry: ['pocket-money'],
-  sendPocketMoneyRequest: ['pocket-money'],
-  sendFamilyRound: ['family-round'],
-  // 5737c: the Nest invitation and its answer.
-  sendNestInvite: ['nest-invite'],
-  sendNestInviteAnswer: ['nest-invite-answer'],
-  sendAbsenceRelay: ['absence'],
-  sendGroupCallRing: ['group-call'],
-  sendGroupCallCancel: ['group-call'],
-  sendGroupCallLive: ['group-call'],
-  // 2943 (G MED 8): the attachment blob (11.20, group and task scope) belongs to
-  // the group-area row; the outbox resends it through the resend door, the
-  // first live send takes a one-shot `before-door` pass.
-  sendAttachment: ['group-area'],
-  sendGroupText: ['group-message'],
-  sendGroupFile: ['group-file'],
-  sendGroupEvent: ['group-timeline'],
-} as const satisfies Record<string, readonly DeliveryKind[]>;
+export function sendWayKinds(way: string): readonly DeliveryKind[] | null {
+  return queryCard<readonly DeliveryKind[] | null>(CoreCard.App, { sendtable: { q: 'kinds', way } });
+}
 
-/** Ein Sende-Weg, der einen Ausweis verlangt. */
-type SendWay = keyof typeof SEND_WAY_KINDS;
+/** 5984b: every way of the table (for the guards that walk it). */
+export function sendWays(): string[] {
+  return queryCard<string[]>(CoreCard.App, { sendtable: { q: 'ways' } });
+}
+
+/** A send way of the manager (the table in the core says which take a ticket). */
+type SendWay = Extract<keyof P2PManager, `send${string}`>;
+
+/**
+ * 5984b: what a plain way does on its line, in order (`send_table.rs`): `nest` /
+ * `line` — without a ready line to the Nest or nowhere; `block`; `closed` — only
+ * over the proven line. And the tag it is sealed under.
+ */
+type PlainRow = { steps: Array<'nest' | 'line' | 'block' | 'closed'>; tag: OutboundKey };
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import { wireAppType, type OutboundKey } from '@/app/lib/wire-tags';
 import type { NestMailRoute } from '@/app/lib/nest/nest-mail-send';
@@ -2407,7 +2372,7 @@ export class P2PManager {
    * ohne Kennungen, nur der Weg und was fuer ein Wert ankam.
    */
   private ausweis(room: SendRoom, weg: SendWay): string | null {
-    const erlaubt = SEND_WAY_KINDS[weg];
+    const erlaubt = sendWayKinds(weg) ?? [];
     const roomId = admitSendRoom(room, weg, erlaubt);
     // 2958il (P64): over a refused pair room nothing gets across. The no at
     // join (`onRefused`) ended what waited THEN; whatever is parked later for
@@ -2424,6 +2389,33 @@ export class P2PManager {
       );
     }
     return roomId;
+  }
+
+  /**
+   * 5984b: A PLAIN SEND WAY — one packet, sealed and put on the line. Which
+   * checks run, in which order, is the core's row (`send_table.rs`): without a
+   * ready line the packet goes to the recipient's Nest (`nest`, {@link offerNest})
+   * or nowhere (`line`); a blocked peer gets nothing (`block`); content waits for
+   * the proven line (`closed`, {@link chatFailClosed}). A seal that fails
+   * answers `false`. `body` is built only when the packet really goes.
+   */
+  private async sendPlain(way: SendWay | 'sendMomentMediaHold', roomId: string, body: () => string | Promise<string>): Promise<boolean> {
+    const row = queryCard<PlainRow>(CoreCard.App, { sendtable: { q: 'row', way } });
+    const c = this.conns.get(roomId);
+    for (const step of row.steps) {
+      if (step === 'closed') {
+        if (await this.chatFailClosed(roomId)) return false;
+      } else if (step === 'block') {
+        if (this.isBlockedRoom(roomId)) return false;
+      } else if (!this.isEncryptionReady(c)) {
+        return step === 'nest' ? this.offerNest(roomId, row.tag, body) : false;
+      }
+    }
+    try {
+      const line = c as Conn & { channel: RTCDataChannel };
+      line.channel.send(await this.encryptForConn(line, await body(), row.tag));
+      return true;
+    } catch { return false; }
   }
 
   constructor() {
@@ -3034,14 +3026,7 @@ export class P2PManager {
   async sendMealSuggestion(room: SendRoom, msg: MealSuggestionMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendMealSuggestion');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'meal_suggestion_post', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'meal_suggestion_post');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendMealSuggestion', roomId, () => JSON.stringify(msg));
   }
   /** 4350c: the handler says what became of the list (its verdict) — the sender's receipt hangs on it. */
   onShoppingList(cb: (roomId: string, msg: ShoppingListMessage) => ReceiptResult) { this.shoppingListCb = cb; }
@@ -3903,13 +3888,7 @@ export class P2PManager {
    * quittungs-fähige Gegenseiten (sonst erschiene das Paket dort als Chat-Text).
    */
   async sendDeliveryStateRequest(roomId: string, since: number | null): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify({ since }), 'delivery_state_request');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendDeliveryStateRequest', roomId, () => JSON.stringify({ since }));
   }
 
   /**
@@ -3918,13 +3897,7 @@ export class P2PManager {
    * nachgeliefert wurde).
    */
   async sendDeliveryState(roomId: string, maxSeq: number): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify({ maxSeq }), 'delivery_state');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendDeliveryState', roomId, () => JSON.stringify({ maxSeq }));
   }
 
   /**
@@ -4528,14 +4501,7 @@ export class P2PManager {
   async sendEdit(room: SendRoom, signal: ChatEditMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendEdit');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'msg_edit', () => JSON.stringify(signal));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(signal), 'msg_edit');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendEdit', roomId, () => JSON.stringify(signal));
   }
 
   /**
@@ -4546,13 +4512,7 @@ export class P2PManager {
   async sendDelete(room: SendRoom, signal: ChatDeleteMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendDelete');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'msg_delete', () => JSON.stringify(signal));
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(signal), 'msg_delete');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendDelete', roomId, () => JSON.stringify(signal));
   }
 
   /**
@@ -4563,88 +4523,41 @@ export class P2PManager {
   async sendChatClear(room: SendRoom, signal: ChatClearMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendChatClear');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'chat_clear', () => JSON.stringify(signal));
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(signal), 'chat_clear');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendChatClear', roomId, () => JSON.stringify(signal));
   }
 
   /** Sendet eine Kalender-Einladung verschlüsselt über den DataChannel */
   async sendCalendarInvite(room: SendRoom, invite: CalendarInviteMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendCalendarInvite');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_invite', () => JSON.stringify(invite));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(invite), 'calendar_invite');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendCalendarInvite', roomId, () => JSON.stringify(invite));
   }
 
   /** Sendet eine Einladungs-Absage (Organizer → Eingeladener) über den DataChannel (142b) */
   async sendCalendarInviteCancel(room: SendRoom, msg: CalendarInviteCancelMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendCalendarInviteCancel');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_invite_cancel', () => JSON.stringify(msg));
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'calendar_invite_cancel');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendCalendarInviteCancel', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet eine RSVP-Antwort auf eine Kalender-Einladung */
   async sendCalendarRsvp(roomId: string, rsvp: CalendarRsvpMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_rsvp', () => JSON.stringify(rsvp));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(rsvp), 'calendar_rsvp');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendCalendarRsvp', roomId, () => JSON.stringify(rsvp));
   }
 
   /** Sendet einen Kind-Termin-Vorschlag an den Verwalter (Kinder-Modus, 1083) */
   async sendCalendarProposal(roomId: string, proposal: CalendarProposalMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_proposal', () => JSON.stringify(proposal));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(proposal), 'calendar_proposal');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendCalendarProposal', roomId, () => JSON.stringify(proposal));
   }
 
   /** Sendet die Verwalter-Antwort auf einen Kind-Termin-Vorschlag (1083) */
   async sendCalendarProposalResponse(roomId: string, response: CalendarProposalResponseMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_proposal_response', () => JSON.stringify(response));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(response), 'calendar_proposal_response');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendCalendarProposalResponse', roomId, () => JSON.stringify(response));
   }
 
   /** Sendet einen Gegenvorschlag/Ablehnung bei Termin-Konflikt (Welle D / 1080b) */
   async sendEventAlternativeProposal(roomId: string, msg: EventAlternativeProposalMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'event_alternative_proposal', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'event_alternative_proposal');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendEventAlternativeProposal', roomId, () => JSON.stringify(msg));
   }
 
   /**
@@ -4659,39 +4572,19 @@ export class P2PManager {
    * moment itself, sent by the holder through the resend door.
    */
   async sendMomentMediaRequest(roomId: string, msg: MomentMediaRequestMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_media_request');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendMomentMediaRequest', roomId, () => JSON.stringify(msg));
   }
 
   /** 1490af: tell the sender its transfer was not taken in — answer to a head, like a receipt. */
   private async sendMomentMediaHold(roomId: string, msg: MomentMediaHoldMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_media_hold');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendMomentMediaHold', roomId, () => JSON.stringify(msg));
   }
 
   /** 901 / 4349b: row `history-restore-ask`, to the contact's Nest without a line. */
   async sendHistoryRestoreRequest(room: SendRoom, msg: HistoryRestoreRequestMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendHistoryRestoreRequest');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'history_restore_request', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'history_restore_request');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendHistoryRestoreRequest', roomId, () => JSON.stringify(msg));
   }
 
   /**
@@ -4702,30 +4595,14 @@ export class P2PManager {
   async sendHistoryRestoreChunk(room: SendRoom, msg: HistoryRestoreChunkMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendHistoryRestoreChunk');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4349b: without a line each packet goes to the asker's Nest (one small mail each); the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'history_restore_chunk', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'history_restore_chunk');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendHistoryRestoreChunk', roomId, () => JSON.stringify(msg));
   }
 
   /** 901c: Die gemeinsamen Termine zurück an den Fragenden. */
   async sendCalendarResyncOffer(room: SendRoom, msg: CalendarResyncOfferMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendCalendarResyncOffer');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4349c: without a line each packet goes to the asker's Nest; the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_resync_offer', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'calendar_resync_offer');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendCalendarResyncOffer', roomId, () => JSON.stringify(msg));
   }
 
   /**
@@ -4736,16 +4613,8 @@ export class P2PManager {
   async sendBookingRelay(room: SendRoom, msg: BookingRelayMessage & { _ob?: string }): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendBookingRelay');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
     const wire = { _t: 'booking_relay' as const, ...msg };
-    // 4350a: without a line it goes to the recipient's Nest; the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'booking_relay', () => JSON.stringify(wire));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(wire), 'booking_relay');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendBookingRelay', roomId, () => JSON.stringify(wire));
   }
 
   /**
@@ -4756,16 +4625,8 @@ export class P2PManager {
   async sendAbsenceRelay(room: SendRoom, msg: AbsenceRelayMessage & { _ob?: string }): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendAbsenceRelay');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
     const wire = { _t: 'absence_relay' as const, ...msg };
-    // 4350a: without a line it goes to the recipient's Nest; the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'absence_relay', () => JSON.stringify(wire));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(wire), 'absence_relay');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendAbsenceRelay', roomId, () => JSON.stringify(wire));
   }
 
   /**
@@ -4930,30 +4791,14 @@ export class P2PManager {
   async sendMomentRevoke(room: SendRoom, msg: MomentRevokeMessage, groupId?: string): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendMomentRevoke');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'moment_revoke', async () => await groupPacketJson(msg, groupId, { asFounder: !!msg.removedBy }));
-    try {
-      // 1673: ein Moderations-Paket trägt zusätzlich den Gründer-Beleg — damit
-      // die Gründerin auch vom Ersatzgerät aus angenommen wird, wenn das Gerät
-      // in ihrem Mitglieds-Eintrag abgemeldet ist.
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, groupId, { asFounder: !!msg.removedBy }), 'moment_revoke');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendMomentRevoke', roomId, async () => await groupPacketJson(msg, groupId, { asFounder: !!msg.removedBy }));
   }
 
   /** Sendet eine Herz-Reaktion auf einen Moment. */
   async sendMomentReact(room: SendRoom, msg: MomentReactMessage, groupId?: string): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendMomentReact');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'moment_react', async () => await groupPacketJson(msg, groupId));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, groupId), 'moment_react');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendMomentReact', roomId, async () => await groupPacketJson(msg, groupId));
   }
 
   /**
@@ -4965,27 +4810,14 @@ export class P2PManager {
   async sendGroupCallRing(room: SendRoom, msg: GroupCallRingMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendGroupCallRing');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_call_ring');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendGroupCallRing', roomId, () => JSON.stringify(msg));
   }
 
   /** Beendet ein laufendes Gruppen-Anruf-Klingeln beim Empfänger. */
   async sendGroupCallCancel(room: SendRoom, msg: GroupCallCancelMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendGroupCallCancel');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_call_cancel');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendGroupCallCancel', roomId, () => JSON.stringify(msg));
   }
 
   /**
@@ -4996,29 +4828,14 @@ export class P2PManager {
   async sendGroupCallLive(room: SendRoom, msg: GroupCallLiveMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendGroupCallLive');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_call_live');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendGroupCallLive', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet die Taschengeld-Einstellung an ein Kind-/Mit-Verwalter-Gerät. */
   async sendPocketMoneyConfig(room: SendRoom, msg: PocketMoneyConfigMessage & { _ob?: string }): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendPocketMoneyConfig');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4350d: without a line it goes to the recipient's Nest; the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'pocket_money_config', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_config');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendPocketMoneyConfig', roomId, () => JSON.stringify(msg));
   }
 
   /**
@@ -5028,127 +4845,63 @@ export class P2PManager {
   async sendGroupAreaConfig(room: SendRoom, msg: GroupAreaConfigMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendGroupAreaConfig');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'group_areas', async () => await groupPacketJson(msg, msg.config?.groupId));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.config?.groupId), 'group_areas');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendGroupAreaConfig', roomId, async () => await groupPacketJson(msg, msg.config?.groupId));
   }
 
   /** Sendet einen Pinnwand-Eintrag (11.18) an ein Mitglieder-Gerät. */
   async sendPinboard(room: SendRoom, msg: PinboardMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendPinboard');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'pinboard_post', async () => await groupPacketJson(msg, msg.entry?.groupId));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.entry?.groupId), 'pinboard_post');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendPinboard', roomId, async () => await groupPacketJson(msg, msg.entry?.groupId));
   }
 
   /** Sendet eine „Wer bringt was"-Liste (11.19) an ein Mitglieder-Gerät. */
   async sendBringList(room: SendRoom, msg: BringListMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendBringList');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'bring_list_post', async () => await groupPacketJson(msg, msg.list?.groupId));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.list?.groupId), 'bring_list_post');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendBringList', roomId, async () => await groupPacketJson(msg, msg.list?.groupId));
   }
 
   /** Sends an „Essen" offer (0.1.107) to a member device — with the group actor proof, like „Wer bringt was". */
   async sendFoodOffer(room: SendRoom, msg: FoodOfferMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendFoodOffer');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'food_offer_post', async () => await groupPacketJson(msg, msg.offer?.groupId));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.offer?.groupId), 'food_offer_post');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendFoodOffer', roomId, async () => await groupPacketJson(msg, msg.offer?.groupId));
   }
 
   /** Sendet die gemeinsame Einkaufsliste (5.62) an ein Haushalts-Mitglieder-Gerät. */
   async sendShoppingList(room: SendRoom, msg: ShoppingListMessage & { _ob?: string }): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendShoppingList');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4350c: without a line it goes to the recipient's Nest; the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'shopping_list_post', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'shopping_list_post');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendShoppingList', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet eine Abstimmung (11.21) an ein Mitglieder-Gerät. */
   async sendPoll(room: SendRoom, msg: PollMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendPoll');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'poll_post', async () => await groupPacketJson(msg, msg.poll?.groupId));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.poll?.groupId), 'poll_post');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendPoll', roomId, async () => await groupPacketJson(msg, msg.poll?.groupId));
   }
 
   /** Sendet einen Stundenplan (11.28) an ein Mitglieder-Gerät. */
   async sendTimetablePlan(room: SendRoom, msg: TimetablePlanMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendTimetablePlan');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'timetable_plan', async () => await groupPacketJson(msg, msg.plan?.groupId));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.plan?.groupId), 'timetable_plan');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendTimetablePlan', roomId, async () => await groupPacketJson(msg, msg.plan?.groupId));
   }
 
   /** Sendet ein Kosten-Item (11.22) an ein Mitglieder-Gerät. */
   async sendCostItem(room: SendRoom, msg: CostItemMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendCostItem');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'cost_item', async () => await groupPacketJson(msg, msg.item?.groupId));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.item?.groupId), 'cost_item');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendCostItem', roomId, async () => await groupPacketJson(msg, msg.item?.groupId));
   }
 
   /** Sendet ein Budget-Item (11.23) an ein Mitglieder-Gerät. */
   async sendBudgetItem(room: SendRoom, msg: BudgetItemMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendBudgetItem');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'budget_item', async () => await groupPacketJson(msg, msg.item?.groupId));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.item?.groupId), 'budget_item');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendBudgetItem', roomId, async () => await groupPacketJson(msg, msg.item?.groupId));
   }
 
   /** Sendet einen Anhang (11.20) chunked an ein Mitglieder-Gerät (Vorbild sendMoment). */
@@ -5215,264 +4968,125 @@ export class P2PManager {
   async sendPocketMoneyEntry(room: SendRoom, msg: PocketMoneyEntryMessage & { _ob?: string }): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendPocketMoneyEntry');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4350d: without a line it goes to the recipient's Nest; the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'pocket_money_entry', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_entry');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendPocketMoneyEntry', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet einen Familien-Belohnungs-Punkt (Verwalter → Kind + Mit-Verwalter, 11.24). */
   async sendFamilyReward(roomId: string, msg: FamilyRewardMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'family_reward', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_reward');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendFamilyReward', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet einen Taschengeld-Wunsch / eine Bargeld-Anfrage bzw. deren Auflösung. */
   async sendPocketMoneyRequest(room: SendRoom, msg: PocketMoneyRequestMessage & { _ob?: string }): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendPocketMoneyRequest');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4350d: without a line it goes to the recipient's Nest; the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'pocket_money_request', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_request');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendPocketMoneyRequest', roomId, () => JSON.stringify(msg));
   }
 
   /** Teilt einem Kind-Gerät seine Familien-Runde mit (Momente-Publikum). */
   async sendFamilyRound(room: SendRoom, msg: FamilyRoundMessage & { _ob?: string }): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendFamilyRound');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4350e: without a line it goes to the recipient's Nest; the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'family_round', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_round');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendFamilyRound', roomId, () => JSON.stringify(msg));
   }
 
   /** 5737c: a Nest invitation to one device of the contact; without a line it goes to that device's Nest. */
   async sendNestInvite(room: SendRoom, msg: NestInviteMessage & { _ob?: string }): Promise<boolean> {
-    return this.sendNestInviteFrame(this.ausweis(room, 'sendNestInvite'), 'nest_invite', msg);
+    const roomId = this.ausweis(room, 'sendNestInvite');
+    if (roomId === null) return false;
+    return this.sendPlain('sendNestInvite', roomId, () => JSON.stringify(msg));
   }
 
   /** 5737c: the contact's decline to one device of the owner. */
   async sendNestInviteAnswer(room: SendRoom, msg: NestInviteAnswerMessage & { _ob?: string }): Promise<boolean> {
-    return this.sendNestInviteFrame(this.ausweis(room, 'sendNestInviteAnswer'), 'nest_invite_answer', msg);
-  }
-
-  private async sendNestInviteFrame(roomId: string | null, tag: 'nest_invite' | 'nest_invite_answer', msg: object): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendNestInviteAnswer');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, tag, () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), tag);
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendNestInviteAnswer', roomId, () => JSON.stringify(msg));
   }
 
   /** Verteilt den eigenen Gruppen-Call-Sender-Key P2P an einen Teilnehmer. */
   async sendGroupCallKey(roomId: string, msg: GroupCallKeyMessage): Promise<boolean> {
-    // 2912w: the call E2EE key never over the unverified ECDH line; the caller
-    // retries (`sendGroupCallKeyWithRetry`) until the Signal line stands.
-    if (await this.chatFailClosed(roomId)) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_call_key');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendGroupCallKey', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet einen Kommentar zu einem Moment. */
   async sendMomentComment(room: SendRoom, msg: MomentCommentMessage, groupId?: string): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendMomentComment');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'moment_comment', async () => await groupPacketJson(msg, groupId));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, groupId), 'moment_comment');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendMomentComment', roomId, async () => await groupPacketJson(msg, groupId));
   }
 
   async sendTaskInvite(room: SendRoom, msg: TaskInviteMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendTaskInvite');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_invite', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendTaskInvite', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet einen Aufgaben-Status-Wechsel eines Mitglieds (1108d) */
   async sendTaskStatusUpdate(roomId: string, msg: TaskStatusUpdateMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_status_update', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_status_update');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendTaskStatusUpdate', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet eine Listen-Einladung verschlüsselt über den DataChannel (1108d) */
   async sendTaskListInvite(room: SendRoom, msg: TaskListInviteMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendTaskListInvite');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_list_invite', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_invite');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendTaskListInvite', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet einen Status-Wechsel eines Listen-Items (1108d) */
   async sendTaskListItemStatus(roomId: string, msg: TaskListItemStatusMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_list_item_status', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_item_status');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendTaskListItemStatus', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet den Rückzug einer geteilten Liste (Ersteller hat gelöscht / Mitglied entfernt, 817b) */
   async sendTaskListInviteRevoke(room: SendRoom, msg: TaskListInviteRevokeMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendTaskListInviteRevoke');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_list_invite_revoke', () => JSON.stringify(msg));
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_invite_revoke');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendTaskListInviteRevoke', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet den Rückzug einer geteilten Aufgabe (Sender hat gelöscht) */
   async sendTaskInviteRevoke(room: SendRoom, msg: TaskInviteRevokeMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendTaskInviteRevoke');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_invite_revoke', () => JSON.stringify(msg));
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite_revoke');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendTaskInviteRevoke', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet den Austritt eines Mitglieds aus einer geteilten Aufgabe (Empfänger hat gelöscht) */
   async sendTaskInviteDecline(roomId: string, msg: TaskInviteDeclineMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_invite_decline', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite_decline');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendTaskInviteDecline', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet die Erledigungs-Meldung eines Mitglieds auf einer Freigabe-Aufgabe (5.60) */
   async sendTaskApprovalReport(roomId: string, msg: TaskApprovalReportMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_approval_report', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_approval_report');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendTaskApprovalReport', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet die Urheber-Entscheidung über eine gemeldete Erledigung (5.60) */
   async sendTaskApprovalDecision(roomId: string, msg: TaskApprovalDecisionMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_approval_decision', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_approval_decision');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendTaskApprovalDecision', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet ein RoomTask-Upsert verschlüsselt über den DataChannel (1158a) */
   async sendRoomTaskUpsert(room: SendRoom, msg: RoomTaskUpsertMessage & { _ob?: string }): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendRoomTaskUpsert');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4350b: without a line it goes to the recipient's Nest; the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'room_task_upsert', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_upsert');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendRoomTaskUpsert', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet ein RoomTask-Remove verschlüsselt über den DataChannel (1158a) */
   async sendRoomTaskRemove(room: SendRoom, msg: RoomTaskRemoveMessage & { _ob?: string }): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendRoomTaskRemove');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4350b: without a line it goes to the recipient's Nest; the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'room_task_remove', () => JSON.stringify(msg));
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_remove');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendRoomTaskRemove', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet einen RoomTask-Kommentar verschlüsselt über den DataChannel (1158a) */
   async sendRoomTaskComment(room: SendRoom, msg: RoomTaskCommentMessage & { _ob?: string }): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendRoomTaskComment');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4350b: without a line it goes to the recipient's Nest; the order stays.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'room_task_comment', () => JSON.stringify(msg));
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_comment');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendRoomTaskComment', roomId, () => JSON.stringify(msg));
   }
 
   /**
@@ -5966,28 +5580,12 @@ export class P2PManager {
 
   /** Sendet die eigenen geteilten Profildaten an einen Kontakt (Aufgabe 63a) */
   async sendProfileShare(roomId: string, msg: ProfileShareMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    if (this.isBlockedRoom(roomId)) return false;
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'profile_share');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendProfileShare', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet die eigene Konto-Geräte-Liste an einen Kontakt (Aufgabe 506, Phase 2). */
   async sendDeviceRoster(roomId: string, msg: DeviceRosterMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    if (this.isBlockedRoom(roomId)) return false;
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'device_roster');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendDeviceRoster', roomId, () => JSON.stringify(msg));
   }
 
   /**
