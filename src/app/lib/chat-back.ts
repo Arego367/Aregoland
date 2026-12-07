@@ -9,7 +9,7 @@
  */
 
 /** Screens a chat is opened from and that back may return to. */
-import { trailBackTarget, type TrailStop } from "@/app/lib/screen-trail";
+import { trailBack, type TrailStop } from "@/app/lib/screen-trail";
 
 export const CHAT_ORIGINS = ["menschen", "kreis", "groupProfile", "family", "calendar", "spaces", "cooking", "cloud"] as const;
 export type ChatOrigin = (typeof CHAT_ORIGINS)[number];
@@ -49,7 +49,11 @@ export function chatBackStop<S extends string>(
   isGroup: boolean,
   origin: S,
   reachable: (screen: S) => boolean,
-): TrailStop<S> {
-  const stop = trailBackTarget(trail, chatScreen, origin, reachable);
-  return isGroup && stop.screen === "menschen" ? { screen: origin } : stop;
+): { stop: TrailStop<S>; trail: TrailStop<S>[] } {
+  const back = trailBack(trail, chatScreen, origin, reachable);
+  // 6050: the trail goes with the stop — a group chat's Menschen stop is
+  // replaced by its origin, and the trail is cut below Menschen.
+  return isGroup && back.stop.screen === "menschen"
+    ? { stop: { screen: origin }, trail: back.trail.slice(0, -1) }
+    : back;
 }

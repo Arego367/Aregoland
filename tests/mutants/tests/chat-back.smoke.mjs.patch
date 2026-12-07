@@ -9,12 +9,13 @@
    return origin ?? "menschen";
  }
  
-@@ -50,6 +50,7 @@
+@@ -50,7 +50,8 @@
    origin: S,
    reachable: (screen: S) => boolean,
- ): TrailStop<S> {
--  const stop = trailBackTarget(trail, chatScreen, origin, reachable);
-+  const stop = { screen: origin } as TrailStop<S>; // mutant 4220v: back to the origin, not the trail
-+  void trailBackTarget; void trail; void chatScreen; void reachable;
-   return isGroup && stop.screen === "menschen" ? { screen: origin } : stop;
- }
+ ): { stop: TrailStop<S>; trail: TrailStop<S>[] } {
+-  const back = trailBack(trail, chatScreen, origin, reachable);
++  const back = { stop: { screen: origin } as TrailStop<S>, trail: [] as TrailStop<S>[] }; // mutant 4220v: back to the origin, not the trail
++  void trailBack; void trail; void chatScreen; void reachable;
+   // 6050: the trail goes with the stop — a group chat's Menschen stop is
+   // replaced by its origin, and the trail is cut below Menschen.
+   return isGroup && back.stop.screen === "menschen"

@@ -14,7 +14,7 @@
 // Läuft als:  npx tsx tests/chat-back.smoke.mjs
 
 import { chatBackStop, chatBackTarget, chatOriginOnOpen } from "../src/app/lib/chat-back.ts";
-import { trailAfterBack, trailAfterMove, trailBackTarget } from "../src/app/lib/screen-trail.ts";
+import { trailAfterMove, trailBack } from "../src/app/lib/screen-trail.ts";
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -38,7 +38,7 @@ eq("dashboard has none", chatOriginOnOpen("dashboard", "kreis"), null);
 // A back press on the group profile restores the chat with openChat, which
 // sets the origin from the screen it leaves — that is how the loop closed.
 // 4673: every back press — the chat's and every other screen's — takes the
-// open screen off the trail first (trailAfterBack), as App.tsx does.
+// open screen off the trail first (6050: trailBack cuts to the stop), as App.tsx does.
 function walkBack(path, isGroup = true) {
   let trail = [];
   let screen = "dashboard";
@@ -51,13 +51,11 @@ function walkBack(path, isGroup = true) {
   for (const s of path) move(s);
   const seen = [];
   for (let i = 0; i < 12 && screen !== "dashboard"; i++) {
-    let next;
-    if (screen === "chatConversation") {
-      next = chatBackStop(trail, "chatConversation", isGroup, chatBackTarget(isGroup, origin), () => true).screen;
-    } else {
-      next = trailBackTarget(trail, screen, "dashboard", () => true).screen;
-    }
-    trail = trailAfterBack(trail, screen);
+    const b = screen === "chatConversation"
+      ? chatBackStop(trail, "chatConversation", isGroup, chatBackTarget(isGroup, origin), () => true)
+      : trailBack(trail, screen, "dashboard", () => true);
+    const next = b.stop.screen;
+    trail = b.trail;
     seen.push(next);
     move(next);
   }
@@ -70,8 +68,8 @@ const fromProfile = walkBack(["kreis", "groupProfile", "chatConversation"]);
 eq("4220v: chat opened from the group profile goes back to it, then on", fromProfile.join(">"), "groupProfile>kreis>dashboard");
 const fromCalendar = walkBack(["calendar", "chatConversation"]);
 eq("4220v: chat from the calendar goes back to the calendar", fromCalendar.join(">"), "calendar>dashboard");
-eq("4220v: no trail (notification) → the origin rule", chatBackStop([{ screen: "chatConversation" }], "chatConversation", true, "kreis", () => true).screen, "kreis");
-eq("4220v: a group chat never back to Menschen", chatBackStop([{ screen: "menschen" }, { screen: "chatConversation" }], "chatConversation", true, "kreis", () => true).screen, "kreis");
+eq("4220v: no trail (notification) → the origin rule", chatBackStop([{ screen: "chatConversation" }], "chatConversation", true, "kreis", () => true).stop.screen, "kreis");
+eq("4220v: a group chat never back to Menschen", chatBackStop([{ screen: "menschen" }, { screen: "chatConversation" }], "chatConversation", true, "kreis", () => true).stop.screen, "kreis");
 
 // 4673 (Support #218): the chat opened as the first screen (notification tap,
 // restored spot) — the trail starts at the chat itself.
@@ -84,6 +82,10 @@ const groupFromNotification = walkBackFrom("chatConversation", true);
 eq("4673: group chat from a notification — back to the circle, then the start page", groupFromNotification.join(">"), "kreis>dashboard");
 const oneToOne = walkBack(["menschen", "chatConversation"], false);
 eq("4673: 1:1 chat from Menschen — back to Menschen, then the start page", oneToOne.join(">"), "menschen>dashboard");
+
+// 6050: Menschen → chat → settings (head menu) → Menschen → back = settings, then the chat.
+const revisit = walkBack(["menschen", "chatConversation", "settings", "menschen"], false);
+eq("6050: revisit keeps the way back one step at a time", revisit.join(">"), "settings>chatConversation>menschen>dashboard");
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log("chat-back: all ok");

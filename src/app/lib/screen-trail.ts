@@ -10,13 +10,16 @@
  * The trail is the list of screens walked since the start page, the open one
  * last. Every screen change goes through {@link trailAfterMove}:
  *   - the start page empties it (it is the bottom of every way back);
- *   - a screen already on the trail cuts it back to there — whether the move
- *     was a back press or a forward jump onto a screen walked before, there
- *     is never a loop to walk back through;
- *   - any other screen is added on top.
- * Back ({@link trailBackTarget}) is the stop below the open screen that the
- * account can still reach; without one, the screen's own fallback.
- *
+ *   - 6050 (Aras: back did not land on the page he came from): any other
+ *     screen is added on top, also one walked before. It used to cut the
+ *     trail back to that screen, so Menschen → Chat → Settings → Menschen →
+ *     back skipped Settings and Chat. The one exception is the screen right
+ *     below the open one: going there is the way back (a form's „done" that
+ *     returns, A → B → A) and takes the open screen off, so A ↔ B never piles up;
+ *   - a back press ({@link trailBack}) cuts the trail to the stop it goes to,
+ *     so the next move finds it on top and adds nothing.
+ * Back only ever takes stops off — it cannot go round in a circle.
+ * The trail keeps at most {@link TRAIL_MAX} stops; the oldest fall away.
  * A stop carries `spot`: what the screen had open when it was left (the open
  * group in the circle, the open house), so back can open it again.
  */
@@ -34,28 +37,18 @@ export interface TrailSpot {
   space?: { spaceId: string; tab: string } | null;
 }
 
+/** At most this many stops are kept; the oldest fall away. */
+export const TRAIL_MAX = 40;
+
 /** The trail after a screen change to `to`. */
 export function trailAfterMove<S extends string>(trail: readonly TrailStop<S>[], to: S, home: S): TrailStop<S>[] {
   if (to === home) return [];
-  const at = trail.findIndex((stop) => stop.screen === to);
-  if (at >= 0) return trail.slice(0, at + 1);
-  return [...trail, { screen: to }];
-}
-
-/**
- * 4015ag: the trail as a BACK press leaves it — the open screen (and anything
- * above it) taken off before the move. Without this, back to a screen's
- * fallback was stacked on top like a forward jump: after a reload the trail
- * was only the restored screen, back from Familie & Kinder went to its
- * fallback Kreis ([family, kreis]), back from Kreis found Familie below it,
- * and the arrow went round between the two for ever. Taken off first, the
- * fallback becomes the bottom, and its own back goes on down to the start page.
- */
-export function trailAfterBack<S extends string>(trail: readonly TrailStop<S>[], current: S): TrailStop<S>[] {
-  for (let i = trail.length - 1; i >= 0; i--) {
-    if (trail[i].screen === current) return trail.slice(0, i);
-  }
-  return [...trail];
+  const n = trail.length;
+  if (n > 0 && trail[n - 1].screen === to) return [...trail];
+  // Back onto the screen right below: the open one comes off (A → B → A).
+  if (n > 1 && trail[n - 2].screen === to) return trail.slice(0, n - 1);
+  const next = [...trail, { screen: to }];
+  return next.length > TRAIL_MAX ? next.slice(next.length - TRAIL_MAX) : next;
 }
 
 /** The trail with the open screen's (last stop's) spot noted, as it is left. */
@@ -76,12 +69,28 @@ export function trailBackTarget<S extends string>(
   fallback: S,
   reachable: (screen: S) => boolean,
 ): TrailStop<S> {
+  return trailBack(trail, current, fallback, reachable).stop;
+}
+
+/**
+ * 6050: one back press — the stop it goes to and the trail it leaves: cut
+ * down to that stop, so the move that follows finds it on top. Stops skipped
+ * on the way (no longer reachable) go with the open screen. Without a stop,
+ * the fallback and an empty trail; the move then lays the fallback as the
+ * bottom (4015ag: never above the screen that was left, no loop).
+ */
+export function trailBack<S extends string>(
+  trail: readonly TrailStop<S>[],
+  current: S,
+  fallback: S,
+  reachable: (screen: S) => boolean,
+): { stop: TrailStop<S>; trail: TrailStop<S>[] } {
   let at = -1;
   for (let i = trail.length - 1; i >= 0; i--) {
     if (trail[i].screen === current) { at = i; break; }
   }
   for (let i = (at >= 0 ? at : trail.length) - 1; i >= 0; i--) {
-    if (trail[i].screen !== current && reachable(trail[i].screen)) return trail[i];
+    if (trail[i].screen !== current && reachable(trail[i].screen)) return { stop: trail[i], trail: trail.slice(0, i + 1) };
   }
-  return { screen: fallback };
+  return { stop: { screen: fallback }, trail: [] };
 }

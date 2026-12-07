@@ -5,13 +5,15 @@
 // zurück (screen-trail.ts):
 //   • Kreis (Gruppe offen) → Kalender → zurück = Kreis mit derselben Gruppe
 //   • die Startseite leert den Weg; ohne Herkunft gilt der Ersatz des Bildschirms
-//   • ein Sprung auf einen schon besuchten Bildschirm kürzt den Weg (keine Schleife)
+//   • 6050: ein Sprung auf einen schon besuchten Bildschirm legt ihn oben drauf —
+//     Menschen → Chat → Einstellungen → Menschen → zurück = Einstellungen
+//   • 6050: zurück auf den Bildschirm direkt darunter nimmt den offenen ab (A → B → A)
 //   • ein nicht mehr erreichbarer Bildschirm wird übersprungen
 //   • 4015ag: nach einem Neuladen geht Zurück über den Ersatz zur Startseite, nie im Kreis
 //
 // Läuft als:  npx tsx tests/screen-trail.smoke.mjs
 
-import { trailAfterBack, trailAfterMove, trailBackTarget, trailWithSpot } from "../src/app/lib/screen-trail.ts";
+import { TRAIL_MAX, trailAfterMove, trailBack, trailBackTarget, trailWithSpot } from "../src/app/lib/screen-trail.ts";
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -44,9 +46,31 @@ eq("spaces from calendar → calendar", trailBackTarget(t2, "spaces", "dashboard
 const t2b = trailAfterMove(t2, "calendar", "dashboard");
 eq("after back, calendar → dashboard", trailBackTarget(t2b, "calendar", "dashboard", all).screen, "dashboard");
 
-// A forward jump onto a visited screen cuts the trail: no loop.
-const t3 = walk(["dashboard", "kreis", "calendar", "kreis"]);
-eq("jump back onto kreis cuts", t3.map((s) => s.screen), ["kreis"]);
+// 6050 (Aras): a forward jump onto a visited screen goes on top — back is one step.
+const t3 = walk(["dashboard", "menschen", "chatConversation", "settings", "menschen"]);
+eq("6050: jump onto menschen stacks", t3.map((s) => s.screen), ["menschen", "chatConversation", "settings", "menschen"]);
+eq("6050: back from the second menschen → settings", trailBackTarget(t3, "menschen", "dashboard", all).screen, "settings");
+// …and the walk back takes one step each time, then ends on the start page.
+{
+  let trail = t3, here = "menschen";
+  const went = [];
+  for (let i = 0; i < 8 && here !== "dashboard"; i++) {
+    const b = trailBack(trail, here, "dashboard", all);
+    trail = trailAfterMove(b.trail, b.stop.screen, "dashboard");
+    here = b.stop.screen;
+    went.push(here);
+  }
+  eq("6050: back, back, back, back", went.join(">"), "settings>chatConversation>menschen>dashboard");
+}
+// Going to the screen right below is the way back, not a new stop (A → B → A).
+eq("6050: A → B → A takes B off", walk(["menschen", "settings", "menschen"]).map((s) => s.screen), ["menschen"]);
+eq("6050: A ↔ B never piles up", walk(["kreis", "family", "kreis", "family", "kreis"]).map((s) => s.screen), ["kreis"]);
+// The trail stays bounded.
+{
+  const long = [];
+  for (let i = 0; i < 3 * TRAIL_MAX; i++) long.push(["kreis", "calendar", "spaces"][i % 3]);
+  eq("6050: trail bounded", walk(long).length, TRAIL_MAX);
+}
 
 // Header trip: settings opened from the calendar returns there.
 eq("settings from calendar → calendar", trailBackTarget(walk(["calendar", "settings"]), "settings", "dashboard", all).screen, "calendar");
@@ -68,8 +92,8 @@ eq("house spot kept", trailBackTarget(t5, "calendar", "dashboard", all).spot, { 
 // 4015ag: after a reload the trail is only the restored screen. Back presses as
 // App.tsx's goBack does them: the target, then the open screen off, then the move.
 const back = (trail, current, fallback) => {
-  const stop = trailBackTarget(trail, current, fallback, all);
-  return { to: stop.screen, trail: trailAfterMove(trailAfterBack(trail, current), stop.screen, "dashboard") };
+  const b = trailBack(trail, current, fallback, all);
+  return { to: b.stop.screen, trail: trailAfterMove(b.trail, b.stop.screen, "dashboard") };
 };
 {
   // Guardian: Familie & Kinder (fallback Kreis) ↔ Kreis (fallback Startseite).
@@ -91,7 +115,9 @@ const back = (trail, current, fallback) => {
   const b1 = back(t, "calendar", "dashboard");
   const b2 = back(b1.trail, b1.to, "dashboard");
   eq("walked trail: back, back", [b1.to, b2.to], ["kreis", "dashboard"]);
-  eq("trailAfterBack takes the open screen and above off", trailAfterBack(walk(["kreis", "family", "calendar"]), "family").map((s) => s.screen), ["kreis"]);
+  eq("6050: back cuts to the stop it goes to", trailBack(walk(["kreis", "family", "calendar"]), "calendar", "dashboard", all).trail.map((s) => s.screen), ["kreis", "family"]);
+  eq("6050: a skipped stop comes off too", trailBack(walk(["kreis", "family", "calendar"]), "calendar", "dashboard", (s) => s !== "family").trail.map((s) => s.screen), ["kreis"]);
+  eq("6050: no stop → fallback, empty trail", trailBack(walk(["family"]), "family", "kreis", all), { stop: { screen: "kreis" }, trail: [] });
 }
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }

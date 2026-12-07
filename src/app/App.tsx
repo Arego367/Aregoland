@@ -168,7 +168,7 @@ import { chatBackStop, chatBackTarget, chatOriginOnOpen, type ChatOrigin } from 
 import { installDeviceBack, setDeviceBackFallback } from "@/app/lib/device-back";
 import { installBrowserBack, syncBrowserBack } from "@/app/lib/browser-back";
 import { isDemoRun } from "@/app/lib/demo-run";
-import { trailAfterBack, trailAfterMove, trailBackTarget, trailWithSpot, type TrailStop } from "@/app/lib/screen-trail";
+import { trailAfterMove, trailBack, trailWithSpot, type TrailStop } from "@/app/lib/screen-trail";
 import { pruneDrafts } from "@/app/lib/drafts";
 import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
@@ -1983,16 +1983,19 @@ export default function App() {
     && (screen !== "chatConversation" || !!activeChatData)
     && (screen !== "groupProfile" || !!groupProfileData);
   const goBack = (fallback: AppScreen) => {
-    const stop = trailBackTarget(trailRef.current, currentScreen, fallback, backReachable);
+    const back = trailBack(trailRef.current, currentScreen, fallback, backReachable);
+    const stop = back.stop;
+    // 6050: the trail is cut to the stop back goes to (the open screen and any
+    // skipped stop come off), so the move finds it on top and adds nothing —
+    // and a fallback lands as the bottom, never above the screen that was left
+    // (4015ag, no loop).
+    trailRef.current = back.trail;
     if (stop.screen === "chatConversation" && activeChatData) {
       openChat(activeChatData.id, activeChatData);
       return;
     }
     if (stop.screen === "kreis" && stop.spot?.groupId) setKreisInitialOpenGroupId(currentGroupId(stop.spot.groupId));
     if (stop.screen === "spaces" && stop.spot?.space) setSpaceDeepLink({ ...stop.spot.space });
-    // 4015ag: a back press takes the open screen off the trail first, so a
-    // fallback lands below it and never forms a loop (screen-trail.ts).
-    trailRef.current = trailAfterBack(trailRef.current, currentScreen);
     setCurrentScreen(stop.screen);
   };
   goBackRef.current = goBack;
@@ -2016,7 +2019,8 @@ export default function App() {
     // walks the same trail as every other screen (4114, no loops by
     // construction); the remembered origin is only the way back when the
     // trail knows nothing (a notification tap, a restart).
-    const stop = chatBackStopNow()!;
+    const back = chatBackStopNow()!;
+    const stop = back.stop;
     const target: AppScreen = stop.screen;
     // A group chat returns to its own card in the circle, not a folded list.
     if (target === "kreis" && activeChatData.isGroup) setKreisInitialOpenGroupId(currentGroupId(activeChatData.id));
@@ -2027,7 +2031,8 @@ export default function App() {
     // notification, a restored spot) the trail was [chat]; back went to the
     // origin Menschen stacked ON TOP — [chat, menschen] — and back on Menschen
     // found the chat below it and opened it again, round and round.
-    trailRef.current = trailAfterBack(trailRef.current, "chatConversation" as AppScreen);
+    // 6050: cut to the stop back goes to (screen-trail.ts trailBack).
+    trailRef.current = back.trail;
     setCurrentScreen(target);
   };
 
@@ -2037,7 +2042,7 @@ export default function App() {
   // one Suspense around the screen block showed an empty area until it came —
   // on a loaded phone longer than a person waits, and a chat opened by the next
   // notice stood behind the same wait.
-  const chatBackPreload = currentScreen === "chatConversation" && activeChatData ? chatBackStopNow()?.screen ?? null : null;
+  const chatBackPreload = currentScreen === "chatConversation" && activeChatData ? chatBackStopNow()?.stop.screen ?? null : null;
   useEffect(() => { if (chatBackPreload) preloadScreen(chatBackPreload); }, [chatBackPreload]);
 
   const handleStartChat = (contact: import("@/app/types").Contact) => {
