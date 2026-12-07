@@ -10900,6 +10900,15 @@
             "protected": "Gründer und eigenes Gerät bleiben unangetastet",
             "apply": "Gast, Entfernen und Behalten wirken wie gewählt"
           }
+        },
+        "founder-side": {
+          "title": "Gründer-Seite eines Hauses",
+          "steps": {
+            "levels": "Die Altersstufen eines Hauses als Menge",
+            "anchor": "Ein gescheiterter Gründer-Anker bleibt sichtbar, bis er gelingt",
+            "transfer": "Eine Übergabe ohne unsere Freigabe gilt nicht",
+            "newer": "Die spätere Übergabe ist die neuere"
+          }
         }
       },
       "calls": {

@@ -26777,6 +26777,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.founder-side",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -27845,6 +27849,10 @@
           },
           {
             "id": "house.member-cleanup",
+            "st": "reihe"
+          },
+          {
+            "id": "house.founder-side",
             "st": "reihe"
           },
           {
@@ -28970,6 +28978,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.founder-side",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -30045,6 +30057,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.founder-side",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -31103,6 +31119,10 @@
           },
           {
             "id": "house.member-cleanup",
+            "st": "reihe"
+          },
+          {
+            "id": "house.founder-side",
             "st": "reihe"
           },
           {
@@ -31381,6 +31401,7 @@
           "house.settings",
           "house.attachment-storage",
           "house.member-cleanup",
+          "house.founder-side",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -31594,6 +31615,7 @@
           "house.settings",
           "house.attachment-storage",
           "house.member-cleanup",
+          "house.founder-side",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -31816,6 +31838,7 @@
           "house.settings",
           "house.attachment-storage",
           "house.member-cleanup",
+          "house.founder-side",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -32045,6 +32068,7 @@
           "house.settings",
           "house.attachment-storage",
           "house.member-cleanup",
+          "house.founder-side",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -32287,6 +32311,7 @@
           "house.settings",
           "house.attachment-storage",
           "house.member-cleanup",
+          "house.founder-side",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -35807,6 +35832,22 @@
         "filter",
         "protected",
         "apply"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.founder-side",
+      "needs": [],
+      "sections": [
+        "6.49",
+        "6.112",
+        "6.117"
+      ],
+      "steps": [
+        "levels",
+        "anchor",
+        "transfer",
+        "newer"
       ]
     },
     {
