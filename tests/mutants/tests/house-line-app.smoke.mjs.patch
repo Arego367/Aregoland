@@ -1,11 +1,11 @@
 --- a/src/app/lib/house-line.ts
 +++ b/src/app/lib/house-line.ts
-@@ -135,7 +135,7 @@
+@@ -155,7 +155,7 @@
      switch (msg.type) {
        case 'auth_challenge': return; // the proof's own listener reads it
        case 'auth_ok':
 -        if (msg.space_id !== line.spaceId) {
 +        if (false && msg.space_id !== line.spaceId) {
            // Another house's node behind this address: never talk to it.
-           logDiag('connection', 'house-line:wrong-house', shortId(line.spaceId));
            plan(line, HOUSE_LINE_REFUSED_WAIT_MS);
+           setState(line, 'refused', 'wrong-house');

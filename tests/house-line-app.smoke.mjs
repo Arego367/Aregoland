@@ -15,6 +15,8 @@
 //   5. a node that does not let this device in: `refused`, no knocking
 //   6. the grant withdrawn: the line ends
 //   7. no address: nothing is dialled
+//   8. (5794b) the diagnosis (probe `connection`) names every step of the
+//      line with house and node: open, refused with its reason, ended
 //
 // Run: `npx tsx tests/house-line-app.smoke.mjs`.
 
@@ -25,6 +27,8 @@ const { exportKeyPairAsJWK, deriveDeviceIdFromJwk, generateIdentityKeyPair } = a
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
 const { createNodeGrant } = await import("../src/app/lib/node-grant.ts");
 const line = await import("../src/app/lib/house-line.ts");
+const diag = await import("../src/app/lib/diagnostics.ts");
+diag.setProbeEnabled("connection", true);
 const { startHouseLineServer } = await import("../daemon/house-line-server.js");
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -128,6 +132,14 @@ setGrants([grant]);
 lay(null);
 await line.reconcileHouseLines();
 ok(line.houseLineStates().length === 0, "7 no line without an address");
+
+console.log("8. the diagnosis names each line's way");
+const text = diag.getProbeText("connection", "Verbindung");
+const who = line.houseLineDetail(SPACE, NODE);
+ok(who.startsWith("house=") && who.includes(" node=") && !who.includes(SPACE) && !who.includes(NODE), `8 house and node, short (${who})`);
+for (const [ev, why] of [["house-line:connecting", ""], ["house-line:proving", ""], ["house-line:open", ""], ["house-line:closed", ""], ["house-line:waiting", ""], ["house-line:refused", "wrong-house"], ["house-line:refused", "not_member"], ["house-line:ended", ""]]) {
+  ok(text.split("\n").some((l) => l.includes(`${ev} `) && l.includes(why ? `${who} ${why}` : who)), `8 ${ev}${why ? ` (${why})` : ""} with house and node`);
+}
 
 line.stopHouseLines();
 await d.close();

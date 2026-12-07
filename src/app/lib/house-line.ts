@@ -93,6 +93,23 @@ function drop(ws: WebSocket | null): void {
   try { ws.close(); } catch { /* gone */ }
 }
 
+/** 5794b: what the diagnosis names of a line — short house, short node, and why when there is a reason. */
+export function houseLineDetail(spaceId: string, nodeId: string, why?: string): string {
+  return `house=${shortId(spaceId)} node=${shortId(nodeId)}${why ? ` ${why}` : ''}`;
+}
+
+/**
+ * 5794b: every change of a line's state goes into the diagnosis (probe
+ * `connection`) as `house-line:<state>` with house and node, so each device's
+ * report reads how its line to the node went — also a child's, whose screen
+ * shows none of it. A reason (`why`) is logged even without a change.
+ */
+function setState(line: Line, state: HouseLineState, why?: string): void {
+  const was = line.state;
+  line.state = state;
+  if (was !== state || why) logDiag('connection', `house-line:${state}`, houseLineDetail(line.spaceId, line.nodeId, why));
+}
+
 function plan(line: Line, waitMs?: number): void {
   if (line.ended) return;
   clearTimers(line);
@@ -103,7 +120,7 @@ function plan(line: Line, waitMs?: number): void {
     const next = lineAsk<{ attempts: number; delayMs: number }>({ q: 'muxReconnect', attempts: line.attempts, random: Math.random() });
     line.attempts = next.attempts;
     wait = next.delayMs;
-    line.state = 'waiting';
+    setState(line, 'waiting');
   }
   line.timer = setTimeout(() => { line.timer = null; dial(line); }, wait);
 }
@@ -116,14 +133,14 @@ function dial(line: Line): void {
   let ws: WebSocket;
   try { ws = new WebSocket(line.url); } catch { plan(line); return; }
   line.ws = ws;
-  line.state = 'connecting';
+  setState(line, 'connecting');
   line.timer = setTimeout(() => {
-    logDiag('connection', 'house-line:login-timeout', shortId(line.spaceId));
+    logDiag('connection', 'house-line:login-timeout', houseLineDetail(line.spaceId, line.nodeId));
     plan(line);
   }, HOUSE_LINE_LOGIN_WAIT_MS);
 
   ws.onopen = () => {
-    line.state = 'proving';
+    setState(line, 'proving');
     void getLineProof(ws, identity, 'auth').then((proof) => {
       if (line.ws !== ws) return;
       if (!proof) { plan(line); return; }
@@ -140,15 +157,13 @@ function dial(line: Line): void {
       case 'auth_ok':
         if (msg.space_id !== line.spaceId) {
           // Another house's node behind this address: never talk to it.
-          logDiag('connection', 'house-line:wrong-house', shortId(line.spaceId));
           plan(line, HOUSE_LINE_REFUSED_WAIT_MS);
-          line.state = 'refused';
+          setState(line, 'refused', 'wrong-house');
           return;
         }
         if (line.timer) { clearTimeout(line.timer); line.timer = null; }
-        line.state = 'open';
         line.attempts = 0;
-        logDiag('connection', 'house-line:open', shortId(line.spaceId));
+        setState(line, 'open');
         // 5642a: whoever sits in a room of this house joins it again on the fresh line.
         for (const h of openHandlers) {
           try { h(line.spaceId); } catch (err) { console.warn('[house-line] open handler failed', err); }
@@ -156,16 +171,15 @@ function dial(line: Line): void {
         line.ping = setInterval(() => {
           try { ws.send(JSON.stringify({ type: 'ping' })); } catch { return; }
           if (!line.pongTimer) line.pongTimer = setTimeout(() => {
-            logDiag('connection', 'house-line:no-pong', shortId(line.spaceId));
+            logDiag('connection', 'house-line:no-pong', houseLineDetail(line.spaceId, line.nodeId));
             plan(line);
           }, HOUSE_LINE_PONG_WAIT_MS);
         }, HOUSE_LINE_PING_MS);
         return;
       case 'auth_error':
         if (msg.error === 'not_member') {
-          logDiag('connection', 'house-line:refused', shortId(line.spaceId));
           plan(line, HOUSE_LINE_REFUSED_WAIT_MS);
-          line.state = 'refused';
+          setState(line, 'refused', 'not_member');
         }
         return;
       case 'pong':
@@ -181,7 +195,7 @@ function dial(line: Line): void {
   ws.onerror = () => { /* the close follows */ };
   ws.onclose = () => {
     if (line.ws !== ws) return;
-    if (line.state === 'open') logDiag('connection', 'house-line:closed', shortId(line.spaceId));
+    if (line.state === 'open') logDiag('connection', 'house-line:closed', houseLineDetail(line.spaceId, line.nodeId));
     if (line.state !== 'refused') plan(line);
   };
 }
@@ -190,6 +204,7 @@ function endLine(spaceId: string): void {
   const line = lines.get(spaceId);
   if (!line) return;
   line.ended = true;
+  logDiag('connection', 'house-line:ended', houseLineDetail(line.spaceId, line.nodeId));
   clearTimers(line);
   drop(line.ws);
   line.ws = null;
