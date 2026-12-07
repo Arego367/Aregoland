@@ -13911,6 +13911,23 @@ const recoveryKeyPage = scenarioOf({
       let opened = true;
       try { await rk.openRecoveryCopy(other.words.join(' '), key.record, blob); } catch { opened = false; }
       if (opened) throw new Error('another key opens the copy');
+      // 5931d/e: every copy is form 2 (16478 bytes), and the content the
+      // core builds carries guardians, the account key and the profiles.
+      const size = atob(blob.replace(/-/g, '+').replace(/_/g, '/')).length;
+      if (size !== 16478) throw new Error(`the copy is ${size} bytes, not 16478`);
+      const { queryCard, whenCards, CoreCard } = await import('@/app/lib/core/app-core');
+      await whenCards();
+      const jwk = { kty: 'EC', crv: 'P-256', x: 'x', y: 'y', d: 'd' };
+      const built = queryCard<string | null>(CoreCard.Account, { recovery: { q: 'copy', secret: 'scenario-secret', nest: ['https://nest.example:8765'],
+        guardians: ['scenario-guardian'], accountKey: jwk,
+        identities: [{ id: 'scenario-profile', profile_root: 'root', account_secret: 'p-secret', recovery_jwk: jwk, nickname: 'P', created_at: '', hidden: false }] } });
+      if (!built) throw new Error('the core built no content');
+      const wide = await rk.sealRecoveryCopy(key.publicKey, built);
+      const { readRecoveryCopyContent } = await import('@/app/auth/recovery-copy-deposit');
+      const back = await readRecoveryCopyContent(await rk.openRecoveryCopy(key.qr, key.record, wide));
+      if (back?.v !== 2 || back.guardian_ids?.[0] !== 'scenario-guardian' || back.account_recovery_jwk?.d !== 'd' || back.identities?.[0]?.profile_root !== 'root') {
+        throw new Error(`the widened content came back as ${JSON.stringify(back)?.slice(0, 120)}`);
+      }
     });
     await ctx.step('renew', async () => {
       // 5356cp „Neu vergeben" with the old key, on records built here — the

@@ -303,9 +303,9 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
     return text.split(/(?<=\.)\s+/).length < 7 || /eudi|hash/i.test(text);
   });
   pruefe(ohneGastKennung.length === 0, `§4 names the guest's account identifier in every language, without internal names${ohneGastKennung.length ? ' — not in ' + ohneGastKennung.join(', ') : ''}`);
-  // 5356ay: the sealed recovery copy at Aregoland — what it holds, sealed so we cannot open it,
+  // 5356ay: the sealed recovery copy at Aregoland — what it holds (5931f: also profiles, guardians, the account key), sealed so we cannot open it,
   // the EU Wallet + 24 h wait with „Nein“ on own devices, 30 days of request times, kept until deletion.
-  pruefe(['Kopie deiner Konto-Rettung', 'das Geheimnis deines Kontos und die Adressen deines Nests', 'die nur du hast, wir nicht', 'Jede Kopie ist gleich groß', 'frühestens 24 Stunden danach', 'ein „Nein“ hält sie zurück', '30 Tage lang, wann eine Kopie angefragt wurde', 'oder dein Konto gelöscht wird'].every((w) => de.officialPrivacyS4P1f?.includes(w) && html.includes(w)),
+  pruefe(['Kopie deiner Konto-Rettung', 'das Geheimnis deines Kontos, die Adressen deines Nests, deine getrennten Profile, bei einem Kinderkonto seine Verwalter', 'die nur du hast, wir nicht', 'Jede Kopie ist gleich groß', 'frühestens 24 Stunden danach', 'ein „Nein“ hält sie zurück', '30 Tage lang, wann eine Kopie angefragt wurde', 'oder dein Konto gelöscht wird'].every((w) => de.officialPrivacyS4P1f?.includes(w) && html.includes(w)),
     '§4 names the sealed recovery copy, its wait and how long it stays — app and static page');
   // 5912: the deletion page names the recovery copy, its removal mark and its requests with the
   // same deadlines as §4 S4P1f — the shared sentences must stand word for word in both.

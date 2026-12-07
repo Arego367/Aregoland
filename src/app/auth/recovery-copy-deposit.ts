@@ -4,8 +4,8 @@
  * What a device needs after every other one is lost — the account secret and
  * the Nest addresses — lies at our server sealed to the account's recovery
  * PUBLIC key (the record v:2's `pub`, `account-proof-fp.ts`). Only the 7 words
- * or the QR code open it (`openRecoveryCopy`); the server stores 4190 bytes it
- * cannot read (`POST /identity/recovery-copy`, 5356aw).
+ * or the QR code open it (`openRecoveryCopy`); the server stores 16478 bytes it
+ * cannot read (`POST /identity/recovery-copy`, 5356aw; form 2 since 5931d).
  *
  * WHO DEPOSITS: every device of the account, for the profile active on it, that
  * holds the secret. It needs only the public half, so any own device
@@ -15,8 +15,14 @@
  * deposited; it deposits only on a change, so a device that is still on an old
  * secret stops as soon as it has it and deposits the new one then.
  *
- * WHAT IT HOLDS: `{v:1, account_secret, nest:[urls], profile}` — `profile` is
- * "main" or the separated profile's id. While a profile is active, every
+ * WHAT IT HOLDS (content 2, 5931e — built by the core, card 2 part `recovery`
+ * `copy`): `{v:2, account_secret, nest:[urls], profile}` — `profile` is
+ * "main" or the separated profile's id — and what the join after „Konto
+ * zurückholen" needs besides, as the Nest vault carried it: in the main copy
+ * the guardians of a child account (`guardian_ids`), this device's account
+ * recovery key (`account_recovery_jwk`, 5713) and every separated profile
+ * (`identities`: its cluster, secret and recovery key); in a profile's copy its
+ * own entry of `identities`. While a profile is active, every
  * `aregoland_*` key on the device is that profile's (`profiles.ts`): its own
  * record v:2, its own secret, its own Nest addresses — so the same path
  * deposits each profile's copy, sealed to that profile's own key (5356bl).
@@ -35,7 +41,7 @@
 
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { activeSignalIdentityId } from "@/app/lib/signal/identity-scope";
-import { getEudiHash, loadIdentity } from "@/app/auth/identity";
+import { getEudiHash, getVerwalter, loadIdentity } from "@/app/auth/identity";
 import { getAccountSecret, ACCOUNT_SECRET_CHANGED_EVENT } from "@/app/auth/account-secret";
 import { getSessionToken } from "@/app/auth/session-token";
 import { getSigningKey } from "@/app/auth/signing-key";
@@ -43,6 +49,10 @@ import { signData } from "@/app/auth/crypto";
 import { ACCOUNT_PROOF_FP_EVENT, getAccountProofRecord } from "@/app/auth/account-proof-fp";
 import { getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT } from "@/app/lib/nest/nest-byte-transport";
 import { sealRecoveryCopy } from "@/app/lib/crypto/recovery-key";
+import { isChildAccount } from "@/app/lib/child-lock";
+import { accountRecoveryKeyForVault, identitiesForVault } from "@/app/lib/identities/identity-recovery";
+import { IDENTITIES_CHANGED_EVENT } from "@/app/lib/identities/registry";
+import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
 export const RECOVERY_COPY_DEPOSITED_KEY = localKey("aregoland_recovery_copy_deposited", {
   stays: "cache",
@@ -76,15 +86,55 @@ export async function profileCopyTag(publicKey: string): Promise<string> {
 }
 
 /**
- * The content of the active profile's copy as text, keys in a fixed order and the
- * addresses sorted, so the same state always gives the same text. null when
- * this device has nothing to deposit (no secret).
+ * The content of the active profile's copy as text (the core: keys in a fixed
+ * order, lists sorted), so the same state always gives the same text. null
+ * when this device has nothing to deposit (no secret). Needs the cards module.
  */
 export function recoveryCopyContent(): string | null {
   const secret = getAccountSecret();
   if (!secret) return null;
-  const nest = Array.from(new Set(getNestByteTransport().getEndpoints().map((e) => e.url))).sort();
-  return JSON.stringify({ v: 1, account_secret: secret, nest, profile: activeSignalIdentityId() ?? "main" });
+  const profile = activeSignalIdentityId();
+  const main = profile === null;
+  return queryCard<string | null>(CoreCard.Account, { recovery: {
+    q: "copy",
+    secret,
+    nest: getNestByteTransport().getEndpoints().map((e) => e.url),
+    profile: profile ?? undefined,
+    guardians: main && isChildAccount() ? getVerwalter() : undefined,
+    accountKey: (main ? accountRecoveryKeyForVault() : null) ?? undefined,
+    identities: identitiesForVault(),
+  } });
+}
+
+/** One separated profile as the copy carries it (`VaultIdentity` of the Nest vault). */
+export interface RecoveryCopyIdentity {
+  id: string;
+  profile_root: string;
+  account_secret: string;
+  recovery_jwk: JsonWebKey;
+  nickname: string;
+  created_at: string;
+  hidden: boolean;
+}
+
+/** An opened copy, read as content 2 (content 1 reads with no guardians and no profiles). */
+export interface RecoveryCopyContent {
+  v: 2;
+  account_secret: string;
+  nest: string[];
+  profile: string;
+  /** Main copy only: the guardians of a child account (empty for an adult). */
+  guardian_ids?: string[];
+  /** Main copy only: the account recovery key of the device that sealed it (5713). */
+  account_recovery_jwk?: JsonWebKey;
+  identities?: RecoveryCopyIdentity[];
+}
+
+/** Reads an opened copy's content (`openRecoveryCopy`); null for a foreign or empty one. */
+export async function readRecoveryCopyContent(content: string): Promise<RecoveryCopyContent | null> {
+  await whenCards();
+  const text = queryCard<string | null>(CoreCard.Account, { recovery: { q: "copyRead", content } });
+  return text === null ? null : JSON.parse(text) as RecoveryCopyContent;
 }
 
 interface DepositMemo { memo: string; tag: string; off?: boolean }
@@ -162,6 +212,7 @@ interface Current {
 }
 
 async function current(): Promise<Current | null> {
+  await whenCards();
   const rec = getAccountProofRecord();
   const identity = loadIdentity();
   const eudiHash = getEudiHash();
@@ -269,7 +320,11 @@ export async function dropRecoveryCopy(): Promise<boolean> {
 
 let wired = false;
 
-/** Start: deposit when stale, and again on every change of key, secret or Nest addresses. */
+/**
+ * Start: deposit when stale, and again on every change of key, secret, Nest
+ * addresses or separated profiles (5931e: they ride in the copy). Guardians
+ * and the account recovery key change seldom; the next start carries them.
+ */
 export function initRecoveryCopyDeposit(): void {
   if (wired || typeof window === "undefined") return;
   wired = true;
@@ -277,5 +332,6 @@ export function initRecoveryCopyDeposit(): void {
   window.addEventListener(ACCOUNT_PROOF_FP_EVENT, nudge);
   window.addEventListener(ACCOUNT_SECRET_CHANGED_EVENT, nudge);
   window.addEventListener(NEST_ENDPOINTS_CHANGED_EVENT, nudge);
+  window.addEventListener(IDENTITIES_CHANGED_EVENT, nudge);
   nudge();
 }

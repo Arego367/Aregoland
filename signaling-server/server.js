@@ -180,9 +180,13 @@ import {
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DB_PATH = process.env.DB_PATH || './spaces.db';
-// 5356aw: a sealed recovery copy v1 is always this long (`recovery_copy::BLOB_LEN`
-// in core/src/formats/recovery_copy.rs: version, ephemeral key, iv, 4096 sealed + tag).
-const RECOVERY_COPY_LEN = 4190;
+// 5356aw / 5931d: a sealed recovery copy is always as long as its form says
+// (`recovery_copy::blob_len` in core/src/formats/recovery_copy.rs: version,
+// ephemeral key, iv, padded plain + tag): form 1 4096 sealed (older apps),
+// form 2 16384 sealed (the copy with the separated profiles).
+const RECOVERY_COPY_LEN = { 1: 4190, 2: 16478 };
+/** The body of a copy deposit: a form-2 blob as base64url (21971) and the rest. */
+const RECOVERY_COPY_BODY_MAX = 32 * 1024;
 /** 5356aw: sealed recovery copies one account may hold (one per profile). */
 const RECOVERY_COPY_MAX_TAGS = 16;
 /** 5356bf: the first hand-out of the copy comes this long after the request (CEO 5356az). */
@@ -1794,7 +1798,7 @@ async function initDb() {
   `);
   // 5356aw: the sealed recovery copy (5148p K) — the account secret and the Nest
   // addresses, sealed on a device to the account's recovery PUBLIC key
-  // (`core/src/formats/recovery_copy.rs`, form v1, always 4190 bytes). We cannot
+  // (`core/src/formats/recovery_copy.rs`, 4190 bytes in form 1, 16478 in form 2). We cannot
   // open it; only the person's 7 words or QR code do. One row per profile under
   // an opaque tag the devices choose, so a row tells nothing about which
   // profile it is; every account deposits one, so having one tells nothing
@@ -29716,19 +29720,19 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // An own device of an account (not a storage device) deposits the sealed
   // recovery copy of its profile under an opaque tag; a newer one replaces the
   // older under the same tag. `blob` is base64url of exactly RECOVERY_COPY_LEN
-  // bytes in form v1 (first byte 1) — sealed to the recovery public key, we
+  // bytes of its form (first byte 1 or 2) — sealed to the recovery public key, we
   // cannot open it and do not try. Proven by the device's session or its
   // signature over `<device_id>recovery_copy<hash><tag><sha256 hex of blob><ts>`.
   // At most RECOVERY_COPY_MAX_TAGS tags per account (one per profile).
   if (req.method === 'POST' && req.url === '/identity/recovery-copy') {
     try {
-      const { device_id, tag, blob, kdf, replaces, resume, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req));
+      const { device_id, tag, blob, kdf, replaces, resume, signature, timestamp, public_key_jwk } = JSON.parse(await readBody(req, RECOVERY_COPY_BODY_MAX));
       const id = typeof device_id === 'string' ? sanitizeId(device_id) : null;
       const kdfText = recoveryKdfText(kdf);
       const tagOk = typeof tag === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(tag);
-      const bytes = typeof blob === 'string' && /^[A-Za-z0-9_-]+$/.test(blob) && blob.length <= 6000
+      const bytes = typeof blob === 'string' && /^[A-Za-z0-9_-]+$/.test(blob) && blob.length <= 22000
         ? Buffer.from(blob, 'base64url') : null;
-      const formOk = !!bytes && bytes.length === RECOVERY_COPY_LEN && bytes[0] === 1
+      const formOk = !!bytes && bytes.length > 0 && bytes.length === RECOVERY_COPY_LEN[bytes[0]]
         && bytes.toString('base64url') === blob;
       const hash = id ? findEudiHashForDeviceId(id) : null;
       // 5356bl: a separated profile's tag follows its key; the tag it deposited

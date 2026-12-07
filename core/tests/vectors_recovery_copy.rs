@@ -29,7 +29,7 @@ fn open(text: &str, record: &str, blob: &str) -> Result<String, String> {
 fn opened_alike() {
     let d = doc();
     let rows = d["opened"].as_array().unwrap();
-    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.len(), 4, "three texts on form 1, the QR on form 2 (5931d)");
     for r in rows {
         let got = open(r["text"].as_str().unwrap(), r["record"].as_str().unwrap(), r["blob"].as_str().unwrap()).unwrap();
         assert_eq!(got, r["content"].as_str().unwrap(), "{}", r["text"]);
@@ -40,7 +40,7 @@ fn opened_alike() {
 fn refused_alike() {
     let d = doc();
     let rows = d["refused"].as_array().unwrap();
-    assert_eq!(rows.len(), 6);
+    assert_eq!(rows.len(), 7);
     for r in rows {
         let got = open(r["text"].as_str().unwrap(), r["record"].as_str().unwrap(), r["blob"].as_str().unwrap()).err().unwrap_or_else(|| "no refusal".into());
         assert_eq!(got, r["refusal"].as_str().unwrap());

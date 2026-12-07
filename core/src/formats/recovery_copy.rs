@@ -4,15 +4,19 @@
 //! our server stores it and cannot open it. Opened only with the 7 words or
 //! the QR code (the private key through Argon2id under the account's record).
 //!
-//! Form v1, one size for every account (the padding hides what it holds):
+//! One size for every account (the padding hides what it holds):
 //!
 //! ```text
-//! blob = 0x01 | eph (65, uncompressed P-256) | iv (12) | AES-256-GCM(key, iv, aad, plain)
-//! plain = u32be length | content | zero pad to SIZE
+//! blob = ver | eph (65, uncompressed P-256) | iv (12) | AES-256-GCM(key, iv, aad, plain)
+//! plain = u32be length | content | zero pad to the form's size
 //! key  = HKDF-SHA-256(ECDH(eph, recipient), salt = eph raw | recipient raw,
 //!                     info = "aregoland/recovery-copy/v1", 32)
-//! aad  = "aregoland/recovery-copy/v1" | 0x01
+//! aad  = "aregoland/recovery-copy/v1" | ver
 //! ```
+//!
+//! Form 2 (5931d) pads to 16 KiB: the copy carries the separated profiles
+//! too, and 4 KiB held only a few. A device seals form 2; form 1 (4 KiB,
+//! 5356av) still opens, so a copy an older app left stays readable.
 //!
 //! The ephemeral key is fresh per seal, so a device that re-seals after a
 //! rotation needs only the public half. The content is the caller's JSON
@@ -23,13 +27,31 @@ use zeroize::Zeroizing;
 
 use crate::crypto::{aes_gcm_decrypt, aes_gcm_encrypt, hkdf_sha256, random, CryptoError, P256Public, P256Secret, Result};
 
-pub const VERSION: u8 = 1;
-/// The padded plain size: every copy is this big.
-pub const SIZE: usize = 4096;
+/// The form a device seals.
+pub const VERSION: u8 = 2;
+/// The padded plain size of form 2: every copy is this big.
+pub const SIZE: usize = 16384;
+/// The padded plain size of form 1 (5356av), still opened.
+pub const SIZE_V1: usize = 4096;
 /// The longest content that fits.
 pub const MAX_CONTENT: usize = SIZE - 4;
 /// The blob's size: version, ephemeral key, iv, padded plain and tag.
-pub const BLOB_LEN: usize = 1 + 65 + 12 + SIZE + 16;
+pub const BLOB_LEN: usize = blob_len(SIZE);
+/// A form-1 blob's size (4190).
+pub const BLOB_LEN_V1: usize = blob_len(SIZE_V1);
+
+const fn blob_len(size: usize) -> usize {
+    1 + 65 + 12 + size + 16
+}
+
+/// The padded size of a form, None for one we do not know.
+fn size_of(version: u8) -> Option<usize> {
+    match version {
+        1 => Some(SIZE_V1),
+        2 => Some(SIZE),
+        _ => None,
+    }
+}
 const DOMAIN: &[u8] = b"aregoland/recovery-copy/v1";
 
 fn key(shared: &[u8], eph: &[u8; 65], recipient: &[u8; 65]) -> Result<Zeroizing<Vec<u8>>> {
@@ -39,30 +61,31 @@ fn key(shared: &[u8], eph: &[u8; 65], recipient: &[u8; 65]) -> Result<Zeroizing<
     hkdf_sha256(shared, &salt, DOMAIN, 32)
 }
 
-fn aad() -> Vec<u8> {
+fn aad(version: u8) -> Vec<u8> {
     let mut a = DOMAIN.to_vec();
-    a.push(VERSION);
+    a.push(version);
     a
 }
 
 /// Seals `content` to `recipient` with a fresh ephemeral key.
 pub fn seal(recipient: &P256Public, content: &[u8]) -> Result<Vec<u8>> {
-    seal_with(&P256Secret::generate()?, random::<12>()?, recipient, content)
+    seal_with(VERSION, &P256Secret::generate()?, random::<12>()?, recipient, content)
 }
 
-/// The same with a given ephemeral key and iv (reference vectors only).
-pub(crate) fn seal_with(eph: &P256Secret, iv: [u8; 12], recipient: &P256Public, content: &[u8]) -> Result<Vec<u8>> {
-    if content.len() > MAX_CONTENT {
+/// The same in a given form with a given ephemeral key and iv (reference vectors only).
+pub(crate) fn seal_with(version: u8, eph: &P256Secret, iv: [u8; 12], recipient: &P256Public, content: &[u8]) -> Result<Vec<u8>> {
+    let size = size_of(version).ok_or(CryptoError::Input("recovery copy: form"))?;
+    if content.len() > size - 4 {
         return Err(CryptoError::Input("recovery copy: content too large"));
     }
-    let mut plain = Zeroizing::new(vec![0u8; SIZE]);
+    let mut plain = Zeroizing::new(vec![0u8; size]);
     plain[..4].copy_from_slice(&(content.len() as u32).to_be_bytes());
     plain[4..4 + content.len()].copy_from_slice(content);
     let eph_raw = eph.public().raw();
     let k = key(&eph.ecdh(recipient)[..], &eph_raw, &recipient.raw())?;
-    let ct = aes_gcm_encrypt(&k, &iv, &aad(), &plain)?;
-    let mut out = Vec::with_capacity(BLOB_LEN);
-    out.push(VERSION);
+    let ct = aes_gcm_encrypt(&k, &iv, &aad(version), &plain)?;
+    let mut out = Vec::with_capacity(blob_len(size));
+    out.push(version);
     out.extend_from_slice(&eph_raw);
     out.extend_from_slice(&iv);
     out.extend_from_slice(&ct);
@@ -71,17 +94,19 @@ pub(crate) fn seal_with(eph: &P256Secret, iv: [u8; 12], recipient: &P256Public, 
 
 /// Opens a blob with the recovery private key: the content, or an error for
 /// another key, a changed byte or a foreign form (all the same to the caller).
+/// Form 1 and form 2 both open.
 pub fn open(secret: &P256Secret, blob: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
-    if blob.len() != BLOB_LEN || blob[0] != VERSION {
+    let size = blob.first().copied().and_then(size_of).ok_or(CryptoError::Input("recovery copy: form"))?;
+    if blob.len() != blob_len(size) {
         return Err(CryptoError::Input("recovery copy: form"));
     }
     let mut eph_raw = [0u8; 65];
     eph_raw.copy_from_slice(&blob[1..66]);
     let eph = P256Public::from_raw(&eph_raw)?;
     let k = key(&secret.ecdh(&eph)[..], &eph_raw, &secret.public().raw())?;
-    let plain = aes_gcm_decrypt(&k, &blob[66..78], &aad(), &blob[78..])?;
+    let plain = aes_gcm_decrypt(&k, &blob[66..78], &aad(blob[0]), &blob[78..])?;
     let len = u32::from_be_bytes([plain[0], plain[1], plain[2], plain[3]]) as usize;
-    if len > MAX_CONTENT || plain[4 + len..].iter().any(|&b| b != 0) {
+    if len > size - 4 || plain[4 + len..].iter().any(|&b| b != 0) {
         return Err(CryptoError::Input("recovery copy: padding"));
     }
     Ok(Zeroizing::new(plain[4..4 + len].to_vec()))
@@ -101,19 +126,30 @@ mod tests {
         P256Secret::from_bytes(&hex_decode(v.as_str().unwrap()).unwrap()).unwrap()
     }
 
-    #[test]
-    fn the_reference_blob_is_made_and_opened() {
+    fn reference(part: &str, version: u8, len: usize) {
         let f = fixture();
-        let u = &f["unit"];
+        let u = &f[part];
         let recipient = scalar(&u["recipientScalarHex"]);
         let eph = scalar(&u["ephScalarHex"]);
         let mut iv = [0u8; 12];
         iv.copy_from_slice(&hex_decode(u["ivHex"].as_str().unwrap()).unwrap());
         let content = hex_decode(u["contentHex"].as_str().unwrap()).unwrap();
-        let blob = seal_with(&eph, iv, &recipient.public(), &content).unwrap();
+        let blob = seal_with(version, &eph, iv, &recipient.public(), &content).unwrap();
         assert_eq!(crate::crypto::hex(&blob), u["blobHex"].as_str().unwrap());
-        assert_eq!(blob.len(), BLOB_LEN);
+        assert_eq!(blob.len(), len);
         assert_eq!(&*open(&recipient, &blob).unwrap(), &content[..]);
+    }
+
+    #[test]
+    fn the_reference_blob_is_made_and_opened() {
+        reference("unit2", 2, BLOB_LEN);
+    }
+
+    #[test]
+    fn a_form_one_blob_still_opens() {
+        reference("unit", 1, BLOB_LEN_V1);
+        assert_eq!(BLOB_LEN_V1, 4190);
+        assert_eq!(BLOB_LEN, 16478);
     }
 
     #[test]
@@ -143,5 +179,11 @@ mod tests {
         let mut longer = blob.clone();
         longer.push(0);
         assert!(open(&k, &longer).is_err(), "longer");
+        let mut other_form = blob.clone();
+        other_form[0] = 1;
+        assert!(open(&k, &other_form).is_err(), "form 1 byte on a form 2 blob");
+        other_form[0] = 3;
+        assert!(open(&k, &other_form).is_err(), "unknown form");
+        assert!(open(&k, &[]).is_err(), "empty");
     }
 }

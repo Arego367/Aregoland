@@ -2,12 +2,13 @@
 //
 // The server keeps, per account and opaque tag, one blob it cannot open: the
 // account secret and the Nest addresses sealed on a device to the recovery
-// PUBLIC key (form v1, always 4190 bytes, first byte 1). It checks only the
+// PUBLIC key (form 2: always 16478 bytes, first byte 2; form 1 of older apps:
+// 4190 bytes, first byte 1 — 5931d). It checks only the
 // form and who writes; the content is never looked at.
 //
 // Checked:
 //   1. an own device deposits a copy (signed) → 200, the row stands.
-//   2. the same tag again replaces it (one row).
+//   2. the same tag again replaces it (one row); a form-1 blob is still taken.
 //   3. a wrong length, another version byte, padded base64, a bad tag → 400.
 //   4. a broken signature, a signature over another blob → 403.
 //   5. a device of another account cannot write under this account (its
@@ -83,8 +84,9 @@ async function sign(key, data) {
   const buf = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(data));
   return Buffer.from(buf).toString('base64');
 }
-const LEN = 4190;
-function blobOf({ len = LEN, version = 1 } = {}) {
+const LEN = 16478;
+const LEN_V1 = 4190;
+function blobOf({ len = LEN, version = 2 } = {}) {
   const b = randomBytes(len);
   if (len) b[0] = version;
   return b;
@@ -133,6 +135,9 @@ try {
   check(rows(HASH).length === 1 && rows(HASH)[0].blob === first.toString('base64url'), '1 the blob stands as sent');
 
   console.log('--- 2) the same tag replaces ---');
+  const formOne = blobOf({ len: LEN_V1, version: 1 });
+  check((await deposit(A, HASH, TAG, formOne)).status === 200, '2 a form-1 blob of an older app → 200');
+  check(rows(HASH).length === 1 && rows(HASH)[0].blob === formOne.toString('base64url'), '2 the form-1 blob stands');
   const second = blobOf();
   check((await deposit(B, HASH, TAG, second)).status === 200, '2 replace 200');
   check(rows(HASH).length === 1 && rows(HASH)[0].blob === second.toString('base64url'), '2 one row, the newer blob');
@@ -140,7 +145,9 @@ try {
   console.log('--- 3) form refusals ---');
   check((await deposit(A, HASH, TAG, blobOf({ len: LEN - 1 }))).status === 400, '3 one byte short → 400');
   check((await deposit(A, HASH, TAG, blobOf({ len: LEN + 1 }))).status === 400, '3 one byte long → 400');
-  check((await deposit(A, HASH, TAG, blobOf({ version: 2 }))).status === 400, '3 version byte 2 → 400');
+  check((await deposit(A, HASH, TAG, blobOf({ version: 1 }))).status === 400, '3 version byte 1 on a form-2 length → 400');
+  check((await deposit(A, HASH, TAG, blobOf({ len: LEN_V1, version: 2 }))).status === 400, '3 version byte 2 on a form-1 length → 400');
+  check((await deposit(A, HASH, TAG, blobOf({ version: 3 }))).status === 400, '3 version byte 3 → 400');
   const third = blobOf();
   check((await deposit(A, HASH, TAG, third, { blobText: third.toString('base64') })).status === 400, '3 standard base64 with padding → 400');
   check((await deposit(A, HASH, 'short', blobOf())).status === 400, '3 tag too short → 400');
