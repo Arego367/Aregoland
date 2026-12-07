@@ -26793,6 +26793,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.member-continue",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -26826,6 +26830,10 @@
           },
           {
             "id": "family.guardian-delivery",
+            "st": "reihe"
+          },
+          {
+            "id": "family.second-guardian",
             "st": "reihe"
           },
           {
@@ -27880,6 +27888,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.member-continue",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -27913,6 +27925,10 @@
           },
           {
             "id": "family.guardian-delivery",
+            "st": "reihe"
+          },
+          {
+            "id": "family.second-guardian",
             "st": "reihe"
           },
           {
@@ -29018,6 +29034,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.member-continue",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -29055,6 +29075,10 @@
           },
           {
             "id": "family.guardian-delivery",
+            "st": "reihe"
+          },
+          {
+            "id": "family.second-guardian",
             "st": "reihe"
           },
           {
@@ -30109,6 +30133,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.member-continue",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -30146,6 +30174,10 @@
           },
           {
             "id": "family.guardian-delivery",
+            "st": "reihe"
+          },
+          {
+            "id": "family.second-guardian",
             "st": "reihe"
           },
           {
@@ -31186,6 +31218,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.member-continue",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -31223,6 +31259,10 @@
           },
           {
             "id": "family.guardian-delivery",
+            "st": "reihe"
+          },
+          {
+            "id": "family.second-guardian",
             "st": "reihe"
           },
           {
@@ -31463,6 +31503,7 @@
           "house.attachment-storage",
           "house.member-cleanup",
           "house.founder-side",
+          "house.member-continue",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -31482,6 +31523,7 @@
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.revoke-call",
+          "family.second-guardian",
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
@@ -31679,6 +31721,7 @@
           "house.attachment-storage",
           "house.member-cleanup",
           "house.founder-side",
+          "house.member-continue",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -31698,6 +31741,7 @@
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.revoke-call",
+          "family.second-guardian",
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
@@ -31904,6 +31948,7 @@
           "house.attachment-storage",
           "house.member-cleanup",
           "house.founder-side",
+          "house.member-continue",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -31925,6 +31970,7 @@
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.revoke-call",
+          "family.second-guardian",
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
@@ -32136,6 +32182,7 @@
           "house.attachment-storage",
           "house.member-cleanup",
           "house.founder-side",
+          "house.member-continue",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -32161,6 +32208,7 @@
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.revoke-call",
+          "family.second-guardian",
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
@@ -32381,6 +32429,7 @@
           "house.attachment-storage",
           "house.member-cleanup",
           "house.founder-side",
+          "house.member-continue",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -32406,6 +32455,7 @@
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.revoke-call",
+          "family.second-guardian",
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
@@ -35945,6 +35995,33 @@
         "signed",
         "stamp",
         "forged"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.second-guardian",
+      "needs": [],
+      "sections": [
+        "2.5.3b"
+      ],
+      "steps": [
+        "strings",
+        "consent",
+        "refuse",
+        "foreign"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.member-continue",
+      "needs": [],
+      "sections": [
+        "6.137"
+      ],
+      "steps": [
+        "statement",
+        "rekey",
+        "founder"
       ]
     },
     {

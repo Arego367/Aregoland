@@ -12139,6 +12139,122 @@ const familyRevokeCall = scenarioOf({
 });
 
 /**
+ * 6008h (card 2.5.3b): a second guardian needs the existing one's consent —
+ * on this device, a made-up child, guardian and new parent only; nothing is
+ * stored, linked or sent. `strings`: the child's question and the guardian's
+ * consent name child, guardian, new parent and the request's time; `consent`:
+ * a made-up guardian's key signs a consent and it holds for exactly that
+ * request; `refuse`: the same consent does not hold for another new parent,
+ * another request, another guardian id, nor once the 24 hours are over;
+ * `foreign`: a question addressed to another guardian is refused and lands on
+ * no sheet.
+ */
+const familySecondGuardian = scenarioOf({
+  id: 'family.second-guardian',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const { childLinkConsentSignedData, childLinkConsentRequestSignedData } = await import('@/app/lib/child-link-pending');
+    const { verifyChildLinkConsent, acceptIncomingConsentRequest, loadIncomingConsentRequests } = await import('@/app/lib/child-link-consent');
+    const child = `tl-kind-${newNonce()}`;
+    const newParent = `tl-neu-${newNonce()}`;
+    const childTs = new Date().toISOString();
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const full = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const privateKeyJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    const publicKeyJwk = { kty: full.kty, crv: full.crv, x: full.x, y: full.y } as JsonWebKey;
+    const guardian = await deriveDeviceIdFromJwk(publicKeyJwk);
+    await ctx.step('strings', async () => {
+      const ask = childLinkConsentRequestSignedData(child, guardian, newParent, childTs);
+      if (ask !== `${child}child_link_consent_request${guardian}${newParent}${childTs}`) throw new Error(`die Frage des Kindes lautet ${ask}`);
+      const yes = childLinkConsentSignedData(guardian, child, newParent, childTs, 'T');
+      if (yes !== `${guardian}child_link_consent${child}${newParent}${childTs}T`) throw new Error(`die Zustimmung lautet ${yes}`);
+    });
+    const consent = await ctx.step('consent', async () => {
+      const timestamp = new Date().toISOString();
+      const signature = await signData({ keyType: 'jwk', privateKeyJwk }, childLinkConsentSignedData(guardian, child, newParent, childTs, timestamp));
+      const c = { guardianId: guardian, publicKeyJwk, signature, timestamp };
+      if (!(await verifyChildLinkConsent(child, newParent, childTs, c))) throw new Error('die Zustimmung gilt nicht für ihre eigene Bitte');
+      return c;
+    });
+    await ctx.step('refuse', async () => {
+      if (await verifyChildLinkConsent(child, `tl-andere-${newNonce()}`, childTs, consent)) throw new Error('die Zustimmung gilt für einen anderen neuen Verwalter');
+      if (await verifyChildLinkConsent(child, newParent, new Date(Date.parse(childTs) - 1000).toISOString(), consent)) throw new Error('die Zustimmung gilt für eine andere Bitte');
+      if (await verifyChildLinkConsent(child, newParent, childTs, { ...consent, guardianId: `tl-fremd-${newNonce()}` })) throw new Error('die Zustimmung gilt unter einer fremden Kennung');
+      const old = new Date(Date.now() - 25 * 3600_000).toISOString();
+      const signature = await signData({ keyType: 'jwk', privateKeyJwk }, childLinkConsentSignedData(guardian, child, newParent, old, old));
+      if (await verifyChildLinkConsent(child, newParent, old, { ...consent, signature, timestamp: old })) throw new Error('eine Zustimmung nach 24 Stunden gilt noch');
+    });
+    await ctx.step('foreign', async () => {
+      const before = loadIncomingConsentRequests().length;
+      const me = loadIdentity()?.deviceId ?? `tl-ich-${newNonce()}`;
+      const taken = await acceptIncomingConsentRequest(me, {
+        type: 'child_link_consent_request', child_id: child, guardian_id: guardian, new_parent_id: newParent,
+        child_timestamp: childTs, signature: 'testlauf', child_public_key_jwk: publicKeyJwk,
+      });
+      if (taken) throw new Error('eine Frage an einen anderen Verwalter wurde angenommen');
+      if (loadIncomingConsentRequests().length !== before) throw new Error('eine fremde Frage steht auf dem Blatt');
+    });
+  },
+});
+
+/**
+ * 6008h (card 6.137): a member continues under another of its own identities —
+ * on this device's core, a made-up house kept in memory only; nothing is
+ * stored or sent. `statement`: the signed statement names house, old id, new
+ * id and time, and a statement without both signed halves does not hold;
+ * `rekey`: the entry keeps role, roles, points and joinedAt under the new id
+ * and the new name, the old id's role grant goes, the old id is tombstoned,
+ * rooms and channels name the new id, and an id that is no member gives no
+ * house; `founder`: a founder may continue as an id not in the house, not as a
+ * member, and nobody but the founder may start it.
+ */
+const houseMemberContinue = scenarioOf({
+  id: 'house.member-continue',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const cont = await import('@/app/lib/space-member-continue');
+    const spaceId = `testlauf-haus-weiter-${newNonce()}`;
+    const T0 = '2026-12-01T00:00:00.000Z';
+    const house = {
+      id: spaceId, name: 'Testlauf', founderId: 'tl-gruender', createdAt: T0, removedMembers: [],
+      members: [
+        { deviceId: 'tl-gruender', displayName: 'Gründer', role: 'founder', roles: ['founder'], joinedAt: T0, updatedAt: T0 },
+        { deviceId: 'tl-alt', displayName: 'Anna', role: 'admin', roles: ['admin', 'Kassenwart'], joinedAt: T0, updatedAt: T0, points: 42, roleGrant: { testlauf: true } },
+      ],
+      channels: [{ id: 'tl-kanal', name: 'Allgemein', isGlobal: true, excludedMemberIds: ['tl-alt'] }],
+      rooms: [{ id: 'tl-raum', spaceId, name: 'Garten', creatorId: 'tl-alt', moderatorId: 'tl-alt', memberIds: ['tl-gruender', 'tl-alt'], createdAt: T0 }],
+    } as unknown as Parameters<typeof cont.continueMemberInSpace>[0];
+    await ctx.step('statement', async () => {
+      const line = cont.spaceContinueCanonical(spaceId, 'tl-alt', 'tl-neu', 123);
+      if (line !== `space-member-continue|${spaceId}|tl-alt|tl-neu|123`) throw new Error(`die Aussage lautet ${line}`);
+      const bare = { type: 'space-member-continue', spaceId, oldId: 'tl-alt', newId: 'tl-neu', at: Date.now(), old: {}, new: {} };
+      if (await cont.verifyContinueStatement(bare as unknown as Parameters<typeof cont.verifyContinueStatement>[0])) throw new Error('eine Aussage ohne unterschriebene Hälften gilt');
+    });
+    await ctx.step('rekey', async () => {
+      const next = cont.continueMemberInSpace(house, 'tl-alt', 'tl-neu', { at: T0, displayName: 'Anna P' });
+      if (!next) throw new Error('das Mitglied ließ sich nicht fortsetzen');
+      const row = next.members.find((m) => m.deviceId === 'tl-neu') as unknown as Record<string, unknown> | undefined;
+      if (!row) throw new Error('die neue Kennung steht nicht in der Liste');
+      if (row.role !== 'admin' || JSON.stringify(row.roles) !== '["admin","Kassenwart"]' || row.points !== 42 || row.joinedAt !== T0) throw new Error('Rolle, Rollen, Punkte oder Beitrittsdatum gingen verloren');
+      if (row.displayName !== 'Anna P') throw new Error('der neue Name steht nicht da');
+      if ('roleGrant' in row) throw new Error('der Rollen-Nachweis der alten Kennung blieb');
+      if (next.members.some((m) => m.deviceId === 'tl-alt')) throw new Error('die alte Kennung steht noch in der Liste');
+      if (!(next.removedMembers ?? []).some((t) => t.deviceId === 'tl-alt')) throw new Error('die alte Kennung hat keinen Grabstein');
+      const room = (next.rooms ?? [])[0] as unknown as { creatorId: string; moderatorId: string; memberIds: string[] } | undefined;
+      if (!room || room.creatorId !== 'tl-neu' || room.moderatorId !== 'tl-neu' || !room.memberIds.includes('tl-neu') || room.memberIds.includes('tl-alt')) throw new Error('der Raum nennt noch die alte Kennung');
+      const channel = (next.channels ?? [])[0] as unknown as { excludedMemberIds?: string[] } | undefined;
+      if (JSON.stringify(channel?.excludedMemberIds) !== '["tl-neu"]') throw new Error('der Kanal nennt noch die alte Kennung');
+      if (cont.continueMemberInSpace(house, 'tl-niemand', 'tl-neu', { at: T0 }) !== null) throw new Error('eine fremde Kennung ließ sich fortsetzen');
+    });
+    await ctx.step('founder', async () => {
+      if (cont.founderContinueStart(house, 'tl-gruender', 'tl-neu') !== 'go') throw new Error('der Gründer kann nicht unter einer neuen Kennung weitermachen');
+      if (cont.founderContinueStart(house, 'tl-gruender', 'tl-alt') !== 'not-possible') throw new Error('der Gründer kann als ein Mitglied weitermachen');
+      if (cont.founderContinueStart(house, 'tl-alt', 'tl-neu') !== 'not-possible') throw new Error('ein Mitglied kann die Gründer-Fortsetzung starten');
+    });
+  },
+});
+
+/**
  * 4882f (card 6.12): Buchungs-Slots on this device's core — a made-up
  * Vorlage in a Haus that does not exist (nothing is distributed, nothing
  * leaves the device), removed again at the end. The date reads like the
@@ -15029,6 +15145,8 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseFounderSide,
   connectionShareLink,
   familyRevokeCall,
+  familySecondGuardian,
+  houseMemberContinue,
   chatText,
   readMark,
   backgroundFetch,

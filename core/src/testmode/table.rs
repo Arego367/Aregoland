@@ -306,6 +306,10 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.share-link", "connection", &[], &["4.33"], &["link", "refuse", "server"], None),
     // 6008g: withdrawing a call approval on the core, made-up child and contact — pot id, signed answer, stamp, forged answers change nothing (4.45).
     row("family.revoke-call", "family", &[], &["4.45"], &["pot", "signed", "stamp", "forged"], None),
+    // 6008h: the existing guardian's consent to a second one, made-up ids — strings, a consent that holds for its request only, a foreign question refused (2.5.3b). Nothing is stored or sent.
+    row("family.second-guardian", "family", &[], &["2.5.3b"], &["strings", "consent", "refuse", "foreign"], None),
+    // 6008h: a member continues under another own identity, made-up house in memory — statement, re-key, founder start (6.137). Nothing is stored or sent.
+    row("house.member-continue", "house", &[], &["6.137"], &["statement", "rekey", "founder"], None),
     row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),
     row("chat.read-mark", "chat", &["partner"], &["4.129"], &["partner", "answer", "read", "mark"], None),
     // 4892ag: the background fetch on one device — sign rule, wake-up to the page, Nest mail on a message wake-up (4.132, 0.1.68).

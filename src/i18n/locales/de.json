@@ -10917,6 +10917,14 @@
             "transfer": "Eine Übergabe ohne unsere Freigabe gilt nicht",
             "newer": "Die spätere Übergabe ist die neuere"
           }
+        },
+        "member-continue": {
+          "title": "Unter anderer eigener Identität weitermachen",
+          "steps": {
+            "statement": "Die Aussage nennt Haus und beide Kennungen und braucht beide Unterschriften",
+            "rekey": "Rolle, Punkte und Beitritt bleiben, die alte Kennung geht",
+            "founder": "Nur der Gründer setzt unter einer neuen Kennung fort"
+          }
         }
       },
       "calls": {
@@ -11206,6 +11214,15 @@
             "signed": "Die Antwort des Kindes nennt Kind, Kontakt, Zeit und Stempel",
             "stamp": "Nur ein Stempel aus Ziffern zählt",
             "forged": "Eine gefälschte Antwort ändert nichts"
+          }
+        },
+        "second-guardian": {
+          "title": "Zweiter Verwalter mit Zustimmung",
+          "steps": {
+            "strings": "Frage und Zustimmung nennen Kind, Verwalter, neuen Verwalter und Zeit",
+            "consent": "Eine Zustimmung gilt für genau ihre Bitte",
+            "refuse": "Für eine andere Bitte oder nach 24 Stunden gilt sie nicht",
+            "foreign": "Eine Frage an einen anderen Verwalter wird abgewiesen"
           }
         }
       }
