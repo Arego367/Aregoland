@@ -120,13 +120,25 @@ export function sendWays(): string[] {
 
 /** A send way of the manager (the table in the core says which take a ticket). */
 type SendWay = Extract<keyof P2PManager, `send${string}`>;
+/** 5984l: the private ways that walk a row too. */
+type PrivateWay = 'sendMomentMediaHold' | 'sendDeliveryHave' | 'sendPacketAck' | 'sendDeliveryAck';
 
 /**
  * 5984b: what a plain way does on its line, in order (`send_table.rs`): `nest` /
  * `line` — without a ready line to the Nest or nowhere; `block`; `closed` — only
  * over the proven line. And the tag it is sealed under.
  */
-type PlainRow = { steps: Array<'nest' | 'line' | 'block' | 'closed'>; tag: OutboundKey };
+type PlainRow = {
+  steps: Array<'nest' | 'line' | 'block' | 'closed' | 'items' | 'haveAsk' | 'ownNest'>;
+  tag: OutboundKey;
+  /** 5984l: what follows a sent packet — the receipt timer, or the Welcome's Nest order dropped. */
+  after: 'ack' | 'welcome' | null;
+};
+
+/** 5984l: how long a sent 1:1 text waits for its receipt (448ag) — the core's number. */
+function deliveryAckMs(): number {
+  return queryCard<number>(CoreCard.App, { sendtable: { q: 'ackMs' } });
+}
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import { wireAppType, type OutboundKey } from '@/app/lib/wire-tags';
 import type { NestMailRoute } from '@/app/lib/nest/nest-mail-send';
@@ -523,7 +535,7 @@ export { buildIceServers, initTurnPrefetch } from '@/app/lib/turn-credentials';
 // zum Nachsenden vorgemerkt. Großzügig genug, dass eine lebende Gegenseite (RTT
 // im Millisekunden-Bereich) IMMER vorher quittiert; kurz genug, dass ein totes
 // Gerät zügig erkannt wird.
-const DELIVERY_ACK_TIMEOUT_MS = 6_000;
+// 5984l: the number is the core's (`send_table.rs` ACK_MS), read by `deliveryAckMs()`.
 
 // 1852: So lange wartet ein Olm-Rahmen, der vor dem Identitäts-Store ankommt, auf
 // den Store. Kommt der Store in dieser Zeit nicht, ist der Rahmen nicht zu lesen
@@ -2394,12 +2406,21 @@ export class P2PManager {
   /**
    * 5984b: A PLAIN SEND WAY — one packet, sealed and put on the line. Which
    * checks run, in which order, is the core's row (`send_table.rs`): without a
-   * ready line the packet goes to the recipient's Nest (`nest`, {@link offerNest})
-   * or nowhere (`line`); a blocked peer gets nothing (`block`); content waits for
-   * the proven line (`closed`, {@link chatFailClosed}). A seal that fails
-   * answers `false`. `body` is built only when the packet really goes.
+   * ready line the packet goes to the recipient's Nest (`nest`, {@link offerNest}),
+   * to MY Nest for a Welcome (`ownNest`, {@link carryWelcomeForOwnNest}, 5984l)
+   * or nowhere (`line`); nothing to say goes nowhere (`items`, 5984l); the
+   * have-ask only to a peer that understands it (`haveAsk`, 5984l); a blocked
+   * peer gets nothing (`block`); content waits for the proven line (`closed`,
+   * {@link chatFailClosed}). A seal that fails answers `false`. `body` is built
+   * only when the packet really goes. What follows a sent packet is the row's
+   * `after` (5984l): the receipt timer of a text, the Welcome's Nest order.
    */
-  private async sendPlain(way: SendWay | 'sendMomentMediaHold', roomId: string, body: () => string | Promise<string>): Promise<boolean> {
+  private async sendPlain(
+    way: SendWay | PrivateWay,
+    roomId: string,
+    body: () => string | Promise<string>,
+    opts: { items?: number; msgId?: string; welcome?: MlsWelcomeInner } = {},
+  ): Promise<boolean> {
     const row = queryCard<PlainRow>(CoreCard.App, { sendtable: { q: 'row', way } });
     const c = this.conns.get(roomId);
     for (const step of row.steps) {
@@ -2407,13 +2428,28 @@ export class P2PManager {
         if (await this.chatFailClosed(roomId)) return false;
       } else if (step === 'block') {
         if (this.isBlockedRoom(roomId)) return false;
+      } else if (step === 'items') {
+        if (opts.items === 0) return false;
+      } else if (step === 'haveAsk') {
+        if (!this.peerSupportsHaveAsk(roomId)) return false;
       } else if (!this.isEncryptionReady(c)) {
+        if (step === 'ownNest') {
+          if (opts.welcome) await this.carryWelcomeForOwnNest(roomId, opts.welcome);
+          return false;
+        }
         return step === 'nest' ? this.offerNest(roomId, row.tag, body) : false;
       }
     }
     try {
       const line = c as Conn & { channel: RTCDataChannel };
       line.channel.send(await this.encryptForConn(line, await body(), row.tag));
+      if (row.after === 'ack') {
+        const ms = queryCard<number | null>(CoreCard.App, { sendtable: { q: 'arm', way, id: !!opts.msgId, room: roomId } });
+        if (ms !== null && opts.msgId) this.armDeliveryAck(roomId, opts.msgId, ms);
+      } else if (row.after === 'welcome' && opts.welcome) {
+        const inner = opts.welcome;
+        void import('@/app/lib/mls/welcome-pending').then((m) => m.dropWelcomeOrder(this.peerForRoom(roomId) ?? '', inner)).catch(() => {});
+      }
       return true;
     } catch { return false; }
   }
@@ -2504,7 +2540,7 @@ export class P2PManager {
   private declineEcho = new DeclineEcho((roomId, signal) => { void this.sendCallSignal(roomId, signal); });
   // 448ag: Zustell-Quittung. deliveryAckCb feuert, wenn der Empfänger den Empfang
   // bestätigt (Status → 'delivered' bleibt). deliveryAckTimeoutCb feuert, wenn
-  // binnen DELIVERY_ACK_TIMEOUT_MS KEINE Quittung kam (Kanal tot/eingefroren) →
+  // binnen the receipt time (`deliveryAckMs()`, the core's ACK_MS) KEINE Quittung kam (Kanal tot/eingefroren) →
   // Empfänger wecken + Nachricht nachsenden. pendingDeliveryAcks hält die
   // laufenden Timer pro Nachrichten-ID, damit eine eintreffende Quittung sie löscht.
   // 1758: `Promise<unknown>` statt `Promise<void>` — der Rückgabewert wird nur
@@ -2521,7 +2557,7 @@ export class P2PManager {
    * Kennung, derselbe Schlüssel wie bei {@link pendingDeliveryAcks}.
    *
    * EINE EIGENE UHR, UND DAS IST ABSICHT. Sie misst dieselbe Frist wie der
-   * Quittungs-Wecker (`DELIVERY_ACK_TIMEOUT_MS`), muss aber auch dann ablaufen,
+   * Quittungs-Wecker (`deliveryAckMs()`), muss aber auch dann ablaufen,
    * wenn der gar nicht gestellt wurde — `armDeliveryAck` steigt ohne bekannte
    * Gegenseite aus. Ein Halt, dessen Uhr fehlt, hielte für immer, und die
    * zurückgehaltenen Geräte bekämen nie etwas (**P16**). Ihr einziger Ausgang
@@ -3624,36 +3660,22 @@ export class P2PManager {
   async send(room: SendRoom, text: string, msgId?: string, sentAt?: number, re?: WireReply, callback?: boolean): Promise<boolean> {
     const roomId = this.ausweis(room, 'send');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
     // 3382y: `re` — the quote of a reply (`reply-quote.ts`); older clients ignore it.
     // 1827: `cb: 1` — a request to call back; older clients show the plain text.
     const payload = msgId
       ? JSON.stringify({ _t: 'msg', id: msgId, text, ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}), ...(re ? { re } : {}), ...(callback ? { cb: 1 } : {}) })
       : text;
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'untagged:message', () => payload);
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, payload, 'untagged:message');
-      c.channel.send(encrypted);
-      // 448ag: Auf die Empfangs-Quittung des 1:1-Empfängers warten. Der
-      // readyState 'open' beweist NICHT, dass die Gegenseite die Nachricht wirklich
-      // bekommt — ein gesperrtes/beendetes Android-Gerät lässt den Kanal sekundenlang
-      // „offen" erscheinen, während die WebView eingefroren/tot ist. Ohne Quittung
-      // weckt der Timeout den Empfänger per Push und merkt die Nachricht zum
-      // Nachsenden vor (genau Aras' „Nachrichten kommen gar nicht an", 448ag).
-      if (msgId && roomId.includes(':')) this.armDeliveryAck(roomId, msgId);
-      return true;
-    } catch {
-      return false;
-    }
+    // 448ag: after the send the core's row arms the receipt timer (`armDeliveryAck`):
+    // an open channel does not prove the peer gets it — a frozen WebView looks open.
+    return this.sendPlain('send', roomId, () => payload, { msgId });
   }
 
   /**
    * 448ag: Bewaffnet den Zustell-Quittungs-Timer für eine gesendete 1:1-Nachricht.
-   * Quittiert der Empfänger nicht binnen DELIVERY_ACK_TIMEOUT_MS, gilt der Kanal
+   * Quittiert der Empfänger nicht binnen the core's receipt time (`deliveryAckMs()`), gilt der Kanal
    * als tot — deliveryAckTimeoutCb weckt den Empfänger und merkt die Nachricht vor.
    */
-  private armDeliveryAck(roomId: string, msgId: string, timeoutMs: number = DELIVERY_ACK_TIMEOUT_MS): void {
+  private armDeliveryAck(roomId: string, msgId: string, timeoutMs: number = deliveryAckMs()): void {
     const peer = this.peerForRoom(roomId);
     if (!peer) return;
     // 1758: DER SCHLÜSSEL TRÄGT DIE LEITUNG. Dieselbe `msgId` geht an jedes
@@ -3686,7 +3708,7 @@ export class P2PManager {
    * Menschen zu sparen; was er zurückgibt, sieht kein Nutzer und steht in keinem
    * Zustand (**P9**).
    */
-  awaitDeliverySpread(roomId: string, msgId: string, timeoutMs: number = DELIVERY_ACK_TIMEOUT_MS): Promise<boolean> {
+  awaitDeliverySpread(roomId: string, msgId: string, timeoutMs: number = deliveryAckMs()): Promise<boolean> {
     const key = receiptKey(roomId, msgId);
     // Ein zweiter Warter auf denselben Schlüssel kann nicht entstehen: je Ziel
     // geht eine Sendung einmal hinaus. Käme er doch, gewänne der erste — der
@@ -3724,26 +3746,23 @@ export class P2PManager {
    */
   private async sendDeliveryAck(roomId: string, msgIds: string[]): Promise<void> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c) || msgIds.length === 0) return;
-    try {
-      // 1818 (Card 0.81): DIE ZWEITE HÄLFTE DER AUSSAGE. „Abgelegt" allein trägt
-      // den Stopp des Absenders nicht — er hört beim ersten Beleg auf zu senden
-      // und überlässt meine übrigen Geräte MEINEM Abgleich. Ob der für diese
-      // Sorte überhaupt läuft, weiß nur dieses Gerät: der Topf kann hier nicht
-      // angemeldet sein, oder der Mensch hat „Bleibt nur auf diesem Gerät"
-      // gesetzt. Beides steht in `chatMirrorTravels()`.
-      //
-      // NUR AN EINE GEGENSEITE, DIE DIE GESTALT ANGESAGT HAT. Ein älterer
-      // Absender liest `JSON.parse(text)` und prüft `Array.isArray` — ein Objekt
-      // verwürfe er still, und danach räumte er seinen Warteschlangen-Eintrag
-      // nie. Die Quittung ist der einzige Weg, auf dem er ihn losbekommt
-      // (**P16**); darum bleibt sie für ihn Zeichen für Zeichen dieselbe.
-      // 4931e: the shape is the core's (`rx_ack.rs`); the mirror's answer is this device's.
-      const spread = rxAck<boolean>('wantsSpread', { capable: c.peerSpreadAckCapable }) ? await this.chatMirrorSpreads() : null;
-      const body = rxAck<string>('ackBody', { ids: msgIds, spread });
-      const encrypted = await this.encryptForConn(c, body, 'msg_ack');
-      c.channel.send(encrypted);
-    } catch { /* Quittung ist best-effort */ }
+    // 1818 (Card 0.81): DIE ZWEITE HÄLFTE DER AUSSAGE. „Abgelegt" allein trägt
+    // den Stopp des Absenders nicht — er hört beim ersten Beleg auf zu senden
+    // und überlässt meine übrigen Geräte MEINEM Abgleich. Ob der für diese
+    // Sorte überhaupt läuft, weiß nur dieses Gerät: der Topf kann hier nicht
+    // angemeldet sein, oder der Mensch hat „Bleibt nur auf diesem Gerät"
+    // gesetzt. Beides steht in `chatMirrorTravels()`.
+    //
+    // NUR AN EINE GEGENSEITE, DIE DIE GESTALT ANGESAGT HAT. Ein älterer
+    // Absender liest `JSON.parse(text)` und prüft `Array.isArray` — ein Objekt
+    // verwürfe er still, und danach räumte er seinen Warteschlangen-Eintrag
+    // nie. Die Quittung ist der einzige Weg, auf dem er ihn losbekommt
+    // (**P16**); darum bleibt sie für ihn Zeichen für Zeichen dieselbe.
+    // 4931e: the shape is the core's (`rx_ack.rs`); the mirror's answer is this device's.
+    await this.sendPlain('sendDeliveryAck', roomId, async () => {
+      const spread = rxAck<boolean>('wantsSpread', { capable: c?.peerSpreadAckCapable }) ? await this.chatMirrorSpreads() : null;
+      return rxAck<string>('ackBody', { ids: msgIds, spread });
+    }, { items: msgIds.length }); // a receipt is best effort
   }
 
   /**
@@ -3874,12 +3893,8 @@ export class P2PManager {
    * eine Ebene höher in {@link issueReceipt}, damit es EINE Stelle bleibt.
    */
   private async sendPacketAck(roomId: string, ackIds: string[]): Promise<void> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c) || ackIds.length === 0) return;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(ackIds), 'pkt_ack');
-      c.channel.send(encrypted);
-    } catch { /* Quittung ist best-effort */ }
+    // A receipt is best effort.
+    await this.sendPlain('sendPacketAck', roomId, () => JSON.stringify(ackIds), { items: ackIds.length });
   }
 
   /**
@@ -3917,16 +3932,7 @@ export class P2PManager {
    * gefragt — dann wird nachgesendet wie vorher.
    */
   async sendDeliveryHaveRequest(roomId: string, pid: string, items: HaveItem[]): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c) || items.length === 0) return false;
-    if (!this.peerSupportsHaveAsk(roomId) || this.isBlockedRoom(roomId)) return false;
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const body = JSON.stringify({ _t: 'delivery_have_request', pid, items });
-      const encrypted = await this.encryptForConn(c, body, 'delivery_have_request');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
+    return this.sendPlain('sendDeliveryHaveRequest', roomId, () => JSON.stringify({ _t: 'delivery_have_request', pid, items }), { items: items.length });
   }
 
   /**
@@ -3937,13 +3943,8 @@ export class P2PManager {
    * geprüfte Linie, aus demselben Grund wie die Frage.
    */
   private async sendDeliveryHave(roomId: string, pid: string, have: string[]): Promise<void> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return;
-    if (this.isBlockedRoom(roomId) || (await this.chatFailClosed(roomId))) return;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify({ _t: 'delivery_have', pid, have }), 'delivery_have');
-      c.channel.send(encrypted);
-    } catch { /* ohne Antwort sendet der Fragende nach — der sichere Ausgang */ }
+    // Without an answer the asker resends — the safe outcome.
+    await this.sendPlain('sendDeliveryHave', roomId, () => JSON.stringify({ _t: 'delivery_have', pid, have }));
   }
 
   /**
@@ -4325,19 +4326,9 @@ export class P2PManager {
       relatedTaskTitle,
       ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}),
     });
-    const c = this.conns.get(roomId);
     // 4349: without a line the comment goes to the recipient's Nest as a 1:1
-    // text does (the same `msg` envelope, the same receipt on its id) — the
-    // entry stays queued.
-    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'untagged:message', () => payload);
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, payload, 'untagged:message');
-      c.channel.send(encrypted);
-      return true;
-    } catch {
-      return false;
-    }
+    // text does (the same `msg` envelope, the same receipt on its id).
+    return this.sendPlain('sendTaskDiscussion', roomId, () => payload);
   }
 
   /**
@@ -4638,21 +4629,9 @@ export class P2PManager {
   async sendMlsWelcome(roomId: string, inner: MlsWelcomeInner): Promise<boolean> {
     // 2912w: group secrets never over the unverified ECDH line — the welcome
     // outbox (`addWelcomePending`) holds it until the Signal line stands.
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) {
-      // 4354m: no line — MY Nest carries it, sealed end to end to that device's
-      // key and signed by this one (no line is involved, so 2912w holds).
-      await this.carryWelcomeForOwnNest(roomId, inner);
-      return false;
-    }
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(inner), 'mls_welcome');
-      c.channel.send(encrypted);
-      // 4354m: delivered directly — the Nest's copy of the order goes.
-      void import('@/app/lib/mls/welcome-pending').then((m) => m.dropWelcomeOrder(this.peerForRoom(roomId) ?? '', inner)).catch(() => {});
-      return true;
-    } catch { return false; }
+    // 4354m: without a line MY Nest carries it, sealed end to end to that
+    // device's key; delivered directly, the Nest's copy of the order goes.
+    return this.sendPlain('sendMlsWelcome', roomId, () => JSON.stringify(inner), { welcome: inner });
   }
 
   /**

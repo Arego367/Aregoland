@@ -14,6 +14,15 @@
 //!   `closed` — content waits for the proven Signal line (454cn, 886); the
 //!   group call's key asks that first (2912w). After the checks the packet
 //!   is sealed and put on the line; a seal that fails answers `false`.
+//!   5984l adds the ways with checks of their own: `items` — nothing to say,
+//!   nothing goes (an empty ask or receipt); `haveAsk` — the have-ask only to
+//!   a peer that announced it understands it (1816); `ownNest` — a group's
+//!   Welcome without a line is carried by MY Nest, sealed to that device, and
+//!   the way answers `false` (4354m); and what follows a send (`after`): a
+//!   1:1 text arms the receipt timer of 6 s (448ag), a Welcome sent directly
+//!   drops its Nest order (4354m);
+//! * **whether a sent packet arms its receipt timer** (`arm`): only a way
+//!   whose row says so, with a message id, on a pair room — and for how long;
 //!
 //! The line, the Nest hand-off, the block lookup, the sealing and the
 //! payloads stay on the web; the core says which checks run in which order.
@@ -90,6 +99,20 @@ const LIVE: &[&str] = &["line"];
 const SHARE: &[&str] = &["line", "block", "closed"];
 /// The group call's key: the proven line first, then a ready one.
 const KEY: &[&str] = &["closed", "line"];
+/// The have-ask (1816): a ready line, something to ask, a peer that understands it, no block, the proven line.
+const HAVE_ASK: &[&str] = &["line", "items", "haveAsk", "block", "closed"];
+/// The have-answer: a ready line, no block, the proven line.
+const HAVE: &[&str] = &["line", "block", "closed"];
+/// A receipt: a ready line and something to acknowledge.
+const RECEIPT: &[&str] = &["line", "items"];
+/// A group's Welcome (2912w, 4354m): without a line my Nest carries it; only over the proven line.
+const WELCOME: &[&str] = &["ownNest", "closed"];
+
+/// 448ag: how long a sent 1:1 text waits for its receipt before the peer counts as gone (ms).
+pub const ACK_MS: u64 = 6_000;
+
+/// What follows a sent packet: the receipt timer (448ag) or the Welcome's Nest order dropped (4354m).
+const AFTER: &[(&str, &str)] = &[("send", "ack"), ("sendMlsWelcome", "welcome")];
 
 /// Every plain way: its checks in order and its seal tag.
 const ROWS: &[(&str, &[&str], &str)] = &[
@@ -149,9 +172,16 @@ const ROWS: &[(&str, &[&str], &str)] = &[
     ("sendProfileShare", SHARE, "profile_share"),
     ("sendDeviceRoster", SHARE, "device_roster"),
     ("sendGroupCallKey", KEY, "group_call_key"),
+    ("send", CONTENT, "untagged:message"),
+    ("sendTaskDiscussion", CONTENT, "untagged:message"),
+    ("sendDeliveryHaveRequest", HAVE_ASK, "delivery_have_request"),
+    ("sendDeliveryHave", HAVE, "delivery_have"),
+    ("sendPacketAck", RECEIPT, "pkt_ack"),
+    ("sendDeliveryAck", RECEIPT, "msg_ack"),
+    ("sendMlsWelcome", WELCOME, "mls_welcome"),
 ];
 
-/// `{"sendtable": {"q": "kinds" | "row" | "ways", "way": "…"}}`.
+/// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs", "way": "…"}}` (`arm` also `id`, `room`).
 pub fn query(v: &Value) -> Result<Value, CoreError> {
     let (q, mut m) = Members::tagged(v.clone(), "q", "send table question").map_err(bad)?;
     let out = match q.as_str() {
@@ -165,11 +195,23 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
         "row" => {
             let way = m.string("way").map_err(bad)?;
             match ROWS.iter().find(|(w, _, _)| *w == way) {
-                Some((_, steps, tag)) => json!({ "steps": steps, "tag": tag }),
+                Some((_, steps, tag)) => {
+                    let after = AFTER.iter().find(|(w, _)| *w == way).map(|(_, a)| *a);
+                    json!({ "steps": steps, "tag": tag, "after": after })
+                }
                 None => return Err(bad(format!("no plain way `{way}`"))),
             }
         }
         "ways" => json!(KINDS.iter().map(|(w, _)| *w).collect::<Vec<_>>()),
+        // 448ag: the timer only for a way that arms it, with an id, on a pair room.
+        "arm" => {
+            let way = m.string("way").map_err(bad)?;
+            let id = m.bool("id").map_err(bad)?;
+            let room = m.string("room").map_err(bad)?;
+            let arms = AFTER.iter().any(|(w, a)| *w == way && *a == "ack");
+            if arms && id && room.contains(':') { json!(ACK_MS) } else { Value::Null }
+        }
+        "ackMs" => json!(ACK_MS),
         other => return Err(bad(format!("no question `{other}`"))),
     };
     m.done().map_err(bad)?;

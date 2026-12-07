@@ -385,6 +385,8 @@ const nachlieferung = (peer) =>
     const c = { peerSpreadAckCapable: capable, channel: { send: (x) => bodies.push(["wire", x]) } };
     const self = {
       conns: new Map([["r9", c]]),
+      // 5984l: the cut way hands its receipt to the manager's plain send (the core's row).
+      sendPlain: (await import("../src/app/lib/p2p-manager.ts")).P2PManager.prototype.sendPlain,
       isEncryptionReady: (conn) => conn === c,
       chatMirrorSpreads: async () => spreads,
       encryptForConn: async (_c, body, tag) => { bodies.push([tag, body]); return `enc:${body}`; },
