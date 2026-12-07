@@ -24,6 +24,9 @@ use serde_json::Value;
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod app_lock;
+/// 4477w: the native app's store read (`local_read.rs`).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod local_read;
 pub mod fsk;
 // The live line's beat (4454b): a start-module part, the lines run from the first second.
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -250,6 +253,9 @@ pub enum AppAction {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum AppQuery {
+    /// 4477w: the native app's `readLocal` (`local_read.rs`).
+    #[cfg(not(target_arch = "wasm32"))]
+    Local(local_read::LocalQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Fsk(fsk::FskQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -543,6 +549,8 @@ impl ViewModel for App {
             AppQuery::Reports(q) => self.reports.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::DataExport(q) => data_export::query(q),
+            #[cfg(not(target_arch = "wasm32"))]
+            AppQuery::Local(q) => local_read::query(cx, q),
         }
     }
 
