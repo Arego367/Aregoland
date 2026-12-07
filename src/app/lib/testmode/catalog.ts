@@ -7482,7 +7482,7 @@ const ownCode = scenarioOf({
 
 /**
  * 5766e (card 2.1.1): one's own AL-ID. The owner-proven `/whoami`
- * (`askAccountTruth`, the same ask the login makes after `auth_ok`) names a
+ * (`askAccountTruth` via `ownAccountKnown`, the ask the login makes after `auth_ok`) names a
  * person AL-ID (`AL-…`, never a house's `AL-H-…`, never the device ID); the
  * device mirrors exactly it (`loadAlId`, what profile and QR show); the same
  * address asked without proof answers the bare existence and no AL-ID — the
@@ -7495,8 +7495,8 @@ const ownAlId = scenarioOf({
   async run(ctx) {
     const { identity } = getTestBridge();
     const truth = await ctx.step('proven', async () => {
-      const t = await askAccountTruth(identity);
-      if (t.status !== 'ok') throw new Error(`der nachgewiesene /whoami antwortet ${t.status}`);
+      // 6026: through ownAccountKnown — a dropped line after a reload is asked again (3569)
+      const t = await ownAccountKnown(identity);
       const id = t.alId ?? '';
       if (!id) throw new Error('der nachgewiesene /whoami nennt keine AL-ID');
       if (!id.startsWith('AL-') || id.startsWith('AL-H-')) throw new Error(`die AL-ID „${id}" hat nicht die Form einer Person (AL-…)`);
