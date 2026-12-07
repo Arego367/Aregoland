@@ -1049,23 +1049,15 @@ export function nextSchoolDay(iso: string, dir: 1 | -1): string {
 }
 
 /**
- * The day the group area opens on (5182, card 11.31): today; at the weekend
- * the coming Monday; once today's last lesson has ended (`nowMinutes` since
- * midnight, device time) the next school day. A free or sick today without
- * lessons keeps today.
+ * The day the group area opens on (5182, card 11.31): today, all day long —
+ * also after today's last lesson has ended (6049, Aras: a parent glancing at
+ * when the child comes home must see today, not tomorrow). Only at the
+ * weekend, when there is no school day today, the coming Monday. The time of
+ * day never moves the shown day; only the user's own tap does
+ * (scripts/check-timetable-today.mjs guards this).
  */
-export function defaultTimetableDay(plan: TimetablePlan, today: string, nowMinutes: number, week: TimetableWeek): string {
-  if (isWeekendDay(today)) return schoolDayFrom(today);
-  if (freeOn(plan, today) || sickOn(plan, today)) return today;
-  const [y, m, d] = today.split("-").map(Number);
-  const weekday = (new Date(y, m - 1, d, 12).getDay() + 6) % 7;
-  const lessons = lessonsForDay(plan, weekday, week);
-  if (lessons.length === 0) return today;
-  const last = lessons[lessons.length - 1];
-  const end = dayCells(plan, weekday).find((c) => c.key === cellKey(last.slotId, last.part))?.to;
-  if (!end) return today;
-  const [h, min] = end.split(":").map((x) => Number(x) || 0);
-  return h * 60 + min <= nowMinutes ? nextSchoolDay(today, 1) : today;
+export function defaultTimetableDay(today: string): string {
+  return schoolDayFrom(today);
 }
 
 // ── Wechselwoche von selbst (4123) ──────────────────────────────────────────

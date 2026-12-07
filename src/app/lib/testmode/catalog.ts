@@ -1591,8 +1591,8 @@ const groupTimetable = scenarioOf({
 
 /**
  * 5182 (card 11 11.31): which day the group timetable shows. The area opens on
- * today, at the weekend on the coming Monday, and after today's last lesson on
- * the next school day; a day without lessons keeps today. ‹ › page over school
+ * today, at the weekend on the coming Monday; after today's last lesson it
+ * still shows today (6049 — the clock never moves the day). ‹ › page over school
  * days only (Saturday and Sunday skipped), a picked weekend day shows the
  * Monday after. Fixed dates (Wed 28.10.2026 …), a plan in a test group,
  * dropped locally at the end; nothing leaves the device.
@@ -1603,9 +1603,7 @@ const timetableDay = scenarioOf({
   async run(ctx) {
     await whenCards();
     const groupId = 'testlauf-stundenplan-tag';
-    const min = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
     let plan: TimetablePlan | null = null;
-    let ende = '';
     try {
       await ctx.step('default', async () => {
         plan = createTimetablePlan(groupId, 'Testlauf', { deviceId: 'testlauf-a' });
@@ -1614,26 +1612,21 @@ const timetableDay = scenarioOf({
         setTimetableLesson(plan.id, { weekday: 2, slotId, subject: 'Sport' });
         plan = setTimetableLesson(plan.id, { weekday: 4, slotId, subject: 'Mathe' });
         if (!plan) throw new Error('the lessons were not stored');
-        ende = dayCells5182(plan, 2).find((c) => c.slot.id === slotId)?.to ?? '';
-        if (!ende) throw new Error('the lesson has no end time');
-        const d = defaultTimetableDay(plan, '2026-10-28', min(ende) - 1, 'A');
+        if (!dayCells5182(plan, 2).find((c) => c.slot.id === slotId)?.to) throw new Error('the lesson has no end time');
+        const d = defaultTimetableDay('2026-10-28');
         if (d !== '2026-10-28') throw new Error(`during the lesson the area opens on ${d}, not today`);
       });
       await ctx.step('after', async () => {
-        const mine = plan as TimetablePlan | null;
-        if (!mine) throw new Error('no plan');
-        const wed = defaultTimetableDay(mine, '2026-10-28', min(ende), 'A');
-        if (wed !== '2026-10-29') throw new Error(`after Wednesday's last lesson the area opens on ${wed}, not Thursday`);
-        const fri = defaultTimetableDay(mine, '2026-10-30', min(ende) + 5, 'A');
-        if (fri !== '2026-11-02') throw new Error(`after Friday's last lesson the area opens on ${fri}, not Monday`);
-        const thu = defaultTimetableDay(mine, '2026-10-29', 23 * 60, 'A');
-        if (thu !== '2026-10-29') throw new Error(`a day without lessons jumped to ${thu}`);
+        // 6049: past the end of the last lesson — Wednesday, Friday, late
+        // evening — the area keeps today; nothing advances by the clock.
+        for (const day of ['2026-10-28', '2026-10-29', '2026-10-30']) {
+          const d = defaultTimetableDay(day);
+          if (d !== day) throw new Error(`after the last lesson the area opens on ${d}, not today (${day})`);
+        }
       });
       await ctx.step('weekend', async () => {
-        const mine = plan as TimetablePlan | null;
-        if (!mine) throw new Error('no plan');
         for (const sat of ['2026-10-31', '2026-11-01']) {
-          const d = defaultTimetableDay(mine, sat, 9 * 60, 'A');
+          const d = defaultTimetableDay(sat);
           if (d !== '2026-11-02') throw new Error(`at the weekend (${sat}) the area opens on ${d}, not Monday`);
         }
       });
@@ -1648,7 +1641,7 @@ const timetableDay = scenarioOf({
         for (const [got, want] of pairs) if (got !== want) throw new Error(`paging gave ${got}, not ${want}`);
       });
       await ctx.step('words', async () => {
-        for (const key of ['kreis.timetablePrevDay', 'kreis.timetableNextDay', 'kreis.timetableDoneToday', 'calendar.todayJump', 'calendar.pickDateFor']) {
+        for (const key of ['kreis.timetablePrevDay', 'kreis.timetableNextDay', 'calendar.todayJump', 'calendar.pickDateFor']) {
           const text = i18n.t(key);
           if (!text || text === key) throw new Error(`kein Text für ${key}`);
         }

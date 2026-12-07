@@ -1248,7 +1248,6 @@
     "timetableFreeToday": "Heute frei",
     "timetableFreeLine": "Heute: {{name}} hat frei",
     "timetableWeekendShows": "Wochenende – hier steht schon {{day}}.",
-    "timetableDoneToday": "Heute ist Schluss – hier steht schon {{day}}.",
     "timetablePrevDay": "Vorheriger Tag",
     "timetableNextDay": "Nächster Tag",
     "timetableEmptyPlanFor": "Für {{name}} ist noch nichts eingetragen.",
@@ -11140,7 +11139,7 @@
           "title": "Welcher Tag im Stundenplan steht",
           "steps": {
             "default": "Während der Stunde steht heute da",
-            "after": "Nach der letzten Stunde steht der nächste Schultag da, freitags der Montag",
+            "after": "Nach der letzten Stunde steht weiter heute da, auch freitags und am späten Abend",
             "weekend": "Am Wochenende steht der Montag da",
             "paging": "Blättern überspringt Samstag und Sonntag",
             "words": "Die Texte der Tagesleiste sind da",

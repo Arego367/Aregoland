@@ -619,8 +619,6 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
   const ansicht: TimetableView = planId ? timetableView(planId) : "timeline";
   // Ohne Wechselwochen gibt es nur A — auch wenn früher einmal B gemerkt war.
   const gemerkteWoche = useMemo(() => (planId ? chosenTimetableWeek(planId) : "A"), [planId]);
-  // Am Wochenende zeigt der Bereich den kommenden Montag — und dessen Woche.
-  const schultag = useMemo(() => schoolDayFrom(tag), [tag]);
   // Die Woche an einem Tag: ohne Wechselwochen A; eine von Hand gewählte Pille
   // gilt, solange der Bereich offen ist; sonst rechnet der Anker sie aus.
   const wocheAm = (datum: string): TimetableWeek =>
@@ -648,11 +646,10 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
   // 5182: die Tagesleiste — wo ein Tag gezeigt wird (Zeitleiste, Bilderweg),
   // nicht in „Woche" und nicht beim Foto-Plan.
   const mitLeiste = !!plan && zeigtTabelle && !planLeer && ansicht !== "week";
-  // Der Standard-Tag: heute; am Wochenende der kommende Montag; nach dem Ende
-  // der letzten Stunde von heute der nächste Schultag (live, mit der Minute von
-  // „Jetzt"). Ein freier oder kranker Tag ohne Stunden bleibt heute.
-  const standardTag = mitLeiste && plan ? defaultTimetableDay(plan, tag, minuteJetzt, wocheAm(tag)) : schultag;
-  const gezeigt = mitLeiste ? gewaehlt ?? standardTag : schultag;
+  // The default day: today, all day — also after the last lesson (6049);
+  // at the weekend the coming Monday. The clock never moves it.
+  const standardTag = defaultTimetableDay(tag);
+  const gezeigt = mitLeiste ? gewaehlt ?? standardTag : standardTag;
   const zeigtStandard = gezeigt === standardTag;
   const istHeute = gezeigt === tag;
   const heute = heuteIndex(gezeigt).index;
@@ -841,9 +838,6 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
               )}
 
               {wochenende && zeigtStandard && <p className="text-[11px] text-fg-muted">{t("kreis.timetableWeekendShows", { day: tagName(t, heute) })}</p>}
-              {mitLeiste && !wochenende && zeigtStandard && !istHeute && (
-                <p className="text-[11px] text-fg-muted">{t("kreis.timetableDoneToday", { day: tagName(t, heute) })}</p>
-              )}
 
               <SwipeArea onSwipe={blaettern} isBlocked={() => !mitLeiste || datumWahl}>
                 {krank && (
