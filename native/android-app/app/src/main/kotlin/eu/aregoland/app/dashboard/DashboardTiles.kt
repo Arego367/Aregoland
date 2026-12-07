@@ -1,6 +1,7 @@
 package eu.aregoland.app.dashboard
 
 import android.util.Log
+import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
 import org.json.JSONArray
@@ -116,19 +117,13 @@ class DashboardTiles(private val core: AppCore) {
 
     private fun identity(q: String): Any? = ask(CARD_ACCOUNT, JSONObject().put("identity", JSONObject().put("q", q)))
 
+    private val own = OwnFacts(core)
+
     /** `isChildAccount` (child-lock.ts): the core's rule over the stored flag and the server's word. */
-    private fun childAccount(): Boolean {
-        val server = (fsk("serverAccount") as? JSONObject)?.opt("isChild")
-        val q = JSONObject().put("q", "childAccount").put("unsaved", false).put("local", identity("childFlag") == true)
-        if (server != null) q.put("server", server)
-        return ask(CARD_ACCOUNT, JSONObject().put("guardianLock", q)) == true
-    }
+    private fun childAccount(): Boolean = own.childAccount()
 
     /** `isChildWorldOff`: the guardian's world switch reads "off" (694). */
-    private fun childWorldOff(): Boolean {
-        val q = JSONObject().put("q", "gate").put("gate", "worldMode").put("child", childAccount()).put("self", fsk("selfDetermined") == true)
-        return ask(CARD_ACCOUNT, JSONObject().put("guardianLock", q)) == "off"
-    }
+    private fun childWorldOff(): Boolean = own.gate("worldMode") == "off"
 
     /**
      * `isSpacesTileHidden` (space-join-guardian.ts, 1129b): card 6 part
