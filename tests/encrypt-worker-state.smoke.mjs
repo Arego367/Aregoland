@@ -12,6 +12,7 @@
 //      nokey → `k-`.
 //   3. `peerAudioSendState` puts the mark of the audio sender's worker after
 //      `v<n>`; a line without a frame layer (`ohneFS`) carries none.
+//      6028: a line not connected leads with „ice <state>: lokal …, fern … | ".
 //
 //   4. 5705: the worker says `ready` once its handlers stand (last line of the
 //      module), and `frameWorkerReady` resolves true on it — false when the
@@ -118,6 +119,18 @@ console.log("\n── 3: the send state ──");
   peer.plainFrames = true;
   m.encryptWorkerState.set(worker, "error");
   ok(await m.peerAudioSendState("freund-1") === "aus q3 ohneFS sr", `without the frame layer no mark: ${await m.peerAudioSendState("freund-1")}`);
+  // 6028: a line that never connected leads with its ICE state and candidates.
+  pc.connectionState = "connected";
+  ok(await m.peerAudioSendState("freund-1") === "aus q3 ohneFS sr", `connected: no ICE part: ${await m.peerAudioSendState("freund-1")}`);
+  pc.connectionState = "connecting";
+  pc.iceConnectionState = "checking";
+  pc.getStats = async () => new Map([
+    ["M", { type: "media-source", kind: "audio", totalSamplesDuration: 3.2 }],
+    ["R1", { id: "R1", type: "remote-candidate", candidateType: "relay" }],
+    ["R2", { id: "R2", type: "remote-candidate", candidateType: "relay" }],
+  ]);
+  const st = await m.peerAudioSendState("freund-1");
+  ok(st === "ice checking: lokal keine, fern relay 2 | aus q3 ohneFS sr", `not connected: ICE first: ${st}`);
 }
 
 console.log("\n── 4: ready before the transform ──");

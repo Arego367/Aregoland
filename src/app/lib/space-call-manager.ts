@@ -590,6 +590,8 @@ export class SpaceCallManager {
    * the frame layer (`v<n>` encrypt workers, `ohneFS` without it) and the audio
    * line's direction (`sr` sendrecv, `so`, `ro`, `in`). E.g. „laut q12 v1 sr":
    * the microphone gives sound and nothing leaves — the frame layer drops it.
+   * 6028: a line not connected leads with its ICE state and candidate types
+   * („ice checking: lokal keine, fern relay 4 | aus q1 ohneFS sr").
    * Content-free. null without a line.
    */
   async peerAudioSendState(deviceId: string): Promise<string | null> {
@@ -609,15 +611,25 @@ export class SpaceCallManager {
       lines.push(`${track}|${dirs[t.currentDirection ?? t.direction] ?? '?'}|${mark}`);
     }
     let samples: number | null = null;
+    const stats = new Map<string, Record<string, unknown>>();
     try {
-      (await peer.pc.getStats()).forEach((r: { type?: string; kind?: string; totalSamplesDuration?: number }) => {
+      (await peer.pc.getStats()).forEach((r: { id?: string; type?: string; kind?: string; totalSamplesDuration?: number }, key: string) => {
+        stats.set(String(r.id ?? key), r as Record<string, unknown>);
         if (r.type === 'media-source' && r.kind === 'audio' && typeof r.totalSamplesDuration === 'number') samples = (samples ?? 0) + r.totalSamplesDuration;
       });
     } catch { /* no stats */ }
     const q = samples === null ? 'q?' : `q${Math.round(samples)}`;
     const frames = peer.plainFrames ? 'ohneFS' : `v${peer.encryptWorkers.length}`;
-    if (!lines.length) return `keine Audio-Zeile ${q} ${frames}`;
-    return lines.map((l) => { const [track, dir, mark] = l.split('|'); return `${track} ${q} ${frames}${peer.plainFrames ? '' : mark} ${dir}`; }).join(', ');
+    // 6028: a line that never connected — which candidates this end had. The
+    // caller's own failed line said „lokal relay 4, fern keine" (grosseltern↔kind2,
+    // 7.12), and the callee's half of the story stood cut off behind „Leitung …";
+    // here it stands first, inside the ~146 characters the cut keeps.
+    const state = peer.pc.connectionState;
+    const ice = typeof state === 'string' && state !== 'connected'
+      ? `ice ${peer.pc.iceConnectionState}: ${candidateTypesText(stats)} | `
+      : '';
+    if (!lines.length) return `${ice}keine Audio-Zeile ${q} ${frames}`;
+    return ice + lines.map((l) => { const [track, dir, mark] = l.split('|'); return `${track} ${q} ${frames}${peer.plainFrames ? '' : mark} ${dir}`; }).join(', ');
   }
 
   getParticipants(): SpaceCallParticipant[] {
