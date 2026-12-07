@@ -123,7 +123,8 @@ import { toDateStr, parseDate, todayLocal } from "@/app/lib/calendar-grid";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { publishSiteEvents } from "@/app/lib/space-site-node";
-import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, AskBackGate, askerHoldsWhatIMiss, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, AskBackGate, askerHoldsWhatIMiss, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BACKFILL_COOLDOWN_MS, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { LaterAnswer } from "@/app/lib/sync-answer-later";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
 import CodeReadout from "./CodeReadout";
@@ -7697,6 +7698,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const ws = new WebSocket(signalingWsUrl());
         // 2945: Throttle for answering `space-version-sync-request` (see there).
         const syncRequestThrottle = new BackfillThrottle();
+        // 4015bc: a request the throttle refuses is answered once after the
+        // cooldown — a second change seconds after the first reaches the member.
+        const laterAnswer = new LaterAnswer(BACKFILL_COOLDOWN_MS + 500);
         // 2957dd: Throttle for showing our own state to a newer prober.
         const ownStateThrottle = new BackfillThrottle();
 
@@ -7876,8 +7880,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // requester plus a cap of builds in flight.
                 const theirVersion = typeof data.myVersion === "number" && Number.isFinite(data.myVersion) ? data.myVersion : -1;
                 if (theirVersion > SpaceVersionStore.get(spaceId).version) return;
-                if (!syncRequestThrottle.tryAcquire(data.requesterId, Date.now())) return;
-                void sendSpaceSyncTo(data.requesterId, sp).finally(() => syncRequestThrottle.release());
+                const requesterId = data.requesterId;
+                const answer = () => {
+                  // The house as it is NOW — a later change rides along.
+                  const now = spacesRef.current.find(s => s.id === spaceId);
+                  if (!now) return;
+                  if (!syncRequestThrottle.tryAcquire(requesterId, Date.now())) { laterAnswer.later(requesterId, answer); return; }
+                  void sendSpaceSyncTo(requesterId, now).finally(() => syncRequestThrottle.release());
+                };
+                answer();
               }
               return;
             }
@@ -7895,7 +7906,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // nicht mehr auf eine tote Leitung — die Leser fragen zwar ohnehin
         // `readyState`, aber ein Ref, der auf Müll zeigt, ist die nächste
         // Fehlersuche.
-        ws.addEventListener("close", () => { if (metaWsRef.current === ws) metaWsRef.current = null; });
+        ws.addEventListener("close", () => { laterAnswer.stop(); if (metaWsRef.current === ws) metaWsRef.current = null; });
         // 5642a: the meta room also over the house's node line (card 6.73).
         tapHouseRoom(ws, spaceId, roomId);
         metaWsRef.current = ws;
