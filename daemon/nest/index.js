@@ -31,7 +31,8 @@
 // Dokumente) ist Aufgabe 577h und dockt an der unten markierten Stelle an.
 
 import { join } from 'node:path';
-import { existsSync, readdirSync, appendFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
+import { openPairingLog, startPairingLogSweep } from './pairing-log.js';
 import { loadNestConfig } from './nest-config.js';
 import { loadOrCreateIdentity } from '../identity.js';
 import { openNestStore } from './account-store.js';
@@ -61,13 +62,11 @@ import { startTimeFlattener } from './child-place.js';
 const say = (...args) => console.log(...args);
 const log = say;
 
-/** 5927k: the pairing's detail lines — into <data>/pairing.log, not onto the screen. */
+/** 5927k: the pairing's detail lines — into <data>/pairing.log, not onto the screen.
+ *  6055: the file holds the last run only and goes 7 days after (pairing-log.js). */
 function pairDetailLog(cfg) {
   if (cfg.pairVerbose) return log;
-  const file = join(cfg.dataDir, 'pairing.log');
-  return (...args) => {
-    try { appendFileSync(file, `${new Date().toISOString()} ${args.join(' ')}\n`); } catch { /* no log is no reason to stop */ }
-  };
+  return openPairingLog(cfg.dataDir);
 }
 
 const QUOTA_MONITOR_INTERVAL_MS = 5 * 60 * 1000; // alle 5 min sichtbar loggen
@@ -454,6 +453,8 @@ async function main() {
   }
 
   log(`[nest] Start — server=${cfg.serverUrl}, data=${cfg.dataDir}, backend=${cfg.backend}`);
+  // 6055: the last pairing's detail lines go 7 days after their last line.
+  startPairingLogSweep(cfg.dataDir);
 
   const identity = await loadOrCreateIdentity(cfg.dataDir);
   const store = openNestStore(cfg.dataDir);

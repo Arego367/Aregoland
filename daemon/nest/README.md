@@ -91,6 +91,9 @@ steht sein Name in der letzten Zeile, und man löscht das Nest und fängt neu an
 - **Kein Terminal nötig.** Die Kopplung liest nichts ein — sie läuft auch unter
   `pct exec` (Proxmox) oder abgesetzt. Die Detail-Zeilen stehen in
   `<NEST_DATA_DIR>/pairing.log` (`NEST_PAIR_VERBOSE=1` zeigt sie auch an).
+  Die Datei hält nur die letzte Kopplung (jede beginnt sie neu), ohne Namen des
+  anfragenden Geräts und ohne AL-ID, und das laufende Nest löscht sie 7 Tage
+  nach ihrer letzten Zeile (6055).
 - **Abgebrochen (Strg+C)?** Der Dienst wird trotzdem eingerichtet. Später:
   `sudo aregoland-nest-pair` — der Befehl liegt bereit, bevor gekoppelt wird.
 - **Abgewiesene Verknüpfung** (z. B. Kind-Gerät ohne Ja des Verwalters): die
