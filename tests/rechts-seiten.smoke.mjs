@@ -316,6 +316,13 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
       && ['Rettung entfernen', 'Rettung hinterlegen', 'Anfragen nach dieser Kopie'].every((w) => loeschen.includes(w)),
       'deletion page names the recovery copy, its removal mark and its requests with the deadlines of §4 S4P1f');
   }
+  // 6054: the Nest's pairing code has no time limit (5927i/k) — the server row lives as long as the
+  // Nest keeps laying it. The deletion page must say so and name the sealed name block, never only „5 Minuten".
+  {
+    const loeschen = readFileSync('public/konto-loeschen.html', 'utf-8').replace(/\s+/g, ' ');
+    pruefe(['Kopplungscode deines Nests', 'Namens-Block', 'hat keine feste Frist', 'Beim Einlösen ist er sofort weg', 'spätestens 5 Minuten später gelöscht'].every((w) => loeschen.includes(w)),
+      'deletion page names the Nest pairing code with its name block and its real deadline (no fixed limit)');
+  }
   const ohneRettungsKopie = sprachen.filter((name) => {
     const text = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS4P1f ?? '';
     return text.split(/(?<=\.)\s+/).length < 7 || !/7/.test(text) || !/24/.test(text) || !/30/.test(text) || /eudi|hash|AES|ECDH/i.test(text);
