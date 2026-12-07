@@ -129,15 +129,21 @@ type PrivateWay = 'sendMomentMediaHold' | 'sendDeliveryHave' | 'sendPacketAck' |
  * over the proven line. And the tag it is sealed under.
  */
 type PlainRow = {
-  steps: Array<'nest' | 'line' | 'block' | 'closed' | 'items' | 'haveAsk' | 'ownNest'>;
+  /** 5984r: `refused` — the member refused this file for good; `nestFrames` — without a line to the Nest as frames. */
+  steps: Array<'nest' | 'line' | 'block' | 'closed' | 'items' | 'haveAsk' | 'ownNest' | 'refused' | 'nestFrames'>;
   tag: OutboundKey;
-  /** 5984l: what follows a sent packet — the receipt timer, or the Welcome's Nest order dropped. */
-  after: 'ack' | 'welcome' | null;
+  /** 5984l: what follows a sent packet — the receipt timer, or the Welcome's Nest order dropped; 5984r: the group receipt timer. */
+  after: 'ack' | 'welcome' | 'groupAck' | 'groupFileAck' | null;
 };
 
 /** 5984l: how long a sent 1:1 text waits for its receipt (448ag) — the core's number. */
 function deliveryAckMs(): number {
   return queryCard<number>(CoreCard.App, { sendtable: { q: 'ackMs' } });
+}
+
+/** 5984r: how long a sent file waits for its receipt (802, 4.77) — the core's number. */
+function fileDeliveryAckMs(): number {
+  return queryCard<number>(CoreCard.App, { sendtable: { q: 'fileAckMs' } });
 }
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import { wireAppType, type OutboundKey } from '@/app/lib/wire-tags';
@@ -546,11 +552,6 @@ const SIGNAL_STORE_WAIT_MS = 30_000;
  * 4703g/4703p: how often a line on Olm introduces itself once more over the
  * ECDH layer to a peer that has no Olm keys of ours (`reintroduceOverOlmWedge`).
  */
-
-// 802 (4.77): Datei-Quittungen brauchen mehr Luft als Text — das Reassembly großer
-// Dateien beim Empfänger dauert, ein 6-s-Timeout mitten in erfolgreicher Übertragung
-// würde grundlos wecken.
-const FILE_DELIVERY_ACK_TIMEOUT_MS = 30_000;
 
 // 879: So lange wartet der Absender einer großen Datei auf den Wiederaufnahme-
 // Punkt des Empfängers (`file_resume`). Läuft die Frist ab — etwa weil die
@@ -2419,7 +2420,13 @@ export class P2PManager {
     way: SendWay | PrivateWay,
     roomId: string,
     body: () => string | Promise<string>,
-    opts: { items?: number; msgId?: string; welcome?: MlsWelcomeInner } = {},
+    opts: {
+      items?: number; msgId?: string; welcome?: MlsWelcomeInner;
+      /** 5984r: a file's frames to the member's Nest (`nestFrames`), sealed under the row's tag. */
+      frames?: (tag: OutboundKey) => Promise<boolean>;
+      /** 5984r: a file's own way onto the line (head, resume point, stream); `false` = nothing went. */
+      stream?: (line: Conn & { channel: RTCDataChannel }, tag: OutboundKey) => Promise<boolean>;
+    } = {},
   ): Promise<boolean> {
     const row = queryCard<PlainRow>(CoreCard.App, { sendtable: { q: 'row', way } });
     const c = this.conns.get(roomId);
@@ -2432,19 +2439,27 @@ export class P2PManager {
         if (opts.items === 0) return false;
       } else if (step === 'haveAsk') {
         if (!this.peerSupportsHaveAsk(roomId)) return false;
+      } else if (step === 'refused') {
+        if (this.isFileRefused(roomId, opts.msgId ?? '')) return false;
       } else if (!this.isEncryptionReady(c)) {
         if (step === 'ownNest') {
           if (opts.welcome) await this.carryWelcomeForOwnNest(roomId, opts.welcome);
           return false;
         }
+        if (step === 'nestFrames') return opts.frames ? opts.frames(row.tag) : false;
         return step === 'nest' ? this.offerNest(roomId, row.tag, body) : false;
       }
     }
     try {
       const line = c as Conn & { channel: RTCDataChannel };
-      line.channel.send(await this.encryptForConn(line, await body(), row.tag));
-      if (row.after === 'ack') {
-        const ms = queryCard<number | null>(CoreCard.App, { sendtable: { q: 'arm', way, id: !!opts.msgId, room: roomId } });
+      if (opts.stream) {
+        if (!(await opts.stream(line, row.tag))) return false;
+      } else {
+        line.channel.send(await this.encryptForConn(line, await body(), row.tag));
+      }
+      if (row.after === 'ack' || row.after === 'groupAck' || row.after === 'groupFileAck') {
+        const group = row.after === 'ack' ? {} : { groupAck: this.peerSupportsGroupAck(roomId) };
+        const ms = queryCard<number | null>(CoreCard.App, { sendtable: { q: 'arm', way, id: !!opts.msgId, room: roomId, ...group } });
         if (ms !== null && opts.msgId) this.armDeliveryAck(roomId, opts.msgId, ms);
       } else if (row.after === 'welcome' && opts.welcome) {
         const inner = opts.welcome;
@@ -4469,7 +4484,7 @@ export class P2PManager {
       // alles und hat direkt quittiert) — die Quittung kann dann VOR dem Stellen
       // des Weckers eintreffen, und der liefe danach ins Leere.
       if (fromIdx < totalChunks && roomId.includes(':') && this.peerSupportsDelivery(roomId)) {
-        this.armDeliveryAck(roomId, msgId, FILE_DELIVERY_ACK_TIMEOUT_MS);
+        this.armDeliveryAck(roomId, msgId, fileDeliveryAckMs());
       }
       return true;
     } catch (err) {
@@ -5335,39 +5350,12 @@ export class P2PManager {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
-      const c = this.conns.get(roomId);
-      // 664: gleiche Strenge wie der 1:1-send (chatFailClosed) — kein
-      // Gruppen-Inhalt ueber die ungepruefte ECDH-Leitung (the old 'changed'
-      // safety-number case is gone with safety-number.ts, 4.46). delivered:false legt der Aufrufer pro Ziel-Room in
-      // die Pending-Queue; der Signal-Konvergenz-/Reconnect-Flush reicht nach.
-      // 2943: a member I blocked gets no group packet either (card 4.60) — the
-      // same lock as the 1:1 paths (`isBlockedRoom`).
-      if (this.isBlockedRoom(roomId)) {
-        results.push({ deviceId: target.deviceId, delivered: false });
-        continue;
-      }
-      // 4220az: no ready line — the member's Nest may take it (`offerNest`).
-      if (!this.isEncryptionReady(c)) {
-        results.push({ deviceId: target.deviceId, delivered: await this.offerNest(roomId, 'untagged:group-message', () => payload) });
-        continue;
-      }
-      if (await this.chatFailClosed(roomId)) {
-        results.push({ deviceId: target.deviceId, delivered: false });
-        continue;
-      }
-      try {
-        const encrypted = await this.encryptForConn(c, payload, 'untagged:group-message');
-        c.channel.send(encrypted);
-        // 1758: auf die Quittung DIESES Mitglieds warten, wie beim 1:1-Text.
-        // `readyState: open` beweist nicht, dass die Gegenseite etwas bekommt —
-        // ein eingefrorenes Android lässt den Kanal sekundenlang offen aussehen.
-        // Nur gegenüber einer Gegenseite, die Kreis-Inhalte quittiert; eine
-        // ältere würde sonst bei jeder Kreis-Nachricht grundlos geweckt.
-        if (this.peerSupportsGroupAck(roomId)) this.armDeliveryAck(roomId, args.msgId);
-        results.push({ deviceId: target.deviceId, delivered: true });
-      } catch {
-        results.push({ deviceId: target.deviceId, delivered: false });
-      }
+      // 5984r: per member the core's row (`send_table.rs`): no block (2943,
+      // card 4.60), without a ready line to the member's Nest (4220az), only
+      // over the proven line (664) — delivered:false the caller queues per
+      // room. 1758: the receipt timer only towards a member that receipts
+      // group content — an older one would be woken for nothing.
+      results.push({ deviceId: target.deviceId, delivered: await this.sendPlain('sendGroupText', roomId, () => payload, { msgId: args.msgId }) });
     }
     return results;
   }
@@ -5397,86 +5385,48 @@ export class P2PManager {
       ? base64StringToBlob(args.fileData, args.fileMime)
       : args.fileData;
     const totalChunks = chunkCountForSize(blob.size);
+    const head = () => groupPacketJson({
+      _t: 'group_file_start',
+      chunkId: args.msgId,
+      groupId: args.groupId,
+      fileName: args.fileName,
+      fileMime: args.fileMime,
+      totalChunks,
+      size: blob.size,
+      senderDeviceId: args.senderDeviceId,
+      senderName: args.senderName,
+      groupMeta: args.groupMeta,
+      members: args.members,
+      ...(readSentAt(args.sentAt) !== null ? { at: args.sentAt } : {}),
+    }, args.groupId);
+    const chunk = (idx: number, data: string) => JSON.stringify({ _t: 'group_file_chunk', chunkId: args.msgId, groupId: args.groupId, idx, data });
     for (const target of args.perMemberRoomIds) {
       const roomId = this.ausweis(target.room, 'sendGroupFile');
       if (roomId === null) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
-      // 2943 (I MED 4): this member refused this file for good.
-      if (this.isFileRefused(roomId, args.msgId)) {
-        results.push({ deviceId: target.deviceId, delivered: false });
-        continue;
-      }
-      const c = this.conns.get(roomId);
-      // 664: fail-closed wie beim 1:1-sendFile — keine ungepruefte Leitung.
-      // 2943: a member I blocked gets no group packet either (card 4.60) — the
-      // same lock as the 1:1 paths (`isBlockedRoom`).
-      if (this.isBlockedRoom(roomId)) {
-        results.push({ deviceId: target.deviceId, delivered: false });
-        continue;
-      }
-      // 4220bo: no ready line — the member's Nest may take it, up to its limit.
-      if (!this.isEncryptionReady(c)) {
-        const groupMeta = () => groupPacketJson({
-          _t: 'group_file_start', chunkId: args.msgId, groupId: args.groupId, fileName: args.fileName, fileMime: args.fileMime,
-          totalChunks, size: blob.size, senderDeviceId: args.senderDeviceId, senderName: args.senderName,
-          groupMeta: args.groupMeta, members: args.members,
-          ...(readSentAt(args.sentAt) !== null ? { at: args.sentAt } : {}),
-        }, args.groupId);
-        results.push({ deviceId: target.deviceId, delivered: await this.offerNestFrames(roomId, { msgIds: [args.msgId], packetIds: [] }, () =>
-          this.nestFileFrames(blob, 'file:group', groupMeta, (idx, data) => JSON.stringify({ _t: 'group_file_chunk', chunkId: args.msgId, groupId: args.groupId, idx, data })),
+      // 5984r: per member the core's row (`send_table.rs`): not refused by
+      // this member for good (2943 I MED 4), no block (card 4.60), without a
+      // ready line to the member's Nest as frames, up to its limit (4220bo),
+      // only over the proven line (664); the timer with the file's time (1758, 802).
+      results.push({ deviceId: target.deviceId, delivered: await this.sendPlain('sendGroupFile', roomId, head, {
+        msgId: args.msgId,
+        frames: (tag) => this.offerNestFrames(roomId, { msgIds: [args.msgId], packetIds: [] }, () =>
+          this.nestFileFrames(blob, tag as 'file:group', head, chunk),
         async () => ({
-          first: { tag: 'file:group', payload: await groupMeta() },
-          chunks: { tag: 'file:group', base: { _t: 'group_file_chunk', chunkId: args.msgId, groupId: args.groupId }, cut: 'b64', unit: WIRE_CHUNK_RAW },
+          first: { tag, payload: await head() },
+          chunks: { tag, base: { _t: 'group_file_chunk', chunkId: args.msgId, groupId: args.groupId }, cut: 'b64', unit: WIRE_CHUNK_RAW },
           blob,
-        })) });
-        continue;
-      }
-      if (await this.chatFailClosed(roomId)) {
-        results.push({ deviceId: target.deviceId, delivered: false });
-        continue;
-      }
-      try {
-        const meta = await groupPacketJson({
-          _t: 'group_file_start',
-          chunkId: args.msgId,
-          groupId: args.groupId,
-          fileName: args.fileName,
-          fileMime: args.fileMime,
-          totalChunks,
-          size: blob.size,
-          senderDeviceId: args.senderDeviceId,
-          senderName: args.senderName,
-          groupMeta: args.groupMeta,
-          members: args.members,
-          ...(readSentAt(args.sentAt) !== null ? { at: args.sentAt } : {}),
-        }, args.groupId);
-        const metaEncrypted = await this.encryptForConn(c, meta, 'file:group');
-        c.channel.send(metaEncrypted);
-        const fromIdx = await this.awaitResumePoint(roomId, args.msgId, blob.size);
-        if (fromIdx < 0) { // 2943 (I MED 4): refused by the receiver
-          results.push({ deviceId: target.deviceId, delivered: false });
-          continue;
-        }
-        await this.streamFileChunks(c, blob, totalChunks, fromIdx, 'file:group', (idx, data) =>
-          JSON.stringify({
-            _t: 'group_file_chunk',
-            chunkId: args.msgId,
-            groupId: args.groupId,
-            idx,
-            data,
-          }),
-          'kreis',
-        );
-        // 1758: wie beim Kreis-Text, nur mit der laengeren Datei-Frist.
-        if (this.peerSupportsGroupAck(roomId)) {
-          this.armDeliveryAck(roomId, args.msgId, FILE_DELIVERY_ACK_TIMEOUT_MS);
-        }
-        results.push({ deviceId: target.deviceId, delivered: true });
-      } catch {
-        results.push({ deviceId: target.deviceId, delivered: false });
-      }
+        })),
+        stream: async (line, tag) => {
+          line.channel.send(await this.encryptForConn(line, await head(), tag));
+          const fromIdx = await this.awaitResumePoint(roomId, args.msgId, blob.size);
+          if (fromIdx < 0) return false; // 2943 (I MED 4): refused by the receiver
+          await this.streamFileChunks(line, blob, totalChunks, fromIdx, tag as 'file:group', chunk, 'kreis');
+          return true;
+        },
+      }) });
     }
     return results;
   }
@@ -5497,33 +5447,11 @@ export class P2PManager {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
-      const c = this.conns.get(roomId);
-      // 664: fail-closed — Lifecycle-Events (Namen, Mitgliederlisten) gehen
-      // ebenfalls nicht ueber die ungepruefte Leitung. Der Aufrufer wertet die
-      // delivered-Ergebnisse aus und legt nicht zugestellte Events in die
-      // Event-Outbox (group-event-pending) — der Reconnect-Flush reicht nach.
-      // 2943: a member I blocked gets no group packet either (card 4.60) — the
-      // same lock as the 1:1 paths (`isBlockedRoom`).
-      if (this.isBlockedRoom(roomId)) {
-        results.push({ deviceId: target.deviceId, delivered: false });
-        continue;
-      }
-      // 4220az: no ready line — the member's Nest may take it (`offerNest`).
-      if (!this.isEncryptionReady(c)) {
-        results.push({ deviceId: target.deviceId, delivered: await this.offerNest(roomId, 'group_event', () => payload) });
-        continue;
-      }
-      if (await this.chatFailClosed(roomId)) {
-        results.push({ deviceId: target.deviceId, delivered: false });
-        continue;
-      }
-      try {
-        const encrypted = await this.encryptForConn(c, payload, 'group_event');
-        c.channel.send(encrypted);
-        results.push({ deviceId: target.deviceId, delivered: true });
-      } catch {
-        results.push({ deviceId: target.deviceId, delivered: false });
-      }
+      // 5984r: per member the core's row (`send_table.rs`) — names and member
+      // lists neither to a blocked member (card 4.60) nor over the unproven
+      // line (664); without a ready line to the member's Nest (4220az). What
+      // did not go the caller puts in the event outbox (group-event-pending).
+      results.push({ deviceId: target.deviceId, delivered: await this.sendPlain('sendGroupEvent', roomId, () => payload) });
     }
     return results;
   }

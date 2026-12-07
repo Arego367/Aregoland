@@ -23,6 +23,12 @@
 //!   drops its Nest order (4354m);
 //! * **whether a sent packet arms its receipt timer** (`arm`): only a way
 //!   whose row says so, with a message id, on a pair room — and for how long;
+//!   5984r adds the group fan-outs (1188), asked once per member: `refused`
+//!   — a member who refused this file for good gets none of it (2943);
+//!   `nestFrames` — without a line the file goes to the member's Nest as
+//!   frames, or as one body above the inbox's limit (4220bo, 4353d); a group
+//!   text or file arms the timer only towards a member that receipts group
+//!   content (1758, `groupAck`), a file for 30 s (802, `fileAckMs`);
 //!
 //! The line, the Nest hand-off, the block lookup, the sealing and the
 //! payloads stay on the web; the core says which checks run in which order.
@@ -107,12 +113,19 @@ const HAVE: &[&str] = &["line", "block", "closed"];
 const RECEIPT: &[&str] = &["line", "items"];
 /// A group's Welcome (2912w, 4354m): without a line my Nest carries it; only over the proven line.
 const WELCOME: &[&str] = &["ownNest", "closed"];
+/// 5984r: one member of a group fan-out (1188, 664, 2943, 4220az): no block, to the member's Nest without a line, only over the proven line.
+const GROUP: &[&str] = &["block", "nest", "closed"];
+/// 5984r: a group file to one member (4220bo): not refused by them for good, no block, as frames to the Nest without a line, only over the proven line.
+const GROUP_FILE: &[&str] = &["refused", "block", "nestFrames", "closed"];
 
 /// 448ag: how long a sent 1:1 text waits for its receipt before the peer counts as gone (ms).
 pub const ACK_MS: u64 = 6_000;
+/// 802 (4.77): a file's receipt waits longer — the receiver puts a large file together first (ms).
+pub const FILE_ACK_MS: u64 = 30_000;
 
 /// What follows a sent packet: the receipt timer (448ag) or the Welcome's Nest order dropped (4354m).
-const AFTER: &[(&str, &str)] = &[("send", "ack"), ("sendMlsWelcome", "welcome")];
+/// 5984r: a group text or file arms it only towards a member that receipts group content (1758).
+const AFTER: &[(&str, &str)] = &[("send", "ack"), ("sendMlsWelcome", "welcome"), ("sendGroupText", "groupAck"), ("sendGroupFile", "groupFileAck")];
 
 /// Every plain way: its checks in order and its seal tag.
 const ROWS: &[(&str, &[&str], &str)] = &[
@@ -179,9 +192,12 @@ const ROWS: &[(&str, &[&str], &str)] = &[
     ("sendPacketAck", RECEIPT, "pkt_ack"),
     ("sendDeliveryAck", RECEIPT, "msg_ack"),
     ("sendMlsWelcome", WELCOME, "mls_welcome"),
+    ("sendGroupText", GROUP, "untagged:group-message"),
+    ("sendGroupEvent", GROUP, "group_event"),
+    ("sendGroupFile", GROUP_FILE, "file:group"),
 ];
 
-/// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs", "way": "…"}}` (`arm` also `id`, `room`).
+/// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs" | "fileAckMs", "way": "…"}}` (`arm` also `id`, `room`, for a group way `groupAck`).
 pub fn query(v: &Value) -> Result<Value, CoreError> {
     let (q, mut m) = Members::tagged(v.clone(), "q", "send table question").map_err(bad)?;
     let out = match q.as_str() {
@@ -204,14 +220,34 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
         }
         "ways" => json!(KINDS.iter().map(|(w, _)| *w).collect::<Vec<_>>()),
         // 448ag: the timer only for a way that arms it, with an id, on a pair room.
+        // 5984r: a group way only towards a member that receipts group content
+        // (`groupAck`, asked of it) — a file with the longer time.
         "arm" => {
             let way = m.string("way").map_err(bad)?;
             let id = m.bool("id").map_err(bad)?;
             let room = m.string("room").map_err(bad)?;
-            let arms = AFTER.iter().any(|(w, a)| *w == way && *a == "ack");
-            if arms && id && room.contains(':') { json!(ACK_MS) } else { Value::Null }
+            let group_ack = match m.opt_value("groupAck").map_err(bad)? {
+                None => None,
+                Some(Value::Bool(b)) => Some(b),
+                Some(_) => return Err(bad("`groupAck` is not a yes/no".into())),
+            };
+            match AFTER.iter().find(|(w, _)| *w == way).map(|(_, a)| *a) {
+                Some("ack") => {
+                    if id && room.contains(':') { json!(ACK_MS) } else { Value::Null }
+                }
+                Some(a @ ("groupAck" | "groupFileAck")) => {
+                    let Some(peer) = group_ack else { return Err(bad(format!("`{way}` asks whether the member receipts group content"))) };
+                    match (id && peer, a) {
+                        (false, _) => Value::Null,
+                        (true, "groupAck") => json!(ACK_MS),
+                        (true, _) => json!(FILE_ACK_MS),
+                    }
+                }
+                _ => Value::Null,
+            }
         }
         "ackMs" => json!(ACK_MS),
+        "fileAckMs" => json!(FILE_ACK_MS),
         other => return Err(bad(format!("no question `{other}`"))),
     };
     m.done().map_err(bad)?;

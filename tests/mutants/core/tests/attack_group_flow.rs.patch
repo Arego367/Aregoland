@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/send_table.rs
++++ b/core/src/cards/app/send_table.rs
+@@ -114,7 +114,7 @@
+ /// A group's Welcome (2912w, 4354m): without a line my Nest carries it; only over the proven line.
+ const WELCOME: &[&str] = &["ownNest", "closed"];
+ /// 5984r: one member of a group fan-out (1188, 664, 2943, 4220az): no block, to the member's Nest without a line, only over the proven line.
+-const GROUP: &[&str] = &["block", "nest", "closed"];
++const GROUP: &[&str] = &["nest", "block", "closed"]; // mutant 2943: a blocked member's group packets still reach their Nest
+ /// 5984r: a group file to one member (4220bo): not refused by them for good, no block, as frames to the Nest without a line, only over the proven line.
+ const GROUP_FILE: &[&str] = &["refused", "block", "nestFrames", "closed"];
+ 
