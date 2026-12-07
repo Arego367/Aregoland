@@ -72,6 +72,11 @@ eq("6050: A ↔ B never piles up", walk(["kreis", "family", "kreis", "family", "
   eq("6050: trail bounded", walk(long).length, TRAIL_MAX);
 }
 
+// 6050f: a deep link / toast tap while the app is open (aregoland-open-* →
+// setCurrentScreen) is a move like any other: back returns to the page before it.
+eq("6050f: toast opens settings over the calendar → back = calendar", trailBackTarget(walk(["kreis", "calendar", "settings"]), "settings", "dashboard", all).screen, "calendar");
+eq("6050f: toast opens family over spaces → back = spaces", trailBackTarget(walk(["spaces", "family"]), "family", "kreis", all).screen, "spaces");
+
 // Header trip: settings opened from the calendar returns there.
 eq("settings from calendar → calendar", trailBackTarget(walk(["calendar", "settings"]), "settings", "dashboard", all).screen, "calendar");
 
