@@ -80,7 +80,9 @@ export async function removeOtherDevices(
   if (!removed.length || !remaining) throw new Error("unlink_failed");
   const gone = new Set(removed.map((r) => r.deviceId));
   const rotationTargets = remaining
-    .filter((d) => !d.isSeparated && !gone.has(d.deviceId))
+    // 6040: a Nest is no target — it is not on the device mesh and never
+    // answers the handshake; its secret goes over `nest-secret-handover.ts`.
+    .filter((d) => !d.isSeparated && !d.isStorageDevice && !gone.has(d.deviceId))
     .map((d) => d.deviceId);
   const { keyRotated } = await beginAccountSecretRotation(rotationTargets);
   for (const r of removed) noteDeviceRemoved(r.deviceId, r.label, r.flagOk, keyRotated);

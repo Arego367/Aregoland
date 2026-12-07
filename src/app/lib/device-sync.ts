@@ -40,7 +40,7 @@
 
 import { loadIdentity, getEudiHash, getSigningKey, readOwnClusterDevices, type UserIdentity } from "@/app/auth/identity";
 import { ensureAccountSecret, getPrevAccountSecret } from "@/app/auth/account-secret";
-import { handleRotationFrame, nudgeRotationDelivery } from "@/app/auth/account-secret-rotation";
+import { handleRotationFrame, keepRotationTargets, nudgeRotationDelivery } from "@/app/auth/account-secret-rotation";
 import { showAppToast } from "@/app/lib/app-toast";
 import { noteOwnRegistryEntry } from "@/app/lib/device-unlisted";
 import i18n from "@/i18n/i18n";
@@ -955,6 +955,10 @@ class DeviceSyncManager {
         });
         this.knownDevices = new Set(done.known);
         if (done.brokenChanged) announceSyncBroken();
+        // 6040: the same answer is the yardstick for the open key switch —
+        // a target that left the account (or a Nest, which never takes the
+        // mesh handshake) leaves its list instead of holding the card forever.
+        keepRotationTargets(linked.filter((d) => !d.isStorageDevice).map((d) => d.deviceId));
       }
       this.syncMeshPeers();
     } catch { /* best-effort */ }

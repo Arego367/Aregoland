@@ -161,6 +161,26 @@ export function getPendingRotationTargets(): string[] {
 }
 
 /**
+ * 6040: The open list brought to the account's device list (a `listed`
+ * registry answer — the caller makes sure). A target that is no longer in
+ * it — removed from another device or by itself, split off, or a Nest (it is
+ * not on the device mesh and gets its secret over `nest-secret-handover.ts`)
+ * — can never answer the handshake; kept, it held the „Schlüssel-Wechsel
+ * steht noch aus" card up forever. When no target is left, the rotation is
+ * done like after the last receipt.
+ */
+export function keepRotationTargets(linkedDeviceIds: string[]): void {
+  let left: "none" | "rest" | "last";
+  try {
+    left = act<"none" | "rest" | "last">({ op: "keep", allowed: wire(linkedDeviceIds) });
+  } catch {
+    return; // the device-list tick must go on; the next answer tries again
+  }
+  if (left === "rest") emitRotationChanged();
+  else if (left === "last") finishRotation();
+}
+
+/**
  * 1531: Rotation abgeschlossen — Pendenz weg UND die Lese-Gnadenfrist beenden.
  *
  * Ab hier sendet kein eigenes Gerät mehr mit dem alten Geheimnis, also braucht es

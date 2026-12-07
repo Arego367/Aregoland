@@ -89,6 +89,12 @@ pub enum Action {
     /// A receipt: `"none"` (not for the open rotation), `"rest"` (others
     /// still wait, the list is written) or `"last"` (the rotation is done).
     Ack { from: Jv, rotated_at: Jv },
+    /// 6040: the open list brought to the account's device list — a target
+    /// no longer in `allowed` (removed, split off, a Nest) can never take the
+    /// handshake, so it leaves the list. Same answers as `Ack`: `"none"`
+    /// (nothing open or nothing left out), `"rest"` (written) or `"last"`
+    /// (no target left — the web ends the rotation).
+    Keep { allowed: Jv },
 }
 
 fn opt_text(m: &mut Members, k: &str) -> Result<Option<Jv>, String> {
@@ -151,6 +157,7 @@ impl Action {
             "save" => Action::Save { pending: opt_text(&mut m, "pending")? },
             "nudge" => Action::Nudge { peer: text(&mut m, "peer")? },
             "ack" => Action::Ack { from: text(&mut m, "from")?, rotated_at: text(&mut m, "rotatedAt")? },
+            "keep" => Action::Keep { allowed: text(&mut m, "allowed")? },
             other => return Err(format!("rotation action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -462,6 +469,25 @@ pub fn act(rot: &mut Rotation, cx: &Context, a: Action) -> Result<(Value, bool),
             if rest.is_empty() {
                 // The last target took it: the web ends the rotation (the
                 // list and the read grace go).
+                return Ok((json!("last"), false));
+            }
+            save_pending(cx, Some(&Pending { rotated_at: p.rotated_at, targets: rest }));
+            (json!("rest"), true)
+        }
+        Action::Keep { allowed } => {
+            // Only a list of texts is a yardstick; anything else changes nothing.
+            let Jv::Arr(list) = &allowed else { return Ok((json!("none"), false)) };
+            let mut ids: Vec<&[u16]> = Vec::with_capacity(list.len());
+            for v in list {
+                let Jv::Str(id) = v else { return Ok((json!("none"), false)) };
+                ids.push(id);
+            }
+            let Some(p) = load_pending(cx) else { return Ok((json!("none"), false)) };
+            let rest: Vec<Vec<u16>> = p.targets.iter().filter(|t| ids.contains(&t.as_slice())).cloned().collect();
+            if rest.len() == p.targets.len() {
+                return Ok((json!("none"), false));
+            }
+            if rest.is_empty() {
                 return Ok((json!("last"), false));
             }
             save_pending(cx, Some(&Pending { rotated_at: p.rotated_at, targets: rest }));

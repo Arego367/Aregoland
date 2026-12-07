@@ -196,6 +196,30 @@ fn an_older_rotation_never_replaces_a_newer_one() {
     assert_eq!(r.act("rotation", json!({ "op": "ack", "from": t(XD), "rotatedAt": t(AT) })), json!("last"));
 }
 
+/// 6040: a target that left the account (removed elsewhere, split off, a
+/// Nest — none of them ever answers the handshake) must not hold the open
+/// list, and with it the „Schlüssel-Wechsel steht noch aus" card, forever.
+#[test]
+fn a_target_gone_from_the_account_leaves_the_open_list() {
+    let mut r = rig();
+    let keep = |r: &mut Rig, ids: &[&str]| r.act("rotation", json!({ "op": "keep", "allowed": w(&json!(ids)) }));
+    // Nothing open: nothing to keep.
+    assert_eq!(keep(&mut r, &[RM]), json!("none"));
+    r.pending(&[T1, XD]);
+    // Both still linked: the list stands untouched.
+    assert_eq!(keep(&mut r, &[RM, T1, XD]), json!("none"));
+    // A yardstick that is no list of texts changes nothing.
+    assert_eq!(r.act("rotation", json!({ "op": "keep", "allowed": w(&json!([RM, 7])) })), json!("none"));
+    assert_eq!(r.act("rotation", json!({ "op": "keep", "allowed": w(&json!({ "ids": [RM] })) })), json!("none"));
+    // XD left the account: only T1 still waits.
+    assert_eq!(keep(&mut r, &[RM, T1]), json!("rest"));
+    let p: Value = serde_json::from_str(r.ask("rotation", json!({ "q": "pending" })).as_str().unwrap()).unwrap();
+    assert_eq!(p["targets"], json!([T1]));
+    assert_eq!(p["rotatedAt"], json!(AT));
+    // T1 left too: the rotation is done (the web drops the list and the grace).
+    assert_eq!(keep(&mut r, &[RM]), json!("last"));
+}
+
 #[test]
 fn over_long_input_is_read_as_any_other() {
     let mut r = rig();
