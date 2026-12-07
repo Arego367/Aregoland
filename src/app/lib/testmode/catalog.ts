@@ -283,6 +283,7 @@ import { isDiagnosticsAutoSendOn, setDiagnosticsAutoSend } from '@/app/lib/diagn
 import {
   VIRTUAL_HOST_ROLE, bringOnline, loadVirtualWorld, checkGuardianTargets, checkStrangerTargets,
   checkApprove, checkStrangerApprove, checkHouseHeartbeat, checkStrangerHeartbeat, checkFskHeartbeat,
+  checkDiscoverListed, checkDiscoverFounderKey,
   checkParentKnocks, checkStrangerAnswers, checkChildAlone, checkGuardianConsents, checkAdmitted, checkCodeDead, httpProbe, openLine,
   WHOAMI_BRAKE_WAIT_MS, POST_RESEND_PAUSES_MS,
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
@@ -11386,6 +11387,29 @@ const houseHeartbeat = scenarioOf({
 });
 
 /**
+ * 6.15 (6007): „Häuser entdecken" as another adult sees it — the standing test
+ * house, kept listed by its founder's heartbeat, is found in the search; and
+ * the read right before a join hands the founder's own key, so a request from
+ * the search carries name and AL-ID (before 6007 it went out nameless and the
+ * founder read „Unbekannt"). Server half only, as scenario accounts.
+ */
+const houseDiscover = scenarioOf({
+  id: 'connection.house-discover',
+  // 4397: plus one braked /whoami waited out (WHOAMI_BRAKE_WAIT_MS).
+  timeoutMs: 60_000 + WHOAMI_BRAKE_WAIT_MS,
+  async run(ctx) {
+    const w = await virtualWorld(ctx);
+    if (!w) return;
+    try {
+      await ctx.step('listed', () => checkDiscoverListed(VIRTUAL_SERVER, w));
+      await ctx.step('founder-key', () => checkDiscoverFounderKey(VIRTUAL_SERVER, w));
+    } finally {
+      w.close();
+    }
+  },
+});
+
+/**
  * 3511 (Aras): one of our devices at 18 founds a house, a parent comes in and
  * his child too, then another adult — and the house is gone through.
  *
@@ -15111,6 +15135,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   guardianTargets,
   guardianApprove,
   houseHeartbeat,
+  houseDiscover,
   houseMirror,
   founderDevices,
   houseFamily,

@@ -543,6 +543,54 @@ export async function checkFskHeartbeat(server: VirtualServer, w: OnlineWorld): 
   if (r.status !== 404 || r.json?.error !== 'not_approved') throw new Error(`das FSK-Lebenszeichen eines Hauses ohne Freigabe kam durch (${said(r)})`);
 }
 
+/**
+ * 6.15: another adult finds the standing test house in the public search
+ * („Häuser entdecken", `GET /spaces?q=`) — fresh after the founder's heartbeat,
+ * named with its founder and an age level.
+ */
+export async function checkDiscoverListed(server: VirtualServer, w: OnlineWorld): Promise<void> {
+  await w.online(w.founder);
+  const since = Date.now();
+  const beat = await houseHeartbeat(server, w.founder, w.spaceId);
+  if (beat.status !== 200) throw new Error(`das Lebenszeichen des Gründers wurde abgelehnt (${said(beat)})`);
+  await w.online(w.guardian);
+  const r = await fetch(server.url(`/spaces?q=${encodeURIComponent(VIRTUAL_HOUSE_NAME)}`), {
+    cache: 'no-store', headers: w.tokens.guardian ? { 'x-session-token': w.tokens.guardian } : {},
+  });
+  if (!r.ok) throw new Error(`die Haus-Suche antwortete ${r.status}`);
+  const body = (await r.json()) as unknown;
+  const list = Array.isArray(body) ? body : ((body as { spaces?: unknown })?.spaces ?? []);
+  const hit = (list as Array<Record<string, unknown>>).find((x) => x.space_id === w.spaceId);
+  if (!hit) throw new Error('das Prüfhaus fehlt in der Haus-Suche eines anderen Erwachsenen');
+  if (hit.gruender_id !== w.founder.id) throw new Error('die Haus-Suche nennt einen anderen Gründer');
+  if (![0, 6, 12, 16, 18].includes(Number(hit.fsk))) throw new Error(`die Haus-Suche nennt keine Altersstufe (${String(hit.fsk)})`);
+  const at = Date.parse(String(hit.letzte_aktivitaet ?? ''));
+  if (!Number.isFinite(at) || at < since - 1_000) throw new Error('das Prüfhaus steht nicht frisch in der Haus-Suche');
+}
+
+/**
+ * 6.15 (6007): right before a join from the search, the read of what the
+ * house asks hands the founder's public key — and it is the founder's own
+ * (its fingerprint is his id), so the joiner can seal name and AL-ID for him.
+ * The founder's line is closed by then: the key comes from the server's
+ * memory of his last proven login, not from a live line.
+ */
+export async function checkDiscoverFounderKey(server: VirtualServer, w: OnlineWorld): Promise<void> {
+  await w.online(w.guardian);
+  const r = await fetch(server.url(`/spaces/join-identity/${encodeURIComponent(w.spaceId)}`), {
+    cache: 'no-store', headers: w.tokens.guardian ? { 'x-session-token': w.tokens.guardian } : {},
+  });
+  if (!r.ok) throw new Error(`die Beitritts-Abfrage antwortete ${r.status}`);
+  const j = (await r.json()) as { joinIdentity?: unknown; founderId?: unknown; founderKey?: { kty?: unknown; crv?: unknown; x?: unknown; y?: unknown } };
+  if (j.founderId !== w.founder.id) throw new Error('die Beitritts-Abfrage nennt den Gründer nicht — die Anfrage ginge ohne Namen');
+  const k = j.founderKey;
+  if (!k || k.kty !== 'EC' || k.crv !== 'P-256' || typeof k.x !== 'string' || typeof k.y !== 'string') {
+    throw new Error('die Beitritts-Abfrage bringt keinen Schlüssel des Gründers — die Anfrage ginge ohne Namen');
+  }
+  const derived = await deriveDeviceIdFromJwk({ kty: 'EC', crv: 'P-256', x: k.x, y: k.y });
+  if (derived !== w.founder.id) throw new Error('der mitgelieferte Schlüssel gehört nicht zum Gründer');
+}
+
 // ── 3511: a house of one of our devices, and the family that comes in ──────
 //
 // The device founds the house in its app (house-actions.ts) and answers as its

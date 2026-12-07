@@ -254,6 +254,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.guardian-targets", "connection", &[], &["4.57"], &["world", "guardian", "stranger"], None),
     row("connection.guardian-approve", "connection", &[], &["4.26"], &["world", "guardian", "stranger"], None),
     row("connection.house-heartbeat", "connection", &[], &["6.22"], &["world", "heartbeat", "stranger", "fsk"], None),
+    // 6007: the public search as another adult sees it, and the founder key the pre-join read hands.
+    row("connection.house-discover", "connection", &[], &["6.15"], &["world", "listed", "founder-key"], None),
     row("connection.house-mirror", "connection", &[], &["6.140"], &["travels", "entries"], None),
     row("connection.founder-devices", "connection", &[], &["6.73"], &["own-houses", "other-houses"], None),
     // 5063e (card 6 6.138): its step „leave" is a member leaving on its own and the founder applying it within 120 s.

@@ -10222,6 +10222,14 @@
             "fsk": "FSK-Lebenszeichen ohne Freigabe abgelehnt"
           }
         },
+        "house-discover": {
+          "title": "Häuser entdecken: finden und beitreten mit Namen",
+          "steps": {
+            "world": "Szenario-Konten anmelden",
+            "listed": "Anderer Erwachsener findet das Prüfhaus in der Haus-Suche",
+            "founder-key": "Vor dem Beitritt kommt der Schlüssel des Gründers mit"
+          }
+        },
         "load-times": {
           "title": "Ladezeiten: Start und Bildschirme",
           "steps": {

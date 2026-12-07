@@ -2,7 +2,8 @@
 // (src/app/lib/testmode/virtual-accounts.ts) against a real dev server.
 //
 // The scenarios connection.guardian-targets (4.57), connection.guardian-approve
-// (4.26) and connection.house-heartbeat (6.22) run exactly these functions on
+// (4.26), connection.house-heartbeat (6.22) and connection.house-discover
+// (6.15, 6007) run exactly these functions on
 // the elternteil test device. Here they run against a local server started as
 // the dev instance:
 //   1. A new world: three accounts come online, take their hidden roles, the
@@ -58,6 +59,7 @@ async function check(name, fn) {
 const CHECKS = [
   'checkGuardianTargets', 'checkStrangerTargets', 'checkApprove', 'checkStrangerApprove',
   'checkHouseHeartbeat', 'checkStrangerHeartbeat', 'checkFskHeartbeat',
+  'checkDiscoverListed', 'checkDiscoverFounderKey',
 ];
 
 try {
