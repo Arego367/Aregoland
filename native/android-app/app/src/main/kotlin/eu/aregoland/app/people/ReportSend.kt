@@ -1,0 +1,101 @@
+package eu.aregoland.app.people
+
+import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.orNull
+import eu.aregoland.core.AppCore
+import eu.aregoland.core.CoreFault
+import eu.aregoland.core.ServerAnswer
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+
+/**
+ * Sends one report about a person to us (card 4 4.140, „Melden" on the
+ * contact detail; cover 4477bi) — the web's `postReport` (report-send.ts)
+ * for a report without chosen messages. The core decides everything (card 0
+ * part `reports`): the reasons the server knows (`limits`), the note's
+ * check and the body (`send`/`post`), how the server's answer reads
+ * (`send`/`answer`, `sendResult`). This class only carries the body over the
+ * session line ([call], the route `support-report`) and hands the result back.
+ *
+ * A report carries no media here: the native chat view (4477u) brings the
+ * messages to choose; until then [send] sends the reasons and the note.
+ * Blocking: off the main thread.
+ */
+class ReportSend(
+    private val core: AppCore,
+    /** One call of a session route: route, body as JSON text → the answer; throws [CoreFault] or an I/O error. */
+    private val call: (String, String) -> ServerAnswer,
+    private val version: String = "",
+) {
+    /** What a send came to: `ok` with the ticket, or the reason (the web's `SupportSendFailure`, `too-long`, `too-large`). */
+    sealed interface Result {
+        data class Sent(val ticket: String?) : Result
+        data class Refused(val reason: String) : Result
+    }
+
+    /** The reasons of the report window, in the server's order (the core's `REPORT_REASONS`). */
+    fun reasons(): List<String> {
+        val list = limits()?.optJSONArray("reportReasons") ?: return emptyList()
+        return (0 until list.length()).map { list.getString(it) }
+    }
+
+    /** How long the note may be (the server's `report-intake.js` limit, from the core). */
+    fun noteMax(): Int = limits()?.optInt("reportNoteMax") ?: 0
+
+    /**
+     * Sends the report on the person [deviceId] called [name] with the
+     * chosen [reasons] (in [reasons]' order) and the [note]. The web names
+     * each report with an `x-support-request` id so a retry finds the ticket
+     * already standing; the core's session line carries no headers yet, so
+     * every send here is a ticket of its own (gap: task 6095).
+     */
+    fun send(deviceId: String, name: String, reasons: List<String>, note: String, locale: String, now: Long): Result {
+        val input = JSONObject()
+            .put("target", JSONObject().put("kind", "person").put("name", name).put("deviceId", deviceId))
+            .put("reasons", JSONArray(reasons))
+            .put("note", note)
+            .put("locale", locale)
+            .put("proof", JSONObject.NULL)
+            .put("page", JSONObject.NULL)
+            .put("items", JSONArray())
+            .put("edition", JSONObject().put("system", SYSTEM).put("version", version))
+            .put("git", "")
+            .put("now", now)
+        val plan = sendAsk("post", input) as? JSONObject ?: return Result.Refused("unavailable")
+        plan.optString("refuse").takeIf { it.isNotEmpty() }?.let { return Result.Refused(it) }
+        val body = plan.optString("whole").takeIf { it.isNotEmpty() } ?: return Result.Refused("unavailable")
+        val answer = try {
+            call(ROUTE, body)
+        } catch (f: CoreFault.Refused) {
+            return Result.Refused(if (f.message?.contains("session") == true || f.message?.contains("sign") == true) "no-session" else "unavailable")
+        } catch (_: Throwable) {
+            return Result.Refused("offline")
+        }
+        val read = runCatching { JSONTokener(answer.body).nextValue() as? JSONObject }.getOrNull() ?: JSONObject()
+        val status = answer.status.toInt()
+        val asked = JSONObject().put("status", status).put("error", read.opt("error") ?: JSONObject.NULL)
+        if (sendAsk("answer", asked) == "too-large") return Result.Refused("too-large")
+        val rest = JSONObject()
+        for (k in listOf("error", "ticket", "issue")) read.opt(k)?.let { rest.put(k, it) }
+        read.opt("attachmentsMissing")?.let { rest.put("missing", it) }
+        val result = core.ask(CARD_APP, "reports", JSONObject().put("q", "sendResult").put("status", status).put("rest", rest.toString())) as? JSONObject
+            ?: return Result.Refused("unavailable")
+        return if (result.optBoolean("ok")) Result.Sent(result.opt("ticket").orNull() as? String)
+        else Result.Refused(result.optString("reason", "unavailable"))
+    }
+
+    private fun limits(): JSONObject? = core.ask(CARD_APP, "reports", JSONObject().put("q", "limits")).orNull() as? JSONObject
+
+    private fun sendAsk(op: String, input: JSONObject): Any? =
+        core.ask(CARD_APP, "reports", JSONObject().put("q", "send").put("op", op).put("input", input.toString())).orNull()
+
+    companion object {
+        /** The core's route for a report (Session: the token names the sender). */
+        const val ROUTE = "support-report"
+
+        /** What the report names as the system it came from. */
+        const val SYSTEM = "Android"
+    }
+}
