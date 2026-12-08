@@ -322,6 +322,13 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
     const loeschen = readFileSync('public/konto-loeschen.html', 'utf-8').replace(/\s+/g, ' ');
     pruefe(['Kopplungscode deines Nests', 'Namens-Block', 'hat keine feste Frist', 'Beim Einlösen ist er sofort weg', 'spätestens 5 Minuten später gelöscht'].every((w) => loeschen.includes(w)),
       'deletion page names the Nest pairing code with its name block and its real deadline (no fixed limit)');
+    pruefe(!/Kurzcodes fürs Verbinden zweier eigener Geräte<\/td> <td>5 Minuten; beim Einlösen sofort weg<\/td>/.test(loeschen) && loeschen.includes('unser Server kennt — er könnte ihn also öffnen'),
+      'deletion page: the old 5-minute-only short-code row is gone, the name block is named as openable by our server');
+    const nestSatz = ['Koppelst du ein Nest', 'so bei uns, dass unser Server sie öffnen könnte — ohne feste Frist, solange das Nest auf deine App wartet', 'spätestens 5 Minuten, nachdem das Nest gekoppelt ist oder nicht mehr läuft'];
+    pruefe(nestSatz.every((w) => de.officialPrivacyS4P3?.includes(w) && html.includes(w)),
+      '§4 names the Nest pairing code as readable, without a fixed deadline — app and static page');
+    const ohneNestCode = sprachen.filter((name) => !/Nest|عش/.test(JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS4P3 ?? ''));
+    pruefe(ohneNestCode.length === 0, `§4 names the Nest pairing code in every language${ohneNestCode.length ? ' — not in ' + ohneNestCode.join(', ') : ''}`);
   }
   const ohneRettungsKopie = sprachen.filter((name) => {
     const text = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS4P1f ?? '';
