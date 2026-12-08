@@ -677,13 +677,13 @@ const src = (rel) => readFileSync(path.join(root, rel), "utf8");
   const p2p = src("src/app/lib/p2p-manager.ts");
   ok(/private isBlockedRoom/.test(p2p), "der Riegel für ausgehende eigene Daten sitzt an EINER Stelle");
   // 5984b/r: the plain ways and the group fan-outs ask the lock through their
-  // core row (`block` step, walked by `sendPlain`); the avatar segments ask it themselves.
+  // core row (`block` step, walked by `sendPlain`); 5984s: the avatar segments too.
   const { queryCard, CoreCard, whenCards } = await import("../src/app/lib/core/app-core.ts");
   await whenCards();
-  const riegel = ["sendProfileShare", "sendDeviceRoster", "sendGroupText", "sendGroupFile", "sendGroupEvent"]
+  const riegel = ["sendProfileShare", "sendAvatarChunks", "sendDeviceRoster", "sendGroupText", "sendGroupFile", "sendGroupEvent"]
     .filter((way) => !queryCard(CoreCard.App, { sendtable: { q: "row", way } }).steps.includes("block"));
   ok(/step === 'block'\) \{\s*if \(this\.isBlockedRoom\(roomId\)\) return false;/.test(p2p) && riegel.length === 0
-    && /async sendAvatarChunks\([^]*?if \(this\.isBlockedRoom\(roomId\)\) return false;/.test(p2p),
+    && /async sendAvatarChunks\([^]*?return this\.sendPlain\('sendAvatarChunks', roomId,/.test(p2p),
     `… und deckt Profil, Bild-Segmente, Geräte-Liste und den Kreis ab${riegel.length ? ` (ohne Riegel: ${riegel.join(", ")})` : ""}`);
 }
 {

@@ -122,7 +122,8 @@ const ROOM = "aaaaaaaaaaaa:bbbbbbbbbbbb";
 
 {
   const src = readFileSync(new URL("../src/app/lib/p2p-manager.ts", import.meta.url), "utf8");
-  const uses = (src.match(/await this\.awaitSendDrain\(c\);/g) ?? []).length;
+  // 5984s: the streamed ways hand their line in as `line`, the file engine as `c`.
+  const uses = (src.match(/await this\.awaitSendDrain\((c|line)\);/g) ?? []).length;
   ok(uses === 4, `4 the four chunked sends wait through awaitSendDrain (${uses})`);
   ok(!/bufferedAmount < 16_000\) resolve\(\)/.test(src), "4 no wait without an end is left");
 }

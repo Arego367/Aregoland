@@ -2432,7 +2432,10 @@ export class P2PManager {
     } = {},
   ): Promise<boolean> {
     const row = queryCard<PlainRow>(CoreCard.App, { sendtable: { q: 'row', way } });
-    const c = this.conns.get(roomId);
+    // The line is looked up only by the first step that needs it: a refused
+    // file, a block or nothing to say answers before the line is touched (2943).
+    let c: Conn | undefined;
+    const lineOf = () => (c ??= this.conns.get(roomId));
     for (const step of row.steps) {
       if (step === 'closed') {
         if (await this.chatFailClosed(roomId)) return false;
@@ -2444,7 +2447,7 @@ export class P2PManager {
         if (!this.peerSupportsHaveAsk(roomId)) return false;
       } else if (step === 'refused') {
         if (this.isFileRefused(roomId, opts.msgId ?? '')) return false;
-      } else if (!this.isEncryptionReady(c)) {
+      } else if (!this.isEncryptionReady(lineOf())) {
         if (step === 'ownNest') {
           if (opts.welcome) await this.carryWelcomeForOwnNest(roomId, opts.welcome);
           return false;
@@ -2454,7 +2457,7 @@ export class P2PManager {
       }
     }
     try {
-      const line = c as Conn & { channel: RTCDataChannel };
+      const line = lineOf() as Conn & { channel: RTCDataChannel };
       let went: boolean | { rest: boolean } = true;
       if (opts.stream) went = await opts.stream(line, row.tag);
       else line.channel.send(await this.encryptForConn(line, await body(), row.tag));

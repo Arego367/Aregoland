@@ -78,7 +78,8 @@ ok(d({ kind: "video", bytes: 5 * MB }, { cellular: true }) === "cellular", "swit
 // 4931al: the size a head stands for is the core's (`momentrx` `headBytes`).
 const { CoreCard: HB_CARD, queryCard: hbAsk } = await import("../src/app/lib/core/app-core.ts");
 const headBytes = (totalChunks, mediaBytes) => hbAsk(HB_CARD.App, { momentrx: { q: "headBytes", a: JSON.stringify({ totalChunks, mediaBytes }) } });
-const upper = (n) => Math.ceil((n * R.MOMENT_CHUNK_CHARS * 3) / 4);
+// 5984s: the chunk is the core's (`sendtable` `chunk`), no web copy.
+const upper = (n) => Math.ceil((n * hbAsk(HB_CARD.App, { sendtable: { q: "chunk", way: "sendMoment" } }) * 3) / 4);
 ok(headBytes(100, upper(100) - 500) === upper(100) - 500, "an honest figure is used");
 ok(headBytes(100_000, 1_000) === upper(100_000), "a small figure with many chunks is not believed");
 ok(headBytes(10, undefined) === upper(10), "no figure: the chunk count is the size");

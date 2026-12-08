@@ -87,7 +87,7 @@ ok(chats.includes("typeof ord.sentAt === 'number' ? ord.sentAt : Date.parse(o.qu
 
 // ── Kreis-Text und Dateien (Quelltext) ──────────────────────────────────────
 ok(/kind: 'text',[\s\S]{0,200}?\.\.\.\(readSentAt\(args\.sentAt\) !== null \? \{ at: args\.sentAt \} : \{\}\),\s*\.\.\.\(args\.re \? \{ re: args\.re \} : \{\}\),\s*\}, args\.groupId\);/.test(mgr), "sendGroupText() legt `at` ins group_msg-Paket");
-ok(/_t: 'file_start', chunkId, fileName, fileMime, totalChunks, size: blob\.size,\s*\.\.\.\(readSentAt\(sentAt\) !== null \? \{ at: sentAt \} : \{\}\),/.test(mgr), "sendFile() legt `at` auf file_start");
+ok(/_t: 'file_start', chunkId: msgId, fileName, fileMime, totalChunks: chunkCountForSize\(blob\.size\), size: blob\.size,\s*\.\.\.\(readSentAt\(sentAt\) !== null \? \{ at: sentAt \} : \{\}\),/.test(mgr), "sendFile() legt `at` auf file_start");
 ok(/_t: 'group_file_start',[\s\S]{0,400}?\.\.\.\(readSentAt\(args\.sentAt\) !== null \? \{ at: args\.sentAt \} : \{\}\),/.test(mgr), "sendGroupFile() legt `at` auf group_file_start");
 ok(!/_t: '(group_)?file_chunk'[^}]*\bat\b/.test(mgr), "Datei-Stücke tragen kein `at`");
 // 4931j: the group branch is the core's verdict (`chatrx` `fallback` → `group`).
