@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { BookOpen, ChevronRight } from "lucide-react";
 import { bedienungTreffer, useBedienungBodies, useBedienungIndex } from "@/app/hooks/use-bedienung";
@@ -31,6 +31,11 @@ export default function BedienungTab({
 }: BedienungTabProps) {
   const { t } = useTranslation();
   const [activeFile, setActiveFile] = useState<string | null>(initialFile ?? null);
+  // 6050ai: the chapter a help link opened directly (from another page, not
+  // from this chapter list). Its back leaves Hilfe to that page — one step,
+  // Vision 1B.2A.3V.4A — instead of showing the chapter list the person never
+  // saw. A chapter picked from the list goes back to the list.
+  const enteredFileRef = useRef<string | null>(initialFile ?? null);
   const [query, setQuery] = useState("");
   // 3295o — the search word the open chapter was reached from, for „Hast du gefunden".
   const [fromQuery, setFromQuery] = useState<string | null>(initialFile ? initialQuery?.trim() || null : null);
@@ -57,6 +62,7 @@ export default function BedienungTab({
   useEffect(() => {
     if (!initialFile) return;
     if (bedienungIndex.some((e) => e.file === initialFile)) {
+      enteredFileRef.current = initialFile;
       setActiveFile(initialFile);
       if (initialSection) setJumpTo(initialSection);
     }
@@ -70,6 +76,7 @@ export default function BedienungTab({
       if (file && bedienungIndex.some((e) => e.file === file)) {
         setJumpTo(detail?.section ?? null);
         setFromQuery(null);
+        enteredFileRef.current = file;
         setActiveFile(file);
       }
     };
@@ -131,7 +138,14 @@ export default function BedienungTab({
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         <AppHeader
           title={active.title}
-          onBack={() => setActiveFile(null)}
+          onBack={() => {
+            if (enteredFileRef.current !== null && enteredFileRef.current === activeFile) {
+              enteredFileRef.current = null;
+              onBack();
+              return;
+            }
+            setActiveFile(null);
+          }}
           onOpenProfile={onOpenProfile}
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
@@ -195,6 +209,7 @@ export default function BedienungTab({
                   key={entry.file}
                   onClick={() => {
                     setFromQuery(query.trim() || null);
+                    enteredFileRef.current = null;
                     setActiveFile(entry.file);
                   }}
                   className="w-full flex items-center justify-between gap-3 p-4 hover:bg-surface transition-colors border-b border-line last:border-0 text-start"
