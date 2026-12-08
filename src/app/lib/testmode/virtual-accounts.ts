@@ -520,6 +520,36 @@ export async function checkStrangerApprove(server: VirtualServer, w: OnlineWorld
   if (r.status !== 403) throw new Error(`ein Fremder konnte beim Kind einen Kontakt einfügen (${said(r)})`);
 }
 
+/**
+ * POST /contact-share/<target> as `sender` (card 4.29 „Teilen", as
+ * `sendContactShare`): the server-visible payload carries only the sender's id
+ * and key, the card itself travels in `sealed`. `signer` signs — the sender
+ * itself, or another account claiming to be it.
+ */
+export async function shareContactAs(
+  server: VirtualServer, sender: VirtualAccount, targetId: string, sealed: string, signer: VirtualAccount = sender,
+) {
+  return postJson(server, `/contact-share/${encodeURIComponent(targetId)}`, async () => {
+    const timestamp = Date.now();
+    const payload = btoa(JSON.stringify({ deviceId: sender.id, publicKeyJwk: sender.jwk, displayName: '' }));
+    return { payload, sealed, timestamp, signature: await signAs(signer, `contact-share|${sender.id}|${targetId}|${timestamp}`) };
+  });
+}
+
+/** 4.29: the guardian recommends a contact to the founder; the server takes the sealed card. */
+export async function checkContactShare(server: VirtualServer, w: OnlineWorld, sealed: string): Promise<void> {
+  await w.online(w.guardian);
+  const r = await shareContactAs(server, w.guardian, w.founder.id, sealed);
+  if (r.status !== 202) throw new Error(`die versiegelte Empfehlung wurde nicht angenommen (${said(r)})`);
+}
+
+/** 4.29: a recommendation signed by someone else in the guardian's name is refused. */
+export async function checkForgedContactShare(server: VirtualServer, w: OnlineWorld, sealed: string): Promise<void> {
+  await w.online(w.founder);
+  const r = await shareContactAs(server, w.guardian, w.child.id, sealed, w.founder);
+  if (r.status !== 401) throw new Error(`eine Empfehlung in fremdem Namen wurde nicht abgelehnt (${said(r)})`);
+}
+
 /** 6.22: the founder's public heartbeat is taken and the house stands active in the directory. */
 export async function checkHouseHeartbeat(server: VirtualServer, w: OnlineWorld): Promise<void> {
   await w.online(w.founder);

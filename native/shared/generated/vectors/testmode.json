@@ -26111,6 +26111,12 @@
             "t": 900
           },
           {
+            "id": "connection.contact-detail-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.share-link",
             "s": "4.*",
             "st": "vorn",
@@ -27228,6 +27234,12 @@
           },
           {
             "id": "connection.guardian-approve",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.contact-detail-share",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28356,6 +28368,12 @@
             "t": 900
           },
           {
+            "id": "connection.contact-detail-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.share-link",
             "s": "4.*",
             "st": "vorn",
@@ -29442,6 +29460,12 @@
           },
           {
             "id": "connection.guardian-approve",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.contact-detail-share",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30537,6 +30561,12 @@
           },
           {
             "id": "connection.guardian-approve",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.contact-detail-share",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31553,6 +31583,7 @@
           "connection.eudi-sandbox",
           "connection.guardian-targets",
           "connection.guardian-approve",
+          "connection.contact-detail-share",
           "connection.house-heartbeat",
           "connection.house-discover",
           "connection.house-mirror",
@@ -31774,6 +31805,7 @@
           "connection.eudi-sandbox",
           "connection.guardian-targets",
           "connection.guardian-approve",
+          "connection.contact-detail-share",
           "connection.house-heartbeat",
           "connection.house-discover",
           "connection.house-mirror",
@@ -32000,6 +32032,7 @@
           "connection.pair-rooms",
           "connection.guardian-targets",
           "connection.guardian-approve",
+          "connection.contact-detail-share",
           "connection.house-heartbeat",
           "connection.house-discover",
           "connection.house-mirror",
@@ -32236,6 +32269,7 @@
           "connection.pair-rooms",
           "connection.guardian-targets",
           "connection.guardian-approve",
+          "connection.contact-detail-share",
           "connection.house-heartbeat",
           "connection.house-discover",
           "connection.house-mirror",
@@ -32485,6 +32519,7 @@
           "connection.pair-rooms",
           "connection.guardian-targets",
           "connection.guardian-approve",
+          "connection.contact-detail-share",
           "connection.house-heartbeat",
           "connection.house-discover",
           "connection.house-mirror",
@@ -35718,6 +35753,22 @@
         "world",
         "guardian",
         "stranger"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.contact-detail-share",
+      "needs": [],
+      "sections": [
+        "4.23",
+        "4.29"
+      ],
+      "steps": [
+        "world",
+        "name",
+        "seal",
+        "share",
+        "forged"
       ]
     },
     {

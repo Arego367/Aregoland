@@ -254,6 +254,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.pair-rooms", "connection", &["partner"], &["4.73", "4.126"], &["partners", "chats", "rooms"], None),
     row("connection.guardian-targets", "connection", &[], &["4.57"], &["world", "guardian", "stranger"], None),
     row("connection.guardian-approve", "connection", &[], &["4.26"], &["world", "guardian", "stranger"], None),
+    // 6088: the contact detail's name rule and „Teilen" sealed for the target, taken by the server, refused in a foreign name.
+    row("connection.contact-detail-share", "connection", &[], &["4.23", "4.29"], &["world", "name", "seal", "share", "forged"], None),
     row("connection.house-heartbeat", "connection", &[], &["6.22"], &["world", "heartbeat", "stranger", "fsk"], None),
     // 6007: the public search as another adult sees it, and the founder key the pre-join read hands.
     row("connection.house-discover", "connection", &[], &["6.15"], &["world", "listed", "founder-key"], None),
