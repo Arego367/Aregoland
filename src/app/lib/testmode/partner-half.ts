@@ -39,7 +39,7 @@ import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joi
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
 import { GUARDIAN_RELAY_SCENARIO, relayToGuardian } from '@/app/lib/testmode/guardian-relay-partner';
-import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
+import { callDiagCount, callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
 import { deriveRoomId } from '@/app/auth/share';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
 import type { TestGroupCall } from '@/app/lib/testmode/app-bridge';
@@ -440,15 +440,22 @@ export function sentText(first: number | null | undefined, second: number | null
  * and the reason (the caller still in its call — no leave arrived — or the
  * watch's tick standing still) was cut off behind the notes.
  */
-let groupWatch: { at: number; caller: string; state: string; there: boolean; callerGone: number | null; selfLeft: boolean } | null = null;
+let groupWatch: GroupWatch | null = null;
+/** 5663: what the group watch saw last; 6087: `since` — when it began. */
+type GroupWatch = { at: number; caller: string; state: string; there: boolean; callerGone: number | null; selfLeft: boolean; since?: number };
+/** 6087: the call manager's entry when its server line closed under a running call (space-call-manager.ts). */
+export const CALL_LINE_CLOSED = 'Haus-Anruf Leitung zu';
 
 /** 5663: the watch's line for the callee report, null when no group call is watched or it is another caller's. */
-export function groupWatchText(now = Date.now(), peer?: string, w = groupWatch): string | null {
+export function groupWatchText(now = Date.now(), peer?: string, w: GroupWatch | null = groupWatch): string | null {
   if (!w || (peer && short(peer) !== w.caller)) return null;
   const who = w.there
     ? 'Anrufer noch drin'
     : w.callerGone !== null ? `Anrufer weg seit ${Math.round((now - w.callerGone) / 1000)} s${w.selfLeft ? ', selbst aufgelegt' : ''}` : 'Anrufer nie gesehen';
-  return `Wache: ${w.state}, ${who}, letzter Blick vor ${Math.round((now - w.at) / 1000)} s`;
+  // 6087: the caller read „Teilnehmer gegangen" while this watch still saw it in
+  // the call — whether this side's server line for the call closed meanwhile.
+  const drops = w.since === undefined ? 0 : callDiagCount(w.since, CALL_LINE_CLOSED);
+  return `Wache: ${w.state}, ${who}${drops ? `, Server-Leitung ${drops}× zu` : ''}, letzter Blick vor ${Math.round((now - w.at) / 1000)} s`;
 }
 
 /** 5021: a group call's report starts with this when it ended and let go of the ongoing-call service. */
@@ -523,7 +530,7 @@ export function serveGroupCall(
       if (joined && there) checkMedia();
       if (joined && !there) callerGone ??= now;
       if (callerGone !== null && !selfLeft && now - callerGone >= aloneMs) { selfLeft = true; group.leave(); }
-      groupWatch = { at: now, caller: caller6, state: g.state, there, callerGone, selfLeft };
+      groupWatch = { at: now, caller: caller6, state: g.state, there, callerGone, selfLeft, since: started };
     } else if (seen) {
       if (!joined) return finish('nie mit dem Anrufer im Anruf');
       if (callerGone === null) return finish('Anruf endete, der Anrufer war noch drin');
@@ -531,7 +538,7 @@ export function serveGroupCall(
         ? `nach dem Auflegen des Anrufers ${Math.round(aloneMs / 1000)} s allein weiter, selbst aufgelegt`
         : `endete ${Math.round((now - callerGone) / 1000)} s nach dem Auflegen des Anrufers`);
     }
-    if (!g) groupWatch = { at: now, caller: caller6, state: 'kein Anruf', there: false, callerGone, selfLeft };
+    if (!g) groupWatch = { at: now, caller: caller6, state: 'kein Anruf', there: false, callerGone, selfLeft, since: started };
     if (now - started > watchMs) {
       if (g) group.leave();
       finish(seen ? `Wache nach ${Math.round(watchMs / 1000)} s zu Ende, aufgelegt` : 'kein Gruppen-Anruf kam zustande');

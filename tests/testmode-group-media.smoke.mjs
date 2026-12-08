@@ -131,6 +131,20 @@ ok(deafKey('sendet nichts (5 B); Audio-Bytes stehen (10)') !== deafKey('Audio-By
   ok(groupWatchText(t, 'grosse', null) === null, 'no watch: no line');
   const gone = { ...w, there: false, callerGone: t - 20_000, selfLeft: true, at: t - 65_000 };
   ok(groupWatchText(t, 'grosse', gone) === 'Wache: active, Anrufer weg seit 20 s, selbst aufgelegt, letzter Blick vor 65 s', `caller gone, watch stood: ${groupWatchText(t, 'grosse', gone)}`);
+  // 6087: the watch says how often its call's server line closed since it began.
+  {
+    const { logCallDiag, setCallDiagnosticsEnabled } = await import('../src/app/lib/call-diagnostics.ts');
+    const { CALL_LINE_CLOSED } = await import('../src/app/lib/testmode/partner-half.ts');
+    setCallDiagnosticsEnabled(true);
+    const since = Date.now();
+    logCallDiag(CALL_LINE_CLOSED, 'code=1006');
+    logCallDiag('Haus-Anruf Teilnehmer gegangen, Leitung zu', 'an=x');
+    logCallDiag(CALL_LINE_CLOSED, 'code=1001');
+    const tn = Date.now() + 2_000;
+    const dw = { ...w, at: tn - 2_000, since };
+    ok(groupWatchText(tn, 'grosse123', dw) === 'Wache: active, Anrufer noch drin, Server-Leitung 2× zu, letzter Blick vor 2 s', `line drops named: ${groupWatchText(tn, 'grosse123', dw)}`);
+    ok(groupWatchText(tn, 'grosse123', { ...dw, since: Date.now() + 1_000 }) === 'Wache: active, Anrufer noch drin, letzter Blick vor 2 s', 'drops before the watch are not counted');
+  }
   // The real watch: kept while it runs, gone with its finish.
   let now = { state: 'active', participants: ['grosse123'] };
   let ended = null;

@@ -10,6 +10,8 @@
 //   2. 'disconnected' past the grace: the line goes, its connection is closed.
 //   3. 'failed' ends the line at once, and (6027) its pairs and candidates
 //      stand in the call trail first.
+//   4. 6087: a participant the server reports gone — its „Teilnehmer gegangen"
+//      entry names the frame's reason and the way it came (none = hung up).
 //
 // Counter-check (tests/mutants/tests/group-call-line-blip.smoke.mjs.patch):
 // drop the line on 'disconnected' at once again → 1 goes red.
@@ -185,6 +187,28 @@ console.log("\n── 3: 'failed' ──");
   ok(!line("aaaa-3", "bbbb-3") && a.pc.closed, "3: a failed line goes at once");
   const trail = callDiag.callKeyLinesSince(0) ?? "";
   ok(/ICE-Paare: Haus-Leitung an=bbbb-3… relay\/relay succeeded gewählt 1; lokal relay 1, fern relay 1/.test(trail), `3: the failed line's pairs stand in the trail (${trail.slice(0, 160)})`);
+}
+
+console.log("\n── 4: the server says a participant left ──");
+{
+  const { a } = await pair(4);
+  const m = managers.get("aaaa-4");
+  const since = Date.now();
+  // The machine's own answer to a running call's leave frame (core house.rs).
+  m.machine.act = () => [{ c: "peerGone", id: "bbbb-4" }];
+  const frame = { type: "space_call_participant_left", deviceId: "bbbb-4", reason: "disconnected" };
+  m.noteLeft(frame, "server");
+  m.act({ e: "frame", frame });
+  ok(!line("aaaa-4", "bbbb-4") && a.pc.closed, "4: the line went with the leave");
+  const trail = callDiag.callDiagnosticsTrail(since);
+  ok(/Haus-Anruf Teilnehmer gegangen, Leitung zu: an=bbbb-4… grund=disconnected über=Server/.test(trail), `4: the entry names reason and way (${trail})`);
+  const { a: a2 } = await pair(5);
+  const m2 = managers.get("aaaa-5");
+  m2.machine.act = () => [{ c: "peerGone", id: "bbbb-5" }];
+  const plain = { type: "space_call_participant_left", deviceId: "bbbb-5" };
+  m2.noteLeft(plain, "house");
+  m2.act({ e: "frame", frame: plain });
+  ok(a2.pc.closed && /an=bbbb-5… grund=aufgelegt über=Haus-Leitung/.test(callDiag.callDiagnosticsTrail(since)), "4: a leave without reason reads as hung up, over the house line");
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

@@ -448,6 +448,16 @@ export function trailTail(trail: string, room: number): string {
   return `…${trail.slice(trail.length - Math.max(0, room - 1))}`;
 }
 
+/**
+ * 6087: how often the event `ev` was recorded since `since` — a callee's group
+ * watch says how often its call's server line closed under the call (the
+ * caller read „Teilnehmer gegangen" while the callee's own steps stood cut off
+ * at the end of the 500-character red).
+ */
+export function callDiagCount(since: number, ev: string): number {
+  return buffer.filter((e) => e.t >= since && e.ev === ev).length;
+}
+
 export function callDiagnosticsTrail(since: number): string {
   return buffer
     .filter((e) => e.t >= since && !e.ev.startsWith("ICE-Kandidat") && e.ev !== ICE_TALLY_EVENT)

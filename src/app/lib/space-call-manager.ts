@@ -449,6 +449,17 @@ export class SpaceCallManager {
   /** 5659a: the questions read the node's view (our server's line was down) since its last snapshot. */
   private questionsFromHouse = false;
   private houseDedupe: HouseCallDedupe | null = null;
+  /**
+   * 6087: why the server (or the house line) said a participant left — its
+   * `reason` (disconnected, kicked, call_ended; none = it hung up) and the way
+   * the frame came. The „Teilnehmer gegangen" entry names it: safari-mac read
+   * kind gone while kind's own watch still saw the call running.
+   */
+  private leftWhy = new Map<string, string>();
+  private noteLeft(frame: any, via: 'server' | 'house'): void {
+    if (frame?.type !== 'space_call_participant_left' || typeof frame.deviceId !== 'string') return;
+    this.leftWhy.set(frame.deviceId, `grund=${typeof frame.reason === 'string' && frame.reason ? frame.reason : 'aufgelegt'} über=${via === 'server' ? 'Server' : 'Haus-Leitung'}`);
+  }
   /** 5658a: the house line coming (back) open re-joins the call there. */
   private houseOpenOff: (() => void) | null = null;
   /** 5658a: the call this device joined over the house line (the machine forgets it before the teardown runs). */
@@ -810,7 +821,7 @@ export class SpaceCallManager {
           const peer = this.meshPeers.get(cmd.id);
           if (peer) {
             // 5345: a line closed here leaves no state change behind — say it.
-            logCallDiag('Haus-Anruf Teilnehmer gegangen, Leitung zu', `an=${cmd.id.slice(0, 12)}…`);
+            logCallDiag('Haus-Anruf Teilnehmer gegangen, Leitung zu', `an=${cmd.id.slice(0, 12)}… ${this.leftWhy.get(cmd.id) ?? 'grund=?'}`);
             this.terminatePeerWorkers(peer);
             peer.pc.close();
             this.meshPeers.delete(cmd.id);
@@ -818,6 +829,7 @@ export class SpaceCallManager {
           this.remoteScreenStreams.delete(cmd.id);
           this.sfuRemoteStreams.delete(cmd.id);
           this.earlyIce.delete(cmd.id);
+          this.leftWhy.delete(cmd.id);
           break;
         }
         case 'refreshSfuKeys': void this.refreshSfuKeys(); break;
@@ -926,6 +938,7 @@ export class SpaceCallManager {
       // `already_joined` there only says the node seats us already.
       if (frame.type === 'space_call_error' && (this.ws?.readyState === WebSocket.OPEN || frame.error === 'already_joined')) return;
       if (!this.houseDedupe?.pass('house', frame)) return;
+      this.noteLeft(frame, 'house');
       this.act({ e: 'frame', frame });
       if (frame.type === 'space_call_joined') { const s = this.settleJoin; this.settleJoin = null; s?.(); }
     });
@@ -1126,6 +1139,7 @@ export class SpaceCallManager {
         return;
       }
 
+      this.noteLeft(msg, 'server');
       this.act({ e: 'frame', frame: msg });
       if (msg?.type === 'space_call_joined') resolveJoin?.();
     };
