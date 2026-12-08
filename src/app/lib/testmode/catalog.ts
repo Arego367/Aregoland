@@ -201,7 +201,7 @@ import { searchMenschen } from '@/app/lib/menschen-search';
 import { NEW_CONTACT_CATEGORIES, PROFILE_VIS_FIELDS, isFieldVisibleTo, loadPrivacyVisibility } from '@/app/lib/privacy-visibility';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
 import { eudiSandboxReady, readEudiSandboxStatus, startEudiSandbox } from '@/app/lib/eudi-sandbox';
-import { FSK_LEVELS, fskLevelAllowed, isOnboardingDone, loadFsk } from '@/app/auth/fsk';
+import { FSK_LEVELS, fskLevelAllowed, fskLevelsFloor, isOnboardingDone, loadFsk, type SpaceFskLevel } from '@/app/auth/fsk';
 import { chatPeerId, clearChatUnread, getGroupUnread, loadPersistedChats, loadHistory, type StoredMessage } from '@/app/lib/chats';
 import { openCallbacks, unansweredLastCallId } from '@/app/lib/callback-request';
 import { bootTimes, nextScreenTime } from '@/app/lib/load-times';
@@ -298,7 +298,7 @@ import { reportMarkCarries } from '@/app/lib/sender-key-ask';
 import { isSpaceReportMessage, spaceReportMessage } from '@/app/lib/space-report-send';
 import { admitSpaceSync } from '@/app/lib/space-sync-admission';
 import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
-import { askHouseStateOnOpen, askHouseStateOnReturn, fetchJoinRequests, initSpaceSubscription, noteHouseStateArrived, RETURN_ANSWER_WAIT_MS, RETURN_ASK_GAP_MS, type JoinRequest, type SpaceReport, type SpaceSyncPayload } from '@/app/lib/spaces-api';
+import { askHouseStateOnOpen, askHouseStateOnReturn, fetchJoinRequests, initSpaceSubscription, noteHouseStateArrived, RETURN_ANSWER_WAIT_MS, RETURN_ASK_GAP_MS, setSpaceFskLevels, type JoinRequest, type SpaceReport, type SpaceSyncPayload } from '@/app/lib/spaces-api';
 import { deletedBySender } from '@/app/lib/space-list-known-by';
 import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
 import { decideMomentMediaReceive, loadVideoOnCellular, loadOriginalAlways, loadTakeTags, loadKeepSmallDefault, loadGiveTags, loadSendPlaceDefault } from '@/app/lib/moment-media-receive';
@@ -11546,6 +11546,94 @@ async function closeTestHouseTidy(identity: UserIdentity, space: Space): Promise
 }
 
 /**
+ * 5794 (card 6.73 „The test house on dev"): the STANDING test house every
+ * house check of the test devices lives in — kept, never closed by a run.
+ * chrome-laptop founds it („Testhaus", age levels 6 and up) and holds it; the
+ * name carries no nonce, so the partner halves' tidying of test houses
+ * (`isTestHouseName`) never touches it. Each run is upkeep: what stands is
+ * kept, what is missing is built again and named (probe `connection`,
+ * `testhaus:<what>`, and the run's figures).
+ *  - `house`: the founder's house is there (found again by name, else founded
+ *    through the app's own steps and anchored at the server);
+ *  - `level`: its levels are 6/12/16/18 as the server holds them (set by the
+ *    founder himself when not);
+ *  - `node`, `members`, `line`: the laptop node, every role a member, each
+ *    device's line to the node — built in the next pieces (5794d–g).
+ */
+export const TESTHAUS_FOUNDER_ROLE = 'chrome-laptop';
+export const TESTHAUS_NAME = 'Testhaus';
+const TESTHAUS_LEVELS: SpaceFskLevel[] = [6, 12, 16, 18];
+
+/** The founder's standing test house on this device (the oldest when there are more), or null. */
+export function standingTesthaus(founderId: string): Space | null {
+  const all = loadSpaces().filter((s) => s.founderId === founderId && s.name === TESTHAUS_NAME && !isSpaceDead(s.id));
+  return all.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] ?? null;
+}
+
+/** 5794: what the upkeep did, in the device's diagnosis. */
+function testhausDiag(what: string, spaceId?: string): void {
+  logDiag('connection', `testhaus:${what}`, spaceId ? `house=${shortId(spaceId)}` : undefined);
+}
+
+const houseTesthaus = scenarioOf({
+  id: 'house.testhaus',
+  timeoutMs: 120_000,
+  async run(ctx) {
+    if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
+      for (const step of ['house', 'level', 'node', 'members', 'line']) ctx.skip(step, 'the member side comes with 5794e');
+      return;
+    }
+    const { identity } = getTestBridge();
+    let founded = 0;
+    let levelSet = 0;
+    const house = await ctx.step('house', async () => {
+      const kept = standingTesthaus(identity.deviceId);
+      if (kept) {
+        // Anchored again as the app does at every start — a lost anchor comes back here.
+        const auth = tryOwnerAuth(identity);
+        if (!auth) throw new Error('dieses Gerät kann nicht unterschreiben');
+        const anchored = await initSpaceSubscription(kept.id, identity.deviceId, auth, kept.name, { anchoredBefore: true });
+        if (!anchored.ok) throw new Error(`der Server nahm den Gründer-Anker des Testhauses nicht an (${anchored.reason}${anchored.status ? ` ${anchored.status}` : ''})`);
+        return kept;
+      }
+      const fsk = await serverFsk(identity);
+      if (fsk < 18) throw new Error(`dieses Gerät steht auf Stufe ${fsk} — das Testhaus gründet ein Gerät der Stufe 18`);
+      const auth = tryOwnerAuth(identity);
+      if (!auth) throw new Error('dieses Gerät kann nicht unterschreiben');
+      const tmpl = getTemplate('community');
+      const sp = await newHouseRecord({
+        founderId: identity.deviceId, name: TESTHAUS_NAME, description: 'Das stehende Haus der Testgeräte auf dev (5794).', template: 'community',
+        color: tmpl.gradient, tags: [],
+        features: { ...tmpl.defaultFeatures, publicVisibility: false },
+      });
+      if (!saveSpaces([...loadSpaces(), sp])) throw houseNotSaved();
+      const anchored = await initSpaceSubscription(sp.id, identity.deviceId, auth, sp.name, { anchoredBefore: false });
+      if (!anchored.ok) throw new Error(`der Server nahm den Gründer-Anker nicht an (${anchored.reason}${anchored.status ? ` ${anchored.status}` : ''})`);
+      founded = 1;
+      testhausDiag('founded', sp.id);
+      return sp;
+    });
+    await ctx.step('level', async () => {
+      const now = loadSpaces().find((s) => s.id === house.id) ?? house;
+      const want = JSON.stringify(TESTHAUS_LEVELS);
+      if (JSON.stringify(now.fskLevels ?? []) === want) return;
+      const auth = tryOwnerAuth(identity);
+      if (!auth) throw new Error('dieses Gerät kann nicht unterschreiben');
+      const res = await setSpaceFskLevels(house.id, identity.deviceId, TESTHAUS_LEVELS, auth);
+      if (!res.ok) throw new Error(`der Server nahm die Stufen 6/12/16/18 nicht an (${res.error})`);
+      if (JSON.stringify(res.fsk_stufen) !== want) throw new Error(`der Server führt die Stufen ${JSON.stringify(res.fsk_stufen)} statt ${want}`);
+      if (!saveSpaces(loadSpaces().map((s) => (s.id === house.id ? { ...s, fskLevels: res.fsk_stufen, fsk: fskLevelsFloor(res.fsk_stufen) } : s)))) throw houseNotSaved();
+      levelSet = 1;
+      testhausDiag('level-set', house.id);
+    });
+    ctx.skip('node', 'the laptop node is paired from 5794d on');
+    ctx.skip('members', 'the roles join from 5794e on');
+    ctx.skip('line', 'the lines are read from 5794g on');
+    ctx.figures?.({ founded, levelSet });
+  },
+});
+
+/**
  * 3400da (cards 0.1.102 piece 8, 0.1.28 „box", 0.1.25): a founder formats a
  * long text of the house page. Runs on the device's own engine: the bar's
  * writing (hint box, its colour), how the page reads it (box, kept line, no
@@ -15140,6 +15228,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   founderDevices,
   houseFamily,
   houseCall,
+  houseTesthaus,
   houseCallQuestions,
   familyChildSetup,
   familyGuardianRelay,

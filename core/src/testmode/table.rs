@@ -32,6 +32,7 @@ pub struct Row {
 
 const MINUTE: f64 = 60_000.0;
 const HOUR: f64 = 60.0 * MINUTE;
+const DAY: f64 = 24.0 * HOUR;
 
 const fn row(
     id: &'static str,
@@ -262,6 +263,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.family", "house", &["partner"], &["6.7", "6.14", "6.53", "6.87", "6.91", "6.98", "6.138"], &["world", "found", "invite", "parent", "stranger", "parentIn", "childAlone", "consent", "childIn", "adult", "adultIn", "leave", "close"], Some(HOUR)),
     // 4893: camera-on/-off — the own camera on and off in the running house voice call.
     row("house.call", "house", &["calls"], &["6.25"], &["found", "free", "join", "seated", "camera-on", "camera-off", "leave", "close"], Some(HOUR)),
+    // 5794: the standing test house on dev — upkeep, once a day; chrome-laptop founds and holds it.
+    row("house.testhaus", "house", &[], &["6.73", "6.22"], &["house", "level", "node", "members", "line"], Some(DAY)),
     // 3964: P152's held house call with a question standing — only on the
     // tester's order (the web's body is `onOrder`), never in the round.
     row("house.call-questions", "house", &["calls", "partner"], &["2.5", "6.25"], &["linked", "found", "invite", "childIn", "call", "childCall", "question", "held", "leave", "close"], None),

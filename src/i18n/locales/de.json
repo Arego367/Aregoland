@@ -10774,6 +10774,16 @@
             "close": "Gründer schließt das Haus"
           }
         },
+        "testhaus": {
+          "title": "Stehendes Testhaus pflegen",
+          "steps": {
+            "house": "Das Testhaus steht (sonst gründet Chrome (Laptop) es neu)",
+            "level": "Das Testhaus gilt ab 6 Jahren",
+            "node": "Der Testknoten ist dem Haus zugeordnet und erreichbar",
+            "members": "Jede Testrolle ist Mitglied",
+            "line": "Die Leitung dieses Geräts zum Knoten steht"
+          }
+        },
         "call-questions": {
           "title": "Haus-Anruf mit Frage halten",
           "steps": {
