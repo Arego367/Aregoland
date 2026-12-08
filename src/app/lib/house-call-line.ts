@@ -157,10 +157,39 @@ export class HouseCallDedupe {
     this.seen = new TwoWayDedupe(now);
   }
 
+  /**
+   * 6093: per participant, the keys of its leaves and joins taken so far.
+   * grosseltern hung up, kind2's watch saw it in the call 60 s on with its
+   * server line open: a leave or join of the same participant earlier in the
+   * call, its copy never come over the other way, would have swallowed the
+   * later real one as that copy for two minutes.
+   */
+  private readonly comings = new Map<string, Set<string>>();
+
   /** True when this copy is to be taken (`way`: which way it came). */
   pass(way: 'server' | 'house', msg: { type?: unknown; [k: string]: unknown }): boolean {
     const key = callFrameKey(msg);
-    return key === null ? true : this.seen.pass(way, key);
+    if (key === null) return true;
+    if (!this.seen.pass(way, key)) return false;
+    if (msg.type === 'space_call_participant_left' || msg.type === 'space_call_participant_joined') this.turn(way, idHex(msg.deviceId), key);
+    else if (msg.type === 'space_call_joined' && Array.isArray(msg.participants)) {
+      for (const id of msg.participants) this.turn(way, idHex(id), key);
+    }
+    return true;
+  }
+
+  /**
+   * 6093: a participant came or went over `way` — what the other way brought
+   * of it before and this way never matched is no copy of anything after. This
+   * way's own stay: their copies may still come late over the other.
+   */
+  private turn(way: 'server' | 'house', id: string, key: string): void {
+    const keys = this.comings.get(id) ?? new Set<string>();
+    const other = way === 'server' ? 'house' : 'server';
+    const came = key !== 'joined' && !key.startsWith('pjoined|') ? 'left|' : 'pjoined|';
+    for (const k of keys) if (!k.startsWith(came)) this.seen.forget(other, k);
+    if (key !== 'joined') keys.add(key);
+    this.comings.set(id, keys);
   }
 }
 

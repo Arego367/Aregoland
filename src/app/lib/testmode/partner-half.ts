@@ -39,7 +39,7 @@ import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joi
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
 import { GUARDIAN_RELAY_SCENARIO, relayToGuardian } from '@/app/lib/testmode/guardian-relay-partner';
-import { callDiagCount, callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
+import { callDiagCount, callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled, LEFT_COPY_DROPPED, LEFT_TAKEN } from '@/app/lib/call-diagnostics';
 import { deriveRoomId } from '@/app/auth/share';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
 import type { TestGroupCall } from '@/app/lib/testmode/app-bridge';
@@ -455,7 +455,11 @@ export function groupWatchText(now = Date.now(), peer?: string, w: GroupWatch | 
   // 6087: the caller read „Teilnehmer gegangen" while this watch still saw it in
   // the call — whether this side's server line for the call closed meanwhile.
   const drops = w.since === undefined ? 0 : callDiagCount(w.since, CALL_LINE_CLOSED);
-  return `Wache: ${w.state}, ${who}${drops ? `, Server-Leitung ${drops}× zu` : ''}, letzter Blick vor ${Math.round((now - w.at) / 1000)} s`;
+  // 6093: with the caller still seen in the call — whether a leave reached this
+  // side at all, and whether it went as the other way's copy (kind2 saw
+  // grosseltern in its call 60 s after it hung up, its server line open).
+  const leaves = !w.there || w.since === undefined ? '' : `, Abgänge ${callDiagCount(w.since, LEFT_TAKEN)} angekommen/${callDiagCount(w.since, LEFT_COPY_DROPPED)} als Kopie verworfen`;
+  return `Wache: ${w.state}, ${who}${leaves}${drops ? `, Server-Leitung ${drops}× zu` : ''}, letzter Blick vor ${Math.round((now - w.at) / 1000)} s`;
 }
 
 /** 5021: a group call's report starts with this when it ended and let go of the ongoing-call service. */

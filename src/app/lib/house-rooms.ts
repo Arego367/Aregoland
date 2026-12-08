@@ -112,6 +112,15 @@ export class TwoWayDedupe {
     }
     return true;
   }
+
+  /**
+   * 6093: forgets what came over `way` with this text — its next copy over the
+   * other way passes as news. A leave of a participant who came back in since
+   * is a new leave, not the copy of an old one that never came the other way.
+   */
+  forget(way: Way, text: string): void {
+    this.seen[way].delete(frameFingerprint(text));
+  }
 }
 
 interface Tap {

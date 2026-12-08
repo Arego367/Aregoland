@@ -340,6 +340,16 @@ export function notePendingOffer(pending: Promise<unknown>, step: () => string, 
  */
 export const ICE_PAIRS_EVENT = "ICE-Paare";
 
+/**
+ * 6093: a participant's leave came over one way and was dropped as the copy of
+ * one the other way brought first (house-call-line.ts `HouseCallDedupe`).
+ * kind2 still saw grosseltern in the call 60 s after it hung up; whether its
+ * leave came and went as a copy, the callee's watch counts these.
+ */
+export const LEFT_COPY_DROPPED = "Haus-Anruf Abgang als Kopie verworfen";
+/** 6093: a participant's leave was taken — the „Teilnehmer gegangen" entry may follow (only with a line). */
+export const LEFT_TAKEN = "Haus-Anruf Abgang angekommen";
+
 export function pairTallyText(stats: Map<string, Record<string, unknown>>): string {
   const counts = new Map<string, number>();
   for (const r of stats.values()) {

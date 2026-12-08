@@ -30,7 +30,7 @@
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
 import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { logDiag } from '@/app/lib/diagnostics';
-import { candidateTypesText, ICE_PAIRS_EVENT, logCallDiag, pairTallyText } from '@/app/lib/call-diagnostics';
+import { candidateTypesText, ICE_PAIRS_EVENT, LEFT_COPY_DROPPED, LEFT_TAKEN, logCallDiag, pairTallyText } from '@/app/lib/call-diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
 import { callStart, loadRelayStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
@@ -456,9 +456,12 @@ export class SpaceCallManager {
    * kind gone while kind's own watch still saw the call running.
    */
   private leftWhy = new Map<string, string>();
-  private noteLeft(frame: any, via: 'server' | 'house'): void {
+  private noteLeft(frame: any, via: 'server' | 'house', taken = true): void {
     if (frame?.type !== 'space_call_participant_left' || typeof frame.deviceId !== 'string') return;
-    this.leftWhy.set(frame.deviceId, `grund=${typeof frame.reason === 'string' && frame.reason ? frame.reason : 'aufgelegt'} über=${via === 'server' ? 'Server' : 'Haus-Leitung'}`);
+    const why = `grund=${typeof frame.reason === 'string' && frame.reason ? frame.reason : 'aufgelegt'} über=${via === 'server' ? 'Server' : 'Haus-Leitung'}`;
+    // 6093: every leave that reaches this device, taken or dropped as the other way's copy.
+    logCallDiag(taken ? LEFT_TAKEN : LEFT_COPY_DROPPED, `von=${frame.deviceId.slice(0, 12)}… ${why}`);
+    if (taken) this.leftWhy.set(frame.deviceId, why);
   }
   /** 5658a: the house line coming (back) open re-joins the call there. */
   private houseOpenOff: (() => void) | null = null;
@@ -937,7 +940,7 @@ export class SpaceCallManager {
       // 5658a: a node's no to the join counts only while our server's line is down.
       // `already_joined` there only says the node seats us already.
       if (frame.type === 'space_call_error' && (this.ws?.readyState === WebSocket.OPEN || frame.error === 'already_joined')) return;
-      if (!this.houseDedupe?.pass('house', frame)) return;
+      if (!this.houseDedupe?.pass('house', frame)) { this.noteLeft(frame, 'house', false); return; }
       this.noteLeft(frame, 'house');
       this.act({ e: 'frame', frame });
       if (frame.type === 'space_call_joined') { const s = this.settleJoin; this.settleJoin = null; s?.(); }
@@ -1135,6 +1138,7 @@ export class SpaceCallManager {
       if (msg?.type === 'space_call_joined') this.settleJoin = null;
       // 5657a: the house line brought this one first.
       if (msg && this.houseDedupe && !this.houseDedupe.pass('server', msg)) {
+        this.noteLeft(msg, 'server', false);
         if (msg.type === 'space_call_joined') resolveJoin?.();
         return;
       }
