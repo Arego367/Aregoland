@@ -133,18 +133,19 @@ type PlainRow = {
   steps: Array<'nest' | 'line' | 'block' | 'closed' | 'items' | 'haveAsk' | 'ownNest' | 'refused' | 'nestFrames'>;
   tag: OutboundKey;
   /** 5984l: what follows a sent packet — the receipt timer, or the Welcome's Nest order dropped; 5984r: the group receipt timer. */
-  after: 'ack' | 'welcome' | 'groupAck' | 'groupFileAck' | null;
+  after: 'ack' | 'welcome' | 'groupAck' | 'groupFileAck' | 'fileAck' | null;
 };
+
+/** 5984s: the chunk a streamed way cuts its medium into (characters, 3005x) — the core's number. */
+function chunkChars(way: 'sendMoment' | 'sendAttachment'): number {
+  return queryCard<number>(CoreCard.App, { sendtable: { q: 'chunk', way } });
+}
 
 /** 5984l: how long a sent 1:1 text waits for its receipt (448ag) — the core's number. */
 function deliveryAckMs(): number {
   return queryCard<number>(CoreCard.App, { sendtable: { q: 'ackMs' } });
 }
 
-/** 5984r: how long a sent file waits for its receipt (802, 4.77) — the core's number. */
-function fileDeliveryAckMs(): number {
-  return queryCard<number>(CoreCard.App, { sendtable: { q: 'fileAckMs' } });
-}
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import { wireAppType, type OutboundKey } from '@/app/lib/wire-tags';
 import type { NestMailRoute } from '@/app/lib/nest/nest-mail-send';
@@ -192,7 +193,6 @@ import {
   renegotiateReset,
   renegotiateRoomPauseNote,
 } from '@/app/lib/renegotiate-ladder';
-import { MOMENT_CHUNK_CHARS } from '@/app/lib/moment-media-receive';
 import { DeclineEcho, sendEchoOf } from '@/app/lib/call-decline';
 import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
@@ -2424,8 +2424,11 @@ export class P2PManager {
       items?: number; msgId?: string; welcome?: MlsWelcomeInner;
       /** 5984r: a file's frames to the member's Nest (`nestFrames`), sealed under the row's tag. */
       frames?: (tag: OutboundKey) => Promise<boolean>;
-      /** 5984r: a file's own way onto the line (head, resume point, stream); `false` = nothing went. */
-      stream?: (line: Conn & { channel: RTCDataChannel }, tag: OutboundKey) => Promise<boolean>;
+      /**
+       * 5984r: a file's own way onto the line (head, resume point, stream); `false` = nothing went.
+       * 5984s: `{ rest: false }` — it went, but the receiver had every chunk already (879).
+       */
+      stream?: (line: Conn & { channel: RTCDataChannel }, tag: OutboundKey) => Promise<boolean | { rest: boolean }>;
     } = {},
   ): Promise<boolean> {
     const row = queryCard<PlainRow>(CoreCard.App, { sendtable: { q: 'row', way } });
@@ -2452,13 +2455,14 @@ export class P2PManager {
     }
     try {
       const line = c as Conn & { channel: RTCDataChannel };
-      if (opts.stream) {
-        if (!(await opts.stream(line, row.tag))) return false;
-      } else {
-        line.channel.send(await this.encryptForConn(line, await body(), row.tag));
-      }
-      if (row.after === 'ack' || row.after === 'groupAck' || row.after === 'groupFileAck') {
-        const group = row.after === 'ack' ? {} : { groupAck: this.peerSupportsGroupAck(roomId) };
+      let went: boolean | { rest: boolean } = true;
+      if (opts.stream) went = await opts.stream(line, row.tag);
+      else line.channel.send(await this.encryptForConn(line, await body(), row.tag));
+      if (!went) return false;
+      if (row.after === 'ack' || row.after === 'groupAck' || row.after === 'groupFileAck' || row.after === 'fileAck') {
+        const group = row.after === 'ack' ? {}
+          : row.after === 'fileAck' ? { delivery: this.peerSupportsDelivery(roomId), rest: went === true || went.rest }
+          : { groupAck: this.peerSupportsGroupAck(roomId) };
         const ms = queryCard<number | null>(CoreCard.App, { sendtable: { q: 'arm', way, id: !!opts.msgId, room: roomId, ...group } });
         if (ms !== null && opts.msgId) this.armDeliveryAck(roomId, opts.msgId, ms);
       } else if (row.after === 'welcome' && opts.welcome) {
@@ -3097,7 +3101,7 @@ export class P2PManager {
   /**
    * 3005x: half moments that got no chunk for MOMENT_BUFFER_IDLE_MS leave the
    * memory — a peer cannot park started moments forever. Together with
-   * MOMENT_BUFFERS_PER_ROOM and the chunk bound (MOMENT_CHUNK_CHARS) this is
+   * MOMENT_BUFFERS_PER_ROOM and the chunk bound (the core's `moment_rx`) this is
    * the whole guard: a contact who actively streams one huge moment is
    * accepted by design (1490l, no size limit for moment media).
    */
@@ -4430,67 +4434,44 @@ export class P2PManager {
   ): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendFile');
     if (roomId === null) return false;
-    // 2943 (I MED 4): the receiver refused this file for good — no retry on the wire.
-    if (this.isFileRefused(roomId, msgId)) return false;
-    const c = this.conns.get(roomId);
-    // 4220bo: no ready line — the contact's Nest may take it, up to its limit.
-    if (!this.isEncryptionReady(c)) {
-      const blobOf = () => (typeof source === 'string' ? base64StringToBlob(source, fileMime) : source);
-      const metaOf = (blob: Blob) => JSON.stringify({
-        _t: 'file_start', chunkId: msgId, fileName, fileMime, totalChunks: chunkCountForSize(blob.size), size: blob.size,
-        ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}),
-      });
-      return this.offerNestFrames(roomId, { msgIds: [msgId], packetIds: [] }, async () => {
+    const blobOf = () => (typeof source === 'string' ? base64StringToBlob(source, fileMime) : source);
+    // `size` sagt der Gegenseite „ich kann fortsetzen" — ein alter Client
+    // überliest das Feld und bekommt genau den bisherigen Ablauf.
+    const metaOf = (blob: Blob) => JSON.stringify({
+      _t: 'file_start', chunkId: msgId, fileName, fileMime, totalChunks: chunkCountForSize(blob.size), size: blob.size,
+      ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}),
+    });
+    const chunk = (idx: number, data: string) => JSON.stringify({ _t: 'file_chunk', chunkId: msgId, idx, data });
+    // 5984s: the core's row (`send_table.rs`): not refused by the receiver for
+    // good (2943 I MED 4), without a ready line to the contact's Nest as frames,
+    // up to its limit (4220bo), only over the proven line (886); the receipt
+    // timer as the core says (802, 879).
+    return this.sendPlain('sendFile', roomId, () => '', {
+      msgId,
+      frames: (tag) => this.offerNestFrames(roomId, { msgIds: [msgId], packetIds: [] }, async () => {
         const blob = blobOf();
-        return this.nestFileFrames(blob, 'file', () => metaOf(blob), (idx, data) => JSON.stringify({ _t: 'file_chunk', chunkId: msgId, idx, data }));
+        return this.nestFileFrames(blob, tag as 'file', () => metaOf(blob), chunk);
       }, async () => {
         const blob = blobOf();
-        return { first: { tag: 'file', payload: metaOf(blob) }, chunks: { tag: 'file', base: { _t: 'file_chunk', chunkId: msgId }, cut: 'b64', unit: WIRE_CHUNK_RAW }, blob };
-      });
-    }
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const blob = typeof source === 'string' ? base64StringToBlob(source, fileMime) : source;
-      const totalChunks = chunkCountForSize(blob.size);
-      const chunkId = msgId;
-
-      // File-Transfer: pro Chunk verschlüsseln (ECDH bleibt, Signal ratchetet pro Chunk)
-      // 1. Metadaten senden. `size` ist neu und sagt der Gegenseite „ich kann
-      //    fortsetzen" — ein alter Client überliest das Feld und bekommt genau
-      //    den bisherigen Ablauf.
-      const meta = JSON.stringify({
-        _t: 'file_start', chunkId, fileName, fileMime, totalChunks, size: blob.size,
-        ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}),
-      });
-      const metaEncrypted = await this.encryptForConn(c, meta, 'file');
-      c.channel.send(metaEncrypted);
-
-      // 2. Ab wo? Bei einer abgebrochenen Riesen-Datei setzt der Empfänger am
-      //    letzten abgelegten Teil auf, statt alles noch einmal zu holen.
-      const fromIdx = await this.awaitResumePoint(roomId, chunkId, blob.size);
-      if (fromIdx < 0) return false; // 2943 (I MED 4): refused by the receiver
-
-      // 3. Stücke senden
-      await this.streamFileChunks(c, blob, totalChunks, fromIdx, 'file', (idx, data) =>
-        JSON.stringify({ _t: 'file_chunk', chunkId, idx, data }),
-      );
-      // 802 (4.77): Auf die Datei-Quittung des Empfängers warten — aber NUR bei
-      // quittungs-fähiger Gegenseite (ein alter Client quittiert Dateien nie; sonst
-      // wecke ich grundlos und übertrüge die Datei bei jedem Wiederverbinden neu).
-      // Der Empfänger quittiert die chunkId (= msgId) über denselben `msg_ack`-Kanal
-      // nach dem Zusammenbau. Längere Frist als Text (Reassembly braucht Zeit).
-      //
-      // 879: NICHT, wenn gar nichts mehr zu senden war (der Empfänger hatte schon
-      // alles und hat direkt quittiert) — die Quittung kann dann VOR dem Stellen
-      // des Weckers eintreffen, und der liefe danach ins Leere.
-      if (fromIdx < totalChunks && roomId.includes(':') && this.peerSupportsDelivery(roomId)) {
-        this.armDeliveryAck(roomId, msgId, fileDeliveryAckMs());
-      }
-      return true;
-    } catch (err) {
-      console.error('[P2P] sendFile FEHLER:', err);
-      return false;
-    }
+        return { first: { tag, payload: metaOf(blob) }, chunks: { tag, base: { _t: 'file_chunk', chunkId: msgId }, cut: 'b64', unit: WIRE_CHUNK_RAW }, blob };
+      }),
+      stream: async (line, tag) => {
+        // File-Transfer: pro Chunk verschlüsseln (Signal ratchetet pro Chunk).
+        // 1. Metadaten senden.
+        const blob = blobOf();
+        const totalChunks = chunkCountForSize(blob.size);
+        line.channel.send(await this.encryptForConn(line, metaOf(blob), tag));
+        // 2. Ab wo? Bei einer abgebrochenen Riesen-Datei setzt der Empfänger am
+        //    letzten abgelegten Teil auf, statt alles noch einmal zu holen.
+        const fromIdx = await this.awaitResumePoint(roomId, msgId, blob.size);
+        if (fromIdx < 0) return false; // 2943 (I MED 4): refused by the receiver
+        // 3. Stücke senden
+        await this.streamFileChunks(line, blob, totalChunks, fromIdx, tag as 'file', chunk);
+        // 879: nothing left to send (the receiver had it all and receipted at
+        // once) — no timer: the receipt may come before it is set.
+        return { rest: fromIdx < totalChunks };
+      },
+    });
   }
 
   /**
@@ -4703,82 +4684,70 @@ export class P2PManager {
   ): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendMoment');
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4220bo: no ready line — the member's Nest may take the moment with its
-    // original medium, up to its limit; a larger one waits as before.
-    if (!this.isEncryptionReady(c)) {
-      const media = moment.photo ?? moment.video ?? moment.audio ?? '';
-      const comma = media.indexOf(',');
-      const mediaBytes = media ? Math.floor(((media.length - comma - 1) * 3) / 4) : 0;
-      const totalChunks = media ? Math.ceil(media.length / MOMENT_CHUNK_CHARS) : 0;
-      const startFrame = async (): Promise<NestFrame> => {
-        const { photo: _p, video: _v, audio: _a, ...wire } = moment;
-        const start: MomentStartMessage = {
-          _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind: wireMomentKind(moment),
-          ...(media ? { mediaBytes, sendId: genCallSignalNonce() } : {}),
-          ...(ob ? { _ob: ob } : {}),
-        };
-        return { tag: 'moment_start', payload: await groupPacketJson(start, moment.groupId) };
-      };
-      return this.offerNestFrames(roomId, { msgIds: [], packetIds: ob ? [ob] : [] }, async () => {
-        if (mediaBytes > NEST_MEDIA_MAX_BYTES) return null;
-        const frames: NestFrame[] = [await startFrame()];
-        for (let i = 0; i < totalChunks; i++) {
-          const chunk: MomentChunkMessage = { _t: 'moment_chunk', momentId: moment.id, idx: i, data: media.slice(i * MOMENT_CHUNK_CHARS, (i + 1) * MOMENT_CHUNK_CHARS) };
-          frames.push({ tag: 'moment_chunk', payload: JSON.stringify(chunk) });
+    const unit = chunkChars('sendMoment'); // 3005x: the receiver holds chunks to this
+    const original = moment.photo ?? moment.video ?? moment.audio ?? '';
+    const { photo: _drop, video: _drop2, audio: _drop3, ...wire } = moment;
+    // 1490af: size and transfer id ride on the head — the receiver decides
+    // on them before a chunk arrives, and may stop this transfer by its id.
+    const bytesOf = (media: string) => (media ? Math.floor(((media.length - media.indexOf(',') - 1) * 3) / 4) : 0);
+    const startOf = (media: string, mediaKind: MomentMediaKind, sendId: string, useSmall: boolean): MomentStartMessage => ({
+      _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks: media ? Math.ceil(media.length / unit) : 0, mediaKind,
+      ...(media ? { mediaBytes: bytesOf(media), sendId } : {}),
+      ...(useSmall ? { mediaForm: 'small' as const, originalBytes: small!.originalBytes } : {}),
+      ...(ob ? { _ob: ob } : {}),
+    });
+    const chunkOf = (media: string, i: number): MomentChunkMessage => ({ _t: 'moment_chunk', momentId: moment.id, idx: i, data: media.slice(i * unit, (i + 1) * unit) });
+    // 5984s: the core's row (`send_table.rs`): without a ready line the
+    // member's Nest may take the moment with its original medium, up to its
+    // limit — a larger one waits as before (4220bo); only over the proven line
+    // (fail-closed like group packets, 886).
+    return this.sendPlain('sendMoment', roomId, () => '', {
+      frames: (tag) => {
+        const totalChunks = original ? Math.ceil(original.length / unit) : 0;
+        const startFrame = async (): Promise<NestFrame> => ({ tag, payload: await groupPacketJson(startOf(original, wireMomentKind(moment), original ? genCallSignalNonce() : '', false), moment.groupId) });
+        return this.offerNestFrames(roomId, { msgIds: [], packetIds: ob ? [ob] : [] }, async () => {
+          if (bytesOf(original) > NEST_MEDIA_MAX_BYTES) return null;
+          const frames: NestFrame[] = [await startFrame()];
+          for (let i = 0; i < totalChunks; i++) frames.push({ tag: 'moment_chunk', payload: JSON.stringify(chunkOf(original, i)) });
+          return frames;
+        }, async () => (original ? {
+          first: await startFrame(),
+          chunks: { tag: 'moment_chunk', base: { _t: 'moment_chunk', momentId: moment.id }, cut: 'text', unit },
+          blob: new Blob([original]),
+        } : null));
+      },
+      stream: async (line, tag) => {
+        // 1490be / 4220i: which form goes and from which chunk — the core's plan.
+        const capable = line.peerMomentSmallCapable === true;
+        const fullChunks = original ? Math.ceil(original.length / unit) : 0;
+        const plan = queryCard<{ small: boolean; first: number }>(CoreCard.App, {
+          sendtable: { q: 'momentPlan', small: !!small, capable, from: fromChunk, total: fullChunks },
+        });
+        const media = plan.small ? small!.small : original;
+        const totalChunks = media ? Math.ceil(media.length / unit) : 0;
+        const sendId = media ? genCallSignalNonce() : '';
+        const start = startOf(media, plan.small ? small!.kind : wireMomentKind(moment), sendId, plan.small);
+        const startEncrypted = await this.encryptForConn(line, await groupPacketJson(start, moment.groupId), tag);
+        if (sendId) this.momentSends.set(sendId, roomId);
+        line.channel.send(startEncrypted);
+        // Momente gehören zum Kreis (11.8) — durch die gemeinsame Schleuse (894).
+        const pass = enterTransferGate('kreis', 'send');
+        try {
+          for (let i = plan.first; i < totalChunks; i++) {
+            // 1490af: the receiver held the medium — its chunks would only be dropped there.
+            if (this.momentSendsHeld.has(sendId)) break;
+            const chunkEncrypted = await this.encryptForConn(line, JSON.stringify(chunkOf(media, i)), 'moment_chunk');
+            await pass.bytes(chunkEncrypted.length);
+            line.channel.send(chunkEncrypted);
+            await this.awaitSendDrain(line);
+          }
+        } finally {
+          pass.done();
+          if (sendId) { this.momentSends.delete(sendId); this.momentSendsHeld.delete(sendId); }
         }
-        return frames;
-      }, async () => (media ? {
-        first: await startFrame(),
-        chunks: { tag: 'moment_chunk', base: { _t: 'moment_chunk', momentId: moment.id }, cut: 'text', unit: MOMENT_CHUNK_CHARS },
-        blob: new Blob([media]),
-      } : null));
-    }
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const CHUNK_SIZE = MOMENT_CHUNK_CHARS; // 3005x: the receiver holds chunks to this
-      const useSmall = !!small && c.peerMomentSmallCapable === true;
-      const media = useSmall ? small!.small : (moment.photo ?? moment.video ?? moment.audio ?? '');
-      const mediaKind: MomentMediaKind = useSmall ? small!.kind : wireMomentKind(moment);
-      const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
-      const { photo: _drop, video: _drop2, audio: _drop3, ...wire } = moment;
-      // 1490af: size and transfer id ride on the head — the receiver decides
-      // on them before a chunk arrives, and may stop this transfer by its id.
-      const comma = media.indexOf(',');
-      const mediaBytes = media ? Math.floor(((media.length - comma - 1) * 3) / 4) : 0;
-      const sendId = media ? genCallSignalNonce() : '';
-      const start: MomentStartMessage = {
-        _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind,
-        ...(media ? { mediaBytes, sendId } : {}),
-        ...(useSmall ? { mediaForm: 'small' as const, originalBytes: small!.originalBytes } : {}),
-        ...(ob ? { _ob: ob } : {}),
-      };
-      const startEncrypted = await this.encryptForConn(c, await groupPacketJson(start, moment.groupId), 'moment_start');
-      if (sendId) this.momentSends.set(sendId, roomId);
-      c.channel.send(startEncrypted);
-      // Momente gehören zum Kreis (11.8) — durch die gemeinsame Schleuse (894).
-      const pass = enterTransferGate('kreis', 'send');
-      try {
-        const first = !useSmall && Number.isSafeInteger(fromChunk) && fromChunk > 0 && fromChunk < totalChunks ? fromChunk : 0;
-        for (let i = first; i < totalChunks; i++) {
-          // 1490af: the receiver held the medium — its chunks would only be dropped there.
-          if (this.momentSendsHeld.has(sendId)) break;
-          const data = media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-          const chunk: MomentChunkMessage = { _t: 'moment_chunk', momentId: moment.id, idx: i, data };
-          const chunkEncrypted = await this.encryptForConn(c, JSON.stringify(chunk), 'moment_chunk');
-          await pass.bytes(chunkEncrypted.length);
-          c.channel.send(chunkEncrypted);
-          await this.awaitSendDrain(c);
-        }
-      } finally {
-        pass.done();
-        if (sendId) { this.momentSends.delete(sendId); this.momentSendsHeld.delete(sendId); }
-      }
-      return true;
-    } catch (err) {
-      console.error('[P2P] sendMoment FEHLER:', err);
-      return false;
-    }
+        return true;
+      },
+    });
   }
 
   /** Zieht einen Moment beim Empfänger zurück (nur der Autor wird akzeptiert). */
@@ -4902,60 +4871,47 @@ export class P2PManager {
   async sendAttachment(room: SendRoom, att: { attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; senderDeviceId: string }, ob?: string | null): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendAttachment'); // 2943 (G MED 8)
     if (roomId === null) return false;
-    const c = this.conns.get(roomId);
-    // 4220bo: no ready line — the member's Nest may take it, up to its limit.
-    if (!this.isEncryptionReady(c)) {
-      const CHUNK_SIZE = 14_000;
-      const media = att.dataUrl ?? '';
-      const totalChunks = Math.ceil(media.length / CHUNK_SIZE);
-      const startFrame = async (): Promise<NestFrame> => {
-        const start: AttachmentStartMessage = { _t: 'attachment_start', senderDeviceId: att.senderDeviceId, attachmentId: att.attachmentId, mime: att.mime, groupId: att.groupId, scope: att.scope, totalChunks, ...(ob ? { _ob: ob } : {}) };
-        return { tag: 'attachment_start', payload: att.scope === 'task' ? JSON.stringify(start) : await groupPacketJson(start, att.groupId) };
-      };
-      return this.offerNestFrames(roomId, { msgIds: [], packetIds: ob ? [ob] : [] }, async () => {
+    const unit = chunkChars('sendAttachment');
+    const media = att.dataUrl ?? '';
+    const totalChunks = media ? Math.ceil(media.length / unit) : 0;
+    const start: AttachmentStartMessage = { _t: 'attachment_start', senderDeviceId: att.senderDeviceId, attachmentId: att.attachmentId, mime: att.mime, groupId: att.groupId, scope: att.scope, totalChunks, ...(ob ? { _ob: ob } : {}) };
+    // 1477: Der Anhang gehört einer Gruppe (`scope !== 'task'`) — dann trägt er
+    // den Konto-Beleg wie jedes andere Gruppen-Paket. Beim Aufgaben-Anhang ist
+    // `groupId` die AUFGABEN-Kennung, dort gibt es keine Gruppe zu belegen.
+    const startJson = async () => (att.scope === 'task' ? JSON.stringify(start) : await groupPacketJson(start, att.groupId));
+    const chunkOf = (i: number): AttachmentChunkMessage => ({ _t: 'attachment_chunk', attachmentId: att.attachmentId, idx: i, data: media.slice(i * unit, (i + 1) * unit) });
+    // 5984s: the core's row (`send_table.rs`): without a ready line the
+    // member's Nest may take it, up to its limit (4220bo); only over the
+    // proven line (886); an empty one goes nowhere on the line.
+    return this.sendPlain('sendAttachment', roomId, startJson, {
+      items: totalChunks,
+      frames: (tag) => this.offerNestFrames(roomId, { msgIds: [], packetIds: ob ? [ob] : [] }, async () => {
         if (!media || media.length * 3 / 4 > NEST_MEDIA_MAX_BYTES) return null;
-        const frames: NestFrame[] = [await startFrame()];
-        for (let i = 0; i < totalChunks; i++) {
-          const chunk: AttachmentChunkMessage = { _t: 'attachment_chunk', attachmentId: att.attachmentId, idx: i, data: media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE) };
-          frames.push({ tag: 'attachment_chunk', payload: JSON.stringify(chunk) });
-        }
+        const frames: NestFrame[] = [{ tag, payload: await startJson() }];
+        for (let i = 0; i < totalChunks; i++) frames.push({ tag: 'attachment_chunk', payload: JSON.stringify(chunkOf(i)) });
         return frames;
       }, async () => (media ? {
-        first: await startFrame(),
-        chunks: { tag: 'attachment_chunk', base: { _t: 'attachment_chunk', attachmentId: att.attachmentId }, cut: 'text', unit: CHUNK_SIZE },
+        first: { tag, payload: await startJson() },
+        chunks: { tag: 'attachment_chunk', base: { _t: 'attachment_chunk', attachmentId: att.attachmentId }, cut: 'text', unit },
         blob: new Blob([media]),
-      } : null));
-    }
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const CHUNK_SIZE = 14_000;
-      const media = att.dataUrl ?? '';
-      const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
-      if (totalChunks <= 0) return false;
-      const start: AttachmentStartMessage = { _t: 'attachment_start', senderDeviceId: att.senderDeviceId, attachmentId: att.attachmentId, mime: att.mime, groupId: att.groupId, scope: att.scope, totalChunks, ...(ob ? { _ob: ob } : {}) };
-      // 1477: Der Anhang gehört einer Gruppe (`scope !== 'task'`) — dann trägt er
-      // den Konto-Beleg wie jedes andere Gruppen-Paket. Beim Aufgaben-Anhang ist
-      // `groupId` die AUFGABEN-Kennung, dort gibt es keine Gruppe zu belegen.
-      const startJson = att.scope === 'task'
-        ? JSON.stringify(start)
-        : await groupPacketJson(start, att.groupId);
-      c.channel.send(await this.encryptForConn(c, startJson, 'attachment_start'));
-      // Kreis-Anhänge (11.20) — durch die gemeinsame Schleuse (894).
-      const pass = enterTransferGate('kreis', 'send');
-      try {
-        for (let i = 0; i < totalChunks; i++) {
-          const data = media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-          const chunk: AttachmentChunkMessage = { _t: 'attachment_chunk', attachmentId: att.attachmentId, idx: i, data };
-          const chunkEncrypted = await this.encryptForConn(c, JSON.stringify(chunk), 'attachment_chunk');
-          await pass.bytes(chunkEncrypted.length);
-          c.channel.send(chunkEncrypted);
-          await this.awaitSendDrain(c);
+      } : null)),
+      stream: async (line, tag) => {
+        line.channel.send(await this.encryptForConn(line, await startJson(), tag));
+        // Kreis-Anhänge (11.20) — durch die gemeinsame Schleuse (894).
+        const pass = enterTransferGate('kreis', 'send');
+        try {
+          for (let i = 0; i < totalChunks; i++) {
+            const chunkEncrypted = await this.encryptForConn(line, JSON.stringify(chunkOf(i)), 'attachment_chunk');
+            await pass.bytes(chunkEncrypted.length);
+            line.channel.send(chunkEncrypted);
+            await this.awaitSendDrain(line);
+          }
+        } finally {
+          pass.done();
         }
-      } finally {
-        pass.done();
-      }
-      return true;
-    } catch { return false; }
+        return true;
+      },
+    });
   }
 
   /** Sendet eine Taschengeld-Buchung (Ausgabe/Quittung). */
@@ -5508,22 +5464,20 @@ export class P2PManager {
     updatedAt: string,
     chunks: AvatarChunk[],
   ): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    if (this.isBlockedRoom(roomId)) return false;
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      for (const avatarChunk of chunks) {
-        const payload = JSON.stringify({
-          _t: 'profile_share', senderDeviceId, updatedAt, avatarChunk,
-        });
-        const encrypted = await this.encryptForConn(c, payload, 'profile_share');
-        c.channel.send(encrypted);
-        // Sendepuffer nicht überlaufen lassen (gleiche Drosselung wie sendFile).
-        await this.awaitSendDrain(c);
-      }
-      return true;
-    } catch { return false; }
+    // 5984s: the core's row (`send_table.rs`) — as the shared profile: only
+    // over a ready line, never to a peer I blocked (card 4.60), only over the
+    // proven line (886).
+    return this.sendPlain('sendAvatarChunks', roomId, () => '', {
+      stream: async (line, tag) => {
+        for (const avatarChunk of chunks) {
+          const payload = JSON.stringify({ _t: 'profile_share', senderDeviceId, updatedAt, avatarChunk });
+          line.channel.send(await this.encryptForConn(line, payload, tag));
+          // Sendepuffer nicht überlaufen lassen (gleiche Drosselung wie sendFile).
+          await this.awaitSendDrain(line);
+        }
+        return true;
+      },
+    });
   }
 
   // ── Olm/ECDH Verschlüsselungs-Adapter ──────────────────────────────────────
@@ -6773,7 +6727,7 @@ export class P2PManager {
   /**
    * A moment chunk into its buffer; with the last one the whole moment goes to
    * the moment handler. 3005x: own method so the chunk bound is measurable —
-   * a chunk longer than MOMENT_CHUNK_CHARS drops the whole buffer (no sender
+   * a chunk longer than the core's chunk (`moment_rx` CHUNK_CHARS) drops the whole buffer (no sender
    * of ours makes one), an accepted chunk refreshes the idle clock.
    */
   private async absorbMomentChunk(c: Conn, text: string): Promise<void> {

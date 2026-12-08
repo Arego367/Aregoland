@@ -19,9 +19,6 @@ import { circleAct, circleRead } from "@/app/lib/core/circle-core";
 import { isChildAccount } from "@/app/lib/child-lock";
 import type { MomentMediaHoldCause, MomentMediaKind } from "@/app/lib/moment-media";
 
-/** The chunk size of `sendMoment` — the receiver holds every chunk to it (3005x). */
-export const MOMENT_CHUNK_CHARS = 14_000;
-
 /**
  * 1490be: the most a small version may announce and still be taken in by
  * itself. A 640-px JPEG is far below; a head above it is decided like any

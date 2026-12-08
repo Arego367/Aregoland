@@ -29,6 +29,15 @@
 //!   frames, or as one body above the inbox's limit (4220bo, 4353d); a group
 //!   text or file arms the timer only towards a member that receipts group
 //!   content (1758, `groupAck`), a file for 30 s (802, `fileAckMs`);
+//! * **the ways that stream** (5984s): a 1:1 file (`sendFile`) — not refused
+//!   for good, as frames or one body to the Nest without a line, only over
+//!   the proven line, its timer only when chunks were left to send and the
+//!   peer receipts files (`fileAck`, 802, 879); a moment (`sendMoment`) and
+//!   a circle attachment (`sendAttachment`, nothing to send, nothing goes)
+//!   likewise, cut into chunks of the core's size (`chunk`, 3005x); which
+//!   form of a moment's medium goes and from which chunk (`momentPlan`,
+//!   1490be, 4220i); an avatar's segments like the shared profile
+//!   (`sendAvatarChunks`, 69b, card 4.60);
 //!
 //! The line, the Nest hand-off, the block lookup, the sealing and the
 //! payloads stay on the web; the core says which checks run in which order.
@@ -118,6 +127,16 @@ const GROUP: &[&str] = &["block", "nest", "closed"];
 /// 5984r: a group file to one member (4220bo): not refused by them for good, no block, as frames to the Nest without a line, only over the proven line.
 const GROUP_FILE: &[&str] = &["refused", "block", "nestFrames", "closed"];
 
+/// 5984s: a 1:1 file (2943, 4220bo, 886): not refused for good, as frames to the Nest without a line, only over the proven line.
+const FILE: &[&str] = &["refused", "nestFrames", "closed"];
+/// 5984s: a moment (4220bo, 886): as frames to the Nest without a line, only over the proven line.
+const MEDIA: &[&str] = &["nestFrames", "closed"];
+/// 5984s: a circle attachment (11.20): as a moment, and an empty one goes nowhere on the line.
+const ATTACHMENT: &[&str] = &["nestFrames", "closed", "items"];
+
+/// 3005x: an attachment's chunk (characters of its data URL), as a moment's (`moment_rx::CHUNK_CHARS`).
+pub const ATTACHMENT_CHUNK_CHARS: usize = 14_000;
+
 /// 448ag: how long a sent 1:1 text waits for its receipt before the peer counts as gone (ms).
 pub const ACK_MS: u64 = 6_000;
 /// 802 (4.77): a file's receipt waits longer — the receiver puts a large file together first (ms).
@@ -125,7 +144,7 @@ pub const FILE_ACK_MS: u64 = 30_000;
 
 /// What follows a sent packet: the receipt timer (448ag) or the Welcome's Nest order dropped (4354m).
 /// 5984r: a group text or file arms it only towards a member that receipts group content (1758).
-const AFTER: &[(&str, &str)] = &[("send", "ack"), ("sendMlsWelcome", "welcome"), ("sendGroupText", "groupAck"), ("sendGroupFile", "groupFileAck")];
+const AFTER: &[(&str, &str)] = &[("send", "ack"), ("sendMlsWelcome", "welcome"), ("sendGroupText", "groupAck"), ("sendGroupFile", "groupFileAck"), ("sendFile", "fileAck")];
 
 /// Every plain way: its checks in order and its seal tag.
 const ROWS: &[(&str, &[&str], &str)] = &[
@@ -195,9 +214,23 @@ const ROWS: &[(&str, &[&str], &str)] = &[
     ("sendGroupText", GROUP, "untagged:group-message"),
     ("sendGroupEvent", GROUP, "group_event"),
     ("sendGroupFile", GROUP_FILE, "file:group"),
+    ("sendFile", FILE, "file"),
+    ("sendMoment", MEDIA, "moment_start"),
+    ("sendAttachment", ATTACHMENT, "attachment_start"),
+    ("sendAvatarChunks", SHARE, "profile_share"),
 ];
 
-/// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs" | "fileAckMs", "way": "…"}}` (`arm` also `id`, `room`, for a group way `groupAck`).
+/// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs" | "fileAckMs" | "chunk" | "momentPlan", "way": "…"}}` (`arm` also `id`, `room`,
+/// for a group way `groupAck`, for a file `delivery` and `rest`; `momentPlan` takes `small`, `capable`, `from`, `total`).
+/// An optional yes/no; any other value is an error.
+fn opt_bool(m: &mut Members, key: &str) -> Result<Option<bool>, CoreError> {
+    match m.opt_value(key).map_err(bad)? {
+        None => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(b)),
+        Some(_) => Err(bad(format!("`{key}` is not a yes/no"))),
+    }
+}
+
 pub fn query(v: &Value) -> Result<Value, CoreError> {
     let (q, mut m) = Members::tagged(v.clone(), "q", "send table question").map_err(bad)?;
     let out = match q.as_str() {
@@ -226,11 +259,9 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
             let way = m.string("way").map_err(bad)?;
             let id = m.bool("id").map_err(bad)?;
             let room = m.string("room").map_err(bad)?;
-            let group_ack = match m.opt_value("groupAck").map_err(bad)? {
-                None => None,
-                Some(Value::Bool(b)) => Some(b),
-                Some(_) => return Err(bad("`groupAck` is not a yes/no".into())),
-            };
+            let group_ack = opt_bool(&mut m, "groupAck")?;
+            let delivery = opt_bool(&mut m, "delivery")?;
+            let rest = opt_bool(&mut m, "rest")?;
             match AFTER.iter().find(|(w, _)| *w == way).map(|(_, a)| *a) {
                 Some("ack") => {
                     if id && room.contains(':') { json!(ACK_MS) } else { Value::Null }
@@ -243,8 +274,40 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
                         (true, _) => json!(FILE_ACK_MS),
                     }
                 }
+                // 5984s (802, 879): a 1:1 file only on a pair room, towards a peer that
+                // receipts files, and only when chunks were left to send — a receiver
+                // that had it all receipted already, the timer would run into nothing.
+                Some("fileAck") => {
+                    let (Some(delivery), Some(rest)) = (delivery, rest) else {
+                        return Err(bad(format!("`{way}` asks whether the peer receipts files and whether chunks were left")));
+                    };
+                    if id && room.contains(':') && delivery && rest { json!(FILE_ACK_MS) } else { Value::Null }
+                }
                 _ => Value::Null,
             }
+        }
+        // 3005x: the chunk a streamed way cuts its medium into (characters).
+        "chunk" => {
+            let way = m.string("way").map_err(bad)?;
+            match way.as_str() {
+                "sendMoment" => json!(super::moment_rx::CHUNK_CHARS),
+                "sendAttachment" => json!(ATTACHMENT_CHUNK_CHARS),
+                other => return Err(bad(format!("`{other}` cuts no chunks"))),
+            }
+        }
+        // 1490be: the small form only when one was made and the peer reads it;
+        // 4220i: an ask's start chunk only for the original, inside the medium.
+        "momentPlan" => {
+            let small = m.bool("small").map_err(bad)?;
+            let capable = m.bool("capable").map_err(bad)?;
+            let total = m.number("total").map_err(bad)?;
+            let from = m.opt_value("from").map_err(bad)?;
+            let use_small = small && capable;
+            let first = match from.as_ref().and_then(Value::as_f64) {
+                Some(f) if !use_small && f.fract() == 0.0 && f > 0.0 && f < total && f <= 9_007_199_254_740_991.0 => f as u64,
+                _ => 0,
+            };
+            json!({ "small": use_small, "first": first })
         }
         "ackMs" => json!(ACK_MS),
         "fileAckMs" => json!(FILE_ACK_MS),
