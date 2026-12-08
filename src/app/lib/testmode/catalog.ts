@@ -8434,7 +8434,7 @@ const startAfterRestart = scenarioOf({
     const startBefore = savedStartScreen();
     try {
       await ctx.step('mark', async () => {
-        rememberScreen({ screen: 'menschen', returnTo: 'dashboard' });
+        rememberScreen({ screen: 'menschen' });
         let mark: string | null = null;
         try { mark = sessionStorage.getItem(RUN_MARK_KEY); } catch { /* no sessionStorage: no mark */ }
         if (!mark) throw new Error('no run mark in sessionStorage — the place could never come back after a reload');

@@ -174,12 +174,6 @@ export function rememberScreen(input: {
   chat?: ChatSpot | null;
   groupId?: string | null;
   trail?: readonly TrailStop<string>[];
-  /**
-   * @deprecated 6050e: not read any more — the way back is `trail`. Still
-   * accepted only because the test-mode catalog passes it (file held in the
-   * land queue); dropped with step 6050g.
-   */
-  returnTo?: string;
 }): void {
   if (!isRestorableScreen(input.screen)) {
     forgetSpot();
