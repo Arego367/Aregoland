@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, ensureTestgeraeteResultTable, storeResult, readResult, readResultSections, resultsAfter, RESULTS_KEPT_MS, listTombstones, roleInUse, ROLE_IN_USE_MS, createTestgeraeteRoutes } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, answerAuftrag, splitOrder, ensureTestgeraeteResultTable, storeResult, readResult, readResultSections, resultsAfter, RESULTS_KEPT_MS, listTombstones, roleInUse, ROLE_IN_USE_MS, createTestgeraeteRoutes } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -168,6 +168,26 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(setAuftrag(db, { role: 'chef', scenario: 'house.call', action: 'start', now: 1 }).error, 'unknown_role', 'unknown role');
     eq(setAuftrag(db, { role: 'kind', scenario: "x'; DROP", action: 'start', now: 1 }).error, 'bad_scenario', 'junk scenario');
     eq(setAuftrag(db, { role: 'kind', scenario: 'house.call', action: 'weg', now: 1 }).error, 'bad_action', 'junk action');
+  });
+  await check('5794i: an order carries an argument in, the device answers once, ending returns the answer and forgets both', async () => {
+    ensureTestgeraeteAuftragTable(db);
+    db.run('DELETE FROM testgeraete_auftrag');
+    eq(splitOrder('house.testhaus-pair.abcd23efgh45'), { scenario: 'house.testhaus-pair', arg: 'abcd23efgh45' }, 'split');
+    eq(splitOrder('house.call'), { scenario: 'house.call', arg: null }, 'no argument');
+    eq(splitOrder('house.call.A B'), null, 'an argument only of a-z0-9-');
+    eq(setAuftrag(db, { role: 'chrome-laptop', scenario: 'house.testhaus-pair.abcd23efgh45', action: 'start', now: 100 }).ok, true, 'start with argument');
+    eq(auftragOf(db, 'chrome-laptop'), { scenario: 'house.testhaus-pair', at: 100, endedAt: null, arg: 'abcd23efgh45' }, 'the device reads it');
+    eq(answerAuftrag(db, { role: 'chrome-laptop', at: 99, text: 'K7M2 XQ4P' }).error, 'no_open_order', 'an answer to another order');
+    eq(answerAuftrag(db, { role: 'chrome-laptop', at: 100, text: "x'; DROP" }).error, 'bad_answer', 'junk answer');
+    eq(answerAuftrag(db, { role: 'kind', at: 100, text: 'K7M2' }).error, 'no_open_order', 'another role');
+    eq(answerAuftrag(db, { role: 'chrome-laptop', at: 100, text: 'K7M2 XQ4P' }).ok, true, 'answer');
+    eq(answerAuftrag(db, { role: 'chrome-laptop', at: 100, text: 'ZZZZ' }).error, 'answered', 'once');
+    eq(setAuftrag(db, { role: 'chrome-laptop', scenario: 'house.testhaus-pair', action: 'ende', now: 200 }), { ok: true, ended: true, answer: 'K7M2 XQ4P' }, 'ending returns it (named without the argument)');
+    eq(auftragOf(db, 'chrome-laptop'), { scenario: 'house.testhaus-pair', at: 100, endedAt: 200 }, 'argument forgotten');
+    const kept = db.exec("SELECT arg, antwort FROM testgeraete_auftrag WHERE role = 'chrome-laptop'")[0]?.values[0];
+    eq(kept, [null, null], 'nothing kept');
+    eq(answerAuftrag(db, { role: 'chrome-laptop', at: 100, text: 'K7M2' }).error, 'no_open_order', 'no answer after the end');
+    db.run('DELETE FROM testgeraete_auftrag');
   });
   await check('4114af: a role is in use while its device works, idle after 20 min, and an old holder\'s results do not count', async () => {
     ensureTestgeraeteResultTable(db);
@@ -385,6 +405,18 @@ try {
     eq((await fetch(`${dev.base}/testgeraete/auftrag`, { headers: { 'x-session-token': tokens[other.id] } })).status, 403, 'no role');
     const r = await (await fetch(`${dev.base}/testgeraete/auftrag`, { headers: { 'x-session-token': tokens[role.id] } })).json();
     eq([r.auftrag?.scenario, r.auftrag?.endedAt], ['house.call-questions', null], 'read');
+  });
+  await check('5794i: only the role\'s proven account answers its order', async () => {
+    const w = await post('/admin/testgeraete/auftrag', { role: 'kind', scenario: 'house.call-questions.abc234', action: 'start' }, { Authorization: `Bearer ${ADMIN}` });
+    eq(w.status, 200, 'order with argument');
+    const r = await (await fetch(`${dev.base}/testgeraete/auftrag`, { headers: { 'x-session-token': tokens[role.id] } })).json();
+    eq([r.auftrag?.scenario, r.auftrag?.arg], ['house.call-questions', 'abc234'], 'read with argument');
+    eq((await post('/testgeraete/auftrag/antwort', { at: r.auftrag.at, text: 'K7M2' })).status, 401, 'no account');
+    eq((await post('/testgeraete/auftrag/antwort', { at: r.auftrag.at, text: 'K7M2' }, { 'x-session-token': tokens[other.id] })).status, 403, 'no role');
+    eq((await post('/testgeraete/auftrag/antwort', { at: r.auftrag.at, text: 'K7M2' }, { 'x-session-token': tokens[role.id] })).status, 200, 'answered');
+    eq((await post('/testgeraete/auftrag/antwort', { at: r.auftrag.at, text: 'K7M2' }, { 'x-session-token': tokens[role.id] })).status, 409, 'once');
+    const e = await (await post('/admin/testgeraete/auftrag', { role: 'kind', scenario: 'house.call-questions', action: 'ende' }, { Authorization: `Bearer ${ADMIN}` })).json();
+    eq([e.ended, e.answer], [true, 'K7M2'], 'ending returns the answer');
   });
   await check('a taken role is refused to another account (409)', async () => {
     const r = await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'iPhone' }, { 'x-session-token': tokens[other.id] });

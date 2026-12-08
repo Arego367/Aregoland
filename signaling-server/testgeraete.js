@@ -350,8 +350,25 @@ export function listVorrang(db) {
  * cc-action `dev-testauftrag`) and ends it the same way; the role's device
  * reads its order before every scenario and while it holds
  * (src/app/lib/testmode/order.ts). One order per role — a new one replaces it.
+ *
+ * 5794i — an order may carry a short ARGUMENT and get one ANSWER back (the
+ * test node's pairing: Code S goes in, Code A comes out). The argument rides
+ * in the scenario slot after a second dot, `<category>.<name>.<arg>` (the one
+ * form cc-action `dev-testauftrag` lets through, lowercase); it is kept beside
+ * the order and handed to the device. The device posts its answer once
+ * (`POST /testgeraete/auftrag/antwort`); ending the order returns it and
+ * forgets both. Neither ever goes into the log.
  */
 const SCENARIO_ID_RE = /^[a-z]+\.[a-z0-9-]{1,60}$/;
+const ORDER_RE = /^([a-z]+\.[a-z0-9-]{1,60})(?:\.([a-z0-9-]{1,40}))?$/;
+/** The device's answer to an order: short, letters, digits, space and dash. */
+const ORDER_ANSWER_RE = /^[A-Za-z0-9][A-Za-z0-9 -]{0,78}[A-Za-z0-9]$/;
+
+/** `<category>.<name>[.<arg>]` split, or null. */
+export function splitOrder(scenario) {
+  const m = typeof scenario === 'string' ? ORDER_RE.exec(scenario) : null;
+  return m ? { scenario: m[1], arg: m[2] ?? null } : null;
+}
 
 export function ensureTestgeraeteAuftragTable(db) {
   db.run(`
@@ -362,29 +379,46 @@ export function ensureTestgeraeteAuftragTable(db) {
       ended_at  INTEGER
     )
   `);
+  try { db.run(`ALTER TABLE testgeraete_auftrag ADD COLUMN arg TEXT`); } catch {}
+  try { db.run(`ALTER TABLE testgeraete_auftrag ADD COLUMN antwort TEXT`); } catch {}
 }
 
 /** `start` gives `role` a new order for `scenario`; `ende` ends its open order for it. */
 export function setAuftrag(db, { role, scenario, action, now }) {
   if (!isKnownRole(role)) return { ok: false, error: 'unknown_role' };
-  if (typeof scenario !== 'string' || !SCENARIO_ID_RE.test(scenario)) return { ok: false, error: 'bad_scenario' };
+  const order = splitOrder(scenario);
+  if (!order || !SCENARIO_ID_RE.test(order.scenario)) return { ok: false, error: 'bad_scenario' };
   if (action === 'start') {
-    db.run(`INSERT OR REPLACE INTO testgeraete_auftrag (role, scenario, at, ended_at) VALUES (?, ?, ?, NULL)`, [role, scenario, now]);
+    db.run(`INSERT OR REPLACE INTO testgeraete_auftrag (role, scenario, at, ended_at, arg, antwort) VALUES (?, ?, ?, NULL, ?, NULL)`, [role, order.scenario, now, order.arg]);
     return { ok: true, at: now };
   }
   if (action === 'ende') {
     const open = auftragOf(db, role);
-    if (!open || open.scenario !== scenario || open.endedAt !== null) return { ok: true, ended: false };
-    db.run(`UPDATE testgeraete_auftrag SET ended_at = ? WHERE role = ?`, [now, role]);
-    return { ok: true, ended: true };
+    if (!open || open.scenario !== order.scenario || open.endedAt !== null) return { ok: true, ended: false };
+    const [a] = rows(db, `SELECT antwort FROM testgeraete_auftrag WHERE role = ?`, [role]);
+    db.run(`UPDATE testgeraete_auftrag SET ended_at = ?, arg = NULL, antwort = NULL WHERE role = ?`, [now, role]);
+    return a?.[0] ? { ok: true, ended: true, answer: String(a[0]) } : { ok: true, ended: true };
   }
   return { ok: false, error: 'bad_action' };
 }
 
-/** The role's order, or null: `{ scenario, at, endedAt }` (`endedAt` null while open). */
+/** The role's order, or null: `{ scenario, at, endedAt[, arg] }` (`endedAt` null while open; `arg` only when it carries one). */
 export function auftragOf(db, role) {
-  const [r] = rows(db, `SELECT scenario, at, ended_at FROM testgeraete_auftrag WHERE role = ?`, [role]);
-  return r ? { scenario: r[0], at: Number(r[1]), endedAt: r[2] === null ? null : Number(r[2]) } : null;
+  const [r] = rows(db, `SELECT scenario, at, ended_at, arg FROM testgeraete_auftrag WHERE role = ?`, [role]);
+  if (!r) return null;
+  const out = { scenario: r[0], at: Number(r[1]), endedAt: r[2] === null ? null : Number(r[2]) };
+  return r[3] ? { ...out, arg: String(r[3]) } : out;
+}
+
+/** 5794i: the device's one answer to its open order (`at` names which). */
+export function answerAuftrag(db, { role, at, text }) {
+  if (typeof text !== 'string' || !ORDER_ANSWER_RE.test(text)) return { ok: false, error: 'bad_answer' };
+  const open = auftragOf(db, role);
+  if (!open || open.endedAt !== null || open.at !== at) return { ok: false, error: 'no_open_order' };
+  const [a] = rows(db, `SELECT antwort FROM testgeraete_auftrag WHERE role = ?`, [role]);
+  if (a?.[0]) return { ok: false, error: 'answered' };
+  db.run(`UPDATE testgeraete_auftrag SET antwort = ? WHERE role = ?`, [text, role]);
+  return { ok: true };
 }
 
 /**
@@ -903,6 +937,17 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         reply(res, 200, { auftrag: auftragOf(db, holder.role) });
         return true;
       }
+      if (path === '/testgeraete/auftrag/antwort' && req.method === 'POST') {
+        const deviceId = provenCaller(req);
+        if (!deviceId) { reply(res, 401, { error: 'unauthorized' }); return true; }
+        const holder = roleOf(db, alIdOf(deviceId));
+        if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
+        const body = await readJson(req);
+        const r = answerAuftrag(db, { role: holder.role, at: Number(body?.at), text: body?.text });
+        roleLog(`order answer from ${holder.role}: ${r.ok ? 'ok' : r.error}`);
+        reply(res, r.ok ? 200 : 409, r.ok ? { ok: true } : { error: r.error });
+        return true;
+      }
       if (path === '/testgeraete/profile' || path === '/testgeraete/profil' || path === '/testgeraete/profil-loeschen') {
         const deviceId = provenCaller(req);
         if (!deviceId) { reply(res, 401, { error: 'unauthorized' }); return true; }
@@ -1021,7 +1066,8 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (path === '/admin/testgeraete/auftrag') {
           const body = await readJson(req);
           const r = setAuftrag(db, { role: String(body?.role ?? ''), scenario: body?.scenario, action: body?.action, now: now() });
-          roleLog(`order ${String(body?.action ?? '').slice(0, 10)} ${String(body?.scenario ?? '').slice(0, 70)} for ${String(body?.role ?? '').slice(0, 30)}: ${r.ok ? 'ok' : r.error}`);
+          // 5794i: the argument (a pairing code) never goes into the log.
+          roleLog(`order ${String(body?.action ?? '').slice(0, 10)} ${splitOrder(body?.scenario)?.scenario ?? String(body?.scenario ?? '').slice(0, 70)}${splitOrder(body?.scenario)?.arg ? ' (with argument)' : ''} for ${String(body?.role ?? '').slice(0, 30)}: ${r.ok ? 'ok' : r.error}`);
           reply(res, r.ok ? 200 : 400, r.ok ? r : { error: r.error });
           return true;
         }

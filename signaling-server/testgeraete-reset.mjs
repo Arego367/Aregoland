@@ -68,7 +68,8 @@ try {
   } else if (cmd === 'auftrag' && arg && rest[0] && (rest.length === 1 || (rest.length === 2 && rest[1] === 'ende'))) {
     const action = rest[1] === 'ende' ? 'ende' : 'start';
     const r = await ruf('/admin/testgeraete/auftrag', { method: 'POST', body: JSON.stringify({ role: arg, scenario: rest[0], action }) });
-    console.log(`auftrag\t${action === 'start' ? 'gestartet' : r.ended ? 'beendet' : 'war nicht offen'}`);
+    // 5794i: ending prints the device's answer, if it gave one (the test node's Code A).
+    console.log(`auftrag\t${action === 'start' ? 'gestartet' : r.ended ? 'beendet' : 'war nicht offen'}${r.answer ? `\tantwort=${r.answer}` : ''}`);
   } else if (cmd === 'grabsteine' && (arg === undefined || /^\d+$/.test(arg))) {
     const { tombstones } = await ruf(`/admin/testgeraete/grabsteine?n=${arg ?? 30}`, { method: 'GET' });
     for (const t of tombstones) console.log(`${t.deletedAt ?? '-'}\t${t.reason ?? '-'}\t${t.role ?? '-'}`);

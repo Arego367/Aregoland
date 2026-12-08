@@ -82,7 +82,7 @@ ok("the order goes first, once — after the camera lease wait (5365l) if one st
   /const ordered = orderedScenario\(order, all, lastRunAt\);\s*if \(order && ordered\) \{\s*(?:\/\/[^\n]*\n\s*)*(?:if \(!\(await mayRun\(ordered\)\)\) return \[\];\s*)?markOrderTaken\(order\);\s*return \[ordered\];/.test(run)
   && !/markOrderTaken\(order\);[\s\S]{0,200}mayRun\(ordered\)/.test(run));
 const cat = read("src/app/lib/testmode/catalog.ts");
-ok("house.call-questions runs on order only, and is in the catalog", /id: 'house\.call-questions',\s*onOrder: true,/.test(cat) && /houseCall,\s*houseCallQuestions,/.test(cat));
+ok("house.call-questions runs on order only, and is in the catalog", /id: 'house\.call-questions',\s*onOrder: true,/.test(cat) && /\n  houseCallQuestions,\n/.test(cat));
 ok("its row stands in the core's table", /row\("house\.call-questions", "house"/.test(read("core/src/testmode/table.rs")));
 ok("it ends on the tester's word", /if \(startedOn && !orderStands\(await fetchOrder\(\), startedOn\)\) return;/.test(cat));
 ok("3964t: the child counts as in when the founder's app took it in by itself (3329az) — not only via a pending request",

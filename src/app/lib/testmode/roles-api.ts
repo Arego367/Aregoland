@@ -186,6 +186,8 @@ export interface TestOrder {
   at: number;
   /** When the tester ended it; null while it stands. */
   endedAt: number | null;
+  /** 5794i: the order's argument (`<category>.<name>.<arg>`, a-z0-9-), when it carries one. */
+  arg?: string;
 }
 
 /** 3964: this role's order; null when it has none, undefined when the server did not say. */
@@ -196,10 +198,20 @@ export async function fetchOrder(): Promise<TestOrder | null | undefined> {
     const o = ((await res.json()) as { auftrag?: unknown }).auftrag as Partial<TestOrder> | null | undefined;
     if (!o) return null;
     if (typeof o.scenario !== 'string' || typeof o.at !== 'number') return undefined;
-    return { scenario: o.scenario, at: o.at, endedAt: typeof o.endedAt === 'number' ? o.endedAt : null };
+    return { scenario: o.scenario, at: o.at, endedAt: typeof o.endedAt === 'number' ? o.endedAt : null, ...(typeof o.arg === 'string' ? { arg: o.arg } : {}) };
   } catch {
     return undefined;
   }
+}
+
+/**
+ * 5794i: this device's one answer to its open order `at` (letters, digits,
+ * space and dash, at most 80) — the tester reads it when ending the order
+ * (`dev-testauftrag … ende`). True when the server kept it.
+ */
+export async function answerOrder(at: number, text: string): Promise<boolean> {
+  const res = await roleFetch('/testgeraete/auftrag/antwort', { method: 'POST', body: JSON.stringify({ at, text }) });
+  return !!res?.ok;
 }
 
 /**
