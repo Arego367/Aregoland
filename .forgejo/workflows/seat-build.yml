@@ -38,7 +38,7 @@ on:
         required: true
         type: string
       kinds:
-        description: 'comma list of rust, android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm, wasm-write, bindings'
+        description: 'comma list of rust, android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm-write, bindings'
         required: true
         type: string
 

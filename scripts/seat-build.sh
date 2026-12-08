@@ -22,10 +22,6 @@
 #                      the unsigned test identity, and the Store package when
 #                      desktop/msix/identity.env holds Partner Center's identity
 #             linux    the AppImage
-#             wasm     the core (core/): its cargo tests with the attack tests
-#                      (3640a), then rebuilt as WebAssembly and compared byte
-#                      for byte with the copy the web app commits (3534c) —
-#                      scripts/core-check.sh; no web bundle needed
 #             wasm-write
 #                      the core's modules REBUILT on this commit
 #                      (scripts/core-wasm.sh, write mode) and packed as
@@ -134,12 +130,6 @@ web() {
 	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile && pnpm exec vite build --outDir dist --emptyOutDir )
 }
 
-kind_wasm() {
-	# The core's tests and its byte proof — the same script the land gate
-	# runs on a candidate that touches the core (4094).
-	"$REPO_ROOT/scripts/core-check.sh"
-}
-
 kind_bindings() {
 	# 4476c — first the bindings as this commit's core generates them, packed
 	# and published green or red: a seat has no cargo, so this zip is how a
@@ -154,7 +144,7 @@ kind_bindings() {
 kind_wasm_write() {
 	# 4167 — the modules rebuilt on this tree, then every file core-wasm.sh
 	# writes into one flat zip (stored, nothing compressed: CC reads it itself).
-	# wasm-bindgen-cli at the crate's version, in our own cargo home — as core-check.sh does.
+	# wasm-bindgen-cli at the crate's version, in our own cargo home.
 	export PATH="$CARGO_HOME/bin:$PATH"
 	local want
 	want="$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' "$REPO_ROOT/core/Cargo.toml")"
@@ -337,15 +327,15 @@ kind_linux_test() {
 }
 
 export OUT SHORT REPO_ROOT TAURI_DIR ohne_updater
-export -f log ablegen kind_rust kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm kind_wasm_write kind_bindings
+export -f log ablegen kind_rust kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm_write kind_bindings
 
 # ── run them ─────────────────────────────────────────────────────────────
 declare -A gewollt=()
 IFS=',' read -r -a liste <<<"$KINDS"
 for k in "${liste[@]}"; do
 	case "$k" in
-		rust | android | android-test | android-native | shell | windows | windows-test | msix | linux | linux-test | wasm | wasm-write | bindings) gewollt[$k]=1 ;;
-		*) log "unknown kind '$k' (rust, android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm, wasm-write, bindings)"; log "RESULT red"; exit 2 ;;
+		rust | android | android-test | android-native | shell | windows | windows-test | msix | linux | linux-test | wasm-write | bindings) gewollt[$k]=1 ;;
+		*) log "unknown kind '$k' (rust, android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm-write, bindings)"; log "RESULT red"; exit 2 ;;
 	esac
 done
 
@@ -375,7 +365,7 @@ if [[ -n "${gewollt[rust]:-}${gewollt[android]:-}${gewollt[android-test]:-}${gew
 	fi
 fi
 
-for k in rust android android-test android-native shell windows windows-test msix linux linux-test wasm wasm-write bindings; do
+for k in rust android android-test android-native shell windows windows-test msix linux linux-test wasm-write bindings; do
 	[ -n "${gewollt[$k]:-}" ] || continue
 	t=$SECONDS
 	log "$k: building…"
