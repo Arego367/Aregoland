@@ -25,114 +25,10 @@ schritt() { echo "[build-start] $*"; }
 # server, and a shared fixed log name would show the other run's tail.
 DATEN=$(mktemp -d "${TMPDIR:-/tmp}/build-start-XXXXXX") || exit 2
 
-# 5900 — a button label never runs past its button (card 0.1.7). The
-# building block lets a squeezed label wrap; a `whitespace-nowrap` on a call
-# site or back in `buttonClasses` brings back the overflow of 5356ce at every
-# shared row of `flex-1` buttons at once. Static, on the syntax tree, ~1 s.
-schritt "guard: button labels wrap (scripts/check-button-wrap.mjs)"
-if ! node scripts/check-button-wrap.mjs > "$DATEN/button-wrap.log" 2>&1; then
-  cat "$DATEN/button-wrap.log"
-  schritt "RED — a button label can overflow its button again."
-  rm -rf -- "${DATEN:?}"
-  exit 1
-fi
-
-# 6005 — no early-quitting reader right of a pipe in a shell script
-# (`| grep -q`, `| head`): under pipefail the writer gets SIGPIPE (141) and a
-# hit reads as a miss, about 1 in 1500 runs. The guard stood only in
-# core-flows-gate.sh Phase 0 and ran nowhere after 2869; by 6.12 the form was
-# back in 105 lines of 38 scripts. Static text scan over `git ls-files`, ~2 s.
-schritt "guard: no early-quitting reader right of a pipe (tests/rohr-abbruch.sh)"
-if ! timeout -k 10s 120s bash tests/rohr-abbruch.sh > "$DATEN/rohr-abbruch.log" 2>&1; then
-  cat "$DATEN/rohr-abbruch.log"
-  schritt "RED — a shell script quits reading a pipe early; replacement forms at the top of tests/rohr-abbruch.sh."
-  rm -rf -- "${DATEN:?}"
-  exit 1
-fi
-
-# 5969 — an announcement that appears is announced (cards 0.1.13 / 0.1.64).
-# The live-region guard stood only in tests/core-flows-gate.sh Phase 0, which
-# left the landing path with 2869 — and 13 silent announcements landed
-# unseen (CameraViewfinder, cloud pickers, the Nest page …). Static, on the
-# syntax tree, ~7 s. Its ledger half (--ledger) stays in maintenance (2238).
-schritt "guard: announcements stand before their text (tests/live-region-guard.smoke.mjs)"
-if ! node tests/live-region-guard.smoke.mjs > "$DATEN/live-region.log" 2>&1; then
-  cat "$DATEN/live-region.log"
-  schritt "RED — an announcement is mounted together with its text and stays silent."
-  rm -rf -- "${DATEN:?}"
-  exit 1
-fi
-
-# 5972 — no fixed wait as the last barrier before a test writes account data
-# (initFsk() would overwrite it: green alone, red in a full run), in the specs
-# and in the smokes. Both stood only in core-flows-gate.sh Phase 0 and ran
-# nowhere after 2869; the spec guard was red on main from 15.10 to 6.12.
-# Static text scans, < 1 s together. Every other Phase 0 guard runs once a
-# day as a helper routine (scripts/phase0-guards.sh), never before main.
-for guard in tests/fixed-wait-guard.mjs tests/smoke-fixed-wait-guard.mjs; do
-  schritt "guard: no fixed wait before account data ($guard)"
-  if ! node "$guard" > "$DATEN/fixed-wait.log" 2>&1; then
-    cat "$DATEN/fixed-wait.log"
-    schritt "RED — a test bets on the clock before it writes account data."
-    rm -rf -- "${DATEN:?}"
-    exit 1
-  fi
-done
-
-# 6015 — every file a scripts/publish-*-installer.sh lays into the bundle has
-# its nginx location and its probe in the deploy's health check, and no
-# workflow sends a quoted remote script (3533). The smoke stood only in the
-# Phase 1 glob of core-flows-gate.sh, which left the landing path with 2869:
-# nest/nest-version.json (1.11) and nest/install-proxmox (5927k) went in
-# unprobed and it stayed red unseen. Static text scans, < 1 s.
-schritt "guard: published bundle files are probed by the health check (tests/deploy-health-form.smoke.mjs)"
-if ! node tests/deploy-health-form.smoke.mjs > "$DATEN/deploy-health-form.log" 2>&1; then
-  grep -E '^✗' "$DATEN/deploy-health-form.log" || tail -n 30 "$DATEN/deploy-health-form.log"
-  schritt "RED — a published installer file has no nginx location or no probe in .forgejo/scripts/deploy-health.sh."
-  rm -rf -- "${DATEN:?}"
-  exit 1
-fi
-
-# 6068 — every route of signaling-server/server.js has a location in the
-# nginx API snippet. /recovery-copy/* and two house continuations went in
-# without one and answered 404 from outside (every app start logged it).
-# Static text scan, < 1 s.
-schritt "guard: every server route is passed on by nginx (scripts/check-nginx-routes.mjs)"
-if ! node scripts/check-nginx-routes.mjs > "$DATEN/nginx-routes.log" 2>&1; then
-  cat "$DATEN/nginx-routes.log"
-  schritt "RED — a server route has no location in deploy/nginx/snippets/aregoland-api-locations.conf."
-  rm -rf -- "${DATEN:?}"
-  exit 1
-fi
-
-# 6021 — every smoke mutant still applies, or stands in its ledger with one
-# sentence (tests/mutants/dead-mutants.tsv, 4456bi). The smoke stood only in
-# the Phase 1 glob of core-flows-gate.sh, which left the landing path with
-# 2869: nine patches died unseen while their code moved (into the core, or a
-# guard line rewritten) until the daily Phase 1 run (6017b). Here the change
-# that moves the code must re-anchor its mutant. `git apply --check` per
-# patch, ~10 s.
-schritt "guard: every smoke mutant applies or stands in the ledger (tests/mutant-ledger.smoke.mjs)"
-if ! node tests/mutant-ledger.smoke.mjs > "$DATEN/mutant-ledger.log" 2>&1; then
-  grep -E '^(FAIL|  )' "$DATEN/mutant-ledger.log" || tail -n 30 "$DATEN/mutant-ledger.log"
-  schritt "RED — a mutant under tests/mutants/tests/ no longer applies: re-anchor it where its code moved, or list it in tests/mutants/dead-mutants.tsv with one sentence."
-  rm -rf -- "${DATEN:?}"
-  exit 1
-fi
-
-# 6002 — no lint error lands. `pnpm lint --quiet` ran only in core-flows-gate.sh
-# Phase 0 and left the landing path with 2869; main gathered 316 lint errors
-# unseen until the daily Phase 0 routine (5972d) ran it. Only the files this
-# commit changes (all of them when the lint's own setup changes), a few
-# seconds. The daily routine keeps the full `pnpm lint --quiet`.
-schritt "guard: eslint on the changed files (scripts/lint-changed.sh)"
-if ! timeout -k 10s 300s bash scripts/lint-changed.sh > "$DATEN/lint.log" 2>&1; then
-  tail -n 60 "$DATEN/lint.log"
-  schritt "RED — eslint finds an error in what this change touches."
-  rm -rf -- "${DATEN:?}"
-  exit 1
-fi
-tail -n 1 "$DATEN/lint.log" | sed 's/^/[build-start] /'
+# 6091 — no check scripts here (Aras, Q1444): the guards that stood in this
+# place (button wrap, pipe reader, live region, fixed wait, health form, nginx
+# routes, mutant ledger, eslint) are gone. Whether a change works, the test
+# devices check (Vision Regel 73).
 
 # 5676 — its own budget INSIDE the gate's 1200 s. The gate's outer timeout
 # killed the whole run and said only "something hung" (run 21629): the build
@@ -142,7 +38,7 @@ tail -n 1 "$DATEN/lint.log" | sed 's/^/[build-start] /'
 # server start) and, when it runs over, the log's tail is printed with exit 124,
 # so the gate's "NOT a red build" line still holds and names the stage.
 BUILD_BUDGET="${BUILD_BUDGET:-1000}"
-schritt "build: pnpm build (generate, delete-confirm check, native-shared check, tsc --noEmit, vite build; budget ${BUILD_BUDGET} s)"
+schritt "build: pnpm build (generate, tsc --noEmit, vite build; budget ${BUILD_BUDGET} s)"
 rc=0
 timeout -k 20s "${BUILD_BUDGET}s" pnpm build > "$DATEN/build.log" 2>&1 || rc=$?
 if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
