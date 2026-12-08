@@ -16,9 +16,10 @@ import {
   connectStaggerDelayMs,
   preferRooms,
   staggerConnects,
-  CONNECT_STAGGER_STEP_MS,
-  CONNECT_STAGGER_WINDOW_MS,
+  staggerNumbers,
 } from "../src/app/lib/connect-stagger.ts";
+
+const { stepMs: CONNECT_STAGGER_STEP_MS, windowMs: CONNECT_STAGGER_WINDOW_MS } = staggerNumbers();
 
 let failed = 0;
 const ok = (cond, label, detail = "") => {

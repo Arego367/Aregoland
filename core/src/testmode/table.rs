@@ -320,6 +320,8 @@ pub const SCENARIOS: &[Row] = &[
     // 6008h: a member continues under another own identity, made-up house in memory — statement, re-key, founder start (6.137). Nothing is stored or sent.
     row("house.member-continue", "house", &[], &["6.137"], &["statement", "rekey", "founder"], None),
     row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),
+    // 5984ba: outbox-first — the text sits in its queue until the partner's receipt clears it, queue and send history both (4.77).
+    row("chat.receipt-queue", "chat", &["partner"], &["4.77"], &["partner", "send", "receipt", "cleared"], None),
     row("chat.read-mark", "chat", &["partner"], &["4.129"], &["partner", "answer", "read", "mark"], None),
     // 4892ag: the background fetch on one device — sign rule, wake-up to the page, Nest mail on a message wake-up (4.132, 0.1.68).
     row("chat.background-fetch", "chat", &[], &["4.132", "0.1.68"], &["sign", "wake", "nest"], None),

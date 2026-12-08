@@ -48,7 +48,8 @@ if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcry
 
 const G = await import("../src/app/lib/menschen-group-members.ts");
 const { groupMemberRoomIds } = await import("../src/app/lib/group-member-rooms.ts");
-const { staggerConnects, CONNECT_STAGGER_WINDOW_MS } = await import("../src/app/lib/connect-stagger.ts");
+const { staggerConnects, staggerNumbers } = await import("../src/app/lib/connect-stagger.ts");
+const CONNECT_STAGGER_WINDOW_MS = staggerNumbers().windowMs;
 
 let failed = 0;
 const ok = (cond, msg) => { if (cond) console.log(`ok: ${msg}`); else { failed++; console.error(`FAIL: ${msg}`); } };

@@ -53,7 +53,7 @@ import {
 import { retireHeldGroupInvitation, heldGroupInvitation } from "@/app/lib/group-guardian-admission";
 import { admitIfGroupMessageFromInvitingGuardian, admitIfInvitedByGuardian, drainHeldGroupInvitations, parkGroupInvitation } from "@/app/lib/group-invitation-apply";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
-import { staggerConnects, preferRooms, CONNECT_STAGGER_WINDOW_MS, type ConnectStagger } from "@/app/lib/connect-stagger";
+import { staggerConnects, preferRooms, staggerNumbers, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { evaluateGroupFounderBinding, founderProofOnlyStampAhead } from "@/app/lib/group-founder-binding";
 import { adoptOwnerHandover } from "@/app/lib/group-ownership";
@@ -2471,7 +2471,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       minGapMs: MESSAGE_WAKEUP_THROTTLE_MS,
       // The stagger has asked the room to join by then, and the server's answer
       // to the join says whether the other side is there.
-      firstLookMs: CONNECT_STAGGER_WINDOW_MS + 2_000,
+      firstLookMs: staggerNumbers().windowMs + 2_000,
       setTimer: (fn, ms) => setTimeout(() => { void fn(); }, ms),
       clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
       // 3536c: the count survives an app start (a wake that starts a killed app).

@@ -27001,6 +27001,13 @@
             "st": "nicht"
           },
           {
+            "id": "chat.receipt-queue",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "chat.read-mark",
             "needs": [
               "partner"
@@ -28113,6 +28120,13 @@
             "st": "nicht"
           },
           {
+            "id": "chat.receipt-queue",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "chat.read-mark",
             "needs": [
               "partner"
@@ -28355,6 +28369,12 @@
           },
           {
             "id": "chat.text",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "chat.receipt-queue",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -29445,6 +29465,12 @@
             "t": 900
           },
           {
+            "id": "chat.receipt-queue",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "chat.read-mark",
             "s": "4.*",
             "st": "vorn",
@@ -30529,6 +30555,12 @@
           },
           {
             "id": "chat.text",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "chat.receipt-queue",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31989,6 +32021,7 @@
           "connection.column-frame",
           "connection.module-gear",
           "chat.text",
+          "chat.receipt-queue",
           "chat.read-mark",
           "chat.background-fetch",
           "chat.incoming-transfer",
@@ -32224,6 +32257,7 @@
           "connection.column-frame",
           "connection.module-gear",
           "chat.text",
+          "chat.receipt-queue",
           "chat.read-mark",
           "chat.background-fetch",
           "chat.incoming-transfer",
@@ -32472,6 +32506,7 @@
           "connection.column-frame",
           "connection.module-gear",
           "chat.text",
+          "chat.receipt-queue",
           "chat.read-mark",
           "chat.background-fetch",
           "chat.incoming-transfer",
@@ -36216,6 +36251,22 @@
         "partner",
         "send",
         "receipt"
+      ]
+    },
+    {
+      "category": "chat",
+      "id": "chat.receipt-queue",
+      "needs": [
+        "partner"
+      ],
+      "sections": [
+        "4.77"
+      ],
+      "steps": [
+        "partner",
+        "send",
+        "receipt",
+        "cleared"
       ]
     },
     {

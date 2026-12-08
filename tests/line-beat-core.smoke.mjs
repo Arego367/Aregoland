@@ -66,7 +66,7 @@ const names = lineAsk({ q: "names" });
 
 ok(same(names.reconnect, { baseMs: plan.WIEDERVERBINDEN_BASIS_MS, capMs: plan.WIEDERVERBINDEN_DECKEL_MS, stableMs: plan.WIEDERVERBINDEN_STABIL_MS }),
   `L1 the reconnect names are the core's (${JSON.stringify(names.reconnect)})`);
-ok(same(names.stagger, { stepMs: stagger.CONNECT_STAGGER_STEP_MS, windowMs: stagger.CONNECT_STAGGER_WINDOW_MS }),
+ok(same(names.stagger, stagger.staggerNumbers()),
   `L2 the stagger names are the core's (${JSON.stringify(names.stagger)})`);
 ok(same(names.renegotiate, {
   ...ladder.renegotiateNumbers(), delaysMs: [...ladder.renegotiateNumbers().delaysMs],

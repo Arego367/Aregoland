@@ -26,13 +26,26 @@
  *
  * Auf dem Kern (4454b): die Regel — Verzug, Reihenfolge, Doppelte — rechnet
  * card 0's part `line` (`core/src/cards/app/line.rs`, card 0 0.134.8); hier
- * bleiben die Zeitgeber und der Aufruf je Raum. Die beiden Namen gleichen den
- * Zahlen des Kerns (`tests/line-beat-core.smoke.mjs`).
+ * bleiben die Zeitgeber und der Aufruf je Raum. Schritt und Fenster sind die
+ * Zahlen des Kerns ({@link staggerNumbers}, `line` `names`) — keine Web-Kopie
+ * mehr (5984au).
  */
 import { lineAsk } from "@/app/lib/core/line-core";
 
-export const CONNECT_STAGGER_STEP_MS = 150;
-export const CONNECT_STAGGER_WINDOW_MS = 2_500;
+/** 5984au: the stagger's numbers — the core's (`line.rs`, `names`), asked once. */
+export interface StaggerNumbers {
+  /** Abstand zwischen zwei Räumen (150 ms). */
+  stepMs: number;
+  /** Der letzte Raum spätestens nach diesem Fenster (2,5 s). */
+  windowMs: number;
+}
+
+let numbersKnown: StaggerNumbers | null = null;
+
+/** The stagger's step and window, read from the core — no web copy (5984au). */
+export function staggerNumbers(): StaggerNumbers {
+  return (numbersKnown ??= lineAsk<{ stagger: StaggerNumbers }>({ q: "names" }).stagger);
+}
 
 /** Verzug für den `index`-ten von `total` Räumen (0 = sofort). */
 export function connectStaggerDelayMs(index: number, total: number): number {

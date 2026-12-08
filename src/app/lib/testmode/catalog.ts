@@ -205,7 +205,7 @@ import { NEW_CONTACT_CATEGORIES, PROFILE_VIS_FIELDS, isFieldVisibleTo, loadPriva
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
 import { eudiSandboxReady, readEudiSandboxStatus, startEudiSandbox } from '@/app/lib/eudi-sandbox';
 import { FSK_LEVELS, fskLevelAllowed, fskLevelsFloor, isOnboardingDone, loadFsk, type SpaceFskLevel } from '@/app/auth/fsk';
-import { chatPeerId, clearChatUnread, getGroupUnread, loadPersistedChats, loadHistory, type StoredMessage } from '@/app/lib/chats';
+import { chatPeerId, clearChatUnread, getGroupUnread, loadPendingMessages, loadPersistedChats, loadHistory, type StoredMessage } from '@/app/lib/chats';
 import { openCallbacks, unansweredLastCallId } from '@/app/lib/callback-request';
 import { bootTimes, nextScreenTime } from '@/app/lib/load-times';
 import { testNavigator, type TestScreen } from '@/app/lib/testmode/navigator';
@@ -360,6 +360,7 @@ import { isKreisNewsArea, kreisNewsKeys, noteKreisNews, takeKreisNews } from '@/
 import { circleQueueLive, circleQueueLiveRooms, pollReceipts } from '@/app/lib/circle-receipt-queues';
 import { stampReceipt } from '@/app/lib/circle-receipts';
 import { readChatSendingStates, readCircleGroupStates } from '@/app/lib/sending-read';
+import { buildContactDelta } from '@/app/lib/contact-delivery';
 import { sendingSignOf } from '@/app/components/SendingSign';
 import type { SendingState } from '@/app/lib/sending-state';
 import { lastNestWakeTake, lastWakeDelivery } from '@/app/lib/wake-marks';
@@ -514,6 +515,48 @@ const chatText = scenarioOf({
         await new Promise((r) => setTimeout(r, 1_000));
       }
       throw new Error(`die Antwort kam, die Quittung nicht (Zustand ${state ?? 'unbekannt'})`);
+    });
+  },
+});
+
+/**
+ * 5984ba (card 4.77): outbox-first between people. The text is put into its
+ * queue before it goes out, and only the partner's receipt takes it out again
+ * — out of the text queue and out of the send history the „was kam seit X?"
+ * answer reads. Before the receipt the message is either still queued or
+ * already cleared by it, never neither: a delivered state without a receipt
+ * would mean „sent = out", the rule 4.77 replaced.
+ */
+const receiptQueue = scenarioOf({
+  id: 'chat.receipt-queue',
+  timeoutMs: 150_000,
+  async run(ctx) {
+    const p = await ctx.step('partner', () => partnerContact());
+    const nonce = newNonce();
+    const { identity } = getTestBridge();
+    const room = deriveRoomId(identity.deviceId, p.deviceId);
+    const queued = () => loadPendingMessages(room).some((m) => m.msgId === msgId);
+    const inHistory = () => buildContactDelta(room, 0).entries.some((e) => e.kind === 'msg' && e.domKey === msgId);
+    let msgId = '';
+    await ctx.step('send', async () => {
+      msgId = await sendTextWithId(p.deviceId, testText('chat.receipt-queue', nonce));
+      const state = (await readChatSendingStates([msgId])).states.get(msgId) ?? null;
+      if (!queued() && state !== 'delivered') throw new Error(`die Nachricht steht nicht in der Warteschlange (Zustand ${state ?? 'unbekannt'})`);
+    });
+    await ctx.step('receipt', async () => {
+      await waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 120_000, ctx.signal, `${p.role} hat nicht geantwortet`);
+      const until = Date.now() + 20_000;
+      let state: string | null = null;
+      while (Date.now() < until && !ctx.signal.aborted) {
+        state = (await readChatSendingStates([msgId])).states.get(msgId) ?? null;
+        if (state === 'delivered') return;
+        await new Promise((r) => setTimeout(r, 1_000));
+      }
+      throw new Error(`die Antwort kam, die Quittung nicht (Zustand ${state ?? 'unbekannt'})`);
+    });
+    await ctx.step('cleared', async () => {
+      if (queued()) throw new Error('die Quittung kam, die Nachricht steht noch in der Warteschlange');
+      if (inHistory()) throw new Error('die Quittung kam, die Nachricht steht noch in der Sende-Historie');
     });
   },
 });
@@ -15428,6 +15471,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   familySecondGuardian,
   houseMemberContinue,
   chatText,
+  receiptQueue,
   readMark,
   backgroundFetch,
   incomingTransfer,
