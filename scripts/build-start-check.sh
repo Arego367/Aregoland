@@ -93,6 +93,18 @@ if ! node tests/deploy-health-form.smoke.mjs > "$DATEN/deploy-health-form.log" 2
   exit 1
 fi
 
+# 6068 — every route of signaling-server/server.js has a location in the
+# nginx API snippet. /recovery-copy/* and two house continuations went in
+# without one and answered 404 from outside (every app start logged it).
+# Static text scan, < 1 s.
+schritt "guard: every server route is passed on by nginx (scripts/check-nginx-routes.mjs)"
+if ! node scripts/check-nginx-routes.mjs > "$DATEN/nginx-routes.log" 2>&1; then
+  cat "$DATEN/nginx-routes.log"
+  schritt "RED — a server route has no location in deploy/nginx/snippets/aregoland-api-locations.conf."
+  rm -rf -- "${DATEN:?}"
+  exit 1
+fi
+
 # 6021 — every smoke mutant still applies, or stands in its ledger with one
 # sentence (tests/mutants/dead-mutants.tsv, 4456bi). The smoke stood only in
 # the Phase 1 glob of core-flows-gate.sh, which left the landing path with
