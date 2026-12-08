@@ -64,6 +64,14 @@ export const STAND_BACK_TEXT = {
 
 let channel: BroadcastChannel | null = null;
 
+/** 6067: this page stood on the notice before it got the app (read by main.tsx for the start line, 0.136). */
+let waitedForOtherWindow = false;
+
+/** Did this page wait for another window before the app came here (the stand-back notice stood)? */
+export function claimWaited(): boolean {
+  return waitedForOtherWindow;
+}
+
 /** 5681: set while the stand-back notice waits; read by public/boot-watchdog.js. */
 const STAND_BACK_MARK = "data-boot-stand-back";
 
@@ -109,6 +117,7 @@ export function claimAppInstance(answered: () => void = () => {}): Promise<void>
 }
 
 function standBack(locks: LockManager, start: () => void, lost: () => void): void {
+  waitedForOtherWindow = true;
   let running = false;
   const take = (): Promise<void> => {
     running = true;

@@ -1,7 +1,7 @@
 // Real load times on the device (load-times.ts, card 0 App Module 0.136, 4433g).
 //
-// Holds: the start line names paint, vault, core and usable in ms since the
-// page's own start, a point never reached reads „–", and it is written once
+// Holds: the start line names paint, claim, vault, restore, wasm, core and
+// usable in ms since the page's own start, a point never reached reads „–", and it is written once
 // per page; opening a screen writes `screen <name>` with the time since it was
 // asked — the start's own first screen (no ask) writes nothing, a second
 // standing without a new ask writes nothing, and an ask older than the window
@@ -20,6 +20,7 @@ import {
   noteStartVisibility,
   noteVisible,
   bootTimes,
+  noteClaim,
   SCREEN_ASK_WINDOW_MS,
 } from "../src/app/lib/load-times.ts";
 
@@ -38,13 +39,13 @@ const lines = [];
 const write = (ev, detail) => lines.push([ev, detail]);
 finishBoot(write, 1203.2);
 ok(lines.length === 1 && lines[0][0] === "start", "1a the start writes one line „start“", JSON.stringify(lines));
-ok(/vault=412 core=656 usable=1203 ms$/.test(lines[0][1]), "1b vault, core, usable in rounded ms", lines[0][1]);
+ok(/claim=– vault=412 restore=– wasm=– core=656 usable=1203 ms$/.test(lines[0][1]), "1b vault, core, usable in rounded ms (points not marked read „–“)", lines[0][1]);
 ok(/^paint=(–|\d+) /.test(lines[0][1]), "1c paint stands first (or „–“ where the browser does not say)", lines[0][1]);
 finishBoot(write, 5000);
 ok(lines.length === 1, "1d a second finish writes nothing — one start per page");
 
 resetLoadTimesForTest();
-ok(bootLine().includes("vault=– core=– usable=–"), "1e points never reached read „–“", bootLine());
+ok(bootLine().includes("claim=– vault=– restore=– wasm=– core=– usable=–"), "1e points never reached read „–“", bootLine());
 
 // 1f — a start that began hidden (5315, diagnose #308: a push wake-up on a
 // locked phone): `start hidden`, led by when it was first seen, every point
@@ -58,14 +59,47 @@ noteVisible(2_500_000); // the first visible moment counts
 const hiddenLines = [];
 finishBoot((ev, detail) => hiddenLines.push([ev, detail]), 2_441_877);
 ok(hiddenLines.length === 1 && hiddenLines[0][0] === "start hidden", "1f a hidden start writes „start hidden“", JSON.stringify(hiddenLines));
-ok(/^visible=2440000 paint=(–|\d+) vault=0 core=0 usable=1877 ms$/.test(hiddenLines[0][1]), "1g counted from the first visible moment (usable 1877, not 2441877)", hiddenLines[0][1]);
+ok(/^visible=2440000 paint=(–|\d+) claim=– vault=0 restore=– wasm=– core=0 usable=1877 ms$/.test(hiddenLines[0][1]), "1g counted from the first visible moment (usable 1877, not 2441877)", hiddenLines[0][1]);
 ok(bootTimes().usable === 1877 && bootTimes().vault === 0, "1h the scenario's figures count from it too", JSON.stringify(bootTimes()));
 resetLoadTimesForTest();
 noteStartVisibility(true);
-ok(bootLine() === "visible=– paint=– vault=– core=– usable=– ms" || /^visible=– paint=\d+ /.test(bootLine()), "1i not seen yet reads visible=–", bootLine());
+ok(bootLine() === "visible=– paint=– claim=– vault=– restore=– wasm=– core=– usable=– ms" || /^visible=– paint=\d+ /.test(bootLine()), "1i not seen yet reads visible=–", bootLine());
 resetLoadTimesForTest();
 noteVisible(500);
 finishBoot((ev) => ok(ev === "start", "1j a page that began visible stays „start“"), 600);
+
+// 1k — a start that waited for another window (6067, diagnose #372 Windows:
+// `vault=164028769`): `start waited`, led by when the app came to this page,
+// every point counted from that moment; a plain start notes no wait.
+resetLoadTimesForTest();
+noteClaim(false, 12);
+markBoot("vault", 40);
+markBoot("restore", 55);
+markBoot("wasm", 300);
+markBoot("core", 420);
+const plain = [];
+finishBoot((ev, detail) => plain.push([ev, detail]), 600);
+ok(plain[0]?.[0] === "start" && /^paint=(–|\d+) claim=12 vault=40 restore=55 wasm=300 core=420 usable=600 ms$/.test(plain[0][1]), "1k a start without waiting stays „start“ and names every step in order", JSON.stringify(plain));
+resetLoadTimesForTest();
+noteClaim(true, 164_028_500);
+noteClaim(true, 164_999_999); // the first note counts
+markBoot("vault", 164_028_769);
+markBoot("restore", 164_028_800);
+markBoot("wasm", 164_029_000);
+markBoot("core", 164_029_100);
+const waited = [];
+finishBoot((ev, detail) => waited.push([ev, detail]), 164_029_334);
+ok(waited[0]?.[0] === "start waited", "1l a start that waited writes „start waited“", JSON.stringify(waited));
+ok(/^waited=164028500 paint=(–|\d+) claim=0 vault=269 restore=300 wasm=500 core=600 usable=834 ms$/.test(waited[0]?.[1] ?? ""), "1m counted from when the app came here (usable 834, not 164029334)", waited[0]?.[1]);
+ok(bootTimes().usable === 834 && bootTimes().vault === 269, "1n the scenario's figures count from it too", JSON.stringify(bootTimes()));
+resetLoadTimesForTest();
+noteStartVisibility(true);
+noteClaim(true, 5_000);
+noteVisible(9_000);
+markBoot("core", 9_400);
+const both = [];
+finishBoot((ev, detail) => both.push([ev, detail]), 9_500);
+ok(both[0]?.[0] === "start hidden waited" && /^visible=9000 waited=5000 paint=(–|\d+) claim=0 vault=– restore=– wasm=– core=400 usable=500 ms$/.test(both[0][1]), "1o hidden and waited: both lead, counted from the later moment", JSON.stringify(both));
 
 // 2 — opening a screen.
 resetLoadTimesForTest();

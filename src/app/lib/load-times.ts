@@ -28,12 +28,28 @@
  * from that first visible moment (a point reached while still hidden reads 0).
  * The ordinary `start` line stays for pages that began visible.
  *
+ * **A start that waited for another window (6067)** — a page that found the
+ * app already running in another window of the same profile stands on the
+ * notice „Aregoland ist in einem anderen Fenster offen" (`app-instance.ts`)
+ * until that window goes or the person takes it over; diagnose #372 (Windows)
+ * counted 45 h of that wait into every point (`vault=164028769`). Such a start
+ * writes `start waited` with `waited=…` (ms since the page's start until it
+ * held the app) and every point counted from that moment, like a hidden one.
+ *
+ * **The steps between (6067):** besides `vault`, `core` and `usable` the line
+ * names `claim` (the one-window lock answered), `restore` (the native IndexedDB
+ * restore through, after the vault) and `wasm` (the core's module fetched and
+ * compiled, before it starts) — so a slow start says where it hung
+ * (diagnose #374: 7 s between vault and core, no point in between).
+ *
  * This module is imported by `main.tsx` before the vault opens, so it touches
  * no store at load and imports nothing: the start's numbers wait in memory
  * until `main-app.tsx` hands over the writer once the app stands.
  */
 
-export type BootPoint = "vault" | "core" | "usable";
+/** In start order: the one-window lock, vault, native restore, core module, core, first screen. */
+export type BootPoint = "claim" | "vault" | "restore" | "wasm" | "core" | "usable";
+const LINE_POINTS: readonly BootPoint[] = ["claim", "vault", "restore", "wasm", "core", "usable"];
 
 type Writer = (ev: string, detail: string) => void;
 
@@ -75,10 +91,29 @@ if (pageHidden()) {
   document.addEventListener("visibilitychange", onChange);
 }
 
-/** A point of the start as the person waited for it: from the first visible moment on a hidden start. */
+/** 6067: when this page got the app after waiting for another window (ms since its start); undefined = it never waited. */
+let waitedUntil: number | undefined;
+
+/**
+ * `main.tsx`, once the one-window lock is held: did this page wait for another
+ * window first (`app-instance.ts` stand-back)? Then that moment is where the
+ * start begins for the person. The first note counts.
+ */
+export function noteClaim(waited: boolean, at: number = now()): void {
+  markBoot("claim", at);
+  if (waited && waitedUntil === undefined) waitedUntil = at;
+}
+
+/**
+ * A point of the start as the person waited for it: from the first visible
+ * moment on a hidden start (5315), from the moment the app came to this page
+ * on a start that waited for another window (6067) — the later of both.
+ */
 function fromVisible(v: number | undefined): number | undefined {
-  if (v === undefined || !startedHidden || visibleAt === undefined) return v;
-  return Math.max(0, v - visibleAt);
+  if (v === undefined) return v;
+  const seen = startedHidden ? visibleAt : undefined;
+  const from = Math.max(seen ?? 0, waitedUntil ?? 0);
+  return from > 0 ? Math.max(0, v - from) : v;
 }
 
 /** Mark a point of the start (ms since the page's own start). The first mark of a point counts. */
@@ -107,13 +142,18 @@ const ms = (v: number | undefined): string => (v === undefined ? "–" : `${Math
  * from that moment (`visible=–`: not seen yet, the points as measured).
  */
 export function bootLine(): string {
-  const points = `paint=${ms(fromVisible(firstPaint()))} vault=${ms(fromVisible(boot.vault))} core=${ms(fromVisible(boot.core))} usable=${ms(fromVisible(boot.usable))} ms`;
-  return startedHidden ? `visible=${ms(visibleAt)} ${points}` : points;
+  const points = [`paint=${ms(fromVisible(firstPaint()))}`, ...LINE_POINTS.map((p) => `${p}=${ms(fromVisible(boot[p]))}`)].join(" ") + " ms";
+  const lead = [startedHidden ? `visible=${ms(visibleAt)}` : null, waitedUntil !== undefined ? `waited=${ms(waitedUntil)}` : null].filter(Boolean);
+  return lead.length ? `${lead.join(" ")} ${points}` : points;
 }
 
-/** The start line's event: `start`, or `start hidden` for a page that began hidden (5315). */
+/**
+ * The start line's event: `start`, `start hidden` for a page that began hidden
+ * (5315), `start waited` for one that waited for another window (6067), both
+ * words when both. Only a plain `start` belongs to the speed baseline.
+ */
 export function bootEvent(): string {
-  return startedHidden ? "start hidden" : "start";
+  return ["start", startedHidden ? "hidden" : null, waitedUntil !== undefined ? "waited" : null].filter(Boolean).join(" ");
 }
 
 /**
@@ -180,7 +220,7 @@ export function nextScreenTime(screen: string, timeoutMs: number): Promise<numbe
   });
 }
 
-/** 4433t: this page's start in ms since its own start (null = a point never reached); a hidden start from its first visible moment (5315). */
+/** 4433t: this page's start in ms since its own start (null = a point never reached); a hidden start from its first visible moment (5315), a waited one from when it got the app (6067). */
 export function bootTimes(): { paint: number | null; vault: number | null; core: number | null; usable: number | null } {
   const r = (v: number | undefined) => (v === undefined ? null : Math.round(v));
   return { paint: r(fromVisible(firstPaint())), vault: r(fromVisible(boot.vault)), core: r(fromVisible(boot.core)), usable: r(fromVisible(boot.usable)) };
@@ -195,4 +235,5 @@ export function resetLoadTimesForTest(): void {
   lastScreen = null;
   waiters.clear();
   noteStartVisibility(false);
+  waitedUntil = undefined;
 }

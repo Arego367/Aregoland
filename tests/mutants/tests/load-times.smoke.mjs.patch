@@ -1,6 +1,6 @@
 --- a/src/app/lib/load-times.ts
 +++ b/src/app/lib/load-times.ts
-@@ -157,8 +157,7 @@
+@@ -197,8 +197,7 @@
   */
  export function noteScreenStanding(screen: string, at: number = now()): number | null {
    if (askedAt === null) return null;

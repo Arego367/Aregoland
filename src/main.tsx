@@ -12,8 +12,8 @@
 import { isPlaygroundHost } from "./app/lib/playground-host";
 import { RESTORE_FAILURE_TEXT, holdMirrorAside, restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 import { openDeviceVault } from "./app/lib/vault/local-vault";
-import { markBoot } from "./app/lib/load-times";
-import { claimAppInstance } from "./app/lib/app-instance";
+import { markBoot, noteClaim } from "./app/lib/load-times";
+import { claimAppInstance, claimWaited } from "./app/lib/app-instance";
 import { mayReloadForMissingChunk } from "./app/lib/chunk-reload-guard";
 import { sayBootStuck } from "./app/lib/boot-stuck-notice";
 import { isShellRestartPage, restartShellFromHere } from "./app/lib/native/shell-restart";
@@ -82,6 +82,8 @@ async function runBoot(): Promise<void> {
   const claimDeadline = setTimeout(sayBootStuck, BOOT_DEADLINE_MS);
   await claimAppInstance(() => clearTimeout(claimDeadline));
   clearTimeout(claimDeadline);
+  // 6067: a page that stood on the notice counts its start from here (0.136).
+  noteClaim(claimWaited());
   // 3204 (P1-5): from here on nothing waits for the person — only for this
   // device (native restore, the vault's IndexedDB and Web Lock, the piece of
   // main-app). Any of them can stay silent for good (an `indexedDB.open` that
@@ -152,6 +154,7 @@ async function bootOnStore(): Promise<void> {
   } catch {
     // dito — Fehler-Markierung (__aregolandIdbRestoreFailed) pausiert den Abzug.
   }
+  markBoot("restore"); // 6067: where a slow start hangs (0.136)
   await startCore();
   markBoot("core");
   await import("./main-app");
@@ -165,6 +168,9 @@ async function bootOnStore(): Promise<void> {
  */
 async function startCore(): Promise<void> {
   const { startAppCore } = await import("./app/lib/core/app-core");
+  // 6067: the module fetched and compiled, before the core starts on the store (0.136).
+  await (await import("./app/lib/core")).loadCore();
+  markBoot("wasm");
   await startAppCore();
 }
 
