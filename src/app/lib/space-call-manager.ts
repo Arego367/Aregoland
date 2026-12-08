@@ -380,6 +380,14 @@ const MIC_MUTE_GRACE_MS = 1_500;
 /** 5204: fresh microphones per call at most. */
 const MIC_AGAIN_MAX = 3;
 
+/**
+ * 5204/6062: the call's microphone is lost — muted while live (WebKit after an
+ * audio session interruption) or ended (iOS took the capture for good).
+ */
+export function micLost(track: Pick<MediaStreamTrack, 'muted' | 'readyState'>): boolean {
+  return track.readyState === 'ended' || (track.muted && track.readyState === 'live');
+}
+
 /** 5133: how long, after a description of a mesh line was applied, its receivers are looked at for a track no `ontrack` announced. */
 const UNANNOUNCED_TRACK_WATCH_MS = 15_000;
 /** 5133: how often within that time. */
@@ -2341,14 +2349,19 @@ export class SpaceCallManager {
    * calling the iPhone, calls.group-accept). A track that goes muted while the
    * page is visible and stays so for `MIC_MUTE_GRACE_MS` is replaced by a fresh
    * one (`micAgain`), at most `MIC_AGAIN_MAX` times per call.
+   * 6062: iOS may also END the capture track (kind calling the iPhone, „ck
+   * ende q0": CallKit rang, the track stood `ended`, the line sent 0 B) — an
+   * ended track is the call's microphone gone for good, so it is replaced the
+   * same way. Our own stop() fires no `ended`; a track we replaced is no
+   * longer the stream's, so only the capture iOS took is looked at.
    */
   private watchMic(track: MediaStreamTrack | undefined): void {
-    if (!track) return;
+    if (!track || typeof track.addEventListener !== 'function') return;
     const spaceId = this.spaceId;
     const look = () => {
       setTimeout(() => {
         if (this.spaceId !== spaceId || this.state === 'idle') return;
-        if (!track.muted || track.readyState !== 'live') return;
+        if (!micLost(track)) return;
         if (this.media.getStream()?.getAudioTracks()[0] !== track) return;
         if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
           // A hidden page may lose the microphone by rule; it is looked at again on return.
@@ -2360,7 +2373,8 @@ export class SpaceCallManager {
       }, MIC_MUTE_GRACE_MS);
     };
     track.addEventListener('mute', look);
-    if (track.muted) look();
+    track.addEventListener('ended', look);
+    if (micLost(track)) look();
   }
 
   private async takeMicAgain(spaceId: string | null): Promise<void> {
@@ -2371,6 +2385,16 @@ export class SpaceCallManager {
       track = await this.media.micAgain();
     } catch (err) {
       logCallDiag('Haus-Anruf Mikrofon neu geholt: nein', err instanceof Error ? err.name : String(err));
+      // 6062: the audio session may still be interrupted when the first fresh
+      // microphone is asked; an ended track brings no further event, so the
+      // call asks again after the grace while tries remain.
+      if (!(err instanceof MediaAcquireCancelledError) && this.spaceId === spaceId && this.state !== 'idle') {
+        setTimeout(() => {
+          if (this.spaceId !== spaceId || this.state === 'idle') return;
+          const now = this.media.getStream()?.getAudioTracks()[0];
+          if (now && micLost(now)) void this.takeMicAgain(spaceId);
+        }, MIC_MUTE_GRACE_MS);
+      }
       return;
     }
     if (this.spaceId !== spaceId) return;

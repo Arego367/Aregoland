@@ -38,9 +38,10 @@ class FakeTrack extends EventTarget {
   constructor(id, enabled = true) { super(); this.id = id; this.kind = 'audio'; this.enabled = enabled; this.muted = false; this.readyState = 'live'; }
   mute() { this.muted = true; this.dispatchEvent(new Event('mute')); }
   unmute() { this.muted = false; this.dispatchEvent(new Event('unmute')); }
+  end() { this.readyState = 'ended'; this.dispatchEvent(new Event('ended')); }
 }
 
-function setup({ enabled = true } = {}) {
+function setup({ enabled = true, refuse = 0 } = {}) {
   const m = new SpaceCallManager(callbacks);
   Object.defineProperty(m, 'spaceId', { get: () => 'space-1' });
   Object.defineProperty(m, 'state', { get: () => 'active' });
@@ -50,6 +51,7 @@ function setup({ enabled = true } = {}) {
   m.media = {
     getStream: () => ({ getAudioTracks: () => [current] }),
     micAgain: async () => {
+      if (refuse > 0) { refuse--; const e = new Error('mic busy'); e.name = 'NotReadableError'; throw e; }
       const t = new FakeTrack(`t${fresh.length + 1}`, current.enabled);
       current.readyState = 'ended';
       current = t;
@@ -102,6 +104,35 @@ function setup({ enabled = true } = {}) {
   docTarget.dispatchEvent(new Event('visibilitychange'));
   await sleep(1_700);
   ok(s.fresh.length === 1, 'back to visible and still muted: one fresh microphone');
+}
+
+// 5. 6062: iOS ENDED the capture („ck ende q0"): a fresh microphone on the line.
+{
+  const s = setup({ enabled: false });
+  s.now().end();
+  await sleep(1_700);
+  ok(s.fresh.length === 1, 'an ended track: one fresh microphone');
+  ok(s.replaced.join() === 't1', 'the fresh track replaces the ended one on the mesh line');
+  ok(s.now().enabled === false, 'the off of the test devices stays off after an ended track');
+}
+
+// 6. 6062: the first fresh microphone refused (session still interrupted): asked again.
+{
+  const s = setup({ refuse: 1 });
+  s.now().end();
+  await sleep(3_300);
+  ok(s.fresh.length === 1, `a refused fresh microphone is asked again (got ${s.fresh.length})`);
+}
+
+// 7. A track our own call replaced (no longer the stream's) is left alone.
+{
+  const s = setup();
+  const old = s.now();
+  s.now().mute();
+  await sleep(1_700);
+  old.end();
+  await sleep(1_700);
+  ok(s.fresh.length === 1, `an old replaced track ending takes nothing (got ${s.fresh.length})`);
 }
 
 console.log(fails === 0 ? '\nALL PASS' : `\n${fails} failed`);
