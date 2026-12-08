@@ -75,16 +75,16 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   const [cloudInitialView, setCloudInitialView] = useState<{ view: "main" | "cloud-scope"; nonce: number } | null>(null);
   // 1490bq: Kreis opened from the gear in „Alle Momente" — „Momente aufbewahren" open; `nonce` as key like above.
   const [kreisInitial, setKreisInitial] = useState<{ section: "keep"; nonce: number } | null>(null);
-  // 385j: Entdecken opened from its own gear — back leaves Settings straight
-  // to Entdecken instead of the settings menu (4951f: the page has no closed
-  // section left to open).
+  // 385j: Entdecken opened from its own gear, „Kategorien" open (4951f: the
+  // page has no closed section left to open).
   const [discoverInitial, setDiscoverInitial] = useState<{ section: "categories"; nonce: number } | null>(null);
-  // 4936n: Menschen opened from the gear on the Menschen list — back leaves
-  // Settings straight to the list instead of the settings menu.
-  const [menschenFromList, setMenschenFromList] = useState(false);
-  // 4953f: the module whose gear opened Settings — its page's back leaves
-  // Settings straight to the module screen instead of the settings menu.
-  const [gearFrom, setGearFrom] = useState<ModuleSettingsId | null>(null);
+  // 6050g: the open page was entered DIRECTLY — by a gear (4936n Menschen,
+  // 4953f the module gears, 385j Entdecken), a notice or a toast — not from
+  // the settings list. Its back then leaves Settings to the screen before
+  // (one step, Vision 1B.2A.3V.4A) instead of showing the list the person
+  // never saw. One flag for every way in; it used to be three, and the
+  // notices' pages (security, notifications, storage, backup, moments) had none.
+  const [enteredDirect, setEnteredDirect] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { t } = useTranslation();
@@ -114,12 +114,10 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     } else if (notificationDeepLink.submenu === "menschen") {
       setActiveSubmenu("module");
       setModuleSubmenuId("menschen");
-      setMenschenFromList(true);
     } else if (isGearSubmenu(notificationDeepLink.submenu)) {
       const id = GEAR_MODULE[notificationDeepLink.submenu];
       setActiveSubmenu("module");
       setModuleSubmenuId(id);
-      setGearFrom(id);
     } else if (notificationDeepLink.submenu === "discover-categories") {
       setActiveSubmenu("module");
       setModuleSubmenuId("discover");
@@ -128,12 +126,15 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
       setActiveSubmenu(notificationDeepLink.submenu);
       setModuleSubmenuId(null);
     }
+    setEnteredDirect(true);
     onNotificationDeepLinkConsumed?.();
   }, [notificationDeepLink, onNotificationDeepLinkConsumed]);
 
-  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); setDiscoverInitial(null); setMenschenFromList(false); setGearFrom(null); };
+  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); setDiscoverInitial(null); setEnteredDirect(false); };
 
-  const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); setMenschenFromList(false); setGearFrom(null); };
+  const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); setEnteredDirect(false); };
+  /** A page opened from the list: its back returns to the list. */
+  const openSubmenu = (submenu: "app" | "appearance" | "notifications" | "fsk" | "security" | "rescue") => { setActiveSubmenu(submenu); setModuleSubmenuId(null); setEnteredDirect(false); };
 
   // 2941ah: Katalog-Regel 1 gilt auch hier — die Einstellungs-Zeile eines
   // Moduls über der Stufe steht gar nicht da (heute trifft das „Entdecken",
@@ -196,24 +197,25 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   };
   // 4873 (0.1.120): level 2 of the column frame — the opened settings page.
   // On a wide window it stands beside the list; on the phone it replaces it.
+  // 6050g: the one back of every page (see `enteredDirect`).
+  const pageBack = enteredDirect ? onBack : goMain;
   let page: ReactNode = null;
-  if (activeSubmenu === "app") page = <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
-  else if (activeSubmenu === "appearance") page = <AppearanceTab onBack={goMain} {...subHeaderProps} />;
-  else if (activeSubmenu === "notifications") page = <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
-  else if (activeSubmenu === "security") page = <SecuritySettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
-  else if (activeSubmenu === "rescue") page = <AccountRescueTab onBack={goMain} t={t} {...subHeaderProps} />;
-  else if (activeSubmenu === "fsk") page = <FskTab onBack={goMain} t={t} {...subHeaderProps} />;
+  if (activeSubmenu === "app") page = <AppSettingsTab onBack={pageBack} {...subHeaderProps} />;
+  else if (activeSubmenu === "appearance") page = <AppearanceTab onBack={pageBack} {...subHeaderProps} />;
+  else if (activeSubmenu === "notifications") page = <NotificationsTab onBack={pageBack} t={t} {...subHeaderProps} />;
+  else if (activeSubmenu === "security") page = <SecuritySettingsTab onBack={pageBack} t={t} {...subHeaderProps} />;
+  else if (activeSubmenu === "rescue") page = <AccountRescueTab onBack={pageBack} t={t} {...subHeaderProps} />;
+  else if (activeSubmenu === "fsk") page = <FskTab onBack={pageBack} t={t} {...subHeaderProps} />;
   const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
-  const gearBack = (id: ModuleSettingsId) => (gearFrom === id ? onBack : goMain);
-  if (moduleOpen && moduleSubmenuId === "menschen") page = <MenschenSettingsTab onBack={menschenFromList ? onBack : goMain} t={t} onScanQRCode={onScanQRCode} onContactAdded={onContactAdded} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "calendar") page = <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "cooking") page = <CookingSettingsTab onBack={goMain} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "kreis") page = <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={gearBack("kreis")} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "cloud") page = <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={gearBack("cloud")} onResetAccount={onResetAccount} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "spaces") page = <HausSettingsTab onBack={gearBack("spaces")} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "world") page = <WorldSettingsTab onBack={gearBack("world")} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "discover") page = <DiscoverSettingsTab key={discoverInitial?.nonce ?? "discover"} onBack={discoverInitial ? onBack : goMain} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId) page = <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "menschen") page = <MenschenSettingsTab onBack={pageBack} t={t} onScanQRCode={onScanQRCode} onContactAdded={onContactAdded} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "calendar") page = <CalendarSettingsTab onBack={pageBack} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "cooking") page = <CookingSettingsTab onBack={pageBack} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "kreis") page = <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={pageBack} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "cloud") page = <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={pageBack} onResetAccount={onResetAccount} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "spaces") page = <HausSettingsTab onBack={pageBack} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "world") page = <WorldSettingsTab onBack={pageBack} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "discover") page = <DiscoverSettingsTab key={discoverInitial?.nonce ?? "discover"} onBack={pageBack} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId) page = <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={pageBack} t={t} {...subHeaderProps} />;
 
   // The row whose page stands open in the column beside the list (0.1.120).
   const isOpen = (submenu: typeof activeSubmenu, moduleId?: ModuleSettingsId) =>
@@ -285,7 +287,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
             <SettingsCard padding="none">
               {rowVisible(t('settings.fskSection')) && (
                 <ListRow
-                  onClick={() => setActiveSubmenu("fsk")}
+                  onClick={() => openSubmenu("fsk")}
                   current={isOpen("fsk")}
                   /* 1714hl: EINE feste Farbe. Hier wechselte das Symbol seine
                       Farbe mit `loadFsk()?.verified` — gruen (money) wenn eine
@@ -361,7 +363,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
                   und die Geräte sitzen schon hier. */}
               {rowVisible(t('settings.securityLockTitle')) && (
                 <ListRow
-                  onClick={() => setActiveSubmenu("security")}
+                  onClick={() => openSubmenu("security")}
                   current={isOpen("security")}
                   ariaLabel={t('settings.securityLockTitle')}
                   icon={<div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber"><ShieldAlert size={20} aria-hidden="true" /></div>}
@@ -373,7 +375,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
                   or without a Nest — the same page as from the Nest page. */}
               {rowVisible(t('settings.nestRecoveryTitle')) && (
                 <ListRow
-                  onClick={() => setActiveSubmenu("rescue")}
+                  onClick={() => openSubmenu("rescue")}
                   current={isOpen("rescue")}
                   ariaLabel={t('settings.nestRecoveryTitle')}
                   icon={<div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber"><LifeBuoy size={20} aria-hidden="true" /></div>}
@@ -400,7 +402,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
             <SettingsCard padding="none">
               {rowVisible(t('settings.appSettings')) && (
                 <ListRow
-                  onClick={() => setActiveSubmenu("app")}
+                  onClick={() => openSubmenu("app")}
                   current={isOpen("app")}
                   icon={<div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue"><Smartphone size={20} aria-hidden="true" /></div>}
                   label={t('settings.appSettings')}
@@ -412,7 +414,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
                   Untertitel (Struktur A: sublabel nur für Warn-/Status-Hinweise). */}
               {rowVisible(t('settings.appearanceSection')) && (
                 <ListRow
-                  onClick={() => setActiveSubmenu("appearance")}
+                  onClick={() => openSubmenu("appearance")}
                   current={isOpen("appearance")}
                   icon={<div className="bg-icon-violet-soft p-2 rounded-lg text-icon-violet"><Palette size={20} aria-hidden="true" /></div>}
                   label={t('settings.appearanceSection')}
@@ -421,7 +423,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
 
               {rowVisible(t('settings.notifications')) && (
                 <ListRow
-                  onClick={() => setActiveSubmenu("notifications")}
+                  onClick={() => openSubmenu("notifications")}
                   current={isOpen("notifications")}
                   icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Bell size={20} aria-hidden="true" /></div>}
                   label={t('settings.notifications')}
