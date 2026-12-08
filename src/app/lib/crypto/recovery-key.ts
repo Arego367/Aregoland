@@ -9,7 +9,7 @@
  * what may be kept is the record, the public key and the fingerprint v:2.
  */
 import { cardsWasm } from '@/app/lib/core/app-core';
-import type { Argon2Record } from '@/app/lib/crypto/argon2';
+import { argon2Turn, type Argon2Record } from '@/app/lib/crypto/argon2';
 
 export interface NewRecoveryKey {
   words: string[];
@@ -24,6 +24,7 @@ export interface NewRecoveryKey {
 /** A new key: the default set, or the fallback set without 64 MiB. */
 export async function newRecoveryKey(): Promise<NewRecoveryKey> {
   const core = await cardsWasm();
+  await argon2Turn();
   try {
     return JSON.parse(core.recovery_key_new('default')) as NewRecoveryKey;
   } catch (e) {
@@ -39,6 +40,7 @@ export async function newRecoveryKey(): Promise<NewRecoveryKey> {
  */
 export async function openRecoveryKey(text: string, record: Argon2Record): Promise<{ publicKey: string; fingerprint: string }> {
   const core = await cardsWasm();
+  await argon2Turn();
   return JSON.parse(core.recovery_key_open(text, JSON.stringify(record))) as { publicKey: string; fingerprint: string };
 }
 
@@ -52,6 +54,7 @@ export async function signRecoverySuccessor(
   text: string, record: Argon2Record, nextFingerprint: string,
 ): Promise<{ pub: string; sig: string; fingerprint: string }> {
   const core = await cardsWasm();
+  await argon2Turn();
   return JSON.parse(core.recovery_key_sign_successor(text, JSON.stringify(record), nextFingerprint)) as { pub: string; sig: string; fingerprint: string };
 }
 
@@ -71,6 +74,7 @@ export async function sealRecoveryCopy(publicKey: string, content: string): Prom
  */
 export async function openRecoveryCopy(text: string, record: Argon2Record, blob: string): Promise<string> {
   const core = await cardsWasm();
+  await argon2Turn();
   return core.recovery_copy_open(text, JSON.stringify(record), blob);
 }
 

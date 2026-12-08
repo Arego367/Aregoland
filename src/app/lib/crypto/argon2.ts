@@ -30,6 +30,16 @@ function isMemoryError(e: unknown): boolean {
   return String((e as { message?: unknown })?.message ?? e).includes('argon2: memory');
 }
 
+/**
+ * 6060: one Argon2id run holds the page for 0.1–0.8 s (connection.argon2
+ * figures). Every adapter call that runs one first waits for a task of its
+ * own, so runs chained by `await` never add up to one long block — 11 of them
+ * in a row held Firefox 3.8 s. Guard: tests/argon2-turn.smoke.mjs.
+ */
+export function argon2Turn(): Promise<void> {
+  return new Promise((r) => setTimeout(r, 0));
+}
+
 /** A fresh record (new random salt) for one of the two sets. */
 export async function argon2Record(set: Argon2Set): Promise<Argon2Record> {
   const core = await cardsWasm();
@@ -43,6 +53,7 @@ export async function argon2Record(set: Argon2Set): Promise<Argon2Record> {
  */
 export async function argon2Derive(record: Argon2Record, input: Uint8Array, len = 32): Promise<Uint8Array> {
   const core = await cardsWasm();
+  await argon2Turn();
   return core.argon2id_derive(JSON.stringify(record), input, len);
 }
 
