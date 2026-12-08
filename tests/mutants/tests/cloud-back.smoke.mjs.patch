@@ -1,0 +1,11 @@
+--- a/src/app/lib/screen-trail.ts
++++ b/src/app/lib/screen-trail.ts
+@@ -151,6 +151,6 @@
+ }
+ 
+ export function cloudSubBack(from: readonly CloudSubPage[], enteredDirect: boolean): CloudBackStep {
+-  if (from.length > 0) return { to: from[from.length - 1], rest: from.slice(0, -1) };
+-  return { to: enteredDirect ? "outside" : "folders", rest: [] };
++  void from; void enteredDirect; // mutant 6050l: back always shows the folders
++  return { to: "folders", rest: [] };
+ }

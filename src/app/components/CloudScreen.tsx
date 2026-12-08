@@ -116,6 +116,7 @@ import { nestToOpenOnTap } from '@/app/lib/nest/nest-attention-notice';
 import { getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNCED_EVENT, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { formatBytes } from "@/app/lib/storage-limit";
+import { cloudSubBack, type CloudSubPage } from "@/app/lib/screen-trail";
 
 interface CloudScreenProps {
   onBack: () => void;
@@ -245,6 +246,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // (Reset im App-State), damit ein späteres normales Wolke-Öffnen wieder die
   // Datei-Wurzel zeigt.
   const [nestView, setNestView] = useState<null | 'home' | 'pair'>(initialNestView ?? null);
+  // 6050l: the way back out of a page of the Wolke (Vision 1B.2A.3V.4A: one
+  // step). `subBackRef` holds the Wolke pages the open one was opened FROM
+  // („Hinzufügen" → „Geräte" → a Nest page), so back reopens them in turn;
+  // `enteredDirectRef` marks a page entered from outside the Wolke (Mein
+  // Konto › Geräte, the device-sync toast, a Nest notice, „Gerät verbinden"
+  // with a Nest code) — its back leaves the Wolke to the screen before
+  // instead of showing the folders the person never saw. Opening a page from
+  // the folders clears both (`openSub`).
+  const subBackRef = useRef<CloudSubPage[]>([]);
+  const enteredDirectRef = useRef(false);
   // 5927m: the code „Nest hinzufügen“ starts with (from „Gerät verbinden“); its nonce remounts the card.
   const [nestPairCode, setNestPairCode] = useState<{ code: string; nonce: number } | null>(null);
   // 5121: „Hinzufügen" as its own page (the „Neu" submenu moved there), and
@@ -283,7 +294,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     };
   }, [reloadNestEndpoints]);
   useEffect(() => {
-    if (initialNestView) onInitialNestViewConsumed?.();
+    if (initialNestView) { enteredDirectRef.current = true; onInitialNestViewConsumed?.(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // 5561: a Nest notice was tapped — that Nest's page, then its box in view.
@@ -302,6 +313,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const ep = nestId ? eps.find((e) => e.deviceId === nestId || `url:${e.url}` === nestId) : nestToOpenOnTap(eps);
     if (!ep) return;
     setPhoneView(false); setNestView(null); setNestRescueFrom(null); setNestArea(null);
+    subBackRef.current = []; enteredDirectRef.current = true;
     setNestPageUrl(ep.url);
     const started = Date.now();
     let moved = false;
@@ -330,6 +342,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setPhoneView(false); setNestPageUrl(null); setNestRescueFrom(null); setNestArea(null);
     setAddView(false); setDevicesConnect(false);
     setNestPairCode({ code: nestPairRequest.code, nonce: nestPairRequest.nonce });
+    subBackRef.current = []; enteredDirectRef.current = true;
     setNestView('pair');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nestPairRequest?.nonce]);
@@ -1168,7 +1181,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           mode="browse"
           rootLabel={t('cloud.title')}
           nav={{ onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }}
-          onBack={() => setPhoneView(false)}
+          onBack={() => subBack(() => setPhoneView(false))}
           onSendToChat={(load, subtitle) => requestSendToChat({ subtitle, load })}
           onToCloud={(load) => setPlaceLoad(() => load)}
         />
@@ -1193,8 +1206,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       <CloudDeviceBackupTab
         key={devicesConnect ? "connect" : "list"}
         initialConnectOpen={devicesConnect}
-        onBack={() => { setNestView(null); setDevicesConnect(false); }}
-        onOpenNest={(url) => { setNestView(null); setDevicesConnect(false); setNestPageUrl(url); }}
+        onBack={() => subBack(() => { setNestView(null); setDevicesConnect(false); })}
+        onOpenNest={(url) => openSubFrom("devices", () => setNestPageUrl(url))}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
@@ -1248,8 +1261,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const nestPageNode = owner && nestPageEndpoint ? (
       <NestPage
         endpoint={nestPageEndpoint}
-        onBack={() => { setNestPageUrl(null); setNestRescueFrom(null); setNestArea(null); reloadNestEndpoints(); }}
-        onRemoved={() => { setNestPageUrl(null); reloadNestEndpoints(); }}
+        onBack={() => { subBack(() => { setNestPageUrl(null); setNestRescueFrom(null); setNestArea(null); }); reloadNestEndpoints(); }}
+        onRemoved={() => { subBack(() => setNestPageUrl(null)); reloadNestEndpoints(); }}
         onOpenArea={(area, name) => { setNestArea({ area, nestName: name, fromNest: nestPageEndpoint.url }); setNestPageUrl(null); }}
         onOpenRescue={() => { setNestRescueFrom(nestPageEndpoint.url); setNestPageUrl(null); }}
         onOpenProfile={onOpenProfile}
@@ -1266,7 +1279,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <AppHeader
           title={t('settings.nestAddTitle')}
           titleIcon={<Server size={20} className="text-icon-teal" aria-hidden="true" />}
-          onBack={() => { setNestPairCode(null); setNestView(null); }}
+          onBack={() => subBack(() => { setNestPairCode(null); setNestView(null); })}
           onOpenProfile={onOpenProfile}
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
@@ -1310,10 +1323,29 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // the page opened from them (this phone, devices, a Nest, a byte area,
   // adding a Nest), level 3 a Nest's rescue or byte area beside its Nest page.
   // One page at a time next to the folders: opening one closes the one before.
-  const openSub = (open: () => void) => {
+  const closeSubs = () => {
     setPhoneView(false); setNestView(null); setNestPageUrl(null); setNestRescueFrom(null); setNestArea(null);
     setAddView(false); setDevicesConnect(false); setNestPairCode(null);
+  };
+  const openSub = (open: () => void) => {
+    subBackRef.current = []; enteredDirectRef.current = false;
+    closeSubs();
     open();
+  };
+  /** 6050l: a page opened from another Wolke page — back returns to `from`. */
+  const openSubFrom = (from: CloudSubPage, open: () => void) => {
+    subBackRef.current = [...subBackRef.current, from];
+    closeSubs();
+    open();
+  };
+  /** 6050l: back out of the open Wolke page (see `subBackRef`). */
+  const subBack = (close: () => void) => {
+    const step = cloudSubBack(subBackRef.current, enteredDirectRef.current);
+    subBackRef.current = step.rest;
+    if (step.to === "outside") { enteredDirectRef.current = false; onBack(); return; }
+    close();
+    if (step.to === "add") setAddView(true);
+    else if (step.to === "devices") setNestView('home');
   };
 
   // 5121: „Hinzufügen" — every row opens what the „Neu" submenu and the menu opened before.
@@ -1322,12 +1354,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         atRoot={currentParentId === null}
         hasNest={nestEndpoints.length > 0}
         bookmarkMode={topBookmarkMode}
-        onBack={() => setAddView(false)}
-        onAddNest={() => openSub(() => setNestView('pair'))}
+        onBack={() => subBack(() => setAddView(false))}
+        onAddNest={() => openSubFrom("add", () => setNestView('pair'))}
         // 5121ad: the sheet stands in the Wolke level, which a narrow window
         // does not draw while this page is open — close the page first.
         onConnectOwnCloud={() => { setAddView(false); setWalletOpen(true); }}
-        onConnectDevice={() => openSub(() => { setDevicesConnect(true); setNestView('home'); })}
+        onConnectDevice={() => openSubFrom("add", () => { setDevicesConnect(true); setNestView('home'); })}
         onNewFolder={() => { setAddView(false); setCreateName(''); setCreateDialogOpen(true); }}
         // 5121ad: the page picks the file itself (the Wolke's own input is not
         // drawn on a narrow window while this page is open).

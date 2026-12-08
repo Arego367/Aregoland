@@ -124,3 +124,33 @@ function parseSpot(raw: unknown): TrailSpot | undefined {
   if (space && typeof space.spaceId === "string" && typeof space.tab === "string") spot.space = { spaceId: space.spaceId, tab: space.tab };
   return spot.groupId !== undefined || spot.space !== undefined ? spot : undefined;
 }
+
+/**
+ * 6050l: where back out of a page of the Wolke goes (Vision 1B.2A.3V.4A —
+ * one step back, to where the page was opened from).
+ *
+ * The Wolke opens its pages (this phone, „Geräte & Sicherung", a Nest page,
+ * „Nest hinzufügen", „Hinzufügen") one at a time beside its folders. Back used
+ * to close the page and show the folders, always — also when the page was
+ * opened from another Wolke page („Hinzufügen" → „Gerät verbinden", „Geräte"
+ * → a Nest) or from outside the Wolke (Mein Konto › Geräte, a toast, a Nest
+ * notice), where the person never saw the folders.
+ *
+ * `from` is the list of Wolke pages the open one was opened from, the nearest
+ * last; `enteredDirect` says the first page was entered from outside.
+ */
+
+/** A Wolke page another page can be opened from. */
+export type CloudSubPage = "add" | "devices";
+
+export interface CloudBackStep {
+  /** Reopen this page, leave the Wolke („outside"), or show the folders („folders"). */
+  to: CloudSubPage | "outside" | "folders";
+  /** What stays of `from` after the step. */
+  rest: CloudSubPage[];
+}
+
+export function cloudSubBack(from: readonly CloudSubPage[], enteredDirect: boolean): CloudBackStep {
+  if (from.length > 0) return { to: from[from.length - 1], rest: from.slice(0, -1) };
+  return { to: enteredDirect ? "outside" : "folders", rest: [] };
+}
