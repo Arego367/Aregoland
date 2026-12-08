@@ -190,14 +190,12 @@ import {
   type WireFrame,
 } from '@/app/lib/wire-frame';
 import {
-  RENEGOTIATE_BUILD_FRESH_MS,
-  RENEGOTIATE_BUILD_HANG_MS,
-  RENEGOTIATE_CLEANUP_MS,
   buildHangNote,
   renegotiateAfterCleanup,
   renegotiateDelayMs,
   renegotiateLateNote,
   renegotiateNextStep,
+  renegotiateNumbers,
   renegotiatePauseNote,
   renegotiateReset,
   renegotiateRoomPauseNote,
@@ -781,7 +779,7 @@ interface Conn {
   own?: OwnSide;
   destroyed: boolean;
   /** 680: geplanter Wiederaufbau der WebRTC-Schicht bei lebendem Signaling —
-   *  siehe RENEGOTIATE_DELAYS_MS und scheduleRenegotiate(). */
+   *  siehe renegotiateNumbers().delaysMs und scheduleRenegotiate(). */
   renegotiateTimer?: ReturnType<typeof setTimeout>;
   /** 3630c: when the planned try is due (performance.now) — a late fire slept with the app. */
   renegotiateDueAt?: number;
@@ -809,7 +807,7 @@ interface Conn {
    *  Namen, soweit `idNameVisibleTo` ihn erlaubt (`flushAfterSignalConverged`). */
   idNameOwed?: boolean;
   /** 896: Die schnelle Treppe ist durch — ab hier läuft die langsame
-   *  Dauerschleife (RENEGOTIATE_IDLE_RETRY_MS). Ein echter neuer Anstoß
+   *  Dauerschleife (renegotiateNumbers().idleRetryMs). Ein echter neuer Anstoß
    *  (Erfolg, peer_joined, ensureFreshConnection) setzt sie zurück. */
   renegotiateSlow?: boolean;
   /**
@@ -2800,7 +2798,7 @@ export class P2PManager {
    * feuert nie ein 'failed').
    */
   private renegotiateBuildFresh(c: Conn): boolean {
-    const fresh = c.handshakeAt !== undefined && performance.now() - c.handshakeAt < RENEGOTIATE_BUILD_FRESH_MS;
+    const fresh = c.handshakeAt !== undefined && performance.now() - c.handshakeAt < renegotiateNumbers().buildFreshMs;
     if (!fresh) return false;
     // Ein schon wieder GESCHLOSSENER Kanal ist kein laufender Aufbau — die
     // Schicht ist tot (z.B. Abbruch kurz nach dem Verbinden), sofort heilen.
@@ -2813,7 +2811,7 @@ export class P2PManager {
   /**
    * Frischen WebRTC-Handshake anstoßen, obwohl das Signaling lebt (der Fall,
    * den peer_joined/offer nicht abdecken — beide Sockets blieben im Room).
-   * Gestaffelt über RENEGOTIATE_DELAYS_MS; idempotent (läuft schon ein Timer,
+   * Gestaffelt über renegotiateNumbers().delaysMs; idempotent (läuft schon ein Timer,
    * passiert nichts). Nur für echte 1:1-Pair-Rooms `id1:id2` mit eigener ID —
    * nur dort ist die Re-Offer-Rolle deterministisch ableitbar. Die Re-Offer-Seite sendet
    * selbst einen frischen Offer; die andere Seite schickt einen inhaltslosen
@@ -2886,7 +2884,7 @@ export class P2PManager {
    * Watchdog setzt den Room zurück auf 'waiting'; peer_joined (Gegenseite
    * kommt wieder) oder der nächste Sende-Versuch greifen dann normal.
    * 896: Danach ist NICHT Schluss — von hier aus stellt die langsame
-   * Dauerschleife den nächsten Versuch (siehe RENEGOTIATE_IDLE_RETRY_MS).
+   * Dauerschleife den nächsten Versuch (siehe renegotiateNumbers().idleRetryMs).
    */
   private armRenegotiateCleanup(c: Conn) {
     if (c.destroyed || c.renegotiateTimer) return;
@@ -2902,7 +2900,7 @@ export class P2PManager {
       c.renegotiateAttempts = after.attempts;
       c.renegotiateSlow = after.slow;
       this.scheduleRenegotiate(c);
-    }, RENEGOTIATE_CLEANUP_MS);
+    }, renegotiateNumbers().cleanupMs);
   }
 
   // ── Callbacks registrieren ─────────────────────────────────────────────────
@@ -6162,7 +6160,7 @@ export class P2PManager {
       const gone = c.peersInRoom === 0 ? ' — other side left the room, its next join takes over' : '';
       logDiag('connection', 'build hung', `room=${diagShortId(c.roomId)} ${hung}${gone}`);
       this.scheduleRenegotiate(c);
-    }, RENEGOTIATE_BUILD_HANG_MS);
+    }, renegotiateNumbers().buildHangMs);
   }
 
   /**

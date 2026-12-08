@@ -17,9 +17,11 @@
 // Runs as:  npx tsx tests/renegotiate-ladder-ceiling.smoke.mjs
 
 import {
-  RENEGOTIATE_CLEANUP_MS, RENEGOTIATE_DELAYS_MS, RENEGOTIATE_IDLE_RETRY_MAX_MS,
-  renegotiateAfterCleanup, renegotiateDelayMs, renegotiateNextStep, renegotiateReset,
+  renegotiateAfterCleanup, renegotiateDelayMs, renegotiateNextStep, renegotiateNumbers, renegotiateReset,
 } from "../src/app/lib/renegotiate-ladder.ts";
+
+// 5984d: the ladder's numbers are the core's.
+const { cleanupMs: RENEGOTIATE_CLEANUP_MS, delaysMs: RENEGOTIATE_DELAYS_MS, idleRetryMaxMs: RENEGOTIATE_IDLE_RETRY_MAX_MS } = renegotiateNumbers();
 
 let failed = 0;
 let passed = 0;

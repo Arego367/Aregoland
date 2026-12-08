@@ -27,29 +27,40 @@
  * um einen frischen Offer (`try=1..28+`, #89, 20.10.): die Gegenseite stand mit
  * ihrem Socket im Room, ihre Web-Schicht schlief und antwortete nie. Jeder
  * Versuch der langsamen Schleife verdoppelt jetzt die Pause, bis
- * {@link RENEGOTIATE_IDLE_RETRY_MAX_MS}. Kommt die Gegenseite wirklich zurück,
+ * {@link RenegotiateNumbers.idleRetryMaxMs}. Kommt die Gegenseite wirklich zurück,
  * löst ihr Beitritt (`peer_joined`) den Aufbau ohnehin sofort aus.
  *
  * 4454b — auf dem Kern: die Treppe, die Dauerschleife und jede Notiz rechnet
  * card 0's part `line` (`core/src/cards/app/line.rs`, card 0 0.134.8) —
  * dieselbe für die nativen Apps. Hier bleiben die Namen, an denen der
- * P2PManager seine Zeitgeber stellt; dass sie den Zahlen des Kerns gleichen,
- * hält `tests/line-beat-core.smoke.mjs`.
+ * P2PManager seine Zeitgeber stellt. 5984d: auch die Zahlen sind die des
+ * Kerns ({@link renegotiateNumbers}, `line` `names`) — keine Web-Kopie mehr.
  */
 import { lineAsk, lineNum } from "@/app/lib/core/line-core";
 
-/** Schnelle Treppe direkt nach dem Bruch (Netz-Blip, Pfadwechsel). */
-export const RENEGOTIATE_DELAYS_MS = [1_000, 3_000, 8_000, 20_000, 30_000] as const;
-
-/** Langsame Dauerschleife, wenn die schnelle Treppe durch ist. */
-export const RENEGOTIATE_IDLE_RETRY_MS = 60_000;
-
-/** 3491: Obergrenze der wachsenden Pause in der Dauerschleife. */
-export const RENEGOTIATE_IDLE_RETRY_MAX_MS = 15 * 60_000;
-
-/** Frist, die ein angestoßener Versuch zum Verbinden bekommt, bevor der
- *  hängengebliebene Aufbau abgeräumt und der nächste Versuch gestellt wird. */
-export const RENEGOTIATE_CLEANUP_MS = 25_000;
+/** 5984d: the ladder's numbers — the core's (`line.rs`, `names`), asked once. */
+export interface RenegotiateNumbers {
+  /** Schnelle Treppe direkt nach dem Bruch (Netz-Blip, Pfadwechsel): 1, 3, 8, 20, 30 s. */
+  delaysMs: number[];
+  /** Langsame Dauerschleife, wenn die schnelle Treppe durch ist (60 s). */
+  idleRetryMs: number;
+  /** 3491: Obergrenze der wachsenden Pause in der Dauerschleife (15 min). */
+  idleRetryMaxMs: number;
+  /** Frist, die ein angestoßener Versuch zum Verbinden bekommt, bevor der
+   *  hängengebliebene Aufbau abgeräumt und der nächste Versuch gestellt wird (25 s). */
+  cleanupMs: number;
+  /** 3630c: a timer this much later than planned slept with the app (10 s). */
+  lateMs: number;
+  /** How long an own build counts as running — a re-offer does not trample it (20 s). */
+  buildFreshMs: number;
+  /** 4185: when a build that has not opened its channel is looked at again (just past `buildFreshMs`). */
+  buildHangMs: number;
+}
+let numbersKnown: RenegotiateNumbers | null = null;
+/** 5984d: the ladder's numbers, read from the core (no web copy). */
+export function renegotiateNumbers(): RenegotiateNumbers {
+  return (numbersKnown ??= lineAsk<{ renegotiate: RenegotiateNumbers }>({ q: "names" }).renegotiate);
+}
 
 export interface RenegotiateLadder {
   /** Wie viele Versuche seit dem letzten Zurücksetzen. */
@@ -91,14 +102,13 @@ export function renegotiateAfterCleanup(l: RenegotiateLadder): RenegotiateLadder
 }
 
 /**
- * 3630c — a timer that fires this much later than planned slept with the app
- * (Android/iOS freeze a hidden web layer). Diagnose #124: `try=2` came 124 s
- * after `try=1` instead of 3 s, then 40 min of nothing — the loop had not
- * ended, the app was hidden the whole time. The line says so.
- */
-export const RENEGOTIATE_LATE_MS = 10_000;
-
-/** Suffix for the try line: empty when on time, else how late and why. */
+ * 3630c — a timer that fires {@link RenegotiateNumbers.lateMs} later than
+ * planned slept with the app (Android/iOS freeze a hidden web layer).
+ * Diagnose #124: `try=2` came 124 s after `try=1` instead of 3 s, then 40 min
+ * of nothing — the loop had not ended, the app was hidden the whole time. The
+ * line says so.
+ *
+ * Suffix for the try line: empty when on time, else how late and why. */
 export function renegotiateLateNote(lateMs: number): string {
   return lineAsk<string>({ q: "lateNote", lateMs: lineNum(lateMs) });
 }
@@ -125,20 +135,6 @@ export function renegotiatePauseNote(s: { lineOpen: boolean; peersInRoom: number
 export function renegotiateRoomPauseNote(s: { roomJoined: boolean; rejection: string | undefined }): string | null {
   return lineAsk<string | null>({ q: "roomPauseNote", roomJoined: s.roomJoined, rejection: s.rejection });
 }
-
-/**
- * How long an own build counts as running: a re-offer does not trample it
- * (`renegotiateBuildFresh` in p2p-manager.ts). On relay paths the channel can
- * take more than a second; after this it counts as hung.
- */
-export const RENEGOTIATE_BUILD_FRESH_MS = 20_000;
-
-/**
- * 4185 — when a build that has not opened its channel is looked at again.
- * Just past {@link RENEGOTIATE_BUILD_FRESH_MS}, so the ladder it starts may
- * replace it at once.
- */
-export const RENEGOTIATE_BUILD_HANG_MS = RENEGOTIATE_BUILD_FRESH_MS + 1_000;
 
 /**
  * 4185 — has a build hung? Measured on test devices 31.10: kind answered an

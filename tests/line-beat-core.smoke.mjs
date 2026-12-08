@@ -69,8 +69,7 @@ ok(same(names.reconnect, { baseMs: plan.WIEDERVERBINDEN_BASIS_MS, capMs: plan.WI
 ok(same(names.stagger, { stepMs: stagger.CONNECT_STAGGER_STEP_MS, windowMs: stagger.CONNECT_STAGGER_WINDOW_MS }),
   `L2 the stagger names are the core's (${JSON.stringify(names.stagger)})`);
 ok(same(names.renegotiate, {
-  delaysMs: [...ladder.RENEGOTIATE_DELAYS_MS], idleRetryMs: ladder.RENEGOTIATE_IDLE_RETRY_MS, idleRetryMaxMs: ladder.RENEGOTIATE_IDLE_RETRY_MAX_MS,
-  cleanupMs: ladder.RENEGOTIATE_CLEANUP_MS, lateMs: ladder.RENEGOTIATE_LATE_MS, buildFreshMs: ladder.RENEGOTIATE_BUILD_FRESH_MS, buildHangMs: ladder.RENEGOTIATE_BUILD_HANG_MS,
+  ...ladder.renegotiateNumbers(), delaysMs: [...ladder.renegotiateNumbers().delaysMs],
 }), `L3 the renegotiate names are the core's (${JSON.stringify(names.renegotiate)})`);
 
 {

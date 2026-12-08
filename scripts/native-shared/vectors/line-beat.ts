@@ -151,8 +151,9 @@ export async function build() {
         reconnect: { baseMs: plan.WIEDERVERBINDEN_BASIS_MS, capMs: plan.WIEDERVERBINDEN_DECKEL_MS, stableMs: plan.WIEDERVERBINDEN_STABIL_MS },
         stagger: { stepMs: stagger.CONNECT_STAGGER_STEP_MS, windowMs: stagger.CONNECT_STAGGER_WINDOW_MS },
         renegotiate: {
-          delaysMs: [...ladder.RENEGOTIATE_DELAYS_MS], idleRetryMs: ladder.RENEGOTIATE_IDLE_RETRY_MS, idleRetryMaxMs: ladder.RENEGOTIATE_IDLE_RETRY_MAX_MS,
-          cleanupMs: ladder.RENEGOTIATE_CLEANUP_MS, lateMs: ladder.RENEGOTIATE_LATE_MS, buildFreshMs: ladder.RENEGOTIATE_BUILD_FRESH_MS, buildHangMs: ladder.RENEGOTIATE_BUILD_HANG_MS,
+          // 5984d: the ladder's numbers are the core's now (`renegotiateNumbers`), written in the same order.
+          delaysMs: [...ladder.renegotiateNumbers().delaysMs], idleRetryMs: ladder.renegotiateNumbers().idleRetryMs, idleRetryMaxMs: ladder.renegotiateNumbers().idleRetryMaxMs,
+          cleanupMs: ladder.renegotiateNumbers().cleanupMs, lateMs: ladder.renegotiateNumbers().lateMs, buildFreshMs: ladder.renegotiateNumbers().buildFreshMs, buildHangMs: ladder.renegotiateNumbers().buildHangMs,
         },
       },
       reconnect, staggerDelay, prefer, staggerPlan, renegotiate, reset, lateNotes, pauseNotes, roomPauseNotes, hangNotes, watch,
