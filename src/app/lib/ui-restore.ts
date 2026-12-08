@@ -34,6 +34,7 @@
  */
 
 import { writeLocal, localKey, dropLocal } from "@/app/lib/local-store";
+import { parseTrail, type TrailStop } from "@/app/lib/screen-trail";
 export const SPOT_KEY = localKey("aregoland_last_spot", {
   stays: "device",
   why: "„Wo war ich?“ nach einem Neuladen der Oberfläche im selben Lauf auf diesem Gerät (4872: kein Neustart).",
@@ -92,8 +93,12 @@ export interface UiSpot {
   space?: SpaceSpot | null;
   /** Gruppen-Profil (`groupProfile`). */
   groupId?: string | null;
-  /** Wohin „Zurück" aus Profil/QR/Einstellungen/Hilfe führt. */
-  returnTo?: string;
+  /**
+   * 6050e: the way back (screen-trail.ts) as it stood, so a reload in the
+   * same run keeps back one step at a time. Replaces the single `returnTo`
+   * of profile/QR/settings/help, which went stale (6050c item 4).
+   */
+  trail?: TrailStop<string>[];
   /** Zeitpunkt der letzten Änderung. */
   at: number;
   /** 4872: das Zeichen des Laufs, in dem gemerkt wurde ({@link runMark}). */
@@ -139,24 +144,6 @@ export function isRestorableScreen(screen: string): boolean {
 }
 
 /**
- * Ziele, die „Zurück" aus Profil/QR/Einstellungen/Hilfe ansteuern darf. Eigene,
- * engere Liste als {@link RESTORABLE_SCREENS} — ein alter oder verfälschter Wert
- * schlüge sonst erst viel später zu, wenn der Nutzer „Zurück" antippt, und
- * landete auf einem leeren Bildschirm.
- */
-const RETURN_TARGETS = new Set([
-  "dashboard",
-  "menschen",
-  "spaces",
-  "calendar",
-  "discover",
-  "world",
-  "cloud",
-  "weather",
-  "chatConversation",
-]);
-
-/**
  * Letzter Stand im Speicher dieses Laufs. Der Ort setzt sich aus zwei Quellen
  * zusammen — dem Bildschirm (App.tsx) und dem Ort innerhalb des Haus-Moduls
  * (SpacesScreen) —, die unabhängig voneinander melden. Der Zwischenstand hier
@@ -186,6 +173,12 @@ export function rememberScreen(input: {
   screen: string;
   chat?: ChatSpot | null;
   groupId?: string | null;
+  trail?: readonly TrailStop<string>[];
+  /**
+   * @deprecated 6050e: not read any more — the way back is `trail`. Still
+   * accepted only because the test-mode catalog passes it (file held in the
+   * land queue); dropped with step 6050g.
+   */
   returnTo?: string;
 }): void {
   if (!isRestorableScreen(input.screen)) {
@@ -199,7 +192,7 @@ export function rememberScreen(input: {
     // veralteter Rest, der beim nächsten Besuch in den falschen Raum führte.
     space: input.screen === "spaces" ? (current?.space ?? null) : null,
     groupId: input.groupId ?? null,
-    returnTo: input.returnTo,
+    trail: input.trail ? [...input.trail] : [],
     at: Date.now(),
   };
   persist();
@@ -260,11 +253,10 @@ export function readSpot(): UiSpot | null {
     forgetSpot();
     return null;
   }
-  // Unbekanntes Rückkehr-Ziel lieber fallen lassen als später beim Antippen von
-  // „Zurück" auf einem leeren Bildschirm zu landen.
-  if (spot.returnTo && !RETURN_TARGETS.has(spot.returnTo)) {
-    spot = { ...spot, returnTo: undefined };
-  }
+  // 6050e: only well-formed stops on screens that can be restored come back
+  // (no camera viewfinder, nothing made up) — a bad stop would otherwise strike
+  // only later, when back is tapped, on an empty screen.
+  spot = { ...spot, trail: parseTrail(spot.trail, (screen): screen is string => isRestorableScreen(screen)) };
   // Ab hier ist der gelesene Stand auch der laufende — sonst überschriebe die
   // erste Meldung aus dem Haus-Modul den gerade wiederhergestellten Ort.
   current = spot;

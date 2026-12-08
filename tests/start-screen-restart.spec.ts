@@ -34,7 +34,7 @@ async function setUp(page: Page, startScreen: string | null): Promise<void> {
     }
     // The person was last on the People list.
     const { rememberScreen } = await import('/src/app/lib/ui-restore.ts');
-    rememberScreen({ screen: 'menschen', returnTo: 'dashboard' });
+    rememberScreen({ screen: 'menschen' });
   }, { startScreen });
 }
 

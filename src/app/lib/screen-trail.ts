@@ -94,3 +94,33 @@ export function trailBack<S extends string>(
   }
   return { stop: { screen: fallback }, trail: [] };
 }
+
+/**
+ * 6050e: a trail read back from storage (ui-restore.ts, after a reload in the
+ * same run). Anything that is not a well-formed stop on an allowed screen is
+ * dropped, a spot keeps only its known fields, and at most {@link TRAIL_MAX}
+ * stops come back — a stale or altered value must never send back to an
+ * empty screen.
+ */
+export function parseTrail<S extends string>(raw: unknown, isScreen: (screen: string) => screen is S): TrailStop<S>[] {
+  if (!Array.isArray(raw)) return [];
+  const out: TrailStop<S>[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const screen = (item as { screen?: unknown }).screen;
+    if (typeof screen !== "string" || !isScreen(screen)) continue;
+    const spot = parseSpot((item as { spot?: unknown }).spot);
+    out.push(spot ? { screen, spot } : { screen });
+  }
+  return out.slice(-TRAIL_MAX);
+}
+
+function parseSpot(raw: unknown): TrailSpot | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as { groupId?: unknown; space?: unknown };
+  const spot: TrailSpot = {};
+  if (typeof r.groupId === "string") spot.groupId = r.groupId;
+  const space = r.space as { spaceId?: unknown; tab?: unknown } | null | undefined;
+  if (space && typeof space.spaceId === "string" && typeof space.tab === "string") spot.space = { spaceId: space.spaceId, tab: space.tab };
+  return spot.groupId !== undefined || spot.space !== undefined ? spot : undefined;
+}

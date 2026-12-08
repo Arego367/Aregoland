@@ -393,10 +393,9 @@ export default function App() {
   // 4433g (0.136): the probe „Ladezeiten" counts a screen opening from the
   // render that brings the new screen (right after the tap, a link or a notification).
   noteScreenRender(currentScreen);
-  // „chatConversation" ist seit dem Standard-Kopf im Chat (0.1.1) ein echter
-  // Ausgangspunkt: der Chat hat jetzt das Konto-Menü rechts, also führt der Weg
-  // Profil/QR-Code/Einstellungen/Hilfe auch wieder in den Chat zurück.
-  const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather" | "chatConversation">("dashboard");
+  // 6050e: back from profile/QR code/settings/help walks the screen trail like
+  // every other screen (screen-trail.ts, kept over a reload in ui-restore.ts);
+  // the single `returnTo` it used went stale (settings opened by a notice).
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string; identityId?: string; peerId?: string } | null>(notificationStart?.chat ?? null);
   /**
@@ -728,9 +727,11 @@ export default function App() {
       screen: currentScreen,
       chat: activeChatData,
       groupId: groupProfileData?.groupId ?? null,
-      returnTo,
+      // 6050e: the way back, so a reload keeps it. The trail effect above has
+      // already laid this screen on it (effects run in declaration order).
+      trail: trailRef.current,
     });
-  }, [currentScreen, activeChatData, groupProfileData, returnTo]);
+  }, [currentScreen, activeChatData, groupProfileData]);
 
   // 2942j: Central guard behind every `setCurrentScreen`. Whatever path put a
   // tile screen up — start screen, remembered spot, notification, a jump from
@@ -750,7 +751,7 @@ export default function App() {
   }, [currentScreen, pendingSpaceInvite, spaceDeepLink, tileGateTick]);
   // 2942ac: The guard above is an effect, so it runs AFTER the render that put
   // the screen up — a path that set the screen without asking first (back via
-  // `returnTo` after the level dropped, a jump from the dashboard) would still
+  // the trail after the level dropped, a jump from the dashboard) would still
   // mount the tile once and fetch its chunk. The render asks the same question
   // first; for that one frame nothing is shown, then the guard sends it home.
   const screenOpen = useMemo(
@@ -807,7 +808,10 @@ export default function App() {
       setCurrentScreen("dashboard");
       return;
     }
-    if (spot.returnTo && isTileReachable(spot.returnTo)) setReturnTo(spot.returnTo as typeof returnTo);
+    // 6050e: the way back as it stood before the reload; the move below finds
+    // the screen on top and adds nothing. Gone tiles are skipped at back time
+    // (backReachable).
+    trailRef.current = (spot.trail ?? []) as TrailStop<AppScreen>[];
     if (spot.screen === "chatConversation" && spot.chat) {
       // Den Chat gegenprüfen, bevor er aufgemacht wird: er kann seit dem
       // Merken verschwunden sein (Kontakt gelöscht, Gruppe aufgelöst). Ohne die
@@ -982,12 +986,11 @@ export default function App() {
   useEffect(() => {
     const check = () => {
       if (isScreenFskBlocked(currentScreen)) setCurrentScreen("dashboard");
-      if (isScreenFskBlocked(returnTo)) setReturnTo("dashboard");
     };
     check();
     window.addEventListener(FSK_UPDATED_EVENT, check);
     return () => window.removeEventListener(FSK_UPDATED_EVENT, check);
-  }, [currentScreen, returnTo]);
+  }, [currentScreen]);
 
   // 555e (DSA 552j): Aus jedem Suchfeld kann CrisisHelpCard per
   // `aregoland-open-emergency-help` den Notfall-Tab anfordern. Hier auf den
@@ -1694,7 +1697,6 @@ export default function App() {
       // way onto a tile — FSK, the guardian's world lever and the hidden house tile.
       const start = startScreenAtBoot((screen) => !isScreenFskBlocked(screen) && isTileReachable(screen));
       setCurrentScreen(start.screen as any);
-      if (start.chosen) setReturnTo("dashboard");
     })();
     return () => { cancelled = true; };
   }, []);
@@ -1808,7 +1810,7 @@ export default function App() {
   };
 
   // 4953f: the module gears (0.1.1 exception 8) — Einstellungen › <module>;
-  // back returns to the module screen through returnTo, as with the Menschen
+  // back returns to the module screen along the trail, as with the Menschen
   // and Entdecken gears.
   const openGearSettings = (submenu: GearSettingsSubmenu) => {
     setSettingsDeepLink({ submenu, nonce: Date.now() });
@@ -1816,21 +1818,14 @@ export default function App() {
   };
 
   const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
-    // returnTo setzen fuer alle Screens die ueber AppHeader-Dropdown navigieren
-    if (currentScreen !== "profile" && currentScreen !== "qrcode" && currentScreen !== "settings" && currentScreen !== "help") {
-      setReturnTo(currentScreen as any);
-    }
     if (screen === "qrcode") setQrCodeMode("display");
     setCurrentScreen(screen);
   };
 
   // 599d: Den EINEN universellen Scanner (Mein Konto → QR-Code) direkt im
   // Scan-Modus öffnen — z.B. aus „Kontakt hinzufügen" heraus, statt eines zweiten
-  // eigenen Scanners. Rückkehr führt über returnTo zurück zur Ausgangs-Ansicht.
+  // eigenen Scanners. Zurück führt über den Bildschirm-Pfad zur Ausgangs-Ansicht (6050e).
   const navigateToQrScan = () => {
-    if (currentScreen !== "profile" && currentScreen !== "qrcode" && currentScreen !== "settings" && currentScreen !== "help") {
-      setReturnTo(currentScreen as any);
-    }
     setQrCodeMode("scan");
     setCurrentScreen("qrcode");
   };
@@ -1962,22 +1957,14 @@ export default function App() {
   // 448bd: Ref laufend aktuell halten (Toast-Klick → Chat öffnen).
   openChatRef.current = openChat;
 
-  /**
-   * Zurück aus Profil/QR-Code/Einstellungen/Hilfe an den Ausgangspunkt.
-   * Führt der Weg zurück in den Chat, muss er über `openChat` laufen statt nur
-   * den Bildschirm zu setzen: nur dort werden Ungelesen-Zähler und
-   * Verpasst-Marker geräumt und die Verbindung zur Room sichergestellt. Seit der
-   * Chat den Standard-Kopf mit Konto-Menü trägt (0.1.1), ist das ein echter Weg —
-   * ohne diesen Umweg blieben Nachrichten, die während des Ausflugs ankamen, in
-   * der Menschen-Liste als ungelesen markiert, obwohl der Chat sie anzeigt.
-   */
-  const goBackToReturnTo = () => goBack(returnTo);
 
   /**
    * 4114: back from the open screen to the screen it was opened from (the
    * trail, screen-trail.ts); `fallback` when it was opened from the start page
    * or its origin is gone. The origin opens as it was left: the circle on the
-   * group card, the house on its tab.
+   * group card, the house on its tab. Back into a chat runs through
+   * `openChat` (unread counters and missed-call marks cleared, the room
+   * connected), not a bare screen change.
    */
   const backReachable = (screen: AppScreen) => isTileReachable(screen) && !isScreenFskBlocked(screen)
     && (screen !== "chatConversation" || !!activeChatData)
@@ -5126,7 +5113,7 @@ export default function App() {
             onOpenSettings={() => navigateTo("settings")}
             onOpenMenschenSettings={() => {
               // 4936n: the gear — Einstellungen › Menschen; back returns here
-              // through returnTo.
+              // along the trail.
               setSettingsDeepLink({ submenu: "menschen", nonce: Date.now() });
               navigateTo("settings");
             }}
@@ -5518,7 +5505,7 @@ export default function App() {
 
         {screenOpen && currentScreen === "profile" && (
           <ProfileScreen
-            onBack={goBackToReturnTo}
+            onBack={() => goBack("dashboard")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
             onOpenHelp={openHelp}
@@ -5526,7 +5513,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "qrcode" && (
           <QRCodeScreen
-            onBack={goBackToReturnTo}
+            onBack={() => goBack("dashboard")}
             initialMode={qrCodeMode}
             onOpenProfile={() => navigateTo("profile")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5541,7 +5528,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "settings" && (
           <SettingsScreen
-            onBack={goBackToReturnTo}
+            onBack={() => goBack("dashboard")}
             notificationDeepLink={settingsDeepLink}
             onNotificationDeepLinkConsumed={() => setSettingsDeepLink(null)}
             onOpenProfile={() => navigateTo("profile")}
@@ -5603,7 +5590,7 @@ export default function App() {
         )}
         {screenOpen && currentScreen === "help" && (
           <HelpScreen
-            onBack={goBackToReturnTo}
+            onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5861,7 +5848,7 @@ export default function App() {
             onOpenHelp={openHelp}
             onOpenDiscoverSettings={() => {
               // 385j: the gear — Einstellungen › Entdecken, „Kategorien" open;
-              // back returns here through returnTo.
+              // back returns here along the trail.
               setSettingsDeepLink({ submenu: "discover-categories", nonce: Date.now() });
               navigateTo("settings");
             }}

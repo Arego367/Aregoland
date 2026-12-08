@@ -44,7 +44,7 @@ const {
   readDraft, writeDraft, clearDraft, pruneDrafts, DRAFT_MAX_AGE_MS,
 } = await import("../src/app/lib/drafts.ts");
 const {
-  rememberScreen, rememberSpacePlace, readSpot, forgetSpot,
+  rememberScreen, rememberSpacePlace, readSpot, forgetSpot, SPOT_KEY,
 } = await import("../src/app/lib/ui-restore.ts");
 
 let pass = 0, fail = 0;
@@ -96,18 +96,26 @@ check("Zeitstempel in der Zukunft überlebt das Aufräumen", readDraft("zukunft"
 console.log("Stelle:");
 
 store.clear();
-rememberScreen({ screen: "menschen", returnTo: "dashboard" });
+rememberScreen({ screen: "menschen" });
 let spot = readSpot();
 check("gemerkte Stelle kommt frisch zurück", spot?.screen === "menschen");
 
 rememberScreen({
   screen: "chatConversation",
   chat: { id: "c1", name: "Mia", avatarUrl: "", isGroup: false, roomId: "r1" },
-  returnTo: "menschen",
+  trail: [{ screen: "kreis", spot: { groupId: "g1" } }, { screen: "menschen" }, { screen: "chatConversation" }],
 });
 spot = readSpot();
 check("offener Chat wird mitgemerkt",
-  spot?.screen === "chatConversation" && spot?.chat?.roomId === "r1" && spot?.returnTo === "menschen");
+  spot?.screen === "chatConversation" && spot?.chat?.roomId === "r1");
+// 6050e: der Weg zurück kommt mit — eine Stufe nach der anderen, auch nach dem Neuladen.
+check("Weg zurück wird mitgemerkt",
+  JSON.stringify(spot?.trail) === JSON.stringify([{ screen: "kreis", spot: { groupId: "g1" } }, { screen: "menschen" }, { screen: "chatConversation" }]));
+// Ein verfälschter Weg: unbekannte Bildschirme, Kamera-Sucher und Müll fallen heraus.
+store.set(SPOT_KEY, JSON.stringify({ ...JSON.parse(store.get(SPOT_KEY)), trail: [{ screen: "qrcode" }, { screen: "nirgendwo" }, 7, null, { screen: "menschen", spot: { groupId: 5 } }, { screen: "chatConversation" }] }));
+spot = readSpot();
+check("verfälschter Weg wird bereinigt",
+  JSON.stringify(spot?.trail) === JSON.stringify([{ screen: "menschen" }, { screen: "chatConversation" }]));
 
 // Der Kamera-Sucher ist kein Ort, an den man zurückkehrt.
 rememberScreen({ screen: "qrcode" });

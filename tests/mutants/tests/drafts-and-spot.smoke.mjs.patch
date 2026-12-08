@@ -1,0 +1,11 @@
+--- a/src/app/lib/ui-restore.ts
++++ b/src/app/lib/ui-restore.ts
+@@ -186,7 +186,7 @@
+     // veralteter Rest, der beim nächsten Besuch in den falschen Raum führte.
+     space: input.screen === "spaces" ? (current?.space ?? null) : null,
+     groupId: input.groupId ?? null,
+-    trail: input.trail ? [...input.trail] : [],
++    trail: [], // mutant 6050e: the way back is not kept over a reload
+     at: Date.now(),
+   };
+   persist();

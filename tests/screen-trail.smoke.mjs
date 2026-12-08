@@ -13,7 +13,7 @@
 //
 // Läuft als:  npx tsx tests/screen-trail.smoke.mjs
 
-import { TRAIL_MAX, trailAfterMove, trailBack, trailBackTarget, trailWithSpot } from "../src/app/lib/screen-trail.ts";
+import { TRAIL_MAX, parseTrail, trailAfterMove, trailBack, trailBackTarget, trailWithSpot } from "../src/app/lib/screen-trail.ts";
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -123,6 +123,17 @@ const back = (trail, current, fallback) => {
   eq("6050: back cuts to the stop it goes to", trailBack(walk(["kreis", "family", "calendar"]), "calendar", "dashboard", all).trail.map((s) => s.screen), ["kreis", "family"]);
   eq("6050: a skipped stop comes off too", trailBack(walk(["kreis", "family", "calendar"]), "calendar", "dashboard", (s) => s !== "family").trail.map((s) => s.screen), ["kreis"]);
   eq("6050: no stop → fallback, empty trail", trailBack(walk(["family"]), "family", "kreis", all), { stop: { screen: "kreis" }, trail: [] });
+}
+
+// 6050e: the trail read back after a reload — back still one step at a time.
+{
+  const kept = JSON.parse(JSON.stringify(walk(["menschen", "chatConversation", "settings", "menschen"], {})));
+  const isScreen = (s) => s !== "qrcode";
+  const back1 = trailBack(parseTrail(kept, isScreen), "menschen", "dashboard", all);
+  eq("6050e: after a reload back from menschen → settings", back1.stop.screen, "settings");
+  eq("6050e: parseTrail drops junk and keeps spots", parseTrail([{ screen: "kreis", spot: { groupId: "g" } }, { screen: "qrcode" }, "x", { screen: 3 }, { screen: "spaces", spot: { space: { spaceId: "h", tab: 9 } } }], isScreen), [{ screen: "kreis", spot: { groupId: "g" } }, { screen: "spaces" }]);
+  eq("6050e: parseTrail bounded", parseTrail(Array.from({ length: TRAIL_MAX + 9 }, () => ({ screen: "kreis" })), isScreen).length, TRAIL_MAX);
+  eq("6050e: parseTrail of nothing", parseTrail(undefined, isScreen), []);
 }
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
