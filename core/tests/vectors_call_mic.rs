@@ -28,7 +28,7 @@ struct Track {
     id: String,
     muted: bool,
     live: bool,
-    /// The watches listening on this track's `mute` (their call token).
+    /// The watches listening on this track's `mute` and `ended` (their call token).
     watches: Vec<u64>,
 }
 
@@ -68,9 +68,10 @@ impl<'a> S<'a> {
     }
     fn watch(&mut self, t: usize, gen: u64) {
         let id = self.tracks[t].id.clone();
-        self.log.push(json!(["listen", id, "mute"]));
+        self.log.push(json!(["listen", id.clone(), "mute"]));
+        self.log.push(json!(["listen", id, "ended"]));
         self.tracks[t].watches.push(gen);
-        if self.tracks[t].muted {
+        if self.tracks[t].muted || !self.tracks[t].live {
             self.look(t, gen);
         }
     }
@@ -107,6 +108,8 @@ impl<'a> S<'a> {
         if self.fails > 0 {
             self.fails -= 1;
             self.log.push(json!(["trail", "Anruf Mikrofon neu geholt: nein", "NotReadableError"]));
+            // 6062: a refused fresh microphone is looked at again after the grace.
+            self.look(l.track, l.gen);
             return;
         }
         let t = self.mk();
@@ -185,6 +188,13 @@ fn every_scenario_as_the_web_took_it() {
                 "end" => {
                     let c = s.current;
                     s.tracks[c].live = false;
+                }
+                "endEvent" => {
+                    let c = s.current;
+                    s.tracks[c].live = false;
+                    for g in s.tracks[c].watches.clone() {
+                        s.look(c, g);
+                    }
                 }
                 "tick" => {
                     for l in std::mem::take(&mut s.timers) {

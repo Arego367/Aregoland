@@ -2,7 +2,7 @@
 //! A track that keeps going mute cannot make the call ask for microphones
 //! without end — at most 3 per call; a look never acts for another call, for
 //! an ended or idle call, for a track that is no longer the call's
-//! microphone, unmuted again or ended; a hidden page never takes the
+//! microphone or unmuted again (an ended one is replaced, 6062); a hidden page never takes the
 //! microphone (it waits to be shown); a fresh track never goes to a video
 //! sender; malformed questions are refused, never a panic.
 
@@ -47,9 +47,15 @@ fn never_microphones_without_end() {
 fn a_look_acts_only_for_this_live_call() {
     let m = core();
     assert_eq!(ask(&m, "look", look(("hidden", json!(false)))), json!("take"));
-    for over in [("sameCall", json!(false)), ("state", json!("ended")), ("state", json!("idle")), ("muted", json!(false)), ("ready", json!("ended")), ("current", json!(false))] {
+    for over in [("sameCall", json!(false)), ("state", json!("ended")), ("state", json!("idle")), ("muted", json!(false)), ("ready", json!("new")), ("current", json!(false))] {
         assert_eq!(ask(&m, "look", look(over.clone())), json!("stop"), "{over:?}");
     }
+    // 6062: an ended capture (iOS after a CallKit report) is the microphone lost — muted or not.
+    assert_eq!(ask(&m, "look", look(("ready", json!("ended")))), json!("take"), "an ended muted track is replaced");
+    let ended = json!({ "sameCall": true, "state": "active", "muted": false, "ready": "ended", "current": true, "hidden": false });
+    assert_eq!(ask(&m, "look", ended), json!("take"), "an ended unmuted track is replaced");
+    let old = json!({ "sameCall": true, "state": "active", "muted": false, "ready": "ended", "current": false, "hidden": false });
+    assert_eq!(ask(&m, "look", old), json!("stop"), "a replaced track that ends takes nothing");
     assert_eq!(ask(&m, "look", look(("hidden", json!(true)))), json!("waitVisible"), "a hidden page never takes the microphone");
     let both = json!({ "sameCall": false, "state": "active", "muted": true, "ready": "live", "current": true, "hidden": true });
     assert_eq!(ask(&m, "look", both), json!("stop"), "another call stops before the page is asked");

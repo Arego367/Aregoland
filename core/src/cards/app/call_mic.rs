@@ -5,7 +5,8 @@
 //! * **when a muted microphone is replaced** (`graceMs`, `look`): a track
 //!   that went mute is looked at again after 1.5 s; it is replaced only for
 //!   the same call (its setup token), while the call is neither idle nor
-//!   ended, while the track is still muted and live and still the call's
+//!   ended, while the track is still muted and live — or ended (6062: iOS
+//!   ended the capture after a CallKit report) — and still the call's
 //!   microphone; a hidden page may lose the microphone by rule, so it is
 //!   looked at again when the page shows;
 //! * **how often** (`again`): at most 3 fresh microphones per call;
@@ -55,7 +56,10 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
         "graceMs" => json!(MIC_MUTE_GRACE_MS),
         "look" => {
             let over = is(a.get("state"), "idle") || is(a.get("state"), "ended");
-            if !truthy(a.get("sameCall")) || over || !truthy(a.get("muted")) || !is(a.get("ready"), "live") || !truthy(a.get("current")) {
+            // 6062: lost = muted while live, or ended (iOS ended the capture after a CallKit report).
+            let ended = is(a.get("ready"), "ended");
+            let lost = ended || (truthy(a.get("muted")) && is(a.get("ready"), "live"));
+            if !truthy(a.get("sameCall")) || over || !lost || !truthy(a.get("current")) {
                 json!("stop")
             } else if truthy(a.get("hidden")) {
                 json!("waitVisible")

@@ -8,7 +8,8 @@
 // microphone track muted while the page is visible for 1.5 s is replaced by a
 // fresh one on the call's audio sender, keeping its on/off; at most three
 // times per call; a short mute takes nothing; a hidden page waits; a call
-// that ended (setup token moved on) takes nothing.
+// that ended (setup token moved on) takes nothing. 6062: an ENDED capture
+// (the iPhone's „ck ende q0") is replaced too, a refused fresh one asked again.
 //
 // Run: `npx tsx tests/call-mic-again-one.smoke.mjs`.
 
@@ -36,9 +37,10 @@ class FakeTrack extends EventTarget {
   constructor(id, enabled = true) { super(); this.id = id; this.kind = 'audio'; this.enabled = enabled; this.muted = false; this.readyState = 'live'; }
   mute() { this.muted = true; this.dispatchEvent(new Event('mute')); }
   unmute() { this.muted = false; this.dispatchEvent(new Event('unmute')); }
+  end() { this.readyState = 'ended'; this.dispatchEvent(new Event('ended')); }
 }
 
-function setup({ enabled = true } = {}) {
+function setup({ enabled = true, refuse = 0 } = {}) {
   const m = new CallManager();
   const machine = { gen: 7, state: 'active' };
   m.machine = { read: () => ({ ...machine }), act: () => [] };
@@ -47,6 +49,7 @@ function setup({ enabled = true } = {}) {
   m.media = {
     getStream: () => ({ getAudioTracks: () => [current] }),
     micAgain: async () => {
+      if (refuse > 0) { refuse--; const e = new Error('mic busy'); e.name = 'NotReadableError'; throw e; }
       const t = new FakeTrack(`t${fresh.length + 1}`, current.enabled);
       current.readyState = 'ended';
       current = t;
@@ -116,6 +119,35 @@ function setup({ enabled = true } = {}) {
   s.machine.gen = 8;
   await sleep(1_700);
   ok(s.fresh.length === 0, 'the call ended: no fresh microphone');
+}
+
+// 6. 6062: iOS ENDED the capture („ck ende q0"): a fresh microphone on the audio sender.
+{
+  const s = setup({ enabled: false });
+  s.now().end();
+  await sleep(1_700);
+  ok(s.fresh.length === 1, 'an ended track: one fresh microphone');
+  ok(s.replaced.join() === 't1', 'the fresh track replaces the ended one on the audio sender only');
+  ok(s.now().enabled === false, 'the off stays off after an ended track');
+}
+
+// 7. 6062: the first fresh microphone refused (session still interrupted): asked again.
+{
+  const s = setup({ refuse: 1 });
+  s.now().end();
+  await sleep(3_300);
+  ok(s.fresh.length === 1, `a refused fresh microphone is asked again (got ${s.fresh.length})`);
+}
+
+// 8. 6062: an old replaced track that ends takes nothing.
+{
+  const s = setup();
+  const old = s.now();
+  old.mute();
+  await sleep(1_700);
+  old.end();
+  await sleep(1_700);
+  ok(s.fresh.length === 1, `an old replaced track ending takes nothing (got ${s.fresh.length})`);
 }
 
 console.log(fails === 0 ? '\nALL PASS' : `\n${fails} failed`);

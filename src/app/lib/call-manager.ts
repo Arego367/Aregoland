@@ -1122,29 +1122,38 @@ export class CallManager {
    * fresh one (`micAgain`) on the call's audio sender, at most
    * the core's `MIC_AGAIN_MAX` (3) times per call. `gen` is the call's setup token: a later
    * call never acts on this one's track.
+   * 6062: iOS may also END the capture (the iPhone's „ck ende q0" in a group
+   * call) — an ended track is replaced the same way (`ended` too; the core's
+   * `look` takes it), and a fresh microphone refused while the audio session is
+   * still interrupted is looked at again after the grace (an ended track brings
+   * no further event).
    */
   private watchMic(track: MediaStreamTrack | undefined, gen: number): void {
     // A stand-in track without events (the call smokes' fakes) has nothing to watch.
     if (!track || typeof track.addEventListener !== 'function') return;
-    const look = () => {
-      setTimeout(() => {
-        const way = micAsk<string>('look', {
-          sameCall: this.machine.read().gen === gen, state: this.getState(), muted: track.muted, ready: track.readyState,
-          current: this.media.getStream()?.getAudioTracks()[0] === track,
-          hidden: typeof document !== 'undefined' && document.visibilityState !== 'visible',
-        });
-        if (way === 'stop') return;
-        if (way === 'waitVisible') {
-          // A hidden page may lose the microphone by rule; it is looked at again on return.
-          const back = () => { document.removeEventListener('visibilitychange', back); look(); };
-          document.addEventListener('visibilitychange', back);
-          return;
-        }
-        void this.takeMicAgain(track, gen);
-      }, micAsk<number>('graceMs', {}));
-    };
+    const look = () => this.lookMic(track, gen);
     track.addEventListener('mute', look);
-    if (track.muted) look();
+    track.addEventListener('ended', look);
+    if (track.muted || track.readyState === 'ended') look();
+  }
+
+  /** 5219/6062: after the grace, asks the core whether this lost microphone is replaced now. */
+  private lookMic(track: MediaStreamTrack, gen: number): void {
+    setTimeout(() => {
+      const way = micAsk<string>('look', {
+        sameCall: this.machine.read().gen === gen, state: this.getState(), muted: track.muted, ready: track.readyState,
+        current: this.media.getStream()?.getAudioTracks()[0] === track,
+        hidden: typeof document !== 'undefined' && document.visibilityState !== 'visible',
+      });
+      if (way === 'stop') return;
+      if (way === 'waitVisible') {
+        // A hidden page may lose the microphone by rule; it is looked at again on return.
+        const back = () => { document.removeEventListener('visibilitychange', back); this.lookMic(track, gen); };
+        document.addEventListener('visibilitychange', back);
+        return;
+      }
+      void this.takeMicAgain(track, gen);
+    }, micAsk<number>('graceMs', {}));
   }
 
   private async takeMicAgain(old: MediaStreamTrack, gen: number): Promise<void> {
@@ -1155,6 +1164,8 @@ export class CallManager {
       track = await this.media.micAgain();
     } catch (err) {
       logCallDiag('Anruf Mikrofon neu geholt: nein', err instanceof Error ? err.name : String(err));
+      // 6062: asked again after the grace while tries remain — not after a cleanup.
+      if ((err as Error)?.name !== 'MediaAcquireCancelledError') this.lookMic(old, gen);
       return;
     }
     if (this.machine.read().gen !== gen) return;

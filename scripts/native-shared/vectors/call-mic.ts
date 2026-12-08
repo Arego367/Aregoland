@@ -2,8 +2,9 @@
  * The microphone watch of a 1:1 call (4932r; `src/app/lib/call-manager.ts`,
  * `watchMic`, `takeMicAgain`; 5219): a microphone track that goes mute is
  * looked at again after the grace, replaced only for the same call, while
- * the call is neither idle nor ended, while the track is still muted, live
- * and the call's microphone; a hidden page waits until it shows; at most 3
+ * the call is neither idle nor ended, while the track is still muted and live
+ * (or ended, 6062 — also on its `ended` event; a refused fresh one is looked
+ * at again) and the call's microphone; a hidden page waits until it shows; at most 3
  * fresh microphones per call; the new track goes to the old track's sender,
  * else to the first audio transceiver's.
  *
@@ -52,6 +53,7 @@ export async function build() {
     };
     const watchMic = method('watchMic');
     const takeMicAgain = method('takeMicAgain');
+    const lookMic = method('lookMic');
 
     const steps: Array<Record<string, unknown>> = [];
     const add = async (name: string, setup: { senders?: Array<string | null>; txs?: Array<[string | null, string | null]>; micFails?: number; pc?: boolean; plain?: boolean; genOnMic?: boolean }, ops: Op[]) => {
@@ -99,6 +101,7 @@ export async function build() {
       };
       self.watchMic = watchMic;
       self.takeMicAgain = takeMicAgain;
+      self.lookMic = lookMic;
       const trace: unknown[] = [];
       const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
       for (const op of ops) {
@@ -109,6 +112,7 @@ export async function build() {
         else if (k === 'mute' || k === 'unmute') { const t = a.length ? tracks.get(a[0] as string)! : current; t.muted = k === 'mute'; if (k === 'mute') (t.on.mute ?? []).forEach((f) => f()); }
         else if (k === 'startMuted') { current.muted = true; }
         else if (k === 'end') current.readyState = 'ended';
+        else if (k === 'endEvent') { current.readyState = 'ended'; (current.on.ended ?? []).forEach((f) => f()); }
         else if (k === 'tick') { const due = timers; timers = []; for (const t of due) t.f(); await flush(); }
         else if (k === 'state') state = a[0] as string;
         else if (k === 'gen') gen = a[0] as number;
@@ -145,6 +149,11 @@ export async function build() {
     await add('the old sender gone: sent kind first', { senders: [], txs: [['video', 'audio'], ['audio', 'video']] }, [['watch'], ['mute'], ['tick']]);
     await add('no audio anywhere', { senders: ['v0'], txs: [['video', 'video'], [null, null]] }, [['watch'], ['mute'], ['tick']]);
     await add('no line', { pc: false }, [['watch'], ['mute'], ['tick']]);
+    await add('6062: ended by iOS, replaced', {}, [['watch'], ['endEvent'], ['tick']]);
+    await add('6062: ended at the start', {}, [['end'], ['watch'], ['tick']]);
+    await add('6062: ended, the fresh one refused, asked again', { micFails: 1 }, [['watch'], ['endEvent'], ['tick'], ['tick']]);
+    await add('6062: ended, refused until the tries are used up', { micFails: 5 }, [['watch'], ['endEvent'], ['tick'], ['tick'], ['tick'], ['tick']]);
+    await add('6062: an old replaced track ends', {}, [['watch'], ['mute'], ['tick'], ['swap'], ['tick']]);
     await add('the second sender holds it', { senders: ['v0', 'm0'] }, [['watch'], ['mute'], ['tick']]);
 
     return { note: 'the microphone watch (4932r): each step one scenario, after each operation the calls made.', steps };
