@@ -37,9 +37,18 @@ import org.json.JSONTokener
  *    stands only for a stored contact and never for a locked child account
  *    (2943 C6); the recommendation itself is [PairingSend.sendShare] with
  *    the name the person shares (`resolveShareableSenderName` — no local
- *    nickname, 732).
+ *    nickname, 732);
+ *  * whether „<Vorname> melden" stands (4477bv): for a real device's contact,
+ *    as on the web (under „Blockieren"), when a server session can carry it;
+ *    the report itself is [ReportSend] (the core's reasons, check and body),
+ *    and a block asked for goes only once the report stands.
  */
-class ContactDetail(private val core: AppCore, private val bans: ContactBans? = null, private val pairing: PairingSend? = null) {
+class ContactDetail(
+    private val core: AppCore,
+    private val bans: ContactBans? = null,
+    private val pairing: PairingSend? = null,
+    private val reports: ReportSend? = null,
+) {
 
     private val names = NameFacts(core)
 
@@ -61,6 +70,8 @@ class ContactDetail(private val core: AppCore, private val bans: ContactBans? = 
         val removable: Boolean = false,
         /** Whom „Kontakt teilen" offers (device id, name); empty = the button does not stand. */
         val shareTargets: List<Pair<String, String>> = emptyList(),
+        /** „<Vorname> melden" stands: a real device's contact, and a session to send with. */
+        val reportable: Boolean = false,
     )
 
     /** The detail of [id]; [row] is its row of the list (name, picture, categories). */
@@ -87,6 +98,7 @@ class ContactDetail(private val core: AppCore, private val bans: ContactBans? = 
             blockable = device && !blocks.isBlocked(id),
             removable = device,
             shareTargets = if (stored != null && pairing != null && !OwnFacts(core).childLocked()) shareTargets(id, unknown) else emptyList(),
+            reportable = device && reports != null,
         )
     }
 
@@ -112,6 +124,25 @@ class ContactDetail(private val core: AppCore, private val bans: ContactBans? = 
 
     /** „Kontakt entfernen", confirmed (`purgeContactEverywhere`): the person goes from this device. Returns the ids purged. */
     fun remove(id: String): Set<String> = PersonPurge(core).person(id)
+
+    /** The report window's reasons, in the server's order (the core's). */
+    fun reportReasons(): List<String> = reports?.reasons() ?: emptyList()
+
+    /** How long the report's note may be (the core's); 0 = no limit known. */
+    fun reportNoteMax(): Int = reports?.noteMax() ?: 0
+
+    /**
+     * „Meldung senden" for [id] called [name] (the web's ReportSheet `send`):
+     * the report goes; only once it stands is [id] blocked when [block] asks
+     * for it — a failed send blocks nobody. Returns the send's result and
+     * whether it blocked.
+     */
+    fun report(id: String, name: String, reasons: List<String>, note: String, block: Boolean, locale: String, now: Long): Pair<ReportSend.Result, Boolean> {
+        val send = reports ?: return ReportSend.Result.Refused("no-session") to false
+        val r = send.send(id, name, reasons, note, locale, now)
+        val blocked = r is ReportSend.Result.Sent && block && !blocks.isBlocked(id) && blocks.block(id)
+        return r to blocked
+    }
 
     /** „Blockieren" from the detail (`blockContact(contact.id)`, no label). Returns whether the block took. */
     fun block(id: String): Boolean = blocks.block(id)

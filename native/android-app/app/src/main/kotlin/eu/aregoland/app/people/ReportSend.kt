@@ -25,7 +25,7 @@ import org.json.JSONTokener
  */
 class ReportSend(
     private val core: AppCore,
-    /** One call of a session route: route, body as JSON text → the answer; throws [CoreFault] or an I/O error. */
+    /** One call of a session route: route, body as JSON [name, value] pairs → the answer; throws [CoreFault] or an I/O error. */
     private val call: (String, String) -> ServerAnswer,
     private val version: String = "",
 ) {
@@ -65,7 +65,10 @@ class ReportSend(
             .put("now", now)
         val plan = sendAsk("post", input) as? JSONObject ?: return Result.Refused("unavailable")
         plan.optString("refuse").takeIf { it.isNotEmpty() }?.let { return Result.Refused(it) }
-        val body = plan.optString("whole").takeIf { it.isNotEmpty() } ?: return Result.Refused("unavailable")
+        val whole = plan.optString("whole").takeIf { it.isNotEmpty() } ?: return Result.Refused("unavailable")
+        // The session line takes the body as [name, value] pairs (core `ffi_session` `pairs`).
+        val read0 = runCatching { JSONObject(whole) }.getOrNull() ?: return Result.Refused("unavailable")
+        val body = JSONArray().apply { for (k in read0.keys()) put(JSONArray().put(k).put(read0.get(k))) }.toString()
         val answer = try {
             call(ROUTE, body)
         } catch (f: CoreFault.Refused) {

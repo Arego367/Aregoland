@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.ContactDetail
+import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
@@ -104,8 +105,13 @@ import org.json.JSONObject
  * spinner while one goes), says a failure aloud and ends on „{contact} an
  * {target} empfohlen" with „Fertig" ([ContactDetail.share]).
  *
- * Not yet (each its own step): report (4477bi, waits on the native server
- * session 6085), child (4477bj, waits on 6085 and the native family view
+ * „<Vorname> melden" (4477bv) stands under „Blockieren" for a real device's
+ * contact — the web's soft danger-toned full-width button with the Flag
+ * glyph; it opens [ReportSheet]. A report that also blocked closes the
+ * detail on „Fertig", as the web's `onBlocked`.
+ *
+ * Not yet (each its own step): the report's kept copy and settings (4477bw),
+ * child (4477bj, waits on 6085 and the native family view
  * 4478b), lists (4477bg, the designer's 6084); the message button (the chat,
  * 4477u); the call buttons (cover 4481); the shared birthday's age and the
  * absence line.
@@ -125,6 +131,11 @@ fun ContactDetailHost(detail: ContactDetail, id: String, row: JSONObject?, subsc
         shown = withContext(Dispatchers.Default) { detail.read(id, row, unknown) }
     }
     val scope = rememberCoroutineScope()
+    var reportFacts by remember(id) { mutableStateOf<Pair<List<String>, Int>>(emptyList<String>() to 0) }
+    LaunchedEffect(id, shown?.reportable) {
+        if (shown?.reportable == true) reportFacts = withContext(Dispatchers.Default) { detail.reportReasons() to detail.reportNoteMax() }
+    }
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].toLanguageTag()
     ContactDetailScreen(
         shown,
         onBack,
@@ -144,6 +155,18 @@ fun ContactDetailHost(detail: ContactDetail, id: String, row: JSONObject?, subsc
         onShare = { target, done ->
             scope.launch {
                 done(withContext(Dispatchers.Default) { runCatching { detail.share(id, target, unknown) }.getOrDefault(false) })
+            }
+        },
+        reportReasons = reportFacts.first,
+        reportNoteMax = reportFacts.second,
+        onReport = { form, done ->
+            val name = shown?.name ?: unknown
+            scope.launch {
+                val (r, blocked) = withContext(Dispatchers.Default) {
+                    runCatching { detail.report(id, name, form.reasons.toList(), form.note, form.block, locale, System.currentTimeMillis()) }
+                        .getOrDefault(ReportSend.Result.Refused("offline") to false)
+                }
+                done(r, blocked)
             }
         },
     )
@@ -167,9 +190,17 @@ fun ContactDetailScreen(
     confirmStage: Int = 0,
     /** The share dialog as it starts (a picture may open it). */
     shareStart: ShareState = ShareState(),
+    /** The report window's reasons and the note's length (the core's). */
+    reportReasons: List<String> = emptyList(),
+    reportNoteMax: Int = 0,
+    /** Sends the report as the form stands; calls back with the result and whether it blocked. */
+    onReport: (ReportState, (ReportSend.Result, Boolean) -> Unit) -> Unit = { _, done -> done(ReportSend.Result.Refused("no-session"), false) },
+    /** The report window as it starts (a picture may open it). */
+    reportStart: ReportState = ReportState(),
 ) {
     var stage by remember(shown?.id) { mutableIntStateOf(confirmStage) }
     var share by remember(shown?.id) { mutableStateOf(shareStart) }
+    var report by remember(shown?.id) { mutableStateOf(reportStart) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -196,10 +227,11 @@ fun ContactDetailScreen(
             KeyNotice(shown)
             NotesSection(shown, onNote)
             if (shown.shareTargets.isNotEmpty()) ShareButton { share = ShareState(open = true) }
-            if (shown.removable || shown.blockable) {
+            if (shown.removable || shown.blockable || shown.reportable) {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (shown.removable) RemoveButton { stage = 1 }
                     if (shown.blockable) BlockButton(onBlock)
+                    if (shown.reportable) ReportButton(shown.name) { report = ReportState(open = true) }
                 }
             }
         }
@@ -210,6 +242,31 @@ fun ContactDetailScreen(
                 onNext = { stage = 2 },
                 onConfirm = { stage = 0; onRemove() },
                 onDismiss = { stage = 0 },
+            )
+        }
+        if (report.open) {
+            ReportSheet(
+                name = shown.name,
+                reasons = reportReasons,
+                noteMax = reportNoteMax,
+                canBlock = shown.blockable,
+                state = report,
+                onChange = { report = it },
+                onSend = {
+                    val form = report.copy(sending = true, refused = null)
+                    report = form
+                    onReport(form) { r, blocked ->
+                        report = when (r) {
+                            is ReportSend.Result.Sent -> form.copy(sending = false, sentBlocked = blocked)
+                            is ReportSend.Result.Refused -> form.copy(sending = false, refused = r.reason)
+                        }
+                    }
+                },
+                onFinish = {
+                    val blocked = report.sentBlocked == true
+                    report = ReportState()
+                    if (blocked) onBack()
+                },
             )
         }
         if (share.open) {
@@ -486,6 +543,22 @@ private fun RemoveConfirm(name: String, stage: Int, onNext: () -> Unit, onConfir
             ) { Text(label(R.string.common__cancel)) }
         },
     )
+}
+
+/** „<Vorname> melden": the web's soft danger-toned full-width button (`people.reportContact`, Flag glyph). */
+@Composable
+private fun ReportButton(name: String, onClick: () -> Unit) {
+    val c = Aregoland.colors
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, c.danger.copy(alpha = 0.3f)),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = c.dangerSoft, contentColor = c.danger),
+    ) {
+        Glyph(R.drawable.ic_flag, contentDescription = null, tint = c.danger, size = 18.dp)
+        Text(label(R.string.people__reportContact, name.split(' ').first()), modifier = Modifier.padding(start = 8.dp))
+    }
 }
 
 /** „Blockieren": the web's warning-toned full-width button (`people.blockContact`, Ban glyph). */

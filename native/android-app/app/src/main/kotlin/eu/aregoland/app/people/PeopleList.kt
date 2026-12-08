@@ -49,6 +49,7 @@ class PeopleList(
     private val texts: Texts,
     private val bans: ContactBans? = null,
     private val pairing: PairingSend? = null,
+    private val reports: ReportSend? = null,
 ) {
 
     /** The words the list is built with (the language files). */
@@ -181,7 +182,7 @@ class PeopleList(
     fun contactIds(): Set<String> = names.contacts().mapNotNull { it.optString("deviceId").ifEmpty { null } }.toSet()
 
     /** The contact detail over the same core (4.23, 4477t). */
-    fun detail(): ContactDetail = ContactDetail(core, bans, pairing)
+    fun detail(): ContactDetail = ContactDetail(core, bans, pairing, reports)
 
     /** The answer to a contact request over the same core (4.28, 4477ar). */
     fun requestAnswer(): RequestAnswer = RequestAnswer(core, bans, pairing)

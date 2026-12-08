@@ -18,6 +18,7 @@ import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.people.ContactDetailScreen
 import eu.aregoland.app.ui.people.PeopleScreen
 import eu.aregoland.app.ui.people.PeopleSearch
+import eu.aregoland.app.ui.people.ReportState
 import eu.aregoland.app.ui.people.RequestDialog
 import eu.aregoland.app.ui.people.ShareState
 import eu.aregoland.app.ui.theme.AregolandTheme
@@ -50,7 +51,7 @@ import java.util.Locale
 @OptIn(ExperimentalRoborazziApi::class)
 class PeopleScreenshotTest(private val variant: Variant, private val picture: Picture) {
 
-    enum class Picture { LIST, EMPTY, TAB_EMPTY, SEARCH, SEARCH_EMPTY, CRISIS, DETAIL, REQUEST, ACCEPTED, DETAIL_ACTIONS, REMOVE_ASK, REMOVE_SURE, SHARE_PICK, SHARE_DONE }
+    enum class Picture { LIST, EMPTY, TAB_EMPTY, SEARCH, SEARCH_EMPTY, CRISIS, DETAIL, REQUEST, ACCEPTED, DETAIL_ACTIONS, REMOVE_ASK, REMOVE_SURE, SHARE_PICK, SHARE_DONE, REPORT_QUICK, REPORT_FULL, REPORT_SENT }
 
     @get:Rule
     val compose = createEmptyComposeRule()
@@ -92,6 +93,19 @@ class PeopleScreenshotTest(private val variant: Variant, private val picture: Pi
                             // „Kontakt teilen" (4477bk, 343b): the targets after a failed try, then the recommendation done.
                             val state = if (picture == Picture.SHARE_PICK) ShareState(open = true, failed = true) else ShareState(open = true, doneTo = "Cem Yılmaz")
                             ContactDetailScreen(sampleDetail(), onBack = {}, shareStart = state)
+                        } else if (picture == Picture.REPORT_QUICK || picture == Picture.REPORT_FULL || picture == Picture.REPORT_SENT) {
+                            // „Bea melden" (4477bv): quick, the full form with a threat ticked and a refusal, then sent with the block.
+                            val state = when (picture) {
+                                Picture.REPORT_QUICK -> ReportState(open = true)
+                                Picture.REPORT_FULL -> ReportState(open = true, full = true, reasons = setOf("insult", "threat"), note = "Seit gestern", block = true, refused = "offline")
+                                else -> ReportState(open = true, sentBlocked = true)
+                            }
+                            ContactDetailScreen(
+                                sampleDetail(), onBack = {},
+                                reportReasons = listOf("insult", "spam", "inappropriate", "threat", "mobbing", "other"),
+                                reportNoteMax = 2000,
+                                reportStart = state,
+                            )
                         } else if (picture == Picture.REQUEST) {
                             PeopleScreen(sampleRows(), onBack = {}, onMenu = {})
                             RequestDialog(sampleRequest())
@@ -130,6 +144,7 @@ class PeopleScreenshotTest(private val variant: Variant, private val picture: Pi
             blockable = true,
             removable = true,
             shareTargets = listOf("c2" to "Cem Yılmaz", "c3" to "Dana Ilić", "c4" to "AL-EMI-5678"),
+            reportable = true,
         )
 
         /** An incoming request from a sender with a name and an AL-ID. */

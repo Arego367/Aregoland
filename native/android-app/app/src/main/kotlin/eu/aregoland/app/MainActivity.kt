@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.account.DeviceKeys
+import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.account.FirstRunState
 import eu.aregoland.app.account.OwnAccount
 import eu.aregoland.app.account.OwnLevel
@@ -28,6 +29,7 @@ import eu.aregoland.app.dashboard.DashboardTiles
 import eu.aregoland.app.people.ContactBans
 import eu.aregoland.app.people.PairingSend
 import eu.aregoland.app.people.PeopleList
+import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.system.HardwareKeyStore
 import eu.aregoland.app.ui.onboarding.FirstRun
 import eu.aregoland.app.ui.onboarding.LevelStep
@@ -89,6 +91,12 @@ class MainActivity : ComponentActivity() {
             val bans = remember(core) { ContactBans(core, keys, line) }
             // The pairings back to accepted requests (4477ba): waiting ones go again at the same moments.
             val pairing = remember(core) { PairingSend(core, keys, line) }
+            // The server session (6085), started on its first call; a report goes over it (4477bv).
+            val session = remember(core) { OwnSession(keys, world.server) }
+            val reports = remember(core) {
+                val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+                ReportSend(core, { route, body -> session.call(route, emptyList(), "[]", body) }, version)
+            }
             LaunchedEffect(bans) {
                 delay(BANS_RETRY_AFTER_START_MS)
                 bans.retryLater()
@@ -106,7 +114,7 @@ class MainActivity : ComponentActivity() {
                 val watching = runCatching { net?.registerDefaultNetworkCallback(back) }.isSuccess && net != null
                 onDispose { if (watching) runCatching { net?.unregisterNetworkCallback(back) } }
             }
-            AppHome(remember(core) { DashboardTiles(core) }, remember(core) { PeopleList(core, PeopleList.Texts.of(context), bans, pairing) })
+            AppHome(remember(core) { DashboardTiles(core) }, remember(core) { PeopleList(core, PeopleList.Texts.of(context), bans, pairing, reports) })
             return
         }
         FirstRun(
