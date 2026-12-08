@@ -74,6 +74,8 @@ pub enum SingleInstance {
     AlreadyRunning,
     /// Der Platz gehört jemand anderem (fremdes Programm, anderes Windows-Konto).
     /// Dann starten wir normal — lieber zwei Fenster als gar keine App.
+    /// 6070: only after a holder stayed silent for ASK_FOR_MS, never on the
+    /// first silent ask.
     Unclear,
 }
 
@@ -85,65 +87,132 @@ fn user_tag() -> String {
 }
 
 /// Antwort der laufenden App auf einen Anruf zusammenbauen — rein, damit die
-/// Regel prüfbar ist: Nur wer sich als Aregoland DESSELBEN Nutzers meldet,
-/// bekommt „hier bin ich".
+/// Regel prüfbar ist. Returns the reply and whether the caller is the same
+/// user (only then does the window come forward). 6070: every Aregoland caller
+/// gets a reply naming the holder's user — the caller of another Windows
+/// account reads it as foreign at once instead of waiting out a silence.
 #[cfg(desktop)]
-fn answer(request: &str, own_user: &str) -> Option<String> {
+fn answer(request: &str, own_user: &str) -> Option<(String, bool)> {
     let mut parts = request.trim().splitn(2, '\t');
     let hello = parts.next()?;
     let user = parts.next().unwrap_or("");
-    if hello != HELLO || user != own_user {
+    if hello != HELLO {
         return None;
     }
-    Some(format!("{REPLY}\t{own_user}"))
+    Some((format!("{REPLY}\t{own_user}"), user == own_user))
+}
+
+/// 6070: how long a new start keeps asking a holder that does not answer yet.
+/// A busy holder (just woken, still in its first seconds) is still ours — a
+/// second window over the same profile stood 45 h at the page's one-window
+/// notice (diagnose #372, Windows 0.0.62). Only after this does a silent
+/// holder count as foreign.
+#[cfg(desktop)]
+const ASK_FOR_MS: u64 = 10_000;
+/// 6070: pause between two asks.
+#[cfg(desktop)]
+const ASK_PAUSE_MS: u64 = 250;
+
+/// 6070: what one ask of the holder said.
+#[cfg(desktop)]
+#[derive(Debug, PartialEq, Eq)]
+enum Asked {
+    /// Aregoland of the same user answered.
+    Ours,
+    /// Something answered, and it is not ours (foreign program, other account).
+    Foreign,
+    /// Nobody took the call or nothing came back in time — ask again.
+    Silent,
+}
+
+/// 6070: a reply read — pure, so the rule is testable. An empty reply (the
+/// holder closed without a word, or took the call before it could answer) is
+/// silence, not a foreign program.
+#[cfg(desktop)]
+fn read_reply(got: &str, own_user: &str) -> Asked {
+    let got = got.trim();
+    if got.is_empty() {
+        Asked::Silent
+    } else if got == format!("{REPLY}\t{own_user}") {
+        Asked::Ours
+    } else {
+        Asked::Foreign
+    }
+}
+
+#[cfg(desktop)]
+fn ask_holder(addr: std::net::SocketAddrV4) -> Asked {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::time::Duration;
+
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr.into(), Duration::from_millis(700)) else {
+        return Asked::Silent;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(700)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(700)));
+    if stream
+        .write_all(format!("{HELLO}\t{}\n", user_tag()).as_bytes())
+        .is_err()
+    {
+        return Asked::Silent;
+    }
+    let mut buf = [0u8; 128];
+    let Ok(n) = stream.read(&mut buf) else {
+        return Asked::Silent;
+    };
+    read_reply(&String::from_utf8_lossy(&buf[..n]), &user_tag())
 }
 
 /// Den Platz belegen — oder herausfinden, dass schon eine App läuft.
 ///
 /// Muss VOR dem Bauen des Fensters laufen: Eine zweite Instanz soll gar kein
 /// Fenster erst aufblitzen lassen.
+///
+/// 6070: a holder that stays silent is asked again until ASK_FOR_MS — before,
+/// one silent ask of 700 ms opened a second window over the same profile. A
+/// freed place (the holder just ended) is taken on the next round. Only a bind
+/// that fails for another reason than „in use" (e.g. a port Windows reserved)
+/// gives up at once: then nobody can hold the place and asking cannot help.
 #[cfg(desktop)]
 pub fn claim_single_instance() -> SingleInstance {
-    use std::io::{Read, Write};
-    use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
-    use std::time::Duration;
+    use std::io::ErrorKind;
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
+    use std::time::{Duration, Instant};
 
     let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, SINGLE_PORT);
-    match TcpListener::bind(addr) {
-        Ok(listener) => SingleInstance::First(listener),
-        Err(_) => {
-            // Platz belegt — kurz nachfragen, wer da ist.
-            let Ok(mut stream) = TcpStream::connect_timeout(&addr.into(), Duration::from_millis(700))
-            else {
-                return SingleInstance::Unclear;
-            };
-            let _ = stream.set_read_timeout(Some(Duration::from_millis(700)));
-            let _ = stream.set_write_timeout(Some(Duration::from_millis(700)));
-            if stream
-                .write_all(format!("{HELLO}\t{}\n", user_tag()).as_bytes())
-                .is_err()
-            {
-                return SingleInstance::Unclear;
-            }
-            let mut buf = [0u8; 128];
-            let Ok(n) = stream.read(&mut buf) else {
-                return SingleInstance::Unclear;
-            };
-            let got = String::from_utf8_lossy(&buf[..n]);
-            let erwartet = format!("{REPLY}\t{}", user_tag());
-            if got.trim() == erwartet {
-                SingleInstance::AlreadyRunning
-            } else {
-                SingleInstance::Unclear
-            }
+    let deadline = Instant::now() + Duration::from_millis(ASK_FOR_MS);
+    loop {
+        match TcpListener::bind(addr) {
+            Ok(listener) => return SingleInstance::First(listener),
+            Err(err) if err.kind() != ErrorKind::AddrInUse => return SingleInstance::Unclear,
+            Err(_) => {}
+        }
+        match ask_holder(addr) {
+            Asked::Ours => return SingleInstance::AlreadyRunning,
+            Asked::Foreign => return SingleInstance::Unclear,
+            Asked::Silent if Instant::now() >= deadline => return SingleInstance::Unclear,
+            Asked::Silent => std::thread::sleep(Duration::from_millis(ASK_PAUSE_MS)),
         }
     }
 }
 
-/// Auf Anrufe neuer Instanzen horchen und das eigene Fenster nach vorn holen.
-/// Läuft als eigener Faden bis zum Ende der App.
+/// 6070: the app, once it is there; before that a call only notes that the
+/// window is wanted, and `serve_single_instance` shows it.
 #[cfg(desktop)]
-pub fn serve_single_instance(app: AppHandle, listener: std::net::TcpListener) {
+static SINGLE_APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+#[cfg(desktop)]
+static SHOW_WANTED: AtomicBool = AtomicBool::new(false);
+
+/// Auf Anrufe neuer Instanzen horchen. Läuft als eigener Faden bis zum Ende
+/// der App.
+///
+/// 6070: started right after the place is taken, BEFORE the app is built —
+/// it once started only at the end of the setup, and the setup runs
+/// PowerShell for the Store's startup task (seconds at sign-in). A start in
+/// that gap got no answer and opened a second window.
+#[cfg(desktop)]
+pub fn answer_single_instance(listener: std::net::TcpListener) {
     use std::io::{Read, Write};
     use std::time::Duration;
 
@@ -155,13 +224,30 @@ pub fn serve_single_instance(app: AppHandle, listener: std::net::TcpListener) {
             let mut buf = [0u8; 128];
             let Ok(n) = stream.read(&mut buf) else { continue };
             let request = String::from_utf8_lossy(&buf[..n]).to_string();
-            let Some(reply) = answer(&request, &own) else { continue };
+            let Some((reply, same_user)) = answer(&request, &own) else { continue };
             let _ = stream.write_all(reply.as_bytes());
+            drop(stream);
+            if !same_user {
+                continue;
+            }
             // Der Nutzer hat auf das Programm-Symbol geklickt — er will die App
             // sehen, auch wenn sie nur versteckt lag.
-            show_window(&app);
+            match SINGLE_APP.get() {
+                Some(app) => show_window(app),
+                None => SHOW_WANTED.store(true, Ordering::SeqCst),
+            }
         }
     });
+}
+
+/// 6070: hand the built app to the answering thread, and show the window if
+/// a start asked for it while the app was still being built.
+#[cfg(desktop)]
+pub fn serve_single_instance(app: AppHandle) {
+    let _ = SINGLE_APP.set(app.clone());
+    if SHOW_WANTED.swap(false, Ordering::SeqCst) {
+        show_window(&app);
+    }
 }
 
 /// Datei mit den beiden Einstellungen — neben `root.txt` im app-lokalen
@@ -566,17 +652,62 @@ mod tests {
     #[cfg(desktop)]
     #[test]
     fn nur_aregoland_desselben_nutzers_bekommt_antwort() {
-        // Die laufende App darf sich nur bei ihresgleichen melden.
+        // Die laufende App holt ihr Fenster nur für ihresgleichen nach vorn.
         assert_eq!(
             answer(&format!("{HELLO}\taras\n"), "aras"),
-            Some(format!("{REPLY}\taras"))
+            Some((format!("{REPLY}\taras"), true))
         );
-        // Anderes Windows-Konto auf demselben PC → keine Antwort, die neue App
-        // startet normal. Sonst schaltete ein Konto das andere ab.
-        assert_eq!(answer(&format!("{HELLO}\tmia\n"), "aras"), None);
+        // Anderes Windows-Konto auf demselben PC → die Antwort nennt den
+        // eigenen Nutzer, kein Fenster; die neue App liest „fremd" und startet
+        // normal. Sonst schaltete ein Konto das andere ab.
+        assert_eq!(
+            answer(&format!("{HELLO}\tmia\n"), "aras"),
+            Some((format!("{REPLY}\taras"), false))
+        );
+        assert_eq!(read_reply(&format!("{REPLY}\taras"), "mia"), Asked::Foreign);
         // Fremdes Programm auf demselben Platz → keine Antwort.
         assert_eq!(answer("HTTP/1.1 200 OK\n", "aras"), None);
         assert_eq!(answer("", "aras"), None);
+    }
+
+    /// 6070: a holder that says nothing is not foreign — the new start asks
+    /// again instead of opening a second window over the same profile.
+    #[cfg(desktop)]
+    #[test]
+    fn silent_holder_is_asked_again() {
+        assert_eq!(read_reply(&format!("{REPLY}\taras\n"), "aras"), Asked::Ours);
+        assert_eq!(read_reply("", "aras"), Asked::Silent);
+        assert_eq!(read_reply("  \n", "aras"), Asked::Silent);
+        assert_eq!(read_reply("HTTP/1.1 400 Bad Request", "aras"), Asked::Foreign);
+    }
+
+    /// 6070: a start while the holder is still being built gets its answer —
+    /// the answering thread runs before the app exists.
+    #[cfg(desktop)]
+    #[test]
+    fn holder_answers_before_the_app_is_built() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = match listener.local_addr().unwrap() {
+            std::net::SocketAddr::V4(a) => a,
+            _ => unreachable!(),
+        };
+        answer_single_instance(listener);
+        assert_eq!(ask_holder(addr), Asked::Ours);
+        // The flag follows the reply on the holder's thread.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while !SHOW_WANTED.load(Ordering::SeqCst) && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(SHOW_WANTED.load(Ordering::SeqCst));
+        // A caller of another account gets a reply, but no window is wanted.
+        SHOW_WANTED.store(false, Ordering::SeqCst);
+        let mut stream = std::net::TcpStream::connect(addr).unwrap();
+        stream.write_all(format!("{HELLO}\tsomeone-else\n").as_bytes()).unwrap();
+        let mut got = String::new();
+        let _ = stream.read_to_string(&mut got);
+        assert_eq!(read_reply(&got, "someone-else"), Asked::Foreign);
+        assert!(!SHOW_WANTED.load(Ordering::SeqCst));
     }
 
     #[test]

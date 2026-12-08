@@ -906,8 +906,12 @@ pub fn run() {
             // Die laufende App holt ihr Fenster selbst nach vorn.
             return;
         }
-        background::SingleInstance::First(listener) => Some(listener),
-        background::SingleInstance::Unclear => None,
+        background::SingleInstance::First(listener) => {
+            // 6070: answer at once, not only after the setup.
+            background::answer_single_instance(listener);
+            true
+        }
+        background::SingleInstance::Unclear => false,
     };
 
     #[allow(unused_mut)]
@@ -1046,8 +1050,8 @@ pub fn run() {
                 }
                 // Auf spätere Start-Versuche horchen und dann das Fenster holen —
                 // ein Klick aufs Programm-Symbol soll die versteckte App zeigen.
-                if let Some(listener) = single {
-                    background::serve_single_instance(app.handle().clone(), listener);
+                if single {
+                    background::serve_single_instance(app.handle().clone());
                 }
             }
             // OTA-Content-Update im Hintergrund prüfen (799aa): signiertes
