@@ -929,6 +929,295 @@ public func FfiConverterTypeServerLine_lower(_ value: ServerLine) -> UInt64 {
 
 
 
+
+
+/**
+ * The signed-in line of a native app and its session token (card 0.133,
+ * 6085). It signs in on [`ServerSession::start`] and stays signed in —
+ * reconnecting, renewing the token at every login — until
+ * [`ServerSession::sign_out`] or until the object is dropped.
+ */
+public protocol ServerSessionProtocol: AnyObject, Sendable {
+    
+    /**
+     * One call of the route table as this device, with the session: the
+     * token where the route takes one, a signature by the session's key
+     * where it needs one (fields as [`crate::ffi::ServerLine::call`]). A
+     * session route without a token is refused before anything is sent
+     * (`Refused { rule: "session" }`); a token the server refuses is
+     * dropped and the line logs in again — a `callerIsDevice` route then
+     * goes the signed way in the same call. Blocking: call it off the
+     * main thread; calls run one after the other.
+     */
+    func call(route: String, path: [String], query: String, body: String, publicJwk: String?) throws  -> ServerAnswer
+    
+    /**
+     * The device this session signs in (normalized hex).
+     */
+    func deviceId()  -> String
+    
+    /**
+     * A new login at once (the backoff count reset; the cached proof stays).
+     */
+    func relogin() 
+    
+    /**
+     * Ends the session for good: the line closes, the token is forgotten.
+     * (Not `close`: the generated Kotlin class already has `AutoCloseable.close`,
+     * which frees the object.)
+     */
+    func signOut() 
+    
+    func state()  -> SessionState
+    
+    /**
+     * The session token while it is fresh (until a minute before the end
+     * the server named, at most 12 h), else none. For
+     * [`crate::ffi::ServerLine::call`]'s `token`.
+     */
+    func token()  -> String?
+    
+    /**
+     * The token, waiting up to `timeout_ms` for a login to bring one; none
+     * when the time ran out, the server refused the login or the session
+     * is closed. Blocking: call it off the main thread.
+     */
+    func waitToken(timeoutMs: UInt64)  -> String?
+    
+    /**
+     * The network came back or the app came to the front: an open line is
+     * probed, a closed one rebuilt at once.
+     */
+    func wake() 
+    
+}
+/**
+ * The signed-in line of a native app and its session token (card 0.133,
+ * 6085). It signs in on [`ServerSession::start`] and stays signed in —
+ * reconnecting, renewing the token at every login — until
+ * [`ServerSession::sign_out`] or until the object is dropped.
+ */
+open class ServerSession: ServerSessionProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aregoland_core_fn_clone_serversession(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aregoland_core_fn_free_serversession(handle, $0) }
+    }
+
+    
+    /**
+     * Signs `device_id` in at `base_url` (`https://app.aregoland.eu`) on a
+     * thread of its own and keeps it signed in. `public_jwk`: the device
+     * key's public JWK (JSON text, sent as it is); `signer`: that key
+     * (base64 `r‖s`, as for [`crate::ffi::ServerLine::call`]). Returns at
+     * once; [`ServerSession::wait_token`] waits for the first login.
+     */
+public static func start(baseUrl: String, deviceId: String, publicJwk: String, signer: RequestSigner)throws  -> ServerSession  {
+    return try  FfiConverterTypeServerSession_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_constructor_serversession_start(
+        FfiConverterString.lower(baseUrl),
+        FfiConverterString.lower(deviceId),
+        FfiConverterString.lower(publicJwk),
+        FfiConverterCallbackInterfaceRequestSigner_lower(signer),$0
+    )
+})
+}
+    
+
+    
+    /**
+     * One call of the route table as this device, with the session: the
+     * token where the route takes one, a signature by the session's key
+     * where it needs one (fields as [`crate::ffi::ServerLine::call`]). A
+     * session route without a token is refused before anything is sent
+     * (`Refused { rule: "session" }`); a token the server refuses is
+     * dropped and the line logs in again — a `callerIsDevice` route then
+     * goes the signed way in the same call. Blocking: call it off the
+     * main thread; calls run one after the other.
+     */
+open func call(route: String, path: [String], query: String, body: String, publicJwk: String?)throws  -> ServerAnswer  {
+    return try  FfiConverterTypeServerAnswer_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_serversession_call(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(route),
+        FfiConverterSequenceString.lower(path),
+        FfiConverterString.lower(query),
+        FfiConverterString.lower(body),
+        FfiConverterOptionString.lower(publicJwk),$0
+    )
+})
+}
+    
+    /**
+     * The device this session signs in (normalized hex).
+     */
+open func deviceId() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_serversession_device_id(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * A new login at once (the backoff count reset; the cached proof stays).
+     */
+open func relogin()  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_serversession_relogin(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+    /**
+     * Ends the session for good: the line closes, the token is forgotten.
+     * (Not `close`: the generated Kotlin class already has `AutoCloseable.close`,
+     * which frees the object.)
+     */
+open func signOut()  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_serversession_sign_out(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+open func state() -> SessionState  {
+    return try!  FfiConverterTypeSessionState_lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_serversession_state(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The session token while it is fresh (until a minute before the end
+     * the server named, at most 12 h), else none. For
+     * [`crate::ffi::ServerLine::call`]'s `token`.
+     */
+open func token() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_serversession_token(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The token, waiting up to `timeout_ms` for a login to bring one; none
+     * when the time ran out, the server refused the login or the session
+     * is closed. Blocking: call it off the main thread.
+     */
+open func waitToken(timeoutMs: UInt64) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_serversession_wait_token(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(timeoutMs),$0
+    )
+})
+}
+    
+    /**
+     * The network came back or the app came to the front: an open line is
+     * probed, a closed one rebuilt at once.
+     */
+open func wake()  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_serversession_wake(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeServerSession: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = ServerSession
+
+    public static func lift(_ handle: UInt64) throws -> ServerSession {
+        return ServerSession(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: ServerSession) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ServerSession {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ServerSession, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServerSession_lift(_ handle: UInt64) throws -> ServerSession {
+    return try FfiConverterTypeServerSession.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServerSession_lower(_ value: ServerSession) -> UInt64 {
+    return FfiConverterTypeServerSession.lower(value)
+}
+
+
+
+
 /**
  * One answer of the server: any status is an answer.
  */
@@ -1117,6 +1406,126 @@ public func FfiConverterTypeCoreFault_lift(_ buf: RustBuffer) throws -> CoreFaul
 public func FfiConverterTypeCoreFault_lower(_ value: CoreFault) -> RustBuffer {
     return FfiConverterTypeCoreFault.lower(value)
 }
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Where the session stands.
+ */
+
+public enum SessionState: Equatable, Hashable {
+    
+    /**
+     * Opening the line or waiting for the server's answer to the login.
+     */
+    case connecting
+    /**
+     * The server took the proof: a token is held.
+     */
+    case proven
+    /**
+     * The server answered `proven: false` (the key did not sign, or the
+     * proof was refused): no token from this login.
+     */
+    case unproven
+    /**
+     * `auth_error` (`account_deleted`, `id_form`, …): the server closed the line.
+     */
+    case refused(error: String
+    )
+    /**
+     * The line dropped; a reconnect is planned.
+     */
+    case down
+    /**
+     * [`ServerSession::sign_out`]: ended for good.
+     */
+    case closed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SessionState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSessionState: FfiConverterRustBuffer {
+    typealias SwiftType = SessionState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SessionState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .connecting
+        
+        case 2: return .proven
+        
+        case 3: return .unproven
+        
+        case 4: return .refused(error: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .down
+        
+        case 6: return .closed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SessionState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .connecting:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .proven:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unproven:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .refused(error):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(error, into: &buf)
+            
+        
+        case .down:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .closed:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSessionState_lift(_ buf: RustBuffer) throws -> SessionState {
+    return try FfiConverterTypeSessionState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSessionState_lower(_ value: SessionState) -> RustBuffer {
+    return FfiConverterTypeSessionState.lower(value)
+}
+
 
 
 
@@ -1462,10 +1871,37 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_serverline_call() != 10956) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_serversession_call() != 31803) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_serversession_device_id() != 13584) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_serversession_relogin() != 30679) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_serversession_sign_out() != 31895) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_serversession_state() != 57429) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_serversession_token() != 64330) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_serversession_wait_token() != 24374) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_serversession_wake() != 54417) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_constructor_appcore_open() != 18170) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_serverline_open() != 34134) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_constructor_serversession_start() != 60887) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_changelistener_changed() != 7904) {

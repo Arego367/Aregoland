@@ -754,11 +754,19 @@ impl Prepared {
 
 /// The tokens this run holds, one per own identity (the page's and every
 /// further identity, TS `keepSessionTokenOf`). A token is handed out only
-/// for the device it was issued to, and only until 12 h after it came.
+/// for the device it was issued to, and only until its end: the lifetime
+/// the server sent with it (`session_token_ttl_ms`, 3961c — the server hands
+/// back a token with as little as 30 min left) less
+/// [`SESSION_TOKEN_END_MARGIN_MS`], or 12 h after it came when the server
+/// named none.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionTokens {
-    held: Vec<(String, String, Millis)>, // (normalized device id, token, received at)
+    held: Vec<(String, String, Millis)>, // (normalized device id, token, ends at)
 }
+
+/// session-token.ts `SESSION_TOKEN_END_MARGIN_MS`: a token this close to its
+/// end is no longer sent — the call would arrive after it ran out.
+pub const SESSION_TOKEN_END_MARGIN_MS: Millis = 60_000;
 
 impl SessionTokens {
     pub fn new() -> Self {
@@ -780,8 +788,14 @@ impl SessionTokens {
         if id.is_empty() {
             return false;
         }
+        // session-token.ts `sessionTokenEndsAt`: a finite number ≥ 0, else none.
+        let ttl = reply.get("session_token_ttl_ms").and_then(Value::as_f64).filter(|t| t.is_finite() && *t >= 0.0);
+        let ends = match ttl {
+            Some(t) => now + (t.min(SESSION_TTL_MS as f64) as Millis) - SESSION_TOKEN_END_MARGIN_MS,
+            None => now + SESSION_TTL_MS,
+        };
         self.held.retain(|(d, _, _)| *d != id);
-        self.held.push((id, token.into(), now));
+        self.held.push((id, token.into(), ends));
         true
     }
 
@@ -790,7 +804,7 @@ impl SessionTokens {
         let id = account::normalized_id(device_id);
         self.held
             .iter()
-            .find(|(d, _, at)| *d == id && now - *at < SESSION_TTL_MS)
+            .find(|(d, _, ends)| *d == id && now < *ends)
             .map(|(_, t, _)| t.as_str())
     }
 

@@ -845,6 +845,26 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -995,6 +1015,127 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_aregoland_core_fn_method_serverline_call(ulong @ptr,RustBuffer @route,RustBuffer @signerId,RustBuffer @path,RustBuffer @query,RustBuffer @body,RustBuffer @publicJwk,RustBuffer @token,ulong @signer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_clone_serversession(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_free_serversession(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_constructor_serversession_start(RustBuffer @baseUrl,RustBuffer @deviceId,RustBuffer @publicJwk,ulong @signer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_serversession_call(ulong @ptr,RustBuffer @route,RustBuffer @path,RustBuffer @query,RustBuffer @body,RustBuffer @publicJwk,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_serversession_device_id(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_serversession_relogin(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_serversession_sign_out(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_serversession_state(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_serversession_token(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_serversession_wait_token(ulong @ptr,ulong @timeoutMs,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_serversession_wake(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1676,6 +1817,94 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_call(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_device_id(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_relogin(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_sign_out(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_state(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_token(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_wait_token(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_wake(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_constructor_appcore_open(
     );
 
@@ -1688,6 +1917,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_aregoland_core_checksum_constructor_serverline_open(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_constructor_serversession_start(
     );
 
     #if NET8_0_OR_GREATER
@@ -1775,6 +2015,54 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_call();
+            if (checksum != 31803) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_call` checksum `31803`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_device_id();
+            if (checksum != 13584) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_device_id` checksum `13584`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_relogin();
+            if (checksum != 30679) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_relogin` checksum `30679`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_sign_out();
+            if (checksum != 31895) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_sign_out` checksum `31895`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_state();
+            if (checksum != 57429) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_state` checksum `57429`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_token();
+            if (checksum != 64330) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_token` checksum `64330`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_wait_token();
+            if (checksum != 24374) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_wait_token` checksum `24374`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_wake();
+            if (checksum != 54417) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_wake` checksum `54417`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_appcore_open();
             if (checksum != 18170) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_appcore_open` checksum `18170`, library returned `{checksum}`");
@@ -1784,6 +2072,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_serverline_open();
             if (checksum != 34134) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_serverline_open` checksum `34134`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_serversession_start();
+            if (checksum != 60887) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_serversession_start` checksum `60887`, library returned `{checksum}`");
             }
         }
         {
@@ -2380,6 +2674,302 @@ class FfiConverterTypeServerLine: FfiConverter<ServerLine, ulong> {
 
 
 /// <summary>
+/// The signed-in line of a native app and its session token (card 0.133,
+/// 6085). It signs in on [`ServerSession::start`] and stays signed in —
+/// reconnecting, renewing the token at every login — until
+/// [`ServerSession::sign_out`] or until the object is dropped.
+/// </summary>
+internal interface IServerSession {
+    /// <summary>
+    /// One call of the route table as this device, with the session: the
+    /// token where the route takes one, a signature by the session's key
+    /// where it needs one (fields as [`crate::ffi::ServerLine::call`]). A
+    /// session route without a token is refused before anything is sent
+    /// (`Refused { rule: "session" }`); a token the server refuses is
+    /// dropped and the line logs in again — a `callerIsDevice` route then
+    /// goes the signed way in the same call. Blocking: call it off the
+    /// main thread; calls run one after the other.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    ServerAnswer Call(string @route, string[] @path, string @query, string @body, string? @publicJwk);
+    /// <summary>
+    /// The device this session signs in (normalized hex).
+    /// </summary>
+    string DeviceId();
+    /// <summary>
+    /// A new login at once (the backoff count reset; the cached proof stays).
+    /// </summary>
+    void Relogin();
+    /// <summary>
+    /// Ends the session for good: the line closes, the token is forgotten.
+    /// (Not `close`: the generated Kotlin class already has `AutoCloseable.close`,
+    /// which frees the object.)
+    /// </summary>
+    void SignOut();
+    SessionState State();
+    /// <summary>
+    /// The session token while it is fresh (until a minute before the end
+    /// the server named, at most 12 h), else none. For
+    /// [`crate::ffi::ServerLine::call`]'s `token`.
+    /// </summary>
+    string? Token();
+    /// <summary>
+    /// The token, waiting up to `timeout_ms` for a login to bring one; none
+    /// when the time ran out, the server refused the login or the session
+    /// is closed. Blocking: call it off the main thread.
+    /// </summary>
+    string? WaitToken(ulong @timeoutMs);
+    /// <summary>
+    /// The network came back or the app came to the front: an open line is
+    /// probed, a closed one rebuilt at once.
+    /// </summary>
+    void Wake();
+}
+/// <summary>
+/// The signed-in line of a native app and its session token (card 0.133,
+/// 6085). It signs in on [`ServerSession::start`] and stays signed in —
+/// reconnecting, renewing the token at every login — until
+/// [`ServerSession::sign_out`] or until the object is dropped.
+/// </summary>
+internal class ServerSession : IServerSession, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public ServerSession(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~ServerSession() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_aregoland_core_fn_free_serversession(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_aregoland_core_fn_clone_serversession(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <summary>
+    /// One call of the route table as this device, with the session: the
+    /// token where the route takes one, a signature by the session's key
+    /// where it needs one (fields as [`crate::ffi::ServerLine::call`]). A
+    /// session route without a token is refused before anything is sent
+    /// (`Refused { rule: "session" }`); a token the server refuses is
+    /// dropped and the line logs in again — a `callerIsDevice` route then
+    /// goes the signed way in the same call. Blocking: call it off the
+    /// main thread; calls run one after the other.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public ServerAnswer Call(string @route, string[] @path, string @query, string @body, string? @publicJwk) {
+        return CallWithPointer(thisPtr => FfiConverterTypeServerAnswer.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_call(thisPtr, FfiConverterString.INSTANCE.Lower(@route), FfiConverterSequenceString.INSTANCE.Lower(@path), FfiConverterString.INSTANCE.Lower(@query), FfiConverterString.INSTANCE.Lower(@body), FfiConverterOptionalString.INSTANCE.Lower(@publicJwk), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The device this session signs in (normalized hex).
+    /// </summary>
+    public string DeviceId() {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_device_id(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A new login at once (the backoff count reset; the cached proof stays).
+    /// </summary>
+    public void Relogin() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_relogin(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Ends the session for good: the line closes, the token is forgotten.
+    /// (Not `close`: the generated Kotlin class already has `AutoCloseable.close`,
+    /// which frees the object.)
+    /// </summary>
+    public void SignOut() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_sign_out(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    public SessionState State() {
+        return CallWithPointer(thisPtr => FfiConverterTypeSessionState.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_state(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The session token while it is fresh (until a minute before the end
+    /// the server named, at most 12 h), else none. For
+    /// [`crate::ffi::ServerLine::call`]'s `token`.
+    /// </summary>
+    public string? Token() {
+        return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_token(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The token, waiting up to `timeout_ms` for a login to bring one; none
+    /// when the time ran out, the server refused the login or the session
+    /// is closed. Blocking: call it off the main thread.
+    /// </summary>
+    public string? WaitToken(ulong @timeoutMs) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_wait_token(thisPtr, FfiConverterUInt64.INSTANCE.Lower(@timeoutMs), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The network came back or the app came to the front: an open line is
+    /// probed, a closed one rebuilt at once.
+    /// </summary>
+    public void Wake() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_wake(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+
+    
+    /// <summary>
+    /// Signs `device_id` in at `base_url` (`https://app.aregoland.eu`) on a
+    /// thread of its own and keeps it signed in. `public_jwk`: the device
+    /// key's public JWK (JSON text, sent as it is); `signer`: that key
+    /// (base64 `r‖s`, as for [`crate::ffi::ServerLine::call`]). Returns at
+    /// once; [`ServerSession::wait_token`] waits for the first login.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public static ServerSession Start(string @baseUrl, string @deviceId, string @publicJwk, RequestSigner @signer) {
+        return new ServerSession(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_constructor_serversession_start(FfiConverterString.INSTANCE.Lower(@baseUrl), FfiConverterString.INSTANCE.Lower(@deviceId), FfiConverterString.INSTANCE.Lower(@publicJwk), FfiConverterTypeRequestSigner.INSTANCE.Lower(@signer), ref _status)
+));
+    }
+    
+    
+}
+class FfiConverterTypeServerSession: FfiConverter<ServerSession, ulong> {
+    public static FfiConverterTypeServerSession INSTANCE = new FfiConverterTypeServerSession();
+
+
+    public override ulong Lower(ServerSession value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override ServerSession Lift(ulong value) {
+        return new ServerSession(value);
+    }
+
+    public override ServerSession Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(ServerSession value) {
+        return 8;
+    }
+
+    public override void Write(ServerSession value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
 /// One answer of the server: any status is an answer.
 /// </summary>
 /// <param name="Body">
@@ -2578,6 +3168,136 @@ class FfiConverterTypeCoreFault : FfiConverterRustBuffer<CoreFault>, CallStatusE
         }
     }
 }
+
+
+
+
+
+/// <summary>
+/// Where the session stands.
+/// </summary>
+internal record SessionState {
+    
+    /// <summary>
+    /// Opening the line or waiting for the server's answer to the login.
+    /// </summary>
+    public record Connecting: SessionState {}
+    
+    
+    /// <summary>
+    /// The server took the proof: a token is held.
+    /// </summary>
+    public record Proven: SessionState {}
+    
+    
+    /// <summary>
+    /// The server answered `proven: false` (the key did not sign, or the
+    /// proof was refused): no token from this login.
+    /// </summary>
+    public record Unproven: SessionState {}
+    
+    
+    /// <summary>
+    /// `auth_error` (`account_deleted`, `id_form`, …): the server closed the line.
+    /// </summary>
+    public record Refused (
+        string Error
+    ) : SessionState {}
+    
+    /// <summary>
+    /// The line dropped; a reconnect is planned.
+    /// </summary>
+    public record Down: SessionState {}
+    
+    
+    /// <summary>
+    /// [`ServerSession::sign_out`]: ended for good.
+    /// </summary>
+    public record Closed: SessionState {}
+    
+    
+
+    
+}
+
+class FfiConverterTypeSessionState : FfiConverterRustBuffer<SessionState>{
+    public static FfiConverterRustBuffer<SessionState> INSTANCE = new FfiConverterTypeSessionState();
+
+    public override SessionState Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new SessionState.Connecting(
+                );
+            case 2:
+                return new SessionState.Proven(
+                );
+            case 3:
+                return new SessionState.Unproven(
+                );
+            case 4:
+                return new SessionState.Refused(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 5:
+                return new SessionState.Down(
+                );
+            case 6:
+                return new SessionState.Closed(
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeSessionState.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(SessionState value) {
+        switch (value) {
+            case SessionState.Connecting variant_value:
+                return 4;
+            case SessionState.Proven variant_value:
+                return 4;
+            case SessionState.Unproven variant_value:
+                return 4;
+            case SessionState.Refused variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Error);
+            case SessionState.Down variant_value:
+                return 4;
+            case SessionState.Closed variant_value:
+                return 4;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeSessionState.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(SessionState value, BigEndianStream stream) {
+        switch (value) {
+            case SessionState.Connecting variant_value:
+                stream.WriteInt(1);
+                break;
+            case SessionState.Proven variant_value:
+                stream.WriteInt(2);
+                break;
+            case SessionState.Unproven variant_value:
+                stream.WriteInt(3);
+                break;
+            case SessionState.Refused variant_value:
+                stream.WriteInt(4);
+                FfiConverterString.INSTANCE.Write(variant_value.Error, stream);
+                break;
+            case SessionState.Down variant_value:
+                stream.WriteInt(5);
+                break;
+            case SessionState.Closed variant_value:
+                stream.WriteInt(6);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeSessionState.Write()", value));
+        }
+    }
+}
+
+
 
 
 

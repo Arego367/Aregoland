@@ -1,0 +1,73 @@
+package eu.aregoland.app.account
+
+import eu.aregoland.core.CoreFault
+import eu.aregoland.core.RequestSigner
+import eu.aregoland.core.ServerAnswer
+import eu.aregoland.core.ServerSession
+import eu.aregoland.core.SessionState
+
+/**
+ * This device's session at the server (card 0 App Module.md 0.133, „The
+ * server session"; cover 6085): the signed-in signaling line and its session
+ * token, the web's inbox login (`use-inbox-listener.ts` `handleOpen` →
+ * `auth_ok`) and `session-token.ts`. The core does all of it
+ * ([ServerSession]: the line, the v3 proof, reconnect, the token's end, the
+ * relogin after a refused token); this class only starts it for the stored
+ * identity, signed by the device key, and hands calls through.
+ *
+ * Nothing is signed in before the first run made an identity: [ensure]
+ * answers null then, and every call is `Refused("sign")`, as [OwnLevel]
+ * answers without a key. The token lives in the core's memory only (3359).
+ * Blocking calls ([call], [waitToken]): off the main thread.
+ */
+class OwnSession(
+    private val keys: DeviceKeys,
+    private val server: String,
+    private val open: (String, String, String, RequestSigner) -> ServerSession = { base, id, jwk, signer -> ServerSession.start(base, id, jwk, signer) },
+) {
+    private var session: ServerSession? = null
+
+    /** The running session; started when there is an identity and none runs. */
+    @Synchronized
+    fun ensure(): ServerSession? {
+        session?.takeIf { it.state() !is SessionState.Closed }?.let { return it }
+        val identity = keys.current() ?: return null
+        return open(server, identity.deviceId, identity.publicKeyJwk, keys.signer(identity)).also { session = it }
+    }
+
+    /** The token now, if one is held (for [eu.aregoland.core.ServerLine.call]'s `token`). */
+    fun token(): String? = current()?.token()
+
+    /** The token, waiting up to [timeoutMs] for the login to bring one. */
+    fun waitToken(timeoutMs: Long): String? = ensure()?.waitToken(timeoutMs.coerceAtLeast(0).toULong())
+
+    /**
+     * One call of the core's route table as this device with the session
+     * (fields as for [eu.aregoland.core.ServerLine.call]). A session route
+     * waits up to [waitMs] for the first login; without a token it is
+     * `Refused("session")` and nothing is sent.
+     */
+    fun call(route: String, path: List<String>, query: String, body: String, publicJwk: String? = null, waitMs: Long = LOGIN_WAIT_MS): ServerAnswer {
+        val s = ensure() ?: throw CoreFault.Refused("sign")
+        if (s.token() == null && waitMs > 0) s.waitToken(waitMs.toULong())
+        return s.call(route, path, query, body, publicJwk)
+    }
+
+    /** The network came back or the app came to the front. */
+    fun wake() = current()?.wake()
+
+    /** Signs out for good (account gone, app torn down); [ensure] starts anew. */
+    @Synchronized
+    fun signOut() {
+        session?.signOut()
+        session = null
+    }
+
+    @Synchronized
+    private fun current(): ServerSession? = session
+
+    companion object {
+        /** How long a call waits for the first login (connect 10 s + nonce + answer). */
+        const val LOGIN_WAIT_MS = 15_000L
+    }
+}

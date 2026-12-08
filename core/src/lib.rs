@@ -45,6 +45,10 @@ pub mod device_accent;
 // the web has its own face (`wasm`).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi;
+// The native apps' server session (6085, card 0.133): the signed-in line and
+// its session token, beside `ffi`'s ServerLine.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_session;
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!("aregoland_core");
 // MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).

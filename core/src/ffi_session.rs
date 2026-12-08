@@ -1,0 +1,441 @@
+//! The native apps' server session (6085; card 0.133 „The server session"):
+//! the signed-in signaling line of a native app and the session token it
+//! brings, for every route of the table that asks for one (`Auth::Session`,
+//! `Auth::SessionAndSigned`, and the token way of the `callerIsDevice`
+//! routes).
+//!
+//! The web's counterpart is the inbox line's login
+//! (`src/app/hooks/use-inbox-listener.ts` `handleOpen` → `auth_ok`) and
+//! `src/app/auth/session-token.ts` (the token in memory, never stored, 3359;
+//! its end from `session_token_ttl_ms`, 3961c; dropped on a 401 and the line
+//! logs in again). Here it is the core's own pieces, driven by the core's own
+//! driver — the app only hands in its device key:
+//!
+//! ```text
+//! ServerSession::start(base, device id, public JWK, signer)
+//!   thread „aregoland-session" ─ Net::run_line("/ws-signal", SessionMachine)
+//!     SignalLine (Mode::Login): Opened ─► auth_challenge_request
+//!                               ◄─ auth_challenge N
+//!                               ─► auth (auth_v 3: identity → session key → N + frame key)
+//!                               ◄─ auth_ok {proven, session_token, session_token_ttl_ms}
+//!     SessionMachine: auth_ok proven → SessionTokens::adopt (the token, in memory)
+//!                     auth_ok unproven, no proof sent (key locked) → relogin after
+//!                         5 s / 15 s / 60 s / 5 min (proof_state UNPROVEN_RELOGIN_DELAYS_MS)
+//!                     line down → reconnect with the line's backoff, a new auth_ok
+//!                         renews the token
+//! ServerSession::call(route, …) — ApiCall over SessionTokens: the token where the
+//!   route takes one, the signature where it needs one; a refused token is dropped
+//!   and the line logs in again (`Effects::relogin`).
+//! ```
+//!
+//! What the line does NOT do (yet): it joins no room (no `inbox:<id>`), so no
+//! message is delivered to it; frames the server sends to the signed-in
+//! device (presence, notices) are read and dropped. While it is open the
+//! server counts the device as online.
+//!
+//! The token never leaves memory: a new run signs in anew (3359).
+
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
+
+use serde_json::Value;
+use tokio::sync::mpsc;
+
+use crate::cards::account::proof_state::UNPROVEN_RELOGIN_DELAYS_MS;
+use crate::crypto::P256Public;
+use crate::ffi::{CoreFault, RequestSigner, ServerAnswer};
+use crate::formats::account;
+use crate::transport::api::{self, Answer, ApiCall, Call, Refusal, SessionTokens, Step};
+use crate::transport::line::{IdentitySigner, LineNote, LoginFields, Mode, Prover, SignalLine, Signer};
+use crate::transport::net::{now_ms, LineJob, Net};
+use crate::transport::{LineCommand, LineEvent, LineMachine, Millis};
+
+/// The server's signaling path (server-base.ts `wsUrl('/ws-signal')`).
+pub const LINE_PATH: &str = "/ws-signal";
+/// The driver's beat: the line's timers (connect 10 s, nonce 10 s, ping 15 s) need no finer one.
+pub const TICK_MS: u64 = 1_000;
+
+/// Where the session stands.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum SessionState {
+    /// Opening the line or waiting for the server's answer to the login.
+    Connecting,
+    /// The server took the proof: a token is held.
+    Proven,
+    /// The server answered `proven: false` (the key did not sign, or the
+    /// proof was refused): no token from this login.
+    Unproven,
+    /// `auth_error` (`account_deleted`, `id_form`, …): the server closed the line.
+    Refused { error: String },
+    /// The line dropped; a reconnect is planned.
+    Down,
+    /// [`ServerSession::sign_out`]: ended for good.
+    Closed,
+}
+
+struct Shared {
+    tokens: SessionTokens,
+    state: SessionState,
+}
+
+type Watch = Arc<(Mutex<Shared>, Condvar)>;
+
+fn lock(w: &Watch) -> MutexGuard<'_, Shared> {
+    w.0.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// The platform key as the line's identity: the app's [`RequestSigner`]
+/// with the public key it belongs to.
+struct KeyIdentity {
+    signer: Arc<dyn RequestSigner>,
+    device_id: String,
+    public: P256Public,
+    jwk_text: String,
+}
+
+/// The signer's answer. The release build aborts on a panic, so a callback
+/// that throws in the app cannot be caught here: the app's signer catches
+/// everything itself and answers none (DeviceKeys.signer).
+fn sign_with(signer: &dyn RequestSigner, data: &str) -> Option<String> {
+    signer.sign(data.to_string())
+}
+
+impl Signer for KeyIdentity {
+    fn public_key(&self) -> P256Public {
+        self.public.clone()
+    }
+    fn sign(&mut self, data: &str) -> Option<String> {
+        sign_with(self.signer.as_ref(), data)
+    }
+}
+
+impl IdentitySigner for KeyIdentity {
+    fn device_id(&self) -> &str {
+        &self.device_id
+    }
+    fn public_jwk_text(&self) -> String {
+        self.jwk_text.clone()
+    }
+}
+
+fn format(detail: String) -> CoreFault {
+    CoreFault::Format { detail }
+}
+
+/// The public JWK text as the frames carry it, and its point. The device id
+/// must be the key's own (self-certifying, 454r): the server would refuse
+/// the proof otherwise, and every token would be someone else's.
+fn identity_of(device_id: &str, public_jwk: &str, signer: Arc<dyn RequestSigner>) -> Result<KeyIdentity, CoreFault> {
+    let jwk: Value = serde_json::from_str(public_jwk).map_err(|e| format(format!("the public key is no JSON: {e}")))?;
+    let (Some(x), Some(y)) = (jwk.get("x").and_then(Value::as_str), jwk.get("y").and_then(Value::as_str)) else {
+        return Err(format("the public key has no x and y".into()));
+    };
+    let public = P256Public::from_jwk(x, y).map_err(|e| format(format!("the public key: {e:?}")))?;
+    if !account::device_id_self_certifies(&account::device_id(&public), device_id) {
+        return Err(format(format!("{device_id:?} is not the id of this key")));
+    }
+    Ok(KeyIdentity { signer, device_id: account::normalized_id(device_id), public, jwk_text: public_jwk.trim().to_string() })
+}
+
+/// The login line and what the session keeps of its answers.
+pub(crate) struct SessionMachine {
+    line: SignalLine,
+    watch: Watch,
+    device_id: String,
+    /// The next login after an unproven one without our own proof.
+    relogin_at: Option<Millis>,
+    unproven: usize,
+}
+
+impl SessionMachine {
+    fn new(line: SignalLine, watch: Watch, device_id: String) -> Self {
+        SessionMachine { line, watch, device_id, relogin_at: None, unproven: 0 }
+    }
+
+    fn set(&self, s: &mut Shared, state: SessionState) {
+        s.state = state;
+        self.watch.1.notify_all();
+    }
+
+    fn read_notes(&mut self, now: Millis) {
+        for note in self.line.take_notes() {
+            let mut s = lock(&self.watch);
+            match note {
+                LineNote::LineOpen => self.set(&mut s, SessionState::Connecting),
+                LineNote::LineDown => {
+                    // The token stays: the server keeps it for its 12 h,
+                    // the next auth_ok hands it back or a fresh one.
+                    self.set(&mut s, SessionState::Down);
+                }
+                LineNote::AuthOk { proven, sent_proof, text } => {
+                    let reply: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+                    if proven && s.tokens.adopt(&self.device_id, &reply, now) {
+                        self.unproven = 0;
+                        self.relogin_at = None;
+                        self.set(&mut s, SessionState::Proven);
+                    } else {
+                        // proof_state `reloginDelay`: only when we sent no
+                        // proof (the key did not sign) — a refused proof is
+                        // not repeated on a timer. The device key signs
+                        // without a touch (HardwareKeyStore: no user auth).
+                        if !sent_proof {
+                            let delays = &UNPROVEN_RELOGIN_DELAYS_MS;
+                            self.relogin_at = Some(now + delays[self.unproven.min(delays.len() - 1)] as Millis);
+                            self.unproven += 1;
+                        }
+                        self.set(&mut s, SessionState::Unproven);
+                    }
+                }
+                LineNote::AuthError { error, .. } => self.set(&mut s, SessionState::Refused { error }),
+                // No room is joined; a frame for the device has no reader yet.
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn start(&mut self, now: Millis) -> Vec<LineCommand> {
+        let out = self.line.start(now);
+        self.read_notes(now);
+        out
+    }
+
+    pub(crate) fn relogin(&mut self, now: Millis) -> Vec<LineCommand> {
+        self.relogin_at = None;
+        let out = self.line.relogin(now);
+        self.read_notes(now);
+        out
+    }
+
+    pub(crate) fn wake(&mut self, now: Millis) -> Vec<LineCommand> {
+        let out = self.line.wake(now, None);
+        self.read_notes(now);
+        out
+    }
+
+    pub(crate) fn destroy(&mut self, now: Millis) -> Vec<LineCommand> {
+        self.relogin_at = None;
+        self.line.destroy(now)
+    }
+}
+
+impl LineMachine for SessionMachine {
+    fn handle(&mut self, now: Millis, ev: LineEvent) -> Vec<LineCommand> {
+        let out = self.line.handle(now, ev);
+        self.read_notes(now);
+        out
+    }
+
+    fn tick(&mut self, now: Millis) -> Vec<LineCommand> {
+        let mut out = self.line.tick(now);
+        if self.relogin_at.is_some_and(|at| now >= at) {
+            self.relogin_at = None;
+            out.extend(self.line.relogin(now));
+        }
+        self.read_notes(now);
+        out
+    }
+}
+
+/// [`api::Call`]'s fields from the app: an array of `[name, value]` pairs in
+/// the request's order (as [`crate::ffi::ServerLine::call`] reads them).
+fn pairs(text: &str, what: &str) -> Result<Vec<(String, Value)>, CoreFault> {
+    let v: Value = serde_json::from_str(text).map_err(|e| format(format!("{what} is no JSON: {e}")))?;
+    let list = v.as_array().ok_or_else(|| format(format!("{what} is no array of [name, value] pairs")))?;
+    list.iter()
+        .map(|p| match p.as_array().map(Vec::as_slice) {
+            Some([Value::String(n), v]) => Ok((n.clone(), v.clone())),
+            _ => Err(format(format!("{what}: {p} is no [name, value] pair"))),
+        })
+        .collect()
+}
+
+/// The signed-in line of a native app and its session token (card 0.133,
+/// 6085). It signs in on [`ServerSession::start`] and stays signed in —
+/// reconnecting, renewing the token at every login — until
+/// [`ServerSession::sign_out`] or until the object is dropped.
+#[derive(uniffi::Object)]
+pub struct ServerSession {
+    watch: Watch,
+    device_id: String,
+    signer: Arc<dyn RequestSigner>,
+    jobs: Mutex<Option<mpsc::UnboundedSender<LineJob<SessionMachine>>>>,
+    http: Net,
+    rt: Mutex<tokio::runtime::Runtime>,
+}
+
+impl ServerSession {
+    fn job(&self, job: LineJob<SessionMachine>) {
+        if let Some(tx) = self.jobs.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+            let _ = tx.send(job);
+        }
+    }
+
+    fn net_fault(e: impl std::fmt::Display) -> CoreFault {
+        CoreFault::Net { detail: e.to_string() }
+    }
+}
+
+#[uniffi::export]
+impl ServerSession {
+    /// Signs `device_id` in at `base_url` (`https://app.aregoland.eu`) on a
+    /// thread of its own and keeps it signed in. `public_jwk`: the device
+    /// key's public JWK (JSON text, sent as it is); `signer`: that key
+    /// (base64 `r‖s`, as for [`crate::ffi::ServerLine::call`]). Returns at
+    /// once; [`ServerSession::wait_token`] waits for the first login.
+    #[uniffi::constructor]
+    pub fn start(base_url: String, device_id: String, public_jwk: String, signer: Box<dyn RequestSigner>) -> Result<Arc<ServerSession>, CoreFault> {
+        let signer: Arc<dyn RequestSigner> = Arc::from(signer);
+        let identity = identity_of(&device_id, &public_jwk, signer.clone())?;
+        let device_id = identity.device_id.clone();
+        // Two drivers: a reqwest client stays with the runtime it first ran on.
+        let line_net = Net::new(&base_url).map_err(Self::net_fault)?;
+        let http = Net::new(&base_url).map_err(Self::net_fault)?;
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| Self::net_fault(format!("no runtime: {e}")))?;
+        let prover = Prover::new(Box::new(identity)).map_err(|e| Self::net_fault(format!("no session key: {e:?}")))?.shared();
+        let watch: Watch = Arc::new((Mutex::new(Shared { tokens: SessionTokens::new(), state: SessionState::Connecting }), Condvar::new()));
+        let mut machine = SessionMachine::new(SignalLine::new(Mode::Login(LoginFields::default()), prover), watch.clone(), device_id.clone());
+        let (tx, rx) = mpsc::unbounded_channel::<LineJob<SessionMachine>>();
+        let _ = tx.send(Box::new(|m: &mut SessionMachine, now| m.start(now)));
+        let ended = watch.clone();
+        std::thread::Builder::new()
+            .name("aregoland-session".into())
+            .spawn(move || {
+                // The loop ends when every sender is gone (close, drop) — or
+                // when the driver could not run at all; either way: closed.
+                if let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                    let _ = rt.block_on(line_net.run_line(LINE_PATH, &mut machine, rx, Duration::from_millis(TICK_MS)));
+                }
+                lock(&ended).state = SessionState::Closed;
+                ended.1.notify_all();
+            })
+            .map_err(|e| Self::net_fault(format!("no session thread: {e}")))?;
+        Ok(Arc::new(ServerSession { watch, device_id, signer, jobs: Mutex::new(Some(tx)), http, rt: Mutex::new(rt) }))
+    }
+
+    /// The device this session signs in (normalized hex).
+    pub fn device_id(&self) -> String {
+        self.device_id.clone()
+    }
+
+    pub fn state(&self) -> SessionState {
+        lock(&self.watch).state.clone()
+    }
+
+    /// The session token while it is fresh (until a minute before the end
+    /// the server named, at most 12 h), else none. For
+    /// [`crate::ffi::ServerLine::call`]'s `token`.
+    pub fn token(&self) -> Option<String> {
+        lock(&self.watch).tokens.token_for(&self.device_id, now_ms()).map(String::from)
+    }
+
+    /// The token, waiting up to `timeout_ms` for a login to bring one; none
+    /// when the time ran out, the server refused the login or the session
+    /// is closed. Blocking: call it off the main thread.
+    pub fn wait_token(&self, timeout_ms: u64) -> Option<String> {
+        let until = std::time::Instant::now() + Duration::from_millis(timeout_ms);
+        let mut s = lock(&self.watch);
+        loop {
+            if let Some(t) = s.tokens.token_for(&self.device_id, now_ms()) {
+                return Some(t.to_string());
+            }
+            if matches!(s.state, SessionState::Refused { .. } | SessionState::Closed) {
+                return None;
+            }
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return None;
+            }
+            s = self.watch.1.wait_timeout(s, left).unwrap_or_else(|p| p.into_inner()).0;
+        }
+    }
+
+    /// The network came back or the app came to the front: an open line is
+    /// probed, a closed one rebuilt at once.
+    pub fn wake(&self) {
+        self.job(Box::new(|m: &mut SessionMachine, now| m.wake(now)));
+    }
+
+    /// A new login at once (the backoff count reset; the cached proof stays).
+    pub fn relogin(&self) {
+        self.job(Box::new(|m: &mut SessionMachine, now| m.relogin(now)));
+    }
+
+    /// Ends the session for good: the line closes, the token is forgotten.
+    /// (Not `close`: the generated Kotlin class already has `AutoCloseable.close`,
+    /// which frees the object.)
+    pub fn sign_out(&self) {
+        let tx = self.jobs.lock().unwrap_or_else(|p| p.into_inner()).take();
+        if let Some(tx) = tx {
+            let _ = tx.send(Box::new(|m: &mut SessionMachine, now| m.destroy(now)));
+        }
+        let mut s = lock(&self.watch);
+        s.tokens.forget(&self.device_id);
+        s.state = SessionState::Closed;
+        self.watch.1.notify_all();
+    }
+
+    /// One call of the route table as this device, with the session: the
+    /// token where the route takes one, a signature by the session's key
+    /// where it needs one (fields as [`crate::ffi::ServerLine::call`]). A
+    /// session route without a token is refused before anything is sent
+    /// (`Refused { rule: "session" }`); a token the server refuses is
+    /// dropped and the line logs in again — a `callerIsDevice` route then
+    /// goes the signed way in the same call. Blocking: call it off the
+    /// main thread; calls run one after the other.
+    pub fn call(&self, route: String, path: Vec<String>, query: String, body: String, public_jwk: Option<String>) -> Result<ServerAnswer, CoreFault> {
+        let r = api::route(&route).ok_or_else(|| format(format!("no route {route:?}")))?;
+        let mut call = Call::new(r, &self.device_id);
+        call.path = path;
+        call.query = pairs(&query, "the query")?
+            .into_iter()
+            .map(|(k, v)| match v {
+                Value::String(s) => Ok((k, s)),
+                other => Err(format(format!("query value {k:?} is no text: {other}"))),
+            })
+            .collect::<Result<_, _>>()?;
+        call.body = pairs(&body, "the body")?;
+        if let Some(j) = public_jwk {
+            call.public_jwk = Some(serde_json::from_str(&j).map_err(|e| format(format!("the public key is no JSON: {e}")))?);
+        }
+        let rt = self.rt.lock().unwrap_or_else(|p| p.into_inner());
+        let mut m = ApiCall::new(call);
+        let mut step = m.start(now_ms(), &lock(&self.watch).tokens);
+        let mut last = None;
+        let answer = loop {
+            step = match step {
+                Step::Sign { canonical } => {
+                    let Some(sig) = sign_with(self.signer.as_ref(), &canonical) else {
+                        break Err(CoreFault::Refused { rule: "sign".into() });
+                    };
+                    m.signed(&sig, now_ms(), &lock(&self.watch).tokens)
+                }
+                Step::Send(req) => {
+                    let resp = match rt.block_on(self.http.request(req)) {
+                        Ok(r) => r,
+                        Err(e) => break Err(Self::net_fault(e)),
+                    };
+                    let next = m.on_response(&resp, now_ms(), &mut lock(&self.watch).tokens);
+                    last = Some(resp);
+                    next
+                }
+                Step::Done(done) => match (last.take(), done) {
+                    (Some(resp), _) => break Ok(ServerAnswer { status: resp.status, body: String::from_utf8_lossy(&resp.body).into_owned() }),
+                    (None, Answer::Refused(Refusal::NoSession)) => break Err(CoreFault::Refused { rule: "session".into() }),
+                    (None, other) => break Err(format(format!("{route}: {other:?}"))),
+                },
+            };
+        };
+        drop(rt);
+        if m.effects.relogin {
+            self.relogin();
+        }
+        answer
+    }
+}
+
+impl Drop for ServerSession {
+    fn drop(&mut self) {
+        // The sender goes with the object: the line's loop ends and closes the socket.
+        self.jobs.lock().unwrap_or_else(|p| p.into_inner()).take();
+    }
+}
