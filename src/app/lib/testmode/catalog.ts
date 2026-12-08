@@ -125,7 +125,9 @@ import { linkVaultDevice, unlinkVaultDevice } from '@/app/lib/passwords/vault-de
 import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { generateCodeA, nestKeyHalf, nestTakeoverFor, takeoverDeviceIds } from '@/app/lib/nest-pairing';
 import { redeemNodePairCode, sendNodePairAnchor } from '@/app/lib/node-pairing';
-import { claimSpaceNode } from '@/app/lib/space-nodes';
+import { claimSpaceNode, isNodeOnline, readSpaceNodes } from '@/app/lib/space-nodes';
+import { maintainNodeGrants } from '@/app/lib/node-grant-duty';
+import { houseNodeReadersOf } from '@/app/lib/node-sender-keys';
 import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, readOwnClusterDevices, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
 import { checkChildNotice, signChildNotice } from '@/app/lib/child-notice-signing';
@@ -11558,8 +11560,13 @@ async function closeTestHouseTidy(identity: UserIdentity, space: Space): Promise
  *    through the app's own steps and anchored at the server);
  *  - `level`: its levels are 6/12/16/18 as the server holds them (set by the
  *    founder himself when not);
- *  - `node`, `members`, `line`: the laptop node, every role a member, each
- *    device's line to the node — built in the next pieces (5794d–g).
+ *  - `node` (5794k): the house-wide node paired to the house (by
+ *    `house.testhaus-pair`) gets its grant from the founder's own duty
+ *    (`maintainNodeGrants`, forced) and must stand granted at the server,
+ *    named as reader in the house, with a house line address, and online;
+ *    missing → red naming the pairing recipe (card 6.73);
+ *  - `members`, `line`: every role a member, each device's line to the node —
+ *    built in the next pieces (5794e–g).
  */
 export const TESTHAUS_FOUNDER_ROLE = 'chrome-laptop';
 export const TESTHAUS_NAME = 'Testhaus';
@@ -11627,10 +11634,36 @@ const houseTesthaus = scenarioOf({
       levelSet = 1;
       testhausDiag('level-set', house.id);
     });
-    ctx.skip('node', 'the laptop node is paired from 5794d on');
+    let granted = 0;
+    await ctx.step('node', async () => {
+      const read = () => readSpaceNodes(house.id, identity.deviceId, getSigningKey(identity), identity.publicKeyJwk);
+      const houseWide = (list: Awaited<ReturnType<typeof read>>) => (list ?? []).filter((n) => n.status === 'active' && (n.kind ?? 'main') === 'main' && !n.scoped_rooms?.length);
+      const before = await read();
+      if (before === null) throw new Error('die Knotenliste des Testhauses war nicht lesbar');
+      if (!houseWide(before).length) {
+        testhausDiag('node-missing', house.id);
+        throw new Error('dem Testhaus ist kein Knoten für das ganze Haus gekoppelt — koppeln wie Karte 6.73 „Pairing the test node" (house.testhaus-pair)');
+      }
+      // The founder's own duty signs what is missing, as the app does after a pairing.
+      const duty = await maintainNodeGrants(house.id, identity, { force: true });
+      if (duty.unread) throw new Error('die Vollmacht-Pflicht konnte die Knotenliste nicht lesen');
+      granted = duty.signed;
+      if (duty.signed) testhausDiag('node-granted', house.id);
+      const node = houseWide(await read())[0];
+      if (!node) throw new Error('der Knoten verschwand während der Vollmacht');
+      const missing: string[] = [];
+      if (node.grant_issued_at == null) missing.push('der Server hält keine Vollmacht');
+      if (!houseNodeReadersOf(house.id).includes(node.id)) missing.push('das Haus auf diesem Gerät nennt ihn nicht als Leser');
+      if (!node.house_line?.url) missing.push('er nennt keine Hausleitung');
+      if (!isNodeOnline(node)) missing.push('er ist nicht online');
+      if (missing.length) {
+        testhausDiag('node-incomplete', house.id);
+        throw new Error(`der Testknoten (${shortId(node.id)}): ${missing.join(', ')}`);
+      }
+    });
     ctx.skip('members', 'the roles join from 5794e on');
     ctx.skip('line', 'the lines are read from 5794g on');
-    ctx.figures?.({ founded, levelSet });
+    ctx.figures?.({ founded, levelSet, granted });
   },
 });
 
