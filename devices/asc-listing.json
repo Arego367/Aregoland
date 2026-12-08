@@ -1,5 +1,5 @@
 {
-  "_comment": "The App Store entry (3375w). Wording approved by Aras in 3375at/3375do; review notes = Doku/Store/Apple/review-notes.md (ceo 3375dm). The review contact phone is not kept here: it lies only in the Mac job folder copy (~/keep/3375-asc on the build server), from Aras 3375ds.",
+  "_comment": "The App Store entry (3375w). Wording approved by Aras in 3375at/3375do; review notes = Doku/Store/Apple/review-notes.md (ceo 3375dm). The review contact phone (the company number) is not kept here: it is set at Apple with `asc-listing review-phone <number>` (6089).",
   "primaryLocale": "de-DE",
   "appInfo": {
     "name": "Aregoland",

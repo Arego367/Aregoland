@@ -6,6 +6,8 @@
 #   asc-listing apply [shots-dir] — enters the texts, category, age rating,
 #                                   review notes and the screenshots (shots-dir:
 #                                   iphone-*.png / ipad-*.png / mac-*.png)
+#   asc-listing review-phone <nr> — the App Review contact phone on every
+#                                   version (6089); the number is never kept here
 # The wording stands in asc-listing.json beside this file (approved by Aras,
 # 3375at/3375do); the App Privacy answers have no API — they are entered by hand.
 set -euo pipefail

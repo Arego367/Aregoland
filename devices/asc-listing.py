@@ -142,6 +142,26 @@ def apply(shots_dir):
                     screenshots(loc_id, display, files)
 
 
+def review_phone(phone):
+    """Sets the contact phone of App Review on every version that has review
+    details (6089). The number is a job argument, never kept in the repo; the
+    old one is shown only by its last three digits."""
+    app = app_id()
+    for v in get(f"/v1/apps/{app}/appStoreVersions?limit=20"):
+        a = v["attributes"]
+        what = f"{a.get('platform')} {a.get('versionString')} ({a.get('appStoreState') or a.get('appVersionState')})"
+        st, rd = call("GET", f"/v1/appStoreVersions/{v['id']}/appStoreReviewDetail")
+        if st != 200 or not rd.get("data"):
+            print(f"skip {what}: no review details ({st})")
+            continue
+        old = rd["data"]["attributes"].get("contactPhone") or ""
+        st, j = call("PATCH", f"/v1/appStoreReviewDetails/{rd['data']['id']}", {"data": {"type": "appStoreReviewDetails",
+                     "id": rd["data"]["id"], "attributes": {"contactPhone": phone}}})
+        must(st, j, f"{what} contact phone …{old[-3:]} → {phone}")
+        st, rd = call("GET", f"/v1/appStoreReviewDetails/{rd['data']['id']}")
+        print(f"  read back: {(rd.get('data') or {}).get('attributes', {}).get('contactPhone')}")
+
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "status"
     if mode == "status":
@@ -149,5 +169,9 @@ if __name__ == "__main__":
     elif mode == "apply":
         shots = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else ""
         apply(os.path.join(os.environ.get("KZ_SRC", "."), shots) if shots else "")
+    elif mode == "review-phone":
+        if len(sys.argv) < 3 or not sys.argv[2]:
+            raise SystemExit("review-phone needs the number")
+        review_phone(sys.argv[2])
     else:
         raise SystemExit(f"unknown mode {mode}")
