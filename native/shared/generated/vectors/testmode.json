@@ -26489,6 +26489,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.house-discover",
+            "st": "reihe"
+          },
+          {
             "id": "connection.house-mirror",
             "st": "reihe"
           },
@@ -27581,6 +27585,10 @@
           },
           {
             "id": "connection.house-heartbeat",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.house-discover",
             "st": "reihe"
           },
           {
@@ -28722,6 +28730,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.house-discover",
+            "st": "reihe"
+          },
+          {
             "id": "connection.house-mirror",
             "st": "reihe"
           },
@@ -29817,6 +29829,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.house-discover",
+            "st": "reihe"
+          },
+          {
             "id": "connection.house-mirror",
             "st": "reihe"
           },
@@ -30895,6 +30911,10 @@
           },
           {
             "id": "connection.house-heartbeat",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.house-discover",
             "st": "reihe"
           },
           {
@@ -31422,6 +31442,7 @@
           "connection.guardian-targets",
           "connection.guardian-approve",
           "connection.house-heartbeat",
+          "connection.house-discover",
           "connection.house-mirror",
           "connection.founder-devices",
           "connection.share-link",
@@ -31639,6 +31660,7 @@
           "connection.guardian-targets",
           "connection.guardian-approve",
           "connection.house-heartbeat",
+          "connection.house-discover",
           "connection.house-mirror",
           "connection.founder-devices",
           "connection.share-link",
@@ -31861,6 +31883,7 @@
           "connection.guardian-targets",
           "connection.guardian-approve",
           "connection.house-heartbeat",
+          "connection.house-discover",
           "connection.house-mirror",
           "connection.founder-devices",
           "connection.share-link",
@@ -32092,6 +32115,7 @@
           "connection.guardian-targets",
           "connection.guardian-approve",
           "connection.house-heartbeat",
+          "connection.house-discover",
           "connection.house-mirror",
           "connection.founder-devices",
           "connection.share-link",
@@ -32336,6 +32360,7 @@
           "connection.guardian-targets",
           "connection.guardian-approve",
           "connection.house-heartbeat",
+          "connection.house-discover",
           "connection.house-mirror",
           "connection.founder-devices",
           "connection.share-link",
@@ -35577,6 +35602,19 @@
         "heartbeat",
         "stranger",
         "fsk"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.house-discover",
+      "needs": [],
+      "sections": [
+        "6.15"
+      ],
+      "steps": [
+        "world",
+        "listed",
+        "founder-key"
       ]
     },
     {
