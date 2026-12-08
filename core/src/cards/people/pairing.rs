@@ -85,6 +85,14 @@ pub enum Query {
     Present { touch: bool, kinds: Vec<String> },
     /// Whether a target that came online gets its jobs now.
     Online { touch: bool, taken: bool },
+    /// The 1:1 room of two devices (`deriveRoomId`; the delivery's pair room) —
+    /// the native shell asks it for the chat row of an accepted request (4477as).
+    Room { a: String, b: String },
+    /// The share payload I send (`createSharePayload` for the page's identity,
+    /// 4477ba): `publicKeyJwk` JSON text; my name only when „personal" is open
+    /// to a new contact and it is no device id (711, 2943 K2), the AL-ID only
+    /// then; valid [`PAYLOAD_TTL_MS`] from `now`; `n` the caller's random hex.
+    Payload { device_id: String, name: String, public_key_jwk: String, al_id: Option<String>, personal: bool, now: f64, n: String },
 }
 
 fn flag(m: &mut Members, k: &str) -> Result<bool, String> {
@@ -135,6 +143,11 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
         "resends" => Query::Resends { touch: flag(m, "touch")? },
         "present" => Query::Present { touch: flag(m, "touch")?, kinds: m.strings("kinds")? },
         "online" => Query::Online { touch: flag(m, "touch")?, taken: flag(m, "taken")? },
+        "room" => Query::Room { a: m.string("a")?, b: m.string("b")? },
+        "payload" => Query::Payload {
+            device_id: m.string("deviceId")?, name: m.string("name")?, public_key_jwk: m.string("publicKeyJwk")?,
+            al_id: opt_text(m, "alId"), personal: flag(m, "personal")?, now: m.number("now")?, n: m.string("n")?,
+        },
         "redeliver" => Query::Redeliver { kind: m.string("kind")?, profile: flag(m, "profile")?, has_key: flag(m, "hasKey")?, has_recommended: flag(m, "hasRecommended")? },
         other => return Err(format!("people query: unknown variant `pairing.{other}`")),
     })
@@ -201,6 +214,23 @@ pub fn seal_name(payload: &str, proof: Option<&str>) -> Result<String, CoreError
     }
     if let Some(pr) = proof.filter(|p| !p.is_empty()) {
         o.set("pairing_proof", Jv::s(pr));
+    }
+    Ok(Jv::Obj(o).text())
+}
+
+/// `createSharePayload` (page identity, no Signal bundle or account key —
+/// the caller has none yet): `{v, deviceId, displayName, publicKeyJwk, exp, n, al_id?}`.
+pub fn payload(device_id: &str, name: &str, public_key_jwk: &str, al_id: Option<&str>, personal: bool, now: f64, n: &str) -> Result<String, CoreError> {
+    let share_name = if !personal || crate::formats::account::is_device_id(name) { "" } else { name };
+    let mut o = crate::js::JsObject::new();
+    o.set("v", Jv::Num(1.0));
+    o.set("deviceId", Jv::s(device_id));
+    o.set("displayName", Jv::s(share_name));
+    o.set("publicKeyJwk", js::parse(public_key_jwk)?);
+    o.set("exp", Jv::Num(now + PAYLOAD_TTL_MS));
+    o.set("n", Jv::s(n));
+    if let Some(a) = al_id.filter(|a| !a.is_empty() && personal) {
+        o.set("al_id", Jv::s(a));
     }
     Ok(Jv::Obj(o).text())
 }
@@ -295,6 +325,8 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             // An answer without the key leaves the mark for the next one.
             Some(_) => json!({ "take": learned, "drop": learned }),
         },
+        Query::Payload { device_id, name, public_key_jwk, al_id, personal, now, n } => json!(payload(&device_id, &name, &public_key_jwk, al_id.as_deref(), personal, now, &n)?),
+        Query::Room { a, b } => json!(crate::transport::delivery::rule::pair_room(&a, &b)),
         Query::Redeliver { kind, profile, has_key, has_recommended } => match kind.as_str() {
             "sym-pairing" => json!({ "path": "sym", "passKey": true }),
             "contact-request" => json!({ "path": "request", "passKey": profile && has_key }),

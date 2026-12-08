@@ -20,7 +20,8 @@
 //!   the wire's name → the group's roster → AL-ID → „Unbekannt"), a peer's
 //!   name from a snapshot (`peerName`, 961/3336), a member's shareable name
 //!   (`memberShareable`, 3301dr), a peer's label (`peerLabel`, 2837e), the
-//!   AL-ID (`contactAlId`, 439j), a request's name (`requestKnown`, 363z);
+//!   AL-ID (`contactAlId`, 439j), a request's name (`requestKnown`, 363z),
+//!   the contact detail's name (`detailName`, 442/4133, 4477t);
 //! * **rooms** (`peerFromRoom`; `canonicalRoom`, 506/4703w: the proven
 //!   person index first, then the device rosters);
 //! * **recipients** (`groupRecipients`, 1188/2943 K5: never me, never a
@@ -183,6 +184,33 @@ fn known(id: &Jv, with_nick: bool, f: &Facts) -> R<Jv> {
     Ok(Jv::Null)
 }
 
+/// The contact detail's name (`ContactDetailModal` `sharedName`, 442/4133;
+/// 4477t): what the contact shares, else the row's [name] — when it is a name,
+/// not a device id and not the AL-ID —, else the name I gave my own child
+/// (`ownChildGivenName`, the fact `givenName`), the AL-ID, „Unbekannt".
+fn detail_name(name: Option<&Jv>, unknown: &Jv, f: &Facts) -> R<Jv> {
+    let shared = f.get("shared")?;
+    let contact = f.get("contact")?;
+    let raw = match shared.get("displayName").filter(|n| n.truthy()) {
+        Some(n) => Some(n.clone()),
+        None => name.cloned(),
+    };
+    let al = contact.get("alId").cloned();
+    if let Some(r) = raw.filter(|r| r.truthy()) {
+        if !is_dev(&r)? && !same(Some(&r), al.as_ref()) {
+            return Ok(r);
+        }
+    }
+    let given = f.get("givenName")?;
+    if given.truthy() {
+        return Ok(given.clone());
+    }
+    Ok(match al.filter(|a| a.truthy()) {
+        Some(a) => a,
+        None => unknown.clone(),
+    })
+}
+
 /// `resolveContactAlId(id)`.
 fn contact_al(f: &Facts) -> R<Jv> {
     let child_al = trim_opt(f.get("child")?.get("alId"))?.filter(|a| !a.is_empty());
@@ -302,6 +330,7 @@ fn answer(q: &str, a: &Jv) -> R<Jv> {
         "nick" => Jv::Str(nick(&id, &f)?),
         "known" => known(&id, !a.get("noNick").is_some_and(Jv::truthy), &f)?,
         "contactAlId" => contact_al(&f)?,
+        "detailName" => detail_name(a.get("name"), &unknown, &f)?,
         "ownKnown" => own_known(&f)?,
         "ownShareable" => {
             let v = own_known(&f)?;

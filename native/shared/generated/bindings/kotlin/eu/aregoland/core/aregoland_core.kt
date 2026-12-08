@@ -680,6 +680,8 @@ internal object IntegrityCheckingUniffiLib {
         uniffiCheckContractApiVersion(this)
         uniffiCheckApiChecksums(this)
     }
+    external fun uniffi_aregoland_core_checksum_func_seal_for_recipient(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_appcore_act(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_appcore_cards(
@@ -792,6 +794,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(`vtable`: UniffiVTableCallbackInterfaceRequestSigner,
     ): Unit
+    external fun uniffi_aregoland_core_fn_func_seal_for_recipient(`recipientDeviceId`: RustBuffer.ByValue,`recipientJwk`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun ffi_aregoland_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_aregoland_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -911,6 +915,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if (lib.uniffi_aregoland_core_checksum_func_seal_for_recipient() != 47258.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_act() != 28911.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2971,4 +2978,21 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         }
     }
 }
+        /**
+         * The PWCv1 seal of `text` for one recipient device (`enc:pw1:` + base64,
+         * the web's `encryptStringForRecipient`, 366x): what only that device opens.
+         * `recipient_jwk`: its public key as JSON text (`x`/`y`, P-256). The native
+         * apps seal their own name with it for a pairing or a request (4477ba).
+         */
+    @Throws(CoreFault::class) fun `sealForRecipient`(`recipientDeviceId`: kotlin.String, `recipientJwk`: kotlin.String, `text`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_func_seal_for_recipient(
+    
+        FfiConverterString.lower(`recipientDeviceId`),FfiConverterString.lower(`recipientJwk`),FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
 

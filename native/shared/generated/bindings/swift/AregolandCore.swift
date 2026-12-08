@@ -1834,6 +1834,21 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         return seq
     }
 }
+/**
+ * The PWCv1 seal of `text` for one recipient device (`enc:pw1:` + base64,
+ * the web's `encryptStringForRecipient`, 366x): what only that device opens.
+ * `recipient_jwk`: its public key as JSON text (`x`/`y`, P-256). The native
+ * apps seal their own name with it for a pairing or a request (4477ba).
+ */
+public func sealForRecipient(recipientDeviceId: String, recipientJwk: String, text: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_func_seal_for_recipient(
+        FfiConverterString.lower(recipientDeviceId),
+        FfiConverterString.lower(recipientJwk),
+        FfiConverterString.lower(text),$0
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -1849,6 +1864,9 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_aregoland_core_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_seal_for_recipient() != 47258) {
+        return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_act() != 28911) {
         return InitializationResult.apiChecksumMismatch

@@ -299,6 +299,18 @@ impl ServerLine {
     }
 }
 
+/// The PWCv1 seal of `text` for one recipient device (`enc:pw1:` + base64,
+/// the web's `encryptStringForRecipient`, 366x): what only that device opens.
+/// `recipient_jwk`: its public key as JSON text (`x`/`y`, P-256). The native
+/// apps seal their own name with it for a pairing or a request (4477ba).
+#[uniffi::export]
+pub fn seal_for_recipient(recipient_device_id: String, recipient_jwk: String, text: String) -> Result<String, CoreFault> {
+    let jwk = json(&recipient_jwk, "the recipient key")?;
+    let part = |k: &str| jwk.get(k).and_then(serde_json::Value::as_str).ok_or_else(|| format(format!("the recipient key has no `{k}`")));
+    let key = crate::crypto::P256Public::from_jwk(part("x")?, part("y")?).map_err(|e| format(format!("the recipient key: {e}")))?;
+    crate::formats::cross_owner::seal_text(&recipient_device_id, &key, &text).map_err(|e| format(format!("seal: {e}")))
+}
+
 #[cfg(test)]
 mod server_tests {
     use super::*;
@@ -316,6 +328,20 @@ mod server_tests {
         for bad in [r#"{"a":1}"#, r#"[["a"]]"#, r#"[[1,2]]"#, r#"[["a",1,2]]"#, "nope"] {
             assert!(matches!(field_list(bad, "the body"), Err(CoreFault::Format { .. })), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_name_sealed_for_a_device_opens_only_there() {
+        let secret = crate::crypto::P256Secret::generate().unwrap();
+        let (x, y) = secret.public().jwk_xy();
+        let jwk = serde_json::json!({ "kty": "EC", "crv": "P-256", "x": x, "y": y }).to_string();
+        let sealed = seal_for_recipient("dev-b".into(), jwk.clone(), "Anna".into()).unwrap();
+        assert!(sealed.starts_with("enc:pw1:"));
+        assert_eq!(crate::formats::cross_owner::open_text(&secret, "dev-b", &sealed).unwrap(), "Anna");
+        // Bound to the device id: another id does not open it.
+        assert!(crate::formats::cross_owner::open_text(&secret, "dev-c", &sealed).is_err());
+        // A key without its point is a format fault, never a panic.
+        assert!(matches!(seal_for_recipient("dev-b".into(), "{}".into(), "Anna".into()), Err(CoreFault::Format { .. })));
     }
 
     struct NoSign;

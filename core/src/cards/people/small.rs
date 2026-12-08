@@ -30,6 +30,10 @@ pub enum Query {
     BanAfter { status: Option<f64> },
     /// The signed form of the switch's post (`accept` from the policy) or fetch.
     PolicyWire { kind: String, id: String, policy: Option<String>, ts: f64 },
+    /// `isDeviceId(id)`: whether a contact id is a real device's (a person's
+    /// actions — remove, block, report — stand only for such a contact; the
+    /// native detail asks it, 4477bh).
+    IsDeviceId { id: String },
 }
 
 pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
@@ -39,6 +43,7 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
         "banWire" => Query::BanWire { op: m.string("op")?, me: m.string("me")?, target: m.string("target")?, ts: m.number("ts")? },
         "banAfter" => Query::BanAfter { status: m.opt_number("status")? },
         "policyWire" => Query::PolicyWire { kind: m.string("kind")?, id: m.string("id")?, policy: m.opt_string("policy")?, ts: m.number("ts")? },
+        "isDeviceId" => Query::IsDeviceId { id: m.string("id")? },
         other => return Err(format!("people query: unknown variant `small.{other}`")),
     })
 }
@@ -46,6 +51,7 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
 pub fn query(q: Query) -> Result<Value, CoreError> {
     let js = crate::transport::sync::json::js_num;
     Ok(match q {
+        Query::IsDeviceId { id } => json!(crate::formats::account::is_device_id(&id)),
         Query::Tables => json!({
             "declinedMs": super::requests::DECLINED_MS,
             "sweepIntervalMs": super::sweep::SWEEP_INTERVAL_MS, "heardRecentlyMs": super::sweep::HEARD_RECENTLY_MS,

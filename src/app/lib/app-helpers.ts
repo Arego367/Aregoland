@@ -13,7 +13,7 @@ import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
 import { loadPersistedChats } from "@/app/lib/chats";
-import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import { loadLinkedChildren, ownChildGivenName } from "@/app/lib/guardian-children";
 import { loadIdentity, loadAlId, normalizeAlId } from "@/app/auth/identity";
 import i18n from "@/i18n/i18n";
 import { type ShareableName } from "@/app/lib/shareable-name";
@@ -71,6 +71,7 @@ function deviceFacts(id: string): (fact: string) => unknown {
       case "roster": return groupRosterNameOf(id);
       case "learned": return getLearnedIdentityName(id);
       case "deviceRoster": return findContactByDevice(id);
+      case "givenName": return ownChildGivenName(id);
       case "screened": return isChildStrangerScreened();
       case "strangersOff": return isChildStrangersOff();
       default: throw new Error(`names: no fact ${fact}`);
@@ -351,6 +352,16 @@ export function resolvePeerLabel(deviceId: string, wireName?: string): string {
  * placeholder instead of the raw device-ID, which must never surface as a
  * user-facing identity (Forgejo #23).
  */
+/**
+ * 4477t: the contact detail's name (card 4 4.23, 442/4133) — the core's
+ * (`names` `detailName`): what the contact shares, else [rowName] when it is a
+ * name and not the AL-ID, else the name I gave my own child, the AL-ID,
+ * „Unbekannt". Never the device id.
+ */
+export function resolveContactDetailName(deviceId: string, rowName: string | undefined): string {
+  return namesAsk<string>("detailName", { id: deviceId, name: rowName ?? null, unknown: i18n.t("menschen.unknownLabel") }, deviceFacts(deviceId));
+}
+
 export function resolveContactAlId(deviceId: string): string | null {
   return namesAsk<string | null>("contactAlId", { id: deviceId }, deviceFacts(deviceId));
 }

@@ -865,6 +865,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1158,6 +1160,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceRequestSigner*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_func_seal_for_recipient(RustBuffer @recipientDeviceId,RustBuffer @recipientJwk,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1740,6 +1753,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_func_seal_for_recipient(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_appcore_act(
     );
 
@@ -1972,6 +1996,12 @@ static class _UniFFILib {
         }
     }
     static void uniffiCheckApiChecksums() {
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_seal_for_recipient();
+            if (checksum != 47258) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_seal_for_recipient` checksum `47258`, library returned `{checksum}`");
+            }
+        }
         {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_act();
             if (checksum != 28911) {
@@ -3629,5 +3659,20 @@ class FfiConverterSequenceString: FfiConverterRustBuffer<string[]> {
 }
 #pragma warning restore 8625
 internal static class AregolandCoreMethods {
+    /// <summary>
+    /// The PWCv1 seal of `text` for one recipient device (`enc:pw1:` + base64,
+    /// the web's `encryptStringForRecipient`, 366x): what only that device opens.
+    /// `recipient_jwk`: its public key as JSON text (`x`/`y`, P-256). The native
+    /// apps seal their own name with it for a pairing or a request (4477ba).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public static string SealForRecipient(string @recipientDeviceId, string @recipientJwk, string @text) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_func_seal_for_recipient(FfiConverterString.INSTANCE.Lower(@recipientDeviceId), FfiConverterString.INSTANCE.Lower(@recipientJwk), FfiConverterString.INSTANCE.Lower(@text), ref _status)
+));
+    }
+
+
 }
 

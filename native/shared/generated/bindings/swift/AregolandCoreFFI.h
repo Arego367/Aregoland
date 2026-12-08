@@ -405,6 +405,11 @@ void uniffi_aregoland_core_fn_init_callback_vtable_changelistener(const UniffiVT
 void uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(const UniffiVTableCallbackInterfaceRequestSigner* _Nonnull vtable
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_SEAL_FOR_RECIPIENT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_SEAL_FOR_RECIPIENT
+RustBuffer uniffi_aregoland_core_fn_func_seal_for_recipient(RustBuffer recipient_device_id, RustBuffer recipient_jwk, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_FFI_AREGOLAND_CORE_RUSTBUFFER_ALLOC
 #define UNIFFI_FFIDEF_FFI_AREGOLAND_CORE_RUSTBUFFER_ALLOC
 RustBuffer ffi_aregoland_core_rustbuffer_alloc(uint64_t size, RustCallStatus *_Nonnull out_status
@@ -663,6 +668,12 @@ void ffi_aregoland_core_rust_future_free_void(uint64_t handle
 #ifndef UNIFFI_FFIDEF_FFI_AREGOLAND_CORE_RUST_FUTURE_COMPLETE_VOID
 #define UNIFFI_FFIDEF_FFI_AREGOLAND_CORE_RUST_FUTURE_COMPLETE_VOID
 void ffi_aregoland_core_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_SEAL_FOR_RECIPIENT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_SEAL_FOR_RECIPIENT
+uint16_t uniffi_aregoland_core_checksum_func_seal_for_recipient(void
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_ACT

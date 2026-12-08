@@ -33,7 +33,7 @@ import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import BirthdayAge from "@/app/components/BirthdayAge";
-import { loadLinkedChildren, getChildPublicKey, childOwnName, ownChildGivenName, type CachedLinkedChild } from "@/app/lib/guardian-children";
+import { loadLinkedChildren, getChildPublicKey, childOwnName, type CachedLinkedChild } from "@/app/lib/guardian-children";
 import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactRevoked, ApprovalRateLimited } from "@/app/lib/contact-grants";
 import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
@@ -43,7 +43,7 @@ import LiveRegion from "@/app/components/LiveRegion";
 import StatusCard from "@/app/components/StatusCard";
 import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, isAccountKeyPinAmbiguous } from "@/app/lib/account-key-lineage";
 import { sendContactShare } from "@/app/lib/contact-pairing";
-import { resolveShareableSenderName } from "@/app/lib/app-helpers";
+import { resolveContactDetailName, resolveShareableSenderName } from "@/app/lib/app-helpers";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 
@@ -253,17 +253,14 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // 442 (Forgejo #24): die interne Geräte-ID wird NIE als Name gezeigt — ist der
   // einzige vorhandene „Name" nur der Krypto-Fingerabdruck (Bestandskontakt ohne
   // echten Namen), tritt die AL-ID bzw. ein neutraler Platzhalter an seine Stelle.
-  const rawSharedName = (!isGroup && sharedProfile?.displayName)
-    || (snapshotGone ? contact.nickname?.trim() : contact.name);
   // 4133: Is it my own child and it shares no name (its device never opened
   // the profile I set, so it has none to share), the name I gave it stands
   // before the AL-ID — within the family that one is right (3329as). Aras saw
   // „AL-1002C" for Mia while her profile in „Kinder" read „Mia Wilkat".
+  // 4477t: the rule is the core's (`names` `detailName`), the native detail asks it too.
   const sharedName = isGroup
     ? contact.name
-    : rawSharedName && !isDeviceId(rawSharedName) && rawSharedName !== contactAlId
-      ? rawSharedName
-      : ownChildGivenName(contact.id) || contactAlId || t('menschen.unknownLabel');
+    : resolveContactDetailName(contact.id, snapshotGone ? contact.nickname?.trim() : contact.name);
   // 732: `sharedName` ist der ANGEZEIGTE Name. Er speist sich aus `contact.name`,
   // und der trägt seit Forgejo #70 meinen eigenen lokalen Spitznamen (der Chat-Kopf
   // reicht ihn so herein) — für die Anzeige genau richtig. Zwei Werte gehen aber
