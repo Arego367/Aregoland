@@ -142,6 +142,7 @@ const got = await req.fetchRecoveryCopy();
 ok(got.status === "ready" && got.copies.length === 1, "6. released: the copies come");
 const opened = await req.openFetchedRecoveryCopy(key.words.join(" "), got.copies);
 ok(opened?.account_secret === "secret-main-" + "c".repeat(32) && opened?.nest?.[0] === "https://nest.home:8765", "6. the words open it to the secret and the Nest address");
+ok(opened?.v === 2 && Array.isArray(opened?.guardian_ids), "6. read as content 2, the one reader for every version (5931q)");
 ok((await req.openFetchedRecoveryCopy(key.qr, got.copies))?.profile === "main", "6. the QR text too");
 const other = await newRecoveryKey();
 ok(await req.openFetchedRecoveryCopy(other.words.join(" "), got.copies) === null, "6. another key's words open nothing");

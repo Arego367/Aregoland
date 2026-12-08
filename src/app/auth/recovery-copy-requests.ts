@@ -22,6 +22,7 @@ import { getSessionToken } from "@/app/auth/session-token";
 import { getSigningKey } from "@/app/auth/signing-key";
 import { signData } from "@/app/auth/crypto";
 import { openRecoveryCopy } from "@/app/lib/crypto/recovery-key";
+import { readRecoveryCopyContent, type RecoveryCopyContent } from "@/app/auth/recovery-copy-deposit";
 import type { Argon2Record } from "@/app/lib/crypto/argon2";
 
 export const RECOVERY_COPY_REQUESTS_EVENT = "aregoland-recovery-copy-requests-changed";
@@ -216,12 +217,8 @@ export async function fetchRecoveryCopy(): Promise<CopyFetchResult> {
   }
 }
 
-export interface OpenedCopy {
-  v: 1;
-  account_secret: string;
-  nest: string[];
-  profile: string;
-}
+/** An opened copy, read as content 2 (5931e: a content-1 copy reads too). */
+export type OpenedCopy = RecoveryCopyContent;
 
 /**
  * Opens the copy that belongs to what the person typed or scanned (7 words or
@@ -233,8 +230,10 @@ export async function openFetchedRecoveryCopy(text: string, copies: FetchedCopy[
   for (const copy of copies) {
     if (!copy.kdf) continue;
     try {
-      const content = JSON.parse(await openRecoveryCopy(text, copy.kdf, copy.blob)) as OpenedCopy;
-      if (content && content.v === 1 && typeof content.account_secret === "string" && typeof content.profile === "string") return content;
+      // One reader for every content version (core `copyRead`), so a copy
+      // deposited by a newer or older app opens alike (5931q).
+      const content = await readRecoveryCopyContent(await openRecoveryCopy(text, copy.kdf, copy.blob));
+      if (content) return content;
     } catch { /* another key or damaged: try the next */ }
   }
   return null;
