@@ -64,7 +64,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const names = lineAsk({ q: "names" });
 
-ok(same(names.reconnect, { baseMs: plan.WIEDERVERBINDEN_BASIS_MS, capMs: plan.WIEDERVERBINDEN_DECKEL_MS, stableMs: plan.WIEDERVERBINDEN_STABIL_MS }),
+ok(same(names.reconnect, plan.reconnectNumbers()),
   `L1 the reconnect names are the core's (${JSON.stringify(names.reconnect)})`);
 ok(same(names.stagger, stagger.staggerNumbers()),
   `L2 the stagger names are the core's (${JSON.stringify(names.stagger)})`);
@@ -76,7 +76,7 @@ ok(same(names.renegotiate, {
   const p = plan.erzeugeWiederverbindePlan({ zufall: () => 1 });
   const waits = Array.from({ length: 9 }, () => p.nachAbbruch(5));
   ok(same(waits, [3000, 6000, 12000, 24000, 48000, 96000, 192000, 300000, 300000]), `L4 the warm-up to the cap (${waits.join(", ")})`);
-  ok(p.nachAbbruch(plan.WIEDERVERBINDEN_STABIL_MS) === 3000 && p.stand().erfolgloseVersuche === 1, "L4 a line that stood starts over");
+  ok(p.nachAbbruch(plan.reconnectNumbers().stableMs) === 3000 && p.stand().erfolgloseVersuche === 1, "L4 a line that stood starts over");
   const low = plan.erzeugeWiederverbindePlan({ zufall: () => 0 });
   ok(low.nachAbbruch(0) === 2250, "L4 the spread goes downwards only (3 s × 0.75)");
 }

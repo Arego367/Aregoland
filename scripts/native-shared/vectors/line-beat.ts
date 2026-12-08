@@ -148,7 +148,8 @@ export async function build() {
     return {
       about: "the live line's beat (4454b, card 0 part `line`): reconnect waits, the connect stagger, the renegotiate ladder and its notes, the inbox line's watch list",
       names: {
-        reconnect: { baseMs: plan.WIEDERVERBINDEN_BASIS_MS, capMs: plan.WIEDERVERBINDEN_DECKEL_MS, stableMs: plan.WIEDERVERBINDEN_STABIL_MS },
+        // 5984av: the reconnect numbers are the core's now (`reconnectNumbers`).
+        reconnect: { baseMs: plan.reconnectNumbers().baseMs, capMs: plan.reconnectNumbers().capMs, stableMs: plan.reconnectNumbers().stableMs },
         // 5984au: the stagger's numbers are the core's now (`staggerNumbers`).
         stagger: { stepMs: stagger.staggerNumbers().stepMs, windowMs: stagger.staggerNumbers().windowMs },
         renegotiate: {

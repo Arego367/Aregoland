@@ -83,31 +83,38 @@
  *
  * Die Regel selbst rechnet der Kern (card 0's part `line`,
  * `core/src/cards/app/line.rs`, card 0 0.134.8) — dieselbe für die nativen
- * Apps. Hier bleiben der Zähler zwischen zwei Abbrüchen, der Zufallszug und
- * die Namen, die die Aufrufer für ihre Zeitgeber brauchen; dass sie den
- * Zahlen des Kerns gleichen, hält `tests/line-beat-core.smoke.mjs`.
+ * Apps. Hier bleiben der Zähler zwischen zwei Abbrüchen und der Zufallszug;
+ * die Zahlen, die die Aufrufer für ihre Zeitgeber brauchen, liest
+ * {@link reconnectNumbers} beim Kern (`line` `names`) — keine Web-Kopie mehr
+ * (5984av).
  */
 import { lineAsk, lineNum } from "@/app/lib/core/line-core";
 
 
-/** Erster Abstand nach einem Abbruch. Bewusst unverändert gegenüber dem festen
- *  Takt von vorher: der Fall, den er trägt (das Publikations-Fenster), soll
- *  nicht langsamer werden als er war. (Ein Name; die Zahl ist die des Kerns.) */
-export const WIEDERVERBINDEN_BASIS_MS = 3_000;
+/** 5984av: the reconnect beat's numbers — the core's (`line.rs`, `names`), asked once. */
+export interface ReconnectNumbers {
+  /** Erster Abstand nach einem Abbruch (3 s). Bewusst unverändert gegenüber dem
+   *  festen Takt von vorher: der Fall, den er trägt (das Publikations-Fenster),
+   *  soll nicht langsamer werden als er war. */
+  baseMs: number;
+  /** Obergrenze (5 min). Ein dauerhaft Ausgeschlossener macht zwölf Versuche je
+   *  Stunde statt zwölfhundert. */
+  capMs: number;
+  /** Ab dieser Lebensdauer (10 s) gilt eine Leitung als „hat wirklich
+   *  gearbeitet" und der Abstand fängt wieder von vorn an. Die Zahl ist
+   *  gemessen, nicht gegriffen: eine vom Beitritts-Gate abgewiesene Leitung
+   *  stirbt nach wenigen Millisekunden (`tests/mls-wiederverbinden.smoke.mjs`).
+   *  Zehn Sekunden liegen weit darüber und weit unter jeder Leitung, die
+   *  wirklich etwas getan hat. */
+  stableMs: number;
+}
 
-/** Obergrenze. Bei 5 Minuten macht ein dauerhaft Ausgeschlossener zwölf
- *  Versuche je Stunde statt zwölfhundert. (Ein Name; die Zahl ist die des Kerns.) */
-export const WIEDERVERBINDEN_DECKEL_MS = 300_000;
+let numbersKnown: ReconnectNumbers | null = null;
 
-/** Ab dieser Lebensdauer gilt eine Leitung als „hat wirklich gearbeitet" und
- *  der Abstand fängt wieder von vorn an.
- *
- *  Die Zahl ist gemessen, nicht gegriffen: eine vom Beitritts-Gate abgewiesene
- *  Leitung stirbt nach wenigen Millisekunden (gemessen in
- *  `tests/mls-wiederverbinden.smoke.mjs`, Zahl im Kopf des Laufs). Zehn
- *  Sekunden liegen weit darüber und weit unter jeder Leitung, die wirklich
- *  etwas getan hat. (Ein Name; die Zahl ist die des Kerns.) */
-export const WIEDERVERBINDEN_STABIL_MS = 10_000;
+/** The reconnect beat's base, cap and stable time, read from the core — no web copy (5984av). */
+export function reconnectNumbers(): ReconnectNumbers {
+  return (numbersKnown ??= lineAsk<{ reconnect: ReconnectNumbers }>({ q: "names" }).reconnect);
+}
 
 export interface WiederverbindePlanOptionen {
   basisMs?: number;

@@ -63,10 +63,9 @@ if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const { keepSocketOpen } = await import('../src/app/lib/persistent-socket.ts');
 const {
   erzeugeWiederverbindePlan,
-  WIEDERVERBINDEN_DECKEL_MS,
-  WIEDERVERBINDEN_BASIS_MS,
-  WIEDERVERBINDEN_STABIL_MS,
+  reconnectNumbers,
 } = await import('../src/app/lib/reconnect-plan.ts');
+const { baseMs: WIEDERVERBINDEN_BASIS_MS, capMs: WIEDERVERBINDEN_DECKEL_MS, stableMs: WIEDERVERBINDEN_STABIL_MS } = reconnectNumbers();
 
 let ok = 0, bad = 0;
 const check = (name, cond) => { if (cond) { ok++; console.log(`✓ ${name}`); } else { bad++; console.error(`✗ ${name}`); } };

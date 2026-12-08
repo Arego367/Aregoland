@@ -44,7 +44,7 @@
 
 import {
   erzeugeWiederverbindePlan,
-  WIEDERVERBINDEN_STABIL_MS,
+  reconnectNumbers,
   type WiederverbindePlan,
 } from './reconnect-plan';
 
@@ -105,7 +105,7 @@ export function keepSocketOpen<T>(opts: PersistentSocketOptions<T>): PersistentS
   const setTimer = opts.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = opts.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
   const now = opts.now ?? (() => Date.now());
-  const stableMs = opts.stableMs ?? WIEDERVERBINDEN_STABIL_MS;
+  const stableMs = opts.stableMs ?? reconnectNumbers().stableMs;
   const closeLine = opts.closeLine ?? ((line: T) => opts.socketOf(line).close());
 
   let line: T | null = null;

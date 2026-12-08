@@ -304,9 +304,9 @@ for (const per of ["new WebSocket(signalingWsUrl())", "new BackfillThrottle()", 
      "H7: …and it is really handed to the rebuild, not only declared");
 
   const plan = await import("../src/app/lib/reconnect-plan.ts");
-  warnPoint(cap < plan.WIEDERVERBINDEN_DECKEL_MS,
-     `H7: …and it is shorter than the shared cap (${cap} < ${plan.WIEDERVERBINDEN_DECKEL_MS}) — this is the line a person WATCHES`);
-  warnPoint(cap > plan.WIEDERVERBINDEN_BASIS_MS,
+  warnPoint(cap < plan.reconnectNumbers().capMs,
+     `H7: …and it is shorter than the shared cap (${cap} < ${plan.reconnectNumbers().capMs}) — this is the line a person WATCHES`);
+  warnPoint(cap > plan.reconnectNumbers().baseMs,
      `H7: …and longer than the first attempt, so the run-up is not flattened`);
 
   // Driven, not read: with the channel's cap the spacing climbs and then stands.
@@ -316,7 +316,7 @@ for (const per of ["new WebSocket(signalingWsUrl())", "new BackfillThrottle()", 
   for (let n = 0; n < 30; n++) waits.push(p.nachAbbruch(0)); // 0 ms lifetime = refused
   ok(waits.every(w => w <= cap), "H7: no attempt ever waits longer than the cap");
   ok(waits[waits.length - 1] === cap, "H7: and after enough refusals it stands ON the cap");
-  ok(waits[0] === plan.WIEDERVERBINDEN_BASIS_MS,
+  ok(waits[0] === plan.reconnectNumbers().baseMs,
      "H7: while the first wait is unchanged — the publication window of 1535 stays fast");
   const perHour = Math.round(3_600_000 / cap);
   warnPoint(perHour <= 60, `H7: a permanently refused device tries ${perHour} times an hour, not 1200`);
@@ -324,7 +324,7 @@ for (const per of ["new WebSocket(signalingWsUrl())", "new BackfillThrottle()", 
   // starts the spacing over, cap or no cap.
   const q = plan.erzeugeWiederverbindePlan({ deckelMs: cap, zufall: () => 1 });
   for (let n = 0; n < 10; n++) q.nachAbbruch(0);
-  ok(q.nachAbbruch(plan.WIEDERVERBINDEN_STABIL_MS) === plan.WIEDERVERBINDEN_BASIS_MS,
+  ok(q.nachAbbruch(plan.reconnectNumbers().stableMs) === plan.reconnectNumbers().baseMs,
      "H7: a line that stood long enough starts over — a wobbly network is not punished");
 }
 

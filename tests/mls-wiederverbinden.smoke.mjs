@@ -105,8 +105,9 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 }
 
 const { subscribeMlsBroadcastPersistent } = await import('../src/app/lib/mls/commit-broadcast.ts');
-const { erzeugeWiederverbindePlan, WIEDERVERBINDEN_DECKEL_MS, WIEDERVERBINDEN_BASIS_MS, WIEDERVERBINDEN_STABIL_MS }
+const { erzeugeWiederverbindePlan, reconnectNumbers }
   = await import('../src/app/lib/reconnect-plan.ts');
+const { baseMs: WIEDERVERBINDEN_BASIS_MS, capMs: WIEDERVERBINDEN_DECKEL_MS, stableMs: WIEDERVERBINDEN_STABIL_MS } = reconnectNumbers();
 const { deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
 const { saeAnkerZeile, publiziereAnwesenheitsListe, signiere } = await import('../signaling-server/test-space-anchor.mjs');
 
