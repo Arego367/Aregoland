@@ -204,6 +204,7 @@ import {
   renegotiateRoomPauseNote,
 } from '@/app/lib/renegotiate-ladder';
 import { DeclineEcho, sendEchoOf } from '@/app/lib/call-decline';
+import { channelClose, pcChange, peerPresenceOf, roomCountAfter, toWaiting } from '@/app/lib/line-transitions';
 import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
 import { diagErrorText } from '@/app/lib/diag-error';
@@ -5696,11 +5697,8 @@ export class P2PManager {
    */
   peerPresence(roomId: string): PeerPresence {
     const c = this.conns.get(roomId);
-    if (!c || c.peersInRoom === undefined) return 'unknown';
-    if (c.peersInRoom === 0) return 'absent';
-    if (c.otherSideOnLine === true) return 'present';
-    if (c.otherSideOnLine === false) return 'own-only';
-    return 'unknown';
+    // 5984ax: the reading is the core's (`line` `presence`).
+    return peerPresenceOf({ known: !!c, peersInRoom: c?.peersInRoom, otherSideOnLine: c?.otherSideOnLine });
   }
 
   /** Gibt alle aktiven Room-IDs zurück */
@@ -5734,7 +5732,7 @@ export class P2PManager {
         void this.ensureSignalSessionLoaded(c);
         // 2943 (G LOW 9): after a zombie kill the WebRTC channel may still be
         // open — it stays 'connected' instead of being shown as waiting.
-        if (c.channel?.readyState === 'open') return;
+        if (!toWaiting({ event: 'lineOpen', channelOpen: c.channel?.readyState === 'open', status: c.status })) return;
         this.setStatus(c, 'waiting');
       },
       // Leitung weg (Mux reconnectet). Früher ws.onclose: WebRTC-Schicht abbauen,
@@ -5755,9 +5753,11 @@ export class P2PManager {
       // kein onLineOpen, sonst bliebe der Room fälschlich auf 'connecting'.
       onJoined: (peers, gegenseite) => {
         if (c.destroyed) return;
-        c.peersInRoom = typeof peers === 'number' ? Math.max(0, peers - 1) : undefined;
-        c.otherSideOnLine = c.peersInRoom === 0 ? false : gegenseite;
-        if (c.status === 'connecting' || c.status === 'disconnected') this.setStatus(c, 'waiting');
+        // 5984ax: the count and the gate back to 'waiting' are the core's.
+        const count = roomCountAfter('joined', peers, gegenseite, c.peersInRoom);
+        c.peersInRoom = count.peersInRoom;
+        c.otherSideOnLine = count.otherSideOnLine;
+        if (toWaiting({ event: 'joined', channelOpen: c.channel?.readyState === 'open', status: c.status })) this.setStatus(c, 'waiting');
         // 1831: Ein Beitritt OHNE das Nein hebt es auf — eine aufgehobene
         // Sperre meldet sich nicht, sie hört nur auf, sich zu melden. Steht
         // hier und nicht in `onRefused`, weil nur der Beitritt beide Fälle
@@ -5786,8 +5786,9 @@ export class P2PManager {
         if (gegenseite === true) emitPairPeerPresent(c.roomId);
         // 740: absoluter Abgleich; ±1 nur als fail-open-Fallback (Server ohne
         // peers-Feld) — nie fälschlich auf „leer" fallen (Forgejo-#49-Heilung).
-        c.peersInRoom = typeof peers === 'number' ? Math.max(0, peers - 1) : (c.peersInRoom ?? 0) + 1;
-        c.otherSideOnLine = gegenseite;
+        const count = roomCountAfter('peerJoined', peers, gegenseite, c.peersInRoom);
+        c.peersInRoom = count.peersInRoom;
+        c.otherSideOnLine = count.otherSideOnLine;
         this.cancelRenegotiate(c, false); // 680: frischer Peer → normaler Aufbau
         // 896: Die Gegenseite ist frisch im Room — falls wir in der langsamen
         // Dauerschleife hingen, wieder auf die schnelle Treppe.
@@ -5796,10 +5797,11 @@ export class P2PManager {
       },
       onPeerLeft: (peers) => {
         if (c.destroyed) return;
-        c.peersInRoom = typeof peers === 'number' ? Math.max(0, peers - 1) : Math.max(0, (c.peersInRoom ?? 1) - 1);
         // 2076: an empty room says the other side is gone; a room that still
-        // holds someone does not say who.
-        c.otherSideOnLine = c.peersInRoom === 0 ? false : undefined;
+        // holds someone does not say who (5984ax: the core's count).
+        const count = roomCountAfter('peerLeft', peers, undefined, c.peersInRoom);
+        c.peersInRoom = count.peersInRoom;
+        c.otherSideOnLine = count.otherSideOnLine;
         // 3630c: the hand-over to the other side's next join is visible in the log.
         logDiag('connection', 'peer left room', `room=${diagShortId(c.roomId)} still=${c.peersInRoom}`);
         this.teardownPeer(c);
@@ -6076,7 +6078,9 @@ export class P2PManager {
       if (c.destroyed || c.pc !== pc) return;
       const s = pc.connectionState;
       logDiag('connection', 'peer state', `${s} room=${diagShortId(c.roomId)}`); // 564b
-      if (s === 'connected') {
+      // 5984ax: what the state means for the line is the core's (`pcChange`).
+      const change = pcChange({ state: s, channelOpen: c.channel?.readyState === 'open' });
+      if (change === 'connected' || change === 'connectedQuiet') {
         if (c.handshakeAt) console.debug(`[P2P] connected — ICE/Handshake ${Math.round(performance.now() - c.handshakeAt)}ms (${c.roomId})`);
         this.cancelRenegotiate(c, true); // 680: Schicht steht wieder
         // 1852: `connected` heißt „die Leitung nimmt Bytes" — und das kann sie erst
@@ -6087,9 +6091,9 @@ export class P2PManager {
         // `ch.onopen` — wer bis dahin auf die Meldung hört, hat nichts verpasst.
         // Ein Kanal, der schon offen ist (ICE-Neustart auf stehender Leitung),
         // meldet hier weiter sofort.
-        if (c.channel?.readyState === 'open') this.setStatus(c, 'connected');
+        if (change === 'connected') this.setStatus(c, 'connected');
       }
-      if (s === 'disconnected' || s === 'failed') {
+      if (change === 'drop') {
         this.teardownPeer(c);
         this.setStatus(c, 'waiting');
         // 680: Beide Enden können still im Room weiterleben (Leitung offen, WebRTC
@@ -6815,7 +6819,9 @@ export class P2PManager {
     ch.onclose = () => {
       logDiag('connection', 'data channel close', `room=${diagShortId(c.roomId)}`); // 564b
       // 2912w: the async close of a replaced channel must not flip the new one.
-      if (c.channel !== ch) return;
+      // 5984ax: the three outcomes are the core's (`channelClose`).
+      const closed = channelClose({ current: c.channel === ch, destroyed: !!c.destroyed, status: c.status });
+      if (closed === 'ignore') return;
       // 2943dl: what went into this channel just now cannot be acknowledged
       // over it any more — the resend after the reconnect must not wait for it.
       forgetFreshSendsOfClosedLine(c.roomId);
@@ -6823,7 +6829,7 @@ export class P2PManager {
       // eigenem teardown — da ist der Status schon 'waiting'/'handshake'), den
       // Wiederaufbau anstoßen; sonst bliebe der Room bei lebendem Signaling
       // dauerhaft ohne Kanal.
-      if (!c.destroyed && c.status === 'connected') {
+      if (closed === 'rebuild') {
         this.setStatus(c, 'waiting');
         this.scheduleRenegotiate(c);
       }

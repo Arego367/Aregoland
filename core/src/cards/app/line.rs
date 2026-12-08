@@ -21,6 +21,11 @@
 //!   a pair room naming this device), the glare role (the first id of the
 //!   pair room offers, the other asks for an offer) and whether an own build
 //!   is still fresh enough not to be trampled;
+//! * **the pair line's transitions** (TS `line-transitions.ts`, 740/1852/
+//!   2076/2912w/2943, moved 5984ax): the room's count after joined /
+//!   peer_joined / peer_left, the other side's presence as the delivery probe
+//!   reads it, the gates back to 'waiting', and what a WebRTC state or a
+//!   closed data channel means for the line;
 //! * **the inbox line's watch list** (TS `presence-watch-list.ts`, 1377f/
 //!   2802i/2943): family and outbox targets and house members first, then the
 //!   contacts — and the contacts rotate past the server's 200, so over a few
@@ -130,6 +135,16 @@ pub enum LineQuery {
     PairInitiator { room_id: String, me: Option<String> },
     /// `renegotiateBuildFresh` (5984aw): is an own build still running?
     BuildFresh { age_ms: Option<JsNum>, channel_state: Option<String>, status: String, pc_state: Option<String> },
+    /// `roomCountAfter` (5984ax).
+    RoomCount { event: String, peers: Option<f64>, gegenseite: Option<bool>, before: Option<f64> },
+    /// `peerPresenceOf` (5984ax).
+    Presence { known: bool, peers_in_room: Option<f64>, other_side_on_line: Option<bool> },
+    /// `toWaiting` (5984ax).
+    ToWaiting { event: String, channel_open: bool, status: String },
+    /// `pcChange` (5984ax).
+    PcChange { state: String, channel_open: bool },
+    /// `channelClose` (5984ax).
+    ChannelClose { current: bool, destroyed: bool, status: String },
     /// `buildHangNote`.
     BuildHangNote { channel_state: Option<String>, pc_state: Option<String>, step: Option<String> },
     /// `presenceWatchList`: the sources' answers in, the list and the next rotation out.
@@ -197,6 +212,13 @@ fn opt_js_num_of(o: &Obj, k: &str) -> Result<Option<JsNum>, CoreError> {
     }
 }
 
+fn opt_flag(o: &Obj, k: &str) -> Result<Option<bool>, CoreError> {
+    match o.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_bool().map(Some).ok_or_else(|| bad(k)),
+    }
+}
+
 fn values(o: &Obj, k: &str) -> Result<Vec<Value>, CoreError> {
     o.get(k).and_then(Value::as_array).cloned().ok_or_else(|| bad(k))
 }
@@ -246,6 +268,11 @@ impl LineQuery {
             "renegotiateGate" => &["destroyed", "pending", "refused", "peersInRoom", "roomId", "me"],
             "pairInitiator" => &["roomId", "me"],
             "buildFresh" => &["ageMs", "channelState", "status", "pcState"],
+            "roomCount" => &["event", "peers", "gegenseite", "before"],
+            "presence" => &["known", "peersInRoom", "otherSideOnLine"],
+            "toWaiting" => &["event", "channelOpen", "status"],
+            "pcChange" => &["state", "channelOpen"],
+            "channelClose" => &["current", "destroyed", "status"],
             "watchList" => &["children", "guardians", "guardianDevices", "outboxTargets", "houseMembers", "contacts", "outboxSpaces", "rotation"],
             _ => return Err(bad("unknown question")),
         };
@@ -292,6 +319,20 @@ impl LineQuery {
                 status: text_of(&o, "status")?,
                 pc_state: opt_text_of(&o, "pcState")?,
             },
+            "roomCount" => LineQuery::RoomCount {
+                event: text_of(&o, "event")?,
+                peers: opt_num(&o, "peers")?,
+                gegenseite: opt_flag(&o, "gegenseite")?,
+                before: opt_num(&o, "before")?,
+            },
+            "presence" => LineQuery::Presence {
+                known: flag(&o, "known")?,
+                peers_in_room: opt_num(&o, "peersInRoom")?,
+                other_side_on_line: opt_flag(&o, "otherSideOnLine")?,
+            },
+            "toWaiting" => LineQuery::ToWaiting { event: text_of(&o, "event")?, channel_open: flag(&o, "channelOpen")?, status: text_of(&o, "status")? },
+            "pcChange" => LineQuery::PcChange { state: text_of(&o, "state")?, channel_open: flag(&o, "channelOpen")? },
+            "channelClose" => LineQuery::ChannelClose { current: flag(&o, "current")?, destroyed: flag(&o, "destroyed")?, status: text_of(&o, "status")? },
             _ => LineQuery::WatchList {
                 children: values(&o, "children")?,
                 guardians: values(&o, "guardians")?,
@@ -502,6 +543,55 @@ pub fn build_fresh(age_ms: Option<f64>, channel_state: Option<&str>, status: &st
     status == "handshake" || matches!(pc_state, Some("new") | Some("connecting") | Some("connected"))
 }
 
+/// `roomCountAfter` (5984ax): the others in the room and whether the other identity is on the line.
+/// `event` other than `joined`/`peerJoined` reads as `peerLeft`, as the web's last branch does.
+pub fn room_count(event: &str, peers: Option<f64>, gegenseite: Option<bool>, before: Option<f64>) -> (Option<f64>, Option<bool>) {
+    let less_one = |p: f64| (p - 1.0).max(0.0);
+    match event {
+        "joined" => {
+            let n = peers.map(less_one);
+            (n, if n == Some(0.0) { Some(false) } else { gegenseite })
+        }
+        "peerJoined" => (Some(peers.map_or_else(|| before.unwrap_or(0.0) + 1.0, less_one)), gegenseite),
+        _ => {
+            let n = peers.map_or_else(|| (before.unwrap_or(1.0) - 1.0).max(0.0), less_one);
+            (Some(n), if n == 0.0 { Some(false) } else { None })
+        }
+    }
+}
+
+/// `peerPresenceOf` (5984ax).
+pub fn presence(known: bool, peers_in_room: Option<f64>, other: Option<bool>) -> &'static str {
+    match (known, peers_in_room, other) {
+        (false, _, _) | (_, None, _) => "unknown",
+        (_, Some(n), _) if n == 0.0 => "absent",
+        (_, _, Some(true)) => "present",
+        (_, _, Some(false)) => "own-only",
+        _ => "unknown",
+    }
+}
+
+/// `pcChange` (5984ax).
+pub fn pc_change(state: &str, channel_open: bool) -> &'static str {
+    match state {
+        "connected" if channel_open => "connected",
+        "connected" => "connectedQuiet",
+        "disconnected" | "failed" => "drop",
+        _ => "none",
+    }
+}
+
+/// `channelClose` (5984ax).
+pub fn channel_close(current: bool, destroyed: bool, status: &str) -> &'static str {
+    if !current {
+        "ignore"
+    } else if !destroyed && status == "connected" {
+        "rebuild"
+    } else {
+        "forget"
+    }
+}
+
 fn list_text(xs: &[&String]) -> String {
     format!("[{}]", xs.iter().map(|r| js_str(r)).collect::<Vec<_>>().join(","))
 }
@@ -580,6 +670,25 @@ fn answer(q: LineQuery) -> String {
         LineQuery::BuildFresh { age_ms, channel_state, status, pc_state } => {
             build_fresh(age_ms.map(|a| a.0), channel_state.as_deref(), &status, pc_state.as_deref()).to_string()
         }
+        LineQuery::RoomCount { event, peers, gegenseite, before } => {
+            // `JSON.stringify` leaves an undefined member out.
+            let (n, other) = room_count(&event, peers, gegenseite, before);
+            let mut parts = Vec::new();
+            if let Some(n) = n {
+                parts.push(format!("\"peersInRoom\":{}", js_num(n)));
+            }
+            if let Some(o) = other {
+                parts.push(format!("\"otherSideOnLine\":{o}"));
+            }
+            format!("{{{}}}", parts.join(","))
+        }
+        LineQuery::Presence { known, peers_in_room, other_side_on_line } => js_str(presence(known, peers_in_room, other_side_on_line)),
+        LineQuery::ToWaiting { event, channel_open, status } => {
+            let wait = if event == "lineOpen" { !channel_open } else { status == "connecting" || status == "disconnected" };
+            wait.to_string()
+        }
+        LineQuery::PcChange { state, channel_open } => js_str(pc_change(&state, channel_open)),
+        LineQuery::ChannelClose { current, destroyed, status } => js_str(channel_close(current, destroyed, &status)),
         LineQuery::BuildHangNote { channel_state, pc_state, step } => opt_text(if channel_state.as_deref() == Some("open") {
             None
         } else {

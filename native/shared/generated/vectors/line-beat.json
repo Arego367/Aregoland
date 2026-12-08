@@ -13369,6 +13369,2236 @@
       ]
     }
   ],
+  "transitions": {
+    "closes": [
+      {
+        "current": true,
+        "destroyed": false,
+        "ret": "\"forget\"",
+        "status": "connecting"
+      },
+      {
+        "current": true,
+        "destroyed": false,
+        "ret": "\"forget\"",
+        "status": "waiting"
+      },
+      {
+        "current": true,
+        "destroyed": false,
+        "ret": "\"forget\"",
+        "status": "handshake"
+      },
+      {
+        "current": true,
+        "destroyed": false,
+        "ret": "\"rebuild\"",
+        "status": "connected"
+      },
+      {
+        "current": true,
+        "destroyed": false,
+        "ret": "\"forget\"",
+        "status": "disconnected"
+      },
+      {
+        "current": true,
+        "destroyed": true,
+        "ret": "\"forget\"",
+        "status": "connecting"
+      },
+      {
+        "current": true,
+        "destroyed": true,
+        "ret": "\"forget\"",
+        "status": "waiting"
+      },
+      {
+        "current": true,
+        "destroyed": true,
+        "ret": "\"forget\"",
+        "status": "handshake"
+      },
+      {
+        "current": true,
+        "destroyed": true,
+        "ret": "\"forget\"",
+        "status": "connected"
+      },
+      {
+        "current": true,
+        "destroyed": true,
+        "ret": "\"forget\"",
+        "status": "disconnected"
+      },
+      {
+        "current": false,
+        "destroyed": false,
+        "ret": "\"ignore\"",
+        "status": "connecting"
+      },
+      {
+        "current": false,
+        "destroyed": false,
+        "ret": "\"ignore\"",
+        "status": "waiting"
+      },
+      {
+        "current": false,
+        "destroyed": false,
+        "ret": "\"ignore\"",
+        "status": "handshake"
+      },
+      {
+        "current": false,
+        "destroyed": false,
+        "ret": "\"ignore\"",
+        "status": "connected"
+      },
+      {
+        "current": false,
+        "destroyed": false,
+        "ret": "\"ignore\"",
+        "status": "disconnected"
+      },
+      {
+        "current": false,
+        "destroyed": true,
+        "ret": "\"ignore\"",
+        "status": "connecting"
+      },
+      {
+        "current": false,
+        "destroyed": true,
+        "ret": "\"ignore\"",
+        "status": "waiting"
+      },
+      {
+        "current": false,
+        "destroyed": true,
+        "ret": "\"ignore\"",
+        "status": "handshake"
+      },
+      {
+        "current": false,
+        "destroyed": true,
+        "ret": "\"ignore\"",
+        "status": "connected"
+      },
+      {
+        "current": false,
+        "destroyed": true,
+        "ret": "\"ignore\"",
+        "status": "disconnected"
+      }
+    ],
+    "pcChanges": [
+      {
+        "channelOpen": false,
+        "ret": "\"none\"",
+        "state": "new"
+      },
+      {
+        "channelOpen": true,
+        "ret": "\"none\"",
+        "state": "new"
+      },
+      {
+        "channelOpen": false,
+        "ret": "\"none\"",
+        "state": "connecting"
+      },
+      {
+        "channelOpen": true,
+        "ret": "\"none\"",
+        "state": "connecting"
+      },
+      {
+        "channelOpen": false,
+        "ret": "\"connectedQuiet\"",
+        "state": "connected"
+      },
+      {
+        "channelOpen": true,
+        "ret": "\"connected\"",
+        "state": "connected"
+      },
+      {
+        "channelOpen": false,
+        "ret": "\"drop\"",
+        "state": "disconnected"
+      },
+      {
+        "channelOpen": true,
+        "ret": "\"drop\"",
+        "state": "disconnected"
+      },
+      {
+        "channelOpen": false,
+        "ret": "\"drop\"",
+        "state": "failed"
+      },
+      {
+        "channelOpen": true,
+        "ret": "\"drop\"",
+        "state": "failed"
+      },
+      {
+        "channelOpen": false,
+        "ret": "\"none\"",
+        "state": "closed"
+      },
+      {
+        "channelOpen": true,
+        "ret": "\"none\"",
+        "state": "closed"
+      },
+      {
+        "channelOpen": false,
+        "ret": "\"none\"",
+        "state": ""
+      },
+      {
+        "channelOpen": true,
+        "ret": "\"none\"",
+        "state": ""
+      }
+    ],
+    "presence": [
+      {
+        "known": true,
+        "otherSideOnLine": null,
+        "peersInRoom": null,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": true,
+        "otherSideOnLine": true,
+        "peersInRoom": null,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": true,
+        "otherSideOnLine": false,
+        "peersInRoom": null,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": true,
+        "otherSideOnLine": null,
+        "peersInRoom": 0,
+        "ret": "\"absent\""
+      },
+      {
+        "known": true,
+        "otherSideOnLine": true,
+        "peersInRoom": 0,
+        "ret": "\"absent\""
+      },
+      {
+        "known": true,
+        "otherSideOnLine": false,
+        "peersInRoom": 0,
+        "ret": "\"absent\""
+      },
+      {
+        "known": true,
+        "otherSideOnLine": null,
+        "peersInRoom": 1,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": true,
+        "otherSideOnLine": true,
+        "peersInRoom": 1,
+        "ret": "\"present\""
+      },
+      {
+        "known": true,
+        "otherSideOnLine": false,
+        "peersInRoom": 1,
+        "ret": "\"own-only\""
+      },
+      {
+        "known": true,
+        "otherSideOnLine": null,
+        "peersInRoom": 2,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": true,
+        "otherSideOnLine": true,
+        "peersInRoom": 2,
+        "ret": "\"present\""
+      },
+      {
+        "known": true,
+        "otherSideOnLine": false,
+        "peersInRoom": 2,
+        "ret": "\"own-only\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": null,
+        "peersInRoom": null,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": true,
+        "peersInRoom": null,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": false,
+        "peersInRoom": null,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": null,
+        "peersInRoom": 0,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": true,
+        "peersInRoom": 0,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": false,
+        "peersInRoom": 0,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": null,
+        "peersInRoom": 1,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": true,
+        "peersInRoom": 1,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": false,
+        "peersInRoom": 1,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": null,
+        "peersInRoom": 2,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": true,
+        "peersInRoom": 2,
+        "ret": "\"unknown\""
+      },
+      {
+        "known": false,
+        "otherSideOnLine": false,
+        "peersInRoom": 2,
+        "ret": "\"unknown\""
+      }
+    ],
+    "roomCount": [
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"otherSideOnLine\":true}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "joined",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{\"peersInRoom\":3}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"peersInRoom\":3,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"peersInRoom\":3,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":true}"
+      },
+      {
+        "before": null,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerJoined",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": null,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": null,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": null,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 0,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 2,
+        "ret": "{\"peersInRoom\":1}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 3,
+        "ret": "{\"peersInRoom\":2}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": -1,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": null,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": true,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": null,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 0,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 1,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      },
+      {
+        "before": 2,
+        "event": "peerLeft",
+        "gegenseite": false,
+        "peers": 0.5,
+        "ret": "{\"peersInRoom\":0,\"otherSideOnLine\":false}"
+      }
+    ],
+    "waiting": [
+      {
+        "channelOpen": false,
+        "event": "lineOpen",
+        "ret": "true",
+        "status": "connecting"
+      },
+      {
+        "channelOpen": false,
+        "event": "lineOpen",
+        "ret": "true",
+        "status": "waiting"
+      },
+      {
+        "channelOpen": false,
+        "event": "lineOpen",
+        "ret": "true",
+        "status": "handshake"
+      },
+      {
+        "channelOpen": false,
+        "event": "lineOpen",
+        "ret": "true",
+        "status": "connected"
+      },
+      {
+        "channelOpen": false,
+        "event": "lineOpen",
+        "ret": "true",
+        "status": "disconnected"
+      },
+      {
+        "channelOpen": true,
+        "event": "lineOpen",
+        "ret": "false",
+        "status": "connecting"
+      },
+      {
+        "channelOpen": true,
+        "event": "lineOpen",
+        "ret": "false",
+        "status": "waiting"
+      },
+      {
+        "channelOpen": true,
+        "event": "lineOpen",
+        "ret": "false",
+        "status": "handshake"
+      },
+      {
+        "channelOpen": true,
+        "event": "lineOpen",
+        "ret": "false",
+        "status": "connected"
+      },
+      {
+        "channelOpen": true,
+        "event": "lineOpen",
+        "ret": "false",
+        "status": "disconnected"
+      },
+      {
+        "channelOpen": false,
+        "event": "joined",
+        "ret": "true",
+        "status": "connecting"
+      },
+      {
+        "channelOpen": false,
+        "event": "joined",
+        "ret": "false",
+        "status": "waiting"
+      },
+      {
+        "channelOpen": false,
+        "event": "joined",
+        "ret": "false",
+        "status": "handshake"
+      },
+      {
+        "channelOpen": false,
+        "event": "joined",
+        "ret": "false",
+        "status": "connected"
+      },
+      {
+        "channelOpen": false,
+        "event": "joined",
+        "ret": "true",
+        "status": "disconnected"
+      },
+      {
+        "channelOpen": true,
+        "event": "joined",
+        "ret": "true",
+        "status": "connecting"
+      },
+      {
+        "channelOpen": true,
+        "event": "joined",
+        "ret": "false",
+        "status": "waiting"
+      },
+      {
+        "channelOpen": true,
+        "event": "joined",
+        "ret": "false",
+        "status": "handshake"
+      },
+      {
+        "channelOpen": true,
+        "event": "joined",
+        "ret": "false",
+        "status": "connected"
+      },
+      {
+        "channelOpen": true,
+        "event": "joined",
+        "ret": "true",
+        "status": "disconnected"
+      }
+    ]
+  },
   "watch": [
     {
       "inputs": {

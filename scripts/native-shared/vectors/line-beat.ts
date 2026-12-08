@@ -15,6 +15,9 @@
  *     it (delay, next step, the cleanup's state) and every note; since 5984aw
  *     also the arm gate (`renegotiateMayArm`), the glare role
  *     (`isPairInitiator`) and the build's freshness (`renegotiateBuildFresh`);
+ *   * `line-transitions.ts` (5984ax) — the room's count after joined /
+ *     peer_joined / peer_left, the presence reading, the gates back to
+ *     'waiting', what a pc state and a channel close mean for the line;
  *   * `presence-watch-list.ts` — the list over seeded stores (children,
  *     guardians and their devices, outbox targets with their houses, house
  *     members, contacts) and the contacts' rotation past the server's 200.
@@ -106,6 +109,13 @@ const FRESH_CHANNELS: Array<string | undefined> = [undefined, 'open', 'connectin
 const FRESH_STATUS = ['handshake', 'connecting', 'waiting', 'connected'];
 const FRESH_PC: Array<string | undefined> = [undefined, 'new', 'connecting', 'connected', 'disconnected', 'failed', 'closed'];
 
+/** 5984ax: the line's transitions — counts, presence, the waiting gates, pc and channel. */
+const COUNT_PEERS: Array<number | undefined> = [undefined, 0, 1, 2, 3, -1, 0.5];
+const COUNT_SIDE: Array<boolean | undefined> = [undefined, true, false];
+const COUNT_BEFORE: Array<number | undefined> = [undefined, 0, 1, 2];
+const STATUSES = ['connecting', 'waiting', 'handshake', 'connected', 'disconnected'];
+const PC_STATES = ['new', 'connecting', 'connected', 'disconnected', 'failed', 'closed', ''];
+
 function jwk(n: number): JsonWebKey {
   return p256FromScalar(pattern(32, n)).publicJwk;
 }
@@ -173,6 +183,27 @@ export async function build() {
       }
     }
     const role = ROLE.map(({ roomId, me }) => ({ roomId, me: me ?? null, ret: JSON.stringify(ladder.isPairInitiator(roomId, me)) }));
+    const lt = await import('../../../src/app/lib/line-transitions');
+    const roomCount: Rec[] = [];
+    for (const event of ['joined', 'peerJoined', 'peerLeft'] as const) for (const peers of COUNT_PEERS) for (const gegenseite of COUNT_SIDE) for (const before of COUNT_BEFORE) {
+      roomCount.push({ event, peers: peers ?? null, gegenseite: gegenseite ?? null, before: before ?? null, ret: JSON.stringify(lt.roomCountAfter(event, peers, gegenseite, before)) });
+    }
+    const presence: Rec[] = [];
+    for (const known of [true, false]) for (const peersInRoom of [undefined, 0, 1, 2]) for (const otherSideOnLine of COUNT_SIDE) {
+      presence.push({ known, peersInRoom: peersInRoom ?? null, otherSideOnLine: otherSideOnLine ?? null, ret: JSON.stringify(lt.peerPresenceOf({ known, peersInRoom, otherSideOnLine })) });
+    }
+    const waiting: Rec[] = [];
+    for (const event of ['lineOpen', 'joined'] as const) for (const channelOpen of [false, true]) for (const status of STATUSES) {
+      waiting.push({ event, channelOpen, status, ret: JSON.stringify(lt.toWaiting({ event, channelOpen, status })) });
+    }
+    const pcChanges: Rec[] = [];
+    for (const state of PC_STATES) for (const channelOpen of [false, true]) pcChanges.push({ state, channelOpen, ret: JSON.stringify(lt.pcChange({ state, channelOpen })) });
+    const closes: Rec[] = [];
+    for (const current of [true, false]) for (const destroyed of [false, true]) for (const status of STATUSES) {
+      closes.push({ current, destroyed, status, ret: JSON.stringify(lt.channelClose({ current, destroyed, status })) });
+    }
+    const transitions = { roomCount, presence, waiting, pcChanges, closes };
+
     const fresh: Rec[] = [];
     for (const ageMs of FRESH_AGES) for (const channelState of FRESH_CHANNELS) for (const status of FRESH_STATUS) for (const pcState of FRESH_PC) {
       fresh.push({ ageMs: ageMs === undefined ? null : jsNum(ageMs), channelState: channelState ?? null, status, pcState: pcState ?? null,
@@ -192,7 +223,7 @@ export async function build() {
           cleanupMs: ladder.renegotiateNumbers().cleanupMs, lateMs: ladder.renegotiateNumbers().lateMs, buildFreshMs: ladder.renegotiateNumbers().buildFreshMs, buildHangMs: ladder.renegotiateNumbers().buildHangMs,
         },
       },
-      reconnect, staggerDelay, prefer, staggerPlan, renegotiate, reset, lateNotes, pauseNotes, roomPauseNotes, hangNotes, watch, arm, role, fresh,
+      reconnect, staggerDelay, prefer, staggerPlan, renegotiate, reset, lateNotes, pauseNotes, roomPauseNotes, hangNotes, watch, arm, role, fresh, transitions,
     };
   } finally {
     env.restore();
@@ -277,5 +308,7 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
     const answers = new Set(list.map((r) => r.ret));
     if (!answers.has('true') || !answers.has('false')) bad.push(`line-beat: the ${name} grid never answers both ways`);
   }
+  const t = doc.transitions;
+  if (!t.presence.some((r) => r.ret === '"present"') || !t.closes.some((r) => r.ret === '"rebuild"')) bad.push('line-beat: the transitions grid misses a case');
   return bad;
 }
