@@ -21,6 +21,7 @@ import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { isScriptRole, SCRIPT_ROLE_SCENARIOS } from '@/app/lib/testmode/script-roles';
 import { reportQueue, reportResult } from '@/app/lib/testmode/report';
 import { loadTestCore } from '@/app/lib/testmode/testmode-core';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partnersNow } from '@/app/lib/testmode/peer';
 import { heldForNewCode, reloadForNewCode } from '@/app/lib/testmode/new-code';
@@ -362,6 +363,20 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
   });
 }
 
+/** 6092: how long a fresh start waits for the cards module before the first scenario (ms). */
+const CARDS_WAIT_MS = 60_000;
+
+/** Waits for the cards module, at most `ms`; never throws. */
+async function cardsOrTimeout(ms: number): Promise<void> {
+  if (cardsReady()) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    whenCards().catch(() => {}),
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); }),
+  ]);
+  clearTimeout(timer);
+}
+
 /** Starts this device's run (once; a second call while it runs does nothing). */
 export async function startTestRun(role: string): Promise<void> {
   if (state.running && state.role === role) return;
@@ -372,6 +387,11 @@ export async function startTestRun(role: string): Promise<void> {
     // more, and a module that still does not come names itself in the start
     // watch's red.
     await loadTestCore();
+    // 6092: the scenarios start only once the cards module stands — a fresh
+    // page (a new build) ran its first scenario 1.6 s after the start, before
+    // the module was loaded, and a card-5 call threw CoreNotReady. Bounded:
+    // a module that never comes leaves the scenarios to name it in their reds.
+    await cardsOrTimeout(CARDS_WAIT_MS);
     const first = await probeDevice();
     unanswered = first.unanswered;
     const caps = capabilitiesFrom(first.probe);
