@@ -26027,6 +26027,12 @@
             "t": 800
           },
           {
+            "id": "house.testhaus-pair",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.line-proof",
             "s": "4.*",
             "st": "vorn",
@@ -27127,6 +27133,12 @@
           },
           {
             "id": "house.testhaus",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.testhaus-pair",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -28226,6 +28238,12 @@
             "t": 800
           },
           {
+            "id": "house.testhaus-pair",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.line-proof",
             "s": "4.*",
             "st": "vorn",
@@ -29301,6 +29319,12 @@
             "t": 800
           },
           {
+            "id": "house.testhaus-pair",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.line-proof",
             "s": "4.*",
             "st": "vorn",
@@ -30363,6 +30387,12 @@
           },
           {
             "id": "house.testhaus",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.testhaus-pair",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -31539,6 +31569,7 @@
           "calendar.week-plan",
           "house.absence-sick-consent",
           "house.testhaus",
+          "house.testhaus-pair",
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
@@ -31759,6 +31790,7 @@
           "house.absence-sick-consent",
           "house.call",
           "house.testhaus",
+          "house.testhaus-pair",
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
@@ -31988,6 +32020,7 @@
           "house.absence-sick-consent",
           "house.family",
           "house.testhaus",
+          "house.testhaus-pair",
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
@@ -32223,6 +32256,7 @@
           "house.family",
           "house.call",
           "house.testhaus",
+          "house.testhaus-pair",
           "house.call-questions",
           "house.page-text",
           "house.mls-remove",
@@ -32472,6 +32506,7 @@
           "house.family",
           "house.call",
           "house.testhaus",
+          "house.testhaus-pair",
           "house.call-questions",
           "house.page-text",
           "house.mls-remove",
@@ -35744,6 +35779,20 @@
         "node",
         "members",
         "line"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.testhaus-pair",
+      "needs": [],
+      "sections": [
+        "6.73"
+      ],
+      "steps": [
+        "order",
+        "redeem",
+        "claim",
+        "anchor"
       ]
     },
     {

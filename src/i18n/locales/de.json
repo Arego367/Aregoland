@@ -10784,6 +10784,15 @@
             "line": "Die Leitung dieses Geräts zum Knoten steht"
           }
         },
+        "testhaus-pair": {
+          "title": "Testknoten mit dem Testhaus koppeln",
+          "steps": {
+            "order": "Code S aus dem Auftrag lesen",
+            "redeem": "Code S einlösen, Schlüssel des Knotens prüfen",
+            "claim": "Das Testhaus dem Knoten vorschlagen",
+            "anchor": "Code A an den Knoten senden und zurückmelden"
+          }
+        },
         "call-questions": {
           "title": "Haus-Anruf mit Frage halten",
           "steps": {

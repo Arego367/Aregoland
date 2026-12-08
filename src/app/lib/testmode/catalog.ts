@@ -79,7 +79,7 @@ import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
 import { callDiagnosticsTrail, callKeyLinesSince, getCallDiagnosticsText, iceTallySince, isCallDiagnosticsEnabled, logCallDiag, setCallDiagnosticsEnabled, trailTail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
-import { fetchOrder, type Partner } from '@/app/lib/testmode/roles-api';
+import { answerOrder, fetchOrder, type Partner } from '@/app/lib/testmode/roles-api';
 import { orderStands } from '@/app/lib/testmode/order';
 import { isLinkedChildSelfDetermined, isMyChild, loadLinkedChildren, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
 import { issueChildLinkTicket } from '@/app/lib/child-link-tickets';
@@ -123,8 +123,9 @@ import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
 import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature, verifyData } from '@/app/auth/crypto';
 import { linkVaultDevice, unlinkVaultDevice } from '@/app/lib/passwords/vault-device-api';
 import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
-import { nestKeyHalf, nestTakeoverFor, takeoverDeviceIds } from '@/app/lib/nest-pairing';
-import { redeemNodePairCode } from '@/app/lib/node-pairing';
+import { generateCodeA, nestKeyHalf, nestTakeoverFor, takeoverDeviceIds } from '@/app/lib/nest-pairing';
+import { redeemNodePairCode, sendNodePairAnchor } from '@/app/lib/node-pairing';
+import { claimSpaceNode } from '@/app/lib/space-nodes';
 import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, readOwnClusterDevices, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
 import { checkChildNotice, signChildNotice } from '@/app/lib/child-notice-signing';
@@ -11634,6 +11635,64 @@ const houseTesthaus = scenarioOf({
 });
 
 /**
+ * 5794j (card 6.73 „The test house on dev"): pairs the test devices' node
+ * with the standing Testhaus — the founder's half of „Knoten hinzufügen",
+ * walked on chrome-laptop on the tester's order, because Code S stands only
+ * on the node's machine and Code A must be typed there (no hand reaches the
+ * device). The seat reads Code S off the node (`testknoten code`) and orders
+ * `dev-testauftrag chrome-laptop house.testhaus-pair.<code s lowercase>`;
+ * this run:
+ *  - `order`: reads its order's argument (Code S, 12 characters);
+ *  - `redeem`: redeems it as the dialog does (`redeemNodePairCode`, the
+ *    second half checked against the node's key);
+ *  - `claim`: proposes the Testhaus to the node, house-wide (no rooms), as
+ *    its founder (`claimSpaceNode`);
+ *  - `anchor`: draws Code A, sends it sealed to the node (`sendNodePairAnchor`)
+ *    and gives it back as the order's answer (`answerOrder`) — the seat reads
+ *    it when ending the order and types it at the node (`testknoten code-a`).
+ * The grant follows in `house.testhaus` (step `node`), once the node stands
+ * in the house's list. Nothing is held: the run ends after the answer.
+ */
+const TESTHAUS_PAIR_ID = 'house.testhaus-pair';
+
+const houseTesthausPair = scenarioOf({
+  id: TESTHAUS_PAIR_ID,
+  onOrder: true,
+  timeoutMs: 90_000,
+  async run(ctx) {
+    if (ctx.role !== TESTHAUS_FOUNDER_ROLE) throw new Error(`nur ${TESTHAUS_FOUNDER_ROLE} koppelt den Testknoten`);
+    const { identity } = getTestBridge();
+    const order = await ctx.step('order', async () => {
+      const o = await fetchOrder();
+      if (!o || o.scenario !== TESTHAUS_PAIR_ID || o.endedAt !== null) throw new Error('kein offener Auftrag für die Kopplung');
+      const codeS = (o.arg ?? '').toUpperCase();
+      if (codeS.length !== 12) throw new Error(`der Auftrag trägt keinen Code S mit 12 Zeichen (${codeS.length})`);
+      return { at: o.at, codeS };
+    });
+    const house = standingTesthaus(identity.deviceId);
+    if (!house) throw new Error('auf diesem Gerät steht kein Testhaus — erst house.testhaus');
+    const target = await ctx.step('redeem', async () => {
+      const r = await redeemNodePairCode(order.codeS);
+      if (r.kind !== 'ok') throw new Error(`Code S: ${r.kind === 'mismatch' ? 'der Schlüssel des Knotens passt nicht zum Code' : 'unbekannt oder abgelaufen'}`);
+      return r.info;
+    });
+    await ctx.step('claim', async () => {
+      const r = await claimSpaceNode({
+        token: target.token, space_id: house.id, claimed_by: identity.deviceId,
+        signingKey: getSigningKey(identity), scoped_rooms: [], label: 'Testknoten',
+      });
+      if (!r.ok) throw new Error(`der Server nahm den Vorschlag nicht an (${r.error ?? 'ohne Grund'})`);
+    });
+    await ctx.step('anchor', async () => {
+      const codeA = generateCodeA();
+      await sendNodePairAnchor(target, codeA, house.id);
+      if (!(await answerOrder(order.at, codeA))) throw new Error('der Server nahm Code A als Antwort des Auftrags nicht an');
+      testhausDiag('pair-proposed', house.id);
+    });
+  },
+});
+
+/**
  * 3400da (cards 0.1.102 piece 8, 0.1.28 „box", 0.1.25): a founder formats a
  * long text of the house page. Runs on the device's own engine: the bar's
  * writing (hint box, its colour), how the page reads it (box, kept line, no
@@ -15229,6 +15288,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseFamily,
   houseCall,
   houseTesthaus,
+  houseTesthausPair,
   houseCallQuestions,
   familyChildSetup,
   familyGuardianRelay,
