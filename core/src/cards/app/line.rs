@@ -15,6 +15,12 @@
 //! * **the renegotiate ladder** (TS `renegotiate-ladder.ts`, 896/3491/3630c/
 //!   4120/4185): 1/3/8/20/30 s, then a slow loop from 60 s doubling up to
 //!   15 min, never a stop; the notes the diagnose line carries;
+//! * **the renegotiate gates** (TS `p2p-manager.ts`, 680/740/1831/4185,
+//!   moved 5984aw): whether a try may be armed at all (not torn down, not
+//!   twice, never against a refusal, not into a room certainly empty, only in
+//!   a pair room naming this device), the glare role (the first id of the
+//!   pair room offers, the other asks for an offer) and whether an own build
+//!   is still fresh enough not to be trampled;
 //! * **the inbox line's watch list** (TS `presence-watch-list.ts`, 1377f/
 //!   2802i/2943): family and outbox targets and house members first, then the
 //!   contacts — and the contacts rotate past the server's 200, so over a few
@@ -118,6 +124,12 @@ pub enum LineQuery {
     PauseNote { line_open: bool, peers_in_room: Option<f64> },
     /// `renegotiateRoomPauseNote`.
     RoomPauseNote { room_joined: bool, rejection: Option<String> },
+    /// `renegotiateMayArm` (5984aw): may the ladder arm a try?
+    RenegotiateGate { destroyed: bool, pending: bool, refused: bool, peers_in_room: Option<f64>, room_id: String, me: Option<String> },
+    /// `isPairInitiator` (5984aw): the glare role.
+    PairInitiator { room_id: String, me: Option<String> },
+    /// `renegotiateBuildFresh` (5984aw): is an own build still running?
+    BuildFresh { age_ms: Option<JsNum>, channel_state: Option<String>, status: String, pc_state: Option<String> },
     /// `buildHangNote`.
     BuildHangNote { channel_state: Option<String>, pc_state: Option<String>, step: Option<String> },
     /// `presenceWatchList`: the sources' answers in, the list and the next rotation out.
@@ -174,6 +186,17 @@ fn opt_text_of(o: &Obj, k: &str) -> Result<Option<String>, CoreError> {
     }
 }
 
+fn text_of(o: &Obj, k: &str) -> Result<String, CoreError> {
+    o.get(k).and_then(Value::as_str).map(str::to_string).ok_or_else(|| bad(k))
+}
+
+fn opt_js_num_of(o: &Obj, k: &str) -> Result<Option<JsNum>, CoreError> {
+    match o.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(_) => js_num_of(o, k).map(Some),
+    }
+}
+
 fn values(o: &Obj, k: &str) -> Result<Vec<Value>, CoreError> {
     o.get(k).and_then(Value::as_array).cloned().ok_or_else(|| bad(k))
 }
@@ -220,6 +243,9 @@ impl LineQuery {
             "pauseNote" => &["lineOpen", "peersInRoom"],
             "roomPauseNote" => &["roomJoined", "rejection"],
             "buildHangNote" => &["channelState", "pcState", "step"],
+            "renegotiateGate" => &["destroyed", "pending", "refused", "peersInRoom", "roomId", "me"],
+            "pairInitiator" => &["roomId", "me"],
+            "buildFresh" => &["ageMs", "channelState", "status", "pcState"],
             "watchList" => &["children", "guardians", "guardianDevices", "outboxTargets", "houseMembers", "contacts", "outboxSpaces", "rotation"],
             _ => return Err(bad("unknown question")),
         };
@@ -250,6 +276,21 @@ impl LineQuery {
                 channel_state: opt_text_of(&o, "channelState")?,
                 pc_state: opt_text_of(&o, "pcState")?,
                 step: opt_text_of(&o, "step")?,
+            },
+            "renegotiateGate" => LineQuery::RenegotiateGate {
+                destroyed: flag(&o, "destroyed")?,
+                pending: flag(&o, "pending")?,
+                refused: flag(&o, "refused")?,
+                peers_in_room: opt_num(&o, "peersInRoom")?,
+                room_id: text_of(&o, "roomId")?,
+                me: opt_text_of(&o, "me")?,
+            },
+            "pairInitiator" => LineQuery::PairInitiator { room_id: text_of(&o, "roomId")?, me: opt_text_of(&o, "me")? },
+            "buildFresh" => LineQuery::BuildFresh {
+                age_ms: opt_js_num_of(&o, "ageMs")?,
+                channel_state: opt_text_of(&o, "channelState")?,
+                status: text_of(&o, "status")?,
+                pc_state: opt_text_of(&o, "pcState")?,
             },
             _ => LineQuery::WatchList {
                 children: values(&o, "children")?,
@@ -424,6 +465,43 @@ pub fn watch_list(
     (format!("{{\"watchIds\":[{}],\"watchSpaces\":{{{}}}}}", ids.join(","), members.join(",")), next)
 }
 
+/// The two ids of a real 1:1 pair room `id1:id2`, else none (JS `split(':')`, length 2).
+fn pair_ids(room: &str) -> Option<(&str, &str)> {
+    let mut it = room.split(':');
+    let (a, b) = (it.next()?, it.next()?);
+    if it.next().is_some() { None } else { Some((a, b)) }
+}
+
+/// `me` as JavaScript's truthiness reads it: absent and empty are no id.
+fn own_id(me: &Option<String>) -> Option<&str> {
+    me.as_deref().filter(|m| !m.is_empty())
+}
+
+/// `renegotiateMayArm` (5984aw).
+pub fn renegotiate_may_arm(destroyed: bool, pending: bool, refused: bool, peers_in_room: Option<f64>, room_id: &str, me: &Option<String>) -> bool {
+    if destroyed || pending || refused || peers_in_room == Some(0.0) {
+        return false;
+    }
+    match (pair_ids(room_id), own_id(me)) {
+        (Some((a, b)), Some(me)) => a == me || b == me,
+        _ => false,
+    }
+}
+
+/// `isPairInitiator` (5984aw): the first id of the pair room offers.
+pub fn pair_initiator(room_id: &str, me: &Option<String>) -> bool {
+    matches!((pair_ids(room_id), own_id(me)), (Some((a, _)), Some(me)) if a == me)
+}
+
+/// `renegotiateBuildFresh` (5984aw).
+pub fn build_fresh(age_ms: Option<f64>, channel_state: Option<&str>, status: &str, pc_state: Option<&str>) -> bool {
+    let fresh = matches!(age_ms, Some(a) if a < RENEGOTIATE_BUILD_FRESH_MS);
+    if !fresh || matches!(channel_state, Some("closed") | Some("closing")) {
+        return false;
+    }
+    status == "handshake" || matches!(pc_state, Some("new") | Some("connecting") | Some("connected"))
+}
+
 fn list_text(xs: &[&String]) -> String {
     format!("[{}]", xs.iter().map(|r| js_str(r)).collect::<Vec<_>>().join(","))
 }
@@ -495,6 +573,13 @@ fn answer(q: LineQuery) -> String {
                 None => "room not joined yet — its join takes over".to_string(),
             })
         }),
+        LineQuery::RenegotiateGate { destroyed, pending, refused, peers_in_room, room_id, me } => {
+            renegotiate_may_arm(destroyed, pending, refused, peers_in_room, &room_id, &me).to_string()
+        }
+        LineQuery::PairInitiator { room_id, me } => pair_initiator(&room_id, &me).to_string(),
+        LineQuery::BuildFresh { age_ms, channel_state, status, pc_state } => {
+            build_fresh(age_ms.map(|a| a.0), channel_state.as_deref(), &status, pc_state.as_deref()).to_string()
+        }
         LineQuery::BuildHangNote { channel_state, pc_state, step } => opt_text(if channel_state.as_deref() == Some("open") {
             None
         } else {

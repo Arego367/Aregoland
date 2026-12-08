@@ -191,9 +191,12 @@ import {
 } from '@/app/lib/wire-frame';
 import {
   buildHangNote,
+  isPairInitiator as pairInitiatorOf,
   renegotiateAfterCleanup,
+  renegotiateBuildFresh as buildFreshOf,
   renegotiateDelayMs,
   renegotiateLateNote,
+  renegotiateMayArm,
   renegotiateNextStep,
   renegotiateNumbers,
   renegotiatePauseNote,
@@ -2769,11 +2772,13 @@ export class P2PManager {
    * So kollidieren nie zwei gleichzeitige Offers (Glare).
    */
   private isPairInitiator(roomId: string): boolean {
-    const parts = roomId.split(':');
-    if (parts.length !== 2) return false;
-    let me: string | undefined;
-    try { me = ownIdentityForRoom(roomId)?.deviceId; } catch { me = undefined; }
-    return !!me && parts[0] === me;
+    // 5984aw: the role is the core's (`pairInitiator`); the own id is looked up here.
+    return pairInitiatorOf(roomId, this.ownIdIn(roomId));
+  }
+
+  /** This device's id in the room's identity, undefined when none is known (5984aw). */
+  private ownIdIn(roomId: string): string | undefined {
+    try { return ownIdentityForRoom(roomId)?.deviceId; } catch { return undefined; }
   }
 
   /** Geplanten Wiederaufbau stoppen. resetAttempts bei Erfolg ('connected' /
@@ -2798,14 +2803,14 @@ export class P2PManager {
    * feuert nie ein 'failed').
    */
   private renegotiateBuildFresh(c: Conn): boolean {
-    const fresh = c.handshakeAt !== undefined && performance.now() - c.handshakeAt < renegotiateNumbers().buildFreshMs;
-    if (!fresh) return false;
-    // Ein schon wieder GESCHLOSSENER Kanal ist kein laufender Aufbau — die
-    // Schicht ist tot (z.B. Abbruch kurz nach dem Verbinden), sofort heilen.
-    if (c.channel && (c.channel.readyState === 'closed' || c.channel.readyState === 'closing')) return false;
-    if (c.status === 'handshake') return true;
-    const st = c.pc?.connectionState;
-    return st === 'new' || st === 'connecting' || st === 'connected';
+    // 5984aw: the rule (fresh window, a closed channel is no build, handshake or
+    // a standing pc) is the core's (`buildFresh`); the line's facts are read here.
+    return buildFreshOf({
+      ageMs: c.handshakeAt !== undefined ? performance.now() - c.handshakeAt : undefined,
+      channelState: c.channel?.readyState,
+      status: c.status,
+      pcState: c.pc?.connectionState,
+    });
   }
 
   /**
@@ -2819,23 +2824,21 @@ export class P2PManager {
    * (Eiserne Regel: reine Vermittlung, kein Inhalt, kein Speicher).
    */
   private scheduleRenegotiate(c: Conn) {
+    // 5984aw: whether a try may be armed is the core's gate (`renegotiateGate`):
+    // not torn down, not twice, never against a refusal (1831, „not" — it
+    // lifts at the next join without a no, **S12**), not into a room certainly
+    // empty (740; unknown stays fail-open), only in a pair room naming this
+    // device. The own id is looked up here and handed in (asked on every
+    // arm request — those come on breaks only, never per frame).
     if (c.destroyed || c.renegotiateTimer) return;
-    // 1831: Gegen eine Sperre wird gar nicht mehr aufgebaut. Das ist der
-    // Unterschied zu jedem anderen Grund, aus dem die Treppe hier stehenbleibt:
-    // die übrigen sind „im Moment nicht", dieser ist „nicht". Er hebt sich beim
-    // nächsten Beitritt ohne Nein von selbst auf — es gibt also keinen
-    // Schalter, der ihn dauerhaft macht (**S12**).
-    if (c.pairRefused) return;
-    // 740: Room sicher leer (Gegenseite offline) → Treppe zwecklos: der Stups/
-    // Offer verpufft (Server puffert nichts) und öffnet nur TURN-Allokationen.
-    // Kommt die Gegenseite wieder, übernimmt peer_joined den Aufbau. Nur die
-    // GEWISSE Leere (0) blockiert; unbekannt (undefined) bleibt fail-open.
-    if (c.peersInRoom === 0) return;
-    const parts = c.roomId.split(':');
-    if (parts.length !== 2) return;
-    let me: string | undefined;
-    try { me = ownIdentityForRoom(c.roomId)?.deviceId; } catch { me = undefined; }
-    if (!me || (parts[0] !== me && parts[1] !== me)) return;
+    if (!renegotiateMayArm({
+      destroyed: !!c.destroyed,
+      pending: !!c.renegotiateTimer,
+      refused: !!c.pairRefused,
+      peersInRoom: c.peersInRoom,
+      roomId: c.roomId,
+      me: this.ownIdIn(c.roomId),
+    })) return;
     // 896: In der Dauerschleife gilt der lange Takt, sonst die schnelle Treppe.
     const delay = renegotiateDelayMs({ attempts: c.renegotiateAttempts, slow: !!c.renegotiateSlow });
     c.renegotiateDueAt = performance.now() + delay;

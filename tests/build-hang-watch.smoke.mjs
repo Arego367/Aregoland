@@ -43,7 +43,8 @@ ok(/this\.armBuildHangWatch\(c, gen\);\s*\}\s*(\/\*\*[\s\S]*?\*\/\s*)?$/.test(bo
 const watch = mgr.slice(end, mgr.indexOf("\n  }\n", end));
 ok(/buildHangNote\(/.test(watch) && /this\.scheduleRenegotiate\(c\)/.test(watch) && /renegotiateNumbers\(\)\.buildHangMs/.test(watch), "H4 the watch starts the ladder after the hang time");
 ok(/if \(!c\.pc\) return;[\s\S]*buildHangNote\(/.test(watch), "H6 a torn-down build (no pc) is not called hung");
-ok(/performance\.now\(\) - c\.handshakeAt < renegotiateNumbers\(\)\.buildFreshMs/.test(mgr), "H5 freshness reads the core's buildFreshMs");
+// 5984aw: the freshness rule is the core's (`buildFresh`, its window is buildFreshMs); the manager hands the age in.
+ok(/buildFreshOf\(\{\s*ageMs: c\.handshakeAt !== undefined \? performance\.now\(\) - c\.handshakeAt : undefined/.test(mgr), "H5 freshness hands the build's age to the core's buildFresh");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -12,7 +12,9 @@
  *     `preferRooms`, and `staggerConnects`' plan (which room at which delay,
  *     doubles once) under a recording timer;
  *   * `renegotiate-ladder.ts` — the ladder walked as the P2P manager walks
- *     it (delay, next step, the cleanup's state) and every note;
+ *     it (delay, next step, the cleanup's state) and every note; since 5984aw
+ *     also the arm gate (`renegotiateMayArm`), the glare role
+ *     (`isPairInitiator`) and the build's freshness (`renegotiateBuildFresh`);
  *   * `presence-watch-list.ts` — the list over seeded stores (children,
  *     guardians and their devices, outbox targets with their houses, house
  *     members, contacts) and the contacts' rotation past the server's 200.
@@ -87,6 +89,23 @@ const HANG: Array<{ channelState: string | undefined; pcState: string | undefine
   { channelState: undefined, pcState: 'new', step: 'Offer gesendet' },
 ];
 
+/** 5984aw: `scheduleRenegotiate`'s gate — every flag combination over counts and rooms. */
+const ARM_ROOMS: Array<{ roomId: string; me: string | undefined }> = [
+  { roomId: 'aa:bb', me: 'aa' }, { roomId: 'aa:bb', me: 'bb' }, { roomId: 'aa:bb', me: 'cc' }, { roomId: 'aa:bb', me: undefined },
+  { roomId: 'aa:bb', me: '' }, { roomId: 'aa:bb:cc', me: 'aa' }, { roomId: 'aa', me: 'aa' }, { roomId: ':bb', me: '' },
+  { roomId: 'aa:aa', me: 'aa' }, { roomId: '', me: 'aa' }, { roomId: 'space-1:channel', me: 'space-1' },
+];
+const ARM_PEERS: Array<number | undefined> = [undefined, 0, 1, 2, -1];
+/** 5984aw: `isPairInitiator` — the glare role. */
+const ROLE: Array<{ roomId: string; me: string | undefined }> = [
+  ...ARM_ROOMS, { roomId: 'bb:aa', me: 'aa' }, { roomId: 'aa:', me: 'aa' }, { roomId: 'aa:', me: '' },
+];
+/** 5984aw: `renegotiateBuildFresh` — age × channel × status × pc. */
+const FRESH_AGES: Array<number | undefined> = [undefined, 0, 19_999, 20_000, NaN, -5, Infinity, 1e9];
+const FRESH_CHANNELS: Array<string | undefined> = [undefined, 'open', 'connecting', 'closing', 'closed'];
+const FRESH_STATUS = ['handshake', 'connecting', 'waiting', 'connected'];
+const FRESH_PC: Array<string | undefined> = [undefined, 'new', 'connecting', 'connected', 'disconnected', 'failed', 'closed'];
+
 function jwk(n: number): JsonWebKey {
   return p256FromScalar(pattern(32, n)).publicJwk;
 }
@@ -145,6 +164,21 @@ export async function build() {
 
     const watch = await watchList();
 
+    // 5984aw: the arm gate, the glare role and the build's freshness.
+    const arm: Rec[] = [];
+    for (const destroyed of [false, true]) for (const pending of [false, true]) for (const refused of [false, true]) {
+      for (const peersInRoom of ARM_PEERS) for (const { roomId, me } of ARM_ROOMS) {
+        arm.push({ destroyed, pending, refused, peersInRoom: peersInRoom ?? null, roomId, me: me ?? null,
+          ret: JSON.stringify(ladder.renegotiateMayArm({ destroyed, pending, refused, peersInRoom, roomId, me })) });
+      }
+    }
+    const role = ROLE.map(({ roomId, me }) => ({ roomId, me: me ?? null, ret: JSON.stringify(ladder.isPairInitiator(roomId, me)) }));
+    const fresh: Rec[] = [];
+    for (const ageMs of FRESH_AGES) for (const channelState of FRESH_CHANNELS) for (const status of FRESH_STATUS) for (const pcState of FRESH_PC) {
+      fresh.push({ ageMs: ageMs === undefined ? null : jsNum(ageMs), channelState: channelState ?? null, status, pcState: pcState ?? null,
+        ret: JSON.stringify(ladder.renegotiateBuildFresh({ ageMs, channelState, status, pcState })) });
+    }
+
     return {
       about: "the live line's beat (4454b, card 0 part `line`): reconnect waits, the connect stagger, the renegotiate ladder and its notes, the inbox line's watch list",
       names: {
@@ -158,7 +192,7 @@ export async function build() {
           cleanupMs: ladder.renegotiateNumbers().cleanupMs, lateMs: ladder.renegotiateNumbers().lateMs, buildFreshMs: ladder.renegotiateNumbers().buildFreshMs, buildHangMs: ladder.renegotiateNumbers().buildHangMs,
         },
       },
-      reconnect, staggerDelay, prefer, staggerPlan, renegotiate, reset, lateNotes, pauseNotes, roomPauseNotes, hangNotes, watch,
+      reconnect, staggerDelay, prefer, staggerPlan, renegotiate, reset, lateNotes, pauseNotes, roomPauseNotes, hangNotes, watch, arm, role, fresh,
     };
   } finally {
     env.restore();
@@ -238,5 +272,10 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   if (!capped || !capped.ret.includes(`"waitMs":${doc.names.reconnect.capMs}`)) bad.push('line-beat: the warm-up never reaches the cap');
   const rounds = doc.watch.filter((s) => String(s.label).startsWith("past the server's 200")).map((s) => s.ret);
   if (rounds.length < 2 || new Set(rounds).size !== rounds.length) bad.push("line-beat: the contacts past the server's 200 do not rotate");
+  // 5984aw: each gate answers both ways, or the grid proves nothing.
+  for (const [name, list] of [['arm', doc.arm], ['role', doc.role], ['fresh', doc.fresh]] as const) {
+    const answers = new Set(list.map((r) => r.ret));
+    if (!answers.has('true') || !answers.has('false')) bad.push(`line-beat: the ${name} grid never answers both ways`);
+  }
   return bad;
 }

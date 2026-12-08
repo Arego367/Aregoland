@@ -148,3 +148,67 @@ export function renegotiateRoomPauseNote(s: { roomJoined: boolean; rejection: st
 export function buildHangNote(s: { channelState: string | undefined; pcState: string | undefined; step: string | undefined }): string | null {
   return lineAsk<string | null>({ q: "buildHangNote", channelState: s.channelState, pcState: s.pcState, step: s.step });
 }
+
+/** 5984aw: what `scheduleRenegotiate` knows of its line when it is asked to arm a try. */
+export interface RenegotiateArmFacts {
+  /** The connection is torn down for good. */
+  destroyed: boolean;
+  /** A try or the cleanup is already armed (idempotent). */
+  pending: boolean;
+  /** 1831: the other side refused this pair (`pairRefused`). */
+  refused: boolean;
+  /** The server's count of others in the room; undefined = not known. */
+  peersInRoom: number | undefined;
+  roomId: string;
+  /** This device's id in the room's identity, undefined when none is known. */
+  me: string | undefined;
+}
+
+/**
+ * 5984aw — may the ladder arm a try at all? Not on a torn-down line, not
+ * twice, never against a refusal (1831, **S12**: the others are „not now",
+ * this one is „not"), not into a room CERTAINLY empty (740: the nudge or
+ * offer goes nowhere, the server buffers nothing; unknown stays fail-open),
+ * and only in a real 1:1 pair room `id1:id2` that names this device — only
+ * there is the re-offer role derivable.
+ */
+export function renegotiateMayArm(s: RenegotiateArmFacts): boolean {
+  return lineAsk<boolean>({
+    q: "renegotiateGate", destroyed: s.destroyed, pending: s.pending, refused: s.refused,
+    peersInRoom: s.peersInRoom, roomId: s.roomId, me: s.me,
+  });
+}
+
+/**
+ * 5984aw — the glare role: true = this device is the deterministic re-offer
+ * side of the 1:1 pair room (its id is the FIRST of the sorted room id
+ * `id1:id2`). After a break exactly ONE side offers; the other asks for a
+ * fresh offer with a `reoffer` nudge. Two offers never cross.
+ */
+export function isPairInitiator(roomId: string, me: string | undefined): boolean {
+  return lineAsk<boolean>({ q: "pairInitiator", roomId, me });
+}
+
+/** 5984aw: what `renegotiateBuildFresh` knows of the line's own build. */
+export interface BuildFreshFacts {
+  /** ms since the own handshake started; undefined = none started. */
+  ageMs: number | undefined;
+  channelState: string | undefined;
+  status: string;
+  pcState: string | undefined;
+}
+
+/**
+ * 5984aw — is a fresh own build running (handshake, or the pc stands and only
+ * the channel is not open yet — on relay paths that takes >1 s)? The
+ * renegotiation must not trample it. After {@link RenegotiateNumbers.buildFreshMs}
+ * without an open channel the build counts as hung and may be replaced (an
+ * offer into an empty room stays 'new' for ever — 'failed' never fires). A
+ * channel already closed again is no running build: the layer is dead.
+ */
+export function renegotiateBuildFresh(s: BuildFreshFacts): boolean {
+  return lineAsk<boolean>({
+    q: "buildFresh", ageMs: s.ageMs === undefined ? undefined : lineNum(s.ageMs),
+    channelState: s.channelState, status: s.status, pcState: s.pcState,
+  });
+}
