@@ -226,6 +226,18 @@ export type EntityManagerRowProps = {
   style?: CSSProperties;
 };
 
+/**
+ * The two words a row's trash may carry (6039): „Entfernen" takes someone out
+ * (a house member can be invited again), „Löschen" destroys the entry
+ * (Regel 179). Callers pass `t(ROW_DELETE_KEY.remove)` or
+ * `t(ROW_DELETE_KEY.delete)`; the test scenario `house.member-remove-label`
+ * reads the same keys.
+ */
+export const ROW_DELETE_KEY = {
+  remove: "groupProfile.removeMember",
+  delete: "common.delete",
+} as const;
+
 export function EntityManagerRow({
   preview,
   entryId,

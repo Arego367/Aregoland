@@ -77,7 +77,7 @@ import StatusDot from "./StatusDot";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingRequest, BookingRequestStatus } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
-import { EntityManagerRow } from "./EntityManagerSheet";
+import { EntityManagerRow, ROW_DELETE_KEY } from "./EntityManagerSheet";
 import Toggle, { ToggleTrack } from "./Toggle";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
 import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
@@ -13450,7 +13450,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     onDelete={canRemove ? () => handleRemoveMember(member.deviceId) : undefined}
                     deleteTitle={t('spaces.memberRemoveTitle', { name })}
                     deleteFinal={t('spaces.memberRemoveFinal', { name })}
-                    deleteLabel={t('groupProfile.removeMember')}
+                    deleteLabel={t(ROW_DELETE_KEY.remove)}
                   />
                 );
               };

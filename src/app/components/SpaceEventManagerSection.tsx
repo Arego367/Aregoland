@@ -7,7 +7,7 @@ import { Calendar as CalendarIcon, Globe } from "lucide-react";
 import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
 import Badge from "./Badge";
-import { EntityManagerRow } from "./EntityManagerSheet";
+import { EntityManagerRow, ROW_DELETE_KEY } from "./EntityManagerSheet";
 import { EventFormModal } from "./CalendarScreen";
 import { generateId } from "@/app/lib/random-id";
 import type { CalendarEvent, EventReminder } from "@/app/types";
@@ -406,7 +406,7 @@ function SpaceEventRow({ event, canManage, onWeb, formatDate, onOpen }: SpaceEve
       onDelete={undefined}
       deleteTitle={t("spaces.spaceEventDeleteTitle", { title: event.title })}
       deleteFinal={t("spaces.spaceEventDeleteFinal", { title: event.title })}
-      deleteLabel={t("common.delete")}
+      deleteLabel={t(ROW_DELETE_KEY.delete)}
     />
   );
 }

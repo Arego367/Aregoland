@@ -10935,6 +10935,14 @@
             "apply": "Gast, Entfernen und Behalten wirken wie gewählt"
           }
         },
+        "member-remove-label": {
+          "title": "Mülleimer einer Listenzeile sagt, was er tut",
+          "steps": {
+            "remove": "Mitglied: „Entfernen“, dann „Ja, entfernen“",
+            "delete": "Eintrag: „Löschen“, dann „Ja, löschen“",
+            "missing": "Ohne Entfernen kein Mülleimer"
+          }
+        },
         "founder-side": {
           "title": "Gründer-Seite eines Hauses",
           "steps": {

@@ -26805,6 +26805,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.member-remove-label",
+            "st": "reihe"
+          },
+          {
             "id": "house.founder-side",
             "st": "reihe"
           },
@@ -27913,6 +27917,10 @@
           },
           {
             "id": "house.member-cleanup",
+            "st": "reihe"
+          },
+          {
+            "id": "house.member-remove-label",
             "st": "reihe"
           },
           {
@@ -29078,6 +29086,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.member-remove-label",
+            "st": "reihe"
+          },
+          {
             "id": "house.founder-side",
             "st": "reihe"
           },
@@ -30193,6 +30205,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.member-remove-label",
+            "st": "reihe"
+          },
+          {
             "id": "house.founder-side",
             "st": "reihe"
           },
@@ -31291,6 +31307,10 @@
           },
           {
             "id": "house.member-cleanup",
+            "st": "reihe"
+          },
+          {
+            "id": "house.member-remove-label",
             "st": "reihe"
           },
           {
@@ -31585,6 +31605,7 @@
           "house.settings",
           "house.attachment-storage",
           "house.member-cleanup",
+          "house.member-remove-label",
           "house.founder-side",
           "house.member-continue",
           "house.task-own",
@@ -31806,6 +31827,7 @@
           "house.settings",
           "house.attachment-storage",
           "house.member-cleanup",
+          "house.member-remove-label",
           "house.founder-side",
           "house.member-continue",
           "house.task-own",
@@ -32036,6 +32058,7 @@
           "house.settings",
           "house.attachment-storage",
           "house.member-cleanup",
+          "house.member-remove-label",
           "house.founder-side",
           "house.member-continue",
           "house.task-own",
@@ -32273,6 +32296,7 @@
           "house.settings",
           "house.attachment-storage",
           "house.member-cleanup",
+          "house.member-remove-label",
           "house.founder-side",
           "house.member-continue",
           "house.task-own",
@@ -32523,6 +32547,7 @@
           "house.settings",
           "house.attachment-storage",
           "house.member-cleanup",
+          "house.member-remove-label",
           "house.founder-side",
           "house.member-continue",
           "house.task-own",
@@ -36091,6 +36116,20 @@
         "filter",
         "protected",
         "apply"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.member-remove-label",
+      "needs": [],
+      "sections": [
+        "6.46",
+        "5.43"
+      ],
+      "steps": [
+        "remove",
+        "delete",
+        "missing"
       ]
     },
     {

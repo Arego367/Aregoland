@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Utensils, Trash2 } from "lucide-react";
-import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
+import { EntityManagerSheet, EntityManagerRow, ROW_DELETE_KEY } from "./EntityManagerSheet";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import TextField from "./TextField";
@@ -222,7 +222,7 @@ export default function CookbookManager({ onClose }: { onClose: () => void }) {
             onDelete={() => removeRecipe(r.id)}
             deleteTitle={t("cookbook.deleteTitle", { name: r.name })}
             deleteFinal={t("cookbook.deleteFinal", { name: r.name })}
-            deleteLabel={t("common.delete")}
+            deleteLabel={t(ROW_DELETE_KEY.delete)}
             expandedContent={(close) => (
               <RecipeForm
                 initial={r}
