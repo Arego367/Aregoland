@@ -136,5 +136,18 @@ const back = (trail, current, fallback) => {
   eq("6050e: parseTrail of nothing", parseTrail(undefined, isScreen), []);
 }
 
+// 6050s: Settings unmounts when left — the open page rides on the trail and
+// back opens it again (Einstellungen › Darstellung → Hilfe → back = Darstellung).
+{
+  const page = { submenu: "appearance", moduleId: null, direct: false };
+  let trail = trailAfterMove([], "settings", "dashboard");
+  trail = trailWithSpot(trail, "settings", { settings: page });
+  trail = trailAfterMove(trail, "help", "dashboard");
+  const back = trailBack(trail, "help", "dashboard", () => true);
+  eq("6050s: back from Hilfe lands on the settings page that was open", back.stop, { screen: "settings", spot: { settings: page } });
+  eq("6050s: parseTrail keeps a settings spot", parseTrail([{ screen: "settings", spot: { settings: { submenu: "module", moduleId: "cloud", direct: true } } }], () => true), [{ screen: "settings", spot: { settings: { submenu: "module", moduleId: "cloud", direct: true } } }]);
+  eq("6050s: parseTrail drops a broken settings spot", parseTrail([{ screen: "settings", spot: { settings: { submenu: 4 } } }], () => true), [{ screen: "settings" }]);
+}
+
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log("all ok");

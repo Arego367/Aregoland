@@ -168,7 +168,7 @@ import { chatBackStop, chatBackTarget, chatOriginOnOpen, type ChatOrigin } from 
 import { installDeviceBack, setDeviceBackFallback } from "@/app/lib/device-back";
 import { installBrowserBack, syncBrowserBack } from "@/app/lib/browser-back";
 import { isDemoRun } from "@/app/lib/demo-run";
-import { trailAfterMove, trailBack, trailWithSpot, type TrailStop } from "@/app/lib/screen-trail";
+import { trailAfterMove, trailBack, trailWithSpot, type SettingsPageSpot, type TrailStop } from "@/app/lib/screen-trail";
 import { pruneDrafts } from "@/app/lib/drafts";
 import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
@@ -678,6 +678,11 @@ export default function App() {
   const goBackRef = useRef<(fallback: AppScreen) => void>(() => {});
   const noteKreisOpenGroup = useCallback((groupId: string | null) => { kreisOpenGroupRef.current = groupId; }, []);
   const noteSpacesOpen = useCallback((open: { spaceId: string; tab: string } | null) => { spacesOpenRef.current = open; }, []);
+  // 6050s: the open settings page — Settings unmounts when left (to Hilfe,
+  // Profil, a Wolke page), so back has to open the page again.
+  const settingsOpenRef = useRef<SettingsPageSpot | null>(null);
+  const noteSettingsOpen = useCallback((open: SettingsPageSpot | null) => { settingsOpenRef.current = open; }, []);
+  const [settingsReopen, setSettingsReopen] = useState<(SettingsPageSpot & { nonce: number }) | null>(null);
   useEffect(() => {
     const left = trailScreenRef.current;
     trailScreenRef.current = currentScreen;
@@ -685,6 +690,7 @@ export default function App() {
     let trail = trailRef.current;
     if (left === "kreis") trail = trailWithSpot(trail, left, { groupId: kreisOpenGroupRef.current });
     else if (left === "spaces") trail = trailWithSpot(trail, left, { space: spacesOpenRef.current });
+    else if (left === "settings") trail = trailWithSpot(trail, left, { settings: settingsOpenRef.current });
     trailRef.current = trailAfterMove(trail, currentScreen, "dashboard");
     syncBrowserBack();
   }, [currentScreen]);
@@ -1983,6 +1989,7 @@ export default function App() {
     }
     if (stop.screen === "kreis" && stop.spot?.groupId) setKreisInitialOpenGroupId(currentGroupId(stop.spot.groupId));
     if (stop.screen === "spaces" && stop.spot?.space) setSpaceDeepLink({ ...stop.spot.space });
+    if (stop.screen === "settings" && stop.spot?.settings) setSettingsReopen({ ...stop.spot.settings, nonce: Date.now() });
     setCurrentScreen(stop.screen);
   };
   goBackRef.current = goBack;
@@ -5531,6 +5538,9 @@ export default function App() {
             onBack={() => goBack("dashboard")}
             notificationDeepLink={settingsDeepLink}
             onNotificationDeepLinkConsumed={() => setSettingsDeepLink(null)}
+            reopenPage={settingsReopen}
+            onReopenPageConsumed={() => setSettingsReopen(null)}
+            onOpenPageChange={noteSettingsOpen}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenHelp={openHelp}

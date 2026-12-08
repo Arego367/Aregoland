@@ -16,6 +16,7 @@ import AppearanceTab from "./settings/AppearanceTab";
 import NotificationsTab from "./settings/NotificationsTab";
 import FskTab from "./settings/FskTab";
 import ModulePlaceholderTab, { type ModuleSettingsId } from "./settings/ModulePlaceholderTab";
+import type { SettingsPageSpot } from "@/app/lib/screen-trail";
 import CalendarSettingsTab from "./settings/CalendarSettingsTab";
 import CookingSettingsTab from "./settings/CookingSettingsTab";
 import CloudSettingsTab from "./settings/CloudSettingsTab";
@@ -51,6 +52,15 @@ interface SettingsScreenProps {
    */
   notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen" | GearSettingsSubmenu; nonce: number } | null;
   onNotificationDeepLinkConsumed?: () => void;
+  /**
+   * 6050s: back onto Settings from a screen opened out of one of its pages
+   * (Hilfe, Profil, a Wolke page) — the page that was open opens again, with
+   * the same back (`direct`). Once per `nonce`.
+   */
+  reopenPage?: (SettingsPageSpot & { nonce: number }) | null;
+  onReopenPageConsumed?: () => void;
+  /** 6050s: the open page (null on the list), so App can note it on the trail when Settings is left. */
+  onOpenPageChange?: (open: SettingsPageSpot | null) => void;
   /** 4936n: „QR-Code scannen" on the add-contact page opened from Einstellungen › Menschen. */
   onScanQRCode?: () => void;
   /** 4936n: a contact was added from Einstellungen › Menschen — the lists reload. */
@@ -67,8 +77,13 @@ const GEAR_MODULE: Record<GearSettingsSubmenu, ModuleSettingsId> = {
 };
 const isGearSubmenu = (s: string): s is GearSettingsSubmenu => Object.prototype.hasOwnProperty.call(GEAR_MODULE, s);
 
-export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed, onScanQRCode, onContactAdded }: SettingsScreenProps) {
-  const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "module" | "security" | "rescue">("main");
+/** The settings pages (the list is "main"). */
+type SettingsSubmenu = "main" | "app" | "appearance" | "notifications" | "fsk" | "module" | "security" | "rescue";
+const PAGE_SUBMENUS: readonly string[] = ["app", "appearance", "notifications", "fsk", "module", "security", "rescue"];
+const MODULE_IDS: readonly string[] = ["menschen", "calendar", "kreis", "spaces", "world", "discover", "money", "cloud", "cooking"] satisfies readonly ModuleSettingsId[];
+
+export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed, reopenPage = null, onReopenPageConsumed, onOpenPageChange, onScanQRCode, onContactAdded }: SettingsScreenProps) {
+  const [activeSubmenu, setActiveSubmenu] = useState<SettingsSubmenu>("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   // Tief-Einstieg in eine Unterseite der Wolke-Einstellung; `nonce` als Schlüssel,
   // damit ein zweiter Sprung die Seite auch dann öffnet, wenn sie schon offen war.
@@ -129,6 +144,29 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     setEnteredDirect(true);
     onNotificationDeepLinkConsumed?.();
   }, [notificationDeepLink, onNotificationDeepLinkConsumed]);
+
+  // 6050s: back onto Settings — the page that was open when it was left opens
+  // again (Vision 1B.2A.3V.4A: one step back), with its own back kept. A name
+  // this build does not know (an older stored trail) leaves the list standing.
+  const consumedReopenRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!reopenPage || consumedReopenRef.current === reopenPage.nonce) return;
+    consumedReopenRef.current = reopenPage.nonce;
+    onReopenPageConsumed?.();
+    if (!PAGE_SUBMENUS.includes(reopenPage.submenu)) return;
+    if (reopenPage.submenu === "module") {
+      if (!reopenPage.moduleId || !MODULE_IDS.includes(reopenPage.moduleId)) return;
+      setModuleSubmenuId(reopenPage.moduleId as ModuleSettingsId);
+    } else {
+      setModuleSubmenuId(null);
+    }
+    setActiveSubmenu(reopenPage.submenu as SettingsSubmenu);
+    setEnteredDirect(reopenPage.direct);
+  }, [reopenPage, onReopenPageConsumed]);
+  // 6050s: tell App which page is open, so leaving Settings notes it on the trail.
+  useEffect(() => {
+    onOpenPageChange?.(activeSubmenu === "main" ? null : { submenu: activeSubmenu, moduleId: moduleSubmenuId, direct: enteredDirect });
+  }, [activeSubmenu, moduleSubmenuId, enteredDirect, onOpenPageChange]);
 
   const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); setDiscoverInitial(null); setEnteredDirect(false); };
 

@@ -38,5 +38,14 @@ for (const fn of ["goMain", "openModuleSettings", "openSubmenu"]) {
   ok(/setEnteredDirect\(false\)/.test(line), `${fn} clears the mark`);
 }
 
+// 6050s: Settings unmounts when left (to Hilfe, Profil, a Wolke page); the
+// open page is reported to App for the trail and opened again on back.
+ok(/onOpenPageChange\?\.\(activeSubmenu === "main" \? null : \{ submenu: activeSubmenu, moduleId: moduleSubmenuId, direct: enteredDirect \}\)/.test(src), "6050s: the open page is reported for the trail");
+ok(/setActiveSubmenu\(reopenPage\.submenu as SettingsSubmenu\);\s*setEnteredDirect\(reopenPage\.direct\);/.test(src), "6050s: back onto Settings opens the page again with its own back");
+const app = readFileSync(resolve(ROOT, "src/app/App.tsx"), "utf8");
+ok(/else if \(left === "settings"\) trail = trailWithSpot\(trail, left, \{ settings: settingsOpenRef\.current \}\);/.test(app), "6050s: leaving Settings notes the page on the trail");
+ok(/if \(stop\.screen === "settings" && stop\.spot\?\.settings\) setSettingsReopen\(/.test(app), "6050s: back onto Settings hands the page back");
+ok(/reopenPage=\{settingsReopen\}/.test(app), "6050s: App passes the page to SettingsScreen");
+
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log("settings-back: all ok");

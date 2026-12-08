@@ -35,6 +35,19 @@ export interface TrailSpot {
   groupId?: string | null;
   /** Spaces: the house and its tab that were open. */
   space?: { spaceId: string; tab: string } | null;
+  /**
+   * Settings (6050s): the page that was open — its submenu, the module of a
+   * module page, and whether it was entered directly (its back then leaves
+   * Settings). SettingsScreen checks the names before it opens the page.
+   */
+  settings?: SettingsPageSpot | null;
+}
+
+/** An open settings page as the trail keeps it (6050s). */
+export interface SettingsPageSpot {
+  submenu: string;
+  moduleId: string | null;
+  direct: boolean;
 }
 
 /** At most this many stops are kept; the oldest fall away. */
@@ -117,12 +130,16 @@ export function parseTrail<S extends string>(raw: unknown, isScreen: (screen: st
 
 function parseSpot(raw: unknown): TrailSpot | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const r = raw as { groupId?: unknown; space?: unknown };
+  const r = raw as { groupId?: unknown; space?: unknown; settings?: unknown };
   const spot: TrailSpot = {};
   if (typeof r.groupId === "string") spot.groupId = r.groupId;
   const space = r.space as { spaceId?: unknown; tab?: unknown } | null | undefined;
   if (space && typeof space.spaceId === "string" && typeof space.tab === "string") spot.space = { spaceId: space.spaceId, tab: space.tab };
-  return spot.groupId !== undefined || spot.space !== undefined ? spot : undefined;
+  const settings = r.settings as { submenu?: unknown; moduleId?: unknown; direct?: unknown } | null | undefined;
+  if (settings && typeof settings.submenu === "string" && (settings.moduleId === null || typeof settings.moduleId === "string")) {
+    spot.settings = { submenu: settings.submenu, moduleId: settings.moduleId as string | null, direct: settings.direct === true };
+  }
+  return spot.groupId !== undefined || spot.space !== undefined || spot.settings !== undefined ? spot : undefined;
 }
 
 /**
