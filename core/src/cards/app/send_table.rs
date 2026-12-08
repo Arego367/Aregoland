@@ -38,6 +38,14 @@
 //!   form of a moment's medium goes and from which chunk (`momentPlan`,
 //!   1490be, 4220i); an avatar's segments like the shared profile
 //!   (`sendAvatarChunks`, 69b, card 4.60);
+//! * **the peer's capabilities** (`caps`, 5984c): every capability an
+//!   introduction claims (`p2p_signal.rs`, in the order it writes them), the
+//!   line's flag that keeps it, and whether a teardown forgets it — the ones
+//!   a stale „yes" would mislead after the peer went back to an older
+//!   version (1816, 1758, 1758l/m, 1818, 2950q, 1490be, 0.1.106, card 0.70,
+//!   2943 G LOW 9); the receipt capabilities of 4348d–4350e stand until the
+//!   next introduction sets them anew, a stale „yes" only keeps an entry
+//!   waiting for its receipt;
 //!
 //! The line, the Nest hand-off, the block lookup, the sealing and the
 //! payloads stay on the web; the core says which checks run in which order.
@@ -137,6 +145,32 @@ const ATTACHMENT: &[&str] = &["nestFrames", "closed", "items"];
 /// 3005x: an attachment's chunk (characters of its data URL), as a moment's (`moment_rx::CHUNK_CHARS`).
 pub const ATTACHMENT_CHUNK_CHARS: usize = 14_000;
 
+/// 5984c: the capabilities a teardown forgets (`teardownPeer`); the next introduction sets them anew.
+const TEARDOWN: &[&str] = &[
+    "haveCapable",
+    "groupAckCapable",
+    "groupAreaAckCapable",
+    "mealSuggestionCapable",
+    "groupTimelineAckCapable",
+    "spreadAckCapable",
+    "attachmentAckCapable",
+    "momentSmallCapable",
+    "compactWire",
+    "deliveryCapable",
+    "planAckCapable",
+];
+
+/// The line's flag for a claimed capability: `peer` and the name with its first letter raised.
+fn flag(field: &str) -> String {
+    let mut f = String::from("peer");
+    let mut chars = field.chars();
+    if let Some(first) = chars.next() {
+        f.extend(first.to_uppercase());
+        f.push_str(chars.as_str());
+    }
+    f
+}
+
 /// 448ag: how long a sent 1:1 text waits for its receipt before the peer counts as gone (ms).
 pub const ACK_MS: u64 = 6_000;
 /// 802 (4.77): a file's receipt waits longer — the receiver puts a large file together first (ms).
@@ -220,7 +254,7 @@ const ROWS: &[(&str, &[&str], &str)] = &[
     ("sendAvatarChunks", SHARE, "profile_share"),
 ];
 
-/// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs" | "fileAckMs" | "chunk" | "momentPlan", "way": "…"}}` (`arm` also `id`, `room`,
+/// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs" | "fileAckMs" | "chunk" | "momentPlan" | "caps", "way": "…"}}` (`arm` also `id`, `room`,
 /// for a group way `groupAck`, for a file `delivery` and `rest`; `momentPlan` takes `small`, `capable`, `from`, `total`).
 /// An optional yes/no; any other value is an error.
 fn opt_bool(m: &mut Members, key: &str) -> Result<Option<bool>, CoreError> {
@@ -308,6 +342,11 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
                 _ => 0,
             };
             json!({ "small": use_small, "first": first })
+        }
+        // 5984c: the capabilities, their flags and what a teardown forgets.
+        "caps" => {
+            let all = crate::formats::p2p_signal::CAPS.iter().chain(["compactWire"].iter()).chain(crate::formats::p2p_signal::CAPS_AFTER_WIRE.iter());
+            json!(all.map(|f| json!({ "field": f, "flag": flag(f), "teardown": TEARDOWN.contains(f) })).collect::<Vec<_>>())
         }
         "ackMs" => json!(ACK_MS),
         "fileAckMs" => json!(FILE_ACK_MS),

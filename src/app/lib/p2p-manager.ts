@@ -37,6 +37,7 @@ import {
   relayFrame,
   sdpFrame,
   type SdpSignal,
+  type IdCaps,
 } from '@/app/lib/p2p-signal';
 import { ecdhCiphertext, openedOlmText, openedPacked, readLineFrame, type OpenedLineFrame } from '@/app/lib/p2p-receive';
 import type { SignalStore } from '@/app/lib/signal/signal-store';
@@ -135,6 +136,14 @@ type PlainRow = {
   /** 5984l: what follows a sent packet — the receipt timer, or the Welcome's Nest order dropped; 5984r: the group receipt timer. */
   after: 'ack' | 'welcome' | 'groupAck' | 'groupFileAck' | 'fileAck' | null;
 };
+
+/** 5984c: a claimed capability, the line's flag that keeps it, whether a teardown forgets it. */
+type PeerCap = { field: keyof IdCaps; flag: string; teardown: boolean };
+let peerCapsKnown: PeerCap[] | null = null;
+/** 5984c: the peer's capabilities — the core's one list (`send_table.rs` `caps`), asked once. */
+function peerCaps(): PeerCap[] {
+  return (peerCapsKnown ??= queryCard<PeerCap[]>(CoreCard.App, { sendtable: { q: 'caps' } }));
+}
 
 /** 5984s: the chunk a streamed way cuts its medium into (characters, 3005x) — the core's number. */
 function chunkChars(way: 'sendMoment' | 'sendAttachment'): number {
@@ -6354,28 +6363,12 @@ export class P2PManager {
       // rausgehen (peerSupportsDelivery).
       if (take.caps) {
         {
-          c.peerDeliveryCapable = caps.deliveryCapable;
-          c.peerHaveCapable = caps.haveCapable;
-          c.peerGroupAckCapable = caps.groupAckCapable; // 1758
-          c.peerGroupAreaAckCapable = caps.groupAreaAckCapable; // 1758l
-          c.peerGroupTimelineAckCapable = caps.groupTimelineAckCapable; // 1758m
-          c.peerPlanAckCapable = caps.planAckCapable; // 1975
-          c.peerSpreadAckCapable = caps.spreadAckCapable; // 1818
-          c.peerAttachmentAckCapable = caps.attachmentAckCapable; // 2950q
-          c.peerMomentSmallCapable = caps.momentSmallCapable; // 1490be
-          c.peerMealSuggestionCapable = caps.mealSuggestionCapable; // 0.1.106
-          c.peerGroupAreaSwitchAckCapable = caps.groupAreaSwitchAckCapable; // 4348d
-          c.peerChatSignalAckCapable = caps.chatSignalAckCapable; // 4349
-          c.peerRestoreAckCapable = caps.restoreAckCapable; // 4349b
-          c.peerCalendarResyncAckCapable = caps.calendarResyncAckCapable; // 4349c
-          c.peerHouseRelayAckCapable = caps.houseRelayAckCapable; // 4350a
-          c.peerRoomTaskAckCapable = caps.roomTaskAckCapable; // 4350b
-          c.peerShoppingAckCapable = caps.shoppingAckCapable; // 4350c
-          c.peerPocketMoneyAckCapable = caps.pocketMoneyAckCapable; // 4350d
-          c.peerFamilyRoundAckCapable = caps.familyRoundAckCapable; // 4350e
-          // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
-          // eine ganze Zahl zählt, alles andere heißt „keine".
-          c.peerCompactWire = caps.compactWire;
+          // 5984c: every capability the introduction claims onto its flag — the
+          // core's list (`send_table.rs` `caps`); 802 delivery, 1816 have-ask,
+          // 1758 group receipts, …, card 0.70 the compact frame's version (a
+          // whole number, else 0, read by the core).
+          const flags = c as unknown as Record<string, unknown>;
+          for (const k of peerCaps()) flags[k.flag] = caps[k.field];
           // 1816: wer auf die Vorstellung gewartet hat, bekommt jetzt die Antwort.
           const waiters = this.haveCapWaiters.get(c.roomId);
           if (waiters) {
@@ -7343,27 +7336,13 @@ export class P2PManager {
 
   /** RTCPeerConnection + DataChannel aufräumen, WS bleibt offen */
   private teardownPeer(c: Conn) {
-    // 1816: die Fähigkeit zur Nachfrage gilt für DIESE Sitzung. Bliebe sie über
-    // einen Abriss stehen, ginge die Frage an eine Gegenseite, die inzwischen
-    // eine ältere Fassung fahren kann — dort erschiene sie als Chat-Text (Befund
-    // der Korrektheits-Prüfung). Die nächste Vorstellung setzt sie neu.
-    c.peerHaveCapable = undefined;
-    // 1758: dasselbe für die Kreis-Quittung — bliebe sie über einen Abriss
-    // stehen, merkte eine Kreis-Datei für eine inzwischen ältere Gegenseite
-    // vorab vor und ginge bei jedem Wiederverbinden komplett neu hinaus.
-    c.peerGroupAckCapable = undefined;
-    c.peerGroupAreaAckCapable = undefined; // 1758l
-    c.peerMealSuggestionCapable = undefined; // 0.1.106
-    c.peerGroupTimelineAckCapable = undefined; // 1758m
-    c.peerSpreadAckCapable = undefined; // 1818
-    c.peerAttachmentAckCapable = undefined; // 2950q
-    c.peerMomentSmallCapable = undefined; // 1490be
-    // Card 0.70: dasselbe für den schlanken Umschlag — ein Binär-Rahmen an eine
-    // inzwischen ältere Fassung würde dort still verworfen.
-    c.peerCompactWire = undefined;
-    // 2943 (G LOW 9): the delivery/plan capabilities are per session as well.
-    c.peerDeliveryCapable = undefined;
-    c.peerPlanAckCapable = undefined;
+    // 1816, 1758, 2943 (G LOW 9), card 0.70: what a peer can do holds for THIS
+    // session — a stale „yes" towards a peer that now runs an older version
+    // would send it what it shows as chat text or drops. Which capabilities a
+    // teardown forgets is the core's list (5984c, `send_table.rs` `caps`); the
+    // next introduction sets every one anew.
+    const flags = c as unknown as Record<string, unknown>;
+    for (const k of peerCaps()) if (k.teardown) flags[k.flag] = undefined;
     c.signalProven = undefined; // 2943 (G MED 8): a new channel starts open again
     c.channel?.close();
     c.channel = null;

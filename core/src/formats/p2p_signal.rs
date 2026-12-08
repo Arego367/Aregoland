@@ -167,7 +167,7 @@ pub fn read_room_signal(text: &str) -> RoomSignal {
 
 /// The capabilities an introduction claims, in the order they are written;
 /// `compactWire` stands between the two groups.
-const CAPS: [&str; 5] = ["deliveryCapable", "haveCapable", "groupAckCapable", "groupAreaAckCapable", "groupTimelineAckCapable"];
+pub(crate) const CAPS: [&str; 5] = ["deliveryCapable", "haveCapable", "groupAckCapable", "groupAreaAckCapable", "groupTimelineAckCapable"];
 /// 4348d: `groupAreaSwitchAckCapable` — it acknowledges the area switch (`_ob` → `pkt_ack`).
 /// 4349: `chatSignalAckCapable` — it acknowledges a correction, a deleted message and a deleted chat.
 /// 4349b: `restoreAckCapable` — it acknowledges a history restore ask and a completed restored history.
@@ -177,7 +177,7 @@ const CAPS: [&str; 5] = ["deliveryCapable", "haveCapable", "groupAckCapable", "g
 /// 4350c: `shoppingAckCapable` — it acknowledges the household's shopping list.
 /// 4350d: `pocketMoneyAckCapable` — it acknowledges a child's pocket money.
 /// 4350e: `familyRoundAckCapable` — it acknowledges a child's family round.
-const CAPS_AFTER_WIRE: [&str; 14] = [
+pub(crate) const CAPS_AFTER_WIRE: [&str; 14] = [
     "planAckCapable",
     "spreadAckCapable",
     "attachmentAckCapable",
