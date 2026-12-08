@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Filter, Plus, Search } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
@@ -71,6 +71,11 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(initialRecipeId ?? null);
+  // 6050o: the recipe entered from OUTSIDE Kochen (a meal in Alltag, a notice:
+  // `initialRecipeId`). Its back leaves Kochen to the screen before — one
+  // step (Vision 1B.2A.3V.4A) — instead of showing the recipe list the
+  // person never saw. A recipe opened from the list goes back to the list.
+  const enteredRecipeRef = useRef<string | null>(initialRecipeId ?? null);
   const replace = useReplaceConfirm();
   const [cookingId, setCookingId] = useState<string | null>(null);
   // The persons chosen on the recipe page travel into cooking mode and back (3968b); the stored recipe stays as it is.
@@ -172,6 +177,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   const item = (r: Recipe) => {
     // 4873o/aj: another recipe replaces the open one and its form — ask if the form holds unsaved input.
     const open = () => {
+      enteredRecipeRef.current = null; // 6050o: opened from the list — back returns to it
       if (editing && editing.recipe?.id !== r.id) replace.guard(["edit"], () => { setEditing(null); setOpenId(r.id); });
       else setOpenId(r.id);
     };
@@ -195,7 +201,10 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
           recipe={opened}
           settings={settings}
           // „Zurück" closes this level and its form to the right (0.1.120).
-          onBack={() => { setOpenId(null); setCookPersons(null); if (editing?.recipe) setEditing(null); }}
+          onBack={() => {
+            setOpenId(null); setCookPersons(null); if (editing?.recipe) setEditing(null);
+            if (enteredRecipeRef.current === opened.id) { enteredRecipeRef.current = null; onBack(); }
+          }}
           onToggleFavorite={() => toggleFavorite(opened)}
           initialPersons={cookPersons?.id === opened.id ? cookPersons.n : undefined}
           onCook={(n) => { setCookPersons({ id: opened.id, n }); setCookingId(opened.id); }}

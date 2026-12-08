@@ -1,0 +1,11 @@
+--- a/src/app/components/HelpScreen.tsx
++++ b/src/app/components/HelpScreen.tsx
+@@ -128,7 +128,7 @@
+ 
+   const goMain = () => setActive("main");
+   /** 6050p: the one back of every Hilfe page (see `enteredDirect`). */
+-  const pageBack = () => { if (enteredDirect) onBack(); else goMain(); };
++  const pageBack = () => { void enteredDirect; goMain(); }; // mutant 6050p: back always shows the menu
+ 
+   const accountSlots = {
+     onOpenProfile,

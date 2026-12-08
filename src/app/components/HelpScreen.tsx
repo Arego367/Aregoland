@@ -63,6 +63,13 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
     if (sub === "support") return peekSupportThread() ? "thread" : "requests";
     return sub ?? (helpTarget ? "usage" : "main");
   });
+  // 6050p: Hilfe was entered straight onto a page (a page's help link, the
+  // emergency alert, a support answer's toast) — the menu was never shown.
+  // That page's back then leaves Hilfe to the screen before — one step
+  // (Vision 1B.2A.3V.4A) — instead of showing the menu. Once the menu has
+  // been shown, back goes to it as before.
+  const [enteredDirect, setEnteredDirect] = useState(() => active !== "main");
+  useEffect(() => { if (active === "main") setEnteredDirect(false); }, [active]);
   const { t } = useTranslation();
 
   // Die oben nur gelesenen Ziele jetzt abräumen — sie sind übernommen.
@@ -104,7 +111,7 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
     const handler = () => {
       // 3400: „Uns antworten" — a new request with the statement already in it.
       if (takeHelpSubpage() === "newRequest") {
-        setActive("newRequest");
+        openNewRequest("main");
         return;
       }
       const ticket = takeSupportThread();
@@ -120,6 +127,8 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
   }, []);
 
   const goMain = () => setActive("main");
+  /** 6050p: the one back of every Hilfe page (see `enteredDirect`). */
+  const pageBack = () => { if (enteredDirect) onBack(); else goMain(); };
 
   const accountSlots = {
     onOpenProfile,
@@ -128,6 +137,9 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
     onOpenHelp: goMain,
   };
 
+  // 6050p: the page „Neue Anfrage" was opened from — back returns there.
+  const [requestFrom, setRequestFrom] = useState<HelpSubmenu>("main");
+  const openNewRequest = (from: HelpSubmenu) => { setRequestFrom(from); setActive("newRequest"); };
   const openThread = (ticket: string, from: HelpSubmenu, justSent = false) => {
     setThread({ ticket, from, justSent });
     setActive("thread");
@@ -144,7 +156,7 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
     return (
       <Suspense fallback={<TabLoading />}>
         <SupportNewRequestTab
-          onBack={goMain}
+          onBack={() => { if (requestFrom === "main") pageBack(); else setActive(requestFrom); }}
           onSent={(ticket) => openThread(ticket, "main", true)}
           onOpenChapter={openChapter}
           {...accountSlots}
@@ -155,21 +167,21 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
   if (active === "moreGate") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <ReportsGate onOpen={() => setActive("moreRequests")} onCancel={goMain} />
+        <ReportsGate onOpen={() => setActive("moreRequests")} onCancel={pageBack} />
       </Suspense>
     );
   }
   if (active === "moreRequests") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <SavedReportsTab onBack={goMain} {...accountSlots} />
+        <SavedReportsTab onBack={pageBack} {...accountSlots} />
       </Suspense>
     );
   }
   if (active === "requests") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <SupportRequestsTab onBack={goMain} onOpenRequest={(ticket) => openThread(ticket, "requests")} {...accountSlots} />
+        <SupportRequestsTab onBack={pageBack} onOpenRequest={(ticket) => openThread(ticket, "requests")} {...accountSlots} />
       </Suspense>
     );
   }
@@ -180,8 +192,8 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
           key={thread.ticket}
           ticket={thread.ticket}
           justSent={thread.justSent}
-          onBack={() => setActive(thread.from)}
-          onNewRequest={() => setActive("newRequest")}
+          onBack={() => { if (thread.from === "main") pageBack(); else setActive(thread.from); }}
+          onNewRequest={() => openNewRequest("thread")}
           {...accountSlots}
         />
       </Suspense>
@@ -191,12 +203,12 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
     return (
       <Suspense fallback={<TabLoading />}>
         <BedienungTab
-          onBack={goMain}
+          onBack={pageBack}
           initialFile={helpTarget?.file}
           initialSection={helpTarget?.section}
           initialQuery={chapterQuery}
           onInitialFileConsumed={() => setHelpTarget(null)}
-          onNewRequest={() => setActive("newRequest")}
+          onNewRequest={() => openNewRequest("usage")}
           {...accountSlots}
         />
       </Suspense>
@@ -205,42 +217,42 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
   if (active === "securityFaq") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <SecurityFaqTab onBack={goMain} {...accountSlots} />
+        <SecurityFaqTab onBack={pageBack} {...accountSlots} />
       </Suspense>
     );
   }
   if (active === "emergency") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <EmergencyContactsTab onBack={goMain} {...accountSlots} />
+        <EmergencyContactsTab onBack={pageBack} {...accountSlots} />
       </Suspense>
     );
   }
   if (active === "diagnostics") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <DiagnosticsTab onBack={goMain} {...accountSlots} />
+        <DiagnosticsTab onBack={pageBack} {...accountSlots} />
       </Suspense>
     );
   }
   if (active === "privacy") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <PrivacyPolicyTab onBack={goMain} {...accountSlots} />
+        <PrivacyPolicyTab onBack={pageBack} {...accountSlots} />
       </Suspense>
     );
   }
   if (active === "terms") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <TermsOfServiceTab onBack={goMain} {...accountSlots} />
+        <TermsOfServiceTab onBack={pageBack} {...accountSlots} />
       </Suspense>
     );
   }
   if (active === "licences") {
     return (
       <Suspense fallback={<TabLoading />}>
-        <LicencesTab onBack={goMain} {...accountSlots} />
+        <LicencesTab onBack={pageBack} {...accountSlots} />
       </Suspense>
     );
   }
@@ -259,7 +271,7 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
           {/* 3295m — variant C (Aras 3295i): first look in the manual, or write. */}
-          <HelpCard onOpenChapter={openChapter} onNewRequest={() => setActive("newRequest")} />
+          <HelpCard onOpenChapter={openChapter} onNewRequest={() => openNewRequest("main")} />
 
           <MyRequests onOpen={(ticket) => openThread(ticket, "main")} onAll={() => setActive("requests")} onMore={() => setActive("moreGate")} />
 

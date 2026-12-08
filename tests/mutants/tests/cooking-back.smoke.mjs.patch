@@ -1,0 +1,11 @@
+--- a/src/app/components/CookingScreen.tsx
++++ b/src/app/components/CookingScreen.tsx
+@@ -203,7 +203,7 @@
+           // „Zurück" closes this level and its form to the right (0.1.120).
+           onBack={() => {
+             setOpenId(null); setCookPersons(null); if (editing?.recipe) setEditing(null);
+-            if (enteredRecipeRef.current === opened.id) { enteredRecipeRef.current = null; onBack(); }
++            // mutant 6050o: back always shows the recipe list
+           }}
+           onToggleFavorite={() => toggleFavorite(opened)}
+           initialPersons={cookPersons?.id === opened.id ? cookPersons.n : undefined}
