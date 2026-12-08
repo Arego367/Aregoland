@@ -1,0 +1,11 @@
+--- a/src/app/components/SpacesScreen.tsx
++++ b/src/app/components/SpacesScreen.tsx
+@@ -10958,7 +10958,7 @@
+                   if (openChannel) handleCloseChannel();
+                   setOpenRoom(null);
+                   enteredHouseRef.current = null;
+-                  onBack();
++                  setView("list");
+                   return;
+                 }
+                 if (tab !== "overview") { setActiveTab("overview"); return; }

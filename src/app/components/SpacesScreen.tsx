@@ -3520,6 +3520,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [reportNotSent, setReportNotSent] = useState(false);
   const [permanentBanError, setPermanentBanError] = useState<string | null>(null);
 
+  // 6050q: a house opened from outside (deep link: calendar task, notice, house
+  // link) — back from where it opened leaves the house screen to where the
+  // person came from, not into a house list they never saw. Cleared as soon as
+  // the list shows or a house is opened from it.
+  const enteredHouseRef = useRef<{ spaceId: string; tab: string; channelId: string | null } | null>(null);
+  useEffect(() => { if (view === "list") enteredHouseRef.current = null; }, [view]);
+
   // Deep-Link: direkt in einen Space + Tab navigieren
   useEffect(() => {
     if (!deepLink) return;
@@ -3528,6 +3535,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaces(ordered);
     const target = ordered.find(s => s.id === deepLink.spaceId);
     if (target) {
+      enteredHouseRef.current = { spaceId: target.id, tab: deepLink.tab ?? "overview", channelId: deepLink.channelId ?? null };
       setSelectedSpace(target);
       setView("detail");
       setActiveTab((deepLink.tab ?? "overview") as typeof activeTab);
@@ -9472,7 +9480,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       >
         {/* Card content — clickable, horizontal layout */}
         <button
-          onClick={() => { if (isDragging.current) return; fromList(() => { setSelectedSpace(space); setActiveTab("overview"); setView("detail"); }); }}
+          onClick={() => { if (isDragging.current) return; fromList(() => { enteredHouseRef.current = null; setSelectedSpace(space); setActiveTab("overview"); setView("detail"); }); }}
           aria-current={view === "detail" && selectedSpace?.id === space.id ? "true" : undefined}
           className="w-full text-start min-w-0 flex items-center gap-3 p-3"
         >
@@ -10859,7 +10867,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             const mlsLabel = t('spaces.channelMls');
             return (
               <AppHeader
-                onBack={handleCloseChannel}
+                onBack={() => {
+                  // 6050q: the channel a deep link opened goes back out of the house.
+                  const entered = enteredHouseRef.current;
+                  handleCloseChannel();
+                  if (entered && entered.spaceId === selectedSpace.id && entered.channelId === chOpen.id) {
+                    enteredHouseRef.current = null;
+                    onBack();
+                  }
+                }}
                 // Wie der Menschen-Chat: Standard-Hintergrund (kein Haus-Verlauf).
                 // Der Verlauf würde das blaue E2E-Schloss (`text-accent`) auf dem
                 // blau-violetten Gradienten fast unsichtbar machen (WCAG-Kontrast).
@@ -10936,6 +10952,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const onBackDetail = mode === "room"
             ? () => { if (openChannel) handleCloseChannel(); setOpenRoom(null); }
             : () => {
+                // 6050q: back on the page a deep link opened leaves the house screen.
+                const entered = enteredHouseRef.current;
+                if (entered && entered.spaceId === selectedSpace.id && (tab === entered.tab || tab === "overview")) {
+                  if (openChannel) handleCloseChannel();
+                  setOpenRoom(null);
+                  enteredHouseRef.current = null;
+                  onBack();
+                  return;
+                }
                 if (tab !== "overview") { setActiveTab("overview"); return; }
                 if (openChannel) handleCloseChannel();
                 setOpenRoom(null);
