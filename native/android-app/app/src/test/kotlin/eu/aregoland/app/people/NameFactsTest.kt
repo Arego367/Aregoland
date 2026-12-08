@@ -75,7 +75,7 @@ class NameFactsTest {
         private const val PEER = "9a9a9a9a9a9a9a9a9a9a9a9a"
         private val FACTS = listOf(
             "nick", "child", "contact", "shared", "chat", "identityName", "alId", "ownDevices",
-            "further", "furtherNick", "furtherAlId", "roster", "learned", "deviceRoster", "screened", "strangersOff",
+            "further", "furtherNick", "furtherAlId", "roster", "learned", "deviceRoster", "screened", "strangersOff", "givenName",
         )
     }
 }

@@ -31,7 +31,8 @@ import org.json.JSONTokener
  *    `learnedName`; `deviceRoster` card 2 `rosters` `find` (without the
  *    web's in-memory proof of attested lists: none is proven here, so only
  *    what the store proves counts — the safe side, 1650);
- *  * `screened` and `strangersOff` the guardian lock's limit and gate.
+ *  * `screened` and `strangersOff` the guardian lock's limit and gate;
+ *  * `givenName` card 4 `family` `givenName` (the contact detail's name, 4477t).
  *  * `further`, `furtherNick`, `furtherAlId` — a further identity of this
  *    device. The web finds one by walking its storage for identity key
  *    records; the native app holds one identity per profile (the first run
@@ -100,6 +101,10 @@ class NameFacts(private val core: AppCore) {
         "roster" -> core.ask(CARD_CIRCLE, "groups", JSONObject().put("q", "rosterName").put("device", id)).orNull()
         "learned" -> (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "learnedName").put("device", id)) as? String)?.let(::parsed)
         "deviceRoster" -> core.ask(CARD_ACCOUNT, "rosters", JSONObject().put("q", "find").put("deviceId", id).put("proven", "{}")).orNull()
+        // `ownChildGivenName(id)`: card 4 `family` `givenName`. The web hands in the children's
+        // alias map from the server's last list (`childAliasMap`); none came here, so the
+        // child's own id only — the safe side.
+        "givenName" -> people("family", JSONObject().put("q", "givenName").put("id", id).put("aliases", "{}"))
         "screened" -> core.ask(
             CARD_ACCOUNT, "guardianLock",
             JSONObject().put("q", "limit").put("what", "screened").put("f", JSONObject().put("child", own.childAccount()).put("level", own.level())),

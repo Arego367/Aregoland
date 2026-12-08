@@ -7,6 +7,9 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -23,7 +26,15 @@ import javax.crypto.SecretKey
  *    key, is answered KeyGone and left byte for byte as it was — never a new
  *    key over an existing store;
  *  * a profile id outside [A-Za-z0-9_-] never reaches the disk.
+ *
+ * Runs in the same Robolectric sandbox as every other test that touches the
+ * core (4477ay): the core keeps ONE set of callbacks per process, the last
+ * class loader's. Run here as plain JUnit, this class loaded the bindings a
+ * second time in the system class loader, and every later signer from the
+ * sandbox was looked up in the wrong handle map — the test JVM aborted.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class CoreHostTest {
 
     @get:Rule

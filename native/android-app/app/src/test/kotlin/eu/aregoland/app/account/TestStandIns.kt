@@ -42,6 +42,14 @@ internal class Fake {
     val selfSets: MutableList<JSONObject> = Collections.synchronizedList(mutableListOf())
     /** What `/fsk/self-set` answers next (status, body); 200 `{}` when empty. */
     val selfSetAnswers = ArrayDeque<Pair<Int, String>>()
+    /** `/contact-ban` bodies (4477aw) and what it answers next; 200 when empty. */
+    val bans: MutableList<JSONObject> = Collections.synchronizedList(mutableListOf())
+    val banAnswers = ArrayDeque<Int>()
+    /** `/sym-pairing/<target>` (4477ba): the path's target with the body, and what it answers next; 202 `{"delivered":true}` when empty. */
+    val pairings: MutableList<Pair<String, JSONObject>> = Collections.synchronizedList(mutableListOf())
+    val pairingAnswers = ArrayDeque<Pair<Int, String>>()
+    /** `/contact-share/<target>` (4477bk): the path's target with the body; 202 `{"delivered":true}`. */
+    val shares: MutableList<Pair<String, JSONObject>> = Collections.synchronizedList(mutableListOf())
     @Volatile var challengeDelayMs = 0L
     val nonce = ByteArray(32) { (it * 7 + 1).toByte() }
 
@@ -92,7 +100,19 @@ internal class Fake {
                 selfSets += JSONObject(body.toString(Charsets.UTF_8))
                 synchronized(selfSetAnswers) { selfSetAnswers.removeFirstOrNull() } ?: (200 to "{}")
             }
-            else -> 404 to "{}"
+            "/contact-ban" -> {
+                bans += JSONObject(body.toString(Charsets.UTF_8))
+                (synchronized(banAnswers) { banAnswers.removeFirstOrNull() } ?: 200) to "{}"
+            }
+            else -> if (path.startsWith("/sym-pairing/")) {
+                pairings += path.removePrefix("/sym-pairing/") to JSONObject(body.toString(Charsets.UTF_8))
+                synchronized(pairingAnswers) { pairingAnswers.removeFirstOrNull() } ?: (202 to """{"delivered":true}""")
+            } else if (path.startsWith("/contact-share/")) {
+                shares += path.removePrefix("/contact-share/") to JSONObject(body.toString(Charsets.UTF_8))
+                202 to """{"delivered":true}"""
+            } else {
+                404 to "{}"
+            }
         }
         val bytes = answer.toByteArray()
         val out = c.getOutputStream()

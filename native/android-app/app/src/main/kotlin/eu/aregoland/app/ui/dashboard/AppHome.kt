@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.dashboard.DashboardTiles
+import eu.aregoland.app.people.PeopleList
+import eu.aregoland.app.ui.people.PeopleHost
 
 /*
  * The app's places after the first run (card 3, cover 4477f): the start page
@@ -20,8 +22,8 @@ import eu.aregoland.app.dashboard.DashboardTiles
  * the app as usual. The stack is kept over a rotation (rememberSaveable).
  *
  * Until a module's screen is native its place shows the placeholder page
- * (designer order 4477i); a later slice puts its screen into [PlaceView]
- * without touching the stack.
+ * (designer order 4477i); a native screen goes into [PlaceView] without
+ * touching the stack — Menschen since 4477s.
  */
 
 /** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`. */
@@ -75,7 +77,7 @@ class PlaceStack(keys: List<String> = emptyList()) {
 }
 
 @Composable
-fun AppHome(model: DashboardTiles) {
+fun AppHome(model: DashboardTiles, people: PeopleList? = null) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val stack = remember { PlaceStack(saved) }
     fun keep() {
@@ -110,13 +112,17 @@ fun AppHome(model: DashboardTiles) {
             onMenu = onMenu,
             onWeather = { open(Place.Weather) },
         )
-        else -> PlaceView(top, onBack = { stack.back(); keep() }, onMenu = onMenu)
+        else -> PlaceView(top, people, onBack = { stack.back(); keep() }, onMenu = onMenu)
     }
 }
 
-/** What stands on a place: today always the placeholder page. */
+/** What stands on a place: Menschen's native screen (4477s), else the placeholder page. */
 @Composable
-private fun PlaceView(place: Place, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+private fun PlaceView(place: Place, people: PeopleList?, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    if (place == Place.Module("menschen") && people != null) {
+        PeopleHost(people, onBack, onMenu)
+        return
+    }
     val page = when (place) {
         is Place.Module -> placeholderFor(place.id)
         is Place.Menu -> placeholderFor(place.entry)

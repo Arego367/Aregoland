@@ -1,6 +1,8 @@
 package eu.aregoland.app
 
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -9,9 +11,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.account.FirstRunState
@@ -20,11 +25,15 @@ import eu.aregoland.app.account.OwnLevel
 import eu.aregoland.app.core.CoreHost
 import eu.aregoland.app.core.CoreSession
 import eu.aregoland.app.dashboard.DashboardTiles
+import eu.aregoland.app.people.ContactBans
+import eu.aregoland.app.people.PairingSend
+import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.system.HardwareKeyStore
 import eu.aregoland.app.ui.onboarding.FirstRun
 import eu.aregoland.app.ui.onboarding.LevelStep
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ServerLine
+import kotlinx.coroutines.delay
 import eu.aregoland.app.system.RootDetector
 import eu.aregoland.app.ui.dashboard.AppHome
 import eu.aregoland.app.ui.start.StartScreen
@@ -72,12 +81,34 @@ class MainActivity : ComponentActivity() {
     private fun AppEntry(core: AppCore, world: CoreHost.World) {
         val firstRun = remember(core) { FirstRunState(core) }
         var done by remember(core) { mutableStateOf(firstRun.onboardingDone()) }
-        if (done) {
-            AppHome(remember(core) { DashboardTiles(core) })
-            return
-        }
         val keys = remember(core) { DeviceKeys(core, world, HardwareKeyStore) }
         val line = remember(core) { ServerLine.open(world.server) }
+        if (done) {
+            val context = LocalContext.current
+            // The server mirror of a block (4477aw): remembered wishes go again a little after start, as the web's.
+            val bans = remember(core) { ContactBans(core, keys, line) }
+            // The pairings back to accepted requests (4477ba): waiting ones go again at the same moments.
+            val pairing = remember(core) { PairingSend(core, keys, line) }
+            LaunchedEffect(bans) {
+                delay(BANS_RETRY_AFTER_START_MS)
+                bans.retryLater()
+                pairing.drainLater()
+            }
+            // ... and whenever the device has a network again (the web's `online` event).
+            DisposableEffect(bans) {
+                val net = context.getSystemService(ConnectivityManager::class.java)
+                val back = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        bans.retryLater()
+                        pairing.drainLater()
+                    }
+                }
+                val watching = runCatching { net?.registerDefaultNetworkCallback(back) }.isSuccess && net != null
+                onDispose { if (watching) runCatching { net?.unregisterNetworkCallback(back) } }
+            }
+            AppHome(remember(core) { DashboardTiles(core) }, remember(core) { PeopleList(core, PeopleList.Texts.of(context), bans, pairing) })
+            return
+        }
         FirstRun(
             state = firstRun,
             createAccount = { OwnAccount(core, keys, line).create("") },
@@ -103,5 +134,8 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val BROWSER_ADDRESS = "https://app.aregoland.eu"
+
+        /** The web's „retry on next start": once, 15 s after boot (identity and network settle). */
+        const val BANS_RETRY_AFTER_START_MS = 15_000L
     }
 }

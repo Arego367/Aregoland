@@ -99,6 +99,13 @@ android {
                 test.outputs.dir(layout.buildDirectory.dir("gallery"))
                 // The core tests load the host build of the core through JNA.
                 coreHostLib?.let { test.systemProperty("jna.library.path", File(it).parent) }
+                // A native abort (a uniffi panic, exit 134) kills the test JVM without a report:
+                // the log then names the test that was running and the core's backtrace (4477ay).
+                test.environment("RUST_BACKTRACE", "1")
+                test.testLogging {
+                    events("started", "failed")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                }
             }
         }
     }

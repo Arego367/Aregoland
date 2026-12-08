@@ -101,7 +101,8 @@ class DashboardTiles(private val core: AppCore) {
      */
     internal fun listenerFor(onChange: () -> Unit): ChangeListener = object : ChangeListener {
         override fun changed(card: UByte) {
-            if (card in WATCHED) onChange()
+            // Nothing may leave a callback the core calls: a Throwable crossing back into Rust aborts the process (4477ay).
+            if (card in WATCHED) runCatching { onChange() }
         }
     }
 

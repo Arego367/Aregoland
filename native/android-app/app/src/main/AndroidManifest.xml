@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The native Android app (cover sheet 4075, card 0 App Module.md 0.135). Until
      the app runs on the core (cover 4076) its one screen is the building-block
-     gallery. No permission yet: each comes with the module that needs it. -->
+     gallery. Each permission comes with the module that needs it. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The server line through the core (sign-in's registration 4476y, the
+         block's server mirror 4477aw): without it every request fails on a device. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Back online: remembered block mirrors go again (4477aw, the web's `online` event). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="false"

@@ -31,6 +31,12 @@ class OwnFacts(private val core: AppCore) {
         return core.ask(CARD_ACCOUNT, "guardianLock", q) == true
     }
 
+    /** `isChildLocked()`: card 2 `guardianLock` `limit` `locked` over [childAccount] and [level]. */
+    fun childLocked(): Boolean = core.ask(
+        CARD_ACCOUNT, "guardianLock",
+        JSONObject().put("q", "limit").put("what", "locked").put("f", JSONObject().put("child", childAccount()).put("level", level())),
+    ) == true
+
     /** One of child-lock.ts's gates (`gate(name)`). */
     fun gate(name: String): Any? =
         core.ask(CARD_ACCOUNT, "guardianLock", JSONObject().put("q", "gate").put("gate", name).put("child", childAccount()).put("self", selfDetermined()))

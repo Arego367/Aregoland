@@ -1,0 +1,111 @@
+package eu.aregoland.app.people
+
+import org.json.JSONObject
+
+/*
+ * One row of the native Menschen list as the web's MenschenScreen draws it
+ * (card 4 4.2, cover 4477s): which marker the row carries, its counters and
+ * its activity line, read off the core's entry (`MenschenEntry`). The order
+ * of the markers is the screen's (343a request, 343b recommendation, 864
+ * share, 1201 unseen, 1146b unknown); plain rules, so the JVM tests check
+ * them without a screen.
+ */
+
+/** The row's tone: its 4 dp stripe, its ground and the word at the name. */
+enum class RowMark { REQUEST, SHARE, PENDING_SHARE, UNSEEN, UNKNOWN, NONE }
+
+/** The line under the name. */
+sealed interface Activity {
+    val at: Long
+
+    data class Message(override val at: Long, val preview: String) : Activity
+
+    data class Call(override val at: Long, val video: Boolean, val missed: Boolean, val seconds: Long?) : Activity
+}
+
+data class PeopleRow(
+    val id: String,
+    val room: Boolean,
+    val name: String,
+    val initials: String,
+    /** The stored picture (a data address), or null for the initials circle. */
+    val avatar: String?,
+    val mark: RowMark,
+    val unread: Int,
+    val missedCalls: Int,
+    val activity: Activity?,
+    /** A guardian's request for their child (2049) — its own dialog, not the contact detail. */
+    val bitte: Boolean = false,
+) {
+    /**
+     * The avatar opens the contact detail (4.23, the web's avatar click): a
+     * person row that is not a request, a share or a guardian request — those
+     * open their own dialogs.
+     */
+    val opensDetail: Boolean
+        get() = !room && !bitte && (mark == RowMark.NONE || mark == RowMark.UNSEEN || mark == RowMark.UNKNOWN)
+
+    /** An incoming contact request: avatar and row open its answer dialog (4.28, 343a). */
+    val opensRequest: Boolean
+        get() = !room && !bitte && mark == RowMark.REQUEST
+
+    /** Whether a tap on this row's avatar opens anything yet. */
+    val opens: Boolean
+        get() = opensDetail || opensRequest
+
+    companion object {
+        /** A row from the core's entry; [contacts] are my contacts' device ids (the unknown marker). */
+        fun of(e: JSONObject, contacts: Set<String>): PeopleRow {
+            val id = e.optString("id")
+            val room = e.optString("kind") == "room"
+            val name = e.optString("name")
+            val request = e.optBoolean("contactRequest")
+            val share = !request && e.optBoolean("contactShare")
+            val pending = !request && !share && e.optBoolean("pendingShare")
+            val bitte = e.optBoolean("guardianBitte")
+            val unread = e.optInt("unreadCount")
+            val missed = e.optInt("missedCallCount")
+            val unknown = !request && !share && !pending && !bitte && !room && id !in contacts
+            val mark = when {
+                request -> RowMark.REQUEST
+                share -> RowMark.SHARE
+                pending -> RowMark.PENDING_SHARE
+                unread > 0 || missed > 0 -> RowMark.UNSEEN
+                unknown -> RowMark.UNKNOWN
+                else -> RowMark.NONE
+            }
+            return PeopleRow(
+                id = id,
+                room = room,
+                name = name,
+                initials = initials(name),
+                avatar = e.optString("avatar").ifEmpty { null },
+                mark = mark,
+                unread = unread,
+                missedCalls = missed,
+                activity = e.optJSONObject("lastActivity")?.let(::activityOf),
+                bitte = bitte,
+            )
+        }
+
+        private fun activityOf(a: JSONObject): Activity {
+            val at = a.optLong("timestamp")
+            return if (a.optString("type") == "call") {
+                Activity.Call(at, a.optString("callKind") == "video", a.optBoolean("missed"), a.optLong("callDuration").takeIf { a.has("callDuration") && !a.isNull("callDuration") })
+            } else {
+                Activity.Message(at, a.optString("preview"))
+            }
+        }
+
+        /** `getInitials` (MenschenScreen): the first letters of the first two words, else the first two letters. */
+        fun initials(name: String): String {
+            val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val first = parts.getOrNull(0)?.firstCodePointText() ?: ""
+            val second = parts.getOrNull(1)?.firstCodePointText()
+                ?: parts.getOrNull(0)?.drop(first.length)?.firstCodePointText() ?: ""
+            return (first + second).uppercase()
+        }
+
+        private fun String.firstCodePointText(): String? = if (isEmpty()) null else String(Character.toChars(codePointAt(0)))
+    }
+}

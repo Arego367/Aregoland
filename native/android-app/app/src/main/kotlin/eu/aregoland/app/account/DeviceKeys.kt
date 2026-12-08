@@ -127,9 +127,12 @@ class DeviceKeys(
         return object : RequestSigner {
             override fun sign(canonical: String): String? {
                 if (alias.isNullOrEmpty()) return null
+                // Nothing may leave a callback the core calls: a Throwable crossing
+                // back into Rust aborts the whole process (uniffi, 4477ay) — no
+                // signature is a refused request, never a crash.
                 return try {
                     KeyMath.derToRaw(keys.signDer(alias, canonical.toByteArray(Charsets.UTF_8)))?.let(KeyMath::b64)
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                     null
                 }
             }
