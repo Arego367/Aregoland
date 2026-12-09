@@ -26351,6 +26351,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.key-rotation-card",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diagnostics",
             "st": "reihe"
           },
@@ -27508,6 +27512,10 @@
           },
           {
             "id": "connection.mesh-pieces",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.key-rotation-card",
             "st": "reihe"
           },
           {
@@ -28708,6 +28716,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.key-rotation-card",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diagnostics",
             "st": "reihe"
           },
@@ -29867,6 +29879,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.key-rotation-card",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diagnostics",
             "st": "reihe"
           },
@@ -31009,6 +31025,10 @@
           },
           {
             "id": "connection.mesh-pieces",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.key-rotation-card",
             "st": "reihe"
           },
           {
@@ -31690,6 +31710,7 @@
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
+          "connection.key-rotation-card",
           "connection.diagnostics",
           "connection.call-diagnostics",
           "connection.help-requests",
@@ -31918,6 +31939,7 @@
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
+          "connection.key-rotation-card",
           "connection.diagnostics",
           "connection.call-diagnostics",
           "connection.help-requests",
@@ -32146,6 +32168,7 @@
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
+          "connection.key-rotation-card",
           "connection.diagnostics",
           "connection.call-diagnostics",
           "connection.help-requests",
@@ -32389,6 +32412,7 @@
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
+          "connection.key-rotation-card",
           "connection.diagnostics",
           "connection.call-diagnostics",
           "connection.help-requests",
@@ -32645,6 +32669,7 @@
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
+          "connection.key-rotation-card",
           "connection.diagnostics",
           "connection.call-diagnostics",
           "connection.help-requests",
@@ -34816,6 +34841,20 @@
         "join",
         "refuse",
         "drop"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.key-rotation-card",
+      "needs": [],
+      "sections": [
+        "2.7.11"
+      ],
+      "steps": [
+        "prune",
+        "lines",
+        "open",
+        "empty"
       ]
     },
     {
