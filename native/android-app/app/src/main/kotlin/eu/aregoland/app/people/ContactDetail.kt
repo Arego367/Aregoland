@@ -29,7 +29,9 @@ import java.util.TimeZone
  *    succession (card 2 `lineage` `ambiguous`, 1843r) — then only the paired
  *    device is reachable, and the detail says so;
  *  * my own notes about them (card 4 `notes` `get`/`save`: nickname, phone,
- *    e-mail, address, birthday, note — they never leave the device);
+ *    e-mail, address, birthday, note — they never leave the device), beside
+ *    what the contact shares for them in his profile (6053, the „Über …"
+ *    card: nickname, phone, e-mail, address, whole birthday; own entry wins);
  *  * whether „Blockieren" stands (4477bh): only for a real device's contact
  *    (card 4 `small` `isDeviceId`) that is not blocked yet (`blocked` `has`),
  *    and the block itself ([ContactBlock], mirrored to the server by [bans]);
@@ -74,6 +76,10 @@ class ContactDetail(
         val tabs: List<OwnTab>,
         val keyAmbiguous: Boolean,
         val notes: Map<String, String>,
+        /** What the contact shares for the „Über …" card (6053): nickname, phone, email, address, birthday as TT.MM.JJJJ. */
+        val theirs: Map<String, String> = emptyMap(),
+        /** The „Über …" card's name: the contact's shared first name, else [name] (6053). */
+        val aboutName: String = name,
         /** „Blockieren" stands: a real device's contact, not blocked yet. */
         val blockable: Boolean = false,
         /** „Kontakt entfernen" stands: a real device's contact. */
@@ -104,6 +110,8 @@ class ContactDetail(
             tabs = ownTabs(id),
             keyAmbiguous = keyAmbiguous(stored),
             notes = notes(id),
+            theirs = sharedAbout(shared),
+            aboutName = shared?.optString("firstName")?.trim()?.ifEmpty { null } ?: name,
             blockable = device && !blocks.isBlocked(id),
             removable = device,
             shareTargets = if (stored != null && pairing != null && !OwnFacts(core).childLocked()) shareTargets(id, unknown) else emptyList(),
@@ -221,6 +229,22 @@ class ContactDetail(
         return NOTE_FIELDS.mapNotNull { k -> (note.opt(k) as? String)?.let { k to it } }.toMap()
     }
 
+    /**
+     * 6053 `sharedAboutValue`: the contact's own values the „Über …" card fills
+     * from — trimmed text for nickname, phone, e-mail and address; the birthday
+     * only as a whole date („TT.MM.JJJJ"), a date without its year fills nothing.
+     */
+    internal fun sharedAbout(shared: JSONObject?): Map<String, String> {
+        if (shared == null) return emptyMap()
+        val out = ABOUT_TEXT_FIELDS.mapNotNull { k -> (shared.opt(k) as? String)?.trim()?.ifEmpty { null }?.let { k to it } }.toMap(LinkedHashMap())
+        val b = shared.optJSONObject("birthday")
+        val y = (b?.opt("year") as? Number)?.toInt() ?: 0
+        val m = (b?.opt("month") as? Number)?.toInt() ?: 0
+        val d = (b?.opt("day") as? Number)?.toInt() ?: 0
+        if (y > 0 && m > 0 && d > 0) out["birthday"] = "%02d.%02d.%04d".format(java.util.Locale.ROOT, d, m, y)
+        return out
+    }
+
     /** The shared profile as stored; a broken store reads as none (the web's JSON.parse in a try). */
     private fun sharedProfile(id: String): JSONObject? =
         core.local(NameFacts.SHARED_PROFILES)
@@ -280,6 +304,8 @@ class ContactDetail(
 
     companion object {
         /** The own note's fields, in the detail's order (4.22). */
+        /** 6053: the shared profile's plain text fields the „Über …" card fills from. */
+        val ABOUT_TEXT_FIELDS = listOf("nickname", "phone", "email", "address")
         val NOTE_FIELDS = listOf("nickname", "phone", "email", "address", "birthday", "note")
 
         /** A child below this FSK level is locked: its contacts are the guardian's to insert, not to recommend to (437i, 464). */

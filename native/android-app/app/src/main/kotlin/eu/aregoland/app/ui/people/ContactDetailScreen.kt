@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -87,10 +88,11 @@ import org.json.JSONObject
  * read-only card with the badge „vom Kontakt", the name, the shared status or
  * „Kein Status geteilt" —, the category badges (0.1.39), the AL-ID with its
  * copy button, the notice when only the paired device is reachable (1843r,
- * 0.1.13 warning card in a live region), and „Deine Notizen" — the 0.1.37
- * fields (nickname, phone, e-mail, address, birthday typed as TT.MM.JJJJ,
- * note) in the pink-tinted section with „nur für dich". Every value is
- * [ContactDetail]'s, i.e. the core's; a note is saved as it is typed.
+ * 0.1.13 warning card in a live region), and „Über <Vorname>" (6053) — the
+ * 0.1.37 fields (nickname, phone, e-mail, address, birthday typed as
+ * TT.MM.JJJJ, note) filled from what the contact shares, my own entry winning,
+ * „von dir geändert · Zurücksetzen" under a changed one. Every value is
+ * [ContactDetail]'s, i.e. the core's; an own entry is saved as it is typed.
  *
  * „Blockieren" (4477bh) stands under the notes for a real device's contact
  * that is not blocked yet — the web's warning-toned full-width button, no
@@ -149,7 +151,10 @@ fun ContactDetailHost(detail: ContactDetail, id: String, row: JSONObject?, subsc
     ContactDetailScreen(
         shown,
         onBack,
-        onNote = { field, value -> detail.saveNote(id, field, value) },
+        onNote = { field, value ->
+            detail.saveNote(id, field, value)
+            tick++
+        },
         onBlock = {
             scope.launch {
                 withContext(Dispatchers.Default) { detail.block(id) }
@@ -263,7 +268,7 @@ fun ContactDetailScreen(
             if (shown.tabs.any { it.inside }) TabBadges(shown.tabs.filter { it.inside })
             shown.alId?.let { AlIdBlock(it) }
             KeyNotice(shown)
-            NotesSection(shown, onNote)
+            AboutSection(shown, onNote)
             TabsSection(shown.tabs, tabsOpen, onOpen = { tabsOpen = !tabsOpen }, onToggle = onToggleTab)
             if (shown.shareTargets.isNotEmpty()) ShareButton { share = ShareState(open = true) }
             if (shown.removable || shown.blockable || shown.reportable) {
@@ -704,46 +709,58 @@ private fun BlockButton(onBlock: () -> Unit) {
     }
 }
 
-/** „Deine Notizen": purely local, only for the viewer (4.22). */
+/**
+ * 6053 (Aras Q1472) „Über <Vorname>": nickname, phone, e-mail, address and
+ * birthday fill from what the contact shares; what I type is my own entry
+ * (purely local, card 4 `notes`) and wins, „Zurücksetzen" drops it. The own
+ * note stays purely local (4.22/4.23).
+ */
 @Composable
-private fun NotesSection(shown: ContactDetail.Shown, onNote: (String, String) -> Unit) {
+private fun AboutSection(shown: ContactDetail.Shown, onNote: (String, String) -> Unit) {
     val c = Aregoland.colors
-    val section = label(R.string.contactDetail__notesSectionLabel)
-    Column(
-        Modifier.fillMaxWidth().background(c.iconPinkSoft, RoundedCornerShape(16.dp)).border(1.dp, c.iconPink.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
-            .padding(16.dp).semantics { contentDescription = section },
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Glyph(R.drawable.ic_pencil, contentDescription = null, tint = c.iconPink, size = 14.dp)
-                Text(
-                    label(R.string.contactDetail__yourNotes).uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = c.iconPink,
-                    modifier = Modifier.semantics { heading() },
-                )
+    val title = label(R.string.contactDetail__aboutTitle, shown.aboutName)
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = title }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            title.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = c.textMuted,
+            modifier = Modifier.padding(horizontal = 8.dp).semantics { heading() },
+        )
+        Column(
+            Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(16.dp)).border(1.dp, c.line, RoundedCornerShape(16.dp)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                label(R.string.contactDetail__aboutIntro, shown.aboutName),
+                style = MaterialTheme.typography.labelMedium,
+                color = c.textMuted,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            val mask = listOf(R.string.common__dateMaskDay, R.string.common__dateMaskMonth, R.string.common__dateMaskYear).map { label(it) }.joinToString(".")
+            AboutField(shown, "nickname", R.drawable.ic_user, R.string.contactDetail__nickname, label(R.string.contactDetail__addNickname), onNote = onNote)
+            AboutField(shown, "phone", R.drawable.ic_phone, R.string.contactDetail__phone, label(R.string.contactDetail__addPhone), KeyboardType.Phone, onNote = onNote)
+            AboutField(shown, "email", R.drawable.ic_mail, R.string.contactDetail__email, label(R.string.contactDetail__addEmail), KeyboardType.Email, onNote = onNote)
+            AboutField(shown, "address", R.drawable.ic_map_pin, R.string.contactDetail__address, label(R.string.contactDetail__addAddress), onNote = onNote)
+            AboutField(shown, "birthday", R.drawable.ic_calendar, R.string.contactDetail__birthday, mask, KeyboardType.Number, onNote = onNote)
+            AboutField(shown, "note", R.drawable.ic_pencil, R.string.contactDetail__note, label(R.string.contactDetail__addNote), lines = 3, onNote = onNote)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
+                Glyph(R.drawable.ic_lock, contentDescription = null, tint = c.iconPink, size = 12.dp)
+                Text(label(R.string.contactDetail__noteHint), style = MaterialTheme.typography.labelSmall, color = c.iconPink)
             }
-            Pill(R.drawable.ic_lock, label(R.string.contactDetail__onlyForYou), c.iconPink, c.background)
-        }
-        val mask = listOf(R.string.common__dateMaskDay, R.string.common__dateMaskMonth, R.string.common__dateMaskYear).map { label(it) }.joinToString(".")
-        NoteField(shown, "nickname", R.drawable.ic_user, R.string.contactDetail__nickname, label(R.string.contactDetail__addNickname), onNote = onNote)
-        NoteField(shown, "phone", R.drawable.ic_phone, R.string.contactDetail__phone, label(R.string.contactDetail__addPhone), KeyboardType.Phone, onNote = onNote)
-        NoteField(shown, "email", R.drawable.ic_mail, R.string.contactDetail__email, label(R.string.contactDetail__addEmail), KeyboardType.Email, onNote = onNote)
-        NoteField(shown, "address", R.drawable.ic_map_pin, R.string.contactDetail__address, label(R.string.contactDetail__addAddress), onNote = onNote)
-        NoteField(shown, "birthday", R.drawable.ic_calendar, R.string.contactDetail__birthday, mask, KeyboardType.Number, onNote = onNote)
-        NoteField(shown, "note", R.drawable.ic_pencil, R.string.contactDetail__note, label(R.string.contactDetail__addNote), lines = 3, onNote = onNote)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Glyph(R.drawable.ic_lock, contentDescription = null, tint = c.iconPink, size = 12.dp)
-            Text(label(R.string.contactDetail__noteHint), style = MaterialTheme.typography.labelSmall, color = c.iconPink)
         }
     }
 }
 
-/** One own-note field; the text is kept while typing and saved with every change. */
+/**
+ * One field of the „Über …" card: my own entry wins, an empty own entry shows
+ * the contact's value. While the field has the focus the typed text stays as
+ * typed (emptying it does not snap back to his value); on leaving it shows
+ * what is stored. Under a field whose own entry differs from his value:
+ * „von dir geändert · Zurücksetzen".
+ */
 @Composable
-private fun NoteField(
+private fun AboutField(
     shown: ContactDetail.Shown,
     field: String,
     glyph: Int,
@@ -753,22 +770,51 @@ private fun NoteField(
     lines: Int = 1,
     onNote: (String, String) -> Unit,
 ) {
-    var text by rememberSaveable(shown.id, field) { mutableStateOf(shown.notes[field] ?: "") }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Glyph(glyph, contentDescription = null, tint = Aregoland.colors.iconPink, size = 18.dp)
-        OutlinedTextField(
-            value = text,
-            onValueChange = {
-                text = it
-                onNote(field, it)
-            },
-            label = { Text(label(title)) },
-            placeholder = { Text(hint) },
-            singleLine = lines == 1,
-            minLines = lines,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-            modifier = Modifier.weight(1f),
-        )
+    val c = Aregoland.colors
+    val own = shown.notes[field]?.trim().orEmpty()
+    val theirs = shown.theirs[field].orEmpty()
+    val stored = own.ifEmpty { theirs }
+    var text by rememberSaveable(shown.id, field) { mutableStateOf(stored) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(stored, focused) { if (!focused) text = stored }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Glyph(glyph, contentDescription = null, tint = c.iconPink, size = 18.dp)
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    onNote(field, it)
+                },
+                label = { Text(label(title)) },
+                placeholder = { Text(hint) },
+                singleLine = lines == 1,
+                minLines = lines,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+            )
+        }
+        if (own.isNotEmpty() && theirs.isNotEmpty() && own != theirs) {
+            Row(
+                Modifier.padding(start = 30.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Glyph(R.drawable.ic_pencil, contentDescription = null, tint = c.iconPink, size = 12.dp)
+                Text(label(R.string.contactDetail__changedByYou) + " ·", style = MaterialTheme.typography.labelSmall, color = c.iconPink)
+                Row(
+                    Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) {
+                        onNote(field, "")
+                        text = theirs
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Glyph(R.drawable.ic_rotate_ccw, contentDescription = null, tint = c.accent, size = 12.dp)
+                    Text(label(R.string.contactDetail__resetField), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = c.accent)
+                }
+            }
+        }
     }
 }
 
