@@ -29,6 +29,7 @@ import { hkdfSync } from 'node:crypto';
 import { cut, drive } from '../../../tests/harness/source-reader.mjs';
 import { hex, installEnv, pattern, sha256hex } from './env';
 import { actCard, queryCard, CoreCard } from '../../../src/app/lib/core/app-core';
+import { frameAdmit, receiptPlan } from '../../../src/app/lib/device-sync-receive';
 
 const SYNC = 'src/app/lib/device-sync.ts';
 const MESH = 'src/app/lib/device-sync-mesh.ts';
@@ -79,6 +80,9 @@ function load() {
     // account card (part `sync`); the manager's methods ask it.
     syncAsk: (q: Record<string, unknown>) => queryCard(CoreCard.Account, { sync: q }),
     syncAct: (a: Record<string, unknown>) => actCard(CoreCard.Account, { sync: a }),
+    // 5985e: the frame's admission and the receipt's form (`device-sync-receive.ts`).
+    frameAdmit,
+    receiptPlan,
   };
   const fnOf = (path: string, name: string): Fn => {
     const c = cut(path, name);
@@ -90,7 +94,7 @@ function load() {
   const setKeys = (eudi: string, secret: string) =>
     (scope.syncAct as (a: object) => { channelId: string })({ op: 'keys', eudi, secret });
   const methods: Record<string, Fn> = {};
-  for (const m of ['encodeEnvelope', 'sendAck', 'handleIncomingFrame', 'openEnvelope', 'seenOf', 'rememberSeen', 'isSealedPeer', 'noteSealedPeer']) {
+  for (const m of ['encodeEnvelope', 'sendAck', 'handleIncomingFrame', 'openEnvelope', 'rememberSeen', 'noteSealedPeer']) {
     methods[m] = fnOf(SYNC, m);
   }
   // The mesh's pair room has its own `base64UrlNoPad` (same text, own module).

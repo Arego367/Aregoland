@@ -49,6 +49,10 @@
 //! * the start caps of a freshly paired device (5985d, over
 //!   `transport::sync::initial`): the first-snapshot marker's text, the 40
 //!   asks per meeting phase, the start retry (2 s, 12 times, pairing only);
+//! * what one frame from the line is and whether it is taken, and the
+//!   receipt's form (5985e, over `transport::sync::receive`): the rotation
+//!   handshake, the sealed receipt (S17), the clear one with the downgrade
+//!   guard, a repeat and its receipt, an envelope to open;
 //! * the proven decrypt failures `aregoland_device_sync_broken` (662p):
 //!   three in a row without a success, then the failure is stored; a stored
 //!   one only touches `lastAt` once a minute; a readable envelope heals it;
@@ -82,6 +86,7 @@ use crate::transport::sync::history::{drop_peer_seq, peer_seq_of, raise_peer_seq
 use crate::transport::sync::incoming::{self, Outcome};
 use crate::transport::sync::initial;
 use crate::transport::sync::pace;
+use crate::transport::sync::receive;
 use crate::transport::sync::wake;
 use crate::viewmodel::{Context, CoreError};
 
@@ -216,6 +221,12 @@ pub enum Query {
     InitialMarked { text: Option<String> },
     /// 5985d: the marker's text as the pairing flow stores it.
     InitialMark,
+    /// 5985e (`transport::sync::receive`): what one frame from the line's
+    /// peer is and whether it is taken; the replay memory and the sealed
+    /// peers are read here. `inflight`: the ids being opened now.
+    FrameAdmit { raw: String, from: String, own: Option<String>, has_key: bool, inflight: Vec<String> },
+    /// 5985e: the receipt's form for `ob`.
+    ReceiptPlan { own: Option<String>, line: bool, ob: String, sealed: bool, has_key: bool },
     /// 4928e, `buildFullState` / the full `exportChangesSince`: per pot (in
     /// the platform's order, `{pot, ids, home}`) which entries go — `keep` (positions),
     /// `changedAt` (`[[id, at]]` in their order), `origins` (one per kept
@@ -458,6 +469,20 @@ impl Query {
             "startRetry" => Query::StartRetry { pairing: m.bool("pairing")?, armed: m.bool("armed")?, count: m.number("count")? },
             "initialMarked" => Query::InitialMarked { text: m.opt_string("text")? },
             "initialMark" => Query::InitialMark,
+            "frameAdmit" => Query::FrameAdmit {
+                raw: m.string("raw")?,
+                from: m.string("from")?,
+                own: m.opt_string("own")?,
+                has_key: m.bool("hasKey")?,
+                inflight: m.strings("inflight")?,
+            },
+            "receiptPlan" => Query::ReceiptPlan {
+                own: m.opt_string("own")?,
+                line: m.bool("line")?,
+                ob: m.string("ob")?,
+                sealed: m.bool("sealed")?,
+                has_key: m.bool("hasKey")?,
+            },
             "healDrop" => Query::HealDrop { text: m.string("text")?, peer: m.string("peer")?, now: m.number("now")? },
             other => return Err(format!("sync question: unknown variant `{other}`")),
         };
@@ -758,6 +783,17 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::StartRetry { pairing, armed, count } => initial::start_retry(pairing, armed, count).map_or(Value::Null, num_value),
         Query::InitialMarked { text } => json!(initial::marked(text.as_deref())),
         Query::InitialMark => json!(initial::MARK),
+        Query::FrameAdmit { raw, from, own, has_key, inflight } => receive::admit(
+            &raw,
+            &from,
+            own.as_deref(),
+            has_key,
+            &inflight,
+            |id| sync.with_seen(cx, |s| s.get(id).map(|e| (e.ob.clone(), e.sealed))),
+            |peer| sync.with_sealed(cx, |s| s.has(peer)),
+        )
+        .to_value(),
+        Query::ReceiptPlan { own, line, ob, sealed, has_key } => receive::receipt_plan(own.as_deref(), line, &ob, sealed, has_key),
         Query::HealDrop { text, peer, now } => {
             let (text, save) = wake::heal_drop(&text, &peer, now);
             json!({ "healText": text, "save": save })

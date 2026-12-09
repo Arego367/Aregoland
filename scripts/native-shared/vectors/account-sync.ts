@@ -161,6 +161,7 @@ export async function build() {
     const DS = await import('../../../src/app/lib/device-sync');
     const token = await import('../../../src/app/auth/session-token');
     const TB = await import('../../../src/app/lib/device-sync-tombstones');
+    const core = await import('../../../src/app/lib/core/app-core');
     localStorage.clear();
     localStorage.setItem('aregoland_identity', JSON.stringify({ deviceId: ME, displayName: 'Ada', publicKeyJwk: { kty: 'EC' }, createdAt: '2026-01-01T00:00:00.000Z' }));
     localStorage.setItem('aregoland_eudi_hash', 'e'.repeat(64));
@@ -170,9 +171,12 @@ export async function build() {
     let m: M = DS.getDeviceSync() as unknown as M;
     const fresh = () => { m = new Ctor(); m.ownDeviceId = ME; };
     fresh();
-    // The manager's look-up: `seenMap().get` before 3996b, `seenOf` (the core's) since.
+    // The manager's look-up: `seenMap().get` before 3996b, `seenOf` (the core's)
+    // since; from 5985e the manager no longer reads the memory itself (the core's
+    // `frameAdmit` does), so the same core question is asked here directly.
     const seenOf = (id: string) => {
       if (typeof m.seenOf === 'function') return m.seenOf(id);
+      if (m.seenMap === undefined) return core.queryCard(core.CoreCard.Account, { sync: { q: 'seen', id } });
       const e = (m.seenMap as () => Map<string, unknown>).call(m).get(id);
       return e === undefined ? null : e;
     };
@@ -201,7 +205,8 @@ export async function build() {
           case 'remember': m.rememberSeen(step.id, step.ob, step.sealed); break;
           case 'many': for (let i = 0; i < (step.count as number); i++) m.rememberSeen(`m${i}`, i % 2 ? null : `m${i}`, i % 3 === 0); break;
           case 'flushSeen': m.flushSeen(); break;
-          case 'sealed': ret = m.isSealedPeer(step.id); break;
+          // 5985e: the manager no longer asks this itself (the core's `frameAdmit` does).
+          case 'sealed': ret = typeof m.isSealedPeer === 'function' ? m.isSealedPeer(step.id) : core.queryCard(core.CoreCard.Account, { sync: { q: 'sealedPeer', id: step.id } }); break;
           case 'noteSealed': m.noteSealedPeer(step.id); break;
           case 'manySealed': for (let i = 0; i < (step.count as number); i++) m.noteSealedPeer(`p${i}`); break;
           case 'fail': m.noteDecryptFailure(step.id); break;

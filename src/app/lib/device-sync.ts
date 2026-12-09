@@ -56,6 +56,7 @@ import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { wakePlan, healDrop } from "@/app/lib/device-sync-wake";
 import { paceMay, healTickMs } from "@/app/lib/device-sync-pace";
 import { initialMayAsk, startRetryDelay, initialMarked, initialMark } from "@/app/lib/device-sync-start";
+import { frameAdmit, receiptPlan } from "@/app/lib/device-sync-receive";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 
@@ -232,32 +233,10 @@ interface WireEnvelope {
   ob?: string;
 }
 
-/**
- * 483g: Inhaltslose Empfangs-Bestätigung. Trägt NUR die opake Outbox-Ack-ID
- * (eine UUID, kein Inhalt) — der Sender ordnet sie seinem Outbox-Eintrag zu und
- * löscht ihn. `sender` dient nur dazu, das eigene Echo zu ignorieren.
- *
- * 2943: This clear form is still SENT for envelopes of older senders (they
- * carry no `_bind` and only understand this form), but never honoured on
- * receipt any more — anyone on the line could forge it and delete outbox
- * entries that were never delivered. Receipts that count are {@link WireAckSealed}.
- */
-interface WireAck {
-  _dsack: string;
-  sender: string;
-}
-
-/**
- * 2943: Sealed receipt — `{ ob, from, to }` under the sync key (AES-GCM). Only
- * a holder of the key can make it, and it names the receiving device, so it
- * cannot be replayed towards another sibling.
- */
-interface WireAckSealed {
-  _dsack2: 1;
-  sender: string;
-  iv: string;
-  ciphertext: string;
-}
+// 483g/2943: the receipts — the clear `{_dsack, sender}` (still sent to
+// senders from before 2943, honoured only from a peer never seen sealed) and
+// the sealed `{_dsack2: 1, sender, iv, ciphertext}` — are read and built by
+// `device-sync-receive.ts` and the core.
 
 // 3996b: the sync's records beside the outbox — the known devices, the replay
 // memory, the sealed-receipt peers, the proven decrypt failures — and their
@@ -298,9 +277,6 @@ export function loadOwnLinkedDeviceIds(): string[] {
 // (the outbox has no age limit, so neither has this); the oldest entries go
 // first. Written with a short delay, so a burst of envelopes costs one write —
 // and the handlers' own writes land before the id counts as handled.
-
-/** One opened envelope: the `ob` it was bound to, the receipt form, when. */
-interface SeenEntry { ob: string | null; sealed: boolean; at: number }
 
 const SEEN_PERSIST_DELAY_MS = 1_500;
 const SEEN_KEY = localKey("aregoland_device_sync_seen", {
@@ -1268,10 +1244,6 @@ class DeviceSyncManager {
 
   // ── 2943: replay memory, sealed-receipt peers, recent sends ──────────────
 
-  private seenOf(id: string): SeenEntry | null {
-    return syncAsk<SeenEntry | null>({ q: "seen", id });
-  }
-
   private rememberSeen(id: string, ob: string | null, sealed: boolean): void {
     // The core: re-insert = newest, 2,000 at most.
     syncAct({ op: "remember", id, ob: ob ?? undefined, sealed });
@@ -1282,10 +1254,6 @@ class DeviceSyncManager {
   private flushSeen(): void {
     if (this.seenSaveTimer) { clearTimeout(this.seenSaveTimer); this.seenSaveTimer = null; }
     syncAct({ op: "flushSeen" });
-  }
-
-  private isSealedPeer(peerId: string): boolean {
-    return syncAsk<boolean>({ q: "sealedPeer", id: peerId });
   }
 
   private noteSealedPeer(peerId: string): void {
@@ -1311,16 +1279,17 @@ class DeviceSyncManager {
   // 2943: `sealed` = the envelope carried a binding, so its sender understands
   // the sealed receipt; older senders get the clear form they can read.
   private sendAck(ob: string, toPeer: string, sealed = true): void {
-    if (!this.ownDeviceId || !this.mesh) return;
     // 3642l: a receipt that cannot leave is said, not dropped in silence — the
     // sender resends at the next meeting, and the line says why it had to.
     const unsent = (why: string) => logDiag("sync", "receipt not sent", `${why} → ${diagShortId(toPeer)}`);
-    if (!sealed) {
-      const ack: WireAck = { _dsack: ob, sender: this.ownDeviceId };
-      if (!this.mesh.sendTo(toPeer, JSON.stringify(ack))) unsent("no line");
+    // 5985e: which form, or none, is `device-sync-receive.ts`.
+    const plan = receiptPlan(this.ownDeviceId, !!this.mesh, ob, sealed, this.hasKey);
+    if (plan.how === "none" || !this.mesh) return;
+    if (plan.how === "unsent") { unsent(plan.why); return; }
+    if (plan.how === "clear") {
+      if (!this.mesh.sendTo(toPeer, plan.wire)) unsent("no line");
       return;
     }
-    if (!this.hasKey) { unsent("no sync key"); return; }
     // 3996e: the core seals `{_ack:{ob, from, to}}` and builds the wire.
     let ack: string | null;
     try { ack = syncAsk<string | null>({ q: "ack", own: this.ownDeviceId, to: toPeer, ob, iv: drawIv() }); } catch { ack = null; }
@@ -1334,74 +1303,44 @@ class DeviceSyncManager {
    * WS-Relay — nur die Leitung darunter ist jetzt direkt Gerät-zu-Gerät.
    */
   private async handleIncomingFrame(raw: string, fromPeer: string): Promise<void> {
-    let parsed: any;
-    try { parsed = JSON.parse(raw); } catch { return; }
-    if (!parsed || typeof parsed !== 'object') return;
-    // 685: Konto-Geheimnis-Rotations-Handschlag (offer/request/deliver/ack) —
-    // reist bewusst NICHT sync-verschlüsselt (das Geheimnis selbst steckt in
-    // einem ECDH-Einmal-Umschlag, alles andere ist signiert). Eigenes Modul.
-    if (typeof parsed._dsrot === 'string') {
-      void handleRotationFrame(parsed, fromPeer, (pid, msg) => this.mesh?.sendTo(pid, msg));
-      return;
-    }
-    // 483g: Empfangs-Bestätigung eines anderen Geräts → Outbox-Eintrag löschen.
-    // 2943: only the sealed receipt counts. The clear `_dsack` could be made by
-    // anyone on the line (relay/MITM) and deleted entries never delivered.
-    if (parsed._dsack2 === 1) {
-      const ack = parsed as WireAckSealed;
-      if (ack.sender === this.ownDeviceId) return;
-      // 1530 (S17): Wer quittiert, steht auf der Leitung — nicht im Paket. Ein Ack,
-      // dessen `sender` vom Paar-Raum-Peer abweicht, wird verworfen.
-      if (ack.sender !== fromPeer) return;
-      if (typeof ack.iv !== 'string' || typeof ack.ciphertext !== 'string' || !this.hasKey || !this.ownDeviceId) return;
-      // 3996e: the core opens it (the previous key only in the grace) and
-      // gives its entry only when it names this pair: from the line's peer, to me.
-      const ob = syncAct<string | null>({ op: "openAck", own: this.ownDeviceId, from: fromPeer, raw });
-      if (ob === null) return;
-      this.noteSealedPeer(fromPeer);
-      logDiag('sync', 'ack received (Outbox-Eintrag quittiert)', `from=${diagShortId(ack.sender)}`); // 564b
-      removeDeviceSyncOutbox(ob);
-      return;
-    }
-    if (typeof parsed._dsack === 'string') {
-      // 2943: the clear receipt of a device from before 2943 — honoured only
-      // while that peer has never shown the sealed form (see SEALED_PEERS_KEY).
-      const ack = parsed as WireAck;
-      if (ack.sender === this.ownDeviceId || ack.sender !== fromPeer) return;
-      if (this.isSealedPeer(fromPeer)) return;
-      logDiag('sync', 'clear ack received (old sibling)', `from=${diagShortId(ack.sender)}`);
-      removeDeviceSyncOutbox(ack._dsack);
-      return;
-    }
-    const env = parsed as WireEnvelope;
-    if (!env.id || !env.iv || !env.ciphertext || !env.sender) return;
-    if (env.sender === this.ownDeviceId) return;
-    // 1530 (S17): Der Absender ist der Peer, für den DIESES Gerät den Paar-Raum
-    // eingerichtet hat (`fromPeer`, aus der eigenen `knownDevices`-Liste) — nicht,
-    // was das Paket über sich behauptet. Ehrlich fallen beide nie auseinander (jedes
-    // Gerät setzt `sender` = eigene Kennung, keine Weiterleitung über Dritte, auch
-    // der Notweg bleibt im selben Paar-Raum). Weicht `env.sender` ab, wird der
-    // Umschlag verworfen, bevor irgendetwas davon in die Registry oder an die
-    // Handler geht.
-    if (env.sender !== fromPeer) return;
-    const first = this.seenOf(env.id);
-    if (first) {
-      // Schon verarbeitet — den Empfang trotzdem quittieren, damit Resends des
-      // Senders aufhören (Resend trägt dieselbe stabile Ack-ID).
-      // 2943: but only for the `ob` the first, opened copy was bound to — a
-      // replay of the same id under another `ob` gets no receipt.
-      if (env.ob && first.ob === env.ob) this.sendAck(env.ob, fromPeer, first.sealed);
-      return;
-    }
-    if (!this.hasKey) return;
-    // 2943: the same envelope (live broadcast + outbox drain) can arrive twice
-    // while the first copy is still being decrypted — open it only once.
-    if (this.inflight.has(env.id)) return;
-    this.inflight.add(env.id);
-    try {
-      await this.openEnvelope(env, fromPeer);
-    } finally {
-      this.inflight.delete(env.id);
+    // 5985e: what a frame is and whether it is taken — the rotation handshake,
+    // the sealed and the clear receipt (S17, the downgrade guard), a repeat and
+    // its receipt, an envelope to open — is `device-sync-receive.ts`.
+    const admit = frameAdmit(raw, fromPeer, this.ownDeviceId, this.hasKey, [...this.inflight]);
+    switch (admit.take) {
+      case "drop": return;
+      case "rotation":
+        // 685: Konto-Geheimnis-Rotations-Handschlag — reist bewusst NICHT
+        // sync-verschlüsselt (eigener ECDH-Einmal-Umschlag, signiert).
+        void handleRotationFrame(JSON.parse(raw), fromPeer, (pid, msg) => this.mesh?.sendTo(pid, msg));
+        return;
+      case "sealedAck": {
+        // 3996e: the core opens it (the previous key only in the grace) and
+        // gives its entry only when it names this pair: from the line's peer, to me.
+        const ob = syncAct<string | null>({ op: "openAck", own: this.ownDeviceId, from: fromPeer, raw });
+        if (ob === null) return;
+        this.noteSealedPeer(fromPeer);
+        logDiag('sync', 'ack received (Outbox-Eintrag quittiert)', `from=${diagShortId(fromPeer)}`); // 564b
+        removeDeviceSyncOutbox(ob);
+        return;
+      }
+      case "clearAck":
+        logDiag('sync', 'clear ack received (old sibling)', `from=${diagShortId(fromPeer)}`);
+        removeDeviceSyncOutbox(admit.ob);
+        return;
+      case "repeat":
+        // Schon verarbeitet — quittieren, damit Resends des Senders aufhören.
+        if (admit.ack) this.sendAck(admit.ack.ob, fromPeer, admit.ack.sealed);
+        return;
+      case "open": {
+        const env = JSON.parse(raw) as WireEnvelope;
+        this.inflight.add(admit.id);
+        try {
+          await this.openEnvelope(env, fromPeer);
+        } finally {
+          this.inflight.delete(admit.id);
+        }
+      }
     }
   }
 
