@@ -21,13 +21,21 @@
 #   kz-device nest start <folder> nest-lab third install [name]
 #       a THIRD Nest, aregoland-nest3 on port 8767, data /var/lib/aregoland-nest3,
 #       unpaired, running <name> (default: installed) — e.g. the „Nest on 1.17“.
-#   kz-device nest start <folder> nest-lab third code | code-a <A> | remove
-#       pair it (as nest-second.sh: Code S here, Code A from the app).
+#   kz-device nest start <folder> nest-lab third code | wait | code-a <A> | remove
+#       pair it: `code` prints the code to type in the app; since Nest 1.65 one
+#       code links (5927k) — `wait` then waits for the terminal's last line
+#       („✓ Verbunden mit …“). `code-a` is for a Nest before 1.65.
 #   kz-device nest start <folder> nest-lab evidence <unit> [word …]
 #       read as aregoland-nest (nest.db is 0600): the version, the plain and the
 #       sealed rows (objects, folders, folder entries, rest objects/folders/
 #       wraps, sync rows plain/sealed, legacy closed?), and for each word every
 #       file under the Nest's data that holds it (grep -a, also nest.db-wal).
+#   kz-device nest start <folder> nest-lab pairing-log <unit> [word …]
+#       read only (6055): <data>/pairing.log of that Nest — its age, its line
+#       count, how many runs it holds (one „Code hinterlegt“ per run; since 6055
+#       only the last run), the whole file, and for each word (a phone's name,
+#       an AL-ID) how many lines hold it. For aregoland-nest3 also the terminal
+#       of the last `third code` (/run/aregoland-nest3-pair.log).
 #   kz-device nest start <folder> nest-lab versions
 #       which daemon each unit runs, and the laid ones.
 #   kz-device nest start <folder> nest-lab turn [port …]
@@ -128,7 +136,7 @@ third)
 		$S systemctl stop "$unit" || true
 		$S rm -f "$codeA" "$pairlog"
 		$S setsid bash -c "set -a; . $envf; set +a; cd $code; NEST_PAIR_INTERACTIVE=1 NEST_PAIR_CODE_A_FILE=$codeA node nest/index.js </dev/null >$pairlog 2>&1; chown -R aregoland-nest:aregoland-nest $data; systemctl start $unit" </dev/null >/dev/null 2>&1 &
-		for _ in $(seq 1 30); do sleep 2; $S grep -q "Code S" "$pairlog" 2>/dev/null && break; done
+		for _ in $(seq 1 30); do sleep 2; $S grep -q "Code S\|Gib diesen Code" "$pairlog" 2>/dev/null && break; done
 		sleep 1; $S tail -25 "$pairlog" 2>/dev/null
 		;;
 	code-a)
@@ -138,13 +146,19 @@ third)
 		$S tail -12 "$pairlog"; sleep 5
 		echo "unit: $($S systemctl is-active "$unit" || true) — health: $(health $port)"
 		;;
+	wait)
+		# 6055: one code since Nest 1.65 — wait for the terminal's last line.
+		for _ in $(seq 1 90); do sleep 2; $S grep -q "Verbunden mit\|Abgebrochen\|Kopplung abgebrochen" "$pairlog" 2>/dev/null && break; done
+		$S tail -12 "$pairlog" 2>/dev/null || echo "(no terminal — run \`third code\` first)"; sleep 5
+		echo "unit: $($S systemctl is-active "$unit" || true) — health: $(health $port)"
+		;;
 	remove)
 		$S systemctl disable --now "$unit" 2>/dev/null || true
 		$S rm -f "/etc/systemd/system/$unit.service" "$envf" "$codeA" "$pairlog"; $S rm -rf "$data"
 		$S systemctl daemon-reload
 		echo "removed: $unit"
 		;;
-	*) echo "nest-lab third: install [name] | code | code-a <A> | remove"; exit 2 ;;
+	*) echo "nest-lab third: install [name] | code | wait | code-a <A> | remove"; exit 2 ;;
 	esac
 	;;
 evidence)
@@ -184,6 +198,32 @@ evidence)
 	done
 	echo "— files under $data: $($S -u aregoland-nest find "$data" -type f | wc -l), $($S du -sh "$data" | cut -f1)"
 	;;
+pairing-log)
+	# 6055: read only — what the Nest keeps of its last pairing.
+	need_unit "${2:-}"
+	unit=$2; shift 2
+	cd /
+	file="$(data_of "$unit")/pairing.log"
+	if ! $S test -f "$file"; then
+		echo "— $file: none (no pairing yet, or deleted 7 days after its last line)"
+	else
+		mtime=$($S stat -c %Y "$file"); now=$(date +%s)
+		lines=$($S wc -l < "$file"); runs=$($S grep -c "Code hinterlegt" "$file" || true)
+		echo "— $file: $lines lines, $runs run(s) (one „Code hinterlegt“ per run), last line $(( (now - mtime) / 60 )) min ago ($(date -u -d "@$mtime" +%FT%TZ))"
+		echo "— first line: $($S head -1 "$file")"
+		echo "— the file:"
+		$S head -200 "$file" | sed 's/^/   /'
+		[ "$lines" -gt 200 ] && echo "   … ($lines lines, first 200 shown)"
+		for w in "$@"; do
+			echo "— lines holding „$w“: $($S grep -cF -- "$w" "$file" || true)"
+		done
+	fi
+	if [ "$unit" = aregoland-nest3 ] && $S test -f /run/aregoland-nest3-pair.log; then
+		echo "— terminal of the last \`third code\` (/run/aregoland-nest3-pair.log), last 12 lines:"
+		$S tail -12 /run/aregoland-nest3-pair.log | sed 's/^/   /'
+	fi
+	true
+	;;
 versions)
 	for u in aregoland-nest aregoland-nest2 aregoland-nest3; do
 		wd=$($S systemctl show -p WorkingDirectory --value "$u" 2>/dev/null || true)
@@ -207,5 +247,5 @@ turn)
 	echo "— journal aregoland-nest, last [nest-relay] lines:"
 	$S journalctl -u aregoland-nest -n 400 --no-pager 2>/dev/null | grep -F '[nest-relay]' | tail -n 10 || echo "  (none)"
 	;;
-*) echo "nest-lab: lay <name> <commit|main> | keep-installed <name> | use <unit> <name|installed> | third install|code|code-a|remove | evidence <unit> [word …] | versions | turn [port …]"; exit 2 ;;
+*) echo "nest-lab: lay <name> <commit|main> | keep-installed <name> | use <unit> <name|installed> | third install|code|wait|code-a|remove | evidence <unit> [word …] | pairing-log <unit> [word …] | versions | turn [port …]"; exit 2 ;;
 esac
