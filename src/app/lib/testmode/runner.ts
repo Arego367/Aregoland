@@ -45,8 +45,10 @@ export const DEFAULT_TIMEOUT_MS = 60_000;
 export const ERROR_MAX = 500;
 
 class ScenarioTimeout extends Error {
-  constructor(ms: number) {
-    super(`timed out after ${ms} ms`);
+  // 6150: a time-out between steps names the last step that ended — the bare
+  // text left a hung load between „free" and „voice" with no place.
+  constructor(ms: number, after?: string | null) {
+    super(`timed out after ${ms} ms${after ? ` (after step ${after})` : ''}`);
   }
 }
 
@@ -67,6 +69,7 @@ export async function runScenario(
   // The step running now, and the one blamed: fixed at the throw or at the
   // moment the time ran out — an aborted step may still settle after that.
   let current: string | null = null;
+  let lastEnded: string | null = null;
   let blamed: string | null | undefined;
   let figures: Record<string, number | null> | null = null;
   const ran = new Set<string>();
@@ -101,6 +104,7 @@ export async function runScenario(
         throw e;
       } finally {
         current = null;
+        lastEnded = name;
       }
     },
   };
@@ -113,7 +117,7 @@ export async function runScenario(
         timer = setTimeout(() => {
           if (blamed === undefined) blamed = current;
           ctrl.abort();
-          reject(new ScenarioTimeout(timeoutMs));
+          reject(new ScenarioTimeout(timeoutMs, blamed ? null : lastEnded));
         }, timeoutMs);
       }),
     ]);

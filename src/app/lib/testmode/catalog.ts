@@ -5910,13 +5910,34 @@ async function hasCamera(): Promise<boolean> {
   }
 }
 
+/**
+ * 6150: the call piece is fetched over the network on a fresh test-app page. A fetch
+ * that stalled left `calls.screen-share` (kind) on a bare „timed out after 240000 ms"
+ * between steps, with the own call already marked. Now it is loaded inside step
+ * `free`, before that mark, bounded and named.
+ */
+const CALL_PIECE_WAIT_MS = 45_000;
+async function loadCallPiece(): Promise<typeof import('@/app/lib/call-manager')> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      import('@/app/lib/call-manager'),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`der Anruf-Teil (call-manager) lud nicht (${CALL_PIECE_WAIT_MS / 1000} s gewartet)`)), CALL_PIECE_WAIT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const cameraSwitch = scenarioOf({
   id: 'calls.camera-switch',
   // 5225: 80 s more for a camera that gave no frame and is asked again.
   timeoutMs: 320_000,
   async run(ctx) {
     const { calls } = getTestBridge();
-    await ctx.step('free', async () => {
+    const { CallManager } = await ctx.step('free', async () => {
       const giveUp = Date.now() + HOUSE_CALL_WAIT_MS;
       while (servingPartnerCall() || calls.inCall() || pageHidden()) {
         if (Date.now() >= giveUp || ctx.signal.aborted) {
@@ -5924,9 +5945,10 @@ const cameraSwitch = scenarioOf({
         }
         await new Promise((r) => setTimeout(r, 2000));
       }
+      const piece = await loadCallPiece();
       setOwnCall('calling', null);
+      return piece;
     });
-    const { CallManager } = await import('@/app/lib/call-manager');
     const a = new CallManager();
     const b = new CallManager();
     a.setDeviceIds('testlauf-a', 'testlauf-b');
@@ -6062,7 +6084,7 @@ const screenShare = scenarioOf({
   timeoutMs: 240_000,
   async run(ctx) {
     const { calls } = getTestBridge();
-    await ctx.step('free', async () => {
+    const { CallManager } = await ctx.step('free', async () => {
       const giveUp = Date.now() + HOUSE_CALL_WAIT_MS;
       while (servingPartnerCall() || calls.inCall() || pageHidden()) {
         if (Date.now() >= giveUp || ctx.signal.aborted) {
@@ -6070,9 +6092,10 @@ const screenShare = scenarioOf({
         }
         await new Promise((r) => setTimeout(r, 2000));
       }
+      const piece = await loadCallPiece();
       setOwnCall('calling', null);
+      return piece;
     });
-    const { CallManager } = await import('@/app/lib/call-manager');
     const a = new CallManager();
     const b = new CallManager();
     a.setDeviceIds('testlauf-a', 'testlauf-b');
