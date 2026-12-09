@@ -32,7 +32,8 @@
 // at most MAIL_MAX_ITEMS wait here.
 //
 // 5975 (option C, Aras 5975v/5975y): a sender that knows C marks its mail
-// `hold: 1` (signed in, v2 string). Such a mail is answered `nest_mail_held`
+// `hold: 1` (inside the seal of an inbox mail, in the line-sealed head of a
+// line mail; the signed string stays v1, so a Nest from before still takes it). Such a mail is answered `nest_mail_held`
 // — kept, not delivered — and the real `nest_mail_ack` follows only when one
 // of my devices took it (`take`). Nobody took a waiting mail within
 // MAIL_HOLD_MS (7 days): it is deleted with its body and answered
@@ -132,10 +133,7 @@ const idForms = (id) => {
 };
 
 /** What the contact signs: binds the packet to this Nest, the sender and the id. */
-export function mailSignedData(nestId, from, id, inner, hold = false) {
-  // 5975 (option C): a sender who knows C signs `hold` into the string (v2),
-  // so nobody on the way can strip it and turn `held` into an early receipt.
-  if (hold) return `aregoland/nest-mail/v2|${idHex(nestId)}|${idHex(from)}|${id}|${sha256hex(inner)}|hold`;
+export function mailSignedData(nestId, from, id, inner) {
   return `aregoland/nest-mail/v1|${idHex(nestId)}|${idHex(from)}|${id}|${sha256hex(inner)}`;
 }
 
@@ -189,8 +187,10 @@ export async function checkMail(msg, { nestId, nestPrivateJwk }) {
   if (!opened || typeof opened !== 'object') return { ok: false, why: 'sealed' };
   const { inner, sig, to, kind, at } = opened;
   if (typeof inner !== 'string' || !inner || typeof sig !== 'string') return { ok: false, why: 'inner' };
-  const hold = msg.hold === 1;
-  if (!(await verify(jwk, sig, mailSignedData(nestId, from, id, inner, hold)))) return { ok: false, why: 'signature' };
+  // 5975: `hold` lies inside the seal — nobody on the way can strip it, and a
+  // Nest from before simply does not read it (it answers the old receipt).
+  const hold = opened.hold === 1;
+  if (!(await verify(jwk, sig, mailSignedData(nestId, from, id, inner)))) return { ok: false, why: 'signature' };
   return {
     ok: true,
     item: {
@@ -227,8 +227,9 @@ export async function checkLineMail(head, { nestId, peerId, size, sha }) {
   let derived = null;
   try { derived = await deriveDeviceIdFromJwk(jwk); } catch { derived = null; }
   if (!derived || idHex(derived) !== idHex(from)) return { ok: false, why: 'not-self-certified' };
+  // 5975: the head travels sealed by the line; a Nest from before ignores `hold`.
   const hold = msg.hold === 1;
-  if (!(await verify(jwk, sig, mailSignedData(nestId, from, id, inner, hold)))) return { ok: false, why: 'signature' };
+  if (!(await verify(jwk, sig, mailSignedData(nestId, from, id, inner)))) return { ok: false, why: 'signature' };
   let named = null;
   try {
     const i = JSON.parse(inner);

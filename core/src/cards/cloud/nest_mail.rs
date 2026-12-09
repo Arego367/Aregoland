@@ -8,8 +8,8 @@
 //!   `ackSigned`; device ids as bare upper-case hex);
 //! * option C (5975, Aras: the Nest keeps a mail and receipts it only when
 //!   one of its owner's devices took it): a mail of a sender who knows C
-//!   carries `hold: 1`, bound in its signed string (`mailSigned` with
-//!   `hold`, form v2); the Nest's two further signed answers `held` (kept,
+//!   carries `hold: 1` inside its seal (the signed string stays v1, so a
+//!   Nest from before still takes it); the Nest's two further signed answers `held` (kept,
 //!   not yet taken) and `undeliverable` (nobody took it within
 //!   `NEST_MAIL_HOLD_MS`, deleted) — `answerSigned`; which of the three
 //!   answers a frame is (`answerKind`); and the light question a sender
@@ -135,13 +135,7 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
     Ok(match q {
         "mailSigned" => {
             let (nest, from, id, sha) = (s(m, "nestId")?, s(m, "from")?, s(m, "id")?, s(m, "sha")?);
-            // 5975: `hold` binds the sender's „I know option C" into the signature (v2),
-            // so nobody on the way can strip it and turn the Nest's answer into an early receipt.
-            if flag(m, "hold") {
-                Value::String(format!("aregoland/nest-mail/v2|{}|{}|{id}|{sha}|hold", id_hex(&nest), id_hex(&from)))
-            } else {
-                Value::String(format!("aregoland/nest-mail/v1|{}|{}|{id}|{sha}", id_hex(&nest), id_hex(&from)))
-            }
+            Value::String(format!("aregoland/nest-mail/v1|{}|{}|{id}|{sha}", id_hex(&nest), id_hex(&from)))
         }
         "answerSigned" => {
             // 5975: the Nest's `held` and `undeliverable` answers, in the receipt's shape.
@@ -171,9 +165,10 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             }
         }
         "askFrame" => {
-            // 5975: the question for a held mail — its id and sender, no body.
-            let (id, from) = (s(m, "id")?, s(m, "from")?);
-            Value::String(json!({ "type": "nest_mail_ask", "v": 1, "id": id, "from": from }).to_string())
+            // 5975: the question for a held mail — its id, its sender and the
+            // proof (the packet's sha256 hex, which only sender and Nest know), no body.
+            let (id, from, proof) = (s(m, "id")?, s(m, "from")?, s(m, "proof")?);
+            Value::String(json!({ "type": "nest_mail_ask", "v": 1, "id": id, "from": from, "proof": proof }).to_string())
         }
         "ackSigned" => {
             let (id, from, nest, at) = (s(m, "id")?, s(m, "from")?, s(m, "nest")?, s(m, "at")?);

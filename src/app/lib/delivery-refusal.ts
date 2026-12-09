@@ -43,7 +43,7 @@ import { setPendingOrderDeadlines, setPendingFileDeadlines } from "@/app/lib/cha
 import { setCalendarPendingDeadlines } from "@/app/lib/calendar-invitations";
 import { setTaskPendingDeadlines } from "@/app/lib/task-invitations";
 import { setContactOutboxDeadlines } from "@/app/lib/contact-outbox";
-import { targetOfRoom } from "@/app/lib/delivery-queue";
+import { targetOfRoom, setOrderDeadlines } from "@/app/lib/delivery-queue";
 import { forgetAbsenceOf } from "@/app/lib/contact-absence-store";
 
 /**
@@ -76,4 +76,19 @@ export function endTryingForRoom(roomId: string, until: number = Date.now()): Pr
   // will, ob das Nein wirklich ueberall angekommen ist, muss es abwarten
   // koennen — sonst misst eine Pruefung ihre eigene Wartezeit statt der Sache.
   return setPendingFileDeadlines(roomId, until);
+}
+
+/**
+ * 5975 (option C, part C3) — THE FIFTH SOURCE OF THE NO: my contact's Nest
+ * answered `nest_mail_undeliverable` (signed by its key): none of their
+ * devices took the mail within 7 days and the Nest deleted it. That is
+ * certain knowledge that it will not arrive, so the trying of exactly these
+ * orders ends now — per receipt, not for the whole room: the other orders to
+ * that contact may still arrive. Nothing is removed; they stand as
+ * „nicht zugestellt" and can be sent again (**P16**), no reason shown (**P9**).
+ */
+export function endTryingForReceipts(roomId: string, receipts: string[], until: number = Date.now()): void {
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  for (const r of receipts) if (r) setOrderDeadlines(target, until, r);
 }

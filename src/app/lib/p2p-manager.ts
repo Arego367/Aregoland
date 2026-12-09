@@ -4228,6 +4228,12 @@ export class P2PManager {
     await this.takeReceipts(roomId, msgIds, packetIds, 'ack', true);
   }
 
+  /** 5975: my contact's Nest deleted these after 7 days untaken — their trying ends (0.80, the fifth source of the No). */
+  async nestUndeliverable(roomId: string, msgIds: string[], packetIds: string[]): Promise<void> {
+    const { endTryingForReceipts } = await import('@/app/lib/delivery-refusal');
+    endTryingForReceipts(roomId, [...msgIds, ...packetIds]);
+  }
+
   /** 4220ba: the filed-or-not answers of the packet {@link ingestFromNest} is running. */
   private nestIngestVerdicts: Array<Promise<boolean>> | null = null;
 

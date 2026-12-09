@@ -52,6 +52,7 @@ import { contactNests, sameDeviceId, type ContactNest } from "@/app/lib/nest/nes
 import type { MuxRoomHandlers } from "@/app/lib/signaling-mux";
 import type { LineBody, LineSendResult } from "@/app/lib/nest/nest-contact-line";
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
 
 // 4459f (N2): the signed strings, which Nest a peer goes to, what a receipt
 // clears, who may hand over, the open mails' timing, the mail id, the way
@@ -108,12 +109,14 @@ export interface NestMailMux {
 export interface NestReceiptSink {
   /** The Nest took it: clear like the device's own receipt, and it spreads from there. */
   nestReceipt(roomId: string, msgIds: string[], packetIds: string[]): void | Promise<void>;
+  /** 5975: the Nest deleted it — nobody took it within 7 days: the trying of exactly these ends (0.80, the fifth source of the No). */
+  nestUndeliverable(roomId: string, msgIds: string[], packetIds: string[]): void | Promise<void>;
 }
 
 /** A device id as the signed strings carry it: bare upper-case hex (both written forms agree). */
 
-export function nestMailSignedData(nestId: string, from: string, id: string, innerSha256Hex: string, hold = false): string {
-  return mail<string>("mailSigned", { nestId, from, id, sha: innerSha256Hex, hold: hold || undefined });
+export function nestMailSignedData(nestId: string, from: string, id: string, innerSha256Hex: string): string {
+  return mail<string>("mailSigned", { nestId, from, id, sha: innerSha256Hex });
 }
 
 /**
@@ -133,10 +136,34 @@ export function nestMailAnswerKind(msg: Record<string, unknown>): NestMailAnswer
   return mail<NestMailAnswer | null>("answerKind", { msg: jt(msg) });
 }
 
-/** 5975: the light question for a held mail (id and sender, no body), sent instead of the whole mail. */
-export function nestMailAskFrame(id: string, from: string): Record<string, unknown> {
-  return JSON.parse(mail<string>("askFrame", { id, from })) as Record<string, unknown>;
+/** 5975: the light question for a held mail (id, sender and the packet's hash as proof, no body), sent instead of the whole mail. */
+export function nestMailAskFrame(id: string, from: string, proof: string): Record<string, unknown> {
+  return JSON.parse(mail<string>("askFrame", { id, from, proof })) as Record<string, unknown>;
 }
+
+/**
+ * 5975 (option C, part C3): a mail my contact's Nest answered `held` — kept
+ * there, not yet taken by one of their devices. Kept on this device until
+ * the Nest's late receipt or its `undeliverable` comes, at most
+ * {@link HELD_KEEP_MS}: what the receipt clears, which Nest holds it, the
+ * proof the ask names (the packet's sha256 hex) and when it was last asked.
+ */
+interface Held {
+  id: string;
+  roomId: string;
+  nestId: string;
+  msgIds: string[];
+  packetIds: string[];
+  proof: string;
+  heldAt: number;
+  askedAt: number;
+}
+/** The sender's queue lifetime (7 days trying + 7 lying, 0.80) — a held record older than that has no order left to clear. */
+const HELD_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+const HELD_KEY = localKey("aregoland_nest_mail_held", {
+  stays: "transport",
+  why: "Welche Post das Nest eines Kontakts hält und wonach dieses Gerät dort fragt — gehört zur Warteschlange dieses Geräts; die Aufträge selbst reisen über den Topf delivery_order.",
+});
 
 export function nestMailAckSignedData(id: string, from: string, nest: string, at: string): string {
   return mail<string>("ackSigned", { id, from, nest, at });
@@ -204,7 +231,14 @@ export function createNestMailRoute(deps: {
   };
 }) {
   const now = deps.now ?? (() => Date.now());
-  const pending = new Map<string, Pending>();
+  const pending = new Map<string, Pending & { proof?: string }>();
+  // 5975: the held mails, read once from this device's store and written on every change.
+  const held = new Map<string, Held>();
+  // A new app run asks at its first flush (askedAt 0): the late receipt may have come while it was closed.
+  for (const h of readLocalList<Held>(HELD_KEY)) if (h && typeof h.id === "string" && now() - (h.heldAt ?? 0) < HELD_KEEP_MS) held.set(h.id, { ...h, askedAt: 0 });
+  const saveHeld = () => { writeLocalList(HELD_KEY, [...held.values()]); };
+  // Read once the cards module is there (`offer` waits for it).
+  const askMs = () => mail<{ askMs: number }>("limits").askMs;
   /** Frames waiting for their inbox room to be joined. */
   const waiting = new Map<string, Array<Record<string, unknown>>>();
   const idle = new Map<string, ReturnType<typeof setTimeout>>();
@@ -214,7 +248,8 @@ export function createNestMailRoute(deps: {
     clearTimeout(idle.get(room));
     idle.set(room, setTimeout(() => {
       idle.delete(room);
-      if (room === ownInbox && pending.size) { touch(room); return; }
+      // 5975: a held mail's late receipt comes into my inbox — it stays joined while one waits.
+      if (room === ownInbox && (pending.size || held.size)) { touch(room); return; }
       deps.mux.leaveRoom(room);
       if (room === ownInbox) ownInbox = null;
     }, ROOM_IDLE_MS));
@@ -246,10 +281,19 @@ export function createNestMailRoute(deps: {
     return { isOpen: m.contactNestLineOpen, send: (n: ContactNest, t: { id: string; head: string; body?: LineBody | null }) => m.sendToContactNest(n, t) };
   };
 
+  /**
+   * One of the Nest's three signed answers (5975): `ack` clears the order as
+   * the device's own receipt would — also late, from a held record; `held`
+   * moves the mail from the open list to the held store (the order keeps its
+   * clock, the flush asks instead of sending); `undeliverable` ends the
+   * order's trying.
+   */
   async function onAck(me: string, msg: Record<string, unknown>): Promise<void> {
     await whenCards();
-    if (!mail<boolean>("ackHead", { msg: jt(msg) })) return;
-    const p = pending.get(msg.id as string);
+    const kind = nestMailAnswerKind(msg);
+    if (!kind) return;
+    const id = msg.id as string;
+    const p = pending.get(id) ?? held.get(id);
     if (!p) return;
     if (!mail<boolean>("ackBody", { msg: jt(msg), nestId: p.nestId })) return;
     const jwk = msg.jwk as JsonWebKey;
@@ -259,11 +303,22 @@ export function createNestMailRoute(deps: {
     let good = false;
     try {
       const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-      good = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(msg.sig as string), enc.encode(nestMailAckSignedData(msg.id as string, me, p.nestId, msg.at as string)));
+      good = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(msg.sig as string), enc.encode(nestMailAnswerSignedData(kind, id, me, p.nestId, msg.at as string)));
     } catch { good = false; }
-    if (!good || !pending.has(msg.id as string)) return;
-    pending.delete(msg.id as string);
-    await deps.sink.nestReceipt(p.roomId, p.msgIds, p.packetIds);
+    if (!good || !(pending.has(id) || held.has(id))) return;
+    if (kind === "held") {
+      const open = pending.get(id);
+      pending.delete(id);
+      if (!held.has(id) && open?.proof) {
+        held.set(id, { id, roomId: open.roomId, nestId: open.nestId, msgIds: open.msgIds, packetIds: open.packetIds, proof: open.proof, heldAt: now(), askedAt: now() });
+        saveHeld();
+      }
+      return;
+    }
+    pending.delete(id);
+    if (held.delete(id)) saveHeld();
+    if (kind === "ack") await deps.sink.nestReceipt(p.roomId, p.msgIds, p.packetIds);
+    else await deps.sink.nestUndeliverable(p.roomId, p.msgIds, p.packetIds);
   }
 
   const listen = (me: string) => {
@@ -279,6 +334,8 @@ export function createNestMailRoute(deps: {
   return {
     /** For tests and the probe: mails whose receipt is still out. */
     pendingCount: () => pending.size,
+    /** 5975: mails a Nest holds for its owner, waiting for the late receipt. */
+    heldCount: () => held.size,
     /**
      * Hands one packet to the Nest of the person behind `peerId`, when there
      * is one and the packet has a receipt to clear. `true` = handed (the
@@ -308,12 +365,26 @@ export function createNestMailRoute(deps: {
 
       const inner = JSON.stringify({ tag: args.tag, payload: args.payload });
       const id = mail<string>("mailId", { roomId: args.roomId, inner });
+      // 5975: the Nest holds this one — no bytes again; at most every ASK_MS the light
+      // question, whose answer (held / ack / undeliverable) comes into my inbox.
+      for (const [hid, h] of held) if (t - h.heldAt >= HELD_KEEP_MS) { held.delete(hid); saveHeld(); }
+      const kept = held.get(id);
+      if (kept) {
+        if (t - kept.askedAt >= askMs()) {
+          kept.askedAt = t;
+          saveHeld();
+          listen(me);
+          sendInto(`inbox:${kept.nestId}`, nestMailAskFrame(id, me, kept.proof));
+        }
+        return true;
+      }
       const had = pending.get(id);
       if (mail<boolean>("resendHold", { now: t, had: jt(had ? { running: !!had.running, at: had.at } : null) })) return true;
 
       let sig: string;
+      const proof = hex(await sha256(inner));
       try {
-        sig = await signData(getSigningKey(identity), nestMailSignedData(nest.nestId, me, id, hex(await sha256(inner))));
+        sig = await signData(getSigningKey(identity), nestMailSignedData(nest.nestId, me, id, proof));
       } catch {
         return false;
       }
@@ -322,7 +393,8 @@ export function createNestMailRoute(deps: {
       const at = new Date(t).toISOString();
       const viaInbox = async (): Promise<boolean> => {
         if (args.body) return false; // a body never goes through the server
-        const body = enc.encode(JSON.stringify({ inner, sig, to: args.peerId, kind: args.tag, at }));
+        // 5975: `hold: 1` inside the seal — this app takes `held` and the late receipt; a Nest from before ignores it.
+        const body = enc.encode(JSON.stringify({ inner, sig, to: args.peerId, kind: args.tag, at, hold: 1 }));
         const blob = await encryptForRecipient(nest.nestId, nest.jwk, body.slice().buffer);
         const sealed = b64(new Uint8Array(await blob.arrayBuffer()));
         if (!mail<boolean>("inboxFits", { sealed: sealed.length })) return false;
@@ -335,9 +407,9 @@ export function createNestMailRoute(deps: {
       const line = mail<boolean>("lineFits", { hasLine: !!nest.line, innerLen: inner.length }) ? await lineOf() : null;
       const way = mail<string>("way", { line: !!line, open: !!line && !args.body && line.isOpen(nest), body: !!args.body });
       if (line && way === "line") {
-        const entry: Pending = { roomId: args.roomId, nestId: nest.nestId, msgIds: ids.msgIds, packetIds: ids.packetIds, at: t, running: true };
+        const entry: Pending & { proof: string } = { roomId: args.roomId, nestId: nest.nestId, msgIds: ids.msgIds, packetIds: ids.packetIds, at: t, running: true, proof };
         pending.set(id, entry);
-        const head = JSON.stringify({ type: "nest_mail", v: 2, id, from: me, jwk, inner, sig, to: args.peerId, kind: args.tag, at });
+        const head = JSON.stringify({ type: "nest_mail", v: 2, id, from: me, jwk, inner, sig, to: args.peerId, kind: args.tag, at, hold: 1 });
         void (async () => {
           const r = await line.send(nest, { id, head, body: args.body ?? null }).catch((): LineSendResult => ({ ok: false, why: "error" }));
           entry.running = false;
@@ -349,7 +421,7 @@ export function createNestMailRoute(deps: {
         return true;
       }
       if (way === "none") return false;
-      pending.set(id, { roomId: args.roomId, nestId: nest.nestId, msgIds: ids.msgIds, packetIds: ids.packetIds, at: t });
+      pending.set(id, { roomId: args.roomId, nestId: nest.nestId, msgIds: ids.msgIds, packetIds: ids.packetIds, at: t, proof });
       if (!(await viaInbox())) { pending.delete(id); return false; }
       return true;
     },
