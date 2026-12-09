@@ -28,8 +28,19 @@
 // carrier, not an authority: my devices take the items (part 5), check the
 // contact's signature THEMSELVES and run `inner` through the same receive
 // handlers as a packet from the line. Kept items wait for my devices for
-// MAIL_KEEP_MS; at most MAIL_MAX_ITEMS wait here. 5815: what none of my
-// devices took by then stays as a found item („Fundsachen"), never deleted.
+// MAIL_HOLD_MS (5975; before it MAIL_KEEP_MS and then a found item, 5815);
+// at most MAIL_MAX_ITEMS wait here.
+//
+// 5975 (option C, Aras 5975v/5975y): a sender that knows C marks its mail
+// `hold: 1` (signed in, v2 string). Such a mail is answered `nest_mail_held`
+// — kept, not delivered — and the real `nest_mail_ack` follows only when one
+// of my devices took it (`take`). Nobody took a waiting mail within
+// MAIL_HOLD_MS (7 days): it is deleted with its body and answered
+// `nest_mail_undeliverable`. Either outcome is remembered MAIL_OUTCOME_KEEP_MS
+// (14 days) under the mail id and an ask tag only — never the sender (5212) —
+// so a re-sent mail or a `nest_mail_ask {id, from, proof}` gets the final
+// answer and the mail is never kept twice. A mail without `hold` (an older
+// app) keeps the immediate receipt; it, too, goes after 7 days.
 //
 // 5145 (Aras 5120 Q984): the Nest reads a mail while it takes it, but KEEPS it
 // only sealed to the account's mail key, which it cannot open
@@ -63,6 +74,7 @@ export const MAIL_MAX_ITEMS = 20_000;
  */
 export const MAIL_SENDER_MAX_ITEMS = 1_000;
 export const MAIL_SENDER_MAX_BYTES = 256 * 1024 * 1024;
+/** Before 5975 (option C): how long a mail waited before it became a found item. Kept for the found items from then (5975ah). */
 export const MAIL_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
 /**
  * 5815 (5148p §E „Fundsachen"): a row my devices left on the Nest for
@@ -81,6 +93,17 @@ export function foundCapOf(limit) {
   const n = Number(limit);
   if (limit == null || !Number.isFinite(n) || n < 0) return FOUND_MAX_BYTES;
   return Math.min(FOUND_MAX_BYTES, Math.floor(n * FOUND_SHARE));
+}
+/** 5975: what a held answer or an undeliverable mail is remembered for — the sender's queue lifetime (7 days trying + 7 lying). */
+export const MAIL_OUTCOME_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+/**
+ * 5975: the tag a mail's outcome is found by — its id and the hash of its
+ * packet, which only the sender and this Nest know (the inbox frame carries
+ * it sealed). A disk holder cannot tie it to a contact (5212); a sender's
+ * `nest_mail_ask` names the hash as `proof`.
+ */
+export function mailAskTag(id, innerSha) {
+  return sha256hex(`aregoland/nest-mail-ask/v1|${id}|${innerSha}`);
 }
 /** 5673: a child's place keeps a row's plain time to this grain. */
 export const KEPT_DAY_MS = 24 * 60 * 60 * 1000;
@@ -166,7 +189,8 @@ export async function checkMail(msg, { nestId, nestPrivateJwk }) {
   if (!opened || typeof opened !== 'object') return { ok: false, why: 'sealed' };
   const { inner, sig, to, kind, at } = opened;
   if (typeof inner !== 'string' || !inner || typeof sig !== 'string') return { ok: false, why: 'inner' };
-  if (!(await verify(jwk, sig, mailSignedData(nestId, from, id, inner)))) return { ok: false, why: 'signature' };
+  const hold = msg.hold === 1;
+  if (!(await verify(jwk, sig, mailSignedData(nestId, from, id, inner, hold)))) return { ok: false, why: 'signature' };
   return {
     ok: true,
     item: {
@@ -174,6 +198,7 @@ export async function checkMail(msg, { nestId, nestPrivateJwk }) {
       to: typeof to === 'string' ? to : '', kind: typeof kind === 'string' ? kind.slice(0, 64) : '',
       at: typeof at === 'string' ? at : '',
     },
+    hold,
   };
 }
 
@@ -202,7 +227,8 @@ export async function checkLineMail(head, { nestId, peerId, size, sha }) {
   let derived = null;
   try { derived = await deriveDeviceIdFromJwk(jwk); } catch { derived = null; }
   if (!derived || idHex(derived) !== idHex(from)) return { ok: false, why: 'not-self-certified' };
-  if (!(await verify(jwk, sig, mailSignedData(nestId, from, id, inner)))) return { ok: false, why: 'signature' };
+  const hold = msg.hold === 1;
+  if (!(await verify(jwk, sig, mailSignedData(nestId, from, id, inner, hold)))) return { ok: false, why: 'signature' };
   let named = null;
   try {
     const i = JSON.parse(inner);
@@ -222,6 +248,7 @@ export async function checkLineMail(head, { nestId, peerId, size, sha }) {
       at: typeof at === 'string' ? at : '',
     },
     body: !!named,
+    hold,
   };
 }
 
@@ -253,15 +280,23 @@ export async function checkCarriedLineMail(head, { nestId, nestPrivateJwk, peerI
   } else if (size !== 0) {
     return { ok: false, why: 'body' };
   }
-  return { ok: true, item: r.item, body: !!named };
+  return { ok: true, item: r.item, body: !!named, hold: r.hold };
 }
 
 /** The receipt frame the Nest sends into the sender's inbox. */
 export async function buildMailAck({ id, from, nestId, identity, at = new Date().toISOString() }) {
+  return buildMailAnswer({ kind: 'ack', id, from, nestId, identity, at });
+}
+
+const ANSWER_TYPE = { ack: 'nest_mail_ack', held: 'nest_mail_held', undeliverable: 'nest_mail_undeliverable' };
+/** 5975: one of the Nest's three signed answers (`ack`, `held`, `undeliverable`) in the receipt's shape. */
+export async function buildMailAnswer({ kind, id, from, nestId, identity, at = new Date().toISOString() }) {
+  const type = ANSWER_TYPE[kind];
+  if (!type) throw new Error(`unknown answer ${kind}`);
   const key = await importPrivateKey(identity.privateKeyJwk);
-  const sig = await signWithKey(key, mailAckSignedData(id, from, nestId, at));
+  const sig = await signWithKey(key, mailAnswerSignedData(kind, id, from, nestId, at));
   const { kty, crv, x, y } = identity.publicKeyJwk;
-  return { type: 'nest_mail_ack', v: 1, id, nest: nestId, at, jwk: { kty, crv, x, y }, sig };
+  return { type, v: 1, id, nest: nestId, at, jwk: { kty, crv, x, y }, sig };
 }
 
 /**
@@ -294,6 +329,17 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
   if (!cols.includes('sealed')) db.exec('ALTER TABLE nest_mail ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0');
   // 5815: when the row became a found item (ms), NULL while it is mail that waits.
   if (!cols.includes('found_at')) db.exec('ALTER TABLE nest_mail ADD COLUMN found_at INTEGER');
+  // 5975: the ask tag (`mailAskTag`) a held mail's sender finds it by; NULL for rows from before.
+  if (!cols.includes('ask_tag')) db.exec('ALTER TABLE nest_mail ADD COLUMN ask_tag TEXT');
+  // 5975: what became of a mail — `ack` (my device took it) or `undeliverable`
+  // (nobody did within MAIL_HOLD_MS) — kept MAIL_OUTCOME_KEEP_MS; no sender, no content.
+  db.exec('CREATE TABLE IF NOT EXISTS nest_mail_outcome (id TEXT PRIMARY KEY, tag TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)');
+  /** 5975: who hears of an outcome now — the mailbox, which tells the sender when it is known (this run). */
+  let onOutcome = () => {};
+  const noteOutcome = (id, tag, outcome, t, from) => {
+    db.prepare('INSERT OR REPLACE INTO nest_mail_outcome (id, tag, outcome, at) VALUES (?, ?, ?, ?)').run(id, tag ?? null, outcome, keptAt(t));
+    try { onOutcome({ id, outcome, from }); } catch { /* the push is extra; the ask finds it */ }
+  };
   // 5212: a sealed row used to keep `sha256(id, sender id)` as its sender. The
   // mail id lies plain here and my contacts' device ids lie in the account
   // store (`contact_line_refs`), so whoever holds the disk could test every
@@ -335,25 +381,29 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
   for (const r of db.prepare('SELECT id, sender, LENGTH(body) AS b FROM nest_mail WHERE sealed = 0').all()) shareAdd(r.id, r.sender, r.b);
   /** 5212: who sent a kept mail — from the row while plain, else only what this run took or sealed (`shareOf`). */
   const senderOf = (id) => shareOf.get(id)?.who ?? null;
+  /** A plain row (from before the mail key) still names its sender. */
+  const plainSender = (id) => db.prepare('SELECT sender FROM nest_mail WHERE id = ? AND sealed = 0').get(id)?.sender || null;
   /**
-   * 5815 (5148p §E: taken means never dropped): a row past MAIL_KEEP_MS that
-   * my devices left becomes a found item — kept as it lies, oldest first,
-   * while the found cap has room; else it stays waiting. Nothing is deleted.
+   * 5975 (option C, Aras 5975y): a waiting row my devices did not take within
+   * MAIL_HOLD_MS is deleted with its body; its outcome `undeliverable` is
+   * remembered (and told to its sender when known). Outcomes older than
+   * MAIL_OUTCOME_KEEP_MS go. Found items from before (5815) are not touched
+   * here (5975ah). Answers how many mails were deleted.
    */
   const expire = (t) => {
-    const old = db.prepare('SELECT id, LENGTH(body) + body_size AS size FROM nest_mail WHERE found_at IS NULL AND kept_at < ? ORDER BY seq').all(t - MAIL_KEEP_MS);
-    if (!old.length) return 0;
-    let cap = 0;
-    try { cap = Math.max(0, Number(foundMax()) || 0); } catch { cap = 0; }
-    let used = foundBytes();
-    let moved = 0;
-    const mark = db.prepare('UPDATE nest_mail SET found_at = ? WHERE id = ? AND found_at IS NULL');
+    db.prepare('DELETE FROM nest_mail_outcome WHERE at < ?').run(t - MAIL_OUTCOME_KEEP_MS);
+    const old = db.prepare('SELECT id, ask_tag FROM nest_mail WHERE found_at IS NULL AND kept_at < ? ORDER BY seq').all(t - MAIL_HOLD_MS);
+    let gone = 0;
     for (const r of old) {
-      if (used + r.size > cap) break;
-      if (mark.run(child ? keptAt(t) : t, r.id).changes) { used += r.size; moved++; shareDrop(r.id); }
+      const from = senderOf(r.id) ?? plainSender(r.id);
+      if (!db.prepare('DELETE FROM nest_mail WHERE id = ?').run(r.id).changes) continue;
+      shareDrop(r.id);
+      if (bodiesDir && ID_RE.test(r.id)) dropBody(r.id);
+      noteOutcome(r.id, r.ask_tag, 'undeliverable', t, from);
+      gone++;
     }
-    if (moved) log(`[nest-mail] ${moved} nicht abgeholte Post bleibt als Fundsache liegen.`);
-    return moved;
+    if (gone) log(`[nest-mail] ${gone} nicht abgeholte Post nach 7 Tagen gelöscht, Absender erfährt „unzustellbar".`);
+    return gone;
   };
   /** 5145: the account's mail key `{ jwk, wrapped }`, or null while no device laid one. */
   const mailKey = () => {
@@ -475,6 +525,11 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
     async put(item, body = null) {
       const t = now();
       expire(t);
+      // 5975: an id with an outcome is not kept again — the sender gets that outcome
+      // (`{ outcome }`); the same id from another packet is another sender's (`'taken'`).
+      const tag = mailAskTag(item.id, sha256hex(item.inner));
+      const done = db.prepare('SELECT tag, outcome FROM nest_mail_outcome WHERE id = ?').get(item.id);
+      if (done) return done.tag === tag ? { outcome: done.outcome } : 'taken';
       const known = db.prepare('SELECT sender, sealed FROM nest_mail WHERE id = ?').get(item.id);
       if (known) {
         const same = known.sealed ? senderOf(item.id) === idHex(item.from) : idHex(known.sender) === idHex(item.from);
@@ -502,8 +557,8 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
         if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ?').get(item.id)) return false;
         renameSync(body.path, to);
       }
-      db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size, sealed) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(item.id, key ? '' : item.from, text, keptAt(t), nextSeq(), bodySize, key ? 1 : 0);
+      db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size, sealed, ask_tag) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(item.id, key ? '' : item.from, text, keptAt(t), nextSeq(), bodySize, key ? 1 : 0, tag);
       shareAdd(item.id, item.from, text.length);
       return true;
     },
@@ -548,7 +603,7 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
       }
       return out.sort((a, b) => b.at - a.at);
     },
-    /** 5815: rows past MAIL_KEEP_MS become found items now (also done at every `put`). Answers how many. */
+    /** 5975: waiting rows past MAIL_HOLD_MS are deleted and answered undeliverable now (also at every `put`). Answers how many. */
     sweepFound: () => expire(now()),
     /**
      * 5815: every found item for the Diagnose card, newest first — `why`
@@ -567,16 +622,36 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
     /** My devices took these: they go. */
     take(ids) {
       const del = db.prepare('DELETE FROM nest_mail WHERE id = ?');
+      const tagOf = db.prepare('SELECT ask_tag FROM nest_mail WHERE id = ?');
+      const t = now();
       let n = 0;
       for (const id of ids) {
         if (typeof id !== 'string') continue;
+        // 5975: the sender and tag are read before the row goes — the late receipt needs them.
+        const from = senderOf(id) ?? plainSender(id);
+        const tag = tagOf.get(id)?.ask_tag ?? null;
         const gone = del.run(id).changes;
         if (gone) shareDrop(id);
         if (gone && bodiesDir && ID_RE.test(id)) dropBody(id);
+        if (gone) noteOutcome(id, tag, 'ack', t, from);
         n += gone;
       }
       return n;
     },
+    /**
+     * 5975: a sender's `nest_mail_ask` — what became of its mail: `held` (it
+     * still waits here), `ack` (my device took it), `undeliverable`, or null
+     * when the id with this proof is not known (no answer then).
+     */
+    ask(id, proof) {
+      if (typeof id !== 'string' || !ID_RE.test(id) || typeof proof !== 'string' || !SHA_RE.test(proof)) return null;
+      expire(now());
+      const tag = mailAskTag(id, proof);
+      if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ? AND ask_tag = ?').get(id, tag)) return 'held';
+      return db.prepare('SELECT outcome FROM nest_mail_outcome WHERE id = ? AND tag = ?').get(id, tag)?.outcome ?? null;
+    },
+    /** 5975: the mailbox hears every outcome (`{ id, outcome, from }`, `from` null when not known this run). */
+    setOutcomeListener(fn) { onOutcome = typeof fn === 'function' ? fn : () => {}; },
     count: () => db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n,
     /** 5815: the rows still waiting for my devices (found items not counted). */
     waitingCount,
@@ -596,18 +671,56 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
   // 5355: an inbox mail kept by its sender because this Nest said no — counted for the owner's Diagnose card.
   const refused = (why) => { try { onRefuse(why); } catch { /* the ring is extra */ } };
   const inbox = `inbox:${nestId}`;
-  const sendAck = async (item, ackTo) => {
-    const ack = await buildMailAck({ id: item.id, from: item.from, nestId, identity });
+  // 5975: who sent (in the form its inbox room is named) and who carried a mail
+  // this run (`ackTo`), so its later answer reaches both.
+  const carriers = new Map(); // mail id → { from, ackTo }
+  const CARRIERS_MAX = 5_000;
+  /**
+   * A sender known only by its bare upper-case hex (the store's memory): its
+   * inbox room may be named in either written form — today's lower-case hex
+   * (376) or the older `AC-XXXX-…` — so the answer goes to both.
+   */
+  const roomForms = (hex) => (/^[0-9A-F]{24}$/.test(hex) ? [hex.toLowerCase(), `AC-${hex.match(/.{4}/g).join('-')}`] : [hex]);
+  const sendAnswer = async (kind, id, from, ackTo) => {
+    if (typeof from !== 'string' || !DEVICE_RE.test(from)) return;
+    const answer = await buildMailAnswer({ kind, id, from, nestId, identity });
     // 4220cl: a packet the sender's NEST carried (its devices are off) names
     // that Nest in `ackTo` — the receipt goes there as well, so it can take
     // the order out of the sender's outbox.
-    const rooms = [`inbox:${item.from}`];
-    if (typeof ackTo === 'string' && DEVICE_RE.test(ackTo) && idHex(ackTo) !== idHex(item.from) && idHex(ackTo) !== idHex(nestId)) rooms.push(`inbox:${ackTo}`);
+    const rooms = [`inbox:${from}`];
+    if (typeof ackTo === 'string' && DEVICE_RE.test(ackTo) && idHex(ackTo) !== idHex(from) && idHex(ackTo) !== idHex(nestId)) rooms.push(`inbox:${ackTo}`);
     for (const room of rooms) {
       line.send({ type: 'join', roomId: room });
-      line.send({ ...ack, room });
+      line.send({ ...answer, room });
       line.send({ type: 'leave', roomId: room });
     }
+  };
+  const noteCarrier = (id, from, ackTo) => {
+    if (carriers.size >= CARRIERS_MAX) carriers.delete(carriers.keys().next().value);
+    carriers.set(id, { from, ackTo: typeof ackTo === 'string' ? ackTo : null });
+  };
+  /** 5975: the answer to a mail as it was kept — `held` for a sender that knows C, else the old immediate receipt. */
+  const answerOf = (kept, hold) => (kept && typeof kept === 'object' ? kept.outcome : hold ? 'held' : 'ack');
+  // 5975: a mail's outcome (my device took it / nobody did in 7 days) goes to its
+  // sender at once when this run knows who it is; else the sender's ask finds it.
+  mailStore.setOutcomeListener?.(({ id, outcome, from }) => {
+    const known = carriers.get(id);
+    carriers.delete(id);
+    const forms = known?.from ? [known.from] : from ? roomForms(from) : [];
+    forms.forEach((to, i) => {
+      void sendAnswer(outcome, id, to, i === 0 ? known?.ackTo ?? null : null).catch((err) => log(`[nest-mail] Antwort nicht gesendet: ${err.message}`));
+    });
+  });
+  // 5975: one answer per asking sender at most every ASK_GAP_MS (an ask makes the Nest sign).
+  const ASK_GAP_MS = 10_000;
+  const asked = new Map(); // idHex(from) → last answer (ms)
+  const askMay = (from) => {
+    const t = Date.now();
+    const who = idHex(from);
+    if (t - (asked.get(who) ?? 0) < ASK_GAP_MS) return false;
+    if (asked.size >= CARRIERS_MAX) asked.clear();
+    asked.set(who, t);
+    return true;
   };
   return {
     /**
@@ -629,7 +742,9 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
       const kept = await mailStore.put(r.item, r.body ? { path: body.path, size, sha, rest: body.rest ?? null } : null);
       if (kept === null) return { ok: false, why: 'full' };
       if (kept === 'taken') { log('[nest-mail] Leitungspost verworfen: id eines anderen Absenders'); return { ok: false, why: 'id-taken' }; }
-      return { ok: true, extra: await buildMailAck({ id: r.item.id, from: r.item.from, nestId, identity }) };
+      // 4354g: a carried mail names its carrier — the later answer (5975) goes there too.
+      noteCarrier(r.item.id, r.item.from, v === 1 ? peerId : null);
+      return { ok: true, extra: await buildMailAnswer({ kind: answerOf(kept, r.hold), id: r.item.id, from: r.item.from, nestId, identity }) };
     },
     async lineUp() {
       const nonce = line.nonce?.();
@@ -641,6 +756,17 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
       }
     },
     handle(msg) {
+      if (msg?.type === 'nest_mail_ask') {
+        // 5975: a sender asks what became of its held mail — no body, the proof is
+        // its packet's hash. Unknown → no answer; known → the signed answer to its inbox.
+        if (inboxClosed) return true;
+        const { id, from, proof } = msg;
+        if (msg.v !== 1 || typeof from !== 'string' || !DEVICE_RE.test(from) || idHex(from) === idHex(nestId)) return true;
+        const kind = mailStore.ask(id, proof);
+        if (!kind || !askMay(from)) return true;
+        void sendAnswer(kind, id, from, null).catch((err) => log(`[nest-mail] Antwort nicht gesendet: ${err.message}`));
+        return true;
+      }
       if (msg?.type !== 'nest_mail') return false;
       // 5673 (5148p §F6): a child's place takes no inbox mail — only line mail
       // after a knock under a contact's own key. No receipt: the sender keeps
@@ -655,7 +781,8 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
         if (kept === null) { log('[nest-mail] Postfach voll — keine Quittung, der Absender behält es.'); refused('full'); return; }
         // 5125: the id is kept for another sender — no receipt, the sender keeps it and sends again.
         if (kept === 'taken') { log('[nest-mail] verworfen: id eines anderen Absenders — keine Quittung.'); refused('id_taken'); return; }
-        await sendAck(r.item, msg.ackTo);
+        noteCarrier(r.item.id, r.item.from, msg.ackTo);
+        await sendAnswer(answerOf(kept, r.hold), r.item.id, r.item.from, msg.ackTo);
       })().catch((err) => log(`[nest-mail] Fehler: ${err.message}`));
       return true;
     },
