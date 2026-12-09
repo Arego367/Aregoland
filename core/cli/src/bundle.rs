@@ -71,24 +71,3 @@ pub fn decode_payload(encoded: &str) -> Option<Value> {
     let p: Value = serde_json::from_slice(&bytes).ok()?;
     (p["v"] == 1 && p["deviceId"].is_string() && p["publicKeyJwk"].is_object()).then_some(p)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn own_bundle_verifies_and_breaks_when_changed() {
-        let dir = std::env::temp_dir().join(format!("aregoland-cli-test-{}", hex::encode(random_bytes(6))));
-        let s = State::create(&dir, "CLI").unwrap();
-        let b = own_bundle(&s);
-        let jwk = s.device_key().jwk();
-        assert!(verify_peer(&s.device_id(), &jwk, &b));
-        let mut forged = b.clone();
-        forged["olm"]["identityKey"] = json!("AAAA");
-        assert!(!verify_peer(&s.device_id(), &jwk, &forged));
-        let p = decode_payload(&share_payload(&s)).unwrap();
-        assert_eq!(p["deviceId"], s.device_id());
-        assert!(verify_peer(&s.device_id(), &p["publicKeyJwk"], &p["signalBundle"]));
-        std::fs::remove_dir_all(dir).ok();
-    }
-}

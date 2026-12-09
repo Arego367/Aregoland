@@ -193,9 +193,8 @@ log "Web-Bundle (vite build → dist/) für die eingebettete Hülle…"
 log "Icon-Set aus icons/icon.png erzeugen…"
 ( cd "${DESKTOP_DIR}" && cargo tauri icon icons/icon.png )
 
-# Step 2a — Rust tests (1308). Before every build: a red test stops the release
-# before an installer exists. Needs dist/ from step 1.
-"${REPO_ROOT}/desktop/rust-tests.sh"
+# Step 2a — the Rust tests (1308) are gone since 6091 (Aras, Q1449): checking
+# is done on the test devices only.
 
 # Schritt 2b — alte Installer aus den Bundle-Verzeichnissen räumen. Tauri
 # überschreibt nur die gleichnamige Datei; ein Installer einer früheren Version

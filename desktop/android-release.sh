@@ -760,9 +760,7 @@ log "Pfad-Ersetzung für den Rust-Kern: ${REPO_ROOT} → /aregoland, ${CARGO_HOM
 log "Web-Bundle (vite build → dist/) für die eingebettete Hülle…"
 ( cd "${REPO_ROOT}" && pnpm install --frozen-lockfile && pnpm exec vite build --outDir dist --emptyOutDir )
 
-# Step 4d — Rust tests (1308). The same Rust core as on the PC; a red test
-# stops the release before an APK exists. Needs dist/ from 4c.
-"${REPO_ROOT}/desktop/rust-tests.sh"
+# Step 4d — the Rust tests (1308) are gone since 6091 (Aras, Q1449).
 
 # Schritt 5 — bauen.
 #

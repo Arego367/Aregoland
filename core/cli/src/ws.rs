@@ -170,20 +170,3 @@ impl Line {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn attested_frames() {
-        let key = [7u8; 32];
-        let body = r#"{"type":"sym_pairing","payload":"x"}"#;
-        let mac = hmac_hex(&key, format!("aregoland-server-frame:v1\n{body}").as_bytes());
-        let raw = format!(r#"{{"type":"sym_pairing","payload":"x","srv":"{mac}"}}"#);
-        assert!(attested(&raw, &key));
-        assert!(!attested(&raw, &[8u8; 32]), "another line's key");
-        assert!(!attested(&raw.replace("\"x\"", "\"y\""), &key), "a changed frame");
-        assert!(!attested(body, &key), "no suffix");
-    }
-}

@@ -253,21 +253,3 @@ pub fn regal_answer(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ids_are_unique() {
-        let a = next_id();
-        let b = next_id();
-        assert_ne!(a, b);
-    }
-
-    #[test]
-    fn answer_without_pending_is_harmless() {
-        // Eine Antwort auf eine längst abgelaufene Anfrage darf nicht stören.
-        assert!(regal_answer(u64::MAX, true, 206, "video/mp4".into(), 0, 1, 2, String::new()).is_ok());
-    }
-}

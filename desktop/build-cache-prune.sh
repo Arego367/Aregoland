@@ -20,10 +20,9 @@
 # DIE REGELN — und warum genau die:
 #
 #  1. `target/**/debug` — goes to the bin once untouched for 7 days.
-#     Only `desktop/rust-tests.sh` builds the debug profile (before every
-#     release, 1308); it marks the tree on every run, even when nothing was
-#     rebuilt. Seven days without a release then cost one cold test build
-#     (~2 min). The 7 days also protect a running session by hand.
+#     Nothing builds the debug profile by itself any more (its only builder,
+#     desktop/rust-tests.sh, went with 6091); what a session by hand leaves
+#     there goes after 7 days.
 #
 #  2. `target/<tripel>` und `target/release` — fliegen, wenn 45 Tage unberührt.
 #     Das sind die eigentlichen Bau-Caches: wird das Ziel gebaut, ist der Ordner

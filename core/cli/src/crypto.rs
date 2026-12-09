@@ -173,24 +173,3 @@ pub fn hmac_hex(key: &[u8], message: &[u8]) -> String {
     m.update(message);
     hex::encode(m.finalize().into_bytes())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keys_ids_signatures_seal() {
-        let k = P256::generate();
-        let jwk = k.jwk();
-        assert!(is_self_certifying(&k.device_id(), &jwk));
-        assert_eq!(k.device_id().len(), 24);
-        let s = k.sign("hallo");
-        assert!(verify(&jwk, "hallo", &s));
-        assert!(!verify(&jwk, "hallo!", &s));
-        let k2 = P256::from_d(&k.d()).unwrap();
-        assert_eq!(k2.device_id(), k.device_id());
-        let sealed = seal_string(&k.device_id(), &jwk, "name").unwrap();
-        assert_eq!(open_string(&k, &k.device_id(), &sealed).unwrap(), "name");
-        assert!(open_string(&k, "other-id", &sealed).is_err(), "the recipient id is bound in the key");
-    }
-}

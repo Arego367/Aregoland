@@ -5,7 +5,6 @@
 #   scripts/seat-build.sh <kinds> <out-dir>
 #
 #   kinds   comma list, each one at most once, in this order:
-#             rust     desktop/rust-tests.sh (cargo test of desktop/src-tauri)
 #             android  the Tauri debug APK, aarch64, plus the plugin's Gradle
 #                      logic checks (the same ones android-release.sh runs)
 #             shell    the Kotlin test shell (native/android/build-shell.sh)
@@ -172,13 +171,6 @@ PY
 	ablegen wasm-write "$zip" "aregoland-core-wasm-$SHORT.zip"
 }
 
-kind_rust() {
-	# generate_context!() embeds the icon set, which the repo holds only as
-	# icons/icon.png — release.sh makes it before its tests too.
-	( cd "$TAURI_DIR" && cargo tauri icon icons/icon.png ) || return 1
-	"$REPO_ROOT/desktop/rust-tests.sh"
-}
-
 kind_android() {
 	cd "$TAURI_DIR" || return 1
 	rm -rf gen/android
@@ -327,15 +319,15 @@ kind_linux_test() {
 }
 
 export OUT SHORT REPO_ROOT TAURI_DIR ohne_updater
-export -f log ablegen kind_rust kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm_write kind_bindings
+export -f log ablegen kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm_write kind_bindings
 
 # ── run them ─────────────────────────────────────────────────────────────
 declare -A gewollt=()
 IFS=',' read -r -a liste <<<"$KINDS"
 for k in "${liste[@]}"; do
 	case "$k" in
-		rust | android | android-test | android-native | shell | windows | windows-test | msix | linux | linux-test | wasm-write | bindings) gewollt[$k]=1 ;;
-		*) log "unknown kind '$k' (rust, android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm-write, bindings)"; log "RESULT red"; exit 2 ;;
+		android | android-test | android-native | shell | windows | windows-test | msix | linux | linux-test | wasm-write | bindings) gewollt[$k]=1 ;;
+		*) log "unknown kind '$k' (android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm-write, bindings)"; log "RESULT red"; exit 2 ;;
 	esac
 done
 
@@ -354,18 +346,18 @@ schluss() { # kind rc seconds
 	fi
 }
 
-if [[ -n "${gewollt[rust]:-}${gewollt[android]:-}${gewollt[android-test]:-}${gewollt[windows]:-}${gewollt[windows-test]:-}${gewollt[msix]:-}${gewollt[linux]:-}${gewollt[linux-test]:-}" ]]; then
+if [[ -n "${gewollt[android]:-}${gewollt[android-test]:-}${gewollt[windows]:-}${gewollt[windows-test]:-}${gewollt[msix]:-}${gewollt[linux]:-}${gewollt[linux-test]:-}" ]]; then
 	t=$SECONDS
 	( web ) >"$OUT/web.log" 2>&1
 	rc=$?
 	schluss web "$rc" $((SECONDS - t))
 	if [ "$rc" -ne 0 ]; then
-		log "the web bundle is red — rust, android, windows, msix and linux need it and were not built"
-		unset 'gewollt[rust]' 'gewollt[android]' 'gewollt[android-test]' 'gewollt[windows]' 'gewollt[windows-test]' 'gewollt[msix]' 'gewollt[linux]' 'gewollt[linux-test]'
+		log "the web bundle is red — android, windows, msix and linux need it and were not built"
+		unset 'gewollt[android]' 'gewollt[android-test]' 'gewollt[windows]' 'gewollt[windows-test]' 'gewollt[msix]' 'gewollt[linux]' 'gewollt[linux-test]'
 	fi
 fi
 
-for k in rust android android-test android-native shell windows windows-test msix linux linux-test wasm-write bindings; do
+for k in android android-test android-native shell windows windows-test msix linux linux-test wasm-write bindings; do
 	[ -n "${gewollt[$k]:-}" ] || continue
 	t=$SECONDS
 	log "$k: building…"
