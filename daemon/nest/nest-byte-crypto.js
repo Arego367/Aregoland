@@ -11,7 +11,7 @@
 //
 // Reines Node-`crypto` (Built-in) — KEIN Fremd-Baustein.
 
-import { hkdfSync, createCipheriv, createDecipheriv, createHmac, createECDH, createPublicKey, verify as cryptoVerify, randomBytes, timingSafeEqual } from 'crypto';
+import { hkdfSync, createCipheriv, createDecipheriv, createHmac, createECDH, createPublicKey, createPrivateKey, diffieHellman, generateKeyPairSync, verify as cryptoVerify, randomBytes, timingSafeEqual } from 'crypto';
 
 const HKDF_SALT_KEY = 'aregoland-nest-byte-key';
 const HKDF_SALT_AUTH = 'aregoland-nest-byte-auth';
@@ -207,12 +207,87 @@ export function sealEnvelope(key, head, body = Buffer.alloc(0)) {
 
 /** Opens an envelope → `{ head, body }`, or `null` (wrong key, broken, no head object). */
 export function openEnvelope(key, sealed) {
-  const plain = decryptUploadBody(key, sealed);
+  return frontOf(decryptUploadBody(key, sealed), 1);
+}
+
+/** `len ‖ head ‖ body` → `{ head, body }` when the head is an object of version `v`. */
+function frontOf(plain, v) {
   if (!plain || plain.length < 4) return null;
   const n = plain.readUInt32BE(0);
   if (n < 2 || n > ENVELOPE_HEAD_MAX || 4 + n > plain.length) return null;
   let head;
   try { head = JSON.parse(plain.subarray(4, 4 + n).toString('utf8')); } catch { return null; }
-  if (!head || typeof head !== 'object' || Array.isArray(head) || head.v !== 1) return null;
+  if (!head || typeof head !== 'object' || Array.isArray(head) || head.v !== v) return null;
   return { head, body: plain.subarray(4 + n) };
+}
+
+// ── The sealed envelope v2 (6116e) ───────────────────────────────────────────
+// v1's key comes from the account token, which lies on the Nest's disk. v2
+// seals each request to the Nest's own identity key (P-256, the key its
+// device id certifies) with a fresh key of the device — the Nest needs
+// nothing of the account to open it:
+//
+//   envelope  "NSv2" ‖ epk (65, uncompressed P-256) ‖ iv (12) ‖ AES-256-GCM
+//             (ciphertext ‖ tag 16) over len(4, BE) ‖ head (UTF-8 JSON) ‖ body
+//   keys      z = ECDH(epk, Nest identity); HKDF-SHA256(z, salt empty,
+//             info "aregoland/nest-sealed/v2|<nestDeviceId>|req" or "…|ans", 32)
+//   request   head { v:2, id, method, path, headers, place? }
+//   answer    the v1 layout (iv ‖ ct ‖ tag) under the `ans` key, head { v:2, id, status, headers }
+//
+// `place` names a guest place's tag; without it the request is the owner's.
+// Who sent it is still told only by the inner request's signature.
+
+export const SEAL_V2_MAGIC = Buffer.from('NSv2', 'latin1');
+const SEAL_V2_EPK = 65;
+const SEAL_V2_FRONT = SEAL_V2_MAGIC.length + SEAL_V2_EPK;
+
+/** Does this body carry an envelope v2? */
+export function isSealV2(buf) {
+  return Buffer.isBuffer(buf) && buf.length > SEAL_V2_FRONT + 12 + 16 && buf.subarray(0, 4).equals(SEAL_V2_MAGIC);
+}
+
+function sealV2Keys(shared, nestDeviceId) {
+  const k = (what) => Buffer.from(hkdfSync('sha256', shared, Buffer.alloc(0), Buffer.from(`aregoland/nest-sealed/v2|${nestDeviceId}|${what}`, 'utf8'), 32));
+  return { req: k('req'), ans: k('ans') };
+}
+
+function pointToKey(raw) {
+  if (raw.length !== SEAL_V2_EPK || raw[0] !== 0x04) return null;
+  try {
+    return createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: base64UrlNoPad(raw.subarray(1, 33)), y: base64UrlNoPad(raw.subarray(33, 65)) } });
+  } catch { return null; }
+}
+
+/**
+ * Opens an envelope v2 with the Nest's identity key → `{ head, body, answerKey }`,
+ * or `null` (no v2, a point off the curve, another Nest, broken).
+ */
+export function openEnvelopeV2(privateKeyJwk, nestDeviceId, sealed) {
+  if (!isSealV2(sealed) || !privateKeyJwk?.d || !nestDeviceId) return null;
+  const epk = pointToKey(sealed.subarray(4, SEAL_V2_FRONT));
+  if (!epk) return null;
+  let shared;
+  try {
+    const { kty, crv, x, y, d } = privateKeyJwk;
+    shared = diffieHellman({ privateKey: createPrivateKey({ format: 'jwk', key: { kty, crv, x, y, d } }), publicKey: epk });
+  } catch { return null; }
+  const keys = sealV2Keys(shared, nestDeviceId);
+  const o = frontOf(decryptUploadBody(keys.req, sealed.subarray(SEAL_V2_FRONT)), 2);
+  return o ? { ...o, answerKey: keys.ans } : null;
+}
+
+/**
+ * The device's half of v2 (the app's `sealEnvelopeV2` in nest-auth.ts does
+ * the same with WebCrypto): seals `head`/`body` to the Nest's public key →
+ * `{ sealed, answerKey }`. The Nest itself never seals a request; this is for
+ * the nest-lab and the Nest's own diagnosis.
+ */
+export function sealEnvelopeV2(nestPublicJwk, nestDeviceId, head, body = Buffer.alloc(0)) {
+  const nestKey = createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: nestPublicJwk.x, y: nestPublicJwk.y } });
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const shared = diffieHellman({ privateKey, publicKey: nestKey });
+  const keys = sealV2Keys(shared, nestDeviceId);
+  const jwk = publicKey.export({ format: 'jwk' });
+  const epk = Buffer.concat([Buffer.from([0x04]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]);
+  return { sealed: Buffer.concat([SEAL_V2_MAGIC, epk, sealEnvelope(keys.req, head, body)]), answerKey: keys.ans };
 }

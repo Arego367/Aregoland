@@ -146,7 +146,7 @@ import { createServer } from 'http';
 import { createHash, createHmac } from 'crypto';
 import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
-import { deriveNestByteMaterial, tokenMatches, signatureMatches, signatureV2Matches, nestVerifierFromToken, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope } from './nest-byte-crypto.js';
+import { deriveNestByteMaterial, tokenMatches, signatureMatches, signatureV2Matches, nestVerifierFromToken, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope, isSealV2, openEnvelopeV2 } from './nest-byte-crypto.js';
 import { runHandler } from './nest-line-http.js';
 import { contactLineKey, lineBoot, lineKeysFor, dropLineRefs, lineRegistered, lineVaultState, unlockLineVault, LINE_REFS_PER_CALL } from './nest-contact-line.js';
 import { checkMailKey } from './nest-mail-seal.js';
@@ -416,7 +416,7 @@ function sealedMaxFor(cfg) {
  * never travels in clear for it: on a plain-http line nobody reads which
  * place a sealed request is for. None opens it = one failed sign-in.
  */
-async function sealedDoor(req, res, { candidates, throttle, origin, sealedMax }) {
+async function sealedDoor(req, res, { candidates, throttle, origin, sealedMax, openV2 = null }) {
   if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
   const ip = req.socket.remoteAddress || '';
   const waitS = throttle.blockedFor(ip);
@@ -431,7 +431,15 @@ async function sealedDoor(req, res, { candidates, throttle, origin, sealedMax })
   let k = null;
   let opened = null;
   let target = null;
-  for (const c of candidates.slice(0, PLACES_MAX)) {
+  // 6116e: v2 is sealed to the Nest's identity key — no account key opens
+  // it; `place` in its head names a guest place, else it is the owner's.
+  const v2 = isSealV2(sealed) && openV2 ? openV2(sealed) : null;
+  if (v2) {
+    const place = v2.head.place;
+    const c = place == null ? candidates[0] : candidates.slice(0, PLACES_MAX).find((x) => x?.handle && x.tag === place);
+    if (c?.handle) { k = v2.answerKey; opened = v2; target = c.handle; }
+  }
+  for (const c of (opened ? [] : candidates.slice(0, PLACES_MAX))) {
     const ck = c?.handle ? c.sealedKey() : null;
     if (!ck) continue;
     const o = openEnvelope(ck, sealed);
@@ -459,7 +467,7 @@ async function sealedDoor(req, res, { candidates, throttle, origin, sealedMax })
   // The CORS lines are the envelope's own; inside they say nothing.
   const outHeaders = {};
   for (const [hk, hv] of Object.entries(r.headers)) if (!hk.startsWith('access-control-') && hk !== 'vary') outHeaders[hk] = hv;
-  const answer = sealEnvelope(k, { v: 1, id: inner.id, status: r.status, headers: outHeaders }, r.body);
+  const answer = sealEnvelope(k, { v: inner.v, id: inner.id, status: r.status, headers: outHeaders }, r.body);
   res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': answer.length, 'Cache-Control': 'no-store' });
   res.end(answer);
 }
@@ -824,7 +832,13 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         // `rest: 1` (4307h): this Nest takes only content sealed at rest — the
         // app uploads to no Nest without it. `rw: 1` (4307p): it keeps the
         // wrapped rest secret (`/nest/rest-wraps`).
-        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rw: 1, reseal: 1, sync: 2, rot: rotationDoor ? 1 : 0, version });
+        // `seal2` (6116e): this Nest opens the envelope v2, sealed to this
+        // identity key — the app takes it only when the device id certifies
+        // it and its own account lists that id as its Nest.
+        const seal2 = identity?.privateKeyJwk && account?.deviceId
+          ? { deviceId: account.deviceId, x: identity.publicKeyJwk.x, y: identity.publicKeyJwk.y }
+          : undefined;
+        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rw: 1, reseal: 1, sync: 2, rot: rotationDoor ? 1 : 0, version, seal2 });
         return;
       }
 
@@ -839,7 +853,10 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       if (req.url === '/nest/sealed') {
         // 5668: the door tries the keys of all places (sealedDoor above).
         const candidates = [self, ...((sealedPlaces?.() ?? []).filter((p) => p && p.handle !== handle))];
-        await sealedDoor(req, res, { candidates, throttle, origin, sealedMax });
+        const openV2 = identity?.privateKeyJwk && account?.deviceId
+          ? (sealed) => openEnvelopeV2(identity.privateKeyJwk, account.deviceId, sealed)
+          : null;
+        await sealedDoor(req, res, { candidates, throttle, origin, sealedMax, openV2 });
         return;
       }
 
