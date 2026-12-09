@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -99,6 +100,9 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
     EMERGENCY(R.string.help__emergency, R.drawable.ic_phone),
     REQUESTS(R.string.help__myRequests, R.drawable.ic_circle_help),
     THREAD(R.string.help__myRequests, R.drawable.ic_circle_help),
+    MORE_GATE(R.string.help__moreRequests, R.drawable.ic_lock),
+    MORE(R.string.help__moreRequests, R.drawable.ic_flag),
+    REPORT(R.string.help__reportViewTitle, R.drawable.ic_flag),
 }
 
 /**
@@ -108,6 +112,7 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
  * „Neues Anliegen" go back to the page they were opened from (the list or
  * the thread). [tickets] is null where the app has no core (the gallery):
  * then „Meine Anliegen" stays out, as on a device without a request.
+ * [lock] stands in front of „Weitere Anliegen" (6097e, MoreRequestsScreen.kt).
  */
 @Composable
 fun HelpHost(
@@ -116,6 +121,7 @@ fun HelpHost(
     tickets: SupportTickets? = null,
     start: HelpPage = HelpPage.MENU,
     startThread: String? = null,
+    lock: ReportsLock? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(start) }
     var enteredDirect by rememberSaveable { mutableStateOf(start != HelpPage.MENU) }
@@ -124,6 +130,7 @@ fun HelpHost(
     var requestFrom by rememberSaveable { mutableStateOf(HelpPage.MENU) }
     // The thread opened by its own send shows the arrival sentence.
     var justSent by rememberSaveable { mutableStateOf(false) }
+    var report by rememberSaveable { mutableStateOf<String?>(null) }
     val pageBack: () -> Unit = {
         if (enteredDirect) {
             onBack()
@@ -159,6 +166,32 @@ fun HelpHost(
 
     when (page) {
         HelpPage.MENU -> HelpMenuScreen(onBack, menu, open, tickets, openThread)
+        HelpPage.MORE_GATE -> if (tickets != null && lock != null) {
+            BackHandler(onBack = pageBack)
+            MoreRequestsGate(lock, onOpen = { page = HelpPage.MORE }, onCancel = pageBack)
+        } else {
+            LaunchedEffect(Unit) { page = HelpPage.MENU }
+        }
+        // Back from the list leads to the menu, never into the lock again.
+        HelpPage.MORE -> if (tickets != null) {
+            BackHandler(onBack = pageBack)
+            MoreRequestsScreen(tickets, pageBack, menu, onOpen = { id ->
+                report = id
+                page = HelpPage.REPORT
+            })
+        } else {
+            LaunchedEffect(Unit) { page = HelpPage.MENU }
+        }
+        HelpPage.REPORT -> {
+            val id = report
+            if (tickets != null && id != null) {
+                val back = { page = HelpPage.MORE }
+                BackHandler(onBack = back)
+                ReportTicketScreen(tickets, id, back, menu)
+            } else {
+                LaunchedEffect(Unit) { page = HelpPage.MENU }
+            }
+        }
         HelpPage.PRIVACY -> LegalPageScreen(LegalPages.Which.PRIVACY, onBack = pageBack)
         HelpPage.TERMS -> LegalPageScreen(LegalPages.Which.TERMS, onBack = pageBack)
         HelpPage.EMERGENCY -> {
@@ -215,7 +248,7 @@ fun HelpMenuScreen(
     val c = Aregoland.colors
     HelpPageFrame(label(R.string.help__title), onBack, onMenu) {
         HelpCard(onNewRequest = { open(HelpPage.NEW_REQUEST) })
-        tickets?.let { MyRequestsGroup(it, openThread, onAll = { open(HelpPage.REQUESTS) }) }
+        tickets?.let { MyRequestsGroup(it, openThread, onAll = { open(HelpPage.REQUESTS) }, onMore = { open(HelpPage.MORE_GATE) }) }
 
         MenuGroup(R.string.help__groupSelf) {
             MenuRow(HelpPage.USAGE, c.accent to c.accentSoft, R.string.help__usageSub, open)

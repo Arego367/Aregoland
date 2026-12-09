@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.dashboard.DashboardTiles
+import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.ui.help.HelpHost
@@ -79,7 +80,7 @@ class PlaceStack(keys: List<String> = emptyList()) {
 }
 
 @Composable
-fun AppHome(model: DashboardTiles, people: PeopleList? = null, tickets: SupportTickets? = null) {
+fun AppHome(model: DashboardTiles, people: PeopleList? = null, tickets: SupportTickets? = null, reportsLock: ReportsLock? = null) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val stack = remember { PlaceStack(saved) }
     fun keep() {
@@ -114,19 +115,19 @@ fun AppHome(model: DashboardTiles, people: PeopleList? = null, tickets: SupportT
             onMenu = onMenu,
             onWeather = { open(Place.Weather) },
         )
-        else -> PlaceView(top, people, tickets, onBack = { stack.back(); keep() }, onMenu = onMenu)
+        else -> PlaceView(top, people, tickets, reportsLock, onBack = { stack.back(); keep() }, onMenu = onMenu)
     }
 }
 
 /** What stands on a place: Menschen's native screen (4477s), Hilfe (6097b), else the placeholder page. */
 @Composable
-private fun PlaceView(place: Place, people: PeopleList?, tickets: SupportTickets?, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+private fun PlaceView(place: Place, people: PeopleList?, tickets: SupportTickets?, reportsLock: ReportsLock?, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     if (place == Place.Module("menschen") && people != null) {
         PeopleHost(people, onBack, onMenu)
         return
     }
     if (place == Place.Menu(MenuEntry.HELP)) {
-        HelpHost(onBack, onMenu, tickets)
+        HelpHost(onBack, onMenu, tickets, lock = reportsLock)
         return
     }
     val page = when (place) {

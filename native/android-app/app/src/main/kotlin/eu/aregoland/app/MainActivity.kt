@@ -26,6 +26,7 @@ import eu.aregoland.app.account.OwnLevel
 import eu.aregoland.app.core.CoreHost
 import eu.aregoland.app.core.CoreSession
 import eu.aregoland.app.dashboard.DashboardTiles
+import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.people.ContactBans
 import eu.aregoland.app.people.PairingSend
@@ -123,6 +124,7 @@ class MainActivity : ComponentActivity() {
                 remember(core) { DashboardTiles(core) },
                 remember(core) { PeopleList(core, PeopleList.Texts.of(context), bans, pairing, reports) },
                 tickets,
+                remember(core) { ReportsLock(core) },
             )
             return
         }

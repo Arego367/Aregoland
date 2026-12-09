@@ -111,7 +111,7 @@ private fun statusLine(model: SupportTickets, t: Ticket): String = when (model.s
 
 /** The 0.1.3 dot of a new answer, named for the screen reader by its word. */
 @Composable
-private fun UnreadDot(show: Boolean) {
+internal fun UnreadDot(show: Boolean) {
     val word = label(R.string.help__requestUnread)
     Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
         if (show) Box(Modifier.size(10.dp).background(Aregoland.colors.accent, CircleShape).semantics { stateDescription = word })
@@ -133,11 +133,16 @@ internal fun RequestRow(model: SupportTickets, t: Ticket, onOpen: () -> Unit) {
     )
 }
 
-/** „Meine Anliegen" on the menu — only when this device holds a request: the newest two, then „Alle Anliegen (n)". */
+/**
+ * „Meine Anliegen" on the menu — only when this device holds a request or a
+ * report: the newest two, then „Alle Anliegen (n)", at the end the plain row
+ * „Weitere Anliegen" (6097e) while a report stands.
+ */
 @Composable
-internal fun MyRequestsGroup(model: SupportTickets, onOpen: (String) -> Unit, onAll: () -> Unit) {
+internal fun MyRequestsGroup(model: SupportTickets, onOpen: (String) -> Unit, onAll: () -> Unit, onMore: () -> Unit = {}) {
     val tickets = rememberTickets(model)
-    if (tickets.isEmpty()) return
+    val reports = rememberReportTickets(model)
+    if (tickets.isEmpty() && reports.isEmpty()) return
     val c = Aregoland.colors
     MenuGroup(R.string.help__myRequests) {
         for (t in tickets.take(MENU_REQUESTS)) RequestRow(model, t) { onOpen(t.id) }
@@ -155,6 +160,7 @@ internal fun MyRequestsGroup(model: SupportTickets, onOpen: (String) -> Unit, on
                 modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onAll),
             )
         }
+        MoreRequestsRow(model, onMore)
     }
 }
 

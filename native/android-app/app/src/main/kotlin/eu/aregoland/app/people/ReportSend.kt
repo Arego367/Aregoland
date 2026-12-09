@@ -89,8 +89,21 @@ class ReportSend(
         read.opt("attachmentsMissing")?.let { rest.put("missing", it) }
         val result = core.ask(CARD_APP, "reports", JSONObject().put("q", "sendResult").put("status", status).put("rest", rest.toString())) as? JSONObject
             ?: return Result.Refused("unavailable")
-        return if (result.optBoolean("ok")) Result.Sent(result.opt("ticket").orNull() as? String)
-        else Result.Refused(result.optString("reason", "unavailable"))
+        if (!result.optBoolean("ok")) return Result.Refused(result.optString("reason", "unavailable"))
+        val ticket = result.opt("ticket").orNull() as? String
+        if (ticket != null) recordTicket(ticket, name, result.opt("issue").orNull())
+        return Result.Sent(ticket)
+    }
+
+    /**
+     * Keeps the sent report's ticket on this device (the web's
+     * `recordReportTicket`, report-send.ts): our answer to it finds the
+     * report under Hilfe › Weitere Anliegen (6097e).
+     */
+    private fun recordTicket(ticket: String, name: String, issue: Any?) {
+        val action = JSONObject().put("op", "ticketReport").put("ticket", ticket)
+            .put("name", JSONObject.quote(name)).put("issue", if (issue == null) "null" else issue.toString())
+        runCatching { core.act(CARD_APP, JSONObject().put("reports", action).toString()) }
     }
 
     private fun limits(): JSONObject? = core.ask(CARD_APP, "reports", JSONObject().put("q", "limits")).orNull() as? JSONObject
