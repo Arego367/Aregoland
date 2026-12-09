@@ -29,6 +29,7 @@ async function loadParts(): Promise<Part[]> {
     import('./vectors'),
     import('./doors'),
     import('./content'),
+    import('./manual'),
   ]);
   return mods.map((m) => m.part);
 }

@@ -79,6 +79,8 @@ android {
         // Content as the web app holds it (part `content` of the generator, 4076c):
         // the emergency hotlines.
         assets.srcDir(generated.resolve("content"))
+        // The manual (6097g): written by build-app.sh from public/bedienung, never committed.
+        assets.srcDir(generated.resolve("manual"))
         res.srcDir(glyphRes)
         res.srcDir(generated.resolve("strings/android"))
     }

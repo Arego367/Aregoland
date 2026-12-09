@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.help.KeptReports
+import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
@@ -119,7 +120,8 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
  * then „Meine Anliegen" stays out, as on a device without a request.
  * [lock] stands in front of „Weitere Anliegen" (6097e, MoreRequestsScreen.kt);
  * [reportSettings] is „Einstellungen fürs Melden" under it (6097m); [kept]
- * the copies kept on this device and [reportSend] sends one of them later (6097o).
+ * the copies kept on this device and [reportSend] sends one of them later (6097o);
+ * [manual] is the Bedienungsanleitung behind its row (6097g, ManualScreen.kt).
  */
 @Composable
 fun HelpHost(
@@ -132,6 +134,7 @@ fun HelpHost(
     reportSettings: ReportSettings? = null,
     kept: KeptReports? = null,
     reportSend: ReportSend? = null,
+    manual: Manual? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(start) }
     var enteredDirect by rememberSaveable { mutableStateOf(start != HelpPage.MENU) }
@@ -261,6 +264,14 @@ fun HelpHost(
                 })
             } else {
                 ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), back, menu)
+            }
+        }
+        HelpPage.USAGE -> {
+            BackHandler(onBack = pageBack)
+            if (manual != null) {
+                ManualScreen(manual, pageBack, menu)
+            } else {
+                ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), pageBack, menu)
             }
         }
         else -> {

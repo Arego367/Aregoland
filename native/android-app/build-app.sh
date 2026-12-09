@@ -69,7 +69,7 @@ log "Gradle: ${GRADLE_BIN} | JDK ${java_full} | SDK ${ANDROID_HOME}"
 # ── The words: generated from the 27 locale files, never committed (card 0.131).
 # gen-locales first: the strings part imports src/i18n/locales.generated.ts,
 # which a fresh checkout does not have (seat build run 14719 was red on it). ─
-( cd "${REPO_ROOT}" && pnpm install --frozen-lockfile && pnpm exec tsx scripts/gen-locales.ts && pnpm exec tsx scripts/native-shared/run.ts --write strings )
+( cd "${REPO_ROOT}" && pnpm install --frozen-lockfile && pnpm exec tsx scripts/gen-locales.ts && pnpm exec tsx scripts/native-shared/run.ts --write strings manual )
 
 # ── The core (cover 4076b, card 0.133/0.135) ─────────────────────────────────
 # libaregoland_core.so for the two phone ABIs the app ships (arm64-v8a: the
