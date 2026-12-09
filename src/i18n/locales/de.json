@@ -10380,6 +10380,15 @@
             "visibility": "Profil-Sichtbarkeit folgt der Stufe"
           }
         },
+        "about-card": {
+          "title": "Karte „Über …“ auf der Kontakt-Seite",
+          "steps": {
+            "build": "Telefon, E-Mail und Adresse gehen nur nach ihrer eigenen Sichtbarkeit",
+            "receive": "Angaben vom Kontakt kommen nur als gekürzter Text an",
+            "rows": "Einstellungen zeigen die Zeilen „Adressen“ und „Telefon, E-Mail, Fax“",
+            "card": "Karte füllt sich vom Kontakt, eigene Angabe bleibt bis „Zurücksetzen“"
+          }
+        },
         "contact-tabs": {
           "title": "Kontakt in eigene Reiter einsortieren",
           "steps": {
