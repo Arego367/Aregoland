@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -103,6 +104,7 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
     MORE_GATE(R.string.help__moreRequests, R.drawable.ic_lock),
     MORE(R.string.help__moreRequests, R.drawable.ic_flag),
     REPORT(R.string.help__reportViewTitle, R.drawable.ic_flag),
+    REPORT_SETTINGS(R.string.chat__report__settings, R.drawable.ic_settings),
 }
 
 /**
@@ -112,7 +114,8 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
  * „Neues Anliegen" go back to the page they were opened from (the list or
  * the thread). [tickets] is null where the app has no core (the gallery):
  * then „Meine Anliegen" stays out, as on a device without a request.
- * [lock] stands in front of „Weitere Anliegen" (6097e, MoreRequestsScreen.kt).
+ * [lock] stands in front of „Weitere Anliegen" (6097e, MoreRequestsScreen.kt);
+ * [reportSettings] is „Einstellungen fürs Melden" under it (6097m).
  */
 @Composable
 fun HelpHost(
@@ -122,6 +125,7 @@ fun HelpHost(
     start: HelpPage = HelpPage.MENU,
     startThread: String? = null,
     lock: ReportsLock? = null,
+    reportSettings: ReportSettings? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(start) }
     var enteredDirect by rememberSaveable { mutableStateOf(start != HelpPage.MENU) }
@@ -175,10 +179,23 @@ fun HelpHost(
         // Back from the list leads to the menu, never into the lock again.
         HelpPage.MORE -> if (tickets != null) {
             BackHandler(onBack = pageBack)
-            MoreRequestsScreen(tickets, pageBack, menu, onOpen = { id ->
-                report = id
-                page = HelpPage.REPORT
-            })
+            MoreRequestsScreen(
+                tickets,
+                pageBack,
+                menu,
+                onOpen = { id ->
+                    report = id
+                    page = HelpPage.REPORT
+                },
+                onSettings = if (reportSettings != null && lock != null) ({ page = HelpPage.REPORT_SETTINGS }) else null,
+            )
+        } else {
+            LaunchedEffect(Unit) { page = HelpPage.MENU }
+        }
+        HelpPage.REPORT_SETTINGS -> if (reportSettings != null && lock != null) {
+            val back = { page = HelpPage.MORE }
+            BackHandler(onBack = back)
+            ReportSettingsScreen(reportSettings, lock, back, menu)
         } else {
             LaunchedEffect(Unit) { page = HelpPage.MENU }
         }

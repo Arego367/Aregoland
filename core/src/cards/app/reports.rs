@@ -85,6 +85,14 @@ pub enum ReportsAction {
     PageStore { report: String },
     /// 3400u: a node asked for the page — should it go out now?
     PageAsk { space: String },
+    /// 6097m (native; the web keeps `setReportsPin` in reports-pin.ts): the
+    /// PIN for „Weitere Anliegen" set — six digits or more, else `ret` false
+    /// and nothing stored. Only its check value is kept, never the digits.
+    #[cfg(not(target_arch = "wasm32"))]
+    PinSet { pin: String },
+    /// 6097m (native, `clearReportsPin`): the PIN goes, the place opens without one.
+    #[cfg(not(target_arch = "wasm32"))]
+    PinClear,
 }
 
 /// What a reports action answers. `event`: the web fires the event of what
@@ -151,6 +159,12 @@ pub enum ReportsQuery {
     Send { op: String, input: String },
     /// 4457af: the files of a kept report — `op` and its input as JSON text (`share::query`).
     Share { op: String, input: String },
+    /// 6097m (native, `hasReportsPin`): whether a PIN stands in front of „Weitere Anliegen".
+    #[cfg(not(target_arch = "wasm32"))]
+    PinStands,
+    /// 6097m (native, `verifyReportsPin`): whether `pin` opens it; false without a PIN.
+    #[cfg(not(target_arch = "wasm32"))]
+    PinVerify { pin: String },
 }
 
 impl<'de> Deserialize<'de> for ReportsAction {
@@ -175,6 +189,10 @@ impl ReportsAction {
             "threadTake" => ReportsAction::ThreadTake,
             "pageStore" => ReportsAction::PageStore { report: m.string("report")? },
             "pageAsk" => ReportsAction::PageAsk { space: m.string("space")? },
+            #[cfg(not(target_arch = "wasm32"))]
+            "pinSet" => ReportsAction::PinSet { pin: m.string("pin")? },
+            #[cfg(not(target_arch = "wasm32"))]
+            "pinClear" => ReportsAction::PinClear,
             other => return Err(format!("reports action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -214,6 +232,10 @@ impl ReportsQuery {
             "saved" => ReportsQuery::Saved { op: m.string("op")?, input: m.string("input")? },
             "send" => ReportsQuery::Send { op: m.string("op")?, input: m.string("input")? },
             "share" => ReportsQuery::Share { op: m.string("op")?, input: m.string("input")? },
+            #[cfg(not(target_arch = "wasm32"))]
+            "pinStands" => ReportsQuery::PinStands,
+            #[cfg(not(target_arch = "wasm32"))]
+            "pinVerify" => ReportsQuery::PinVerify { pin: m.string("pin")? },
             other => return Err(format!("reports query: unknown variant `{other}`")),
         };
         m.done()?;
@@ -248,6 +270,12 @@ fn arg(t: &str) -> Result<Jv, CoreError> {
 
 fn opt_arg(t: &Option<String>) -> Result<Option<Jv>, CoreError> {
     t.as_deref().map(arg).transpose()
+}
+
+/// The PIN record in front of „Weitere Anliegen" (`aregoland_reports_pin`); an unreadable one is none.
+#[cfg(not(target_arch = "wasm32"))]
+fn reports_pin(cx: &Context) -> Option<crate::formats::pins::PinRecord> {
+    crate::formats::pins::PinRecord::parse_reports_pin(&text(cx, &keys::AREGOLAND_REPORTS_PIN)?)
 }
 
 fn page_key(space: &str) -> LocalKey {
@@ -306,6 +334,10 @@ impl Reports {
     pub fn query(&self, cx: &Context, q: ReportsQuery) -> Result<Value, CoreError> {
         Ok(match q {
             ReportsQuery::Settings => Jv::Obj(self.settings(cx)).to_value(),
+            #[cfg(not(target_arch = "wasm32"))]
+            ReportsQuery::PinStands => json!(reports_pin(cx).is_some()),
+            #[cfg(not(target_arch = "wasm32"))]
+            ReportsQuery::PinVerify { pin } => json!(reports_pin(cx).is_some_and(|r| r.verify(&pin))),
             ReportsQuery::Tickets => json!(Jv::Arr(tickets::support_list(&self.all_tickets(cx))).text()),
             ReportsQuery::ReportTickets => json!(Jv::Arr(tickets::report_list(&self.all_tickets(cx))).text()),
             ReportsQuery::Unread { list } => {
@@ -374,6 +406,17 @@ impl Reports {
                 let ok = cx.store.put(&keys::AREGOLAND_REPORT_SETTINGS, Jv::Obj(next).text().as_bytes()).is_ok();
                 ReportsDone { ret: json!(ok), event: true }
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            ReportsAction::PinSet { pin } => {
+                use crate::formats::pins::{PinRecord, REPORTS_PIN_ITERATIONS};
+                let ok = match PinRecord::new(&pin, REPORTS_PIN_ITERATIONS) {
+                    Ok(rec) => cx.store.put(&keys::AREGOLAND_REPORTS_PIN, rec.to_json().as_bytes()).is_ok(),
+                    Err(_) => false,
+                };
+                ReportsDone::quiet(json!(ok))
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            ReportsAction::PinClear => ReportsDone::quiet(json!(cx.store.remove(&keys::AREGOLAND_REPORTS_PIN).is_ok())),
             ReportsAction::TicketRecord { ticket, text, opts } => {
                 // `const { files = [], … } = opts`: `null` can not be taken apart.
                 let opts = opt_arg(&opts)?.unwrap_or_else(|| Jv::Obj(JsObject::new()));

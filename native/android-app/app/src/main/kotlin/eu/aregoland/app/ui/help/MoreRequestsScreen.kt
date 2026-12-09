@@ -183,7 +183,13 @@ internal fun MoreRequestsGate(lock: ReportsLock, onOpen: () -> Unit, onCancel: (
 
 /** „Weitere Anliegen" (the web's SavedReportsTab): every report of this device, newest first. */
 @Composable
-internal fun MoreRequestsScreen(model: SupportTickets, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onOpen: (String) -> Unit) {
+internal fun MoreRequestsScreen(
+    model: SupportTickets,
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+    onOpen: (String) -> Unit,
+    onSettings: (() -> Unit)? = null,
+) {
     val reports = rememberReportTickets(model)
     val c = Aregoland.colors
     HelpPageFrame(label(R.string.help__moreRequests), onBack, onMenu) {
@@ -194,27 +200,51 @@ internal fun MoreRequestsScreen(model: SupportTickets, onBack: () -> Unit, onMen
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
-            return@HelpPageFrame
+        } else {
+            ReportRows(reports, onOpen)
         }
-        MenuCard {
-            Column {
-                for (t in reports) {
-                    ListItem(
-                        headlineContent = { Text(label(R.string.help__reportRowTitle, reportName(t)), maxLines = 2) },
-                        supportingContent = { Text(whenText(t.sentAt), color = c.textMuted) },
-                        leadingContent = {
-                            Box {
-                                Box(Modifier.size(36.dp).background(c.dangerSoft, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                                    Glyph(R.drawable.ic_flag, contentDescription = null, tint = c.danger, size = 18.dp)
-                                }
-                                Box(Modifier.align(Alignment.TopEnd)) { UnreadDot(t.unread) }
+        // Under the list „Einstellungen fürs Melden" (6097m).
+        onSettings?.let { open ->
+            MenuCard {
+                ListItem(
+                    headlineContent = { Text(label(R.string.chat__report__settings)) },
+                    supportingContent = { Text(label(R.string.help__reportSettingsRowSub), color = c.textMuted) },
+                    leadingContent = {
+                        Box(Modifier.size(36.dp).background(c.surface, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                            Glyph(R.drawable.ic_settings, contentDescription = null, tint = c.textMuted, size = 18.dp)
+                        }
+                    },
+                    trailingContent = { Glyph(R.drawable.ic_chevron_right, contentDescription = null, tint = c.textMuted, modifier = Modifier.mirrorInRtl()) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = open),
+                )
+            }
+        }
+    }
+}
+
+/** The reports as rows: the flag with the dot, „Meldung: <Name>", the day, „Gesendet". */
+@Composable
+private fun ReportRows(reports: List<Ticket>, onOpen: (String) -> Unit) {
+    val c = Aregoland.colors
+    MenuCard {
+        Column {
+            for (t in reports) {
+                ListItem(
+                    headlineContent = { Text(label(R.string.help__reportRowTitle, reportName(t)), maxLines = 2) },
+                    supportingContent = { Text(whenText(t.sentAt), color = c.textMuted) },
+                    leadingContent = {
+                        Box {
+                            Box(Modifier.size(36.dp).background(c.dangerSoft, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                                Glyph(R.drawable.ic_flag, contentDescription = null, tint = c.danger, size = 18.dp)
                             }
-                        },
-                        trailingContent = { SentBadge(label(R.string.help__reportSent)) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onOpen(t.id) },
-                    )
-                }
+                            Box(Modifier.align(Alignment.TopEnd)) { UnreadDot(t.unread) }
+                        }
+                    },
+                    trailingContent = { SentBadge(label(R.string.help__reportSent)) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onOpen(t.id) },
+                )
             }
         }
     }
