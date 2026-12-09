@@ -18,7 +18,8 @@ import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { ShieldedContext } from "@/app/components/ui/overlay";
 import AppMenu, { AppContextMenu } from "./AppMenu";
-import { ConfirmDialog, CenteredAlertDialog, AlertDialogTitle } from "@/app/components/ui/AppDialog";
+import { CenteredAlertDialog, AlertDialogTitle } from "@/app/components/ui/AppDialog";
+import { PageDeleteQuestion } from "@/app/components/PageBar";
 import RadioCardGroup from "./RadioCardGroup";
 import { replyForWire, type WireReply } from "@/app/lib/reply-quote";
 import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, withdrawTextSending, type StoredMessage } from "@/app/lib/chats";
@@ -70,7 +71,7 @@ import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHand
 import Button from "./Button";
 import GroupCallLiveCard from "./GroupCallLiveCard";
 import TextField from "./TextField";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager";
@@ -2857,22 +2858,25 @@ export default function ChatScreen({
         )}
       </AnimatePresence>
 
-      {/* Medien-Galerie */}
-      <AnimatePresence>
-        {showMediaGallery && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 z-30 bg-background flex flex-col"
-          >
-            <div className="px-4 py-3 flex items-center gap-3 border-b border-line">
-              <button data-device-back onClick={() => setShowMediaGallery(false)} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-full hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("common.back")}>
-                <ArrowLeft className="rtl-mirror" size={20} aria-hidden="true" />
-              </button>
-              <h3 className="text-base font-bold text-fg">{t('chat.media.title')}</h3>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4">
+      {/* Medien-Galerie — 5812bu (0.1.124 „The page pattern"): a page of its
+          own inside the chat's area (in a column frame it stays in the chat's
+          column), the one app header (back = close, also the device's; the
+          account menu) and the card „Medien und Dokumente" with the grid or the
+          empty sentence. */}
+      {showMediaGallery && (
+        <div className="absolute inset-0 z-30 bg-background text-fg flex flex-col" data-media-page="">
+          <AppHeader
+            title={t('chat.media.title')}
+            onBack={() => setShowMediaGallery(false)}
+            onOpenProfile={() => { setShowMediaGallery(false); onOpenProfile(); }}
+            onOpenQRCode={() => { setShowMediaGallery(false); onOpenQRCode(); }}
+            onOpenSettings={() => { setShowMediaGallery(false); onOpenSettings(); }}
+            onOpenHelp={onOpenHelp ? () => { setShowMediaGallery(false); onOpenHelp(); } : undefined}
+          />
+          <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+            <section className="max-w-lg mx-auto">
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('chat.media.title')}</h3>
+              <div className="bg-surface rounded-2xl border border-line p-4">
               {(() => {
                 const media = messages.filter((m) => m.type === 'image' && hasMedia(m));
                 const audio = messages.filter((m) => isVoiceMessage(m) && hasMedia(m));
@@ -2880,7 +2884,7 @@ export default function ChatScreen({
                 const hasContent = media.length > 0 || audio.length > 0 || files.length > 0;
 
                 if (!hasContent) return (
-                  <p className="text-fg-muted text-sm text-center mt-12">{t('chat.media.empty')}</p>
+                  <p className="text-fg-muted text-sm text-center py-6">{t('chat.media.empty')}</p>
                 );
 
                 return (
@@ -2928,10 +2932,11 @@ export default function ChatScreen({
                   </div>
                 );
               })()}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
 
       {/* 454cn: Kein Sicherheits-Warn-Banner mehr (alle Konten). Die Linie ist
           per fail-closed ohnehin geprüft, bevor gesendet wird — es gibt keinen
@@ -3425,7 +3430,52 @@ export default function ChatScreen({
         )}
       </div>
 
-      {/* Input Area */}
+      {/* 5812bv (0.1.124, 0.1.8): „Chatverlauf löschen" and „Kontakt löschen"
+          from the chat menu ask in the chat's bottom area — the input row
+          gives way to the two-stage question while it stands, no window
+          opens over the chat. */}
+      {isClearDialogOpen ? (
+        <div className="sticky bottom-0 z-20" data-chat-delete-question="history">
+          <PageDeleteQuestion
+            title={t('chat.clearDialog.title')}
+            confirmLabel={t('chat.clearDialog.confirm')}
+            finalDescription={clearScope === 'both' && isPairRoom(roomId)
+              ? t('chat.clearDialog.finalBoth')
+              : t('chat.clearDialog.finalLocal')}
+            onCancel={() => setIsClearDialogOpen(false)}
+            onConfirm={() => {
+              setIsClearDialogOpen(false);
+              if (clearScope === 'both' && isPairRoom(roomId)) handleClearForBoth();
+              else handleClearLocal();
+            }}
+          >
+            {/* „Für beide" only in the pair room (see handleClearForBoth). */}
+            {isPairRoom(roomId) && (
+              <RadioCardGroup<'local' | 'both'>
+                ariaLabel={t('chat.clearDialog.title')}
+                options={[
+                  { value: 'local', label: t('chat.clearDialog.localOnly') },
+                  { value: 'both', label: t('chat.actions.deleteForBoth') },
+                ]}
+                value={clearScope}
+                onChange={setClearScope}
+              />
+            )}
+          </PageDeleteQuestion>
+        </div>
+      ) : isDeleteContactDialogOpen ? (
+        <div className="sticky bottom-0 z-20" data-chat-delete-question="contact">
+          <PageDeleteQuestion
+            title={t('contactDetail.deleteTitle', { name: displayName })}
+            finalDescription={t('chat.deleteContactDialog.final')}
+            onCancel={() => setIsDeleteContactDialogOpen(false)}
+            onConfirm={() => { setIsDeleteContactDialogOpen(false); onDeleteContact?.(chatId); }}
+          >
+            <p className="text-sm text-fg-muted">{t('chat.deleteContactDialog.desc')}</p>
+          </PageDeleteQuestion>
+        </div>
+      ) : (
+      /* Input Area */
       <div className="bg-background border-t border-line sticky bottom-0 z-20">
         {/* 0.1.78: the lock line arrives from outside while the person may
             already be here (removed from the group; the contact request still
@@ -3570,6 +3620,7 @@ export default function ChatScreen({
         </>
         )}
       </div>
+      )}
 
       {/* Anruf-Overlay — 435b: 'dialing' zeigt den ausgehenden Anruf-Bildschirm
           sofort beim Tippen, schon bevor die P2P-Verbindung steht.
@@ -3677,56 +3728,6 @@ export default function ChatScreen({
           </>
         )}
       </CenteredAlertDialog>
-
-      {/* Chatverlauf löschen — zweistufig (0.1.8, 3276). „Für beide" nur im
-          Pair-Room: das Lösch-Signal geht über dessen einen DataChannel an genau
-          ein Gegenüber. Eine Gruppe hat keins, die Wahl verspräche dort etwas,
-          das nie passiert. Bedingung ist bewusst `isPairRoom` und nicht
-          `!isGroup` — dieselbe Prüfung, an der auch `handleClearForBoth` hängt.
-          Ohne Gegenüber bleibt nur „lokal", und dann steht keine Wahl da. */}
-      <ConfirmDialog
-        open={isClearDialogOpen}
-        onOpenChange={setIsClearDialogOpen}
-        title={t('chat.clearDialog.title')}
-        description={t('chat.clearDialog.desc')}
-        confirmLabel={t('chat.clearDialog.confirm')}
-        cancelLabel={t('common.cancel')}
-        variant="delete"
-        finalDescription={clearScope === 'both' && isPairRoom(roomId)
-          ? t('chat.clearDialog.finalBoth')
-          : t('chat.clearDialog.finalLocal')}
-        onConfirm={() => {
-          if (clearScope === 'both' && isPairRoom(roomId)) handleClearForBoth();
-          else handleClearLocal();
-        }}
-      >
-        {isPairRoom(roomId) && (
-          <RadioCardGroup<'local' | 'both'>
-            ariaLabel={t('chat.clearDialog.title')}
-            options={[
-              { value: 'local', label: t('chat.clearDialog.localOnly') },
-              { value: 'both', label: t('chat.actions.deleteForBoth') },
-            ]}
-            value={clearScope}
-            onChange={setClearScope}
-          />
-        )}
-      </ConfirmDialog>
-
-      {/* Forgejo #24: „Konto löschen" — Eintrag samt aller alten Geräte-IDs dieser
-          Person restlos von diesem Gerät tilgen (kein Block, echtes Löschen).
-          Zweistufig (0.1.8, 3276). */}
-      <ConfirmDialog
-        open={isDeleteContactDialogOpen}
-        onOpenChange={setIsDeleteContactDialogOpen}
-        title={t('chat.deleteContactDialog.title')}
-        description={t('chat.deleteContactDialog.desc')}
-        confirmLabel={t('chat.deleteContactDialog.confirm')}
-        cancelLabel={t('common.cancel')}
-        variant="delete"
-        finalDescription={t('chat.deleteContactDialog.final')}
-        onConfirm={() => { setIsDeleteContactDialogOpen(false); onDeleteContact?.(chatId); }}
-      />
 
       {/* Kontakt-Detail Modal */}
       {showContactDetail && contactDetailData && (
