@@ -26,6 +26,7 @@ import { confirmReportProof, reportFingerprint, signReportProof, type ReportProo
 import { pageReportFingerprint, type PageReport } from "@/app/lib/page-report";
 import { evidenceCheck } from "@/app/lib/page-report-net";
 import { reportsAsk, reportsReady } from "@/app/lib/reports-core";
+import { localKey } from "@/app/lib/local-store";
 
 /** A question to the core's saved-report rules; the input crosses as JSON text. */
 async function savedAsk<T>(op: string, input: Record<string, unknown>): Promise<T> {
@@ -40,6 +41,17 @@ function itemMeta(it: ReportItem): Record<string, unknown> {
 }
 
 interface MediaPlan { at: number; n: number; key: string; mime: string }
+
+/**
+ * 6097n: where the NATIVE apps keep their saved reports — the core's sealed
+ * profile store (card 0 reports `kept*`), one record list under this key. The
+ * web never writes it: here they stay in the sealed IndexedDB below. Declared
+ * here so the core's store knows the key and its reach (card 0.78).
+ */
+export const NATIVE_KEPT_REPORTS_KEY = localKey("aregoland_kept_reports", {
+  stays: "device",
+  why: "Gespeicherte Meldungen der nativen App — was gemeldet wurde, die Gründe und die Notiz. Sie liegen versiegelt nur auf diesem Gerät, gehen nirgends hin und verschwinden mit „Löschen“ und mit dem Konto.",
+});
 
 const DB_NAME = "aregoland-saved-reports";
 const DB_VERSION = 1;

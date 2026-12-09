@@ -2392,6 +2392,14 @@
       "declaredIn": "src/app/lib/identities/join-main-setting.ts"
     },
     {
+      "name": "aregoland_kept_reports",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/saved-reports.ts"
+    },
+    {
       "name": "aregoland_kreis_news",
       "family": false,
       "reach": {

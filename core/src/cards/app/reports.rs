@@ -93,6 +93,18 @@ pub enum ReportsAction {
     /// 6097m (native, `clearReportsPin`): the PIN goes, the place opens without one.
     #[cfg(not(target_arch = "wasm32"))]
     PinClear,
+    /// 6097n (native; the web keeps saved-reports.ts over IndexedDB): keep a
+    /// report — `input` as for `saved` `new` (JSON text, the platform draws
+    /// `id`), `now` is the core's clock. Answers the kept record (JSON text),
+    /// null when the store refused.
+    #[cfg(not(target_arch = "wasm32"))]
+    KeptSave { input: String },
+    /// 6097n: the kept report `id` went to us now with its `ticket` (`markSavedReportSent`).
+    #[cfg(not(target_arch = "wasm32"))]
+    KeptSent { id: String, ticket: Option<String> },
+    /// 6097n: „Löschen" — the kept report `id` is gone from this device.
+    #[cfg(not(target_arch = "wasm32"))]
+    KeptDelete { id: String },
 }
 
 /// What a reports action answers. `event`: the web fires the event of what
@@ -165,6 +177,12 @@ pub enum ReportsQuery {
     /// 6097m (native, `verifyReportsPin`): whether `pin` opens it; false without a PIN.
     #[cfg(not(target_arch = "wasm32"))]
     PinVerify { pin: String },
+    /// 6097n (native, `listSavedReports`): the kept reports, newest first (JSON text).
+    #[cfg(not(target_arch = "wasm32"))]
+    KeptList,
+    /// 6097n (native, `getSavedReport`): one kept report (JSON text), null when there is none.
+    #[cfg(not(target_arch = "wasm32"))]
+    KeptGet { id: String },
 }
 
 impl<'de> Deserialize<'de> for ReportsAction {
@@ -193,6 +211,12 @@ impl ReportsAction {
             "pinSet" => ReportsAction::PinSet { pin: m.string("pin")? },
             #[cfg(not(target_arch = "wasm32"))]
             "pinClear" => ReportsAction::PinClear,
+            #[cfg(not(target_arch = "wasm32"))]
+            "keptSave" => ReportsAction::KeptSave { input: m.string("input")? },
+            #[cfg(not(target_arch = "wasm32"))]
+            "keptSent" => ReportsAction::KeptSent { id: m.string("id")?, ticket: m.opt_string("ticket")? },
+            #[cfg(not(target_arch = "wasm32"))]
+            "keptDelete" => ReportsAction::KeptDelete { id: m.string("id")? },
             other => return Err(format!("reports action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -236,6 +260,10 @@ impl ReportsQuery {
             "pinStands" => ReportsQuery::PinStands,
             #[cfg(not(target_arch = "wasm32"))]
             "pinVerify" => ReportsQuery::PinVerify { pin: m.string("pin")? },
+            #[cfg(not(target_arch = "wasm32"))]
+            "keptList" => ReportsQuery::KeptList,
+            #[cfg(not(target_arch = "wasm32"))]
+            "keptGet" => ReportsQuery::KeptGet { id: m.string("id")? },
             other => return Err(format!("reports query: unknown variant `{other}`")),
         };
         m.done()?;
@@ -276,6 +304,27 @@ fn opt_arg(t: &Option<String>) -> Result<Option<Jv>, CoreError> {
 #[cfg(not(target_arch = "wasm32"))]
 fn reports_pin(cx: &Context) -> Option<crate::formats::pins::PinRecord> {
     crate::formats::pins::PinRecord::parse_reports_pin(&text(cx, &keys::AREGOLAND_REPORTS_PIN)?)
+}
+
+/// The kept reports of the native app (`aregoland_kept_reports`, sealed in the
+/// profile store); an unreadable list is none.
+#[cfg(not(target_arch = "wasm32"))]
+fn kept_list(cx: &Context) -> Vec<Jv> {
+    text(cx, &keys::AREGOLAND_KEPT_REPORTS).and_then(|t| Jv::parse(&t)).and_then(|v| v.iterate().ok()).unwrap_or_default()
+}
+
+/// Stores the list; an empty one leaves no record behind.
+#[cfg(not(target_arch = "wasm32"))]
+fn kept_store(cx: &Context, list: Vec<Jv>) -> bool {
+    if list.is_empty() {
+        return cx.store.remove(&keys::AREGOLAND_KEPT_REPORTS).is_ok();
+    }
+    cx.store.put(&keys::AREGOLAND_KEPT_REPORTS, Jv::Arr(list).text().as_bytes()).is_ok()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn kept_is(r: &Jv, id: &str) -> bool {
+    r.get("id").is_some_and(|v| v.is_str(id))
 }
 
 fn page_key(space: &str) -> LocalKey {
@@ -338,6 +387,17 @@ impl Reports {
             ReportsQuery::PinStands => json!(reports_pin(cx).is_some()),
             #[cfg(not(target_arch = "wasm32"))]
             ReportsQuery::PinVerify { pin } => json!(reports_pin(cx).is_some_and(|r| r.verify(&pin))),
+            #[cfg(not(target_arch = "wasm32"))]
+            ReportsQuery::KeptList => {
+                let mut input = Jv::obj();
+                input.set("list", Jv::Arr(kept_list(cx)));
+                saved::query("sort", &Jv::Obj(input).text())?
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            ReportsQuery::KeptGet { id } => match kept_list(cx).into_iter().find(|r| kept_is(r, &id)) {
+                Some(r) => json!(r.text()),
+                None => Value::Null,
+            },
             ReportsQuery::Tickets => json!(Jv::Arr(tickets::support_list(&self.all_tickets(cx))).text()),
             ReportsQuery::ReportTickets => json!(Jv::Arr(tickets::report_list(&self.all_tickets(cx))).text()),
             ReportsQuery::Unread { list } => {
@@ -417,6 +477,39 @@ impl Reports {
             }
             #[cfg(not(target_arch = "wasm32"))]
             ReportsAction::PinClear => ReportsDone::quiet(json!(cx.store.remove(&keys::AREGOLAND_REPORTS_PIN).is_ok())),
+            #[cfg(not(target_arch = "wasm32"))]
+            ReportsAction::KeptSave { input } => {
+                let mut i = arg(&input)?.spread();
+                i.set("now", Jv::Num(now));
+                let made = saved::query("new", &Jv::Obj(i).text())?;
+                let rec = made.get("report").and_then(Value::as_str).and_then(Jv::parse).ok_or_else(|| CoreError::Format("reports: kept report not made".into()))?;
+                let mut list = kept_list(cx);
+                list.push(rec.clone());
+                let ret = if kept_store(cx, list) { json!(rec.text()) } else { Value::Null };
+                ReportsDone { ret, event: true }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            ReportsAction::KeptSent { id, ticket } => {
+                let mut list = kept_list(cx);
+                let mut ok = false;
+                if let Some(at) = list.iter().position(|r| kept_is(r, &id)) {
+                    let mut input = Jv::obj();
+                    input.set("report", list[at].clone());
+                    input.set("at", Jv::Num(now));
+                    input.set("ticket", ticket.as_deref().map(Jv::s).unwrap_or(Jv::Null));
+                    let next = saved::query("sent", &Jv::Obj(input).text())?;
+                    if let Some(rec) = next.as_str().and_then(Jv::parse) {
+                        list[at] = rec;
+                        ok = kept_store(cx, list);
+                    }
+                }
+                ReportsDone { ret: json!(ok), event: true }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            ReportsAction::KeptDelete { id } => {
+                let list: Vec<Jv> = kept_list(cx).into_iter().filter(|r| !kept_is(r, &id)).collect();
+                ReportsDone { ret: json!(kept_store(cx, list)), event: true }
+            }
             ReportsAction::TicketRecord { ticket, text, opts } => {
                 // `const { files = [], … } = opts`: `null` can not be taken apart.
                 let opts = opt_arg(&opts)?.unwrap_or_else(|| Jv::Obj(JsObject::new()));
