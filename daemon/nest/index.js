@@ -58,6 +58,7 @@ import { openMailStore, createNestMailbox, foundCapOf } from './nest-mail.js';
 import { createNestCarrier } from './nest-carrier.js';
 import { createContactLine, setChildLine } from './nest-contact-line.js';
 import { startTimeFlattener } from './child-place.js';
+import { startHome } from './nest-home.js';
 
 const say = (...args) => console.log(...args);
 const log = say;
@@ -443,10 +444,20 @@ async function main() {
         return;
       }
     }
-    const account = await runNestPairing({
-      cfg, identity, store, log: detail, say,
-      ...(existing?.material ? { onlyAccount: existing.eudiHash } : {}),
-    });
+    // 5995o: a NEW Nest is also found in the home network while it waits —
+    // the app's search and http://al-nest.local. A take-over (linked Nest) is
+    // terminal only: a linked Nest never shows a code there.
+    const home = existing ? null : await startHome({ initial: { name: cfg.deviceName }, log: detail });
+    let account = null;
+    try {
+      account = await runNestPairing({
+        cfg, identity, store, log: detail, say,
+        ...(existing?.material ? { onlyAccount: existing.eudiHash } : {}),
+        onCode: (code) => home?.setCode(code),
+      });
+    } finally {
+      home?.close();
+    }
     store.close();
     if (!account) process.exitCode = 1;
     return;
@@ -461,19 +472,45 @@ async function main() {
 
   let account = store.loadAccount();
   if (!account) {
-    // Der Dienst koppelt NICHT selbst — die gegenseitige Kopplung braucht das
-    // Terminal (Code A). Nicht crashen (sonst Restart-Schleife): Hinweis loggen und
-    // im Leerlauf bleiben, bis im Terminal gekoppelt wurde.
-    log('[nest] Noch nicht gekoppelt. Im Terminal koppeln:  aregoland-nest-pair');
+    // 5995o: the service pairs a NEW Nest itself — with the same one code as the
+    // terminal (5927k), shown on the home page and in the home network's
+    // service record, so the app finds it (Aras 5995c/Q1422). It needs no
+    // terminal: runNestPairing reads nothing. The installer's foreground
+    // pairing and `aregoland-nest-pair` stop this service first, so only one
+    // code is ever laid. Linked → the process ends and systemd starts it again
+    // as a linked Nest (Restart=always).
+    log('[nest] Noch nicht verbunden — warte auf die App (Heimnetz, Code oder Terminal:  aregoland-nest-pair).');
     // 2098bo: der Byte-Empfang (Port 8765) geht erst NACH der Kopplung auf — er
     // braucht das Konto-Geheimnis aus dem Kopplungs-Anker als Anmeldung. Wer
     // vorher nachsieht, findet einen laufenden Dienst und einen geschlossenen
     // Port und hat ohne diese Zeile keinen Grund dafür (P14).
     log(`[nest] Bis dahin ist Port ${cfg.bytePort || '(aus)'} zu — der Byte-Empfang braucht das Konto-Geheimnis aus der Kopplung. Das ist kein Fehler.`);
-    const idle = setInterval(() => {}, 60 * 1000);
-    const stopIdle = (signal) => { log(`[nest] ${signal} — Shutdown`); clearInterval(idle); store.close(); setTimeout(() => process.exit(0), 100); };
+    const home = await startHome({ initial: { name: cfg.deviceName }, log });
+    let stopping = false;
+    const stopIdle = (signal) => { log(`[nest] ${signal} — Shutdown`); stopping = true; home.close(); store.close(); setTimeout(() => process.exit(0), 100); };
     process.on('SIGINT', () => stopIdle('SIGINT'));
     process.on('SIGTERM', () => stopIdle('SIGTERM'));
+    while (!stopping) {
+      try {
+        const linked = await runNestPairing({
+          cfg, identity, store, log,
+          onCode: (code) => home.setCode(code),
+        });
+        if (linked) {
+          home.setLinked({ name: store.get('owner_name') ?? '', alId: store.get('owner_al_id') ?? '' });
+          log('[nest] Verbunden — starte als verbundenes Nest neu.');
+          home.close();
+          store.close();
+          setTimeout(() => process.exit(0), 100);
+          return;
+        }
+      } catch (err) {
+        if (stopping) return;
+        log(`[nest] Kopplung im Dienst: ${err.message} — neuer Versuch in 30 s.`);
+        home.setCode(null);
+        await new Promise((r) => setTimeout(r, 30_000));
+      }
+    }
     return;
   }
   log(`[nest] Gekoppelt als ${account.deviceId} (Speicher-Modus, seit ${account.linkedAt}).`);
@@ -575,11 +612,20 @@ async function main() {
     ? startByteListener({ cfg, places: { owner: () => places[0], byTag: (t) => byTag.get(t) ?? null, all: () => places, claims: doors }, throttle, log })
     : { server: null, close() {} };
 
+  // 5995o: the page and the name in the home network stay after linking —
+  // only „Verbunden mit {Name} ({AL-ID})“, never a code; the app's search
+  // passes a linked Nest over (state=linked).
+  const home = await startHome({
+    initial: { name: cfg.deviceName, linked: { name: store.get('owner_name') ?? '', alId: store.get('owner_al_id') ?? '' } },
+    log,
+  });
+
   const keepAlive = setInterval(() => {}, 60 * 1000);
 
   const shutdown = (signal) => {
     log(`[nest] ${signal} — Shutdown`);
     clearInterval(keepAlive);
+    home.close();
     clearInterval(sweepTimer);
     door.close();
     doors.close();

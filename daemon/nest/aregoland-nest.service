@@ -15,6 +15,10 @@ ExecStart=/usr/bin/env node nest/index.js
 Restart=always
 RestartSec=5
 # Härtung: eigene Platte (NEST_DATA_DIR) bleibt schreibbar, sonst minimal.
+# 5995o: the page in the home network (http://al-nest.local) is on port 80 —
+# only this one right, nothing else of root's.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

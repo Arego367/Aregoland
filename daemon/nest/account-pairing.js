@@ -595,7 +595,7 @@ export function anchorFits(anchor, onlyAccount = null) {
 export async function runNestPairing({
   cfg, identity, store, log, say = log, onlyAccount = null,
   keepEveryMs = KEEP_CODE_MS, collect = collectAnchors, link = linkAsStorageDevice, ack = sendPairAck,
-  register = registerNestRendezvous,
+  register = registerNestRendezvous, onCode = null,
 }) {
   const deviceId = await deriveDeviceIdFromJwk(identity.publicKeyJwk);
 
@@ -606,7 +606,11 @@ export async function runNestPairing({
     info: collectNodeInfo(cfg),
     log,
   });
-  for (const line of pairingCodeLines(laid.code, await nestKeyHalf(identity.publicKeyJwk, laid.code))) say(line);
+  const keyHalf = await nestKeyHalf(identity.publicKeyJwk, laid.code);
+  for (const line of pairingCodeLines(laid.code, keyHalf)) say(line);
+  // 5995o: the same 12 characters for the home page and the home network's
+  // service record (nest-home.js) — only while this pairing waits.
+  onCode?.(`${laid.code}${keyHalf}`);
   const kept = keepCode({ serverUrl: cfg.serverUrl, ...laid, log, everyMs: keepEveryMs });
 
   const collector = collect({
@@ -666,6 +670,11 @@ export async function runNestPairing({
     linkedAt: new Date().toISOString(),
   };
   store.saveAccount(account);
+  // 5995o: who the Nest belongs to, for the home page and the console
+  // („Verbunden mit {Name} ({AL-ID})“) after a restart too. The name as the
+  // anchor carried it (the page escapes it), cut like the device name.
+  store.set('owner_name', String(chosen.scannerName ?? '').trim().slice(0, 80));
+  store.set('owner_al_id', String(chosen.alId ?? '').trim().slice(0, 40));
   log('[nest-pairing] Kopplung abgeschlossen — dieses Nest ist jetzt ein Speicher-Gerät des Kontos.');
   say('');
   say(linkedLine(chosen.scannerName, chosen.alId));

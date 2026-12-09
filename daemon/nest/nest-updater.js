@@ -105,6 +105,9 @@ export function npmCiCommand(home, user = NEST_USER) {
 export const SELF_FILES = ['nest-updater.js', 'nest-update.js', 'nest-relay.js', 'nest-console-lock.js'];
 /** Unit files of the new bundle that replace the installed ones. */
 export const UNIT_FILES = ['aregoland-nest-update.service', 'aregoland-nest-update.timer', 'aregoland-nest-update.path'];
+/** 5995o: the Nest's own unit — refreshed too (port 80 for the home page needs
+ *  its AmbientCapabilities line); a change restarts the service. */
+export const MAIN_UNIT = 'aregoland-nest.service';
 
 function sha256OfFile(path) {
   return new Promise((resolve, reject) => {
@@ -385,7 +388,18 @@ export async function runUpdater({
     try { before = readFileSync(dst, 'utf8'); } catch { /* new */ }
     if (before !== text) { writeFileSync(dst, text); unitsChanged = true; }
   }
-  if (unitsChanged) { try { await service('daemon-reload'); } catch { /* next boot */ } }
+  // 5995o: the Nest's own unit, from the new bundle with this machine's folders.
+  let mainChanged = false;
+  const mainSrc = join(appDir, 'nest', MAIN_UNIT);
+  if (existsSync(mainSrc)) {
+    const dst = join(unitDir, MAIN_UNIT);
+    const text = readFileSync(mainSrc, 'utf8').replaceAll('__APPDIR__', appDir).replaceAll('__DATADIR__', dataDir);
+    let before = null;
+    try { before = readFileSync(dst, 'utf8'); } catch { /* new */ }
+    if (before != null && before !== text) { writeFileSync(dst, text); mainChanged = true; }
+  }
+  if (unitsChanged || mainChanged) { try { await service('daemon-reload'); } catch { /* next boot */ } }
+  if (mainChanged) { try { await service('restart'); } catch { /* Restart=always / next boot */ } }
 
   const after = readInstalled(appDir);
   writeStatusFile(statusDir, {

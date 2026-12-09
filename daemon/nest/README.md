@@ -112,6 +112,32 @@ verknüpft sich per EINEM `/identity/link` (selbst signiert, `role:'storage'`) a
 reines Speicher-Gerät — nie Konto-Anker; ohne Personen-Gerät im Konto lehnt der
 Server ab (611d).
 
+## Im Heimnetz — ohne Code abtippen (5995o)
+
+Ein **neues** Nest ist im Heimnetz auch ohne Terminal zu finden (Aras 5995c,
+Q1422/Q1503; Designer-Blatt `Designer/In-Bau/Nest-Heimnetz-Fassung2-5995.html`):
+
+- **Name im Heimnetz:** `al-nest.local` (eigener kleiner mDNS-Responder,
+  `nest-mdns.js`, kein avahi). Ist der Name im Netz schon vergeben (zweites Nest),
+  heißt es `al-nest-2.local`, `-3`, …
+- **Die Seite:** `http://al-nest.local` (oder die IP) — noch nicht verbunden:
+  Name, QR-Code, der Code (6 – 6), „In Aregoland öffnen“
+  (`https://app.aregoland.eu/?nest=<Code>`); verbunden: nur „Verbunden mit
+  {Name} ({AL-ID})“, nie wieder ein Code. Sprache des Browsers, wenn die App sie
+  hat, sonst Englisch (`home-texts.js`). Port 80 (die Dienst-Einheit hat dafür
+  `CAP_NET_BIND_SERVICE`); ist er belegt, 8780.
+- **Für die App:** der Dienst `_aregoland-nest._tcp` mit TXT
+  `v, name, host, state=new|linked, port` und `code` NUR solange nicht verbunden;
+  dasselbe unter `GET /nest-home.json`.
+- **Nur das Heimnetz:** Seite und Namens-Antworten gehen nur an private Adressen
+  (10/8, 172.16/12, 192.168/16, Link-Local, IPv6-ULA, Loopback). Auf einem
+  gemieteten Server mit öffentlicher Adresse sieht aus dem Internet niemand
+  Code oder Namen — dort bleibt der Code im Terminal.
+- **Der Dienst koppelt selbst:** Ein noch nicht verbundenes Nest wartet im
+  Dienst auf die App (derselbe eine Code wie im Terminal); verbunden → der
+  Dienst startet neu als verbundenes Nest. Installer und `aregoland-nest-pair`
+  halten den Dienst während ihrer Kopplung an — es liegt immer nur ein Code.
+
 **Schon verbundenes Nest.** Der Installer fragt
 „Dieses Nest ist schon verbunden. Neu mit deinem Konto verbinden? [J/n]“
 (Enter = ja; `NEST_PAIR_AGAIN=j|n` beantwortet es vorab; ohne Terminal bleibt es,
@@ -235,7 +261,8 @@ journalctl -u aregoland-nest -f        # Logs (Kopplung, Auslastung, Warnungen)
 
 **Port 8765 ist vor der Kopplung ZU — das ist kein Fehler.** Der Byte-Empfang
 braucht das Konto-Geheimnis aus dem Kopplungs-Anker als Anmeldung; solange nicht
-gekoppelt ist, läuft der Dienst, sagt „Noch nicht gekoppelt" und horcht nicht.
+gekoppelt ist, läuft der Dienst, sagt „Noch nicht verbunden — warte auf die App"
+und horcht auf 8765 nicht (nur die Seite im Heimnetz, Port 80, ist offen — 5995o).
 `ss -ltn | grep 8765` liefert also erst NACH dem Koppeln eine Zeile. Erst dann
 trägt man die Adresse `http://SERVER:8765` in der App ein.
 
