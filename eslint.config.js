@@ -702,6 +702,9 @@ export default tseslint.config(
       "src/app/lib/call-manager.ts",
       // A house call's media connection; it opens no data channel.
       "src/app/lib/space-call-manager.ts",
+      // 5586: the Nest relay probe — relay-only gathering against the own Nest's TURN;
+      // its channel only makes the offer gather, nothing is ever sent, the line is closed at once.
+      "src/app/lib/nest/nest-call-relay.ts",
     ],
     rules: { "send/no-own-data-channel": "off" },
   },

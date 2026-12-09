@@ -201,6 +201,9 @@ pub const SCENARIOS: &[Row] = &[
     // device — never set reads on; off, a call starts with every candidate type;
     // on, relay-only when this device has relay credentials. Restored after.
     row("calls.relay-start", "calls", &[], &["4.136"], &["default", "off", "on", "words"], None),
+    // 5586 (card 4 4.136/4.137, card 10 10.74): the own Nest as the call relay —
+    // the probe red and green, the call's source, a relaying Nest green, the fallback list.
+    row("calls.nest-relay", "calls", &[], &["4.136", "4.137", "10.74"], &["probe", "source", "nest", "fallback"], None),
     // 5335 (card 4 4.139): who a 1:1 call asks about first — a stranger yes,
     // a contact, my guardian and a linked child no; judged from own data only.
     row("calls.no-contact-ask", "calls", &[], &["4.139", "4.60"], &["stranger", "contact", "family", "words"], None),

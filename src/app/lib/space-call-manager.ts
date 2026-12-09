@@ -31,7 +31,7 @@ import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-
 import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { logDiag } from '@/app/lib/diagnostics';
 import { candidateTypesText, ICE_PAIRS_EVENT, LEFT_COPY_DROPPED, LEFT_TAKEN, logCallDiag, pairTallyText } from '@/app/lib/call-diagnostics';
-import { buildIceServers } from '@/app/lib/p2p-manager';
+import { callIceServers, NEST_CONNECT_MS, nestFallbackServers } from '@/app/lib/nest/nest-call-relay';
 import { callStart, loadRelayStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
@@ -315,6 +315,10 @@ interface MeshPeer {
   offerer: boolean;
   /** 5382: the line reported 'disconnected' — it goes when this runs out before it is 'connected' again. */
   shakyTimer?: ReturnType<typeof setTimeout>;
+  /** 5586: this line started on the own Nest's relay only (fallback to ours armed). */
+  nestRelay: boolean;
+  /** 5586: the fallback deadline, armed at the line's first connectivity check. */
+  nestTimer?: ReturnType<typeof setTimeout>;
 }
 
 /**
@@ -1442,7 +1446,7 @@ export class SpaceCallManager {
   // ── Mesh: SDP Handling ────────────────────────────────────────────────
 
   private async createMeshOffer(peerId: string) {
-    const { config, relay } = await this.meshConfig(peerId);
+    const { config, relay, nest } = await this.meshConfig(peerId);
     const pc = new RTCPeerConnection(config);
     const remoteStream = new MediaStream();
 
@@ -1457,6 +1461,7 @@ export class SpaceCallManager {
       relayStart: relay,
       directLooked: false,
       offerer: true,
+      nestRelay: nest,
     };
     this.meshPeers.set(peerId, meshPeer);
 
@@ -1565,7 +1570,7 @@ export class SpaceCallManager {
       }
 
       // Incoming Offer — erstelle Answer
-      const { config, relay } = await this.meshConfig(fromId);
+      const { config, relay, nest } = await this.meshConfig(fromId);
       const pc = new RTCPeerConnection(config);
       const remoteStream = new MediaStream();
 
@@ -1580,6 +1585,7 @@ export class SpaceCallManager {
         relayStart: relay,
         directLooked: false,
         offerer: false,
+        nestRelay: nest,
       };
       this.meshPeers.set(fromId, meshPeer);
       this.setupMeshPcCallbacks(meshPeer);
@@ -1711,15 +1717,62 @@ export class SpaceCallManager {
    * over the relay. Only lines that are built now get it — the lines already
    * running in the call are never touched.
    */
-  private async meshConfig(peerId: string): Promise<{ config: RTCConfiguration; relay: boolean }> {
+  private async meshConfig(peerId: string): Promise<{ config: RTCConfiguration; relay: boolean; nest: boolean }> {
     // 5764a: a house with a node line takes the node's relay (or none, direct
     // only) — never ours; a house without one keeps our relay until the cut.
+    // 5586: without a node line, the own Nest's relay when its probe was green.
     const node = await houseRelayFor(this.spaceId);
-    const iceServers = node ? node.iceServers : await buildIceServers();
-    const via = node ? node.via : 'server';
+    const own = node ? null : await callIceServers();
+    const iceServers = node ? node.iceServers : own!.servers;
+    const via = node ? node.via : own!.nest ? 'nest' : 'server';
     const start = callStart(iceServers, false, loadRelayStart());
     logCallDiag('Haus-Anruf Leitungsweg beim Start', `an=${peerId.slice(0, 12)}… relay=${via} ${start.why}`);
-    return { config: { iceServers, iceTransportPolicy: start.policy }, relay: start.policy === 'relay' };
+    return { config: { iceServers, iceTransportPolicy: start.policy }, relay: start.policy === 'relay', nest: !!own?.nest };
+  }
+
+  /**
+   * 5586: a line on the own Nest's relay gets NEST_CONNECT_MS from its first
+   * connectivity check; the end that made the first offer falls back then,
+   * the other end only after twice that (so two ends on their Nests never
+   * restart at once). Our servers come in and the line restarts ICE once.
+   */
+  private watchNestLine(meshPeer: MeshPeer): void {
+    const { pc, deviceId } = meshPeer;
+    pc.addEventListener('iceconnectionstatechange', () => {
+      if (!meshPeer.nestRelay || this.meshPeers.get(deviceId) !== meshPeer) return;
+      const ice = pc.iceConnectionState;
+      if (ice === 'connected' || ice === 'completed') {
+        if (meshPeer.nestTimer) clearTimeout(meshPeer.nestTimer);
+        meshPeer.nestTimer = undefined;
+        return;
+      }
+      if (ice !== 'checking' || meshPeer.nestTimer) return;
+      const wait = meshPeer.offerer ? NEST_CONNECT_MS : 2 * NEST_CONNECT_MS;
+      meshPeer.nestTimer = setTimeout(() => {
+        meshPeer.nestTimer = undefined;
+        if (this.meshPeers.get(deviceId) !== meshPeer || pc.connectionState === 'connected' || pc.connectionState === 'closed') return;
+        void this.nestFallbackMesh(meshPeer, wait);
+      }, wait);
+    });
+  }
+
+  private async nestFallbackMesh(meshPeer: MeshPeer, waited: number): Promise<void> {
+    if (!meshPeer.nestRelay) return;
+    meshPeer.nestRelay = false;
+    const { pc, deviceId } = meshPeer;
+    logCallDiag('Haus-Anruf Nest-Relay trägt nicht', `an=${deviceId.slice(0, 12)}… steht nach ${waited} ms nicht — unsere Server dazu, ICE-Neustart`);
+    const servers = await nestFallbackServers(pc.getConfiguration().iceServers ?? []);
+    if (this.meshPeers.get(deviceId) !== meshPeer || pc.signalingState === 'closed') return;
+    try {
+      pc.setConfiguration({ ...pc.getConfiguration(), iceServers: servers });
+    } catch (err) {
+      logCallDiag('Haus-Anruf Nest-Rückfall nicht gesetzt', `an=${deviceId.slice(0, 12)}… ${String(err).slice(0, 80)}`);
+      return;
+    }
+    this.queueSdpTask(deviceId, async () => {
+      if (this.meshPeers.get(deviceId) !== meshPeer || pc.signalingState !== 'stable') return;
+      await this.sendMeshOffer(meshPeer, { iceRestart: true });
+    });
   }
 
   /**
@@ -1939,6 +1992,7 @@ export class SpaceCallManager {
 
   private setupMeshPcCallbacks(meshPeer: MeshPeer) {
     const { pc, remoteStream, deviceId } = meshPeer;
+    this.watchNestLine(meshPeer); // 5586
 
     pc.ontrack = ({ track, receiver, streams }) => {
       console.log(`[SpaceCallManager] Mesh ontrack von ${deviceId}:`, track.kind, track.label);

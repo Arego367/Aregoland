@@ -1,0 +1,203 @@
+/**
+ * 5586 (Part 3 of 5349, Aras) — the own Nest as the call relay.
+ *
+ * A call's relay has two sources now: the own Nest's TURN (Nest 1.67,
+ * `GET /nest/turn-credentials`, `fetchNestTurn`, card 10.74) and our servers'
+ * (`turn-credentials.ts`, TURN_HOSTS). Ahead of any call — at start, when the
+ * Nest list changes, on `online` and at half the credentials' life — this
+ * device asks its own Nest for credentials and probes them: a connection
+ * with relay candidates only gathers against the Nest's TURN for at most
+ * NEST_PROBE_MS. A relay candidate = green: calls start over the Nest's
+ * relay ONLY. No Nest, an old Nest, a Nest whose relay is off or closed, a
+ * Nest at home behind NAT, a probe without a relay candidate = red: calls
+ * start over our relay as before, nobody sees an error.
+ *
+ * Each side uses its own relay: this choice changes only this device's
+ * candidates; the partner keeps whatever its own device chose.
+ *
+ * The fallback in the call (`call-manager.ts`, `space-call-manager.ts`): a
+ * line started on the Nest's relay that does not stand within
+ * NEST_CONNECT_MS of its first connectivity check takes our servers in as
+ * well and restarts ICE once; the Nest is probed again at once.
+ *
+ * What leaves the device: the sealed credential request to the own Nest
+ * (owner door), the probe's TURN allocation on the own Nest (no partner, no
+ * media), then in a call the encrypted media through the Nest's relay
+ * (DTLS-SRTP end to end; the Nest keeps nothing, privacy S2P2).
+ */
+
+import { buildIceServers } from '@/app/lib/turn-credentials';
+import {
+  getNestByteTransport,
+  NEST_ENDPOINTS_CHANGED_EVENT,
+  NEST_ENDPOINTS_SYNCED_EVENT,
+  nestUrlBlockedByPage,
+  type NestTurnAnswer,
+} from '@/app/lib/nest/nest-byte-transport';
+
+/** How long the probe waits for a relay candidate from the Nest's TURN. */
+export const NEST_PROBE_MS = 3_000;
+
+/**
+ * How long a line started on the Nest's relay may take, from its first
+ * connectivity check, before our servers are added (fallback in the call).
+ * Relay-only checks over a working TURN stand in well under a second.
+ */
+export const NEST_CONNECT_MS = 4_000;
+
+/** Fresh credentials this long before they run out. */
+const NEST_REFRESH_MARGIN_MS = 5 * 60 * 1000;
+/** Probe again this often when the Nest gave none or the probe was red. */
+const NEST_RETRY_MS = 15 * 60 * 1000;
+/** Never probe faster than this (a tiny ttl must not loop). */
+const NEST_MIN_REFRESH_MS = 60_000;
+
+interface NestRelay {
+  servers: RTCIceServer[];
+  expiresAt: number;
+}
+
+let _relay: NestRelay | null = null;
+/** Why calls do not start over the Nest (for the call trail), or the Nest's state. */
+let _why = 'noch nicht geprüft';
+let _running: Promise<void> | null = null;
+let _timer: ReturnType<typeof setTimeout> | null = null;
+let _on = false;
+
+/** The Nest relay for a call now, or null (red, none, or run out). */
+function relayNow(now: number): NestRelay | null {
+  return _relay && _relay.expiresAt - NEST_REFRESH_MARGIN_MS > now ? _relay : null;
+}
+
+function scheduleIn(ms: number): void {
+  if (_timer) clearTimeout(_timer);
+  _timer = null;
+  if (!_on) return;
+  _timer = setTimeout(() => { _timer = null; void refreshNestRelay(); }, Math.max(NEST_MIN_REFRESH_MS, ms));
+}
+
+/** One line for the trail: why the Nest gives no credentials. */
+function noText(a: NestTurnAnswer): string {
+  if (a.kind === 'no') return `Nest gibt keine (${a.reason})`;
+  if (a.kind === 'unreachable') return 'Nest nicht erreichbar';
+  return 'Nest gibt Zugang';
+}
+
+/**
+ * Relay-only gathering against the given TURN: true when a relay candidate
+ * comes within `ms`. Every path closes the probe connection.
+ */
+export async function probeRelay(server: RTCIceServer, ms = NEST_PROBE_MS): Promise<boolean> {
+  if (typeof RTCPeerConnection === 'undefined') return false;
+  let pc: RTCPeerConnection;
+  try {
+    pc = new RTCPeerConnection({ iceServers: [server], iceTransportPolicy: 'relay' });
+  } catch { return false; }
+  try {
+    const found = new Promise<boolean>((resolve) => {
+      const t = setTimeout(() => resolve(false), ms);
+      pc.onicecandidate = (e) => {
+        if (e.candidate && / typ relay/.test(e.candidate.candidate)) { clearTimeout(t); resolve(true); }
+        else if (!e.candidate) { clearTimeout(t); resolve(false); }
+      };
+    });
+    pc.createDataChannel('nest-relay-probe');
+    await pc.setLocalDescription(await pc.createOffer());
+    return await found;
+  } catch {
+    return false;
+  } finally {
+    pc.onicecandidate = null;
+    try { pc.close(); } catch { /* closed already */ }
+  }
+}
+
+/** Ask the own Nests in order and probe the first that gives credentials. */
+async function runRefresh(): Promise<void> {
+  const transport = getNestByteTransport();
+  const own = transport.getEndpoints().filter((e) => !e.guest && !nestUrlBlockedByPage(e.url));
+  if (!own.length) {
+    _relay = null;
+    _why = 'kein eigenes Nest';
+    return; // the Nest list event brings the next try
+  }
+  let why = noText({ kind: 'unreachable' });
+  for (const e of own) {
+    const a = await transport.fetchNestTurn(e.url);
+    if (a.kind !== 'ok') { why = noText(a); continue; }
+    const server: RTCIceServer = { urls: a.urls, username: a.username, credential: a.credential };
+    if (!(await probeRelay(server))) {
+      why = 'Nest-Relay-Probe rot';
+      continue;
+    }
+    const servers: RTCIceServer[] = [];
+    if (a.stunUrls.length) servers.push({ urls: a.stunUrls });
+    servers.push(server);
+    const ttlMs = a.ttl * 1000;
+    _relay = { servers, expiresAt: Date.now() + ttlMs };
+    _why = 'Nest-Relay';
+    scheduleIn(Math.floor(ttlMs / 2));
+    return;
+  }
+  _relay = null;
+  _why = why;
+  scheduleIn(NEST_RETRY_MS);
+}
+
+/** Ask and probe now (one run at a time; a call never waits on it). */
+export function refreshNestRelay(): Promise<void> {
+  if (!_running) {
+    _running = runRefresh().catch(() => { _relay = null; _why = 'Nest-Prüfung fehlgeschlagen'; scheduleIn(NEST_RETRY_MS); })
+      .finally(() => { _running = null; });
+  }
+  return _running;
+}
+
+/**
+ * Switch the probing on — from the app start (BackgroundPiece), after the
+ * Nest transport. Idempotent; without `window` a no-op.
+ */
+export function initNestCallRelay(): void {
+  if (_on || typeof window === 'undefined') return;
+  _on = true;
+  const again = () => { void refreshNestRelay(); };
+  window.addEventListener('online', again);
+  window.addEventListener(NEST_ENDPOINTS_CHANGED_EVENT, again);
+  window.addEventListener(NEST_ENDPOINTS_SYNCED_EVENT, again);
+  again();
+}
+
+/** For the test devices (scenario calls.nest-relay): green now, and why not. */
+export function nestRelayState(): { green: boolean; why: string } {
+  return { green: !!relayNow(Date.now()), why: _why };
+}
+
+/** A call's ICE servers and where its relay is. */
+export interface CallIce {
+  servers: RTCIceServer[];
+  /** true = the Nest's relay only (the in-call fallback applies). */
+  nest: boolean;
+  /** For the call trail. */
+  why: string;
+}
+
+/**
+ * The ICE servers a call line starts with: the Nest's relay only when its
+ * last probe was green and its credentials still hold, else ours as before
+ * (`buildIceServers`). Never waits on the Nest.
+ */
+export async function callIceServers(): Promise<CallIce> {
+  const relay = relayNow(Date.now());
+  if (relay) return { servers: relay.servers, nest: true, why: 'Nest-Relay' };
+  return { servers: await buildIceServers(), nest: false, why: _why };
+}
+
+/**
+ * A line on the Nest's relay did not stand in time: its servers plus ours
+ * (for the line's ICE restart). The Nest is probed again at once, so the
+ * next call starts over ours when the Nest's relay is gone.
+ */
+export async function nestFallbackServers(nestServers: RTCIceServer[]): Promise<RTCIceServer[]> {
+  void refreshNestRelay();
+  return [...nestServers, ...(await buildIceServers())];
+}

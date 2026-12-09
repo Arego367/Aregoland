@@ -35,7 +35,8 @@
  */
 
 import { MediaStreamManager } from '@/app/lib/media-stream-manager';
-import { buildIceServers, type CallSignal } from '@/app/lib/p2p-manager';
+import { type CallSignal } from '@/app/lib/p2p-manager';
+import { callIceServers, NEST_CONNECT_MS, nestFallbackServers } from '@/app/lib/nest/nest-call-relay';
 import { ICE_PAIRS_EVENT, iceTallyText, ICE_TALLY_EVENT, logCallDiag, notePendingOffer, pairTallyText, newIceTally, tallyCandidate, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
 import { nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import {
@@ -223,6 +224,10 @@ export class CallManager {
   private readonly gtkEnd = isLinuxWebKit(typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '');
   /** 5285: the direct way was looked for on this call's line (once per call). */
   private directLooked = false;
+  /** 5586: this call's line started on the own Nest's relay only (fallback to ours armed). */
+  private nestRelay = false;
+  /** 5586: the fallback deadline, armed at the line's first connectivity check. */
+  private nestTimer: ReturnType<typeof setTimeout> | null = null;
   /** 5285: does the chat line to this device run direct now? (none: never) */
   private chatLineDirect: (() => Promise<boolean>) | null = null;
 
@@ -625,6 +630,7 @@ export class CallManager {
           this.iceBeforeOffer = [];
           this.relayStart = false; // 5285
           this.directLooked = false;
+          this.dropNestRelay(); // 5586
           this.clearOutgoing();
           this.media.cleanup();
           this.pc?.close();
@@ -1403,6 +1409,16 @@ export class CallManager {
       // heard the other yet. Both now go 'active' with the secured line (DTLS),
       // which stands on both ends within one round trip.
       if (lineAsk<boolean>('ice', { ice, conn: pc.connectionState })) this.act({ e: 'mediaConnected' });
+      // 5586: a line on the own Nest's relay gets NEST_CONNECT_MS from its first check.
+      if (this.nestRelay && this.pc === pc) {
+        if (ice === 'failed') void this.nestFallback(pc, 'ICE failed');
+        else if (ice === 'checking' && !this.nestTimer) {
+          this.nestTimer = setTimeout(() => {
+            this.nestTimer = null;
+            if (this.pc === pc && !lineSecured(pc)) void this.nestFallback(pc, `steht nach ${NEST_CONNECT_MS} ms nicht`);
+          }, NEST_CONNECT_MS);
+        } else if (lineSecured(pc)) this.dropNestTimer();
+      }
     };
   }
 
@@ -1471,14 +1487,54 @@ export class CallManager {
    * allocation is made while it rings and the answer goes out with it.
    */
   private async callConfig(callee: boolean): Promise<RTCConfiguration> {
-    const [iceServers, chatDirect] = await Promise.all([buildIceServers(), this.probeChatLine()]);
+    const [ice, chatDirect] = await Promise.all([callIceServers(), this.probeChatLine()]);
+    const iceServers = ice.servers;
     const start = callStart(iceServers, chatDirect, loadRelayStart());
     const plan = directAsk<{ relayStart: boolean; pool: number | null }>('config', { policy: start.policy, callee });
     this.relayStart = plan.relayStart;
-    logCallDiag('Anruf-Weg beim Start', `${start.why}${this.peerTag}`);
+    // 5586: the own Nest's relay carries this side's leg; ours step in if it does not stand.
+    this.dropNestRelay();
+    this.nestRelay = ice.nest;
+    logCallDiag('Anruf-Weg beim Start', `${start.why} · Relay-Quelle: ${ice.nest ? 'eigenes Nest' : `unser Server (${ice.why})`}${this.peerTag}`);
     const config: RTCConfiguration = { iceServers, iceTransportPolicy: start.policy };
     if (plan.pool != null) config.iceCandidatePoolSize = plan.pool;
     return config;
+  }
+
+  /** 5586: the Nest fallback is off for this line (it stood, or the call is over). */
+  private dropNestTimer(): void {
+    if (this.nestTimer) clearTimeout(this.nestTimer);
+    this.nestTimer = null;
+  }
+
+  private dropNestRelay(): void {
+    this.dropNestTimer();
+    this.nestRelay = false;
+  }
+
+  /**
+   * 5586: the line started on the own Nest's relay does not stand: it takes
+   * our servers in as well and restarts ICE once (either end may, the other
+   * answers it as a renegotiation). The media then finds our relay, and later
+   * the direct way as ever (5285).
+   */
+  private async nestFallback(pc: RTCPeerConnection, why: string): Promise<void> {
+    if (!this.nestRelay || this.pc !== pc) return;
+    this.dropNestRelay();
+    logCallDiag('Nest-Relay trägt nicht', `${why} — unsere Server dazu, ICE-Neustart${this.peerTag}`);
+    const servers = await nestFallbackServers(pc.getConfiguration().iceServers ?? []);
+    if (this.pc !== pc || pc.signalingState === 'closed') return;
+    try {
+      pc.setConfiguration({ ...pc.getConfiguration(), iceServers: servers });
+    } catch (err) {
+      logCallDiag('Nest-Rückfall nicht gesetzt', String(err).slice(0, 80));
+      return;
+    }
+    if (pc.signalingState !== 'stable') {
+      logCallDiag('Nest-Rückfall wartet', `signalingState=${pc.signalingState} — der nächste Neustart nimmt unsere Server mit${this.peerTag}`);
+      return;
+    }
+    await this.attemptIceRestart();
   }
 
   /** Does the chat line to this device run direct? At most the core's probe time (`call_direct.rs`, 300 ms); never throws. */
@@ -1623,6 +1679,7 @@ export class CallManager {
     this.mediaReported = false; // 3426aa
     this.relayStart = false; // 5285
     this.directLooked = false;
+    this.dropNestRelay(); // 5586
 
     // 568 — Echo-Pre-Arm zurücknehmen: die beim Anruf-Start gesetzte native Telefonat-
     // Route wieder freigeben, damit der Telefonat-Modus nicht über den Anruf hinaus klebt
