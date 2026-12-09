@@ -432,6 +432,10 @@ export default tseslint.config(
       // value that must die with the process; lost, the spot is simply not
       // reopened and the start-screen setting applies (the safe side).
       "src/app/lib/ui-restore.ts",
+      // 6141: a desktop shell restart this process could not do, for the head
+      // of the diagnosis reports — must die with the process (a real restart
+      // clears it); lost, the head simply does not name the failure.
+      "src/app/lib/native/shell-restart.ts",
       // Der Sicherungs-Motor spricht mit einem KVStore, nicht mit dem Speicher:
       // `KVStore.setItem` GIBT seit 1409g zurück, ob abgelegt wurde, und die
       // eine echte Umsetzung (`localStorageKVStore`) ruft intern `writeLocal`.
@@ -470,6 +474,7 @@ export default tseslint.config(
     ignores: [
       // setItem exceptions (block above) without a raw read:
       "src/app/lib/chunk-reload-guard.ts",
+      "src/app/lib/native/shell-restart.ts",
       "src/app/lib/testmode/new-code.ts",
       "src/app/lib/testmode/setup-drive.ts",
       "src/app/lib/testmode/house-partner.ts",

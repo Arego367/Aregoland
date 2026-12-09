@@ -37,6 +37,7 @@ import { applyKnownCommits } from "./bundle-integrity";
 import { reloadWithTransition } from "./boot-splash";
 import { isEmbeddedShell } from "./server-base";
 import { otaCheckNow, otaRestartShell } from "./native/ota";
+import { shellRestartFailureLine } from "./native/shell-restart";
 import { localKeyFamily } from "@/app/lib/local-store";
 import { CoreCard, actCard, queryCard } from "@/app/lib/core/app-core";
 
@@ -710,7 +711,7 @@ export function startSilentAutoUpdate(): void {
 export function nativeFreshnessLine(): string {
   const shell = getShellInfo();
   const localCommit = typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown";
-  return versionAsk<string>({
+  const line = versionAsk<string>({
     q: "line",
     shell: shell ? { platform: shell.platform, versionCode: shell.versionCode ?? null, applicationId: shell.applicationId ?? null } : null,
     pc: shell ? null : pcEditionLabel(),
@@ -722,6 +723,10 @@ export function nativeFreshnessLine(): string {
     localAt: ownCommitMs(),
     serverAt: typeof storeInfo.serverCommitMs === "number" ? storeInfo.serverCommitMs : null,
   });
+  // 6141: a restart onto the ready version that this process could not do —
+  // why the app still runs the old web part although the new one lies ready.
+  const restartFailed = shellRestartFailureLine();
+  return restartFailed ? `${line} · ${restartFailed}` : line;
 }
 
 /** 5317: the running build's commit time (ms), or null. */

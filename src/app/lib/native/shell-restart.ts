@@ -52,7 +52,48 @@ export async function restartShellFromHere(): Promise<void> {
   try {
     const proc = await import("@tauri-apps/plugin-process");
     await proc.relaunch();
-  } catch {
+  } catch (err) {
+    noteShellRestartFailure(err);
     window.location.replace("/");
+  }
+}
+
+/**
+ * 6141: the Linux app (AppImage) came back from the restart page onto the same
+ * process — „Jetzt neu starten" reloaded the page, the process kept serving the
+ * bundle it started with, and the person stayed on an old version for days
+ * without knowing it. The refusal was swallowed, so nobody could say why. It is
+ * kept for the life of this process (session storage ends with it — a real
+ * restart clears it) and stands in the head of every diagnosis report
+ * ({@link shellRestartFailureLine}). Only the error's own text, nothing of the
+ * person; it never leaves the device except inside a report the person sends.
+ */
+const SHELL_RESTART_FAILED = "aregoland_shell_restart_failed";
+
+function noteShellRestartFailure(err: unknown): void {
+  try {
+    const text = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    const prior = Number(JSON.parse(sessionStorage.getItem(SHELL_RESTART_FAILED) ?? "{}").times ?? 0);
+    sessionStorage.setItem(
+      SHELL_RESTART_FAILED,
+      JSON.stringify({ at: new Date().toISOString(), error: text.slice(0, 300), times: prior + 1 }),
+    );
+  } catch {
+    // No session storage — the reload below still happens.
+  }
+}
+
+/**
+ * The diagnosis head's line for a restart this process could not do, `null`
+ * when it never failed (6141).
+ */
+export function shellRestartFailureLine(): string | null {
+  try {
+    const raw = sessionStorage.getItem(SHELL_RESTART_FAILED);
+    if (!raw) return null;
+    const { at, error, times } = JSON.parse(raw) as { at?: string; error?: string; times?: number };
+    return `Neustart der Hülle gescheitert (${times ?? 1}×, zuletzt ${at ?? "?"}): ${error ?? "?"}`;
+  } catch {
+    return null;
   }
 }
