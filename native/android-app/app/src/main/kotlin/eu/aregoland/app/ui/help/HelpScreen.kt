@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.help.KeptReports
+import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
@@ -121,7 +122,8 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
  * [lock] stands in front of „Weitere Anliegen" (6097e, MoreRequestsScreen.kt);
  * [reportSettings] is „Einstellungen fürs Melden" under it (6097m); [kept]
  * the copies kept on this device and [reportSend] sends one of them later (6097o);
- * [manual] is the Bedienungsanleitung behind its row (6097g, ManualScreen.kt).
+ * [manual] is the Bedienungsanleitung behind its row (6097g, ManualScreen.kt);
+ * [diagnostics] the core's probes behind „Diagnose" (6097am, DiagnosticsScreen.kt).
  */
 @Composable
 fun HelpHost(
@@ -135,6 +137,7 @@ fun HelpHost(
     kept: KeptReports? = null,
     reportSend: ReportSend? = null,
     manual: Manual? = null,
+    diagnostics: Diagnostics? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(start) }
     var enteredDirect by rememberSaveable { mutableStateOf(start != HelpPage.MENU) }
@@ -264,6 +267,14 @@ fun HelpHost(
                 })
             } else {
                 ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), back, menu)
+            }
+        }
+        HelpPage.DIAGNOSTICS -> {
+            BackHandler(onBack = pageBack)
+            if (diagnostics != null) {
+                DiagnosticsScreen(diagnostics, pageBack, menu)
+            } else {
+                ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), pageBack, menu)
             }
         }
         HelpPage.SECURITY_FAQ -> {

@@ -27,6 +27,7 @@ import eu.aregoland.app.core.CoreHost
 import eu.aregoland.app.core.CoreSession
 import eu.aregoland.app.dashboard.DashboardTiles
 import eu.aregoland.app.help.KeptReports
+import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportKeep
 import eu.aregoland.app.help.ReportSettings
@@ -138,6 +139,7 @@ class MainActivity : ComponentActivity() {
                 kept,
                 reports,
                 remember(core) { Manual.of(context, core) },
+                remember(core) { Diagnostics.of(context, core) },
             )
             return
         }

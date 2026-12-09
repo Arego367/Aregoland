@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.dashboard.DashboardTiles
 import eu.aregoland.app.help.KeptReports
+import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
@@ -93,6 +94,7 @@ fun AppHome(
     kept: KeptReports? = null,
     reportSend: ReportSend? = null,
     manual: Manual? = null,
+    diagnostics: Diagnostics? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val stack = remember { PlaceStack(saved) }
@@ -128,7 +130,7 @@ fun AppHome(
             onMenu = onMenu,
             onWeather = { open(Place.Weather) },
         )
-        else -> PlaceView(top, people, tickets, reportsLock, reportSettings, kept, reportSend, manual, onBack = { stack.back(); keep() }, onMenu = onMenu)
+        else -> PlaceView(top, people, tickets, reportsLock, reportSettings, kept, reportSend, manual, diagnostics, onBack = { stack.back(); keep() }, onMenu = onMenu)
     }
 }
 
@@ -143,6 +145,7 @@ private fun PlaceView(
     kept: KeptReports?,
     reportSend: ReportSend?,
     manual: Manual?,
+    diagnostics: Diagnostics?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
@@ -151,7 +154,7 @@ private fun PlaceView(
         return
     }
     if (place == Place.Menu(MenuEntry.HELP)) {
-        HelpHost(onBack, onMenu, tickets, lock = reportsLock, reportSettings = reportSettings, kept = kept, reportSend = reportSend, manual = manual)
+        HelpHost(onBack, onMenu, tickets, lock = reportsLock, reportSettings = reportSettings, kept = kept, reportSend = reportSend, manual = manual, diagnostics = diagnostics)
         return
     }
     val page = when (place) {
