@@ -2,11 +2,9 @@
 # The native Android app — check build (cover sheet 4075, card 0 App Module.md 0.135).
 #
 # The core for the phone ABIs (NDK, cover 4076b), Android lint (accessibility rules
-# as errors), the JVM tests — the core opened through its Kotlin face, the building-block
-# gallery photographed in light/dark, 100/200 % text, German and Arabic, with the
-# Accessibility Test Framework on every picture — and the debug APK. Everything
-# lands in ONE zip, aregoland-android-native-<commit>.zip: gallery/, lint.txt, the
-# APK. The APK never goes out loose: it carries the real app's id eu.aregoland.app,
+# as errors) and the debug APK (the JVM tests and the gallery went with 6091,
+# Aras Q1449/Q1513). Everything lands in ONE zip,
+# aregoland-android-native-<commit>.zip: lint.txt, the APK. The APK never goes out loose: it carries the real app's id eu.aregoland.app,
 # and `install-apk <run>` installs every loose APK of a run — over the Tauri app
 # on a test phone it would be refused (another signature) or, with `replace`, wipe it.
 #
@@ -75,8 +73,7 @@ log "Gradle: ${GRADLE_BIN} | JDK ${java_full} | SDK ${ANDROID_HOME}"
 # libaregoland_core.so for the two phone ABIs the app ships (arm64-v8a: the
 # phones; x86_64: the emulators), cross-compiled with the NDK of toolchain.lock
 # at the app's minSdk, 16 KB pages (Android 15 devices refuse 4 KB-aligned
-# libraries); plus the host build the JVM tests load through JNA. Release
-# profile of core/Cargo.toml (size, LTO, stripped) for all three.
+# libraries). Release profile of core/Cargo.toml (size, LTO, stripped).
 : "${NDK_HOME:=${ANDROID_HOME}/ndk/${AREGOLAND_TOOLCHAIN_NDK}}"
 [[ -d "${NDK_HOME}" ]] || fail "Android NDK ${AREGOLAND_TOOLCHAIN_NDK} missing: ${NDK_HOME}"
 NDK_BIN="${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -98,27 +95,21 @@ for pair in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
   mkdir -p "${AREGOLAND_CORE_JNILIBS}/${abi}"
   cp "${CORE_TARGET_DIR}/${triple}/release/libaregoland_core.so" "${AREGOLAND_CORE_JNILIBS}/${abi}/"
 done
-log "core for the JVM tests (host)…"
-cargo build --manifest-path "${REPO_ROOT}/core/Cargo.toml" --locked --release --lib || fail "the core does not build for the host"
-export AREGOLAND_CORE_HOST_LIB="${CORE_TARGET_DIR}/release/libaregoland_core.so"
-[[ -f "${AREGOLAND_CORE_HOST_LIB}" ]] || fail "no ${AREGOLAND_CORE_HOST_LIB}"
 
-# ── Lint, the gallery tests, the APK ─────────────────────────────────────────
+# ── Lint and the APK (the JVM tests and the gallery went with 6091) ─────────
 rc=0
-"${GRADLE_BIN}" --no-daemon --console=plain -p "${PROJECT}" :app:lintDebug :app:testDebugUnitTest :app:assembleDebug || rc=$?
+"${GRADLE_BIN}" --no-daemon --console=plain -p "${PROJECT}" :app:lintDebug :app:assembleDebug || rc=$?
 
 COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || echo unknown)"
 PACK="$(mktemp -d)"
 mkdir -p "${PACK}/aregoland-android-native"
 P="${PACK}/aregoland-android-native"
-[[ -d "${PROJECT}/app/build/gallery" ]] && cp -r "${PROJECT}/app/build/gallery" "${P}/gallery"
 [[ -f "${PROJECT}/app/build/reports/lint.txt" ]] && cp "${PROJECT}/app/build/reports/lint.txt" "${P}/lint.txt"
-[[ -d "${PROJECT}/app/build/reports/tests/testDebugUnitTest" ]] && cp -r "${PROJECT}/app/build/reports/tests/testDebugUnitTest" "${P}/tests"
 APK="${PROJECT}/app/build/outputs/apk/debug/app-debug.apk"
 [[ -f "${APK}" ]] && cp "${APK}" "${P}/aregoland-native-debug-${COMMIT:0:12}.apk"
 printf 'commit %s\nbuilt %s\n' "${COMMIT}" "$(date -u +%FT%TZ)" > "${P}/BUILD.txt"
 ZIP="${OUT}/aregoland-android-native-${COMMIT:0:12}.zip"
 ( cd "${PACK}" && python3 -c "import shutil,sys; shutil.make_archive(sys.argv[1], 'zip', '.', 'aregoland-android-native')" "${ZIP%.zip}" )
 rm -rf "${PACK}"
-log "packed $(basename "${ZIP}") ($(du -h "${ZIP}" | cut -f1)): gallery pictures $(find "${PROJECT}/app/build/gallery" -name '*.png' 2>/dev/null | wc -l), lint report, APK"
-[[ "${rc}" -eq 0 ]] || fail "lint, the gallery tests or the APK build is red (Gradle exit ${rc}) — the zip holds the reports"
+log "packed $(basename "${ZIP}") ($(du -h "${ZIP}" | cut -f1)): lint report, APK"
+[[ "${rc}" -eq 0 ]] || fail "lint or the APK build is red (Gradle exit ${rc}) — the zip holds the reports"

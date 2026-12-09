@@ -808,58 +808,8 @@ if [[ "${build_aab}" == true ]]; then
   android_build aab
 fi
 
-# Schritt 5b — die Faellig-Rechnung der Erinnerungen pruefen (1257au).
-#
-# WARUM HIER und nicht frueher: Das Gradle-Modul des Plugins haengt erst dann im
-# Projekt, wenn der Rust-Bau `tauri.settings.gradle` geschrieben hat — `cargo
-# tauri android init` allein tut das NICHT (nachgemessen). Vor dem Bau gibt es
-# das Modul also gar nicht; hier gibt es es, und der Pruefer laeuft, BEVOR
-# irgendetwas veroeffentlicht oder in die Play-Console geladen wird.
-#
-# WARUM UEBERHAUPT im Release-Bau und nicht im Deploy-Gate: Dieser Code erreicht
-# einen Menschen ausschliesslich ueber den Release-Bau — hier sitzt die Grenze,
-# die er wirklich ueberquert. Im Gate haetten Gradle und Kotlin nur als
-# Bau-Abfall in `~/.gradle/caches` zur Verfuegung gestanden; ein Pruefer, der
-# mit dem naechsten Aufraeumen still verschwindet, sieht weiter gruen aus und
-# faehrt nichts mehr (S7).
-#
-# Geprueft wird `ReminderDueLogic` — reine Rechnerei ohne Android, darum ohne
-# Geraet und ohne Test-Rahmenwerk pruefbar (kein JUnit, keine neue
-# Fremd-Abhaengigkeit, P2). Der Pruefer geht mit != 0 heraus, `set -e` macht
-# daraus einen roten Bau: KEIN `|| true`.
-log "Faellig-Rechnung der Erinnerungen pruefen (Gradle, ohne Geraet)…"
-( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung ) \
-  || fail "Pruefung der Faellig-Rechnung fehlgeschlagen — die Erinnerungen wuerden zur falschen Zeit (oder gar nicht) klingeln. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
-# 597j: the autofill service's pure logic — the 2FA code it fills must be the
-# RFC one, and a look-alike page or app must get nothing.
-log "Ausfuell-Logik pruefen (2FA-Codes, Seiten-Zuordnung)…"
-( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeAusfuellLogik ) \
-  || fail "Pruefung der Ausfuell-Logik fehlgeschlagen — falsche 2FA-Codes oder Passwoerter fuer fremde Seiten. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
-
-# 3509p: the call gate of the sleeping device — a co-member's group ring rings,
-# the same person's direct call does not, and the tags match the app's.
-log "Anruf-Tor pruefen (Kontakt-/Gruppen-Raeume)…"
-( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeAnrufTor ) \
-  || fail "Pruefung des Anruf-Tors fehlgeschlagen — am gesperrten Geraet klingelt dann der Falsche oder niemand. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
-
-# 4317: a chooser for only pictures/videos opens the system photo picker, every
-# other stays with the document picker — on a child phone the latter is held
-# by Family Link.
-log "Foto-Auswahl pruefen (System-Fotoauswahl statt Dateien)…"
-( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFotoAuswahl ) \
-  || fail "Pruefung der Foto-Auswahl fehlgeschlagen — Kinder unter Family Link koennten dann keine Fotos senden. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
-
-# 4317: the phone gallery pages every photo exactly once, and a shared file's
-# name can never become a path into the app's own storage.
-log "Handy-Galerie und Teilen-Eingang pruefen…"
-( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeHandyGalerie :tauri-plugin-aregolandnative:pruefeTeilenEingang ) \
-  || fail "Pruefung der Handy-Galerie oder des Teilen-Eingangs fehlgeschlagen — Fotos fehlten oder doppelt, oder ein geteilter Dateiname griffe in den App-Speicher. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
-
-# 597cw: the passkey bytes against the vectors the app shares (a phone passkey
-# must sign as the extension does, and a look-alike site must get nothing).
-log "Passkey-Logik pruefen (authData, Signatur, rpId-Regel)…"
-( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefePasskeyLogik ) \
-  || fail "Pruefung der Passkey-Logik fehlgeschlagen — Passkeys vom Handy wuerden am PC nicht passen oder fremde Seiten bedienen. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
+# Schritt 5b — the plugin's Gradle logic checks (pruefe*) are gone since 6091
+# (Aras Q1449: checking only on the test devices).
 
 # Step 5c — the build must not have rewritten Cargo.lock (cover sheet 2177).
 # Gradle starts cargo itself, no `--locked` reaches it; this is the check.

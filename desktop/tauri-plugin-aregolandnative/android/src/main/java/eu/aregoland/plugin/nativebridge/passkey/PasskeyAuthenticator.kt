@@ -32,9 +32,7 @@ import java.security.spec.ECPublicKeySpec
  * * signature: ECDSA P-256 / SHA-256 over authData | clientDataHash, DER (what
  *   `SHA256withECDSA` gives anyway)
  *
- * Pure Kotlin and `java.security` — no Android class — so that
- * `PasskeyLogicCheck` can hold it against the vectors the app's smoke test
- * holds `webauthn.ts` to (`src/test/resources/passkey-vectors.txt`).
+ * Pure Kotlin and `java.security` — no Android class.
  */
 object PasskeyAuthenticator {
     const val FLAG_UP = 0x01

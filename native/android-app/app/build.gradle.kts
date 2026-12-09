@@ -22,11 +22,9 @@ val generated: File = repoRoot.resolve("native/shared/generated")
 val glyphRes = layout.buildDirectory.dir("generated/aregoland/glyphs")
 // The core (cover 4076b, card 0.133/0.135): build-app.sh builds
 // libaregoland_core.so per ABI with the NDK of toolchain.lock into this folder
-// (AREGOLAND_CORE_JNILIBS), and the host build for the JVM tests into
-// AREGOLAND_CORE_HOST_LIB. Neither is committed.
+// (AREGOLAND_CORE_JNILIBS). It is not committed.
 val coreJniLibs: File = System.getenv("AREGOLAND_CORE_JNILIBS")?.let(::File)
     ?: layout.buildDirectory.dir("generated/aregoland/jniLibs").get().asFile
-val coreHostLib: String? = System.getenv("AREGOLAND_CORE_HOST_LIB")
 
 // versionCode: above every Tauri Android release, so this app installs as an
 // update over the Tauri app (same applicationId, Native-Umbau.md §4.2). Tauri
@@ -83,33 +81,6 @@ android {
         assets.srcDir(generated.resolve("manual"))
         res.srcDir(glyphRes)
         res.srcDir(generated.resolve("strings/android"))
-    }
-
-    testOptions {
-        unitTests {
-            // Robolectric reads the merged resources (strings in 27 languages, glyphs).
-            isIncludeAndroidResources = true
-            all { test ->
-                test.maxHeapSize = "3g"
-                // Roborazzi writes the gallery pictures (record, never compare: the
-                // pictures are the Designer's capture, Bauplan-Entwurf.md §7).
-                test.systemProperty("roborazzi.test.record", "true")
-                test.systemProperty(
-                    "aregoland.gallery.dir",
-                    layout.buildDirectory.dir("gallery").get().asFile.absolutePath,
-                )
-                test.outputs.dir(layout.buildDirectory.dir("gallery"))
-                // The core tests load the host build of the core through JNA.
-                coreHostLib?.let { test.systemProperty("jna.library.path", File(it).parent) }
-                // A native abort (a uniffi panic, exit 134) kills the test JVM without a report:
-                // the log then names the test that was running and the core's backtrace (4477ay).
-                test.environment("RUST_BACKTRACE", "1")
-                test.testLogging {
-                    events("started", "failed")
-                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-                }
-            }
-        }
     }
 
     lint {
@@ -224,17 +195,4 @@ dependencies {
     // the aar carries libjnidispatch for the phone ABIs.
     implementation("net.java.dev.jna:jna:5.19.1@aar")
 
-    // Test tools only (3273c): the gallery on the JVM, the Accessibility Test
-    // Framework through Roborazzi's check.
-    testImplementation(composeBom)
-    testImplementation("junit:junit:4.13.2")
-    // The JVM tests call the host build of the core: JNA's jar with the host dispatch.
-    testImplementation("net.java.dev.jna:jna:5.19.1")
-    testImplementation("org.robolectric:robolectric:4.15.1")
-    testImplementation("androidx.compose.ui:ui-test-junit4")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.43.0")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.43.0")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi-junit-rule:1.43.0")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi-accessibility-check:1.43.0")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

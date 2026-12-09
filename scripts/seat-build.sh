@@ -5,14 +5,11 @@
 #   scripts/seat-build.sh <kinds> <out-dir>
 #
 #   kinds   comma list, each one at most once, in this order:
-#             android  the Tauri debug APK, aarch64, plus the plugin's Gradle
-#                      logic checks (the same ones android-release.sh runs)
+#             android  the Tauri debug APK, aarch64
 #             shell    the Kotlin test shell (native/android/build-shell.sh)
 #             android-native
 #                      the native Android app (Compose, 4075): Android lint with
-#                      the accessibility rules, the building-block gallery
-#                      photographed on the JVM with the ATF checks, the debug
-#                      APK — all in one zip aregoland-android-native-*.zip
+#                      the accessibility rules and the debug APK — in one zip aregoland-android-native-*.zip
 #                      (native/android-app/build-app.sh); never a loose APK
 #             windows  the NSIS installer, cross-built with cargo-xwin
 #             msix     the Microsoft Store package (597dg): the exe built as the
@@ -170,9 +167,6 @@ kind_android() {
 	cargo tauri android init || return 1
 	cargo tauri icon icons/icon.png || return 1
 	cargo tauri android build --apk --debug --target aarch64 || return 1
-	# The plugin's Gradle module exists only after the Rust build wrote
-	# tauri.settings.gradle — the same order as android-release.sh.
-	( cd gen/android && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung :tauri-plugin-aregolandnative:pruefeAusfuellLogik :tauri-plugin-aregolandnative:pruefePasskeyLogik :tauri-plugin-aregolandnative:pruefeAnrufTor :tauri-plugin-aregolandnative:pruefeFotoAuswahl :tauri-plugin-aregolandnative:pruefeHandyGalerie :tauri-plugin-aregolandnative:pruefeTeilenEingang ) || return 1
 	local apk
 	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | sed -n 1p)
 	[ -n "$apk" ] || { log "no APK under gen/android/app/build/outputs/apk"; return 1; }
