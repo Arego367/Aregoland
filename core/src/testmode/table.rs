@@ -314,6 +314,7 @@ pub const SCENARIOS: &[Row] = &[
     row("house.member-cleanup", "house", &[], &["6.82"], &["filter", "protected", "apply"], None),
     // 6039: a list row's two-stage trash says what it does — „Entfernen" for a house member (6.46), „Löschen" where the entry is destroyed (5.43); a made-up row off-screen, nothing stored or sent.
     row("house.member-remove-label", "house", &[], &["6.46", "5.43"], &["remove", "delete", "missing"], None),
+    row("house.delete-stages", "house", &[], &["0.1.8", "6.2"], &["emoji", "template"], None),
     // 6008f: the founder side on the core, made-up houses — age-level sets (6.49), a failed anchor kept and cleared (6.112), a hand-over without our approval refused and ordered (6.117). Nothing leaves the device.
     row("house.founder-side", "house", &[], &["6.49", "6.112", "6.117"], &["levels", "anchor", "transfer", "newer"], None),
     // 6008g: the contact share link on this device, a made-up card — round trip, refusal, what the server reads (4.33). Nothing leaves the device.

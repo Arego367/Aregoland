@@ -10969,6 +10969,13 @@
             "apply": "Gast, Entfernen und Behalten wirken wie gewählt"
           }
         },
+        "delete-stages": {
+          "title": "Emoji und Vorlage fragen zweimal vor dem Löschen",
+          "steps": {
+            "emoji": "Emoji: Bild und :kürzel:, Abbrechen behält, „Ja, löschen“ löscht einmal",
+            "template": "Vorlage: „Vorlage „…“ löschen?“, Abbrechen behält, „Ja, löschen“ löscht"
+          }
+        },
         "member-remove-label": {
           "title": "Mülleimer einer Listenzeile sagt, was er tut",
           "steps": {

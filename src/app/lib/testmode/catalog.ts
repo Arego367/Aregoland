@@ -339,6 +339,9 @@ import { buildDoneTaskCalendarEvents, isDoneTaskEventId, parseDoneTaskEventId } 
 import { DatePickerSheet, PICKER_WEEK_ROWS } from '@/app/components/DateTimePickers';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { EntityManagerRow, ROW_DELETE_KEY } from '@/app/components/EntityManagerSheet';
+import CustomEmojiDeleteDialog from '@/app/components/CustomEmojiDeleteDialog';
+import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
+import { createTemplate, loadTemplatesForSpace, saveTemplates } from '@/app/lib/room-task-templates';
 import { AdaptiveSheet, CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import type { ModuleGearId } from '@/app/components/AppHeader';
 import { Smile } from 'lucide-react';
@@ -12443,6 +12446,131 @@ const houseMemberRemoveLabel = scenarioOf({
 });
 
 /**
+ * 5812cc (0.1.8 „Deleting asks twice", card 6.2): a house's own emoji and a
+ * room's task template ask twice before they go. `emoji`: the real
+ * `CustomEmojiDeleteDialog` with a made-up emoji — stage 1 shows its picture
+ * and `:kürzel:`, „Abbrechen" keeps it, „Löschen" leads to „Bist du sicher?"
+ * with the sentence, and only „Ja, löschen" deletes, once. `template`: the
+ * real `RoomTaskTemplatesSection` of a made-up house with one made-up template
+ * on this device — the bin asks „Vorlage „…“ löschen?", „Abbrechen" keeps it,
+ * stage 2 says it is gone after, „Ja, löschen" removes it from the store.
+ * Nothing of the person's is read or written; the made-up house's template
+ * shelf is emptied at the end whatever happens, the dialog stands off-screen
+ * for a moment only.
+ */
+const houseDeleteStages = scenarioOf({
+  id: 'house.delete-stages',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const settle = () => new Promise((r) => setTimeout(r, 80));
+    const dialogs = () => Array.from(document.querySelectorAll<HTMLElement>('[role="alertdialog"],[role="dialog"]'));
+    const dialogButton = (text: string): HTMLButtonElement | undefined => {
+      for (const d of dialogs()) {
+        const hit = Array.from(d.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === text);
+        if (hit) return hit;
+      }
+      return undefined;
+    };
+    const dialogText = () => dialogs().map((d) => d.textContent ?? '').join(' ');
+    const del = i18n.t('common.delete');
+    const cancel = i18n.t('common.cancel');
+    const yes = i18n.t('common.confirmYesDelete');
+    const sure = i18n.t('common.confirmSureTitle');
+
+    await ctx.step('emoji', async () => {
+      const { root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:360px;');
+      const shortcode = `pruef_${newNonce().slice(0, 6)}`;
+      const target = { shortcode, imageData: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' };
+      let open = true;
+      let confirmed = 0;
+      const render = () => flushSync(() => root.render(createElement(CustomEmojiDeleteDialog, {
+        target: open ? target : undefined,
+        onCancel: () => { open = false; render(); },
+        onConfirm: () => { confirmed += 1; open = false; render(); },
+      })));
+      const count = (): number => confirmed;
+      try {
+        render();
+        await settle();
+        const text = dialogText();
+        if (!text.includes(i18n.t('spaces.customEmoji_confirmTitle'))) throw new Error('Stufe 1 fragt nicht „Emoji wirklich löschen?"');
+        if (!text.includes(`:${shortcode}:`)) throw new Error('Stufe 1 nennt das :kürzel: nicht');
+        if (!dialogs().some((d) => d.querySelector(`img[alt="${shortcode}"]`))) throw new Error('Stufe 1 zeigt das Bild nicht');
+        const keep = dialogButton(cancel);
+        if (!keep) throw new Error('Stufe 1 hat kein „Abbrechen"');
+        keep.click();
+        await settle();
+        if (count() !== 0) throw new Error('„Abbrechen" hat gelöscht');
+        if (dialogs().length) throw new Error('„Abbrechen" ließ die Frage stehen');
+        open = true; render();
+        await settle();
+        const first = dialogButton(del);
+        if (!first) throw new Error(`Stufe 1 hat kein „${del}"`);
+        first.click();
+        await settle();
+        if (count() !== 0) throw new Error('schon Stufe 1 hat gelöscht');
+        if (!dialogText().includes(sure)) throw new Error('Stufe 2 fragt nicht „Bist du sicher?"');
+        if (!dialogText().includes(i18n.t('spaces.customEmoji_confirmFinal', { shortcode }))) throw new Error('Stufe 2 sagt nicht, was danach weg ist');
+        const second = dialogButton(yes);
+        if (!second) throw new Error(`Stufe 2 hat kein „${yes}"`);
+        second.click();
+        await settle();
+        if (count() !== 1) throw new Error(`„${yes}" lief ${count()}-mal statt einmal`);
+      } finally {
+        done();
+      }
+    });
+
+    await ctx.step('template', async () => {
+      const spaceId = `testlauf-haus-${newNonce()}`;
+      const name = 'Prüf-Vorlage';
+      const { host, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:360px;');
+      try {
+        createTemplate(spaceId, { name, items: [{ title: 'Prüf-Schritt' }], createdBy: 'testlauf' });
+        if (loadTemplatesForSpace(spaceId).length !== 1) throw new Error('die erfundene Vorlage ließ sich nicht anlegen');
+        flushSync(() => root.render(createElement(RoomTaskTemplatesSection, {
+          spaceId, myDeviceId: 'testlauf', members: [], customRoleNames: [], canManage: true,
+        })));
+        const head = host.querySelector<HTMLButtonElement>('button[aria-expanded]');
+        if (!head) throw new Error('die Vorlagen-Sektion hat keinen Kopf');
+        flushSync(() => head.click());
+        await settle();
+        const bin = (): HTMLButtonElement | undefined => Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
+          .find((b) => b.textContent?.trim() === i18n.t('spaces.taskTemplates.delete') || b.getAttribute('aria-label') === i18n.t('spaces.taskTemplates.delete'));
+        const b1 = bin();
+        if (!b1) throw new Error('die Vorlage hat keinen Mülleimer');
+        b1.click();
+        await settle();
+        if (!dialogText().includes(i18n.t('spaces.taskTemplates.deleteTitle', { name }))) throw new Error('Stufe 1 fragt nicht „Vorlage „…“ löschen?"');
+        const keep = dialogButton(cancel);
+        if (!keep) throw new Error('Stufe 1 hat kein „Abbrechen"');
+        keep.click();
+        await settle();
+        if (loadTemplatesForSpace(spaceId).length !== 1) throw new Error('„Abbrechen" hat die Vorlage gelöscht');
+        const b2 = bin();
+        if (!b2) throw new Error('nach „Abbrechen" ist der Mülleimer weg');
+        b2.click();
+        await settle();
+        const first = dialogButton(i18n.t('spaces.taskTemplates.delete'));
+        if (!first) throw new Error('Stufe 1 hat kein „Löschen"');
+        first.click();
+        await settle();
+        if (loadTemplatesForSpace(spaceId).length !== 1) throw new Error('schon Stufe 1 hat gelöscht');
+        if (!dialogText().includes(i18n.t('spaces.taskTemplates.deleteFinal', { name }))) throw new Error('Stufe 2 sagt nicht, was danach weg ist');
+        const second = dialogButton(yes);
+        if (!second) throw new Error(`Stufe 2 hat kein „${yes}"`);
+        second.click();
+        await settle();
+        if (loadTemplatesForSpace(spaceId).length !== 0) throw new Error(`„${yes}" hat die Vorlage nicht gelöscht`);
+      } finally {
+        done();
+        saveTemplates(spaceId, []);
+      }
+    });
+  },
+});
+
+/**
  * 6008f (cards 6.49, 6.112, 6.117): the founder side of a house on this
  * device's core, made-up houses only — nothing leaves the device.
  * `levels` (6.49): a house's age levels as a set — sorted, without doubles and
@@ -15623,6 +15751,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseAttachmentStorage,
   houseMemberCleanup,
   houseMemberRemoveLabel,
+  houseDeleteStages,
   houseFounderSide,
   connectionShareLink,
   familyRevokeCall,

@@ -1,4 +1,5 @@
 import { appLocale, formatClock } from "@/app/lib/clock-format";
+import CustomEmojiDeleteDialog from "@/app/components/CustomEmojiDeleteDialog";
 import { VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from "@/app/lib/voice-recorder";
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { findIdentityContact, removeIdentityContact } from '@/app/lib/identities/identity-contacts';
@@ -14726,15 +14727,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {canSeeSection("emoji") && (() => {
                     const target = deleteEmojiId ? customEmojis.find(e => e.id === deleteEmojiId) : undefined;
                     return (
-                      <ConfirmDialog
-                        open={!!target}
-                        onOpenChange={(o) => { if (!o) setDeleteEmojiId(null); }}
-                        title={t('spaces.customEmoji_confirmTitle')}
-                        description={target ? `:${target.shortcode}:` : ''}
-                        confirmLabel={t('spaces.customEmoji_confirmDelete')}
-                        cancelLabel={t('common.cancel')}
-                        variant="delete"
-                        finalDescription={t('spaces.customEmoji_confirmFinal', { shortcode: target?.shortcode ?? '' })}
+                      <CustomEmojiDeleteDialog
+                        target={target}
+                        onCancel={() => setDeleteEmojiId(null)}
                         onConfirm={() => {
                           if (!target) return;
                           if (!deleteCustomEmoji(selectedSpace.id, target.id)) {
@@ -14757,11 +14752,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           }
                           // Kein Erfolgs-Toast: das Emoji ist aus der Liste weg.
                         }}
-                      >
-                        {target && (
-                          <img src={target.imageData} alt={target.shortcode} className="w-12 h-12 object-contain" />
-                        )}
-                      </ConfirmDialog>
+                      />
                     );
                   })()}
 
