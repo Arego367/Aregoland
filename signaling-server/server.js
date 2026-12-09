@@ -118,7 +118,7 @@ import { signCapTicket, capForTicket } from './call-cap-ticket.js';
 import { attestFrame, readFrameKey } from './server-frame-proof.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate, generateKeyPairSync, createPrivateKey, createPublicKey } from 'crypto';
 import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
-import { REPORT_ISSUE_TITLE, REPORT_MEDIA_NAME, REPORT_BODY_MAX_BYTES, REPORT_LIMITS, REPORT_UPLOAD_TIMEOUT_MS, REPORT_PROOF_RE, readReportPayload, readReportAmend, reportAmendBody, reportIssueBody, reportProofSignedString, zipEntryHashes, reportFingerprint, reportProofLine } from './report-intake.js';
+import { REPORT_ISSUE_TITLE, REPORT_PROOF_RE, reportProofSignedString, HOUSE_REPORT_BODY_MAX_BYTES, HOUSE_REPORT_LIMITS, readHouseReport, houseReportIssueBody, pageProofLine } from './report-intake.js';
 // 3400: reports about public pages to us, evidence stamps, the age-rating floor.
 import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
 import { createSupportOutsideRoutes, ensureSupportOutsideTables, sweepSupportOutside } from './support-outside.js';
@@ -3303,6 +3303,11 @@ async function initDb() {
   try { db.run(`ALTER TABLE support_tickets ADD COLUMN followup_req TEXT`); } catch {}
   // 3375bi — 'report' for a „Melden“ ticket (POST /support/report); NULL is a support request.
   try { db.run(`ALTER TABLE support_tickets ADD COLUMN kind TEXT`); } catch {}
+  // 6137 (Aras 6137e, Q1519) — reporting stays with you: the rows of reports
+  // that came from the app (kind 'report' with an AL-ID) go; none of that kind
+  // is written any more (a house from the app is kind 'house' since 6137). A
+  // report without an account (no AL-ID, /public-report) stays as every ticket.
+  try { db.run(`DELETE FROM support_tickets WHERE kind = 'report' AND COALESCE(al_id, '') <> ''`); } catch {}
   // 3375bk — the proof of a saved report: its fingerprint, whose AL-ID, when.
   // No content. Goes with the device (purgeSingleDeviceId), like its tickets.
   db.run(`
@@ -7739,8 +7744,8 @@ function registrationBrake(req, res, route, key = callerIp(req)) {
 const supportIpRateLimit = new Map(); // ip → [timestamp, ...]
 const supportDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
 const supportGlobalRateLimit = new Map(); // 'all' → [timestamp, ...]
-// 3375bi — „Melden“: its own per-device brakes; the IP and global ones are the support window's.
-const reportDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
+// 3400/6137 — a house reported from the app: its own per-device brakes; the IP and global ones are the support window's.
+const houseReportDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
 const reportProofRateLimit = new Map(); // deviceId → [timestamp, ...] (3375bk)
 // 2166 — the daily diagnostics' own brakes (SUPPORT_DIAG_AUTO_LIMITS): a
 // support message and a daily report never use up each other's slots.
@@ -23394,16 +23399,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     }
   }
 
-  // ── POST /support/report — „Melden“ (3375bi, card 0.1.104) ─────────────────
-  // A report to us over the support intake: one issue „Meldung“ in the private
-  // support repo, a ticket row (kind 'report') so our answer comes back like a
-  // support answer. The body names what was reported, the reasons, a note,
-  // the chosen messages with sender and time, and their media as one zip of
-  // originals (report-intake.js). WHO: an app with a proven session; the
-  // reporter's AL-ID from that session, the reported AL-IDs resolved here from
-  // the device ids the app names (S17: never a body field). Brakes: the support
-  // window's per address and over all, its own per device in a row — no cap
-  // per person (3504h).
+  // ── POST /support/report — a HOUSE reported to us (3400; 6137) ────────────
+  // Reporting stays with you (Vision 1B.2B.3G, Aras 6137e): what a person
+  // reports from a chat, a contact or a group stays on their own device;
+  // nothing of it comes to us. Only a house — its public page, its age rating
+  // (Q1518, DSA Art. 16) — still does: one issue „Meldung" in the private
+  // support repo, a ticket row kind 'house' so our answer comes back. Every
+  // other target, and any message or media, is refused with 410 before
+  // anything is stored (apps from before 6137 still post them). WHO: an app
+  // with a proven session; the reporter's AL-ID from that session. Brakes: the
+  // support window's per address, per device and over all.
   if (req.method === 'POST' && req.url === '/support/report') {
     const reply = (status, body) => {
       if (!req.complete) req.resume();
@@ -23415,6 +23420,17 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
     if (!ipSlot) return reply(429, { error: 'rate_limited' });
     const refuseFree = (status, body) => { ipSlot.release(); return reply(status, body); };
+    let payload;
+    try {
+      payload = JSON.parse(await readBody(req, HOUSE_REPORT_BODY_MAX_BYTES));
+    } catch (e) {
+      // A body this large carries messages or media: a report that stays with the person.
+      return refuseFree(e?.code === 'body_too_large' ? 410 : 400, { error: e?.code === 'body_too_large' ? 'report_stays_on_device' : 'invalid_json' });
+    }
+    const read = readHouseReport(payload);
+    payload = null;
+    if (read.gone) return refuseFree(410, { error: 'report_stays_on_device' });
+    if (!read.ok) return refuseFree(400, { error: read.error });
     if (!SUPPORT_FORGEJO.token) return refuseFree(503, { error: 'support_not_configured' });
     const alId = currentAlId(deviceId, 'person');
     if (!alId) return refuseFree(403, { error: 'no_al_id' });
@@ -23423,10 +23439,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const ticket = requestId ? ticketIdForRequest(nodeCreateHash, alId, requestId) : newTicketId(nodeRandomBytes);
     const owners = supportOwnerDevices(deviceId);
     if (requestId) {
-      const stood = db.exec(`SELECT ticket, attachments_missing, issue FROM support_tickets WHERE ticket = ? AND ${owners.sql}`, [ticket, ...owners.params]);
-      if (stood[0]?.values.length) {
-        return refuseFree(200, { ok: true, ticket, attachmentsMissing: stood[0].values[0][1] ?? 0, issue: stood[0].values[0][2] ?? null });
-      }
+      const stood = db.exec(`SELECT ticket, issue FROM support_tickets WHERE ticket = ? AND ${owners.sql}`, [ticket, ...owners.params]);
+      if (stood[0]?.values.length) return refuseFree(200, { ok: true, ticket, attachmentsMissing: 0, issue: stood[0].values[0][1] ?? null });
       const running = supportInFlight.get(ticket);
       if (running) {
         const first = await running;
@@ -23435,75 +23449,44 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     }
     const slots = [];
     for (const [map, key, lim] of [
-      [reportDeviceRateLimit, deviceId, REPORT_LIMITS.perDevice],
+      [houseReportDeviceRateLimit, deviceId, HOUSE_REPORT_LIMITS.perDevice],
       [supportGlobalRateLimit, 'all', SUPPORT_LIMITS.global],
     ]) {
       const slot = takeRateSlot(map, key, lim.max, lim.windowMs);
       if (!slot) {
-        for (const s of slots) s.release();
+        for (const x of slots) x.release();
         return refuseFree(429, { error: 'rate_limited' });
       }
       slots.push(slot);
     }
     const handle = async () => {
-      const refuse = (status, body) => {
-        for (const s of slots) s.release();
-        return { status, body };
-      };
-      let raw;
-      try {
-        raw = await readBody(req, REPORT_BODY_MAX_BYTES);
-      } catch (e) {
-        return refuse(e?.code === 'body_too_large' ? 413 : 400, { error: e?.code === 'body_too_large' ? 'attachments_too_large' : 'invalid_json' });
-      }
-      let payload;
-      try { payload = JSON.parse(raw); } catch { return refuse(400, { error: 'invalid_json' }); }
-      raw = null;
-      const read = readReportPayload(payload);
-      payload = null;
-      if (!read.ok) return refuse(400, { error: read.error });
-      const resolveAlId = (id) => (isDeviceIdForm(id) ? currentAlId(id, 'person') : null);
-      // 3375bk — Echtheit: the fingerprint of what arrived, against the one confirmed.
       let proofLine = '';
       if (read.value.proof) {
-        const computed = reportFingerprint(read.value, zipEntryHashes(read.value.media, nodeCreateHash), nodeCreateHash);
         let row = null;
         try {
           const r = db.exec(`SELECT al_id, confirmed_at FROM report_proofs WHERE fingerprint = ?`, [read.value.proof]);
           if (r[0]?.values.length) row = { alId: r[0].values[0][0], confirmedAt: r[0].values[0][1] };
         } catch {}
-        proofLine = reportProofLine({ claimed: read.value.proof, computed, row, reporterAlId: alId });
+        proofLine = pageProofLine(read.value.proof, row);
       }
       const made = await createSupportIssue({
         ...SUPPORT_FORGEJO,
         title: REPORT_ISSUE_TITLE,
-        body: reportIssueBody(read.value, { ticket, alId, proofLine }, resolveAlId),
+        body: houseReportIssueBody(read.value, { ticket, alId, proofLine }),
         timeoutMs: 30_000,
       });
       if (!made.ok) {
+        for (const x of slots) x.release();
         console.warn(`[report] issue not created: ${made.error}`);
-        return refuse(502, { error: made.error });
+        return { status: 502, body: { error: made.error } };
       }
       try {
-        db.run(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at, issue, kind) VALUES (?, ?, ?, ?, ?, 'report')`, [ticket, alId, deviceId, Date.now(), made.number]);
+        db.run(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at, issue, kind) VALUES (?, ?, ?, ?, ?, 'house')`, [ticket, alId, deviceId, Date.now(), made.number]);
       } catch (e) {
         console.error(`[report] ticket row not stored for issue #${made.number ?? '?'}: ${e?.message || e}`);
       }
-      let attachmentsMissing = 0;
-      if (read.value.media) {
-        const up = made.number === null ? { ok: false } : await anhangHochladen({
-          ...SUPPORT_FORGEJO,
-          issue: made.number, buf: read.value.media, mime: 'application/zip', name: REPORT_MEDIA_NAME,
-          timeoutMs: REPORT_UPLOAD_TIMEOUT_MS,
-        });
-        if (!up.ok) {
-          attachmentsMissing = 1;
-          console.warn(`[report] issue #${made.number ?? '?'}: media zip not stored`);
-          try { db.run(`UPDATE support_tickets SET attachments_missing = 1 WHERE ticket = ?`, [ticket]); } catch {}
-        }
-      }
-      console.log(`[report] issue #${made.number ?? '?'} created`);
-      return { status: 200, body: { ok: true, ticket, attachmentsMissing, issue: made.number } };
+      console.log(`[report] house report issue #${made.number ?? '?'} created`);
+      return { status: 200, body: { ok: true, ticket, attachmentsMissing: 0, issue: made.number } };
     };
     const key = requestId ? ticket : null;
     const running = handle();
@@ -23517,63 +23500,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return reply(result.status, result.body);
   }
 
-  // ── POST /support/report-amend — „Meldung ergänzen" (3384, card 0.1.104) ──
-  // A change of a SENT report goes to us on the same ticket: a comment on the
-  // report's issue with the reasons, note and messages as they stand now
-  // (readReportAmend / reportAmendBody). Whose report: the proven caller's
-  // account devices on the ticket's row (kind 'report'); a ticket whose row
-  // went is no longer ours to change (404). Header `x-support-request`: the
-  // change's own id — a retry writes no second comment (kept in
-  // `followup_req`, which a report's row has no other use for). Brakes: the
-  // address and the report ones per device, and the global one.
+  // ── POST /support/report-amend — gone (6137) ─────────────────────────────
+  // „Meldung ergänzen" sent the changed messages of a report to us; a report
+  // stays with the person now, so its change does too. Nothing is read or stored.
   if (req.method === 'POST' && req.url === '/support/report-amend') {
-    const reply = (status, body) => {
-      if (!req.complete) req.resume();
-      res.writeHead(status, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(body));
-    };
-    const deviceId = provenCallerFromSession(req);
-    if (!deviceId) return reply(401, { error: 'session_required' });
-    const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
-    if (!ipSlot) return reply(429, { error: 'rate_limited' });
-    const refuseFree = (status, body) => { ipSlot.release(); return reply(status, body); };
-    if (!SUPPORT_FORGEJO.token) return refuseFree(503, { error: 'support_not_configured' });
-    const alId = currentAlId(deviceId, 'person');
-    if (!alId) return refuseFree(403, { error: 'no_al_id' });
-    const requestId = readSupportRequestId(req.headers['x-support-request']);
-    if (!requestId) return refuseFree(400, { error: 'invalid_request_id' });
-    let payload;
-    try { payload = JSON.parse(await readBody(req, 4 * 1024 * 1024)); } catch { return refuseFree(400, { error: 'invalid_json' }); }
-    const read = readReportAmend(payload);
-    payload = null;
-    if (!read.ok) return refuseFree(400, { error: read.error });
-    const owners = supportOwnerDevices(deviceId);
-    const row = db.exec(`SELECT issue, followup_req FROM support_tickets WHERE ticket = ? AND kind = 'report' AND ${owners.sql}`, [read.value.ticket, ...owners.params])[0]?.values[0] ?? null;
-    if (!row || row[0] === null) return refuseFree(404, { error: 'report_unknown' });
-    if (row[1] === requestId) return refuseFree(200, { ok: true });
-    const slots = [];
-    for (const [map, key, lim] of [
-      [reportDeviceRateLimit, deviceId, REPORT_LIMITS.perDevice],
-      [supportGlobalRateLimit, 'all', SUPPORT_LIMITS.global],
-    ]) {
-      const slot = takeRateSlot(map, key, lim.max, lim.windowMs);
-      if (!slot) {
-        for (const x of slots) x.release();
-        return refuseFree(429, { error: 'rate_limited' });
-      }
-      slots.push(slot);
-    }
-    const issue = row[0];
-    const resolveAlId = (id) => (isDeviceIdForm(id) ? currentAlId(id, 'person') : null);
-    const made = await createSupportComment({ ...SUPPORT_FORGEJO, issue, body: reportAmendBody(read.value, resolveAlId), timeoutMs: 30_000 });
-    if (!made.ok) {
-      for (const x of slots) x.release();
-      console.warn(`[report] change not written to issue #${issue}: ${made.error}`);
-      return reply(502, { error: made.error });
-    }
-    try { db.run(`UPDATE support_tickets SET followup_req = ? WHERE ticket = ?`, [requestId, read.value.ticket]); } catch {}
-    console.log(`[report] change on issue #${issue}`);
-    return reply(200, { ok: true });
+    req.resume();
+    res.writeHead(410, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'report_stays_on_device' }));
+    return;
   }
 
   // ── POST /support/diagnostics — a diagnostics report (2166, rebuilt 3329af)
