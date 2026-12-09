@@ -9810,7 +9810,9 @@
           "steps": {
             "sign": "Fremde Adresse ohne Unterschrift-Angabe: kein Token",
             "seal": "Nest, das versiegelt: nur der Umschlag geht hinaus",
-            "kept": "Spätere Antwort ohne Versiegeln: bleibt versiegelt"
+            "kept": "Spätere Antwort ohne Versiegeln: bleibt versiegelt",
+            "sign2": "Anfrage trägt die neue Unterschrift (v2), je Weg eine andere",
+            "verified": "Eigenes Nest nimmt die v2-Unterschrift allein an, eine fremde nicht"
           }
         },
         "nest-carry": {

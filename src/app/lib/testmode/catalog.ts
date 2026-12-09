@@ -105,7 +105,7 @@ import { isTauri } from '@/app/lib/tauri-bridge';
 import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { folderLevel } from '@/app/lib/nest/folder-tree';
 import { getNestByteTransport } from '@/app/lib/nest/nest-byte-transport';
-import { nestFetch } from '@/app/lib/nest/nest-auth';
+import { nestFetch, nestSignature2, openEnvelope, sealEnvelope } from '@/app/lib/nest/nest-auth';
 import { inviteToNest, loadNestInvitePending, NEST_INVITES_SENT_EVENT, sentNestInvites, nestInviteId } from '@/app/lib/nest/nest-invite';
 import { CIRCLE_PENDING_CHANGED } from '@/app/lib/circle-receipts';
 import { matchesOrder } from '@/app/lib/file-order-fetch';
@@ -6476,6 +6476,12 @@ const folderSyncRound = scenarioOf({
  * `POST /nest/sealed` with no route and no `Authorization` line. `kept`: the
  * same Nest now answers its health without `seal` — the request still goes
  * sealed (remembered for good; the health is not even asked).
+ * `sign2` (6116d, 10.90): the plain request also carries the v2 line
+ * `X-Nest-Sig2: Nest-Sig2 t=<ms>,s=<128 hex>`, its time now, another path a
+ * different signature. `verified`: the own Nest (Nest 1.74 or newer, reachable
+ * now) takes a request inside the envelope that carries ONLY the v2 line, and
+ * refuses one whose v2 line comes from another token. No own Nest, an older
+ * one or none reachable: `verified` is left out.
  */
 const nestSignIn = scenarioOf({
   id: 'connection.nest-sign-in',
@@ -6487,7 +6493,7 @@ const nestSignIn = scenarioOf({
     const plainNest = `https://nest-testlauf-${run}.invalid`;
     // The sealing one is fixed: remembered for good, it must not grow the list each round.
     const sealNest = 'https://nest-testlauf-sealed.invalid';
-    type Seen = { url: string; method: string; auth: string; body: string };
+    type Seen = { url: string; method: string; auth: string; sig2: string; body: string };
     const seen: Seen[] = [];
     let sealHealth = '{"ok":true,"sig":1,"seal":1}';
     const realFetch = globalThis.fetch;
@@ -6498,7 +6504,7 @@ const nestSignIn = scenarioOf({
       const headers = new Headers(init?.headers);
       const raw = init?.body;
       const body = typeof raw === 'string' ? raw : raw instanceof Uint8Array ? new TextDecoder('latin1').decode(raw) : '';
-      seen.push({ url, method: (init?.method ?? 'GET').toUpperCase(), auth: headers.get('authorization') ?? '', body });
+      seen.push({ url, method: (init?.method ?? 'GET').toUpperCase(), auth: headers.get('authorization') ?? '', sig2: headers.get('x-nest-sig2') ?? '', body });
       if (url.endsWith('/nest/health')) return new Response(origin === sealNest ? sealHealth : '{"ok":true}', { status: 200 });
       // 401 without a known error: no clock repeat, no hand-over — the answer is enough.
       if (url.endsWith('/nest/sealed')) return new Response('{}', { status: 401 });
@@ -6538,9 +6544,58 @@ const nestSignIn = scenarioOf({
         await nestFetch(`${sealNest}/nest/settings`, {}, token);
         sealedOnly('später ohne seal');
       });
+      await ctx.step('sign2', async () => {
+        const line = async (path: string) => {
+          seen.length = 0;
+          await nestFetch(`${plainNest}${path}`, {}, token);
+          const c = seen.find((x) => x.url.endsWith(path));
+          if (!c) throw new Error(`die Anfrage ${path} ging nicht hinaus`);
+          return c;
+        };
+        const sigOf = async (path: string) => (await line(path)).sig2;
+        const a = await sigOf('/nest/settings');
+        const m = /^Nest-Sig2 t=(\d+),s=([0-9a-f]{128})$/.exec(a);
+        if (!m) throw new Error(`keine v2-Unterschrift: „${a}“`);
+        if (Math.abs(Number(m[1]) - Date.now()) > 60_000) throw new Error(`die v2-Zeit ${m[1]} ist nicht jetzt`);
+        const b = await sigOf('/nest/places');
+        if (b.split('s=')[1] === m[2]) throw new Error('ein anderer Weg trägt dieselbe v2-Unterschrift');
+      });
     } finally {
       if (globalThis.fetch === standIn) globalThis.fetch = realFetch;
     }
+    // 10.90: the own Nest takes the v2 line alone.
+    const secret = getAccountSecret();
+    const eudiHash = getEudiHash();
+    const own = getNestByteTransport().getEndpoints().filter((e) => !e.guest);
+    if (!secret || !eudiHash || !own.length) return;
+    const mat = await deriveNestByteMaterial(eudiHash, secret);
+    const inner = async (base: string, sig2: string): Promise<number | null> => {
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, '0')).join('');
+      const envelope = await sealEnvelope(mat.authToken, { v: 1, id, method: 'GET', path: '/nest/settings', headers: { 'x-nest-sig2': sig2 } }, new Uint8Array(0));
+      let res: Response;
+      try {
+        res = await fetch(`${base}/nest/sealed`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: envelope as BlobPart as BodyInit, signal: AbortSignal.timeout(15_000) });
+      } catch { return null; }
+      if (res.status !== 200) throw new Error(`der Umschlag öffnete nicht (${res.status})`);
+      const opened = await openEnvelope(mat.authToken, new Uint8Array(await res.arrayBuffer()));
+      if (!opened) throw new Error('die Antwort des Nests öffnet nicht');
+      return Number(opened.head.status);
+    };
+    let base = '';
+    for (const ep of own) {
+      const b = ep.url.replace(/\/+$/, '');
+      const health = await fetch(`${b}/nest/health`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.json() as Promise<{ version?: string }>).catch(() => null);
+      const [maj, min] = String(health?.version ?? '').split('.').map(Number);
+      if (maj > 1 || (maj === 1 && min >= 74)) { base = b; break; }
+    }
+    if (!base) return;
+    await ctx.step('verified', async () => {
+      const good = await inner(base, await nestSignature2(mat.authToken, 'GET', `${base}/nest/settings`));
+      if (good === null) throw new Error('das eigene Nest ist nicht erreichbar');
+      if (good !== 200) throw new Error(`das Nest nahm die v2-Unterschrift allein nicht an (${good})`);
+      const bad = await inner(base, await nestSignature2(`${mat.authToken}-fremd`, 'GET', `${base}/nest/settings`));
+      if (bad !== 401) throw new Error(`eine v2-Unterschrift unter fremdem Token kam durch (${bad})`);
+    });
   },
 });
 
