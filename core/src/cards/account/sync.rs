@@ -46,6 +46,9 @@
 //!   send 5 s), the way-back fetch's retry (90 s), the reseed (60 s, hidden
 //!   5 min) and the heal tick's period (5985c, over `transport::sync::pace`,
 //!   the gates the engine follows too);
+//! * the start caps of a freshly paired device (5985d, over
+//!   `transport::sync::initial`): the first-snapshot marker's text, the 40
+//!   asks per meeting phase, the start retry (2 s, 12 times, pairing only);
 //! * the proven decrypt failures `aregoland_device_sync_broken` (662p):
 //!   three in a row without a success, then the failure is stored; a stored
 //!   one only touches `lastAt` once a minute; a readable envelope heals it;
@@ -77,6 +80,7 @@ use crate::transport::sync::memory::{load_broken, load_known, save_broken, strin
 use crate::transport::sync::tombstones::{bundle_json, Tombstones};
 use crate::transport::sync::history::{drop_peer_seq, peer_seq_of, raise_peer_seq, History};
 use crate::transport::sync::incoming::{self, Outcome};
+use crate::transport::sync::initial;
 use crate::transport::sync::pace;
 use crate::transport::sync::wake;
 use crate::viewmodel::{Context, CoreError};
@@ -203,6 +207,15 @@ pub enum Query {
     Pace { gate: pace::Gate, last: f64, now: f64 },
     /// 5985c: the heal tick's period.
     HealTickMs,
+    /// 5985d (`transport::sync::initial`): may the first snapshot be asked
+    /// again (`asks` so far in this phase)?
+    InitialMayAsk { asks: f64 },
+    /// 5985d: the start retry's delay, or `null` (not pairing, armed, cap).
+    StartRetry { pairing: bool, armed: bool, count: f64 },
+    /// 5985d: is the first-snapshot marker set (its stored text)?
+    InitialMarked { text: Option<String> },
+    /// 5985d: the marker's text as the pairing flow stores it.
+    InitialMark,
     /// 4928e, `buildFullState` / the full `exportChangesSince`: per pot (in
     /// the platform's order, `{pot, ids, home}`) which entries go — `keep` (positions),
     /// `changedAt` (`[[id, at]]` in their order), `origins` (one per kept
@@ -441,6 +454,10 @@ impl Query {
                 now: m.number("now")?,
             },
             "healTickMs" => Query::HealTickMs,
+            "initialMayAsk" => Query::InitialMayAsk { asks: m.number("asks")? },
+            "startRetry" => Query::StartRetry { pairing: m.bool("pairing")?, armed: m.bool("armed")?, count: m.number("count")? },
+            "initialMarked" => Query::InitialMarked { text: m.opt_string("text")? },
+            "initialMark" => Query::InitialMark,
             "healDrop" => Query::HealDrop { text: m.string("text")?, peer: m.string("peer")?, now: m.number("now")? },
             other => return Err(format!("sync question: unknown variant `{other}`")),
         };
@@ -737,6 +754,10 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         .to_value(),
         Query::Pace { gate, last, now } => json!(pace::may(gate, last, now)),
         Query::HealTickMs => json!(pace::PERIODIC_HEAL_MS),
+        Query::InitialMayAsk { asks } => json!(initial::may_ask(asks)),
+        Query::StartRetry { pairing, armed, count } => initial::start_retry(pairing, armed, count).map_or(Value::Null, num_value),
+        Query::InitialMarked { text } => json!(initial::marked(text.as_deref())),
+        Query::InitialMark => json!(initial::MARK),
         Query::HealDrop { text, peer, now } => {
             let (text, save) = wake::heal_drop(&text, &peer, now);
             json!({ "healText": text, "save": save })

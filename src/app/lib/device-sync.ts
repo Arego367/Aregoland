@@ -55,6 +55,7 @@ import {
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { wakePlan, healDrop } from "@/app/lib/device-sync-wake";
 import { paceMay, healTickMs } from "@/app/lib/device-sync-pace";
+import { initialMayAsk, startRetryDelay, initialMarked, initialMark } from "@/app/lib/device-sync-start";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 
@@ -66,14 +67,13 @@ import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 // Schnappschuss bekommen". Gesetzt vom Pairing-Flow (Tür C) VOR dem Reload,
 // gelöscht beim ersten empfangenen Schnappschuss. Treibt das Erst-Abgleich-
 // Nachfordern (nicht nur EIN Versuch direkt nach dem Reload).
-const NEEDS_INITIAL_SNAPSHOT_KEY = localKey("aregoland_device_sync_needs_initial", {
+export const NEEDS_INITIAL_SNAPSHOT_KEY = localKey("aregoland_device_sync_needs_initial", {
   stays: "marker",
   why: "Einmal-Merker: dieses frisch gekoppelte Gerät hat noch keinen Voll-Stand bekommen.",
 });
 // 607g (Befund 1, eudi_hash-Race): kurzes Sicherheitsnetz, falls die Boot-Kette
-// minimal vor dem Pairing-Reload-Write des Ankers läuft — nur im Kopplungsfall.
-const START_RETRY_MS = 2_000;
-const START_RETRY_MAX = 12;
+// minimal vor dem Pairing-Reload-Write des Ankers läuft — nur im Kopplungsfall
+// (2 s, höchstens 12 Mal: `device-sync-start.ts`).
 // 607g (Befund 2): Obergrenze fürs drossel-freie Erst-Schnappschuss-Nachfordern in
 // EINER Treffen-Phase. Da die Sync-Engine auf `sync_state_request` IMMER mit
 // einem `sync_state` antwortet (auch leer), klärt sich der Marker normal schon in
@@ -81,7 +81,7 @@ const START_RETRY_MAX = 12;
 // Antwort aber dauerhaft (kaputter Kanal) — dann lohnt weiteres Hämmern im 30-s-
 // Takt nicht. Der Zähler wird bei JEDEM frischen Treffen (`onPeerReachable`)
 // zurückgesetzt, sodass ein späteres Geschwister-Gerät wieder volle Versuche hat.
-const INITIAL_SNAPSHOT_MAX_ASKS = 40;
+// (40 Versuche: `device-sync-start.ts`.)
 // 662p: Abgleich-Ausfall sichtbar machen. Kann dieses Gerät die Umschläge eines
 // Geschwister-Geräts wiederholt NICHT entschlüsseln (AES-GCM schlägt fehl), hat
 // die Gegenseite ein anderes Konto-Geheimnis — der Abgleich steht dauerhaft
@@ -607,7 +607,7 @@ class DeviceSyncManager {
     this.identity = identity;
     this.ownDeviceId = identity.deviceId;
     // 607g (Befund 2): Erst-Abgleich-Marker aus dem Pairing-Flow übernehmen.
-    try { this.needsInitialSnapshot = readLocal(NEEDS_INITIAL_SNAPSHOT_KEY) === "1"; }
+    try { this.needsInitialSnapshot = initialMarked(readLocal(NEEDS_INITIAL_SNAPSHOT_KEY)); }
     catch { this.needsInitialSnapshot = false; }
     this.loadKnownDevices();
     // 662: Der Verschlüsselungs-Schlüssel kommt aus dem Konto-Geheimnis, nicht mehr
@@ -789,7 +789,7 @@ class DeviceSyncManager {
    */
   private requestInitialSnapshot(): void {
     if (this.stopped || !this.mesh || !this.needsInitialSnapshot) return;
-    if (this.initialSnapshotAsks >= INITIAL_SNAPSHOT_MAX_ASKS) return; // Peer „erreichbar", antwortet aber nie
+    if (!initialMayAsk(this.initialSnapshotAsks)) return; // Peer „erreichbar", antwortet aber nie
     const reachable = this.mesh.reachablePeerIds();
     if (!reachable.length) return; // niemand da → Budget unangetastet, nächster Takt erneut
     // 869: Erst-Abgleich bewusst „seit nie" → Voll-Stand. Der Bau läuft aber
@@ -828,14 +828,14 @@ class DeviceSyncManager {
    */
   private armStartRetry(): void {
     let isPairing = false;
-    try { isPairing = readLocal(NEEDS_INITIAL_SNAPSHOT_KEY) === "1"; } catch { isPairing = false; }
-    if (!isPairing) return;
-    if (this.startRetryTimer || this.startRetryCount >= START_RETRY_MAX) return;
+    try { isPairing = initialMarked(readLocal(NEEDS_INITIAL_SNAPSHOT_KEY)); } catch { isPairing = false; }
+    const delay = startRetryDelay(isPairing, this.startRetryTimer !== null, this.startRetryCount);
+    if (delay === null) return;
     this.startRetryCount++;
     this.startRetryTimer = setTimeout(() => {
       this.startRetryTimer = null;
       if (this.stopped) void this.start();
-    }, START_RETRY_MS);
+    }, delay);
   }
 
   private clearStartRetry(): void {
@@ -1479,7 +1479,7 @@ export async function startDeviceSync(): Promise<void> {
  * er ankommt (nicht nur EIN Versuch). Der Marker überlebt den Reload (localStorage).
  */
 export function markDeviceNeedsInitialSnapshot(): void {
-  writeLocal(NEEDS_INITIAL_SNAPSHOT_KEY, "1");
+  writeLocal(NEEDS_INITIAL_SNAPSHOT_KEY, initialMark());
   // 869: Genau dieser Moment ist „das Gerät verbindet sich neu mit dem Profil".
   // Ab hier hält der Abgleich den Bestand zurück, bis der Nutzer in der
   // Neuverbinden-Abfrage gewählt hat, was er zurückholen will.

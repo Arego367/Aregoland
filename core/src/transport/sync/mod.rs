@@ -21,6 +21,7 @@
 //! | [`outbox`] | `device-sync-outbox.ts` |
 //! | [`tombstones`] | `device-sync-tombstones.ts` |
 //! | [`clock`] | `device-sync-clock.ts` |
+//! | [`initial`] | `device-sync-start.ts` (the first-snapshot cap and marker, the start retry) |
 //! | [`pace`] | `device-sync-pace.ts` (the per-peer throttles, the heal tick) |
 //! | [`wake`] | `device-sync-wake.ts` (who is woken when, the kept heal counts) |
 //! | [`memory`] | the seen / sealed-peer / broken / known-device records of `device-sync.ts` |
@@ -81,6 +82,7 @@ pub mod clock;
 pub mod grace;
 pub mod history;
 pub mod incoming;
+pub mod initial;
 pub mod json;
 pub mod memory;
 pub mod mesh;
@@ -105,7 +107,7 @@ use crate::store::{Store, StoreError};
 use crate::transport::Millis;
 
 pub use pace::{FETCH_RETRY_MS, PERIODIC_HEAL_MS, RECENT_SEND_WINDOW_MS, RECENT_SNAPSHOT_WINDOW_MS, RESEED_HIDDEN_MS, RESEED_MS, RESTORE_OFFER_WINDOW_MS};
-pub const INITIAL_SNAPSHOT_MAX_ASKS: u32 = 40;
+pub use initial::INITIAL_SNAPSHOT_MAX_ASKS;
 pub const DECRYPT_FAIL_THRESHOLD: u32 = 3;
 pub const SYNC_BROKEN_TOUCH_MS: Millis = 60_000;
 pub use wake::{HEAL_COUNT_KEEP_MS, HEAL_WAKES_PER_ABSENCE, HEAL_WAKE_MAX_GAP_MS, WAKE_BUDGET_PER_WINDOW, WAKE_THROTTLE_MS, WAKE_WINDOW_MS};
@@ -256,7 +258,7 @@ fn read_text(store: &dyn Store, key: &crate::doors::LocalKey) -> Option<String> 
 /// this freshly paired device asks every meeting for a full state until one
 /// comes. (`beginRestoreChoice` is the host's.)
 pub fn mark_device_needs_initial_snapshot(store: &dyn Store) -> Result<(), StoreError> {
-    store.put(&keys::AREGOLAND_DEVICE_SYNC_NEEDS_INITIAL, b"1")
+    store.put(&keys::AREGOLAND_DEVICE_SYNC_NEEDS_INITIAL, initial::MARK.as_bytes())
 }
 
 /// `isSnapshotEvent`.
@@ -301,7 +303,7 @@ impl SyncEngine {
             seen: SeenMemory::load(store.as_ref()),
             sealed: SealedPeers::load(store.as_ref()),
             known: memory::load_known(&store),
-            needs_initial: read_text(store.as_ref(), &keys::AREGOLAND_DEVICE_SYNC_NEEDS_INITIAL).as_deref() == Some("1"),
+            needs_initial: initial::marked(read_text(store.as_ref(), &keys::AREGOLAND_DEVICE_SYNC_NEEDS_INITIAL).as_deref()),
             outbox,
             store,
             own: own_device_id.to_string(),
@@ -768,7 +770,7 @@ impl SyncEngine {
     }
 
     fn request_initial_snapshot(&mut self, now: Millis) {
-        if self.stopped || !self.needs_initial || self.initial_asks >= INITIAL_SNAPSHOT_MAX_ASKS {
+        if self.stopped || !self.needs_initial || !initial::may_ask(self.initial_asks as f64) {
             return;
         }
         let reachable = self.mesh.reachable_peer_ids();

@@ -1,0 +1,349 @@
+{
+  "about": "the own-device sync's start caps (5985d, card 0 §0.134.8): device-sync-start.ts",
+  "asks": [
+    {
+      "asks": -1,
+      "may": "true"
+    },
+    {
+      "asks": 0,
+      "may": "true"
+    },
+    {
+      "asks": 1,
+      "may": "true"
+    },
+    {
+      "asks": 2,
+      "may": "true"
+    },
+    {
+      "asks": 38,
+      "may": "true"
+    },
+    {
+      "asks": 39,
+      "may": "true"
+    },
+    {
+      "asks": 39.5,
+      "may": "true"
+    },
+    {
+      "asks": 40,
+      "may": "false"
+    },
+    {
+      "asks": 40.5,
+      "may": "false"
+    },
+    {
+      "asks": 41,
+      "may": "false"
+    },
+    {
+      "asks": 100,
+      "may": "false"
+    },
+    {
+      "asks": 1000000000,
+      "may": "false"
+    }
+  ],
+  "mark": "\"1\"",
+  "marked": [
+    {
+      "marked": "false",
+      "text": null
+    },
+    {
+      "marked": "false",
+      "text": ""
+    },
+    {
+      "marked": "true",
+      "text": "1"
+    },
+    {
+      "marked": "false",
+      "text": "0"
+    },
+    {
+      "marked": "false",
+      "text": " 1"
+    },
+    {
+      "marked": "false",
+      "text": "1 "
+    },
+    {
+      "marked": "false",
+      "text": "01"
+    },
+    {
+      "marked": "false",
+      "text": "true"
+    },
+    {
+      "marked": "false",
+      "text": "\"1\""
+    },
+    {
+      "marked": "false",
+      "text": "1.0"
+    },
+    {
+      "marked": "false",
+      "text": "one"
+    },
+    {
+      "marked": "false",
+      "text": "١"
+    }
+  ],
+  "retry": [
+    {
+      "armed": false,
+      "count": -1,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": false,
+      "count": 0,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": false,
+      "count": 1,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": false,
+      "count": 10,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": false,
+      "count": 11,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": false,
+      "count": 11.5,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": false,
+      "count": 12,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": false,
+      "count": 12.5,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": false,
+      "count": 13,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": false,
+      "count": 99,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": true,
+      "count": -1,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": true,
+      "count": 0,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": true,
+      "count": 1,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": true,
+      "count": 10,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": true,
+      "count": 11,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": true,
+      "count": 11.5,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": true,
+      "count": 12,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": true,
+      "count": 12.5,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": true,
+      "count": 13,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": true,
+      "count": 99,
+      "delay": "null",
+      "pairing": false
+    },
+    {
+      "armed": false,
+      "count": -1,
+      "delay": "2000",
+      "pairing": true
+    },
+    {
+      "armed": false,
+      "count": 0,
+      "delay": "2000",
+      "pairing": true
+    },
+    {
+      "armed": false,
+      "count": 1,
+      "delay": "2000",
+      "pairing": true
+    },
+    {
+      "armed": false,
+      "count": 10,
+      "delay": "2000",
+      "pairing": true
+    },
+    {
+      "armed": false,
+      "count": 11,
+      "delay": "2000",
+      "pairing": true
+    },
+    {
+      "armed": false,
+      "count": 11.5,
+      "delay": "2000",
+      "pairing": true
+    },
+    {
+      "armed": false,
+      "count": 12,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": false,
+      "count": 12.5,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": false,
+      "count": 13,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": false,
+      "count": 99,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": true,
+      "count": -1,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": true,
+      "count": 0,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": true,
+      "count": 1,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": true,
+      "count": 10,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": true,
+      "count": 11,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": true,
+      "count": 11.5,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": true,
+      "count": 12,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": true,
+      "count": 12.5,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": true,
+      "count": 13,
+      "delay": "null",
+      "pairing": true
+    },
+    {
+      "armed": true,
+      "count": 99,
+      "delay": "null",
+      "pairing": true
+    }
+  ],
+  "sources": [
+    "src/app/lib/device-sync-start.ts"
+  ]
+}
