@@ -357,7 +357,7 @@ uint64_t uniffi_aregoland_core_fn_constructor_serversession_start(RustBuffer bas
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_CALL
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_CALL
-RustBuffer uniffi_aregoland_core_fn_method_serversession_call(uint64_t ptr, RustBuffer route, RustBuffer path, RustBuffer query, RustBuffer body, RustBuffer public_jwk, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aregoland_core_fn_method_serversession_call(uint64_t ptr, RustBuffer route, RustBuffer path, RustBuffer query, RustBuffer body, RustBuffer public_jwk, RustBuffer request_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_DEVICE_ID

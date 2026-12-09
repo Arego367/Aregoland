@@ -774,7 +774,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_aregoland_core_fn_constructor_serversession_start(`baseUrl`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`signer`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_aregoland_core_fn_method_serversession_call(`ptr`: Long,`route`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_aregoland_core_fn_method_serversession_call(`ptr`: Long,`route`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`requestId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_aregoland_core_fn_method_serversession_device_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -939,7 +939,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_serverline_call() != 10956.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_serversession_call() != 31803.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_serversession_call() != 46955.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_serversession_device_id() != 13584.toShort()) {
@@ -2105,10 +2105,15 @@ public interface ServerSessionInterface {
      * session route without a token is refused before anything is sent
      * (`Refused { rule: "session" }`); a token the server refuses is
      * dropped and the line logs in again — a `callerIsDevice` route then
-     * goes the signed way in the same call. Blocking: call it off the
-     * main thread; calls run one after the other.
+     * goes the signed way in the same call. `request_id` names one support
+     * request (`x-support-request`, 32 lowercase hex digits; 6095): only a
+     * route the table marks `request_id` takes one (support-message,
+     * support-report, support-report-amend, support-followup), and the
+     * same id on a retry gets the ticket that already stands instead of a
+     * second one. Blocking: call it off the main thread; calls run one
+     * after the other.
      */
-    fun `call`(`route`: kotlin.String, `path`: List<kotlin.String>, `query`: kotlin.String, `body`: kotlin.String, `publicJwk`: kotlin.String?): ServerAnswer
+    fun `call`(`route`: kotlin.String, `path`: List<kotlin.String>, `query`: kotlin.String, `body`: kotlin.String, `publicJwk`: kotlin.String?, `requestId`: kotlin.String?): ServerAnswer
     
     /**
      * The device this session signs in (normalized hex).
@@ -2262,16 +2267,21 @@ open class ServerSession: Disposable, AutoCloseable, ServerSessionInterface
      * session route without a token is refused before anything is sent
      * (`Refused { rule: "session" }`); a token the server refuses is
      * dropped and the line logs in again — a `callerIsDevice` route then
-     * goes the signed way in the same call. Blocking: call it off the
-     * main thread; calls run one after the other.
+     * goes the signed way in the same call. `request_id` names one support
+     * request (`x-support-request`, 32 lowercase hex digits; 6095): only a
+     * route the table marks `request_id` takes one (support-message,
+     * support-report, support-report-amend, support-followup), and the
+     * same id on a retry gets the ticket that already stands instead of a
+     * second one. Blocking: call it off the main thread; calls run one
+     * after the other.
      */
-    @Throws(CoreFault::class)override fun `call`(`route`: kotlin.String, `path`: List<kotlin.String>, `query`: kotlin.String, `body`: kotlin.String, `publicJwk`: kotlin.String?): ServerAnswer {
+    @Throws(CoreFault::class)override fun `call`(`route`: kotlin.String, `path`: List<kotlin.String>, `query`: kotlin.String, `body`: kotlin.String, `publicJwk`: kotlin.String?, `requestId`: kotlin.String?): ServerAnswer {
             return FfiConverterTypeServerAnswer.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreFault) { _status ->
     UniffiLib.uniffi_aregoland_core_fn_method_serversession_call(
         it,
-        FfiConverterString.lower(`route`),FfiConverterSequenceString.lower(`path`),FfiConverterString.lower(`query`),FfiConverterString.lower(`body`),FfiConverterOptionalString.lower(`publicJwk`),_status)
+        FfiConverterString.lower(`route`),FfiConverterSequenceString.lower(`path`),FfiConverterString.lower(`query`),FfiConverterString.lower(`body`),FfiConverterOptionalString.lower(`publicJwk`),FfiConverterOptionalString.lower(`requestId`),_status)
 }
     }
     )

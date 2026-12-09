@@ -1060,7 +1060,7 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
-     RustBuffer uniffi_aregoland_core_fn_method_serversession_call(ulong @ptr,RustBuffer @route,RustBuffer @path,RustBuffer @query,RustBuffer @body,RustBuffer @publicJwk,ref UniffiRustCallStatus _uniffi_out_err
+     RustBuffer uniffi_aregoland_core_fn_method_serversession_call(ulong @ptr,RustBuffer @route,RustBuffer @path,RustBuffer @query,RustBuffer @body,RustBuffer @publicJwk,RustBuffer @requestId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2046,8 +2046,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_call();
-            if (checksum != 31803) {
-                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_call` checksum `31803`, library returned `{checksum}`");
+            if (checksum != 46955) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_call` checksum `46955`, library returned `{checksum}`");
             }
         }
         {
@@ -2717,11 +2717,16 @@ internal interface IServerSession {
     /// session route without a token is refused before anything is sent
     /// (`Refused { rule: "session" }`); a token the server refuses is
     /// dropped and the line logs in again — a `callerIsDevice` route then
-    /// goes the signed way in the same call. Blocking: call it off the
-    /// main thread; calls run one after the other.
+    /// goes the signed way in the same call. `request_id` names one support
+    /// request (`x-support-request`, 32 lowercase hex digits; 6095): only a
+    /// route the table marks `request_id` takes one (support-message,
+    /// support-report, support-report-amend, support-followup), and the
+    /// same id on a retry gets the ticket that already stands instead of a
+    /// second one. Blocking: call it off the main thread; calls run one
+    /// after the other.
     /// </summary>
     /// <exception cref="CoreFault"></exception>
-    ServerAnswer Call(string @route, string[] @path, string @query, string @body, string? @publicJwk);
+    ServerAnswer Call(string @route, string[] @path, string @query, string @body, string? @publicJwk, string? @requestId);
     /// <summary>
     /// The device this session signs in (normalized hex).
     /// </summary>
@@ -2857,14 +2862,19 @@ internal class ServerSession : IServerSession, IDisposable {
     /// session route without a token is refused before anything is sent
     /// (`Refused { rule: "session" }`); a token the server refuses is
     /// dropped and the line logs in again — a `callerIsDevice` route then
-    /// goes the signed way in the same call. Blocking: call it off the
-    /// main thread; calls run one after the other.
+    /// goes the signed way in the same call. `request_id` names one support
+    /// request (`x-support-request`, 32 lowercase hex digits; 6095): only a
+    /// route the table marks `request_id` takes one (support-message,
+    /// support-report, support-report-amend, support-followup), and the
+    /// same id on a retry gets the ticket that already stands instead of a
+    /// second one. Blocking: call it off the main thread; calls run one
+    /// after the other.
     /// </summary>
     /// <exception cref="CoreFault"></exception>
-    public ServerAnswer Call(string @route, string[] @path, string @query, string @body, string? @publicJwk) {
+    public ServerAnswer Call(string @route, string[] @path, string @query, string @body, string? @publicJwk, string? @requestId) {
         return CallWithPointer(thisPtr => FfiConverterTypeServerAnswer.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
-    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_call(thisPtr, FfiConverterString.INSTANCE.Lower(@route), FfiConverterSequenceString.INSTANCE.Lower(@path), FfiConverterString.INSTANCE.Lower(@query), FfiConverterString.INSTANCE.Lower(@body), FfiConverterOptionalString.INSTANCE.Lower(@publicJwk), ref _status)
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_call(thisPtr, FfiConverterString.INSTANCE.Lower(@route), FfiConverterSequenceString.INSTANCE.Lower(@path), FfiConverterString.INSTANCE.Lower(@query), FfiConverterString.INSTANCE.Lower(@body), FfiConverterOptionalString.INSTANCE.Lower(@publicJwk), FfiConverterOptionalString.INSTANCE.Lower(@requestId), ref _status)
 )));
     }
     

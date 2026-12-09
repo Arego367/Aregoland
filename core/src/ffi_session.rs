@@ -25,7 +25,8 @@
 //!                         renews the token
 //! ServerSession::call(route, …) — ApiCall over SessionTokens: the token where the
 //!   route takes one, the signature where it needs one; a refused token is dropped
-//!   and the line logs in again (`Effects::relogin`).
+//!   and the line logs in again (`Effects::relogin`); the support request id
+//!   (`x-support-request`) where the route table marks one (6095).
 //! ```
 //!
 //! What the line does NOT do (yet): it joins no room (no `inbox:<id>`), so no
@@ -380,11 +381,25 @@ impl ServerSession {
     /// session route without a token is refused before anything is sent
     /// (`Refused { rule: "session" }`); a token the server refuses is
     /// dropped and the line logs in again — a `callerIsDevice` route then
-    /// goes the signed way in the same call. Blocking: call it off the
-    /// main thread; calls run one after the other.
-    pub fn call(&self, route: String, path: Vec<String>, query: String, body: String, public_jwk: Option<String>) -> Result<ServerAnswer, CoreFault> {
+    /// goes the signed way in the same call. `request_id` names one support
+    /// request (`x-support-request`, 32 lowercase hex digits; 6095): only a
+    /// route the table marks `request_id` takes one (support-message,
+    /// support-report, support-report-amend, support-followup), and the
+    /// same id on a retry gets the ticket that already stands instead of a
+    /// second one. Blocking: call it off the main thread; calls run one
+    /// after the other.
+    pub fn call(&self, route: String, path: Vec<String>, query: String, body: String, public_jwk: Option<String>, request_id: Option<String>) -> Result<ServerAnswer, CoreFault> {
         let r = api::route(&route).ok_or_else(|| format(format!("no route {route:?}")))?;
         let mut call = Call::new(r, &self.device_id);
+        if let Some(id) = request_id {
+            if !r.request_id {
+                return Err(format(format!("{route}: the route takes no request id")));
+            }
+            if !api::request_id_ok(&id) {
+                return Err(format(format!("{route}: the request id is not 32 lowercase hex digits")));
+            }
+            call.request_id = Some(id);
+        }
         call.path = path;
         call.query = pairs(&query, "the query")?
             .into_iter()

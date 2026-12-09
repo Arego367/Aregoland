@@ -79,7 +79,20 @@ data class ReportState(
     val refused: String? = null,
     /** Sent: whether it blocked too. */
     val sentBlocked: Boolean? = null,
-)
+    /**
+     * The support request id of the last send and the content it was for
+     * (6095): a retry of the same reasons and note keeps the id, so the
+     * server gives the ticket that already stands; changed content gets a new one.
+     */
+    val request: Pair<String, String>? = null,
+) {
+    /** What the server sees of this report: the reasons and the note (the block switch stays here). */
+    fun contentKey(): String = reasons.sorted().joinToString(",") + "\n" + note
+
+    /** The request id for a send of this content: the last one when the content is the same, else [fresh]. */
+    fun requestFor(fresh: () -> String): Pair<String, String> =
+        request?.takeIf { it.first == contentKey() } ?: (contentKey() to fresh())
+}
 
 @Composable
 fun ReportSheet(

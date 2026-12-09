@@ -135,11 +135,12 @@ class ContactDetail(
      * „Meldung senden" for [id] called [name] (the web's ReportSheet `send`):
      * the report goes; only once it stands is [id] blocked when [block] asks
      * for it — a failed send blocks nobody. Returns the send's result and
-     * whether it blocked.
+     * whether it blocked. [requestId] names this report (`x-support-request`,
+     * 6095): the same id on a retry gets the ticket that already stands.
      */
-    fun report(id: String, name: String, reasons: List<String>, note: String, block: Boolean, locale: String, now: Long): Pair<ReportSend.Result, Boolean> {
+    fun report(id: String, name: String, reasons: List<String>, note: String, block: Boolean, locale: String, now: Long, requestId: String): Pair<ReportSend.Result, Boolean> {
         val send = reports ?: return ReportSend.Result.Refused("no-session") to false
-        val r = send.send(id, name, reasons, note, locale, now)
+        val r = send.send(id, name, reasons, note, locale, now, requestId)
         val blocked = r is ReportSend.Result.Sent && block && !blocks.isBlocked(id) && blocks.block(id)
         return r to blocked
     }

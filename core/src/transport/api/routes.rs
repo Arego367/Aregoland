@@ -64,7 +64,12 @@ const fn live_hdr(tag: &'static str, parts: &'static [Part]) -> Sig {
 }
 
 const fn r(name: &'static str, method: Method, path: &'static str, auth: Auth) -> Route {
-    Route { name, method, path, auth }
+    Route { name, method, path, auth, request_id: false }
+}
+/// A route that reads the `x-support-request` id (6095): a retry with the
+/// same id finds the ticket already standing instead of making a second one.
+const fn rid(name: &'static str, method: Method, path: &'static str, auth: Auth) -> Route {
+    Route { name, method, path, auth, request_id: true }
 }
 
 use Auth::*;
@@ -177,16 +182,18 @@ pub static ROUTES: &[Route] = &[
     // 4007ag: the founder's current „Beitritts-Angaben" on every open code of the house.
     r("invite-join-identity", Post, "/invite/join-identity", Signed(pipe("invite-join-identity", &[F("spaceId"), F("joinIdentity"), Id, Ts], "founderId", "founder_public_key_jwk"))),
     // ── support (24737–25480) ──────────────────────────────────────────────
-    r("support-message", Post, "/support/message", Session),
+    // `rid`: the handler reads `readSupportRequestId(req.headers['x-support-request'])`
+    // (message, report, report-amend, followup; 2786d).
+    rid("support-message", Post, "/support/message", Session),
     r("support-report-proof", Post, "/support/report-proof", SessionAndSigned(Sig {
         canon: Canon::Concat(&[L("aregoland/report-proof/v1|"), Id, L("|"), F("fingerprint")]),
         // 24737: the caller is the token's device; the string has no stamp.
         ..body(Canon::Concat(&[]), "device_id", Some("public_key_jwk"), Stamp::None, WINDOW_5M)
     })),
-    r("support-report", Post, "/support/report", Session),
-    r("support-report-amend", Post, "/support/report-amend", Session),
+    rid("support-report", Post, "/support/report", Session),
+    rid("support-report-amend", Post, "/support/report-amend", Session),
     r("support-diagnostics", Post, "/support/diagnostics", Session),
-    r("support-followup", Post, "/support/followup", Session),
+    rid("support-followup", Post, "/support/followup", Session),
     r("support-done", Post, "/support/done", Session),
     r("support-found", Post, "/support/found", Session),
     r("support-answers", Get, "/support/answers", Session),

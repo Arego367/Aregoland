@@ -5,6 +5,7 @@ import eu.aregoland.core.RequestSigner
 import eu.aregoland.core.ServerAnswer
 import eu.aregoland.core.ServerSession
 import eu.aregoland.core.SessionState
+import java.security.SecureRandom
 
 /**
  * This device's session at the server (card 0 App Module.md 0.133, „The
@@ -45,12 +46,14 @@ class OwnSession(
      * One call of the core's route table as this device with the session
      * (fields as for [eu.aregoland.core.ServerLine.call]). A session route
      * waits up to [waitMs] for the first login; without a token it is
-     * `Refused("session")` and nothing is sent.
+     * `Refused("session")` and nothing is sent. [requestId] names one support
+     * request (`x-support-request`, [newRequestId]) on a route that reads one;
+     * the same id on a retry gets the ticket that already stands (6095).
      */
-    fun call(route: String, path: List<String>, query: String, body: String, publicJwk: String? = null, waitMs: Long = LOGIN_WAIT_MS): ServerAnswer {
+    fun call(route: String, path: List<String>, query: String, body: String, publicJwk: String? = null, waitMs: Long = LOGIN_WAIT_MS, requestId: String? = null): ServerAnswer {
         val s = ensure() ?: throw CoreFault.Refused("sign")
         if (s.token() == null && waitMs > 0) s.waitToken(waitMs.toULong())
-        return s.call(route, path, query, body, publicJwk)
+        return s.call(route, path, query, body, publicJwk, requestId)
     }
 
     /** The network came back or the app came to the front. */
@@ -69,5 +72,14 @@ class OwnSession(
     companion object {
         /** How long a call waits for the first login (connect 10 s + nonce + answer). */
         const val LOGIN_WAIT_MS = 15_000L
+
+        /**
+         * A new support request id: 16 random bytes as 32 lowercase hex
+         * digits, the server's form (the web's `newSupportRequestId`).
+         */
+        fun newRequestId(): String {
+            val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            return bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
     }
 }

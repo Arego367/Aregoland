@@ -946,10 +946,15 @@ public protocol ServerSessionProtocol: AnyObject, Sendable {
      * session route without a token is refused before anything is sent
      * (`Refused { rule: "session" }`); a token the server refuses is
      * dropped and the line logs in again — a `callerIsDevice` route then
-     * goes the signed way in the same call. Blocking: call it off the
-     * main thread; calls run one after the other.
+     * goes the signed way in the same call. `request_id` names one support
+     * request (`x-support-request`, 32 lowercase hex digits; 6095): only a
+     * route the table marks `request_id` takes one (support-message,
+     * support-report, support-report-amend, support-followup), and the
+     * same id on a retry gets the ticket that already stands instead of a
+     * second one. Blocking: call it off the main thread; calls run one
+     * after the other.
      */
-    func call(route: String, path: [String], query: String, body: String, publicJwk: String?) throws  -> ServerAnswer
+    func call(route: String, path: [String], query: String, body: String, publicJwk: String?, requestId: String?) throws  -> ServerAnswer
     
     /**
      * The device this session signs in (normalized hex).
@@ -1075,10 +1080,15 @@ public static func start(baseUrl: String, deviceId: String, publicJwk: String, s
      * session route without a token is refused before anything is sent
      * (`Refused { rule: "session" }`); a token the server refuses is
      * dropped and the line logs in again — a `callerIsDevice` route then
-     * goes the signed way in the same call. Blocking: call it off the
-     * main thread; calls run one after the other.
+     * goes the signed way in the same call. `request_id` names one support
+     * request (`x-support-request`, 32 lowercase hex digits; 6095): only a
+     * route the table marks `request_id` takes one (support-message,
+     * support-report, support-report-amend, support-followup), and the
+     * same id on a retry gets the ticket that already stands instead of a
+     * second one. Blocking: call it off the main thread; calls run one
+     * after the other.
      */
-open func call(route: String, path: [String], query: String, body: String, publicJwk: String?)throws  -> ServerAnswer  {
+open func call(route: String, path: [String], query: String, body: String, publicJwk: String?, requestId: String?)throws  -> ServerAnswer  {
     return try  FfiConverterTypeServerAnswer_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
     uniffi_aregoland_core_fn_method_serversession_call(
             self.uniffiCloneHandle(),
@@ -1086,7 +1096,8 @@ open func call(route: String, path: [String], query: String, body: String, publi
         FfiConverterSequenceString.lower(path),
         FfiConverterString.lower(query),
         FfiConverterString.lower(body),
-        FfiConverterOptionString.lower(publicJwk),$0
+        FfiConverterOptionString.lower(publicJwk),
+        FfiConverterOptionString.lower(requestId),$0
     )
 })
 }
@@ -1889,7 +1900,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_serverline_call() != 10956) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_serversession_call() != 31803) {
+    if (uniffi_aregoland_core_checksum_method_serversession_call() != 46955) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_serversession_device_id() != 13584) {

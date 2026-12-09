@@ -25,8 +25,12 @@ import org.json.JSONTokener
  */
 class ReportSend(
     private val core: AppCore,
-    /** One call of a session route: route, body as JSON [name, value] pairs → the answer; throws [CoreFault] or an I/O error. */
-    private val call: (String, String) -> ServerAnswer,
+    /**
+     * One call of a session route: route, body as JSON [name, value] pairs,
+     * support request id (`x-support-request`) → the answer; throws
+     * [CoreFault] or an I/O error.
+     */
+    private val call: (String, String, String) -> ServerAnswer,
     private val version: String = "",
 ) {
     /** What a send came to: `ok` with the ticket, or the reason (the web's `SupportSendFailure`, `too-long`, `too-large`). */
@@ -46,12 +50,12 @@ class ReportSend(
 
     /**
      * Sends the report on the person [deviceId] called [name] with the
-     * chosen [reasons] (in [reasons]' order) and the [note]. The web names
-     * each report with an `x-support-request` id so a retry finds the ticket
-     * already standing; the core's session line carries no headers yet, so
-     * every send here is a ticket of its own (gap: task 6095).
+     * chosen [reasons] (in [reasons]' order) and the [note]. [requestId]
+     * names this one report (`x-support-request`, 6095): the caller keeps
+     * the same id while it sends the same report again, so a retry after a
+     * timeout gets the ticket that already stands instead of a second one.
      */
-    fun send(deviceId: String, name: String, reasons: List<String>, note: String, locale: String, now: Long): Result {
+    fun send(deviceId: String, name: String, reasons: List<String>, note: String, locale: String, now: Long, requestId: String): Result {
         val input = JSONObject()
             .put("target", JSONObject().put("kind", "person").put("name", name).put("deviceId", deviceId))
             .put("reasons", JSONArray(reasons))
@@ -70,7 +74,7 @@ class ReportSend(
         val read0 = runCatching { JSONObject(whole) }.getOrNull() ?: return Result.Refused("unavailable")
         val body = JSONArray().apply { for (k in read0.keys()) put(JSONArray().put(k).put(read0.get(k))) }.toString()
         val answer = try {
-            call(ROUTE, body)
+            call(ROUTE, body, requestId)
         } catch (f: CoreFault.Refused) {
             return Result.Refused(if (f.message?.contains("session") == true || f.message?.contains("sign") == true) "no-session" else "unavailable")
         } catch (_: Throwable) {

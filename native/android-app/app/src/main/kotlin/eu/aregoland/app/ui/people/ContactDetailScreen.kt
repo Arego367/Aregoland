@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.people.ContactDetail
 import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.ui.gallery.Glyph
@@ -163,7 +164,7 @@ fun ContactDetailHost(detail: ContactDetail, id: String, row: JSONObject?, subsc
             val name = shown?.name ?: unknown
             scope.launch {
                 val (r, blocked) = withContext(Dispatchers.Default) {
-                    runCatching { detail.report(id, name, form.reasons.toList(), form.note, form.block, locale, System.currentTimeMillis()) }
+                    runCatching { detail.report(id, name, form.reasons.toList(), form.note, form.block, locale, System.currentTimeMillis(), form.request?.second ?: OwnSession.newRequestId()) }
                         .getOrDefault(ReportSend.Result.Refused("offline") to false)
                 }
                 done(r, blocked)
@@ -253,7 +254,8 @@ fun ContactDetailScreen(
                 state = report,
                 onChange = { report = it },
                 onSend = {
-                    val form = report.copy(sending = true, refused = null)
+                    // One id per report (6095): kept while the same content is sent again.
+                    val form = report.copy(sending = true, refused = null, request = report.requestFor(OwnSession::newRequestId))
                     report = form
                     onReport(form) { r, blocked ->
                         report = when (r) {

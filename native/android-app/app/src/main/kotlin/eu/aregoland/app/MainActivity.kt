@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
             val session = remember(core) { OwnSession(keys, world.server) }
             val reports = remember(core) {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
-                ReportSend(core, { route, body -> session.call(route, emptyList(), "[]", body) }, version)
+                ReportSend(core, { route, body, requestId -> session.call(route, emptyList(), "[]", body, requestId = requestId) }, version)
             }
             LaunchedEffect(bans) {
                 delay(BANS_RETRY_AFTER_START_MS)

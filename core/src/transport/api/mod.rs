@@ -87,6 +87,19 @@ pub struct Route {
     /// No query part; queries are [`Call::query`].
     pub path: &'static str,
     pub auth: Auth,
+    /// The route reads an `x-support-request` id ([`Call::request_id`]; 6095):
+    /// the server derives the ticket from it, so a retry after a timeout gets
+    /// the ticket that already stands instead of a second issue.
+    pub request_id: bool,
+}
+
+/// The header that names one support request (server `readSupportRequestId`).
+pub const REQUEST_ID_HEADER: &str = "x-support-request";
+
+/// The server's form of a request id: 32 lowercase hex digits (anything
+/// else is answered 400 `invalid_request_id`).
+pub fn request_id_ok(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// How the server learns who calls.
@@ -292,11 +305,15 @@ pub struct Call {
     pub body: Vec<(String, Value)>,
     /// The self-certifying public JWK to send (None: rely on the live key).
     pub public_jwk: Option<Value>,
+    /// The support request id, sent as [`REQUEST_ID_HEADER`] where the route
+    /// reads one ([`Route::request_id`]); the same id on every retry of the
+    /// same request. Ignored on any other route.
+    pub request_id: Option<String>,
 }
 
 impl Call {
     pub fn new(route: &'static Route, signer_id: &str) -> Call {
-        Call { route, signer_id: signer_id.into(), path: vec![], query: vec![], body: vec![], public_jwk: None }
+        Call { route, signer_id: signer_id.into(), path: vec![], query: vec![], body: vec![], public_jwk: None, request_id: None }
     }
     pub fn path(mut self, seg: &str) -> Self {
         self.path.push(seg.into());
@@ -308,6 +325,10 @@ impl Call {
     }
     pub fn field(mut self, k: &str, v: impl Into<Value>) -> Self {
         self.body.push((k.into(), v.into()));
+        self
+    }
+    pub fn request(mut self, id: &str) -> Self {
+        self.request_id = Some(id.into());
         self
     }
     pub fn key(mut self, jwk: Value) -> Self {
@@ -626,11 +647,19 @@ fn place_signer(sig: &Sig, call: &mut Call, headers: &mut Vec<(String, String)>)
     }
 }
 
+/// The request id goes where the route reads one, and nowhere else.
+fn place_request_id(call: &Call, headers: &mut Vec<(String, String)>) {
+    if let (true, Some(id)) = (call.route.request_id, call.request_id.as_ref()) {
+        headers.push((REQUEST_ID_HEADER.into(), id.clone()));
+    }
+}
+
 /// Step 1: everything but the signature. `now` gives the stamp.
 pub fn prepare(call: &Call, now: Millis) -> Result<Prepared, BuildError> {
     let mut call = call.clone();
     let route = call.route;
     let mut headers: Vec<(String, String)> = vec![];
+    place_request_id(&call, &mut headers);
     let (stamp, canonical) = match route.auth.sig() {
         None => (None, None),
         Some(sig) => {
@@ -1026,6 +1055,7 @@ impl ApiCall {
 pub fn bare_request(call: &Call, token: Option<&str>) -> Result<HttpRequest, BuildError> {
     let mut call = call.clone();
     let mut headers = vec![];
+    place_request_id(&call, &mut headers);
     // A callerIsDevice route matches the token against the id the request
     // names; a SessionElseSigned one takes the token alone.
     if let (Some(sig), false) = (call.route.auth.sig(), matches!(call.route.auth, Auth::SessionElseSigned(_))) {
