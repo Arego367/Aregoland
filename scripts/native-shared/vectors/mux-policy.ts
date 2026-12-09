@@ -271,10 +271,30 @@ export async function build() {
       }
     }
 
+    // 5984g: the line's own gates (`mux-care.ts`) — wake, ensure, boot, the
+    // reconnect count's reset points, resume, the Web Lock, reconnect, probe
+    // and the hanging connect — over every combination of their facts.
+    const mc = await import('../../../src/app/lib/mux-care');
+    const B = [false, true];
+    const RS = [null, 0, 1, 2, 3];
+    const J = (v: unknown) => JSON.stringify(v);
+    const care: Record<string, Rec[]> = { wake: [], ensure: [], boot: [], resets: [], resume: [], askLock: [], dropLock: [], stale: [], reconnect: [], probe: [], connectDrop: [] };
+    for (const destroyed of B) for (const rooms of [0, 1, 3]) for (const readyState of RS) care.wake.push({ destroyed, rooms, readyState, ret: J(mc.muxWake({ destroyed, rooms, readyState })) });
+    for (const destroyed of B) for (const readyState of RS) for (const planned of B) care.ensure.push({ destroyed, readyState, planned, ret: J(mc.muxEnsure({ destroyed, readyState, planned })) });
+    for (const destroyed of B) for (const suspended of B) for (const rooms of [0, 2]) for (const listening of B) for (const lock of B) for (const held of B) care.boot.push({ destroyed, suspended, rooms, listening, lock, held, ret: J(mc.muxBoot({ destroyed, suspended, rooms, listening, lock, held })) });
+    for (const at of ['joined', 'closeLine', 'kill', 'wake', 'open', 'close', 'connectTimeout', '']) care.resets.push({ at, ret: J(mc.muxResets(at)) });
+    for (const suspended of B) for (const why of ['occasion', 'pageshow'] as const) for (const visible of [undefined, false, true]) for (const persisted of [undefined, false, true]) care.resume.push({ suspended, why, visible: visible ?? null, persisted: persisted ?? null, ret: J(mc.muxResume({ suspended, why, visible, persisted })) });
+    for (const destroyed of B) for (const suspended of B) for (const asked of B) for (const lock of B) care.askLock.push({ destroyed, suspended, asked, lock, ret: J(mc.muxAskLock({ destroyed, suspended, asked, lock })) });
+    for (const destroyed of B) for (const lock of B) for (const rooms of [0, 1]) care.dropLock.push({ destroyed, lock, rooms, ret: J(mc.muxDropLock({ destroyed, lock, rooms })) });
+    for (const hold of [undefined, 0, 1, 2]) for (const current of [0, 1, 2]) care.stale.push({ hold: hold ?? null, current, ret: J(mc.muxStale({ hold, current })) });
+    for (const destroyed of B) for (const rooms of [0, 1, 4]) care.reconnect.push({ destroyed, rooms, ret: J(mc.muxReconnectGate({ destroyed, rooms })) });
+    for (const destroyed of B) for (const readyState of RS) for (const pongPending of B) care.probe.push({ destroyed, readyState, pongPending, ret: J(mc.muxProbe({ destroyed, readyState, pongPending })) });
+    for (const destroyed of B) for (const same of B) for (const readyState of RS) care.connectDrop.push({ destroyed, same, readyState, ret: J(mc.muxConnectDrop({ destroyed, same, readyState })) });
+
     return {
-      about: "the shared signaling line's policy (4454c, card 0 part `line`): reconnect wait, join answer wait, follow-up after `full`, join_rejected, occasion retries, the occasion line, join state, the frame's room",
+      about: "the shared signaling line's policy (4454c, card 0 part `line`): reconnect wait, join answer wait, follow-up after `full`, join_rejected, occasion retries, the occasion line, join state, the frame's room; and the line's own gates (5984g)",
       rooms: { ROOM, ROOM2, FOREIGN, now: NOW },
-      reconnect, joinRetry, fullRetry, rejected, retryRejected, unproven, occasion, joinState, route,
+      reconnect, joinRetry, fullRetry, rejected, retryRejected, unproven, occasion, joinState, route, care,
     };
   } finally {
     g.setTimeout = realSetTimeout;
@@ -290,5 +310,10 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   const bad: string[] = [];
   if (!doc.fullRetry.some((c) => c.ret === false)) bad.push('mux-policy: the follow-up after full never ends');
   if (!doc.rejected.some((c) => (c.joins as string[]).length === 1 && c.reason === 'proof_required')) bad.push('mux-policy: no fresh signature after proof_required');
+  // 5984g: each gate grid answers every way it can, or it proves nothing.
+  const answers = (k: string) => new Set((doc.care[k] ?? []).map((r) => r.ret)).size;
+  for (const [k, n] of [['wake', 3], ['boot', 4], ['ensure', 2], ['resets', 2], ['resume', 2], ['askLock', 2], ['dropLock', 2], ['stale', 2], ['reconnect', 2], ['probe', 2], ['connectDrop', 2]] as const) {
+    if (answers(k) !== n) bad.push(`mux-policy: the ${k} grid answers ${answers(k)} ways, not ${n}`);
+  }
   return bad;
 }

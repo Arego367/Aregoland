@@ -1,5 +1,1679 @@
 {
-  "about": "the shared signaling line's policy (4454c, card 0 part `line`): reconnect wait, join answer wait, follow-up after `full`, join_rejected, occasion retries, the occasion line, join state, the frame's room",
+  "about": "the shared signaling line's policy (4454c, card 0 part `line`): reconnect wait, join answer wait, follow-up after `full`, join_rejected, occasion retries, the occasion line, join state, the frame's room; and the line's own gates (5984g)",
+  "care": {
+    "askLock": [
+      {
+        "asked": false,
+        "destroyed": false,
+        "lock": false,
+        "ret": "false",
+        "suspended": false
+      },
+      {
+        "asked": false,
+        "destroyed": false,
+        "lock": true,
+        "ret": "true",
+        "suspended": false
+      },
+      {
+        "asked": true,
+        "destroyed": false,
+        "lock": false,
+        "ret": "false",
+        "suspended": false
+      },
+      {
+        "asked": true,
+        "destroyed": false,
+        "lock": true,
+        "ret": "false",
+        "suspended": false
+      },
+      {
+        "asked": false,
+        "destroyed": false,
+        "lock": false,
+        "ret": "false",
+        "suspended": true
+      },
+      {
+        "asked": false,
+        "destroyed": false,
+        "lock": true,
+        "ret": "false",
+        "suspended": true
+      },
+      {
+        "asked": true,
+        "destroyed": false,
+        "lock": false,
+        "ret": "false",
+        "suspended": true
+      },
+      {
+        "asked": true,
+        "destroyed": false,
+        "lock": true,
+        "ret": "false",
+        "suspended": true
+      },
+      {
+        "asked": false,
+        "destroyed": true,
+        "lock": false,
+        "ret": "false",
+        "suspended": false
+      },
+      {
+        "asked": false,
+        "destroyed": true,
+        "lock": true,
+        "ret": "false",
+        "suspended": false
+      },
+      {
+        "asked": true,
+        "destroyed": true,
+        "lock": false,
+        "ret": "false",
+        "suspended": false
+      },
+      {
+        "asked": true,
+        "destroyed": true,
+        "lock": true,
+        "ret": "false",
+        "suspended": false
+      },
+      {
+        "asked": false,
+        "destroyed": true,
+        "lock": false,
+        "ret": "false",
+        "suspended": true
+      },
+      {
+        "asked": false,
+        "destroyed": true,
+        "lock": true,
+        "ret": "false",
+        "suspended": true
+      },
+      {
+        "asked": true,
+        "destroyed": true,
+        "lock": false,
+        "ret": "false",
+        "suspended": true
+      },
+      {
+        "asked": true,
+        "destroyed": true,
+        "lock": true,
+        "ret": "false",
+        "suspended": true
+      }
+    ],
+    "boot": [
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": false,
+        "lock": false,
+        "ret": "\"latch\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": false,
+        "lock": false,
+        "ret": "\"latch\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": false,
+        "lock": true,
+        "ret": "\"latch\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": false,
+        "lock": true,
+        "ret": "\"latch\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": true,
+        "lock": false,
+        "ret": "\"open\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": true,
+        "lock": false,
+        "ret": "\"open\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": true,
+        "lock": true,
+        "ret": "\"askLock\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": true,
+        "lock": true,
+        "ret": "\"open\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": false,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": false,
+        "held": true,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": false
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 0,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": false,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": false,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": true,
+        "lock": false,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": false,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      },
+      {
+        "destroyed": true,
+        "held": true,
+        "listening": true,
+        "lock": true,
+        "ret": "\"stop\"",
+        "rooms": 2,
+        "suspended": true
+      }
+    ],
+    "connectDrop": [
+      {
+        "destroyed": false,
+        "readyState": null,
+        "ret": "false",
+        "same": false
+      },
+      {
+        "destroyed": false,
+        "readyState": 0,
+        "ret": "false",
+        "same": false
+      },
+      {
+        "destroyed": false,
+        "readyState": 1,
+        "ret": "false",
+        "same": false
+      },
+      {
+        "destroyed": false,
+        "readyState": 2,
+        "ret": "false",
+        "same": false
+      },
+      {
+        "destroyed": false,
+        "readyState": 3,
+        "ret": "false",
+        "same": false
+      },
+      {
+        "destroyed": false,
+        "readyState": null,
+        "ret": "false",
+        "same": true
+      },
+      {
+        "destroyed": false,
+        "readyState": 0,
+        "ret": "true",
+        "same": true
+      },
+      {
+        "destroyed": false,
+        "readyState": 1,
+        "ret": "false",
+        "same": true
+      },
+      {
+        "destroyed": false,
+        "readyState": 2,
+        "ret": "false",
+        "same": true
+      },
+      {
+        "destroyed": false,
+        "readyState": 3,
+        "ret": "false",
+        "same": true
+      },
+      {
+        "destroyed": true,
+        "readyState": null,
+        "ret": "false",
+        "same": false
+      },
+      {
+        "destroyed": true,
+        "readyState": 0,
+        "ret": "false",
+        "same": false
+      },
+      {
+        "destroyed": true,
+        "readyState": 1,
+        "ret": "false",
+        "same": false
+      },
+      {
+        "destroyed": true,
+        "readyState": 2,
+        "ret": "false",
+        "same": false
+      },
+      {
+        "destroyed": true,
+        "readyState": 3,
+        "ret": "false",
+        "same": false
+      },
+      {
+        "destroyed": true,
+        "readyState": null,
+        "ret": "false",
+        "same": true
+      },
+      {
+        "destroyed": true,
+        "readyState": 0,
+        "ret": "false",
+        "same": true
+      },
+      {
+        "destroyed": true,
+        "readyState": 1,
+        "ret": "false",
+        "same": true
+      },
+      {
+        "destroyed": true,
+        "readyState": 2,
+        "ret": "false",
+        "same": true
+      },
+      {
+        "destroyed": true,
+        "readyState": 3,
+        "ret": "false",
+        "same": true
+      }
+    ],
+    "dropLock": [
+      {
+        "destroyed": false,
+        "lock": false,
+        "ret": "false",
+        "rooms": 0
+      },
+      {
+        "destroyed": false,
+        "lock": false,
+        "ret": "false",
+        "rooms": 1
+      },
+      {
+        "destroyed": false,
+        "lock": true,
+        "ret": "true",
+        "rooms": 0
+      },
+      {
+        "destroyed": false,
+        "lock": true,
+        "ret": "false",
+        "rooms": 1
+      },
+      {
+        "destroyed": true,
+        "lock": false,
+        "ret": "false",
+        "rooms": 0
+      },
+      {
+        "destroyed": true,
+        "lock": false,
+        "ret": "false",
+        "rooms": 1
+      },
+      {
+        "destroyed": true,
+        "lock": true,
+        "ret": "false",
+        "rooms": 0
+      },
+      {
+        "destroyed": true,
+        "lock": true,
+        "ret": "false",
+        "rooms": 1
+      }
+    ],
+    "ensure": [
+      {
+        "destroyed": false,
+        "planned": false,
+        "readyState": null,
+        "ret": "true"
+      },
+      {
+        "destroyed": false,
+        "planned": true,
+        "readyState": null,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "planned": false,
+        "readyState": 0,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "planned": true,
+        "readyState": 0,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "planned": false,
+        "readyState": 1,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "planned": true,
+        "readyState": 1,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "planned": false,
+        "readyState": 2,
+        "ret": "true"
+      },
+      {
+        "destroyed": false,
+        "planned": true,
+        "readyState": 2,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "planned": false,
+        "readyState": 3,
+        "ret": "true"
+      },
+      {
+        "destroyed": false,
+        "planned": true,
+        "readyState": 3,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "planned": false,
+        "readyState": null,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "planned": true,
+        "readyState": null,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "planned": false,
+        "readyState": 0,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "planned": true,
+        "readyState": 0,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "planned": false,
+        "readyState": 1,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "planned": true,
+        "readyState": 1,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "planned": false,
+        "readyState": 2,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "planned": true,
+        "readyState": 2,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "planned": false,
+        "readyState": 3,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "planned": true,
+        "readyState": 3,
+        "ret": "false"
+      }
+    ],
+    "probe": [
+      {
+        "destroyed": false,
+        "pongPending": false,
+        "readyState": null,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "pongPending": true,
+        "readyState": null,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "pongPending": false,
+        "readyState": 0,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "pongPending": true,
+        "readyState": 0,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "pongPending": false,
+        "readyState": 1,
+        "ret": "true"
+      },
+      {
+        "destroyed": false,
+        "pongPending": true,
+        "readyState": 1,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "pongPending": false,
+        "readyState": 2,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "pongPending": true,
+        "readyState": 2,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "pongPending": false,
+        "readyState": 3,
+        "ret": "false"
+      },
+      {
+        "destroyed": false,
+        "pongPending": true,
+        "readyState": 3,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "pongPending": false,
+        "readyState": null,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "pongPending": true,
+        "readyState": null,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "pongPending": false,
+        "readyState": 0,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "pongPending": true,
+        "readyState": 0,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "pongPending": false,
+        "readyState": 1,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "pongPending": true,
+        "readyState": 1,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "pongPending": false,
+        "readyState": 2,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "pongPending": true,
+        "readyState": 2,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "pongPending": false,
+        "readyState": 3,
+        "ret": "false"
+      },
+      {
+        "destroyed": true,
+        "pongPending": true,
+        "readyState": 3,
+        "ret": "false"
+      }
+    ],
+    "reconnect": [
+      {
+        "destroyed": false,
+        "ret": "false",
+        "rooms": 0
+      },
+      {
+        "destroyed": false,
+        "ret": "true",
+        "rooms": 1
+      },
+      {
+        "destroyed": false,
+        "ret": "true",
+        "rooms": 4
+      },
+      {
+        "destroyed": true,
+        "ret": "false",
+        "rooms": 0
+      },
+      {
+        "destroyed": true,
+        "ret": "false",
+        "rooms": 1
+      },
+      {
+        "destroyed": true,
+        "ret": "false",
+        "rooms": 4
+      }
+    ],
+    "resets": [
+      {
+        "at": "joined",
+        "ret": "true"
+      },
+      {
+        "at": "closeLine",
+        "ret": "true"
+      },
+      {
+        "at": "kill",
+        "ret": "true"
+      },
+      {
+        "at": "wake",
+        "ret": "false"
+      },
+      {
+        "at": "open",
+        "ret": "false"
+      },
+      {
+        "at": "close",
+        "ret": "false"
+      },
+      {
+        "at": "connectTimeout",
+        "ret": "false"
+      },
+      {
+        "at": "",
+        "ret": "false"
+      }
+    ],
+    "resume": [
+      {
+        "persisted": null,
+        "ret": "false",
+        "suspended": false,
+        "visible": null,
+        "why": "occasion"
+      },
+      {
+        "persisted": false,
+        "ret": "false",
+        "suspended": false,
+        "visible": null,
+        "why": "occasion"
+      },
+      {
+        "persisted": true,
+        "ret": "false",
+        "suspended": false,
+        "visible": null,
+        "why": "occasion"
+      },
+      {
+        "persisted": null,
+        "ret": "false",
+        "suspended": false,
+        "visible": false,
+        "why": "occasion"
+      },
+      {
+        "persisted": false,
+        "ret": "false",
+        "suspended": false,
+        "visible": false,
+        "why": "occasion"
+      },
+      {
+        "persisted": true,
+        "ret": "false",
+        "suspended": false,
+        "visible": false,
+        "why": "occasion"
+      },
+      {
+        "persisted": null,
+        "ret": "false",
+        "suspended": false,
+        "visible": true,
+        "why": "occasion"
+      },
+      {
+        "persisted": false,
+        "ret": "false",
+        "suspended": false,
+        "visible": true,
+        "why": "occasion"
+      },
+      {
+        "persisted": true,
+        "ret": "false",
+        "suspended": false,
+        "visible": true,
+        "why": "occasion"
+      },
+      {
+        "persisted": null,
+        "ret": "false",
+        "suspended": false,
+        "visible": null,
+        "why": "pageshow"
+      },
+      {
+        "persisted": false,
+        "ret": "false",
+        "suspended": false,
+        "visible": null,
+        "why": "pageshow"
+      },
+      {
+        "persisted": true,
+        "ret": "false",
+        "suspended": false,
+        "visible": null,
+        "why": "pageshow"
+      },
+      {
+        "persisted": null,
+        "ret": "false",
+        "suspended": false,
+        "visible": false,
+        "why": "pageshow"
+      },
+      {
+        "persisted": false,
+        "ret": "false",
+        "suspended": false,
+        "visible": false,
+        "why": "pageshow"
+      },
+      {
+        "persisted": true,
+        "ret": "false",
+        "suspended": false,
+        "visible": false,
+        "why": "pageshow"
+      },
+      {
+        "persisted": null,
+        "ret": "false",
+        "suspended": false,
+        "visible": true,
+        "why": "pageshow"
+      },
+      {
+        "persisted": false,
+        "ret": "false",
+        "suspended": false,
+        "visible": true,
+        "why": "pageshow"
+      },
+      {
+        "persisted": true,
+        "ret": "false",
+        "suspended": false,
+        "visible": true,
+        "why": "pageshow"
+      },
+      {
+        "persisted": null,
+        "ret": "true",
+        "suspended": true,
+        "visible": null,
+        "why": "occasion"
+      },
+      {
+        "persisted": false,
+        "ret": "true",
+        "suspended": true,
+        "visible": null,
+        "why": "occasion"
+      },
+      {
+        "persisted": true,
+        "ret": "true",
+        "suspended": true,
+        "visible": null,
+        "why": "occasion"
+      },
+      {
+        "persisted": null,
+        "ret": "false",
+        "suspended": true,
+        "visible": false,
+        "why": "occasion"
+      },
+      {
+        "persisted": false,
+        "ret": "false",
+        "suspended": true,
+        "visible": false,
+        "why": "occasion"
+      },
+      {
+        "persisted": true,
+        "ret": "false",
+        "suspended": true,
+        "visible": false,
+        "why": "occasion"
+      },
+      {
+        "persisted": null,
+        "ret": "true",
+        "suspended": true,
+        "visible": true,
+        "why": "occasion"
+      },
+      {
+        "persisted": false,
+        "ret": "true",
+        "suspended": true,
+        "visible": true,
+        "why": "occasion"
+      },
+      {
+        "persisted": true,
+        "ret": "true",
+        "suspended": true,
+        "visible": true,
+        "why": "occasion"
+      },
+      {
+        "persisted": null,
+        "ret": "false",
+        "suspended": true,
+        "visible": null,
+        "why": "pageshow"
+      },
+      {
+        "persisted": false,
+        "ret": "false",
+        "suspended": true,
+        "visible": null,
+        "why": "pageshow"
+      },
+      {
+        "persisted": true,
+        "ret": "true",
+        "suspended": true,
+        "visible": null,
+        "why": "pageshow"
+      },
+      {
+        "persisted": null,
+        "ret": "false",
+        "suspended": true,
+        "visible": false,
+        "why": "pageshow"
+      },
+      {
+        "persisted": false,
+        "ret": "false",
+        "suspended": true,
+        "visible": false,
+        "why": "pageshow"
+      },
+      {
+        "persisted": true,
+        "ret": "true",
+        "suspended": true,
+        "visible": false,
+        "why": "pageshow"
+      },
+      {
+        "persisted": null,
+        "ret": "false",
+        "suspended": true,
+        "visible": true,
+        "why": "pageshow"
+      },
+      {
+        "persisted": false,
+        "ret": "false",
+        "suspended": true,
+        "visible": true,
+        "why": "pageshow"
+      },
+      {
+        "persisted": true,
+        "ret": "true",
+        "suspended": true,
+        "visible": true,
+        "why": "pageshow"
+      }
+    ],
+    "stale": [
+      {
+        "current": 0,
+        "hold": null,
+        "ret": "false"
+      },
+      {
+        "current": 1,
+        "hold": null,
+        "ret": "false"
+      },
+      {
+        "current": 2,
+        "hold": null,
+        "ret": "false"
+      },
+      {
+        "current": 0,
+        "hold": 0,
+        "ret": "false"
+      },
+      {
+        "current": 1,
+        "hold": 0,
+        "ret": "true"
+      },
+      {
+        "current": 2,
+        "hold": 0,
+        "ret": "true"
+      },
+      {
+        "current": 0,
+        "hold": 1,
+        "ret": "true"
+      },
+      {
+        "current": 1,
+        "hold": 1,
+        "ret": "false"
+      },
+      {
+        "current": 2,
+        "hold": 1,
+        "ret": "true"
+      },
+      {
+        "current": 0,
+        "hold": 2,
+        "ret": "true"
+      },
+      {
+        "current": 1,
+        "hold": 2,
+        "ret": "true"
+      },
+      {
+        "current": 2,
+        "hold": 2,
+        "ret": "false"
+      }
+    ],
+    "wake": [
+      {
+        "destroyed": false,
+        "readyState": null,
+        "ret": "\"none\"",
+        "rooms": 0
+      },
+      {
+        "destroyed": false,
+        "readyState": 0,
+        "ret": "\"none\"",
+        "rooms": 0
+      },
+      {
+        "destroyed": false,
+        "readyState": 1,
+        "ret": "\"none\"",
+        "rooms": 0
+      },
+      {
+        "destroyed": false,
+        "readyState": 2,
+        "ret": "\"none\"",
+        "rooms": 0
+      },
+      {
+        "destroyed": false,
+        "readyState": 3,
+        "ret": "\"none\"",
+        "rooms": 0
+      },
+      {
+        "destroyed": false,
+        "readyState": null,
+        "ret": "\"boot\"",
+        "rooms": 1
+      },
+      {
+        "destroyed": false,
+        "readyState": 0,
+        "ret": "\"none\"",
+        "rooms": 1
+      },
+      {
+        "destroyed": false,
+        "readyState": 1,
+        "ret": "\"probe\"",
+        "rooms": 1
+      },
+      {
+        "destroyed": false,
+        "readyState": 2,
+        "ret": "\"boot\"",
+        "rooms": 1
+      },
+      {
+        "destroyed": false,
+        "readyState": 3,
+        "ret": "\"boot\"",
+        "rooms": 1
+      },
+      {
+        "destroyed": false,
+        "readyState": null,
+        "ret": "\"boot\"",
+        "rooms": 3
+      },
+      {
+        "destroyed": false,
+        "readyState": 0,
+        "ret": "\"none\"",
+        "rooms": 3
+      },
+      {
+        "destroyed": false,
+        "readyState": 1,
+        "ret": "\"probe\"",
+        "rooms": 3
+      },
+      {
+        "destroyed": false,
+        "readyState": 2,
+        "ret": "\"boot\"",
+        "rooms": 3
+      },
+      {
+        "destroyed": false,
+        "readyState": 3,
+        "ret": "\"boot\"",
+        "rooms": 3
+      },
+      {
+        "destroyed": true,
+        "readyState": null,
+        "ret": "\"none\"",
+        "rooms": 0
+      },
+      {
+        "destroyed": true,
+        "readyState": 0,
+        "ret": "\"none\"",
+        "rooms": 0
+      },
+      {
+        "destroyed": true,
+        "readyState": 1,
+        "ret": "\"none\"",
+        "rooms": 0
+      },
+      {
+        "destroyed": true,
+        "readyState": 2,
+        "ret": "\"none\"",
+        "rooms": 0
+      },
+      {
+        "destroyed": true,
+        "readyState": 3,
+        "ret": "\"none\"",
+        "rooms": 0
+      },
+      {
+        "destroyed": true,
+        "readyState": null,
+        "ret": "\"none\"",
+        "rooms": 1
+      },
+      {
+        "destroyed": true,
+        "readyState": 0,
+        "ret": "\"none\"",
+        "rooms": 1
+      },
+      {
+        "destroyed": true,
+        "readyState": 1,
+        "ret": "\"none\"",
+        "rooms": 1
+      },
+      {
+        "destroyed": true,
+        "readyState": 2,
+        "ret": "\"none\"",
+        "rooms": 1
+      },
+      {
+        "destroyed": true,
+        "readyState": 3,
+        "ret": "\"none\"",
+        "rooms": 1
+      },
+      {
+        "destroyed": true,
+        "readyState": null,
+        "ret": "\"none\"",
+        "rooms": 3
+      },
+      {
+        "destroyed": true,
+        "readyState": 0,
+        "ret": "\"none\"",
+        "rooms": 3
+      },
+      {
+        "destroyed": true,
+        "readyState": 1,
+        "ret": "\"none\"",
+        "rooms": 3
+      },
+      {
+        "destroyed": true,
+        "readyState": 2,
+        "ret": "\"none\"",
+        "rooms": 3
+      },
+      {
+        "destroyed": true,
+        "readyState": 3,
+        "ret": "\"none\"",
+        "rooms": 3
+      }
+    ]
+  },
   "fullRetry": [
     {
       "attempts": null,

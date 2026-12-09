@@ -46,6 +46,7 @@ import { IDENTITY_REPROVE_EVENT } from '@/app/lib/identity-proof-state';
 import { isListening, whenListening } from '@/app/lib/listen-latch';
 import { noteLineElsewhere, SIGNALING_LINE_TAKEOVER_EVENT } from '@/app/lib/signaling-line-state';
 import { lineAsk } from '@/app/lib/core/line-core';
+import { muxAskLock, muxBoot, muxConnectDrop, muxDropLock, muxEnsure, muxProbe, muxReconnectGate, muxResets, muxResume, muxStale, muxWake } from '@/app/lib/mux-care';
 
 
 // 4454c — the line's policy is the core's (card 0's part `line`, questions
@@ -250,7 +251,7 @@ export class SignalingMux {
   private readonly onPageHide = () => this.suspendForPageHide();
   /** 3382bu: a page the browser kept (back/forward cache) comes back — the line resumes. */
   private readonly onPageShow = (e: Event) => {
-    if (!this.suspended || !(e as PageTransitionEvent).persisted) return;
+    if (!muxResume({ suspended: !!this.suspended, why: 'pageshow', persisted: (e as PageTransitionEvent).persisted })) return;
     this.resumeAfterPageHide('nach pageshow');
   };
   private readonly onOnline = () => this.onOccasion('Netz zurück');
@@ -450,7 +451,7 @@ export class SignalingMux {
    */
   private onOccasion(occasion: string): void {
     if (this.destroyed) return;
-    if (this.suspended && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+    if (muxResume({ suspended: !!this.suspended, why: 'occasion', visible: typeof document === 'undefined' ? undefined : document.visibilityState === 'visible' })) {
       this.resumeAfterPageHide(`anlass=${occasion}`);
     }
     this.noteOccasion(occasion);
@@ -483,13 +484,11 @@ export class SignalingMux {
    * aufgetauten Zombie; die volle Frist verbrennt sonst das Klingelfenster).
    */
   wake(urgentPongMs?: number): void {
-    if (this.destroyed || this.rooms.size === 0) return;
-    const rs = this.ws?.readyState;
-    if (rs === WebSocket.OPEN) {
+    // 5984g: what a wake does is the core's (`muxWake`); a connecting line is left as is.
+    const step = muxWake({ destroyed: !!this.destroyed, rooms: this.rooms.size, readyState: this.ws?.readyState ?? null });
+    if (step === 'probe') {
       this.probe(urgentPongMs ?? PONG_TIMEOUT_MS);
-    } else if (rs === WebSocket.CONNECTING) {
-      // Verbindet gerade — nichts tun.
-    } else {
+    } else if (step === 'boot') {
       // Geschlossen / kein Socket → sofort neu aufbauen (Backoff überspringen).
       // 3630g: skip the wait, keep the count. Every send and the 30-s heal
       // tick wake the line; resetting the count there started the fast ladder
@@ -524,14 +523,12 @@ export class SignalingMux {
   // ── Leitungs-Lebenszyklus ────────────────────────────────────────────────────
 
   private ensureLine(): void {
-    if (this.destroyed) return;
-    const rs = this.ws?.readyState;
-    if (rs === WebSocket.OPEN || rs === WebSocket.CONNECTING) return;
+    // 5984g: the gate is the core's (`muxEnsure`).
     // 3630g: a reconnect is already planned — the rooms join when it opens.
     // A cold start registers its rooms one by one while the network is not
     // there yet; each registration booted a socket past the backoff
     // (#126: `reconnect#1..#7` within one second, rooms 1 → 8).
-    if (this.reconnectTimer !== undefined) return;
+    if (!muxEnsure({ destroyed: !!this.destroyed, readyState: this.ws?.readyState ?? null, planned: this.reconnectTimer !== undefined })) return;
     this.boot();
   }
 
@@ -539,7 +536,7 @@ export class SignalingMux {
     this.stopHeartbeat();
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = undefined;
-    this.reconnectAttempts = 0; // frischer Start beim nächsten joinRoom (nicht mit altem Backoff)
+    if (muxResets('closeLine')) this.reconnectAttempts = 0; // frischer Start beim nächsten joinRoom (nicht mit altem Backoff)
     this.resetJoins();
     const old = this.ws;
     this.ws = null;
@@ -555,21 +552,23 @@ export class SignalingMux {
   private boot(): void {
     // 3536t: a suspended line stays shut without a word — `suspendForPageHide`
     // said so once, and each occasion's `mux Anlass` line says it again.
-    if (this.destroyed || this.suspended || this.rooms.size === 0) return;
+    // 5984g: the order of these gates is the core's (`muxBoot`).
+    const gate = muxBoot({ destroyed: !!this.destroyed, suspended: !!this.suspended, rooms: this.rooms.size, listening: isListening(), lock: !!this.lineLock, held: this.lineState === 'held' });
+    if (gate === 'stop') return;
     // 1966: Die Leitung oeffnet erst, wenn alles registriert ist, was auf ihr
     // hoert (`listen-latch.ts`). Vorher bleibt sie im selben Zustand wie eine
     // Leitung, die noch verbindet: die Raeume stehen in `rooms`, `sendToRoom`
     // liefert `false`, und `onopen` joint sie alle, sobald der Riegel aufgeht.
     // Das ist die EINE Stelle, an der ein Socket dieser Leitung entsteht — kein
     // Aufrufer kommt daran vorbei, auch kein Anruf-Wecken (`wake`) (S12).
-    if (!isListening()) {
+    if (gate === 'latch') {
       whenListening(this.bootWhenListening);
       return;
     }
     // 1902: Nur das Fenster, das die Leitung hält, öffnet sie. Die übrigen
     // stehen wie eine noch verbindende Leitung da — Räume registriert,
     // `sendToRoom` liefert `false` — und warten auf die Sperre.
-    if (this.lineLock && this.lineState !== 'held') {
+    if (gate === 'askLock') {
       this.askLine();
       return;
     }
@@ -609,13 +608,13 @@ export class SignalingMux {
     clearTimeout(this.connectTimer);
     this.connectTimer = setTimeout(() => {
       this.connectTimer = undefined;
-      if (this.destroyed || this.ws !== ws || ws.readyState !== WebSocket.CONNECTING) return;
+      if (!muxConnectDrop({ destroyed: !!this.destroyed, same: this.ws === ws, readyState: ws.readyState })) return;
       logDiag('connection', 'mux connect timeout', `rooms=${this.rooms.size}`);
       this.ws = null;
       ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
       try { ws.close(); } catch { /* hanging socket */ }
       this.resetJoins();
-      if (this.rooms.size > 0) this.scheduleReconnect();
+      if (muxReconnectGate({ destroyed: !!this.destroyed, rooms: this.rooms.size })) this.scheduleReconnect();
     }, CONNECT_TIMEOUT_MS);
 
     ws.onopen = () => {
@@ -653,18 +652,18 @@ export class SignalingMux {
       this.resetJoins();
       for (const h of this.rooms.values()) { try { h.onLineDown?.(); } catch { /* isolieren */ } }
       this.ws = null;
-      if (this.rooms.size > 0) this.scheduleReconnect();
+      if (muxReconnectGate({ destroyed: !!this.destroyed, rooms: this.rooms.size })) this.scheduleReconnect();
     };
   }
 
   private scheduleReconnect(): void {
-    if (this.destroyed || this.rooms.size === 0) return;
+    if (!muxReconnectGate({ destroyed: !!this.destroyed, rooms: this.rooms.size })) return;
     const next = lineAsk<{ attempts: number; delayMs: number }>({ q: 'muxReconnect', attempts: this.reconnectAttempts, random: Math.random() });
     this.reconnectAttempts = next.attempts;
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined;
-      if (!this.destroyed && this.rooms.size > 0) this.boot();
+      if (muxReconnectGate({ destroyed: !!this.destroyed, rooms: this.rooms.size })) this.boot();
     }, next.delayMs);
   }
 
@@ -841,7 +840,7 @@ export class SignalingMux {
     // Der Server hat unseren Join bestätigt → Signaling-Leitung steht, Backoff
     // zurück (nicht schon beim TCP-`onopen`, das auch einer Ablehnung vorausgeht).
     if (msg.type === 'joined') {
-      this.reconnectAttempts = 0;
+      if (muxResets('joined')) this.reconnectAttempts = 0;
       // 1378: Der Raum steht — der Nachschlag-Merker für ihn darf wieder frei
       // werden, sonst hätte eine später abgelaufene Unterschrift auf derselben
       // Leitung keinen zweiten Versuch mehr.
@@ -951,7 +950,7 @@ export class SignalingMux {
    * die Schlange des Browsers stellen.
    */
   private askLine(): void {
-    if (this.destroyed || this.suspended || this.lineAsked || !this.lineLock) return;
+    if (!this.lineLock || !muxAskLock({ destroyed: !!this.destroyed, suspended: !!this.suspended, asked: !!this.lineAsked, lock: !!this.lineLock })) return;
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
     if (!locks) { void this.holdLine(); return; }
     this.lineAsked = true;
@@ -1005,7 +1004,7 @@ export class SignalingMux {
    */
   private dropLineLock(): void {
     this.lineIdleTimer = undefined;
-    if (this.destroyed || !this.lineLock || this.rooms.size > 0) return;
+    if (!muxDropLock({ destroyed: !!this.destroyed, lock: !!this.lineLock, rooms: this.rooms.size })) return;
     this.lineHold++; // late callbacks of the old request are stale now
     this.lineQueue?.abort();
     this.lineQueue = undefined;
@@ -1056,7 +1055,7 @@ export class SignalingMux {
   private holdLine(hold?: number): Promise<void> {
     // 2943 (G LOW 9): a grant that arrives after `dropLineLock` is stale —
     // hand it straight back instead of holding it with zero rooms.
-    if (hold !== undefined && hold !== this.lineHold) return Promise.resolve();
+    if (muxStale({ hold, current: this.lineHold })) return Promise.resolve();
     this.lineState = 'held';
     noteLineElsewhere(false);
     logDiag('connection', 'mux line gehalten', `rooms=${this.rooms.size}`);
@@ -1071,7 +1070,7 @@ export class SignalingMux {
    * und sich hinten anstellen.
    */
   private lineLost(hold: number): void {
-    if (this.destroyed || hold !== this.lineHold) return;
+    if (this.destroyed || muxStale({ hold, current: this.lineHold })) return;
     logDiag('connection', 'mux line an ein anderes Fenster abgegeben', `rooms=${this.rooms.size}`);
     this.lineRelease = undefined;
     const hadLine = !!this.ws;
@@ -1111,8 +1110,7 @@ export class SignalingMux {
   /** Einen App-Level-Ping schicken und auf das Pong warten; bleibt es aus, ist
    *  die Leitung tot (Netzwechsel ohne TCP-RST) → killAndReconnect. */
   private probe(timeoutMs: number = PONG_TIMEOUT_MS): void {
-    if (this.destroyed || this.ws?.readyState !== WebSocket.OPEN) return;
-    if (this.pongPending) return;
+    if (!this.ws || !muxProbe({ destroyed: !!this.destroyed, readyState: this.ws.readyState, pongPending: !!this.pongPending })) return;
     this.pongPending = true;
     clearTimeout(this.pongTimer);
     this.pongTimer = setTimeout(() => {
@@ -1144,7 +1142,7 @@ export class SignalingMux {
     // tear that down. The consumer's onLineOpen keeps an open channel as is.
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = undefined;
-    this.reconnectAttempts = 0;
+    if (muxResets('kill')) this.reconnectAttempts = 0;
     this.boot();
   }
 }
