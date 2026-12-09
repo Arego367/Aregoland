@@ -45,13 +45,21 @@ export function leaveForShellRestart(): void {
 
 /**
  * On the restart page: ask the shell to restart. Where it cannot (a browser,
- * a shell without the process plugin), the app starts again here — the same
+ * a shell without the process plugin, a refused call), the app starts again here — the same
  * as the reload that stood there before.
  */
 export async function restartShellFromHere(): Promise<void> {
   try {
-    const proc = await import("@tauri-apps/plugin-process");
-    await proc.relaunch();
+    // 6141: the shell's own call, not the plugin's module. On the Linux app
+    // the restart page's `import("@tauri-apps/plugin-process")` failed —
+    // „TypeError: Importing a module script failed" (diagnosis report of the
+    // Linux VM, 09.12 21:46Z), although the chunk lay in the bundle — and the
+    // catch below reloaded the page in the same process: the person stayed on
+    // the old version for days. The plugin module is only this one line over
+    // the shell's injected `invoke`; calling it directly leaves nothing to load.
+    const shell = (window as { __TAURI_INTERNALS__?: { invoke?: (cmd: string) => Promise<unknown> } }).__TAURI_INTERNALS__;
+    if (typeof shell?.invoke !== "function") throw new Error("no shell to restart");
+    await shell.invoke("plugin:process|restart");
   } catch (err) {
     noteShellRestartFailure(err);
     window.location.replace("/");
