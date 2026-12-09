@@ -35,9 +35,9 @@ linux (the Ubuntu VM's desktop: the real app and the test app, 5929)
 Linux (5929): one window — the app in front, or `--app aregoland` (the
 REAL app, the AppImage paired to the first Nest) / `--app aregoland-test` (the
 test app, kind2); a tap/type/key needs that app in front: `launch aregoland`
-puts the real app there (linux-clip front start; --fresh: front restart) and
-minimises the test app, which comes back by itself after 20 minutes or at once
-with `launch aregoland-test`. `close aregoland` ends the real app; the test app
+puts the real app there (linux-clip front start; --fresh: front restart) over
+the test app, which is never minimised (6140: kind2's calls went red) —
+`launch aregoland-test` brings it to the front. `close aregoland` ends the real app; the test app
 is never ended by a hand. Pictures, frames and points are pixels of that window
 (top left 0,0); its elements come from AT-SPI (WebKitGTK's tree). A tap is a
 click, `swipe up|down` the wheel, `swipe x1 y1 x2 y2` a drag, a text over 40

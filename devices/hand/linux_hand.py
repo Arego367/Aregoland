@@ -17,8 +17,8 @@ No server: every command runs at once in the door's call.
                goes by the clipboard and Ctrl+V (5665d: a typed 205-character
                code arrived changed).
   launch       `launch aregoland` = linux-clip.sh front start (`--fresh`:
-               front restart): the real app in front, the test app minimised
-               and given back by itself after 20 minutes; `launch
+               front restart): the real app in front, the test app below it,
+               never minimised (6140: kind2's calls went red); `launch
                aregoland-test` = linux-clip.sh back. `close aregoland` ends the
                real app and gives the test app back; the test app is never
                ended by a hand — it is a test device's app (kind2).

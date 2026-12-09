@@ -26,13 +26,14 @@
 #       the real app hung there and could send nothing), run `front restart`
 #       — the real app is ended and started fresh with the current page.
 #       Paste only into the window this put in front.
-#       The test app's windows are minimised for that — and the test app then
-#       runs its loop „im Hintergrund“: kind2's own calls and every partner
-#       calling kind2 go red (5767: 03.12 04:33–06:15Z after the 5689p walk).
-#       So `front` gives them back by itself after <min> minutes (default 20,
-#       `front [start|restart] [<min>]`; every `front` renews the time).
+#       The test app's windows stay as they are, only below the real one
+#       (6140): minimised, kind2's page counts „im Hintergrund“ — its own
+#       calls and every partner calling kind2 went red (5767 on 03.12, 6140 on
+#       09.12) — and an incoming call un-minimises it and takes the focus
+#       (present_window). Covered, it stays visible to itself and keeps quiet.
+#       A test window left minimised by an older `front` is restored first.
 #   kz-device linux start <folder> linux-clip back
-#       gives the front back at once: the test app's windows are restored and
+#       gives the front back: the test app's windows are restored and
 #       activated. Run it when the walk on the real app is done.
 #
 # Holds the selection with a small detached Gtk process (python3-gi, part of
@@ -104,9 +105,11 @@ get)
 	echo "clipboard (${#got} characters): $got"
 	;;
 back)
-	# 5767: restore the test app's windows. `due` = the timed give-back laid by
-	# `front`; it acts only when no later `front` renewed the time.
+	# 5767: restore the test app's windows. `due` = the timed give-back an older
+	# `front` laid; it acts only when its time file still stands (6140: `front`
+	# lays none any more) and no later `front` renewed the time.
 	if [ "${2:-}" = due ]; then
+		[ -f "$DIR/linux-front-until" ] || exit 0
 		until_s=$(cat "$DIR/linux-front-until" 2>/dev/null || echo 0)
 		[ "$(date +%s)" -ge "$until_s" ] || exit 0
 	fi
@@ -125,15 +128,9 @@ back)
 	;;
 front)
 	REAL=$HOME/Applications/aregoland-check.AppImage
-	# 5767: the test app gets its windows back by itself — a walk that forgets
-	# `back` must not leave kind2 in the background for hours.
-	case "${2:-}" in start | restart) mins=${3:-20} ;; *) mins=${2:-20} ;; esac
-	[[ "$mins" =~ ^[0-9]+$ ]] || mins=20
-	mkdir -p "$DIR"
-	echo $(( $(date +%s) + mins * 60 )) > "$DIR/linux-front-until"
-	# a copy of this script: the run folder may be gone when the time is up
-	cp "$(readlink -f "$0")" "$DIR/linux-clip-back.sh" && chmod +x "$DIR/linux-clip-back.sh"
-	setsid nohup bash -c "sleep $(( mins * 60 + 5 )); exec \"\$0\" back due" "$DIR/linux-clip-back.sh" >/dev/null 2>&1 </dev/null &
+	# 6140: no timed give-back any more — the test app is no longer minimised.
+	# An old `back due` still sleeping finds no time file and does nothing.
+	rm -f "$DIR/linux-front-until"
 	real_pids() {
 		local p
 		for p in $(pgrep -u "$(id -u)" 2>/dev/null); do
@@ -170,10 +167,16 @@ front)
 		done
 	done
 	[ -n "$win" ] || { echo "error: the real app runs (pid $(echo $pids)) but shows no window"; exit 1; }
-	# The test app („Aregoland Test“) steps aside: its windows are minimised, so it
-	# cannot cover the real one (5689o: the paste went into the test app on dev).
+	# 6140: the test app („Aregoland Test“) is never minimised — minimised its
+	# page is „im Hintergrund“ and kind2's calls go red. One left minimised (an
+	# older `front`) is restored here; the real one is raised over it below,
+	# which keeps it from covering the real one (5689o: the paste went into the
+	# test app on dev).
 	for w in $(xdotool search --name 'Aregoland Test' 2>/dev/null); do
-		xdotool windowminimize "$w" 2>/dev/null || true
+		if xprop -id "$w" _NET_WM_STATE 2>/dev/null | grep -q '_NET_WM_STATE_HIDDEN'; then
+			if command -v wmctrl >/dev/null; then wmctrl -i -a "$(printf '0x%08x' "$w")" 2>/dev/null || true; fi
+			xdotool windowactivate "$w" 2>/dev/null || true
+		fi
 	done
 	# Closed with X it lies hidden in the tray (close_to_tray): a second start of
 	# the same AppImage only knocks on the running one (single instance, port
@@ -203,7 +206,7 @@ front)
 		echo "error: the real app (window $win „$(xdotool getwindowname "$win")“) did not come to the front — active is $active „$(xdotool getwindowname "$active" 2>/dev/null)“"
 		exit 1
 	fi
-	echo "in front: window $win „$(xdotool getwindowname "$win")“ of the real app (pid $(echo $pids)); the test app comes back by itself in $mins min — or at once with linux-clip back"
+	echo "in front: window $win „$(xdotool getwindowname "$win")“ of the real app (pid $(echo $pids)); the test app lies below it, not minimised — linux-clip back brings it to the front"
 	;;
-*) echo "linux-clip: set <text> | get | front [start|restart] [<min>] | back"; exit 2 ;;
+*) echo "linux-clip: set <text> | get | front [start|restart] | back"; exit 2 ;;
 esac
