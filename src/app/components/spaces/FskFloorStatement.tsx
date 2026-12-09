@@ -12,7 +12,6 @@
  *
  * Never who reported.
  */
-import { TriangleAlert } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
@@ -24,7 +23,7 @@ import type { FskFloor } from "@/app/lib/spaces-api";
 export function FskFloorWarning({ floor, onOpen }: { floor: FskFloor; onOpen: () => void }) {
   const { t } = useTranslation();
   return (
-    <NoticeBox tone="warning" className="mb-2" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+    <NoticeBox tone="warning" className="mb-2">
       <span className="block text-sm font-semibold">{t("spaces.fskFloorWarnTitle")}</span>
       <span className="block text-sm">{t("spaces.fskFloorWarnBody", { to: floor.level, from: floor.from })}</span>
       <Button variant="ghost" size="sm" className="mt-1 -ms-2 text-accent" onClick={onOpen}>{t("spaces.fskFloorOpen")}</Button>

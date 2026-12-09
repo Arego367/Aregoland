@@ -18,7 +18,7 @@
  * its ticket (`postReportAmend`). The report then carries a row „Ergänzt".
  */
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Ban, Flag, Pencil, Send, Settings, Trash2, FileText, ShieldCheck, Share2, CheckCircle2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Ban, Flag, Pencil, Send, Settings, Trash2, FileText, ShieldCheck, Share2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
@@ -393,17 +393,17 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
                   </Button>
                   <LiveRegion tone="polite">
                     {check?.state === "ok" && (
-                      <NoticeBox tone="accent" className="mt-2" icon={<CheckCircle2 size={16} aria-hidden="true" />}>
+                      <NoticeBox tone="safe" className="mt-2">
                         <span className="text-sm"><b>{t("help.reportCheckOkTitle")}</b> {t("help.reportCheckOkBody", { when: utcTime(check.since) })}</span>
                       </NoticeBox>
                     )}
                     {check?.state === "changed" && (
-                      <NoticeBox tone="danger" className="mt-2" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+                      <NoticeBox tone="warning" className="mt-2">
                         <span className="text-sm"><b>{t("help.reportCheckChangedTitle")}</b> {t("help.reportCheckChangedBody")}</span>
                       </NoticeBox>
                     )}
                     {check?.state === "unknown" && (
-                      <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+                      <NoticeBox tone="warning" className="mt-2">
                         <span className="text-sm"><b>{t("help.reportCheckUnknownTitle")}</b> {t("help.reportCheckUnknownBody")}</span>
                       </NoticeBox>
                     )}
@@ -649,7 +649,7 @@ function AmendView({ rep, onBack, ...slots }: { rep: SavedReport; onBack: () => 
             </div>
             <LiveRegion tone="polite">
               {reasons.has("threat") && (
-                <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} />}>
+                <NoticeBox tone="danger" className="mt-2">
                   <span className="text-sm"><b>{t("chat.report.dangerTitle")}</b> {t("chat.report.dangerBody")}</span>
                 </NoticeBox>
               )}

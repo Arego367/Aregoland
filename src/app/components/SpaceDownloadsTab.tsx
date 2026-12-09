@@ -41,6 +41,7 @@ import {
 import Button from '@/app/components/Button';
 import Badge from '@/app/components/Badge';
 import NoticeBox from '@/app/components/NoticeBox';
+import InlineError from "@/app/components/InlineError";
 import LiveRegion from '@/app/components/LiveRegion';
 import TextField from '@/app/components/TextField';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
@@ -527,12 +528,10 @@ export default function SpaceDownloadsTab({
   return (
     <div className="space-y-3">
       {!hasStorage && (
-        <NoticeBox tone="warning">{t('spaceDownloads.noStorage')}</NoticeBox>
+        <NoticeBox tone="accent">{t('spaceDownloads.noStorage')}</NoticeBox>
       )}
       {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-      <LiveRegion tone="assertive">
-        {error && <NoticeBox tone="danger">{error}</NoticeBox>}
-      </LiveRegion>
+      <InlineError>{error}</InlineError>
       {/* Große Dateien laufen in Stücken — ohne Zahl sähe es aus, als hinge es. */}
       {/* Ansage-Bereich steht vorher schon da (0.1.64), wie bei den beiden folgenden. */}
       <LiveRegion tone="polite">
@@ -788,10 +787,10 @@ export default function SpaceDownloadsTab({
             {/* Was hier steht, gehört an DIESE Stelle — nicht in eine
                 Hilfe-Seite. Wer den Schalter umlegt, soll es vorher gelesen
                 haben. */}
-            <NoticeBox tone="warning">{t('spaceDownloads.publicWarnReach')}</NoticeBox>
+            <NoticeBox tone="danger">{t('spaceDownloads.publicWarnReach')}</NoticeBox>
             <NoticeBox tone="warning" className="mt-2">{t('spaceDownloads.publicWarnLiability')}</NoticeBox>
             {sealOk[publicTarget.id] !== true && (
-              <NoticeBox tone="danger" className="mt-2">{t('spaceDownloads.publicNeedsSeal')}</NoticeBox>
+              <NoticeBox tone="accent" className="mt-2">{t('spaceDownloads.publicNeedsSeal')}</NoticeBox>
             )}
           </>
         )}
@@ -849,11 +848,7 @@ export default function SpaceDownloadsTab({
               );
             })}
         </div>
-        <LiveRegion tone="assertive">
-          {grantError && (
-            <NoticeBox tone="danger" className="mt-3">{t('spaceDownloads.errGrantNotStored')}</NoticeBox>
-          )}
-        </LiveRegion>
+        <InlineError>{grantError ? t('spaceDownloads.errGrantNotStored') : null}</InlineError>
         <NoticeBox tone="info" className="mt-3">{t('spaceDownloads.grantsRevokeHint')}</NoticeBox>
         <div className="flex justify-end mt-4">
           <DialogClose asChild>

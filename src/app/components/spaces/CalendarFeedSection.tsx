@@ -117,7 +117,7 @@ export default function CalendarFeedSection({ spaceId, termineAn, onZuKnoten, on
       <div className="space-y-3">
         {kopf}
         {hinweisA}
-        <NoticeBox tone="warning">
+        <NoticeBox tone="accent">
           <p>
             {knoten.kind === "none"
               ? t("spaces.calendarSubNoNode")
@@ -134,7 +134,7 @@ export default function CalendarFeedSection({ spaceId, termineAn, onZuKnoten, on
       <div className="space-y-3">
         {kopf}
         {hinweisA}
-        <NoticeBox tone="warning">
+        <NoticeBox tone="accent">
           <p>{t("spaces.calendarSubTermineOff")}</p>
           {weg(t("spaces.calendarSubToWebsite"), onZuWebseite)}
         </NoticeBox>
@@ -155,7 +155,7 @@ export default function CalendarFeedSection({ spaceId, termineAn, onZuKnoten, on
           {t("spaces.calendarSubOnline")}
         </p>
       ) : (
-        <NoticeBox tone="warning" icon={<span className="block w-2 h-2 rounded-full bg-surface-2 mt-1" />}>
+        <NoticeBox tone="warning">
           <b>{t("spaces.calendarSubOfflineLead")}</b> — {t("spaces.calendarSubOfflineRest")}
         </NoticeBox>
       )}

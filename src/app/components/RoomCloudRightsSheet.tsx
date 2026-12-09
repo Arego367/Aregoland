@@ -38,7 +38,7 @@ import SectionTile from '@/app/components/SectionTile';
 import SettingRow from '@/app/components/SettingRow';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import NoticeBox from '@/app/components/NoticeBox';
-import LiveRegion from '@/app/components/LiveRegion';
+import InlineError from "@/app/components/InlineError";
 import ActionRow from '@/app/components/ActionRow';
 import { loadSpaces, memberDisplayName, type Room, type SpaceMember } from '@/app/lib/spaces-domain';
 import { getRoomEffectiveMembers } from '@/app/lib/room-membership';
@@ -205,11 +205,7 @@ export default function RoomCloudRightsSheet({
         )}
         {/* Ansage-Bereich steht vorher schon da (0.1.64): „Speichern ging nicht" kommt
             erst nach dem Knopfdruck und bliebe sonst stumm. */}
-        <LiveRegion tone="assertive">
-          {saveFailed && (
-            <NoticeBox tone="warning">{t('spaceCloud.roomRights.saveFailed')}</NoticeBox>
-          )}
-        </LiveRegion>
+        <InlineError>{saveFailed ? t('spaceCloud.roomRights.saveFailed') : null}</InlineError>
         {rooms.length === 0 ? (
           <NoticeBox tone="info">{t('spaceCloud.roomRights.noRooms')}</NoticeBox>
         ) : (
@@ -237,7 +233,7 @@ export default function RoomCloudRightsSheet({
                   />
 
                   {!room.cloudFolderId && (
-                    <NoticeBox tone="warning">
+                    <NoticeBox tone="accent">
                       {t('spaceCloud.roomRights.noFolderHint')}
                     </NoticeBox>
                   )}

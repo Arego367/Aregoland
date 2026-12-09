@@ -16,7 +16,7 @@
  */
 import { usePageCore } from "@/app/hooks/use-page-core";
 import { useMemo, useState, type ReactNode } from "react";
-import { ArrowLeft, CheckCircle2, ChevronRight, Download, Lock, Send, Smartphone, TriangleAlert } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronRight, Download, Lock, Send, Smartphone } from "lucide-react";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
 import LiveRegion from "./LiveRegion";
@@ -287,7 +287,7 @@ function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurue
         </div>
         <LiveRegion tone="polite">
           {reasons.has("threat") && (
-            <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} />}>
+            <NoticeBox tone="danger" className="mt-2">
               <span className="text-sm"><b>Ist jemand gerade in Gefahr?</b> Ruf sofort 110 (Polizei) oder 112. Die Meldung liest niemand sofort.</span>
             </NoticeBox>
           )}

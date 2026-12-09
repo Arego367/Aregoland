@@ -1,10 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Calendar, Globe, Users, MapPin, Clock, Info, MessageSquare,
-  Download, SquareArrowRight, Link2, ArrowUpRight,
-  Smartphone, Monitor, UserPlus, Play, X, ChevronLeft, ChevronRight, FileText,
-  ArrowLeft, Home, Star, Newspaper, Package, Mail, type LucideIcon,
-} from "lucide-react";
+import { Calendar, Globe, Users, MapPin, Clock, MessageSquare, Download, SquareArrowRight, Link2, ArrowUpRight, Smartphone, Monitor, UserPlus, Play, X, ChevronLeft, ChevronRight, FileText, ArrowLeft, Home, Star, Newspaper, Package, Mail, type LucideIcon } from "lucide-react";
 import { MediaScrim } from "./MediaOverlay";
 import SectionTile, { type SectionTileTone } from "./SectionTile";
 import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store";
@@ -1412,7 +1407,7 @@ export default function PublicSpace({ slug, schreibUns }: {
           </div>
         )}
       </div>
-      <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />} className="mt-3">
+      <NoticeBox tone="info" className="mt-3">
         Aregoland stellt nur die Plattform — die Verantwortung für Inhalte und
         Impressum-Angaben dieses Hauses liegt beim oben genannten Verantwortlichen (§ 5 DDG).
       </NoticeBox>

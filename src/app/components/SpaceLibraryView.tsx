@@ -36,7 +36,7 @@ import {
 import Button from '@/app/components/Button';
 import Badge from '@/app/components/Badge';
 import NoticeBox from '@/app/components/NoticeBox';
-import LiveRegion from '@/app/components/LiveRegion';
+import InlineError from "@/app/components/InlineError";
 import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
 import BoundDownloadViewer from '@/app/components/BoundDownloadViewer';
 import { APP_LOCK_STATE_EVENT, isAppLockedNow } from '@/app/auth/app-lock';
@@ -188,9 +188,7 @@ export default function SpaceLibraryView() {
     <div className="flex-1 overflow-y-auto px-4 py-3">
       <div className="space-y-3">
         {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-        <LiveRegion tone="assertive">
-          {error && <NoticeBox tone="danger">{error}</NoticeBox>}
-        </LiveRegion>
+        <InlineError>{error}</InlineError>
 
         {items.length === 0 && (
           <div className="text-center py-10 text-fg-muted">

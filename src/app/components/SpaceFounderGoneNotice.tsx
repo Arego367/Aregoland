@@ -44,7 +44,6 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Hourglass } from "lucide-react";
 import NoticeBox from "./NoticeBox";
 import {
   founderGoneFor,
@@ -107,7 +106,7 @@ export default function SpaceFounderGoneNotice({
 
   return (
     <div role="status" aria-live="polite" className={className}>
-      <NoticeBox tone="warning" icon={<Hourglass size={16} aria-hidden="true" />}>
+      <NoticeBox tone="warning">
         {text}
       </NoticeBox>
     </div>

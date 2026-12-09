@@ -379,7 +379,7 @@ export default function WebsiteSection({
           Knoten online — deine Seite ist erreichbar.
         </p>
       ) : (
-        <NoticeBox tone="warning" icon={<span className="block w-2 h-2 rounded-full bg-surface-2 mt-1" />}>
+        <NoticeBox tone="warning">
           <b>Knoten offline</b> — deine Seite ist gerade nicht erreichbar. Sie ist wieder da, sobald der Knoten läuft.
         </NoticeBox>
       )}

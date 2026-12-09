@@ -302,7 +302,7 @@ function PageReportSheetBody({ open, onClose, start }: PageReportSheetProps) {
               </div>
               <LiveRegion tone="polite">
                 {reasons.has("threat") && (
-                  <NoticeBox tone="warning" className="mt-2" icon={<TriangleAlert size={16} />}>
+                  <NoticeBox tone="danger" className="mt-2">
                     <span className="text-sm"><b>{t("chat.report.dangerTitle")}</b> {t("chat.report.dangerBody")}</span>
                   </NoticeBox>
                 )}

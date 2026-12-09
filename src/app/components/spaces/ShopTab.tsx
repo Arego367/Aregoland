@@ -2,7 +2,7 @@
 // irgendwann kommt, darunter drei ausgedachte Beispiel-Angebote. Nichts davon
 // reagiert: keine Eingabe, kein State, kein Speicher, kein Bezahlweg.
 
-import { Clock, Gift, KeyRound, type LucideIcon } from "lucide-react";
+import { Gift, KeyRound, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import NoticeBox from "../NoticeBox";
 import Badge from "../Badge";
@@ -17,7 +17,7 @@ export default function ShopTab() {
   const { t } = useTranslation();
   return (
     <div className="space-y-4">
-      <NoticeBox tone="info" icon={<Clock size={16} aria-hidden="true" />}>
+      <NoticeBox tone="info">
         {t('spaces.shop.notice')}
       </NoticeBox>
       <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('spaces.shop.exampleLabel')}</h3>

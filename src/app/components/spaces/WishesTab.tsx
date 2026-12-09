@@ -517,7 +517,7 @@ function ComposeSheet({ open, onClose, spaceId, views, categories, onGoTo, onSen
           <SelectField label={t("spaces.wishes.category")} value={category} onChange={setCategory}
             placeholder={t("spaces.wishes.categoryPick")} options={categories.map((c) => ({ value: c, label: c }))} />
         )}
-        <NoticeBox tone="info">{t("spaces.wishes.noChangeAfterWish")}</NoticeBox>
+        <NoticeBox tone="danger">{t("spaces.wishes.noChangeAfterWish")}</NoticeBox>
         <Button variant="primary" block disabled={busy || !text.trim() || !category} onClick={() => {
           if (!category) return;
           setBusy(true);

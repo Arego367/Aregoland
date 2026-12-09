@@ -7320,6 +7320,7 @@
     "cleanupApply_one": "{{count}} Änderung übernehmen",
     "cleanupApply_other": "{{count}} Änderungen übernehmen",
     "cleanupApplyNone": "Nichts ausgewählt",
+    "cleanupFailed": "Das Aufräumen hat nicht geklappt. Versuch es gleich noch einmal.",
     "cleanupDone": "{{guests}} auf Gast gesetzt, {{removed}} entfernt.",
     "insertContact": "Einfügen",
     "insertContactFailed": "Die Anfrage an {{name}} ist nicht rausgegangen. Das lag nicht an deiner Eingabe — versuch es gleich noch einmal.",

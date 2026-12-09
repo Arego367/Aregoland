@@ -14,19 +14,7 @@ import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal"
 import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import {
-  ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings,
-  Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2,
-  Heart, Home, Clock, Globe, ShoppingBag, ExternalLink,
-  Info, Check, X, UserPlus, UserMinus, Crown, Eye, ChevronDown,
-  Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
-  Paperclip, Mic, Play, Pause, Download, FileText, Square,
-  Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Phone,
-  ClipboardList, Filter, ListChecks, Rss, Euro,
-  Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat,
-  Library, AlertCircle, CloudOff, CloudDownload,
-  Lightbulb, Loader2,
-} from "lucide-react";
+import { ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings, Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2, Heart, Home, Clock, Globe, ShoppingBag, ExternalLink, Info, Check, X, UserPlus, UserMinus, Crown, Eye, ChevronDown, Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers, Paperclip, Mic, Play, Pause, Download, FileText, Square, Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Phone, ClipboardList, Filter, ListChecks, Rss, Euro, Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, Library, CloudDownload, Lightbulb, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
@@ -157,7 +145,7 @@ import ProgressBar from "./ProgressBar";
 import MultiSelect from "./MultiSelect";
 import RadioCardGroup from "./RadioCardGroup";
 import { PALETTE_SOLID_CLASS, toPaletteTone, type PaletteTone } from "@/app/lib/palette-color";
-import { spaceSurfacePaint, spaceTextClass, spaceTextMutedClass, type SpaceTextColor } from "@/app/lib/space-text-color";
+import { spaceSurfacePaint, type SpaceTextColor } from "@/app/lib/space-text-color";
 // Haus-Look (0.1.54 / 6.86): der Gründer stellt ihn hier ein, und die offene
 // Haus-Ansicht ist genau die Reichweite, in der er gilt.
 import { TINT_CHOICES, TINT_KEY, accentColorOf, accentPatch, type TintChoice } from "@/app/lib/theme";
@@ -9350,7 +9338,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             refusal would, in a region that is there beforehand. */}
         <LiveRegion tone="polite">
           {joinSent && (
-            <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+            <NoticeBox tone="safe">
               <p>{t(joinSent === 'guardian' ? 'spaces.joinSentGuardianConfirm' : 'spaces.joinSentConfirm', { name: pendingJoin.spaceName })}</p>
             </NoticeBox>
           )}
@@ -9700,22 +9688,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               Abgrenzung „Zustand statt Handlung"). */}
           {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
               Meldung beim Erscheinen stumm. */}
-          <LiveRegion tone="assertive">
-            {inviteLinkError && (
-              <NoticeBox tone="danger" className="mb-3" icon={<AlertCircle size={16} aria-hidden="true" />}>
-                <div className="flex items-start gap-2">
-                  <p className="flex-1 min-w-0">{inviteLinkError}</p>
-                  <button
-                    onClick={() => setInviteLinkError("")}
-                    aria-label={t('common.close')}
-                    className="shrink-0 min-w-[44px] min-h-[44px] -my-2 flex items-center justify-center text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger rounded-lg"
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                </div>
-              </NoticeBox>
-            )}
-          </LiveRegion>
+          <InlineError className="mb-3">{inviteLinkError || null}</InlineError>
 
           {/* Die Bibliothek (Card 6.96) — der Weg zu den eigenen gebundenen
               Inhalten. Sie steht nur da, wenn es etwas zu sehen gibt: ein leeres
@@ -10235,8 +10208,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <LiveRegion tone="polite">
                         {banNotice && (
                           <NoticeBox
-                            tone="danger"
-                            icon={<Ban size={14} aria-hidden="true" />}
+                            tone="warning"
                             className="w-full"
                           >
                             {spaceBanNoticeText(t, banNotice)}
@@ -10246,7 +10218,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {requestClosed && (
                         <NoticeBox
                           tone="warning"
-                          icon={<AlertTriangle size={14} aria-hidden="true" />}
                           className="w-full"
                         >
                           <span id={`join-closed-${ps.space_id}`}>{t('spaces.joinRequestClosed')}</span>
@@ -10261,7 +10232,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {wishUnanswered && (
                         <NoticeBox
                           tone="warning"
-                          icon={<AlertTriangle size={14} aria-hidden="true" />}
                           className="w-full"
                         >
                           <div className="flex flex-wrap items-center gap-2">
@@ -10508,7 +10478,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 KEINE `opacity` auf diese Box: `text-fg-muted` ist die muteste Text-Rolle
                 und haelt AA gerade noch (0.1.2). Leiser wird eine Zeile ueber den
                 Schriftgrad, nie ueber die Deckkraft. */}
-            <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+            <NoticeBox tone="info">
               {/* Kein `text-xs leading-relaxed` hier: genau die zwei Klassen gibt
                   NoticeBox seinen Kindern schon (`text-xs leading-relaxed min-w-0`).
                   Heute folgenlos, weil die Werte gleich sind — aendert der Baustein
@@ -11061,14 +11031,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 ist er der einzige und sagt etwas, das sonst niemand sagt. */}
             <LiveRegion tone="polite">
               {metaLineDown && !channelLineDown && (
-                <NoticeBox tone="warning" icon={<CloudOff size={16} aria-hidden="true" />}>
+                <NoticeBox tone="warning">
                   {t('spaces.metaSyncDown')}
                 </NoticeBox>
               )}
               {/* 2107b: in an open channel the channel box says it — one box
                   per screen, the rule at the meta box above. */}
               {mlsLineFull && !chOpen && (
-                <NoticeBox tone="warning" icon={<Unlock size={16} aria-hidden="true" />}>
+                <NoticeBox tone="warning">
                   {t('spaces.mlsLineFull')}
                 </NoticeBox>
               )}
@@ -11217,7 +11187,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             <InlineError className="mb-2">{spaceCallError}</InlineError>
 
             {myCallBlock && !spaceDead && (
-              <NoticeBox tone="warning" icon={<Lock size={14} aria-hidden="true" />}>
+              <NoticeBox tone="warning">
                 <span className="font-semibold">
                   {t('spaces.callBlockedUntil', { date: formatBlockExpiry(myCallBlock.expires_at) })}
                 </span>
@@ -12216,7 +12186,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         Das Schloss im Kopf hängt weiter allein an `e2eReady`. */}
                     {!e2eReady && hasOtherMembers && (
                       <div className="px-4 pt-3 shrink-0">
-                        <NoticeBox tone="warning" icon={<Unlock size={14} />}>
+                        <NoticeBox tone="warning">
                           {t('spaces.channelKeysPendingWarning')}
                         </NoticeBox>
                       </div>
@@ -12249,17 +12219,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           the screen the person is on (1684f). The rule itself
                           sits at the house box, not repeated here. */}
                       {channelLineDown && (
-                        <NoticeBox tone="warning" icon={<CloudOff size={14} aria-hidden="true" />}>
+                        <NoticeBox tone="warning">
                           <p>{t('spaces.channelLineDown')}</p>
                         </NoticeBox>
                       )}
                       {mlsLineFull && (
-                        <NoticeBox tone="warning" icon={<Unlock size={14} aria-hidden="true" />}>
+                        <NoticeBox tone="warning">
                           <p>{t('spaces.mlsLineFull')}</p>
                         </NoticeBox>
                       )}
                       {mlsLeafPending && (
-                        <NoticeBox tone="warning" icon={<Unlock size={14} aria-hidden="true" />}>
+                        <NoticeBox tone="warning">
                           <p>{t('spaces.mlsLeafPendingWarning')}</p>
                         </NoticeBox>
                       )}
@@ -12273,7 +12243,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           bewirkt, wäre die nächste Unwahrheit — der Satz sagt
                           darum, woran es hängt. */}
                       {channelGapKnown && !mlsLeafPending && (
-                        <NoticeBox tone="warning" icon={<Clock size={14} aria-hidden="true" />}>
+                        <NoticeBox tone="warning">
                           <p>{t('spaces.chatHistoryGapNotice')}</p>
                         </NoticeBox>
                       )}
@@ -12298,7 +12268,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <InlineError>{channelStorageTrouble === 'unsaved' ? t('chat.storageFullUnsaved') : null}</InlineError>
                       <LiveRegion tone="polite">
                         {channelStorageTrouble === 'trimmed' && (
-                          <NoticeBox tone="warning" icon={<Clock size={14} aria-hidden="true" />}>
+                          <NoticeBox tone="warning">
                             <p>{t('chat.storageFullTrimmed')}</p>
                           </NoticeBox>
                         )}
@@ -12530,7 +12500,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         schwerer als „hier darf deine Rolle ohnehin nicht". */}
                     {myPostBlock ? (
                       <div className="px-4 py-3 border-t border-line shrink-0">
-                        <NoticeBox tone="warning" icon={<Lock size={14} aria-hidden="true" />}>
+                        <NoticeBox tone="warning">
                           <span className="font-semibold">
                             {t('spaces.postBlockedUntil', { date: formatBlockExpiry(myPostBlock.expires_at) })}
                           </span>
@@ -15823,7 +15793,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 Steht ÜBER der Erklärung und dem Formular — es ist die
                                 Antwort auf „warum ist mein Haus plötzlich FSK 18". */}
                             {fskApprovalRevoked && (
-                              <NoticeBox tone="warning">{t('spaces.fskApprovalRevoked')}</NoticeBox>
+                              <NoticeBox tone="accent">{t('spaces.fskApprovalRevoked')}</NoticeBox>
                             )}
 
                             {/* ── 1714: Die Altersfreigabe stellt der Gründer selbst ──
@@ -16298,7 +16268,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             ]}
                           />
                           {goneAction === "dissolve" && (
-                            <NoticeBox tone="warning">{t('spaces.founderGoneDissolveTakesAll')}</NoticeBox>
+                            <NoticeBox tone="danger">{t('spaces.founderGoneDissolveTakesAll')}</NoticeBox>
                           )}
                         </div>
                       );
@@ -16539,7 +16509,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {myRole === "founder" && (!founderTransfer || status === "rejected" || status === "withdrawn" || status === "completed") && (
                             <>
                               {kandidaten.length === 0 && (
-                                <NoticeBox tone="warning">{t('spaces.founderHandoverNoAdmins')}</NoticeBox>
+                                <NoticeBox tone="accent">{t('spaces.founderHandoverNoAdmins')}</NoticeBox>
                               )}
                               {!ftSheetOpen && kandidaten.length > 0 && (
                                 <Button
@@ -17825,14 +17795,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 Meldung beim Erscheinen stumm. */}
             <LiveRegion tone="polite">
               {cleanupResult && (
-                <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                <NoticeBox tone="safe">
                   <p>{cleanupResult}</p>
                 </NoticeBox>
               )}
             </LiveRegion>
-            <LiveRegion tone="assertive">
-              {cleanupFailed && <NoticeBox tone="danger"><p>{t('common.error')}</p></NoticeBox>}
-            </LiveRegion>
+            <InlineError>{cleanupFailed ? t('spaces.cleanupFailed') : null}</InlineError>
             {cleanupResult ? (
               <Button block onClick={() => { setCleanupResult(null); setCleanupOpen(false); }}>
                 {t('common.close')}
@@ -18022,7 +17990,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt sie stumm. */}
               <LiveRegion tone="polite">
                 {absenceDone && (
-                  <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                  <NoticeBox tone="safe">
                     <p>{t("spaces.absenceReported")}</p>
                   </NoticeBox>
                 )}
@@ -18607,7 +18575,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   Bestätigung beim Erscheinen stumm. */}
               <LiveRegion tone="polite">
                 {bookingRequestDone && (
-                  <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                  <NoticeBox tone="safe">
                     <p>{t("spaces.bookingRequestSent")}</p>
                   </NoticeBox>
                 )}
@@ -18921,7 +18889,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt sie stumm. */}
                 <LiveRegion tone="polite">
                   {reportSent && (
-                    <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                    <NoticeBox tone="safe">
                       <p>{t('spaces.reportSentToast')}</p>
                     </NoticeBox>
                   )}
@@ -18995,13 +18963,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <Button variant="secondary" onClick={() => setReportSheet(null)} className="flex-1">{t('common.cancel')}</Button>
                   <Button variant="warn" onClick={() => { void submitReport(); }} disabled={reportSending} className="flex-1">{t('spaces.reportSend')}</Button>
                 </div>
-                <LiveRegion tone="assertive">
-                  {reportNotSent && (
-                    <NoticeBox tone="danger" icon={<AlertTriangle size={16} aria-hidden="true" />}>
-                      <p>{t('spaces.reportNotSent')}</p>
-                    </NoticeBox>
-                  )}
-                </LiveRegion>
+                <InlineError>{reportNotSent ? t('spaces.reportNotSent') : null}</InlineError>
                 </>
                 )}
             </AdaptiveSheet>
