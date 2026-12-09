@@ -1,5 +1,1293 @@
 {
-  "note": "the line states and incoming tracks (4932t): each step one scenario, after each operation the calls made and the streams.",
+  "care": {
+    "acceptGo": [
+      {
+        "pc": false,
+        "ret": "false",
+        "state": "idle"
+      },
+      {
+        "pc": true,
+        "ret": "false",
+        "state": "idle"
+      },
+      {
+        "pc": false,
+        "ret": "false",
+        "state": "ringing"
+      },
+      {
+        "pc": true,
+        "ret": "false",
+        "state": "ringing"
+      },
+      {
+        "pc": false,
+        "ret": "false",
+        "state": "incoming"
+      },
+      {
+        "pc": true,
+        "ret": "true",
+        "state": "incoming"
+      },
+      {
+        "pc": false,
+        "ret": "false",
+        "state": "connecting"
+      },
+      {
+        "pc": true,
+        "ret": "false",
+        "state": "connecting"
+      },
+      {
+        "pc": false,
+        "ret": "false",
+        "state": "active"
+      },
+      {
+        "pc": true,
+        "ret": "false",
+        "state": "active"
+      },
+      {
+        "pc": false,
+        "ret": "false",
+        "state": "ended"
+      },
+      {
+        "pc": true,
+        "ret": "false",
+        "state": "ended"
+      },
+      {
+        "pc": false,
+        "ret": "false",
+        "state": "reconnecting"
+      },
+      {
+        "pc": true,
+        "ret": "false",
+        "state": "reconnecting"
+      }
+    ],
+    "acceptWait": [
+      {
+        "pc": false,
+        "ready": false,
+        "ret": "false",
+        "state": "idle"
+      },
+      {
+        "pc": false,
+        "ready": true,
+        "ret": "false",
+        "state": "idle"
+      },
+      {
+        "pc": true,
+        "ready": false,
+        "ret": "false",
+        "state": "idle"
+      },
+      {
+        "pc": true,
+        "ready": true,
+        "ret": "false",
+        "state": "idle"
+      },
+      {
+        "pc": false,
+        "ready": false,
+        "ret": "false",
+        "state": "ringing"
+      },
+      {
+        "pc": false,
+        "ready": true,
+        "ret": "false",
+        "state": "ringing"
+      },
+      {
+        "pc": true,
+        "ready": false,
+        "ret": "false",
+        "state": "ringing"
+      },
+      {
+        "pc": true,
+        "ready": true,
+        "ret": "false",
+        "state": "ringing"
+      },
+      {
+        "pc": false,
+        "ready": false,
+        "ret": "false",
+        "state": "incoming"
+      },
+      {
+        "pc": false,
+        "ready": true,
+        "ret": "true",
+        "state": "incoming"
+      },
+      {
+        "pc": true,
+        "ready": false,
+        "ret": "false",
+        "state": "incoming"
+      },
+      {
+        "pc": true,
+        "ready": true,
+        "ret": "false",
+        "state": "incoming"
+      },
+      {
+        "pc": false,
+        "ready": false,
+        "ret": "false",
+        "state": "connecting"
+      },
+      {
+        "pc": false,
+        "ready": true,
+        "ret": "false",
+        "state": "connecting"
+      },
+      {
+        "pc": true,
+        "ready": false,
+        "ret": "false",
+        "state": "connecting"
+      },
+      {
+        "pc": true,
+        "ready": true,
+        "ret": "false",
+        "state": "connecting"
+      },
+      {
+        "pc": false,
+        "ready": false,
+        "ret": "false",
+        "state": "active"
+      },
+      {
+        "pc": false,
+        "ready": true,
+        "ret": "false",
+        "state": "active"
+      },
+      {
+        "pc": true,
+        "ready": false,
+        "ret": "false",
+        "state": "active"
+      },
+      {
+        "pc": true,
+        "ready": true,
+        "ret": "false",
+        "state": "active"
+      },
+      {
+        "pc": false,
+        "ready": false,
+        "ret": "false",
+        "state": "ended"
+      },
+      {
+        "pc": false,
+        "ready": true,
+        "ret": "false",
+        "state": "ended"
+      },
+      {
+        "pc": true,
+        "ready": false,
+        "ret": "false",
+        "state": "ended"
+      },
+      {
+        "pc": true,
+        "ready": true,
+        "ret": "false",
+        "state": "ended"
+      },
+      {
+        "pc": false,
+        "ready": false,
+        "ret": "false",
+        "state": "reconnecting"
+      },
+      {
+        "pc": false,
+        "ready": true,
+        "ret": "false",
+        "state": "reconnecting"
+      },
+      {
+        "pc": true,
+        "ready": false,
+        "ret": "false",
+        "state": "reconnecting"
+      },
+      {
+        "pc": true,
+        "ready": true,
+        "ret": "false",
+        "state": "reconnecting"
+      }
+    ],
+    "directPin": [
+      {
+        "gtk": false,
+        "ret": "\"open\""
+      },
+      {
+        "gtk": true,
+        "ret": "\"stay\""
+      }
+    ],
+    "iceFlush": [
+      {
+        "held": 0,
+        "pc": false,
+        "ret": "false"
+      },
+      {
+        "held": 1,
+        "pc": false,
+        "ret": "false"
+      },
+      {
+        "held": 64,
+        "pc": false,
+        "ret": "false"
+      },
+      {
+        "held": 0,
+        "pc": true,
+        "ret": "false"
+      },
+      {
+        "held": 1,
+        "pc": true,
+        "ret": "true"
+      },
+      {
+        "held": 64,
+        "pc": true,
+        "ret": "true"
+      }
+    ],
+    "iceOwn": [
+      {
+        "caller": false,
+        "offer": false,
+        "ret": "\"send\""
+      },
+      {
+        "caller": false,
+        "offer": true,
+        "ret": "\"send\""
+      },
+      {
+        "caller": true,
+        "offer": false,
+        "ret": "\"hold\""
+      },
+      {
+        "caller": true,
+        "offer": true,
+        "ret": "\"send\""
+      }
+    ],
+    "iceTheirs": [
+      {
+        "pc": false,
+        "remote": false,
+        "ret": "\"hold\""
+      },
+      {
+        "pc": false,
+        "remote": true,
+        "ret": "\"hold\""
+      },
+      {
+        "pc": true,
+        "remote": false,
+        "ret": "\"hold\""
+      },
+      {
+        "pc": true,
+        "remote": true,
+        "ret": "\"add\""
+      }
+    ],
+    "live": [
+      {
+        "ret": "false",
+        "state": "idle"
+      },
+      {
+        "ret": "true",
+        "state": "ringing"
+      },
+      {
+        "ret": "true",
+        "state": "incoming"
+      },
+      {
+        "ret": "true",
+        "state": "connecting"
+      },
+      {
+        "ret": "true",
+        "state": "active"
+      },
+      {
+        "ret": "false",
+        "state": "ended"
+      },
+      {
+        "ret": "true",
+        "state": "reconnecting"
+      }
+    ],
+    "note": [
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "idle",
+        "what": "ring"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "idle",
+        "what": "ring"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "ringing",
+        "what": "ring"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "ringing",
+        "what": "ring"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "incoming",
+        "what": "ring"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "incoming",
+        "what": "ring"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "connecting",
+        "what": "ring"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "connecting",
+        "what": "ring"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "active",
+        "what": "ring"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "active",
+        "what": "ring"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "ended",
+        "what": "ring"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "ended",
+        "what": "ring"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "reconnecting",
+        "what": "ring"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "reconnecting",
+        "what": "ring"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "idle",
+        "what": "connect"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "idle",
+        "what": "connect"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "ringing",
+        "what": "connect"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "ringing",
+        "what": "connect"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "incoming",
+        "what": "connect"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "incoming",
+        "what": "connect"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "connecting",
+        "what": "connect"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "connecting",
+        "what": "connect"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "active",
+        "what": "connect"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "active",
+        "what": "connect"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "ended",
+        "what": "connect"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "ended",
+        "what": "connect"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "reconnecting",
+        "what": "connect"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "reconnecting",
+        "what": "connect"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "idle",
+        "what": "restartOffer"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "idle",
+        "what": "restartOffer"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "ringing",
+        "what": "restartOffer"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "ringing",
+        "what": "restartOffer"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "incoming",
+        "what": "restartOffer"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "incoming",
+        "what": "restartOffer"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "connecting",
+        "what": "restartOffer"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "connecting",
+        "what": "restartOffer"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "active",
+        "what": "restartOffer"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "active",
+        "what": "restartOffer"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "ended",
+        "what": "restartOffer"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "ended",
+        "what": "restartOffer"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "reconnecting",
+        "what": "restartOffer"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "reconnecting",
+        "what": "restartOffer"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "idle",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "idle",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "ringing",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "ringing",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "incoming",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "incoming",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "connecting",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "connecting",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "active",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "active",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "ended",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "ended",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "reconnecting",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "reconnecting",
+        "what": "hangupHeard"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "idle",
+        "what": "hangupSent"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "idle",
+        "what": "hangupSent"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "ringing",
+        "what": "hangupSent"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "ringing",
+        "what": "hangupSent"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "incoming",
+        "what": "hangupSent"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "incoming",
+        "what": "hangupSent"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "connecting",
+        "what": "hangupSent"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "connecting",
+        "what": "hangupSent"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "active",
+        "what": "hangupSent"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "active",
+        "what": "hangupSent"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "ended",
+        "what": "hangupSent"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "ended",
+        "what": "hangupSent"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "reconnecting",
+        "what": "hangupSent"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "reconnecting",
+        "what": "hangupSent"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "idle",
+        "what": "reject"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "idle",
+        "what": "reject"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "ringing",
+        "what": "reject"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "ringing",
+        "what": "reject"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "incoming",
+        "what": "reject"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "true",
+        "state": "incoming",
+        "what": "reject"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "connecting",
+        "what": "reject"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "connecting",
+        "what": "reject"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "active",
+        "what": "reject"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "active",
+        "what": "reject"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "ended",
+        "what": "reject"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "ended",
+        "what": "reject"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "reconnecting",
+        "what": "reject"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "reconnecting",
+        "what": "reject"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "idle",
+        "what": "dropped"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "idle",
+        "what": "dropped"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "ringing",
+        "what": "dropped"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "ringing",
+        "what": "dropped"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "incoming",
+        "what": "dropped"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "incoming",
+        "what": "dropped"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "connecting",
+        "what": "dropped"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "connecting",
+        "what": "dropped"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "active",
+        "what": "dropped"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "active",
+        "what": "dropped"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "ended",
+        "what": "dropped"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "ended",
+        "what": "dropped"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "true",
+        "state": "reconnecting",
+        "what": "dropped"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "reconnecting",
+        "what": "dropped"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "idle",
+        "what": "other"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "idle",
+        "what": "other"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "ringing",
+        "what": "other"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "ringing",
+        "what": "other"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "incoming",
+        "what": "other"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "incoming",
+        "what": "other"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "connecting",
+        "what": "other"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "connecting",
+        "what": "other"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "active",
+        "what": "other"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "active",
+        "what": "other"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "ended",
+        "what": "other"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "ended",
+        "what": "other"
+      },
+      {
+        "pc": true,
+        "reconnecting": false,
+        "restart": false,
+        "ret": "false",
+        "state": "reconnecting",
+        "what": "other"
+      },
+      {
+        "pc": false,
+        "reconnecting": true,
+        "restart": true,
+        "ret": "false",
+        "state": "reconnecting",
+        "what": "other"
+      }
+    ],
+    "startGo": [
+      {
+        "ret": "true",
+        "state": "idle"
+      },
+      {
+        "ret": "false",
+        "state": "ringing"
+      },
+      {
+        "ret": "false",
+        "state": "incoming"
+      },
+      {
+        "ret": "false",
+        "state": "connecting"
+      },
+      {
+        "ret": "false",
+        "state": "active"
+      },
+      {
+        "ret": "false",
+        "state": "ended"
+      },
+      {
+        "ret": "false",
+        "state": "reconnecting"
+      }
+    ]
+  },
+  "note": "the line states and incoming tracks (4932t): each step one scenario, after each operation the calls made and the streams; and the call's own gates (5984h).",
   "steps": [
     {
       "name": "every connection state",

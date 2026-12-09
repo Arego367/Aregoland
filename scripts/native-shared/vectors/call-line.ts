@@ -40,6 +40,8 @@ export async function build() {
       logCallDiag: () => {},
       tallyCandidate: () => false,
       queryCard: core.queryCard, CoreCard: core.CoreCard,
+      // 5984h: the call's own gates, as the manager imports them.
+      ...(await import('../../../src/app/lib/call-care')),
     };
     for (const h of ['queueAsk', 'lineAsk']) {
       const c = cut(FILE, h);
@@ -110,7 +112,24 @@ export async function build() {
     await add('a stale screen end', {}, [['track', 'a1', 'audio', 's1'], ['track', 'v2', 'video', 's2'], ['track', 'v3', 'video', 's3'], ['ended', 'v2'], ['ended', 'v3']]);
     await add('an empty stream id', {}, [['track', 'a1', 'audio', ''], ['track', 'v1', 'video', 's1']]);
 
-    return { note: 'the line states and incoming tracks (4932t): each step one scenario, after each operation the calls made and the streams.', steps };
+    // 5984h: the call's own gates (`call-care.ts`) over every combination of their facts.
+    const cc = await import('../../../src/app/lib/call-care');
+    const B = [false, true];
+    const STATES = ['idle', 'ringing', 'incoming', 'connecting', 'active', 'ended', 'reconnecting'];
+    const care: Record<string, Array<Record<string, unknown>>> = { live: [], iceOwn: [], iceTheirs: [], iceFlush: [], directPin: [], startGo: [], acceptWait: [], acceptGo: [], note: [] };
+    for (const state of STATES) care.live.push({ state, ret: J(cc.callLive(state)) });
+    for (const caller of B) for (const offer of B) care.iceOwn.push({ caller, offer, ret: J(cc.iceOwn({ caller, offer })) });
+    for (const pc of B) for (const remote of B) care.iceTheirs.push({ pc, remote, ret: J(cc.iceTheirs({ pc, remote })) });
+    for (const pc of B) for (const held of [0, 1, 64]) care.iceFlush.push({ pc, held, ret: J(cc.iceFlush({ pc, held })) });
+    for (const gtk of B) care.directPin.push({ gtk, ret: J(cc.directPin({ gtk })) });
+    for (const state of STATES) care.startGo.push({ state, ret: J(cc.startGo(state)) });
+    for (const state of STATES) for (const pc of B) for (const ready of B) care.acceptWait.push({ state, pc, ready, ret: J(cc.acceptWait({ state, pc, ready })) });
+    for (const state of STATES) for (const pc of B) care.acceptGo.push({ state, pc, ret: J(cc.acceptGo({ state, pc })) });
+    for (const what of ['ring', 'connect', 'restartOffer', 'hangupHeard', 'hangupSent', 'reject', 'dropped', 'other']) for (const state of STATES) for (const flag of B) {
+      const facts = { what, state, restart: flag, pc: !flag, reconnecting: flag };
+      care.note.push({ ...facts, ret: J(cc.callNote(facts)) });
+    }
+    return { note: 'the line states and incoming tracks (4932t): each step one scenario, after each operation the calls made and the streams; and the call\'s own gates (5984h).', steps, care };
   } finally {
     env.restore();
   }
@@ -123,5 +142,9 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   any('a screen arrived', steps.some((s) => (s.trace ?? '').includes('"screen":["v2"]')));
   any('the line lifted the call', steps.some((s) => (s.trace ?? '').includes('"mediaConnected"')));
   if (steps.length < 12) problems.push(`call-line: only ${steps.length} steps`);
+  const care = (doc as { care?: Record<string, Array<{ ret: string }>> }).care;
+  for (const k of ['live', 'iceOwn', 'iceTheirs', 'iceFlush', 'directPin', 'startGo', 'acceptWait', 'acceptGo', 'note']) {
+    if (new Set((care?.[k] ?? []).map((r) => r.ret)).size !== 2) problems.push(`call-line: the ${k} grid does not answer both ways`);
+  }
   return problems;
 }

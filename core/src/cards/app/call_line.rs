@@ -16,6 +16,18 @@
 //!   other side's main one (its camera comes on it too); a video track on
 //!   another stream is its screen share, kept out of the call's stream.
 //!
+//! * **the call's own gates** (5984h, `src/app/lib/call-care.ts`): a call
+//!   runs while neither idle nor ended (`live`); the caller's own candidate
+//!   before its offer waits and goes right behind it (`iceOwn`, 5950); the
+//!   other side's is held while the connection or its remote description is
+//!   missing (`iceTheirs`, 538) and the held ones go once a connection
+//!   stands (`iceFlush`); on WebKitGTK a relay-only line stays on the relay,
+//!   `setConfiguration` would rebuild it (`directPin`, 5479); a call starts
+//!   only from idle (`startGo`); an accept before the connection waits for
+//!   it and goes only on an incoming call with one (`acceptWait`,
+//!   `acceptGo`); and on which states each of the call's notes is written
+//!   (`note`).
+//!
 //! The peer connection, the streams and the events stay on the web.
 
 use serde_json::{json, Value};
@@ -37,6 +49,38 @@ pub fn secured(conn: Option<&Jv>, ice: Option<&Jv>) -> bool {
     match conn {
         Some(Jv::Str(_)) => is(conn, "connected"),
         _ => is(ice, "connected") || is(ice, "completed"),
+    }
+}
+
+/// Neither idle nor ended.
+fn live(state: Option<&Jv>) -> bool {
+    !is(state, "idle") && !is(state, "ended")
+}
+
+fn flag(a: &Jv, k: &str) -> bool {
+    a.get(k).is_some_and(Jv::truthy)
+}
+
+/// On which states each of the call's notes is written.
+fn note(a: &Jv) -> bool {
+    let state = a.get("state");
+    let what = a.get("what");
+    if is(what, "ring") {
+        is(state, "ringing") || is(state, "incoming")
+    } else if is(what, "connect") {
+        is(state, "connecting")
+    } else if is(what, "restartOffer") {
+        flag(a, "restart") && !(flag(a, "pc") && (is(state, "active") || is(state, "connecting")))
+    } else if is(what, "hangupHeard") {
+        !is(state, "idle")
+    } else if is(what, "hangupSent") {
+        live(state)
+    } else if is(what, "reject") {
+        is(state, "incoming")
+    } else if is(what, "dropped") {
+        live(state) && !flag(a, "reconnecting")
+    } else {
+        false
     }
 }
 
@@ -80,6 +124,16 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
                 && !stream.zip(main.as_ref()).is_some_and(|(s, m)| s.strict_eq(m));
             json!({ "main": main.map_or(Value::Null, |m| m.to_value()), "screen": screen })
         }
+        // 5984h: the call's own gates.
+        "live" => json!(live(a.get("state"))),
+        "iceOwn" => json!(if flag(&a, "caller") && !flag(&a, "offer") { "hold" } else { "send" }),
+        "iceTheirs" => json!(if !flag(&a, "pc") || !flag(&a, "remote") { "hold" } else { "add" }),
+        "iceFlush" => json!(flag(&a, "pc") && matches!(a.get("held"), Some(Jv::Num(n)) if *n > 0.0)),
+        "directPin" => json!(if flag(&a, "gtk") { "stay" } else { "open" }),
+        "startGo" => json!(is(a.get("state"), "idle")),
+        "acceptWait" => json!(is(a.get("state"), "incoming") && !flag(&a, "pc") && flag(&a, "ready")),
+        "acceptGo" => json!(is(a.get("state"), "incoming") && flag(&a, "pc")),
+        "note" => json!(note(&a)),
         other => return Err(bad(format!("no question `{other}`"))),
     })
 }

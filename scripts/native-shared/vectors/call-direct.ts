@@ -50,6 +50,8 @@ export async function build() {
       readStats: async () => { log.push(['readStats']); const k = statsNow(); return k === 'none' ? null : new Map([['k', { kind: k }]]); },
       selectedRoute: (m: Map<string, { kind: string }>) => { const k = m.get('k')!.kind; return k === 'empty' ? null : route(k as 'relay' | 'direct'); },
       queryCard: core.queryCard, CoreCard: core.CoreCard,
+      // 5984h: the call's own gates, as the manager imports them.
+      ...(await import('../../../src/app/lib/call-care')),
     };
     let readCount = 0;
     const statsNow = () => (readCount++ === 0 ? c.stats ?? 'relay' : c.statsAfter ?? 'direct');

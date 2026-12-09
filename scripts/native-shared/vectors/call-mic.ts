@@ -43,6 +43,8 @@ export async function build() {
       MIC_MUTE_GRACE_MS: 1_500, MIC_AGAIN_MAX: 3,
       logCallDiag: (a: string, b?: string) => log.push(['trail', a, b ?? null]),
       queryCard: core.queryCard, CoreCard: core.CoreCard,
+      // 5984h: the call's own gates, as the manager imports them.
+      ...(await import('../../../src/app/lib/call-care')),
     };
     const ask = cut(FILE, 'micAsk');
     if (ask.node) scope.micAsk = drive(ask.text, scope, { strict: true, name: FILE }).value;

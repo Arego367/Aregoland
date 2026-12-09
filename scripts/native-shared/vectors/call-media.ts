@@ -50,6 +50,8 @@ export async function build() {
       setTimeout: (_f: () => void, ms: number) => { calls.push(['timer', ms]); return 0; },
       CallManager: { CAMERA_REOFFER_MAX: 3 },
       queryCard: core.queryCard, CoreCard: core.CoreCard,
+      // 5984h: the call's own gates, as the manager imports them.
+      ...(await import('../../../src/app/lib/call-care')),
     };
     const ask = cut(FILE, 'mediaAsk');
     if (ask.node) scope.mediaAsk = drive(ask.text, scope, { strict: true, name: FILE }).value;

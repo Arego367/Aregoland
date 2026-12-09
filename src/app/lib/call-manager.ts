@@ -55,6 +55,7 @@ import { holdIce } from '@/app/lib/core/ice-hold-core';
 import { callStart, loadRelayStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 import { CoreCard, queryCard } from '@/app/lib/core/app-core';
 import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
+import { acceptGo, acceptWait, callNote, directPin, iceFlush, iceOwn, iceTheirs, startGo } from '@/app/lib/call-care';
 
 /*
  * 4932q: the in-call media changes are the core's (card App part `callmedia`,
@@ -685,8 +686,7 @@ export class CallManager {
       // callee's decline that queued meanwhile — the decline goes first.
       this.timers.set(timer, armHeldAwareTimer(ms, (lateMs) => {
         this.timers.delete(timer);
-        const s = this.getState();
-        if (s === 'ringing' || s === 'incoming') {
+        if (callNote({ what: 'ring', state: this.getState() })) {
           console.log('[CallManager] Ring-Timeout (30s) — Anruf beenden');
           logCallDiag(`Ring-Timeout (30s, nicht angenommen${lateText(lateMs)}) — beenden`);
         }
@@ -698,7 +698,7 @@ export class CallManager {
     }
     const handle = setTimeout(() => {
       this.timers.delete(timer);
-      if (timer === 'connect' && this.getState() === 'connecting') {
+      if (timer === 'connect' && callNote({ what: 'connect', state: this.getState() })) {
         console.log('[CallManager] Verbindungsaufbau-Timeout — Anruf beenden');
         logCallDiag('Verbindungsaufbau-Timeout (30s) — beenden', 'ICE/DTLS kam nie auf connected');
       }
@@ -752,7 +752,7 @@ export class CallManager {
    *                     seinen eigenen (Cleanup stoppt ihn wie gewohnt).
    */
   async startCall(type: CallType, send: SendSignalFn, preAcquired?: { stream: MediaStream; cameraUnavailable: boolean }): Promise<void> {
-    if (this.getState() !== 'idle') {
+    if (!startGo(this.getState())) {
       console.warn('[CallManager] startCall ignoriert — State:', this.getState());
       // 739ae: Einen mitgegebenen geteilten Stream nicht verwaisen lassen — sonst
       // hielte der nie übernommene Klon Mikrofon/Kamera dauerhaft offen.
@@ -867,11 +867,11 @@ export class CallManager {
     if (signal.action !== 'ice') {
       logCallDiag('Signal empfangen', `${signal.action} type=${signal.callType ?? '?'} state=${state}`);
     }
-    if (signal.action === 'offer' && signal.restart && !(this.pc && (state === 'active' || state === 'connecting'))) {
+    if (signal.action === 'offer' && callNote({ what: 'restartOffer', state, restart: !!signal.restart, pc: !!this.pc })) {
       console.log('[CallManager] ICE-Neustart-Offer ohne laufenden Anruf — Auflegen gemeldet, State:', state);
       logCallDiag('ICE-Neustart-Offer ohne laufenden Anruf', `state=${state} → hangup an Anrufer`);
     }
-    if (signal.action === 'hangup' && state !== 'idle') {
+    if (signal.action === 'hangup' && callNote({ what: 'hangupHeard', state })) {
       console.log('[CallManager] Hangup empfangen');
       logCallDiag('Hangup von Gegenseite empfangen');
     }
@@ -947,13 +947,13 @@ export class CallManager {
     // 'incoming' (und damit der Annehmen-Knopf) steht früher als die fertige
     // Verbindung (s. pcReady). Auf den Aufbau warten, statt den Tastendruck
     // still zu verschlucken. Das Warten ist durch die Klingel-Frist begrenzt.
-    if (this.getState() === 'incoming' && !this.pc && this.pcReady) {
+    if (acceptWait({ state: this.getState(), pc: !!this.pc, ready: !!this.pcReady })) {
       logCallDiag('acceptCall wartet auf Verbindungsaufbau', 'PC noch nicht bereit');
       await this.pcReady;
     }
 
     const pc = this.pc;
-    if (this.getState() !== 'incoming' || !pc) {
+    if (!pc || !acceptGo({ state: this.getState(), pc: !!pc })) {
       console.warn('[CallManager] acceptCall ignoriert — State:', this.getState(), 'PC:', !!pc);
       logCallDiag('acceptCall IGNORIERT', `state=${this.getState()} pc=${!!pc}`);
       return;
@@ -1061,7 +1061,8 @@ export class CallManager {
     // aber die Remote-Description steht erst mit der Answer; die davor getrickelten
     // ICE-Kandidaten der Gegenseite würden sonst werfen und verloren gehen.
     // 5410: at most 64 held (the core's `iceHold`); a further one pushes out the oldest.
-    if (!this.pc || !this.pc.remoteDescription) {
+    // 5984h: hold or add is the core's (`iceTheirs`).
+    if (!this.pc || iceTheirs({ pc: !!this.pc, remote: !!this.pc.remoteDescription }) === 'hold') {
       holdIce(this.pendingIceCandidates, signal.candidate);
       return;
     }
@@ -1076,7 +1077,7 @@ export class CallManager {
   /** 538: Gepufferte ICE-Kandidaten nachschieben, sobald die Remote-Description
    *  steht (Offer- wie Answer-Seite). */
   private async flushPendingIce(): Promise<void> {
-    if (!this.pc || !this.pendingIceCandidates.length) return;
+    if (!this.pc || !iceFlush({ pc: !!this.pc, held: this.pendingIceCandidates.length })) return;
     const queued = this.pendingIceCandidates;
     this.pendingIceCandidates = [];
     for (const candidate of queued) {
@@ -1091,13 +1092,13 @@ export class CallManager {
   /** Anruf beenden (von lokaler Seite). Sendet hangup-Signal. */
   hangup(): void {
     const s = this.getState();
-    if (s !== 'idle' && s !== 'ended') console.log('[CallManager] hangup — sende Signal');
+    if (callNote({ what: 'hangupSent', state: s })) console.log('[CallManager] hangup — sende Signal');
     this.act({ e: 'hangup' });
   }
 
   /** Eingehenden Anruf ablehnen. Sendet hangup-Signal mit `reason: 'rejected'` (3483, call-decline.ts). */
   reject(): void {
-    if (this.getState() === 'incoming') console.log('[CallManager] reject');
+    if (callNote({ what: 'reject', state: this.getState() })) console.log('[CallManager] reject');
     this.act({ e: 'reject' });
   }
 
@@ -1191,8 +1192,11 @@ export class CallManager {
     const newTrack = await this.media.switchCamera();
     if (!newTrack || !this.pc) return;
 
-    // Track auf dem RTCPeerConnection ersetzen (kein Renegotiation noetig)
-    const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+    // Track auf dem RTCPeerConnection ersetzen (kein Renegotiation noetig).
+    // 5984h: on the camera's own line as the core picks it (`cameraTx`) — the
+    // first video sender could be the own screen share's.
+    const camera = this.cameraTransceiver(this.pc)?.sender;
+    const sender = camera?.track?.kind === 'video' ? camera : undefined;
     if (sender) {
       await sender.replaceTrack(newTrack);
       console.log('[CallManager] Kamera-Track ersetzt:', newTrack.label);
@@ -1362,7 +1366,7 @@ export class CallManager {
         if (keep === 'ringing') this.ringingIce.push(iceSignal);
         else if (keep === 'answer') this.answerIce.push(iceSignal);
         // 5950: never before the own offer — the callee would drop it for good.
-        if (this.machine.read().isCaller && !this.offerSignal) holdIce(this.iceBeforeOffer, iceSignal);
+        if (iceOwn({ caller: this.machine.read().isCaller, offer: !!this.offerSignal }) === 'hold') holdIce(this.iceBeforeOffer, iceSignal);
         else this.enqueueSignal(iceSignal);
       }
     };
@@ -1377,7 +1381,7 @@ export class CallManager {
       logCallDiag('Verbindung (connectionState)', s);
       const step = lineAsk<{ event: 'mediaConnected' | 'mediaFailed' | 'mediaDisconnected' | null; lookDirect: boolean }>('conn', { conn: s });
       if (step.event === 'mediaDisconnected') {
-        if (this.getState() !== 'idle' && this.getState() !== 'ended' && !this.timers.has('reconnect')) {
+        if (callNote({ what: 'dropped', state: this.getState(), reconnecting: this.timers.has('reconnect') })) {
           console.log('[CallManager] Verbindung unterbrochen — Reconnect-Frist läuft');
         }
         this.act({ e: 'mediaDisconnected', now: Date.now() });
@@ -1500,7 +1504,7 @@ export class CallManager {
     // test app's own WebKitGTK 2.52.6, the connected line's audio stats began
     // again at 0 and not one byte followed. The line keeps its configuration
     // and stays on the relay; as caller it then makes no restart (afterOpen).
-    if (this.gtkEnd) {
+    if (directPin({ gtk: this.gtkEnd }) === 'stay') {
       logCallDiag('Direktweg bleibt beim Relay', `WebKitGTK baut die Leitung beim Umstellen neu${this.peerTag}`);
       return false;
     }

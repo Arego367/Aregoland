@@ -42,6 +42,8 @@ export async function build() {
       tallyCandidate: () => false,
       lineSecured: () => false,
       queryCard: core.queryCard, CoreCard: core.CoreCard,
+      // 5984h: the call's own gates, as the manager imports them.
+      ...(await import('../../../src/app/lib/call-care')),
     };
     const ask = cut(FILE, 'queueAsk');
     if (ask.node) scope.queueAsk = drive(ask.text, scope, { strict: true, name: FILE }).value;
