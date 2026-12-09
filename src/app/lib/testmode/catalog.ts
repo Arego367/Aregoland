@@ -11917,12 +11917,24 @@ async function closeTestHouseTidy(identity: UserIdentity, space: Space): Promise
  *    (`maintainNodeGrants`, forced) and must stand granted at the server,
  *    named as reader in the house, with a house line address, and online;
  *    missing → red naming the pairing recipe (card 6.73);
- *  - `members`, `line`: every role a member, each device's line to the node —
- *    built in the next pieces (5794e–g).
+ *  - `members` (5794e): on the founder every adult role not yet a member
+ *    gets a fresh invite code over the partner half (`[Testlauf-Haus]`,
+ *    house-partner.ts `joinOnInvite`), joins through its app and is taken in
+ *    by the founder (`approveWhenAsked`); who is still missing is named in the
+ *    red and the diagnosis. On an adult role the step shows whether this
+ *    device stands in the Testhaus' roster (skipped with its reason when
+ *    not yet — the founder takes it in on its own run). kind and kind2 join
+ *    by the child path (5794f);
+ *  - `line`: each device's line to the node — 5794g.
  */
 export const TESTHAUS_FOUNDER_ROLE = 'chrome-laptop';
 export const TESTHAUS_NAME = 'Testhaus';
 const TESTHAUS_LEVELS: SpaceFskLevel[] = [6, 12, 16, 18];
+/** 5794e: the child roles — they come in by the child path (5794f), not by an adult's invite. */
+const TESTHAUS_CHILD_ROLES: ReadonlySet<string> = new Set(['kind', 'kind2']);
+/** How long the founder waits for a partner's join request, and then for the house to stand there. */
+const TESTHAUS_ASK_WAIT_MS = 150_000;
+const TESTHAUS_ARRIVE_WAIT_MS = 120_000;
 
 /** The founder's standing test house on this device (the oldest when there are more), or null. */
 export function standingTesthaus(founderId: string): Space | null {
@@ -11935,15 +11947,59 @@ function testhausDiag(what: string, spaceId?: string): void {
   logDiag('connection', `testhaus:${what}`, spaceId ? `house=${shortId(spaceId)}` : undefined);
 }
 
+/** 5794e: `deviceId` stands in the house's roster on this device. */
+function testhausHas(spaceId: string, deviceId: string): boolean {
+  return (loadSpaces().find((s) => s.id === spaceId)?.members ?? []).some((m) => memberHasDevice(m, deviceId));
+}
+
+/**
+ * 5794e: the founder takes one adult partner in — a fresh code over the
+ * partner half, the partner's join request approved as the request toast does,
+ * then its receipt that the house stands there with it in the roster.
+ */
+async function testhausTakeIn(identity: UserIdentity, house: Space, p: Partner, signal: AbortSignal): Promise<void> {
+  const now = loadSpaces().find((s) => s.id === house.id) ?? house;
+  const r = await issueHouseInvite(identity, now, 'guest', new Date(Date.now() + 60 * 60_000).toISOString());
+  if (!r.ok) throw new Error(`kein Einladungscode (${r.error})`);
+  if (r.qrOnly) throw new Error('das Testhaus bekam den Vor-Ort-QR statt des Kurzcodes');
+  const nonce = newNonce();
+  await sendText(p.deviceId, houseInviteText(nonce, r.code));
+  await approveWhenAsked(identity, house.id, p.deviceId, TESTHAUS_ASK_WAIT_MS, signal, p.role, () => partnerSaid(p.deviceId, nonce));
+  try {
+    await waitFor(() => hasReceipt(p.deviceId, nonce) || partnerSaid(p.deviceId, nonce) !== null,
+      CHAT_EVENTS, TESTHAUS_ARRIVE_WAIT_MS, signal, 'das Haus kam nicht an');
+  } catch (err) {
+    if (signal.aborted) throw err;
+    throw new Error(`das Haus kam dort nicht an (${TESTHAUS_ARRIVE_WAIT_MS / 1000} s gewartet)`);
+  }
+  if (!hasReceipt(p.deviceId, nonce)) throw new Error(partnerSaid(p.deviceId, nonce) ?? 'keine Quittung');
+}
+
 const houseTesthaus = scenarioOf({
   id: 'house.testhaus',
-  timeoutMs: 120_000,
+  // 5794e: the founder may take several adults in at once (each up to 150 s + 120 s).
+  timeoutMs: 360_000,
   async run(ctx) {
+    const { identity } = getTestBridge();
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
-      for (const step of ['house', 'level', 'node', 'members', 'line']) ctx.skip(step, 'the member side comes with 5794e');
+      for (const step of ['house', 'level', 'node']) ctx.skip(step, `the founder (${TESTHAUS_FOUNDER_ROLE}) keeps them`);
+      ctx.skip('line', 'the lines are read from 5794g on');
+      if (TESTHAUS_CHILD_ROLES.has(ctx.role)) {
+        ctx.skip('members', 'the children join by the child path from 5794f on');
+        return;
+      }
+      const founder = (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
+      const sp = founder ? standingTesthaus(founder.deviceId) : null;
+      if (!sp || !testhausHas(sp.id, identity.deviceId)) {
+        testhausDiag('not-member', sp?.id);
+        ctx.skip('members', `not yet a member — ${TESTHAUS_FOUNDER_ROLE} takes this device in on its own run`);
+        return;
+      }
+      await ctx.step('members', async () => {
+        testhausDiag('member', sp.id);
+      });
       return;
     }
-    const { identity } = getTestBridge();
     let founded = 0;
     let levelSet = 0;
     const house = await ctx.step('house', async () => {
@@ -12013,9 +12069,30 @@ const houseTesthaus = scenarioOf({
         throw new Error(`der Testknoten (${shortId(node.id)}): ${missing.join(', ')}`);
       }
     });
-    ctx.skip('members', 'the roles join from 5794e on');
+    let joined = 0;
+    await ctx.step('members', async () => {
+      const adults = (await partners()).filter((p) => p.role !== TESTHAUS_FOUNDER_ROLE && !TESTHAUS_CHILD_ROLES.has(p.role) && !isScriptRole(p.role));
+      const missing = adults.filter((p) => !testhausHas(house.id, p.deviceId));
+      if (!missing.length) return;
+      const failed = missing.filter((p) => !isContact(p.deviceId)).map((p) => `${p.role}: kein Kontakt des Gründers`);
+      const asked = missing.filter((p) => isContact(p.deviceId));
+      const results = await Promise.allSettled(asked.map((p) => testhausTakeIn(identity, house, p, ctx.signal)));
+      results.forEach((r, i) => {
+        const role = asked[i].role;
+        if (r.status === 'fulfilled') {
+          joined++;
+          testhausDiag(`member-joined:${role}`, house.id);
+        } else {
+          failed.push(`${role}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
+        }
+      });
+      if (failed.length) {
+        testhausDiag(`members-missing:${failed.map((f) => f.split(':')[0]).join(',')}`, house.id);
+        throw new Error(`nicht im Testhaus: ${failed.join('; ')}`);
+      }
+    });
     ctx.skip('line', 'the lines are read from 5794g on');
-    ctx.figures?.({ founded, levelSet, granted });
+    ctx.figures?.({ founded, levelSet, granted, joined });
   },
 });
 
