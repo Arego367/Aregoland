@@ -8074,29 +8074,45 @@ const aboutCard = scenarioOf({
       const noop = () => {};
       const css = 'position:fixed;left:-10000px;top:0;width:390px;height:844px;visibility:hidden';
       const shared = JSON.stringify({ [who]: { firstName: 'Karin', displayName: 'Karin Test', nickname: 'Kari', phone: '0176 1111111', email: 'b@example.com', address, updatedAt: new Date().toISOString() } });
-      const open = (own: string) => {
+      /**
+       * The card reads the contact's shared profile in an effect, which lands a
+       * tick after the render — so the made-up store stays in place across
+       * awaited ticks until the card shows the contact's values (6159: read at
+       * once, it showed the page name and empty fields), and only then is it
+       * read and the store given back.
+       */
+      const open = async (own: string) => {
         const updates: { phone?: string }[] = [];
         const { host, root, done } = probeRoot(ctx.signal, css);
+        const keys: [LocalKey, string][] = [[SHARED_PROFILES_KEY, shared]];
+        const before = keys.map(([k]) => readLocal(k));
         try {
-          return over([[SHARED_PROFILES_KEY, shared]], () => {
-            const el = () => createElement(ContactDetailModal, { contact: { id: who, name: 'Karin Test', type: 'individual' as const, categories: [], avatar: '', phone: own }, inFrame: true, onClose: noop, onUpdateContact: (c: { phone?: string }) => updates.push(c), onOpenProfile: noop, onOpenQRCode: noop, onOpenSettings: noop });
+          for (const [k, v] of keys) writeLocal(k, v);
+          const el = () => createElement(ContactDetailModal, { contact: { id: who, name: 'Karin Test', type: 'individual' as const, categories: [], avatar: '', phone: own }, inFrame: true, onClose: noop, onUpdateContact: (c: { phone?: string }) => updates.push(c), onOpenProfile: noop, onOpenQRCode: noop, onOpenSettings: noop });
+          flushSync(() => root.render(el()));
+          const inputs = () => [...host.querySelectorAll<HTMLInputElement>('input')].map((i) => i.value);
+          for (let i = 0; i < 40 && !inputs().includes('b@example.com'); i++) {
+            await new Promise((r) => setTimeout(r, 25));
             flushSync(() => root.render(el()));
-            flushSync(() => root.render(el()));
-            const text = host.textContent ?? '';
-            const values = [...host.querySelectorAll<HTMLInputElement>('input')].map((i) => i.value);
-            const reset = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.textContent ?? '').trim() === i18n.t('contactDetail.resetField'));
-            if (reset) flushSync(() => reset.click());
-            return { text, values, reset: !!reset, updates };
-          });
-        } finally { done(); }
+          }
+          const text = host.textContent ?? '';
+          const title = [...host.querySelectorAll('h3')].map((h) => (h.textContent ?? '').trim());
+          const values = inputs();
+          const reset = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.textContent ?? '').trim() === i18n.t('contactDetail.resetField'));
+          if (reset) flushSync(() => reset.click());
+          return { text, title, values, reset: !!reset, updates };
+        } finally {
+          keys.forEach(([k], i) => { const b = before[i]; if (b === null) dropLocal(k); else writeLocal(k, b); });
+          done();
+        }
       };
-      const plain = open('');
-      if (!plain.text.includes(i18n.t('contactDetail.aboutTitle', { name: 'Karin' }))) throw new Error('the card is not called „Über Karin"');
+      const plain = await open('');
+      if (!plain.title.includes(i18n.t('contactDetail.aboutTitle', { name: 'Karin' }))) throw new Error(`the card is called „${plain.title.join(' / ')}", not „Über Karin"`);
       if (!plain.text.includes(i18n.t('contactDetail.aboutIntro', { name: 'Karin' }))) throw new Error('the sentence at the top of the card is missing');
       if (plain.text.includes(i18n.t('contactDetail.onlyForYou'))) throw new Error('the badge „nur für dich" is still in the card');
       for (const v of ['Kari', '0176 1111111', 'b@example.com', address]) if (!plain.values.includes(v)) throw new Error(`the card does not show the contact's „${v}"`);
       if (plain.text.includes(i18n.t('contactDetail.changedByYou')) || plain.reset) throw new Error('a field nobody changed is marked „von dir geändert"');
-      const mine = open('030 2222222');
+      const mine = await open('030 2222222');
       if (!mine.values.includes('030 2222222') || mine.values.includes('0176 1111111')) throw new Error('my own phone entry does not win over the contact\'s');
       if (!mine.text.includes(i18n.t('contactDetail.changedByYou')) || !mine.reset) throw new Error('my changed phone carries no „von dir geändert · Zurücksetzen"');
       if (mine.updates.at(-1)?.phone !== '') throw new Error('„Zurücksetzen" did not drop my own entry');
