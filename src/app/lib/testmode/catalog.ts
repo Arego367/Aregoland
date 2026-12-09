@@ -5435,7 +5435,8 @@ const nestCallRelay = scenarioOf({
         throw new Error('the probe is green against a TURN nobody answers');
       }
       if (!ourTurn) throw new Error('no TURN credentials of ours to probe against');
-      if (!(await relay.probeRelay(ourTurn))) throw new Error('the probe stays red against our own TURN');
+      const p = await relay.probeRelayDetail(ourTurn);
+      if (!p.ok) throw new Error(`the probe stays red against our own TURN (${relay.relayProbeText(p)})`);
     });
     await relay.refreshNestRelay();
     const state = relay.nestRelayState();

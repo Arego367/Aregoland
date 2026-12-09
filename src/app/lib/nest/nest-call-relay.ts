@@ -83,33 +83,63 @@ function noText(a: NestTurnAnswer): string {
   return 'Nest gibt Zugang';
 }
 
+/** What one relay-only probe saw (6134: a red probe says why). */
+export interface RelayProbe {
+  ok: boolean;
+  /** relay = a relay candidate came; ended = gathering ended without one; timeout; error. */
+  how: 'relay' | 'ended' | 'timeout' | 'error' | 'no-webrtc';
+  /** Milliseconds from the start until the answer. */
+  ms: number;
+  /** Candidate types seen before the answer (relay-only: normally none but relay). */
+  seen: string[];
+  /** The error text, for `error`. */
+  detail?: string;
+}
+
+/** One line for a trail or a scenario error. */
+export function relayProbeText(p: RelayProbe): string {
+  return `${p.how} after ${p.ms} ms, candidates: ${p.seen.length ? p.seen.join(',') : 'none'}${p.detail ? `, ${p.detail}` : ''}`;
+}
+
 /**
- * Relay-only gathering against the given TURN: true when a relay candidate
+ * Relay-only gathering against the given TURN: ok when a relay candidate
  * comes within `ms`. Every path closes the probe connection.
  */
-export async function probeRelay(server: RTCIceServer, ms = NEST_PROBE_MS): Promise<boolean> {
-  if (typeof RTCPeerConnection === 'undefined') return false;
+export async function probeRelayDetail(server: RTCIceServer, ms = NEST_PROBE_MS): Promise<RelayProbe> {
+  const t0 = Date.now();
+  const seen: string[] = [];
+  const out = (how: RelayProbe['how'], detail?: string): RelayProbe =>
+    ({ ok: how === 'relay', how, ms: Date.now() - t0, seen: [...seen], ...(detail ? { detail } : {}) });
+  if (typeof RTCPeerConnection === 'undefined') return out('no-webrtc');
   let pc: RTCPeerConnection;
   try {
     pc = new RTCPeerConnection({ iceServers: [server], iceTransportPolicy: 'relay' });
-  } catch { return false; }
+  } catch (e) { return out('error', e instanceof Error ? e.message : String(e)); }
   try {
-    const found = new Promise<boolean>((resolve) => {
-      const t = setTimeout(() => resolve(false), ms);
+    const found = new Promise<RelayProbe>((resolve) => {
+      const t = setTimeout(() => resolve(out('timeout')), ms);
       pc.onicecandidate = (e) => {
-        if (e.candidate && / typ relay/.test(e.candidate.candidate)) { clearTimeout(t); resolve(true); }
-        else if (!e.candidate) { clearTimeout(t); resolve(false); }
+        if (e.candidate) {
+          const typ = / typ (\w+)/.exec(e.candidate.candidate)?.[1] ?? '?';
+          seen.push(typ);
+          if (typ === 'relay') { clearTimeout(t); resolve(out('relay')); }
+        } else { clearTimeout(t); resolve(out('ended')); }
       };
     });
     pc.createDataChannel('nest-relay-probe');
     await pc.setLocalDescription(await pc.createOffer());
     return await found;
-  } catch {
-    return false;
+  } catch (e) {
+    return out('error', e instanceof Error ? e.message : String(e));
   } finally {
     pc.onicecandidate = null;
     try { pc.close(); } catch { /* closed already */ }
   }
+}
+
+/** probeRelayDetail as a yes/no. */
+export async function probeRelay(server: RTCIceServer, ms = NEST_PROBE_MS): Promise<boolean> {
+  return (await probeRelayDetail(server, ms)).ok;
 }
 
 /** Ask the own Nests in order and probe the first that gives credentials. */
@@ -126,8 +156,9 @@ async function runRefresh(): Promise<void> {
     const a = await transport.fetchNestTurn(e.url);
     if (a.kind !== 'ok') { why = noText(a); continue; }
     const server: RTCIceServer = { urls: a.urls, username: a.username, credential: a.credential };
-    if (!(await probeRelay(server))) {
-      why = 'Nest-Relay-Probe rot';
+    const probe = await probeRelayDetail(server);
+    if (!probe.ok) {
+      why = `Nest-Relay-Probe rot (${relayProbeText(probe)})`;
       continue;
     }
     const servers: RTCIceServer[] = [];
