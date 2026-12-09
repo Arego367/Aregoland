@@ -86,9 +86,6 @@ native/shared/generated/manual/
 core/target/
 core/cli/target/
 core/bindgen/target/
-# the C# bindings smoke builds beside its project (scripts/bindings-smoke.sh removes them)
-native/bindings-smoke/cs/bin/
-native/bindings-smoke/cs/obj/
 
 # Leftovers of `patch` (a mutant applied with an offset leaves a backup); never committed (4460by).
 *.orig

@@ -31,17 +31,12 @@
 #                      way past two core changes that both rebuilt one module
 #                      (4167): CC commits the zip's files onto the
 #                      candidate; a seat may ask for it too
-#             bindings the core's native bindings (3997, card 0.133): the
-#                      committed Kotlin/Swift/C# compared with what the core
-#                      generates, then the Kotlin smoke on the JVM with JNA and
-#                      the C# smoke on .NET against the core's library —
-#                      scripts/bindings-smoke.sh (compilers fetched once into
-#                      ~/.cache/aregoland-bindings by pinned hash); Swift runs
-#                      on the Mac (devices/bindings-swift.sh). Before the
-#                      check it packs the bindings this commit's core
-#                      generates as aregoland-core-bindings-<short>.zip,
-#                      published green or red (4476c): a seat without cargo
-#                      lays its files into native/shared/generated/bindings
+#             bindings the core's native bindings (3997, card 0.133): packs
+#                      the Kotlin/Swift/C# this commit's core generates as
+#                      aregoland-core-bindings-<short>.zip (4476c): a seat
+#                      without cargo lays its files into
+#                      native/shared/generated/bindings. No comparison and no
+#                      smokes since 6091 (Aras Q1449).
 #             android-test, windows-test, linux-test
 #                      the TEST APP of that shell (3653d, card 0.130): the same
 #                      source built with AREGOLAND_TEST_APP=1 under its own
@@ -130,14 +125,12 @@ web() {
 }
 
 kind_bindings() {
-	# 4476c — first the bindings as this commit's core generates them, packed
-	# and published green or red: a seat has no cargo, so this zip is how a
-	# change to core/src/ffi.rs gets its generated files.
+	# 4476c — the bindings as this commit's core generates them, packed and
+	# published: a seat has no cargo, so this zip is how a change to
+	# core/src/ffi.rs gets its generated files. The smokes went with 6091.
 	local zip="$OUT/.core-bindings.zip"
 	bash "$REPO_ROOT/scripts/core-bindings.sh" --pack "$zip" || return 1
-	ablegen bindings "$zip" "aregoland-core-bindings-$SHORT.zip" || return 1
-	# 3997 — the bindings' byte check, then the Kotlin and C# smokes.
-	bash "$REPO_ROOT/scripts/bindings-smoke.sh"
+	ablegen bindings "$zip" "aregoland-core-bindings-$SHORT.zip"
 }
 
 kind_wasm_write() {

@@ -12,5 +12,5 @@ file here differs from what the core generates. Do not edit by hand.
 | `cs/` | Windows (C#) | `aregoland_core.dll` beside the app (`DllImport`) |
 
 How a native app links the core, what it calls and what it must never do
-around it: card `0 App Module.md` 0.133. The smoke every language runs
-(`native/bindings-smoke/`) replays `native/shared/bindings/smoke.tsv`.
+around it: card `0 App Module.md` 0.133. The bindings smokes are gone
+since 6091 (Aras Q1449): checking is done on the test devices.

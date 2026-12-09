@@ -25,9 +25,8 @@
 # build profile or platform does not change them: the generators read the
 # interface UniFFI's macros wrote into it, not its code.
 #
-# `--check` is what scripts/bindings-smoke.sh runs before its smokes (seat
-# build kind `bindings`): a change to `core/src/ffi.rs` or `core/uniffi.toml`
-# without `--write` is red there.
+# `--check` compares the committed files with what the core generates (by
+# hand only since 6091; no build runs it).
 #
 # `--pack` is how a seat without cargo gets them (4476c): the seat build kind
 # `bindings` packs them before its check and publishes the zip
