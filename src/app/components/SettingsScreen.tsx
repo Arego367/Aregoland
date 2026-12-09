@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
-import type { DeleteAccountResult } from "@/app/auth/account-deletion";
 import { useTranslation } from "@/i18n/react";
 import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, LifeBuoy, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette, CookingPot } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
@@ -37,7 +36,6 @@ declare const __BUILD_DATE__: string;
 
 interface SettingsScreenProps {
   onBack: () => void;
-  onResetAccount?: () => Promise<DeleteAccountResult>;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenHelp?: () => void;
@@ -82,7 +80,7 @@ type SettingsSubmenu = "main" | "app" | "appearance" | "notifications" | "fsk" |
 const PAGE_SUBMENUS: readonly string[] = ["app", "appearance", "notifications", "fsk", "module", "security", "rescue"];
 const MODULE_IDS: readonly string[] = ["menschen", "calendar", "kreis", "spaces", "world", "discover", "money", "cloud", "cooking"] satisfies readonly ModuleSettingsId[];
 
-export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed, reopenPage = null, onReopenPageConsumed, onOpenPageChange, onScanQRCode, onContactAdded }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed, reopenPage = null, onReopenPageConsumed, onOpenPageChange, onScanQRCode, onContactAdded }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<SettingsSubmenu>("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   // Tief-Einstieg in eine Unterseite der Wolke-Einstellung; `nonce` als Schlüssel,
@@ -254,7 +252,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   else if (moduleOpen && moduleSubmenuId === "calendar") page = <CalendarSettingsTab onBack={pageBack} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "cooking") page = <CookingSettingsTab onBack={pageBack} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "kreis") page = <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={pageBack} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "cloud") page = <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={pageBack} onResetAccount={onResetAccount} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "cloud") page = <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={pageBack} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "spaces") page = <HausSettingsTab onBack={pageBack} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "world") page = <WorldSettingsTab onBack={pageBack} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "discover") page = <DiscoverSettingsTab key={discoverInitial?.nonce ?? "discover"} onBack={pageBack} {...subHeaderProps} />;

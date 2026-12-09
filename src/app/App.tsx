@@ -5538,38 +5538,9 @@ export default function App() {
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
             onOpenHelp={openHelp}
-          />
-        )}
-        {screenOpen && currentScreen === "qrcode" && (
-          <QRCodeScreen
-            onBack={() => goBack("dashboard")}
-            initialMode={qrCodeMode}
-            onOpenProfile={() => navigateTo("profile")}
-            onOpenSettings={() => navigateTo("settings")}
-            onOpenHelp={openHelp}
-            onJoinSpace={(code) => {
-              // 328d: Haus-Einladung aus dem allgemeinen Scanner → SpacesScreen
-              // wickelt den Beitritt über seine eigene Einlöse-Logik ab.
-              setPendingSpaceInvite(code);
-              setCurrentScreen("spaces");
-            }}
-          />
-        )}
-        {screenOpen && currentScreen === "settings" && (
-          <SettingsScreen
-            onBack={() => goBack("dashboard")}
-            notificationDeepLink={settingsDeepLink}
-            onNotificationDeepLinkConsumed={() => setSettingsDeepLink(null)}
-            reopenPage={settingsReopen}
-            onReopenPageConsumed={() => setSettingsReopen(null)}
-            onOpenPageChange={noteSettingsOpen}
-            onOpenProfile={() => navigateTo("profile")}
-            onOpenQRCode={() => navigateTo("qrcode")}
-            onOpenHelp={openHelp}
-            onOpenDevices={openDevices}
-            onScanQRCode={navigateToQrScan}
-            onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
             onResetAccount={async () => {
+              // 6051h: the card „Daten löschen“ moved from the Wolke to the
+              // bottom of the profile, so the handler goes to ProfileScreen.
               // Aufgabe 19: Konto-Reset wipet alles und lädt neu — der Mount-Effect
               // erzeugt anschließend silent eine neue Identität.
               // Aufgabe 74 / 903: VOR dem Wipe bei allem verabschieden, woran das
@@ -5618,6 +5589,37 @@ export default function App() {
               window.location.reload();
               return result;
             }}
+          />
+        )}
+        {screenOpen && currentScreen === "qrcode" && (
+          <QRCodeScreen
+            onBack={() => goBack("dashboard")}
+            initialMode={qrCodeMode}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+            onJoinSpace={(code) => {
+              // 328d: Haus-Einladung aus dem allgemeinen Scanner → SpacesScreen
+              // wickelt den Beitritt über seine eigene Einlöse-Logik ab.
+              setPendingSpaceInvite(code);
+              setCurrentScreen("spaces");
+            }}
+          />
+        )}
+        {screenOpen && currentScreen === "settings" && (
+          <SettingsScreen
+            onBack={() => goBack("dashboard")}
+            notificationDeepLink={settingsDeepLink}
+            onNotificationDeepLinkConsumed={() => setSettingsDeepLink(null)}
+            reopenPage={settingsReopen}
+            onReopenPageConsumed={() => setSettingsReopen(null)}
+            onOpenPageChange={noteSettingsOpen}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenHelp={openHelp}
+            onOpenDevices={openDevices}
+            onScanQRCode={navigateToQrScan}
+            onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
           />
         )}
         {screenOpen && currentScreen === "help" && (

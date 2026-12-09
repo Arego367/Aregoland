@@ -40,6 +40,8 @@ import MultiSelect from "./MultiSelect";
 import { writeLocal } from "@/app/lib/local-store";
 import StorageFailureNotice from "./StorageFailureNotice";
 import OwnProfilesSection from "./profile/OwnProfilesSection";
+import DataDeletionSection from "./settings/DataDeletionSection";
+import type { DeleteAccountResult } from "@/app/auth/account-deletion";
 import { stripMediaMetadata } from "@/app/lib/media-metadata";
 import { AudienceRow, AudienceSheet } from "./AudiencePicker";
 import { summarizeAudience } from "@/app/lib/audience-summary";
@@ -272,9 +274,11 @@ interface ProfileScreenProps {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
+  /** 6051h: account deletion (App.tsx) for the card „Daten löschen“ at the bottom. */
+  onResetAccount?: () => Promise<DeleteAccountResult>;
 }
 
-export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, onOpenHelp }: ProfileScreenProps) {
+export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, onOpenHelp, onResetAccount }: ProfileScreenProps) {
   const { t, i18n } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
   // Aufgabe 359: öffentliche AL-ID anzeigen statt des Krypto-Fingerabdrucks.
@@ -1940,6 +1944,12 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             {t('common.save')}
           </Button>
 
+
+          <div className="h-10"></div>
+
+          {/* 6051h: „Daten löschen“ (from the Wolke) — at the very bottom,
+              below „Speichern“, full width; the card itself is unchanged. */}
+          <DataDeletionSection t={t} onResetAccount={onResetAccount} />
 
           <div className="h-10"></div>
         </div>

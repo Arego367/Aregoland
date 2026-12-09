@@ -16,7 +16,6 @@
  * Versionen, the dev-phase notice, Datenexport (DSGVO), Daten löschen.
  */
 
-import type { DeleteAccountResult } from "@/app/auth/account-deletion";
 import { useState, useEffect, useId, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
@@ -25,7 +24,6 @@ import {
   Film, FileText, Info,
 } from "lucide-react";
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
-import DataDeletionSection from "./DataDeletionSection";
 import OffloadCleanupCard from "./OffloadCleanupCard";
 import { CloudOffloadEntryCard, CloudBackupScopeView, CloudRestoreView } from "./CloudOffloadViews";
 import GdprExportDialog from "./GdprExportDialog";
@@ -64,10 +62,9 @@ interface Props {
    */
   initialView?: 'main' | 'devices-backup' | 'cloud-scope';
   /** 576a: Konto-Reset aus der „Daten löschen"-Karte braucht den lokalen Wipe-Trigger (App.tsx). */
-  onResetAccount?: () => Promise<DeleteAccountResult>;
 }
 
-export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, initialView, onResetAccount }: Props) {
+export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, initialView }: Props) {
   const { t } = useTranslation();
   const [view, setView] = useState<SettingsView>(initialView ?? 'main');
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
@@ -289,10 +286,8 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             />
           </Group>
 
-          {/* 576a: "Daten löschen", out of the dissolved entry "Datenschutz &
-              Sicherheit" — delete profile data / delete account / delete
-              locally, here in the Wolke (everything about data). */}
-          <DataDeletionSection t={t} onResetAccount={onResetAccount} />
+          {/* 6051h: "Daten löschen" moved to the bottom of the profile
+              (ProfileScreen) — Datenexport is the last card here. */}
 
           <GdprExportDialog open={gdprOpen} onClose={() => setGdprOpen(false)} identity={identity} />
         </div>
