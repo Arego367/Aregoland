@@ -42,7 +42,9 @@ export async function build() {
       setTimeout: (f: () => void, ms: number) => { log.push(['timer', ms]); timers.push({ f, ms }); return timers.length; },
       logCallDiag: (a: string, b?: string) => log.push(['trail', a, b ?? null]),
       CHAT_LINE_PROBE_MS: 300, DIRECT_REPORT_MS: 8_000,
-      buildIceServers: async () => (c.turn === false ? [{ urls: 'stun:x' }] : [{ urls: 'turn:x', username: 'u', credential: 'p' }]),
+      // 5586b: the call takes its ICE servers through the Nest relay source; with no Nest
+      // relay standing it hands out ours as before (`buildIceServers`).
+      callIceServers: async () => ({ servers: c.turn === false ? [{ urls: 'stun:x' }] : [{ urls: 'turn:x', username: 'u', credential: 'p' }], nest: false, why: 'kein Nest' }),
       callStart: path.callStart,
       loadRelayStart: () => c.relaySetting ?? true,
       routeIsRelayed: path.routeIsRelayed,
@@ -82,6 +84,7 @@ export async function build() {
         removeEventListener: (k: string) => log.push(['unlisten', k]),
       };
       const self: Record<string, unknown> = {
+        dropNestRelay: () => undefined, nestRelay: false,
         pc, directLooked: false, relayStart: cs.relayStart ?? false, peerTag: '',
         machine: { read: () => ({ isCaller: cs.caller ?? true, gen }) },
         getState: () => state,
