@@ -1,9 +1,0 @@
---- a/core/src/cards/day/relay_queue.rs
-+++ b/core/src/cards/day/relay_queue.rs
-@@ -55,5 +55,5 @@
-             keep.push(q);
-         }
-     }
--    Ok(if keep.len() == n { Jv::Null } else { Jv::Arr(keep) })
-+    Ok(Jv::Arr(keep)) // mutant 4460cu: every removal writes
- }

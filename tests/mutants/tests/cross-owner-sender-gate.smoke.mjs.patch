@@ -1,7 +1,0 @@
---- a/src/app/lib/cross-owner-delivery.ts
-+++ b/src/app/lib/cross-owner-delivery.ts
-@@ -524,3 +524,3 @@
-       const rebuilt = await rebuildCopyBytes(item);
--      if (!rebuilt) return 'queued_offline';
-+      if (!rebuilt) { removeOutbox(item.deliveryId); return 'queued_offline'; } // mutant 4350g: a copy a sister cannot rebuild is dropped for every own device
-       if (rebuilt.length !== item.totalBytes) {

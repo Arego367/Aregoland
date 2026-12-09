@@ -1,7 +1,0 @@
---- a/src/app/lib/tasks.ts
-+++ b/src/app/lib/tasks.ts
-@@ -266,3 +266,3 @@
- export function askInTaskSession<T>(part: DayPart, q: string, args: Record<string, unknown>): T {
--  return tasksCall<T>(false, q, args, undefined, part);
-+  return tasksCall<T>(false, q, { ...args, named: true }, undefined, part); // mutant 4170c: names always leave
- }

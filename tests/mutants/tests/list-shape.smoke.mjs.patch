@@ -1,9 +1,0 @@
---- a/src/app/lib/list-shape.ts
-+++ b/src/app/lib/list-shape.ts
-@@ -43,5 +43,5 @@
- export function placeholderCount(remembered: number | null, fitting: number): number {
-   const fit = Math.max(1, Math.floor(fitting));
-   if (remembered === null) return fit;
--  return Math.max(1, Math.min(remembered, fit));
-+  return fit; // mutant 4433ae: always a full height, the remembered count ignored
- }

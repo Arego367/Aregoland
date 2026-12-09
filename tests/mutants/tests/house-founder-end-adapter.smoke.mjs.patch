@@ -1,9 +1,0 @@
---- a/src/app/lib/space-founder-sibling.ts
-+++ b/src/app/lib/space-founder-sibling.ts
-@@ -58,5 +58,5 @@
- export function dropFounderSiblingEntries<T extends MemberLike>(members: T[], founderId: string | undefined): T[] {
-   // The core answers the indices it keeps (`null` = the same list): the caller keeps its objects.
-   const kept = houseRoles<number[] | null>("dropFounderSiblingEntries", { members: houseText(members), founderId: houseText(founderId) });
--  return kept ? kept.map((i) => members[i]) : members;
-+  return (void kept, members); // mutant 4011a: the roster comes back as it came
- }

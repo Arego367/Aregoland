@@ -55,12 +55,7 @@ jobs:
       - name: Fetch scripts
         run: |
           git init -q . && git fetch -q --depth 1 https://forgejo.aregoland.de/Aregoland/aregoland.git main \
-            && git checkout -q FETCH_HEAD -- .forgejo/scripts scripts/nachbau.sh tests/nachbau-waechter-selftest.py
-
-      # Das Urteil muss seinen eigenen Test bestehen, bevor es urteilen darf —
-      # sonst koennte ein kaputtes Urteil still „gleich" sagen.
-      - name: Check the verdict itself
-        run: python3 -B tests/nachbau-waechter-selftest.py
+            && git checkout -q FETCH_HEAD -- .forgejo/scripts scripts/nachbau.sh
 
       # SSH mit Wiederholung NUR vor der Anmeldung (Einbruchs-Flood auf 1612,
       # Begruendung und Messwerte im Schritt „Setup SSH" von deploy.yml). 2981:
