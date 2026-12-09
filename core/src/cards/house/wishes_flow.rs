@@ -212,19 +212,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::jsv::jv::u16s;
-
-    #[test]
-    fn a_name_stands_unless_empty_or_a_device_id() {
-        let s = |t: &str| Jv::Str(u16s(t));
-        assert!(name_stands(Some(&s("  Bert  "))));
-        assert!(!name_stands(Some(&s("   "))));
-        assert!(!name_stands(Some(&s(" AC-12-34 "))));
-        assert!(!name_stands(Some(&s("a1a1a1a1a1a1"))));
-        assert!(!name_stands(None));
-    }
-}

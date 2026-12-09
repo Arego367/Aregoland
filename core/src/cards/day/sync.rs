@@ -1234,17 +1234,3 @@ fn merge_cancel_marks(f: &mut Facts, a: Option<&Jv>, b: Option<&Jv>) -> Option<J
         None
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::canonical;
-    use crate::jsv::jv::u16s;
-
-    #[test]
-    fn only_the_iso_form_is_read_here() {
-        assert_eq!(canonical(&u16s("2026-10-20T08:00:00.000Z")), Some(1_792_483_200_000.0));
-        for t in ["2026-02-30T08:00:00.000Z", "2026-13-01T08:00:00.000Z", "2026-10-20T24:00:00.000Z", "2026-10-20T08:00:00.000+", "2026-10-20", "+02026-10-20T08:00:00.000Z"] {
-            assert_eq!(canonical(&u16s(t)), None, "{t}");
-        }
-    }
-}

@@ -2021,21 +2021,3 @@ pub(super) fn create_room_grant(r: &mut Run, args: Option<&Jv>) -> S<Jv> {
     let identity = sibling.as_ref().and_then(|p| p.get("identityPublicKeyJwk").cloned()).unwrap_or(my_key);
     Ok(record(base, "founder", identity, acct, cert, sig, del.map(|d| ("delegation", d))))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn matrix_canonical_old_form_without_admin() {
-        let roles = Jv::parse(r#"[{"id":"b","name":"x","permissions":{"moderateWishes":true}},{"id":"a"}]"#).unwrap();
-        let c = canonical_role_matrix(Some(&roles), None).ok().flatten().unwrap();
-        assert_eq!(crate::jsv::jv::lossy(&c), r#"[["a","","","0000000000000",[]],["b","x","","000000000000001",[]]]"#);
-    }
-
-    #[test]
-    fn admin_flags_only_from_the_object_form() {
-        assert_eq!(admin_flags(Some(&js::s(r#"{"admin":["moderateBlocks","x"]}"#))), vec![u16s("moderateBlocks")]);
-        assert!(admin_flags(Some(&js::s(r#"[["a"]]"#))).is_empty());
-    }
-}

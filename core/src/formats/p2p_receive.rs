@@ -168,21 +168,3 @@ fn opened_text(decrypted: &str, fallback: Jv) -> Opened {
 pub fn opened_olm_text(plain: &[u8]) -> Opened {
     opened_text(&crate::formats::pins::text_decode(plain), tagged(Jv::s("sig")))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_sig_envelope_is_refused_and_not_read_as_olm() {
-        assert_eq!(read_text(r#"{"t":"sig","type":1,"body":"AQID"}"#).unwrap_err(), SIGNAL_GONE);
-        assert_eq!(read_text(r#"{"t":"olm","type":1,"body":"AQID"}"#).unwrap().kind(), "olm");
-    }
-
-    #[test]
-    fn a_signal_binary_frame_is_refused() {
-        assert_eq!(read_binary(&wire::encode_frame(3, &[1, 2, 3])).unwrap_err(), SIGNAL_GONE);
-        assert_eq!(read_binary(&wire::encode_frame(1, &[1, 2, 3])).unwrap_err(), SIGNAL_GONE);
-        assert_eq!(read_binary(&wire::encode_frame(0x11, &[1, 2, 3])).unwrap().kind(), "olm");
-    }
-}

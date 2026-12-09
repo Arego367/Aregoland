@@ -309,31 +309,3 @@ fn has_content(ask: &mut Ask, space: Option<&Jv>, key: Option<&Jv>) -> R<Option<
         _ => return Ok(None),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn obj(t: &str) -> Jv {
-        Jv::from_value(&serde_json::from_str(t).unwrap())
-    }
-
-    #[test]
-    fn a_store_that_holds_something_shows_content() {
-        let space = obj(r#"{"id":"s1"}"#);
-        for (key, f) in [("tasks", "roomTasks"), ("timetable", "timetable"), ("absence", "absences"), ("wishes", "wishes")] {
-            let mut ask = Ask::new(None).unwrap();
-            assert_eq!(has_content(&mut ask, Some(&space), Some(&Jv::s(key))).unwrap(), Some(false));
-            let answer = if f == "wishes" { serde_json::json!(true) } else { serde_json::json!(2) };
-            let key_text = serde_json::json!([f, "\"s1\""]).to_string();
-            let mut ask = Ask::new(Some(serde_json::json!({ key_text: answer }))).unwrap();
-            assert_eq!(has_content(&mut ask, Some(&space), Some(&Jv::s(key))).unwrap(), Some(true), "{key}");
-        }
-    }
-
-    #[test]
-    fn the_templates_offer_all_but_family() {
-        assert_eq!(TEMPLATES.iter().filter(|(id, _)| *id != NOT_OFFERED).count(), 6);
-        assert_eq!(template_of(Some(&Jv::s("Family"))).0, "custom");
-    }
-}

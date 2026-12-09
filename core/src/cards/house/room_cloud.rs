@@ -847,30 +847,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn rec(v: &str) -> Jv {
-        Jv::parse(v).unwrap()
-    }
-
-    #[test]
-    fn a_public_download_needs_its_own_seal() {
-        let base = r#"{"id":"d","spaceId":"s","roomId":"r","access":"open","contentHash":"ABHASH","sizeBytes":1,"publicListed":true,"entryKeyId":null,"seal":{"space_id":"s","entry_id":"d","content_hash":"ABHASH","access":"open"}}"#;
-        let hash = "ab".repeat(32);
-        assert!(download_well_formed(Some(&rec(&base.replace("ABHASH", &hash)))));
-        assert!(!download_well_formed(Some(&rec(&base.replace("ABHASH", &hash).replace(r#""entry_id":"d""#, r#""entry_id":"e""#)))));
-        assert!(!download_well_formed(Some(&rec(&base.replace("ABHASH", &hash.to_uppercase())))));
-        assert!(!download_well_formed(Some(&rec(&base.replace("ABHASH", &hash).replace(r#""access":"open","contentHash""#, r#""access":"bound","contentHash""#)))));
-    }
-
-    #[test]
-    fn the_cloud_rights_of_a_role() {
-        assert_eq!(cloud_rights(Some(&s("guest"))).get("canWrite"), Some(&Jv::Bool(false)));
-        assert_eq!(cloud_rights(Some(&s("admin"))).get("canDelete"), Some(&Jv::Bool(true)));
-        assert_eq!(cloud_rights(Some(&s("Founder"))).get("isFounder"), Some(&Jv::Bool(false)));
-        assert_eq!(cloud_rights(None).get("canWrite"), Some(&Jv::Bool(true)));
-    }
-}

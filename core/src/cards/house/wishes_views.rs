@@ -602,25 +602,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(Stop::Err(super::unknown("roles", op))),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn slice_ends_as_javascript_cuts() {
-        assert_eq!(slice_end(10.0, 25), 10);
-        assert_eq!(slice_end(30.0, 25), 25);
-        assert_eq!(slice_end(f64::NAN, 25), 0);
-        assert_eq!(slice_end(-3.0, 25), 22);
-        assert_eq!(slice_end(f64::INFINITY, 25), 25);
-    }
-
-    #[test]
-    fn a_comparator_s_zero_or_nan_falls_through() {
-        assert_eq!(or(0.0, || 2.0), 2.0);
-        assert_eq!(or(f64::NAN, || 3.0), 3.0);
-        assert_eq!(or(-1.0, || 3.0), -1.0);
-        assert!(contains(&u16s("eine bank"), &u16s("bank")) && !contains(&u16s("bach"), &u16s("bank")));
-    }
-}

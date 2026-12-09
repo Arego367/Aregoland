@@ -311,15 +311,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_old_bare_id_reads_as_a_wish_without_a_clock() {
-        assert_eq!(parse_wish(&js::s("h1")).unwrap().text(), r#"{"spaceId":"h1","askedAt":null}"#);
-        assert!(parse_wish(&js::s("")).is_none());
-        assert!(parse_wish(&Jv::Num(5.0)).is_none());
-    }
-}

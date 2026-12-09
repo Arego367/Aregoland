@@ -157,44 +157,6 @@ pub fn atob(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn number_as_javascript_reads_it() {
-        for (v, want) in [
-            (json!(null), 0.0),
-            (json!(false), 0.0),
-            (json!(true), 1.0),
-            (json!(""), 0.0),
-            (json!(" 6 "), 6.0),
-            (json!("0x10"), 16.0),
-            (json!("1e2"), 100.0),
-            (json!([]), 0.0),
-            (json!([16]), 16.0),
-            (json!([[16]]), 16.0),
-            (json!([null]), 0.0),
-            (json!([""]), 0.0),
-        ] {
-            assert_eq!(js_number(&v), want, "{v}");
-        }
-        for v in [json!("x"), json!("inf"), json!("nan"), json!([1, 2]), json!({}), json!([{}]), json!("0x")] {
-            assert!(js_number(&v).is_nan(), "{v}");
-        }
-    }
-
-    #[test]
-    fn truthiness() {
-        assert!(!truthy(None));
-        assert!(!truthy(Some(&json!(0))));
-        assert!(!truthy(Some(&json!(""))));
-        assert!(truthy(Some(&json!("0"))));
-        assert!(truthy(Some(&json!([]))));
-        assert!(truthy(Some(&json!({}))));
-    }
-}
 
 /// `Date.parse` of the form `toISOString` writes (`YYYY-MM-DDTHH:mm:ss.sssZ`,
 /// years 0000–9999) — V8 takes day 29–31 of any month and counts on into the

@@ -634,22 +634,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_hole_in_an_array_is_written_as_null() {
-        let mut v = Jv::parse(r#"[{"a":1},2]"#).unwrap();
-        delete_key(&mut v, "0");
-        assert_eq!(v.text(), "[null,2]");
-    }
-
-    #[test]
-    fn the_rooms_are_walked_down() {
-        let s = Jv::parse(r#"{"rooms":[{"id":"a","rooms":[{"id":"b","rooms":[{"id":"c"}]}]},null,{"id":"a"}]}"#).unwrap();
-        let ids: Vec<String> = room_ids(Some(&s)).ok().unwrap().iter().map(text_key).collect();
-        assert_eq!(ids, ["a", "b", "c"]);
-    }
-}

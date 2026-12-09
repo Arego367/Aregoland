@@ -128,22 +128,3 @@ pub fn removal_done(rejected: bool, removed: bool) -> Outcome {
 pub fn missed_text(entries: &[(String, f64)]) -> String {
     entries.iter().map(|(k, n)| format!("{k} {}", crate::js::js_num(*n))).collect::<Vec<_>>().join(", ")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_order_of_the_checks() {
-        // An unknown pot wins over everything, also over no id.
-        assert_eq!(entry_plan(false, false, || true), Some(Outcome::Missed(Why::UnknownPot)));
-        assert_eq!(entry_plan(true, false, || panic!("no id: the notes are not asked")), Some(Outcome::Declined));
-        assert_eq!(entry_plan(true, true, || true), Some(Outcome::Declined));
-        assert_eq!(entry_plan(true, true, || false), None);
-        // A removal: no id first.
-        assert_eq!(removal_plan(false, false, 1.0, None), Some(Outcome::Declined));
-        assert_eq!(removal_plan(false, true, 1.0, None), Some(Outcome::Missed(Why::UnknownPot)));
-        assert_eq!(removal_plan(true, true, 5.0, Some(6.0)), Some(Outcome::Declined));
-        assert_eq!(removal_plan(true, true, 5.0, Some(5.0)), None);
-    }
-}

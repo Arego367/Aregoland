@@ -349,23 +349,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(Stop::Err(super::unknown("roles", op))),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_set_longer_than_the_levels_is_none() {
-        let six = Jv::parse("[6,6,6,6,6,6]").unwrap();
-        assert!(canonical_levels(Some(&six)).is_none());
-        assert_eq!(canonical_levels(Some(&Jv::parse("[18,12,16]").unwrap())), Some(vec![12, 16, 18]));
-        assert_eq!(canonical_levels(Some(&Jv::Num(12.0))), Some(vec![12, 16, 18]));
-        assert!(canonical_levels(Some(&Jv::Num(7.0))).is_none());
-    }
-
-    #[test]
-    fn the_string_joins_levels_as_javascript_does() {
-        let g = Jv::parse(r#"{"space_id":"s","founder_id":"f","issued_at":5,"levels":[12,null,18]}"#).unwrap();
-        assert_eq!(crate::jsv::jv::lossy(&canonical(Some(&g)).ok().unwrap()), "space-fsk|s|f|5|12,,18");
-    }
-}

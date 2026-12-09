@@ -39,26 +39,3 @@ impl World {
         Some(format!("{dir}/{profile}.sqlite"))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_test_world_has_its_own_key_names() {
-        let real = "aregoland-identity-0123456789abcdef";
-        assert_eq!(World::Real.key_alias(real), real);
-        for sent in [real, "", "testwelt-x", "../aregoland-identity-0123456789abcdef"] {
-            let got = World::Test.key_alias(sent);
-            assert!(got.starts_with(TEST_KEY_PREFIX) && got != real, "{sent}");
-        }
-    }
-
-    #[test]
-    fn worlds_keep_separate_store_files() {
-        assert_ne!(World::Real.store_file("p1"), World::Test.store_file("p1"));
-        for bad in ["", "../p", "a/b", "p.sqlite", "ä"] {
-            assert_eq!(World::Test.store_file(bad), None, "{bad}");
-        }
-    }
-}

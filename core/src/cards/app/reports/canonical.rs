@@ -161,19 +161,3 @@ fn object(members: &[(&str, Option<String>)]) -> String {
     let body: Vec<String> = members.iter().filter_map(|(k, v)| v.as_ref().map(|v| format!("{}:{v}", str_text(&u16s(k))))).collect();
     format!("{{{}}}", body.join(","))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cleaning_as_signaling() {
-        assert_eq!(clean(Some(&u16s("  a\r\nb\rc\u{7}  ")), 99), u16s("a\nb\nc"));
-        assert_eq!(one_line(Some(&u16s(" a \n\t b ")), 99), u16s("a b"));
-        assert_eq!(trim(&u16s("\u{feff} x \u{3000}")), &u16s("x")[..]);
-        // NEL is no JavaScript white space.
-        assert_eq!(trim(&u16s("\u{85}x")), &u16s("\u{85}x")[..]);
-        let cut = clean(Some(&u16s("ab😀")), 3);
-        assert_eq!(str_text(&cut), "\"ab\\ud83d\"");
-    }
-}

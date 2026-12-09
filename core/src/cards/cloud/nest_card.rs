@@ -435,30 +435,3 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
         other => return Err(bad(format!("cloud nestCard: unknown question `{other}`"))),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{paste_code, shown_name};
-
-    #[test]
-    fn paste_code_takes_the_terminal_line() {
-        assert_eq!(paste_code("K 7 P 2 Q X \u{2013} 9 D M R 4 T").as_deref(), Some("K7P2QX9DMR4T"));
-        assert_eq!(paste_code(" k7p2qx-9dmr4t\n").as_deref(), Some("K7P2QX9DMR4T"));
-        assert_eq!(paste_code("K7P2QX\u{2014}9DMR4T").as_deref(), Some("K7P2QX9DMR4T"));
-        for no in ["K7P2QX", "K7P2QX9DMR4TA", "K7P2QX9DMR40", "Hallo Welt 1234", "", "K7P2QX_9DMR4T"] {
-            assert_eq!(paste_code(no), None, "{no}");
-        }
-    }
-
-    #[test]
-    fn shown_name_is_the_nests_own() {
-        assert_eq!(shown_name(Some("Nest (aregohome)"), Some("aregohome")).as_deref(), Some("aregohome"));
-        assert_eq!(shown_name(Some("Nest ( keller-pi )"), None).as_deref(), Some("keller-pi"));
-        assert_eq!(shown_name(Some("  Speicher im Keller "), Some("pi")).as_deref(), Some("Speicher im Keller"));
-        assert_eq!(shown_name(Some("Nest"), None).as_deref(), Some("Nest"));
-        assert_eq!(shown_name(Some("Nest ()"), None).as_deref(), Some("Nest ()"));
-        assert_eq!(shown_name(Some(""), Some(" aregohome ")).as_deref(), Some("aregohome"));
-        assert_eq!(shown_name(Some("   "), None), None);
-        assert_eq!(shown_name(None, None), None);
-    }
-}

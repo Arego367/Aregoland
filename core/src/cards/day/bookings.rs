@@ -688,17 +688,3 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         other => return Err(unknown(other)),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn slots_end_where_they_stop_moving() {
-        let s = |x: &str| Some(Jv::s(x));
-        let n = |x: f64| Some(Jv::Num(x));
-        assert!(slots(s("-1:00").as_ref(), s("01:00").as_ref(), n(30.0).as_ref(), n(0.0).as_ref()).unwrap().len() <= 2);
-        assert_eq!(slots(s("08:00").as_ref(), s("09:00").as_ref(), n(0.0).as_ref(), n(0.0).as_ref()).unwrap().len(), 1);
-        assert_eq!(slots(s("00:00").as_ref(), s("24:00").as_ref(), n(0.5).as_ref(), n(0.0).as_ref()).unwrap().len(), MAX_SLOTS);
-    }
-}

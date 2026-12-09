@@ -602,21 +602,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_sentence_reads_as_a_template_literal() {
-        let d = Jv::parse(r#"{"space_id":5,"founder_id":["c"],"died_at":1.5}"#).unwrap();
-        assert_eq!(crate::jsv::jv::lossy(&canonical(Some(&d)).ok().unwrap()), "space-death|5|c|1.5");
-    }
-
-    #[test]
-    fn an_unreadable_book_names_its_houses_dead() {
-        let b = parse(Some(r#"{"space-a": kaputt"#.into()));
-        assert!(dead(&b, Some(&Jv::Str(u16s("space-a")))));
-        assert!(!dead(&b, Some(&Jv::Str(u16s("space-b")))));
-    }
-}

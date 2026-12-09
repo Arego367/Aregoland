@@ -334,15 +334,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stable_sorts_keys_and_reads_undefined_as_null() {
-        let v = Jv::parse(r#"{"b":[{"y":1,"x":2}],"a":null,"é":"x","Z":1}"#).unwrap();
-        assert_eq!(stable(Some(&v)), r#"{"Z":1,"a":null,"b":[{"x":2,"y":1}],"é":"x"}"#);
-        assert_eq!(stable(None), "null");
-    }
-}

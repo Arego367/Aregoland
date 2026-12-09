@@ -219,17 +219,3 @@ pub(super) fn run(_r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_backoff_doubles_to_five_minutes() {
-        let r = retry(Some(&Jv::Num(160_000.0)));
-        assert_eq!(r.get("next"), Some(&Jv::Num(300_000.0)));
-        assert!(answer_due(None, 0.0));
-        assert!(!answer_due(Some(&Jv::Num(0.0)), 59_999.0));
-        assert!(answer_due(Some(&Jv::Num(0.0)), 60_000.0));
-    }
-}

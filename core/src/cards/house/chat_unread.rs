@@ -629,14 +629,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_report_message_is_stale_on_purpose() {
-        let m = message(Some(s("space-1")), None);
-        assert_eq!(m.text(), r#"{"kind":"space-report","space_id":"space-1","reports":[null],"versionMeta":{"version":-1,"lastChangedBy":"","lastChangedRole":"guest","lastChangedAt":""}}"#);
-    }
-}

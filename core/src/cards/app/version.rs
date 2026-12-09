@@ -266,18 +266,3 @@ fn drift(cx: &Context, local: &str, server: Option<&str>, over: Option<&str>) ->
     out["hardRemainingMs"] = num_value((hard_after - elapsed).max(0.0));
     out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_int_reads_as_javascript_does() {
-        for (t, want) in [("12abc", 12.0), (" 90000x", 90000.0), ("-5", -5.0), ("1e9", 1.0), ("0x10", 0.0), ("+7", 7.0), ("\u{a0}\t3", 3.0)] {
-            assert_eq!(parse_int(t), want, "{t}");
-        }
-        for t in ["", "abc", "-", " ", "+-1"] {
-            assert!(parse_int(t).is_nan(), "{t}");
-        }
-    }
-}

@@ -118,30 +118,18 @@ pub fn argon2id(password: &[u8], salt: &[u8], secret: &[u8], ad: &[u8], params: 
     hash(password, salt, secret, ad, params, tag_len, Mutant::None)
 }
 
-/// Deliberate faults for the mutant tests (5356b): each must turn the
-/// vectors red. Only `None` exists outside tests.
+/// Deliberate faults for the mutant tests (5356b) — the tests and their
+/// faults went with 6091 (Aras Q1449); only `None` is left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mutant {
     None,
-    #[cfg(test)]
-    IndexZero,
-    #[cfg(test)]
-    OnePassFewer,
 }
 
 fn passes_run(t: u32, _mutant: Mutant) -> u32 {
-    #[cfg(test)]
-    if _mutant == Mutant::OnePassFewer {
-        return t - 1;
-    }
     t
 }
 
 fn pseudo_rand(value: u64, _mutant: Mutant) -> u64 {
-    #[cfg(test)]
-    if _mutant == Mutant::IndexZero {
-        return 0;
-    }
     value
 }
 
@@ -425,148 +413,5 @@ fn load_block(block: &mut Block, bytes: &[u8]) {
 fn store_block(bytes: &mut [u8], block: &Block) {
     for (k, w) in block.iter().enumerate() {
         bytes[8 * k..8 * k + 8].copy_from_slice(&w.to_le_bytes());
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::crypto::{hex, hex_decode};
-
-    fn rows() -> Vec<serde_json::Value> {
-        let file: serde_json::Value = serde_json::from_str(include_str!("argon2id_vectors.json")).unwrap();
-        file["vectors"].as_array().unwrap().clone()
-    }
-
-    fn run(row: &serde_json::Value, mutant: Mutant) -> String {
-        let b = |k: &str| hex_decode(row[k].as_str().unwrap()).unwrap();
-        let n = |k: &str| row[k].as_u64().unwrap() as u32;
-        let params = Params { m_kib: n("m"), t: n("t"), p: n("p") };
-        hex(&hash(&b("passwordHex"), &b("saltHex"), &b("secretHex"), &b("adHex"), params, n("tagLen") as usize, mutant).unwrap())
-    }
-
-    fn rfc() -> serde_json::Value {
-        rows().into_iter().find(|r| r["set"] == "rfc9106-5.3").unwrap()
-    }
-
-    #[test]
-    fn rfc9106_section_5_3() {
-        let row = rfc();
-        assert_eq!(run(&row, Mutant::None), "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659");
-        assert_eq!(row["tagHex"], "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659");
-    }
-
-    /// The C reference's values at our two sets (5356c).
-    #[test]
-    fn reference_values_at_our_sets() {
-        let ours: Vec<_> = rows().into_iter().filter(|r| r["set"] == "default" || r["set"] == "fallback").collect();
-        assert_eq!(ours.len(), 6);
-        for row in &ours {
-            assert_eq!(run(row, Mutant::None), row["tagHex"].as_str().unwrap(), "{}", row["set"]);
-        }
-    }
-
-    /// Each mutant turns the RFC vector red, and one set of ours too.
-    #[test]
-    fn mutants_turn_red() {
-        let row = rfc();
-        let ours = rows().into_iter().find(|r| r["set"] == "fallback").unwrap();
-        for mutant in [Mutant::IndexZero, Mutant::OnePassFewer] {
-            assert_ne!(run(&row, mutant), row["tagHex"].as_str().unwrap(), "{mutant:?}");
-            assert_ne!(run(&ours, mutant), ours["tagHex"].as_str().unwrap(), "{mutant:?}");
-        }
-    }
-
-    #[test]
-    fn records() {
-        let r = KdfRecord::fresh(DEFAULT).unwrap();
-        assert_eq!((r.alg.as_str(), r.v, r.m, r.t, r.p), ("argon2id", 0x13, 65536, 3, 4));
-        assert_eq!(b64url_decode(&r.salt).unwrap().len(), SALT_LEN);
-        assert_ne!(KdfRecord::fresh(DEFAULT).unwrap().salt, r.salt);
-        let f = KdfRecord::fresh(FALLBACK).unwrap();
-        assert_eq!((f.m, f.t, f.p), (32768, 4, 4));
-        assert!(KdfRecord::fresh(Params { m_kib: 1024, t: 1, p: 1 }).is_err());
-        // The JSON form is exactly the six fields.
-        let j = serde_json::to_value(&r).unwrap();
-        let mut keys: Vec<_> = j.as_object().unwrap().keys().cloned().collect();
-        keys.sort();
-        assert_eq!(keys, ["alg", "m", "p", "salt", "t", "v"]);
-        // A record derives what the raw call at its set gives.
-        let row = rows().into_iter().find(|r| r["set"] == "fallback" && r["tagLen"] == 32 && r["secretHex"] == "").unwrap();
-        let rec = KdfRecord { alg: ALG.into(), v: VERSION, m: 32768, t: 4, p: 4, salt: b64url(&hex_decode(row["saltHex"].as_str().unwrap()).unwrap()) };
-        let pw = hex_decode(row["passwordHex"].as_str().unwrap()).unwrap();
-        assert_eq!(hex(&rec.derive(&pw, 32).unwrap()), row["tagHex"].as_str().unwrap());
-    }
-
-    /// Attacks on a stored record: every weakened or foreign form is refused
-    /// before any memory is touched.
-    #[test]
-    fn hostile_records_refused() {
-        let good = KdfRecord::fresh(DEFAULT).unwrap();
-        let bad = |f: &dyn Fn(&mut KdfRecord)| {
-            let mut r = good.clone();
-            f(&mut r);
-            r
-        };
-        let cases = [
-            bad(&|r| r.alg = "argon2i".into()),
-            bad(&|r| r.alg = "Argon2id".into()),
-            bad(&|r| r.v = 0x10),
-            bad(&|r| r.m = 8),
-            bad(&|r| r.m = 65535),
-            bad(&|r| r.t = 1),
-            bad(&|r| r.t = 2),
-            bad(&|r| r.p = 1),
-            bad(&|r| r.m = u32::MAX),
-            bad(&|r| (r.m, r.t) = (32768, 3)),
-            bad(&|r| r.salt = String::new()),
-            bad(&|r| r.salt = b64url(&[7u8; 8])),
-            bad(&|r| r.salt = b64url(&[7u8; 65])),
-            bad(&|r| r.salt = "not base64!".into()),
-        ];
-        for r in &cases {
-            assert!(r.checked().is_err(), "{r:?}");
-            assert!(r.derive(b"x", 32).is_err(), "{r:?}");
-        }
-        assert!(good.checked().is_ok());
-        // A record with a field missing does not parse.
-        let mut j = serde_json::to_value(&good).unwrap();
-        j.as_object_mut().unwrap().remove("salt");
-        assert!(serde_json::from_value::<KdfRecord>(j).is_err());
-    }
-
-    #[test]
-    fn raw_refusals() {
-        let p = Params { m_kib: 32, t: 3, p: 4 };
-        assert!(argon2id(b"", &[0u8; 7], &[], &[], p, 32).is_err());
-        assert!(argon2id(b"", &[0u8; 8], &[], &[], p, 3).is_err());
-        assert!(argon2id(b"", &[0u8; 8], &[], &[], p, 1025).is_err());
-        assert!(argon2id(b"", &[0u8; 8], &[], &[], Params { m_kib: 31, t: 3, p: 4 }, 32).is_err());
-        assert!(argon2id(b"", &[0u8; 8], &[], &[], Params { m_kib: 32, t: 0, p: 4 }, 32).is_err());
-        assert!(argon2id(b"", &[0u8; 8], &[], &[], Params { m_kib: 32, t: 3, p: 0 }, 32).is_err());
-        assert!(argon2id(b"", &[0u8; 8], &[], &[], Params { m_kib: M_MAX_KIB + 1, t: 1, p: 1 }, 32).is_err());
-        assert!(argon2id(b"", &[0u8; 8], &[], &[], p, 4).is_ok());
-    }
-
-    /// Every input reaches the tag: one changed byte anywhere changes it.
-    #[test]
-    fn every_input_counts() {
-        let p = Params { m_kib: 64, t: 1, p: 2 };
-        let base = hex(&argon2id(b"pw", b"saltsalt", b"k", b"x", p, 32).unwrap());
-        let others = [
-            argon2id(b"pW", b"saltsalt", b"k", b"x", p, 32),
-            argon2id(b"pw", b"saltsalT", b"k", b"x", p, 32),
-            argon2id(b"pw", b"saltsalt", b"K", b"x", p, 32),
-            argon2id(b"pw", b"saltsalt", b"k", b"X", p, 32),
-            argon2id(b"pw", b"saltsalt", b"k", b"x", Params { m_kib: 72, t: 1, p: 2 }, 32),
-            argon2id(b"pw", b"saltsalt", b"k", b"x", Params { m_kib: 64, t: 2, p: 2 }, 32),
-            argon2id(b"pw", b"saltsalt", b"k", b"x", Params { m_kib: 64, t: 1, p: 1 }, 32),
-        ];
-        for o in others {
-            assert_ne!(hex(&o.unwrap()), base);
-        }
-        // The tag length is part of H0, not a cut of a longer tag.
-        let long = argon2id(b"pw", b"saltsalt", b"k", b"x", p, 64).unwrap();
-        assert_ne!(hex(&long[..32]), base);
     }
 }

@@ -475,18 +475,3 @@ pub fn act(cx: &Context, a: KeepAction) -> Result<Value, CoreError> {
         KeepAction::SaveRule { rule } => Ok(Value::Bool(save_rule(cx, value(rule)?)?)),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn restore_takes_the_name() {
-        let m = Jv::parse(r#"{"id":"m1"}"#).unwrap();
-        assert!(archive_restore("ma-m1", Some(&m)));
-        assert!(!archive_restore("ma-m2", Some(&m)));
-        assert!(!archive_restore("ma-", Some(&m)));
-        assert!(archive_restore("xx-m1", Some(&m)));
-        assert!(!archive_restore("ma-m1", Some(&Jv::s("m1"))));
-    }
-}

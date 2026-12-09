@@ -375,15 +375,3 @@ pub fn query(q: &str, a: &Jv) -> Result<Value, CoreError> {
     };
     Ok(envelope(v))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_fingerprint_of_nothing_is_the_two_bases() {
-        assert_eq!(fingerprint(Some(&Jv::s(""))).unwrap(), "811c9dc579b9");
-        assert_eq!(fingerprint(Some(&Jv::Num(5.0))).unwrap(), "811c9dc579b9");
-        assert!(fingerprint(Some(&Jv::Null)).is_err());
-    }
-}

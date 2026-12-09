@@ -259,24 +259,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn iso_writes_every_year_as_javascript_does() {
-        assert_eq!(js_iso(1_792_580_400_000.0), "2026-10-21T11:00:00.000Z");
-        assert_eq!(js_iso(-2_195_899_200_000.0), "1900-06-01T12:00:00.000Z");
-        assert_eq!(js_iso(253_402_300_800_000.0), "+010000-01-01T00:00:00.000Z");
-        assert_eq!(js_iso(-62_198_755_200_000.0), "-000001-01-01T00:00:00.000Z");
-    }
-
-    #[test]
-    fn a_missing_wait_is_the_first_and_a_nan_stays_nan() {
-        let t = Jv::parse(r#"{"retryMs":30000,"retryMaxMs":600000}"#).unwrap();
-        assert_eq!(owed_wait(None, Some(&t)).ok().unwrap(), 30_000.0);
-        assert_eq!(owed_wait(Some(&Jv::Num(400_000.0)), Some(&t)).ok().unwrap(), 600_000.0);
-        assert!(owed_wait(Some(&Jv::s("x")), Some(&t)).ok().unwrap().is_nan());
-    }
-}

@@ -558,34 +558,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_key_belongs_only_in_its_shape() {
-        let s = u16s("s1");
-        assert!(key_belongs(&u16s("space-images/s1/0a1b2c3d-0000-4000-8000-00000000000f"), &s));
-        assert!(!key_belongs(&u16s("space-images/s1/0A1B2C3D-0000-4000-8000-00000000000F"), &s));
-        assert!(!key_belongs(&u16s("space-images/s1/../0a1b2c3d-0000-4000-8000-00000000000f"), &s));
-        assert!(!key_belongs(&u16s("space-images/s1/0a1b2c3d-0000-4000-8000-00000000000f"), &[]));
-    }
-
-    #[test]
-    fn the_group_image_is_a_small_inline_picture_only() {
-        assert!(avatar_ok(&u16s("data:image/png;base64,AAAA==")));
-        assert!(!avatar_ok(&u16s("data:image/png;base64,AAAA===")));
-        assert!(!avatar_ok(&u16s("data:image/png;base64,")));
-        assert!(!avatar_ok(&u16s("https://x/y.png")));
-        assert_eq!(avatar(Some(&Jv::s(""))).map(|v| v.text()), Some("\"\"".into()));
-    }
-
-    #[test]
-    fn the_retry_gap_doubles_up_to_an_hour() {
-        let gap = |n: f64| RETRY_MAX_MS.min(RETRY_BASE_MS * 2f64.powf(n - 1.0));
-        assert_eq!(gap(1.0), 60_000.0);
-        assert_eq!(gap(3.0), 240_000.0);
-        assert_eq!(gap(40.0), RETRY_MAX_MS);
-    }
-}

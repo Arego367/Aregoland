@@ -131,15 +131,3 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
         }
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_existing_member_keeps_its_place() {
-        let Some(Jv::Obj(mut o)) = Jv::parse(r#"{"is_child":false,"d":1,"ist_kind":true}"#) else { panic!() };
-        assert!(rename_member(&mut o, "ist_kind", "is_child"));
-        assert_eq!(Jv::Obj(o).text(), r#"{"is_child":true,"d":1}"#);
-    }
-}

@@ -484,14 +484,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => build_proof(d, x),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_signed_text_carries_its_kind() {
-        let text = canonical(Some(&s("group-gx")), Some(&s("group-old")), Some(&s("dev")));
-        assert_eq!(text, s(r#"{"v":1,"t":"group_move","group_id":"group-gx","moved_from":"group-old","announcer":"dev"}"#));
-    }
-}

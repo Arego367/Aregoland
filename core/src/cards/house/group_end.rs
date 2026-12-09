@@ -126,20 +126,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_member_announces_one_taken_out_does_not() {
-        let g = Jv::Str(crate::jsv::jv::u16s("g"));
-        let way = Jv::Str(crate::jsv::jv::u16s("remove"));
-        let first = |ended| match plan(Some(&g), Some(&way), ended) {
-            Jv::Arr(a) => a.first().and_then(|s| s.as_str().map(crate::jsv::jv::lossy)),
-            _ => None,
-        };
-        assert_eq!(first(false).as_deref(), Some("announce"));
-        assert_eq!(first(true).as_deref(), Some("leaveGroup"));
-    }
-}

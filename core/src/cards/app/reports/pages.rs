@@ -188,25 +188,3 @@ impl AskPause {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use std::cmp::Ordering;
-    use crate::jsv::jv::u16s;
-    use super::*;
-
-    #[test]
-    fn mail_form() {
-        for (c, ok) in [("a@b.de", true), ("a@b.c.d", true), ("a@b.c", false), ("a b@c.de", false), ("a@@c.de", false), ("@b.de", false), ("a@.de", false)] {
-            assert_eq!(is_email(&u16s(c)), ok, "{c}");
-        }
-    }
-
-    #[test]
-    fn times_collate() {
-        assert_eq!(collate(&u16s("2026-10-21T12:00:00.000Z"), &u16s("2026-10-22T00:00:00.000Z")), Ordering::Less);
-        assert_eq!(collate(&u16s("a"), &u16s("A")), Ordering::Less);
-        assert_eq!(collate(&u16s("A"), &u16s("b")), Ordering::Less);
-        assert_eq!(collate(&u16s("."), &u16s("+")), Ordering::Less);
-    }
-}

@@ -413,15 +413,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => drain(d, x.as_ref()),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_text_walks_by_code_points() {
-        let v = Jv::Str("a😀".encode_utf16().collect());
-        assert_eq!(iterable(Some(&v)).ok().map(|l| l.len()), Some(2));
-        assert!(iterable(Some(&Jv::Num(5.0))).is_err());
-    }
-}

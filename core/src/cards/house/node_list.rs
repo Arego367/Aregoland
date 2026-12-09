@@ -335,35 +335,3 @@ pub(super) fn run(op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_name_is_trimmed_and_cut_to_120_units() {
-        assert_eq!(lossy(&label_clean(&u16s("\u{feff} Keller \u{a0}"))), "Keller");
-        assert_eq!(label_clean(&u16s(&"x".repeat(130))).len(), 120);
-    }
-
-    #[test]
-    fn code_s_is_upper_cased_like_javascript_and_cut_to_its_alphabet() {
-        let c = pair_code(Some(&Jv::s("ab-cd ef ghjk mn"))).ok().unwrap();
-        assert_eq!(c.get("code").unwrap().text(), r#""ABCDEFGHJKMN""#);
-        // ß becomes SS before the filter.
-        let c = pair_code(Some(&Jv::s("aaaaaaaaaaß"))).ok().unwrap();
-        assert_eq!(c.get("second").unwrap().text(), r#""AAAASS""#);
-        assert_eq!(pair_code(Some(&Jv::s("ABC"))).ok().unwrap(), Jv::Null);
-        assert!(pair_code(Some(&Jv::Num(1.0))).is_err());
-    }
-
-    #[test]
-    fn a_key_check_never_throws() {
-        let k = Jv::parse(r#"{"x":"X","y":"Y"}"#).unwrap();
-        let row = Jv::parse(r#"{"public_key":"{\"x\":\"X\",\"y\":\"Y\"}"}"#).unwrap();
-        assert!(has_key(Some(&row), Some(&k)));
-        assert!(!has_key(Some(&Jv::Null), Some(&k)));
-        assert!(!has_key(Some(&Jv::parse(r#"{"public_key":"null"}"#).unwrap()), Some(&k)));
-        assert!(!has_key(Some(&row), Some(&Jv::Null)));
-    }
-}

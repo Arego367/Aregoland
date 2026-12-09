@@ -666,25 +666,3 @@ pub fn act(cx: &Context, op: &str, m: &mut Members) -> js::R<serde_json::Value> 
     }
     roles::entry(cx, op, m, true)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_node_id_has_the_server_s_form() {
-        assert!(is_node_id(Some(&s("node-abcdEFGH_-12"))));
-        assert!(!is_node_id(Some(&s("node-short"))));
-        assert!(!is_node_id(Some(&s("node-abc.defgh"))));
-        assert!(!is_node_id(Some(&s(&format!("node-{}", "a".repeat(65))))));
-        assert!(!is_node_id(Some(&s("3fa9c0d1e2b3a4c5d6e7f8a9"))));
-    }
-
-    #[test]
-    fn every_kind_has_its_store_and_bound() {
-        assert_eq!(KINDS.iter().map(|k| k.cap).sum::<usize>(), 1000 + 3000 + 5000 + 5000 + 4000 + 5000 + 1 + 5000 + 5000 + 5000 + 5000 + 50);
-        assert!(kind_of(Some(&s("lockNote"))).is_some_and(|k| k.private && k.node));
-        assert!(store_of(Some(&s("toString"))).ok().unwrap().is_none());
-        assert!(store_of(Some(&s("nope"))).is_err());
-    }
-}

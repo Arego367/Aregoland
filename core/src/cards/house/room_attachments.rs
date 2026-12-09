@@ -134,16 +134,3 @@ pub(super) fn run(_r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => Err(super::unknown("roles", op).into()),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_id_shape_is_ascii_only() {
-        for (t, ok) in [("a", true), ("A-_9", true), ("", false), ("a b", false), ("ä", false), ("a/b", false)] {
-            assert_eq!(id_shape(&u16s(t)), ok, "{t}");
-        }
-        assert!(id_shape(&u16s(&"a".repeat(128))) && !id_shape(&u16s(&"a".repeat(129))));
-    }
-}

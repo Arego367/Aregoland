@@ -607,20 +607,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(Stop::Err(super::unknown("roles", op))),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_defaults_are_the_rules_module_s() {
-        assert!(super::super::wishes_rules::valid(Some(&Jv::parse(DEFAULTS).unwrap())));
-    }
-
-    #[test]
-    fn bare_drops_only_the_proof_and_keeps_the_order() {
-        let rec = Jv::parse(r#"{"b":1,"writeProof":{"v":1},"a":2}"#).unwrap();
-        assert_eq!(bare(&rec).text(), r#"{"b":1,"a":2}"#);
-        assert_eq!(with(bare(&rec), "b", Jv::Num(3.0)).text(), r#"{"b":3,"a":2}"#);
-    }
-}

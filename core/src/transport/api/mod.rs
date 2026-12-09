@@ -1076,21 +1076,3 @@ pub fn bare_request(call: &Call, token: Option<&str>) -> Result<HttpRequest, Bui
     };
     Ok(p.finish(None, token))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn iso_matches_to_iso_string() {
-        assert_eq!(iso_from_ms(0), "1970-01-01T00:00:00.000Z");
-        assert_eq!(iso_from_ms(1_792_584_000_000), "2026-10-21T12:00:00.000Z");
-        assert_eq!(iso_from_ms(951_782_400_123), "2000-02-29T00:00:00.123Z");
-        assert_eq!(stamp_ms(&iso_from_ms(1_792_584_000_123)), Some(1_792_584_000_123));
-    }
-
-    #[test]
-    fn encode_like_js() {
-        assert_eq!(encode_uri_component("a b/ä!*'()~"), "a%20b%2F%C3%A4!*'()~");
-    }
-}

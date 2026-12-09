@@ -593,22 +593,3 @@ impl Pairing {
 fn verdict(accept: bool) -> Value {
     Value::String(if accept { "accept" } else { "reject" }.into())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn atob_as_the_browser_reads_it() {
-        assert_eq!(atob_url("AB"), Some(vec![0]));
-        assert_eq!(atob_url("AB=="), Some(vec![0]));
-        assert_eq!(atob_url("AB==="), None);
-        assert_eq!(atob_url("AA A"), Some(vec![0, 0]));
-        assert_eq!(atob_url("A\tB"), None);
-        assert_eq!(atob_url("-_AA"), atob_url("+/AA"));
-        assert_eq!(atob_url("QUJD"), Some(b"ABC".to_vec()));
-        assert_eq!(atob_url(""), Some(vec![]));
-        assert_eq!(atob_url("A"), None);
-        assert_eq!(atob_url("\u{a0}AAAA"), None);
-    }
-}

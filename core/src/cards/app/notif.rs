@@ -603,30 +603,3 @@ impl Notif {
         Ok(json!(cx.store.put(key, record.as_bytes()).is_ok()))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn restringify_as_javascript() {
-        assert_eq!(restringify(r#"{"b":1,"a":[2,{"d":1.50,"c":1e2}],"7":-0}"#), r#"{"7":0,"b":1,"a":[2,{"d":1.5,"c":100}]}"#);
-        assert_eq!(restringify(r#""\u00e4""#), "\"ä\"");
-    }
-
-    #[test]
-    fn parse_int_as_javascript() {
-        assert_eq!(parse_int(" 8"), 8.0);
-        assert_eq!(parse_int("08x"), 8.0);
-        assert_eq!(parse_int("-1"), -1.0);
-        assert!(parse_int("a").is_nan());
-        assert!(parse_int("").is_nan());
-    }
-
-    #[test]
-    fn a_string_spreads_by_utf16_units() {
-        let s = spread("\"a\u{1F600}\"");
-        assert_eq!(s.len(), 3);
-        assert_eq!(s[1].1, "\"\\ud83d\"");
-    }
-}

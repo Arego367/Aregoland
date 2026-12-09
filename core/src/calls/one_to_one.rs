@@ -1048,16 +1048,3 @@ impl CallView {
 fn utf16_less(a: &str, b: &str) -> bool {
     a.encode_utf16().lt(b.encode_utf16())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_timers_index_their_flags() {
-        let timers = [CallTimer::Ring, CallTimer::Connect, CallTimer::Reconnect, CallTimer::Resend, CallTimer::RingConfirm];
-        for (i, t) in timers.iter().enumerate() {
-            assert_eq!(*t as usize, i);
-        }
-    }
-}

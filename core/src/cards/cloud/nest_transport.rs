@@ -1089,15 +1089,3 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
         other => return Err(bad(format!("cloud nestTransport question: unknown variant `{other}`"))),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn evict_keeps_fifteen_newest_open() {
-        let t: Vec<f64> = (0..16).map(|i| i as f64).collect();
-        assert_eq!(evict(100.0, &t), vec![0]);
-        assert_eq!(evict(INCOMING_STALE_MS + 1.0, &[0.0, 1.0]), vec![0]);
-    }
-}

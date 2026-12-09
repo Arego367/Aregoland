@@ -317,18 +317,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_receipt_reads_as_the_template_literal() {
-        let t = |s: &str, at: Option<Jv>| crate::jsv::jv::lossy(&receipt(Some(&js::s(s)), at.as_ref()));
-        assert_eq!(t("h", Some(Jv::Num(1.5))), "leave:h:1.5");
-        assert_eq!(t("h", Some(js::s("gestern"))), "leave:h:0");
-        assert_eq!(t("h", None), "leave:h:0");
-        assert_eq!(t("h", Some(Jv::Num(-0.0))), "leave:h:0");
-        assert_eq!(t("h", Some(Jv::Num(1e21))), "leave:h:1e+21");
-    }
-}

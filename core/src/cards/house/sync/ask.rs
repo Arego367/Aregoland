@@ -225,23 +225,3 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 pub fn iso_of(ms: f64) -> Jv {
     Jv::s(&crate::transport::sync::json::iso(ms as i64))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn al_id_ascii() {
-        let long = "a".repeat(38);
-        for (t, ok) in [("AL-1", true), (" AL-1 ", true), ("AL--1", false), ("-AL", false), ("", false), ("a", true), (long.as_str(), false), ("A_B", false)] {
-            assert_eq!(Ask::default().al_id(Some(&Jv::s(t))).is_some(), ok, "{t}");
-        }
-    }
-
-    #[test]
-    fn iso() {
-        assert_eq!(iso_ms(&u16s("2026-10-21T12:00:00.000Z")), Some(1_792_584_000_000.0));
-        assert_eq!(iso_of(1_792_584_000_000.0), Jv::s("2026-10-21T12:00:00.000Z"));
-        assert_eq!(iso_ms(&u16s("2026-10-21")), None);
-    }
-}

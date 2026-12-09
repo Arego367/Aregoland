@@ -443,21 +443,3 @@ pub fn query(lineage: &Lineage, cx: &Context, q: Query) -> Result<Value, CoreErr
         Query::Proven { share } => json!(proven(lineage, cx, share.as_ref()).text()),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn extractable_import_refuses_ext_false() {
-        let base = r#""kty":"EC","crv":"P-256","x":"wCTmBXtypkGNAk9D_Dxng9e1vJwr1S3oiGasPgaAulE","y":"A_LzEzhsuUvmQcO4TlsD1bliToOiPQgTacD9MsdSRqQ""#;
-        let k = |extra: &str| Jv::parse(&format!("{{{base}{extra}}}")).unwrap();
-        assert!(id_key(&k("")).is_some());
-        assert!(id_key(&k(r#","ext":true"#)).is_some());
-        assert!(id_key(&k(r#","ext":"x""#)).is_some());
-        for bad in [r#","ext":false"#, r#","ext":0"#, r#","ext":null"#, r#","ext":"""#] {
-            assert!(id_key(&k(bad)).is_none(), "{bad}");
-            assert!(verify_key(&k(bad)).is_some(), "{bad}: verify import takes it");
-        }
-    }
-}

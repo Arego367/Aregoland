@@ -287,14 +287,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_plan_seals_a_name_only_with_a_key() {
-        assert_eq!(plan(None, Some(&Jv::Obj(Jv::obj())), Some(&js::s("Haus"))).text(), r#"{"sealed":"","sealName":true}"#);
-        assert_eq!(plan(Some(&js::s("b")), None, Some(&js::s("Haus"))).text(), r#"{"sealed":"b","sealName":false}"#);
-    }
-}

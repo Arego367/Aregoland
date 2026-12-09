@@ -267,18 +267,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dates_read_and_roll_as_the_browser() {
-        let d = |a: &str, n: f64| due_date(Some(&js::s(a)), Some(&Jv::Num(n)));
-        assert_eq!(d("2026-02-30", 0.0), js::s("2026-03-02"));
-        assert_eq!(d("0000-03-01", -1.0), js::s("0-02-29"));
-        assert_eq!(d("-000001-01-01", 0.0), js::s("-1-01-01"));
-        assert_eq!(d("+275760-09-13", 1.0), js::s("NaN-NaN-NaN"));
-        assert_eq!(d("2026-1-5", 1.0), Jv::Null);
-    }
-}

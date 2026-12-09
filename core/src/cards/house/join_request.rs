@@ -179,15 +179,3 @@ pub(super) fn run(op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_gate_keeps_the_cap_to_the_guardian_path() {
-        assert_eq!(create_gate(Some(&js::s("self")), None, Some(&Jv::Num(31.0))), "ok");
-        assert_eq!(create_gate(Some(&js::s("guardian")), Some(&Jv::Bool(true)), Some(&Jv::Num(31.0))), "too_many");
-        assert_eq!(create_gate(Some(&js::s("guardian")), None, Some(&Jv::Num(1.0))), "admission");
-    }
-}

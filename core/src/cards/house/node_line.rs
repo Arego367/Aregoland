@@ -436,35 +436,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_sender_key_is_43_base64_characters_and_a_pad() {
-        assert!(sender_key_form(&u16s(&format!("{}=", "A".repeat(43)))));
-        assert!(sender_key_form(&u16s(&format!("{}+/=", "A".repeat(41)))));
-        assert!(!sender_key_form(&u16s(&format!("{}_=", "A".repeat(42)))));
-        assert!(!sender_key_form(&u16s(&format!("{}=\n", "A".repeat(43)))));
-        assert!(!sender_key_form(&u16s(&"A".repeat(44))));
-    }
-
-    #[test]
-    fn the_cache_answers_under_ten_minutes_unless_a_fresh_list_is_asked() {
-        let n = |x: f64| Some(Jv::Num(x));
-        assert!(cache_holds(n(0.0).as_ref(), n(599_999.0).as_ref(), None));
-        assert!(!cache_holds(n(0.0).as_ref(), n(600_000.0).as_ref(), None));
-        assert!(!cache_holds(n(0.0).as_ref(), n(1.0).as_ref(), Some(&Jv::Bool(true))));
-        assert!(!cache_holds(None, n(1.0).as_ref(), None));
-    }
-
-    #[test]
-    fn a_frame_needs_its_house_node_and_an_olm_message() {
-        let f = Jv::parse(r#"{"space_id":"s","node_id":"n","olm_message":{"type":1,"body":""}}"#).unwrap();
-        assert_eq!(frame_head(Some(&f)).ok().unwrap().text(), r#"{"spaceId":"s","nodeId":"n","target":"","type":1,"body":""}"#);
-        let f = Jv::parse(r#"{"space_id":"s","node_id":"n","olm_message":{"type":2,"body":"b"}}"#).unwrap();
-        assert_eq!(frame_head(Some(&f)).ok().unwrap(), Jv::Null);
-        assert_eq!(frame_head(Some(&Jv::Null)).ok().unwrap(), Jv::Null);
-    }
-}

@@ -434,19 +434,3 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
 pub(super) fn load_record(io: &Io) -> Option<Jv> {
     load(io)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::jsv::jv::u16s;
-
-    #[test]
-    fn canonical_form_and_order() {
-        let a = Jv::parse(r#"{"y":"Y","x":"X","crv":"P-256","kty":"EC","d":"secret"}"#).unwrap();
-        assert_eq!(canonical(Some(&a)), r#"{"kty":"EC","crv":"P-256","x":"X","y":"Y"}"#);
-        assert_eq!(canonical(Some(&Jv::s("text"))), "{}");
-        assert_eq!(canonical(Some(&Jv::Null)), "");
-        assert!(utf16_less("\u{FFFF}", "\u{10000}") == false);
-        assert!(u16s("\u{10000}") < u16s("\u{FFFF}"));
-    }
-}

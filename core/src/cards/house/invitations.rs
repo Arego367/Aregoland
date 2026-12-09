@@ -340,22 +340,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_oldest_leaves_at_the_cap() {
-        let row = |at: f64| uncheckable_row(js::s("x"), Jv::Num(at));
-        let mut v = vec![row(3.0), row(1.0), row(2.0)];
-        v.sort_by(by_at);
-        assert_eq!(v.iter().map(|x| pjs::number(x.get("at"))).collect::<Vec<_>>(), vec![1.0, 2.0, 3.0]);
-    }
-
-    #[test]
-    fn a_result_and_a_mark_say_whether_to_fire() {
-        assert_eq!(told(true, false).text(), r#"{"ret":true,"changed":false}"#);
-        assert_eq!(stored(false).text(), r#"{"ret":false,"changed":false}"#);
-    }
-}

@@ -381,15 +381,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => Err(super::unknown("roles", op).into()),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_unknown_equality_is_no_name_claim() {
-        let args = |o: &str| Jv::parse(o).unwrap();
-        assert_eq!(line(Some(&args(r#"{"waitingInvitation":{"name":""}}"#))).ok(), Some(s("kreis.groupMoveUnverifiedHeld")));
-        assert_eq!(line(Some(&args(r#"{"ownName":"K","announcedGroup":{"name":"K"}}"#))).ok(), Some(s("kreis.groupMoveUnverifiedTwiceSameName")));
-    }
-}

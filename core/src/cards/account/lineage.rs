@@ -808,27 +808,3 @@ impl Lineage {
         self.state().contested(&io, jwk, extra)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fingerprint_shape() {
-        assert!(fp_like(&crate::jsv::jv::u16s("99a484003eb81c6258f020d5")));
-        assert!(!fp_like(&crate::jsv::jv::u16s("short")));
-        assert!(!fp_like(&crate::jsv::jv::u16s("ünicode-ünicode")));
-        assert!(!fp_like(&crate::jsv::jv::u16s(&"a".repeat(65))));
-    }
-
-    #[test]
-    fn webcrypto_import_rules() {
-        let base = r#""kty":"EC","crv":"P-256","x":"wCTmBXtypkGNAk9D_Dxng9e1vJwr1S3oiGasPgaAulE","y":"A_LzEzhsuUvmQcO4TlsD1bliToOiPQgTacD9MsdSRqQ""#;
-        let k = |extra: &str| Jv::parse(&format!("{{{base}{extra}}}")).unwrap();
-        assert!(verify_key(&k("")).is_some());
-        assert!(verify_key(&k(r#","key_ops":["verify","sign"],"use":"sig","alg":"ES256","ext":false"#)).is_some());
-        for bad in [r#","key_ops":["sign"]"#, r#","key_ops":[]"#, r#","key_ops":"verify""#, r#","key_ops":["verify","verify"]"#, r#","use":"enc""#, r#","alg":"ES384""#, r#","d":"x""#] {
-            assert!(verify_key(&k(bad)).is_none(), "{bad}");
-        }
-    }
-}

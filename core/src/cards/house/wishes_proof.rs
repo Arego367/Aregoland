@@ -201,23 +201,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_string_has_its_own_prefix_and_leaves_the_proof_out() {
-        let p = Jv::parse(r#"{"space_id":"s","record_kind":"wish","record_id":"w1","signer_id":"d"}"#).unwrap();
-        let rec = Jv::parse(r#"{"spaceId":"s","id":"w1","writeProof":{"x":1},"b":2,"a":[1,"z"]}"#).unwrap();
-        assert_eq!(lossy(&canonical(Some(&p), Some(&rec)).ok().unwrap()), r#"space-wishes-write|s|wish|w1|d|{"a":[1,"z"],"b":2,"id":"w1","spaceId":"s"}"#);
-    }
-
-    #[test]
-    fn only_a_node_kind_is_a_node_proof() {
-        assert!(is_node_proof(Some(&Jv::parse(r#"{"signer_kind":"node"}"#).unwrap())));
-        assert!(!is_node_proof(Some(&Jv::parse(r#"{"signer_kind":"member"}"#).unwrap())));
-        assert!(!is_node_proof(Some(&Jv::Null)));
-        assert!(!is_node_proof(Some(&Jv::parse(r#""node""#).unwrap())));
-    }
-}

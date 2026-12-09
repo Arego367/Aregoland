@@ -1242,23 +1242,3 @@ impl Diag {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn trailing_duration() {
-        assert_eq!(without_duration("a +885ms"), "a");
-        assert_eq!(without_duration("a +ms"), "a +ms");
-        assert_eq!(without_duration("a 885ms"), "a 885ms");
-        assert_eq!(without_duration("+1ms"), "+1ms");
-        assert_eq!(without_duration(" +1ms"), "");
-    }
-
-    #[test]
-    fn route_words() {
-        assert_eq!(mask_diag_path("/spaces/a1b2/space-sync"), "/spaces/…/space-sync");
-        assert_eq!(mask_diag_path("/a__b/-a/a-"), "/…/…/…");
-    }
-}

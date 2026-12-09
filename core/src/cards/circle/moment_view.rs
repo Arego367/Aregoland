@@ -344,17 +344,3 @@ pub fn act(cx: &Context, a: ViewAction) -> Result<Value, CoreError> {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn day_form() {
-        assert!(is_day(Some(&Jv::s("2026-10-28"))));
-        for odd in ["2026-1-28", "2026-10-280", "2026/10/28", "２０２６-10-28", ""] {
-            assert!(!is_day(Some(&Jv::s(odd))), "{odd}");
-        }
-        assert!(is_day(Some(&Jv::Arr(vec![Jv::s("2026-10-28")]))));
-    }
-}

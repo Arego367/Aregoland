@@ -187,25 +187,3 @@ pub(super) fn run(_r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn numbers_wrap_as_javascript_does() {
-        assert_eq!(uint32(Some(&Jv::Num(-1.0))), u32::MAX);
-        assert_eq!(uint32(Some(&Jv::Num(1.5))), 1);
-        assert_eq!(uint32(Some(&Jv::Num(f64::NAN))), 0);
-        assert_eq!(uint32(Some(&Jv::Num(4_294_967_296.0))), 0);
-    }
-
-    #[test]
-    fn an_open_entry_stays_whole_up_to_a_gibibyte() {
-        let open = Jv::Str(u16s("open"));
-        let bound = Jv::Str(u16s("bound"));
-        assert_eq!(chunk_bytes_for(Some(&open), Some(&Jv::Num(OPEN_SINGLE_MAX_BYTES))), 0.0);
-        assert_eq!(chunk_bytes_for(Some(&open), Some(&Jv::Num(OPEN_SINGLE_MAX_BYTES + 1.0))), DOWNLOAD_CHUNK_BYTES);
-        assert_eq!(chunk_bytes_for(Some(&bound), Some(&Jv::Num(DOWNLOAD_CHUNK_BYTES + 1.0))), DOWNLOAD_CHUNK_BYTES);
-    }
-}

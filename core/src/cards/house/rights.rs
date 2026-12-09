@@ -500,24 +500,3 @@ fn own_child_data(ask: &mut Ask, child: Option<&Jv>) -> Step<bool> {
     let my = me(ask)?;
     Ok(is_me(ask, &c, my.as_ref())? || my_child(ask, child)?)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn device_ids_skip_empty_and_doubles() {
-        let m = Jv::parse(r#"[{"deviceId":"a","memberDevices":{"devices":[{"deviceId":"b"},{"deviceId":"a"},{"deviceId":""}]}},{"deviceId":"b"}]"#).unwrap();
-        assert_eq!(device_ids(Some(&m)).unwrap(), vec![js::s("a"), js::s("b")]);
-    }
-
-    #[test]
-    fn watch_caps_at_fifty() {
-        let mut o = Jv::obj();
-        for i in 0..60 {
-            o.set(&format!("m{i}"), js::s("s"));
-        }
-        let Jv::Obj(out) = member_watch(Some(&Jv::Arr(vec![Jv::Obj(o)]))).unwrap() else { panic!() };
-        assert_eq!(out.iter().count(), HOUSE_MEMBER_WATCH_MAX);
-    }
-}

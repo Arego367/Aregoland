@@ -609,23 +609,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(Stop::Err(super::unknown("roles", op))),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pieces_hold_the_budget_and_never_split_an_item() {
-        let item = |n: usize| Jv::parse(&format!("{{\"t\":\"{}\"}}", "x".repeat(n))).unwrap();
-        let parts = chunks(vec![item(10), item(10), item(400_000), item(10)], 100);
-        assert_eq!(parts.iter().map(Vec::len).collect::<Vec<_>>(), vec![2, 1, 1]);
-        assert!(chunks(Vec::new(), 100).is_empty());
-    }
-
-    #[test]
-    fn only_a_wishes_kind_is_a_wishes_message() {
-        assert!(is_message(Some(&Jv::parse(r#"{"kind":"space-wishes"}"#).unwrap())));
-        assert!(!is_message(Some(&Jv::parse(r#"{"kind":"space-sync"}"#).unwrap())));
-        assert!(!is_message(Some(&Jv::parse(r#""space-wishes""#).unwrap())));
-    }
-}

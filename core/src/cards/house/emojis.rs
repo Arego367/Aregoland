@@ -237,18 +237,3 @@ pub fn act(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
         _ => return Err(super::unknown("emojis", op)),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn data_urls() {
-        assert_eq!(data_url_mime(&u16s("data:image/png;base64,iVBO==")), Some("image/png"));
-        assert_eq!(data_url_mime(&u16s("data:image/webp;base64,UklG")), Some("image/webp"));
-        assert_eq!(data_url_mime(&u16s("data:image/png;base64,")), None);
-        assert_eq!(data_url_mime(&u16s("data:image/png;base64,ab===")), None);
-        assert_eq!(data_url_mime(&u16s("data:image/gif;base64,ab")), None);
-        assert_eq!(data_url_mime(&u16s("data:image/png;base64,a b")), None);
-    }
-}

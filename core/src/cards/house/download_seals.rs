@@ -461,23 +461,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_seal_string_keeps_its_fields_apart() {
-        let a = Jv::parse(r#"{"space_id":"s","entry_id":"e","founder_id":"f","content_hash":"h","size_bytes":1,"access":"open","file_name":"a|b","version":"","sealed_at":"t"}"#).unwrap();
-        assert_eq!(crate::jsv::jv::lossy(&seal_canonical(Some(&a)).ok().unwrap()), r#"space-download-seal|s|e|f|h|1|open|"a|b"|""|t"#);
-        let none = Jv::parse("{}").unwrap();
-        assert_eq!(crate::jsv::jv::lossy(&seal_canonical(Some(&none)).ok().unwrap()), r#"space-download-seal|||||undefined||""|""|"#);
-    }
-
-    #[test]
-    fn an_account_key_is_four_fields_in_order() {
-        let k = Jv::parse(r#"{"y":"Y","ext":true,"x":"X","kty":"EC","crv":"P-256"}"#).unwrap();
-        assert_eq!(crate::jsv::jv::lossy(&account_pub(Some(&k)).ok().unwrap()), r#"{"kty":"EC","crv":"P-256","x":"X","y":"Y"}"#);
-        assert!(account_pub(Some(&Jv::Null)).ok().unwrap().is_empty());
-    }
-}

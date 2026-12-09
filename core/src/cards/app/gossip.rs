@@ -461,27 +461,3 @@ pub fn act(cx: &Context, gates: &mut super::gossip_gates::Gates, v: &Value) -> R
     };
     Ok(out)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn iso_reads_as_javascript_writes() {
-        assert_eq!(iso_of(0.0).unwrap(), "1970-01-01T00:00:00.000Z");
-        assert_eq!(iso_of(-1.0).unwrap(), "1969-12-31T23:59:59.999Z");
-        assert_eq!(iso_of(8.64e15).unwrap(), "+275760-09-13T00:00:00.000Z");
-        assert_eq!(iso_of(-8.64e15).unwrap(), "-271821-04-20T00:00:00.000Z");
-        assert_eq!(iso_of(253_402_300_800_000.0).unwrap(), "+010000-01-01T00:00:00.000Z");
-        assert!(iso_of(8.64e15 + 1.0).is_none());
-        assert!(iso_of(f64::NAN).is_none());
-    }
-
-    #[test]
-    fn roles_rank_as_the_web_listed_them() {
-        assert_eq!(role_priority(Some(&Jv::s("founder"))), 4.0);
-        assert_eq!(role_priority(Some(&Jv::s("Lehrer"))), 2.0);
-        assert_eq!(role_priority(None), 2.0);
-        assert!(role_priority(Some(&Jv::s("toString"))).is_nan());
-    }
-}

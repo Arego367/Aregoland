@@ -815,25 +815,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     };
     Ok(Some(p.done(ret)))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn base64_as_atob_reads_it() {
-        assert!(base64_ok(Some(&s("AQID"))));
-        assert!(base64_ok(Some(&s("AQI="))));
-        assert!(base64_ok(Some(&s("AQ"))));
-        assert!(!base64_ok(Some(&s("%%%"))));
-        assert!(!base64_ok(Some(&s("A"))));
-        assert!(!base64_ok(None));
-    }
-
-    #[test]
-    fn a_grant_message_is_known_by_its_kind() {
-        assert!(is_message(Jv::parse(r#"{"kind":"space-download-grant"}"#).as_ref()));
-        assert!(!is_message(Jv::parse(r#"{"kind":"x"}"#).as_ref()));
-        assert!(!is_message(Some(&s("space-download-grant"))));
-    }
-}

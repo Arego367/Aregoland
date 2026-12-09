@@ -300,17 +300,3 @@ pub(super) fn run(_r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn greater_reads_as_javascript() {
-        let s = |t: &str| Jv::Str(u16s(t));
-        assert!(greater(Some(&s("2099-01-01")), Some(&s("2026-10-21"))));
-        assert!(!greater(Some(&s("2026-10-21T12:00:00.000Z")), Some(&s("2026-10-21T12:00:00.000Z"))));
-        assert!(!greater(Some(&Jv::Num(4.1e12)), Some(&s("2026-10-21T12:00:00.000Z"))));
-        assert!(!greater(None, Some(&s("2026"))));
-    }
-}

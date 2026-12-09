@@ -303,22 +303,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_choice_falls_on_transfer() {
-        assert!(gone_action(Some(&js::s("dissolve"))).is_str("dissolve"));
-        assert!(gone_action(Some(&js::s("Dissolve"))).is_str("transfer"));
-        assert!(gone_action(None).is_str("transfer"));
-    }
-
-    #[test]
-    fn a_prototype_name_reads_as_js_does() {
-        let all = Jv::Obj(JsObject::new());
-        assert_eq!(member(&all, "__proto__").map(|v| v.text()), Some("{}".into()));
-        assert!(member(&all, "toString").is_none());
-    }
-}

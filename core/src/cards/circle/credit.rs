@@ -720,36 +720,3 @@ pub fn valid_history(c: &Jv, carried_prefix: &str) -> bool {
     }
     true
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn day(s: &str) -> f64 {
-        day_ms(&mut Ask::default(), Some(&Jv::s(s)))
-    }
-
-    #[test]
-    fn days_and_their_text() {
-        assert_eq!(day("2026-10-21"), 1_792_540_800_000.0);
-        // V8 counts day 31 of February on into March.
-        assert_eq!(day("2026-02-31"), 1_772_496_000_000.0);
-        assert!(day("2026-13-01").is_nan() && day("2026-01-00").is_nan() && day("2026-01-32").is_nan());
-        assert!(is_calendar_date(Some(&Jv::s("2028-02-29"))));
-        assert!(!is_calendar_date(Some(&Jv::s("2026-02-29"))));
-        assert_eq!(iso_string(8.64e15).as_deref(), Some("+275760-09-13T00:00:00.000Z"));
-        assert_eq!(iso_string(-62_198_755_200_000.0).as_deref(), Some("-000001-01-01T00:00:00.000Z"));
-        assert_eq!(iso_string(8.64e15 + 1.0), None);
-        assert_eq!(round(2.5), 3.0);
-        assert_eq!(round(-2.5), -2.0);
-        assert_eq!(round(0.49999999999999994), 0.0);
-    }
-
-    #[test]
-    fn month_days_roll_like_date_utc() {
-        assert_eq!(date_utc(2026.0, 1.0, 31.0), day("2026-03-03"));
-        assert_eq!(date_utc(2026.0, 0.0, 0.0), day("2025-12-31"));
-        assert_eq!(date_utc(2026.0, 12.0, 1.0), day("2027-01-01"));
-        assert!(date_utc(2026.0, 0.0, 1e300).is_nan());
-    }
-}

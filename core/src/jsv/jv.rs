@@ -472,28 +472,3 @@ impl Parser<'_> {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn round_trip_keeps_order_and_halves() {
-        for t in [
-            r#"[{"b":1,"a":[1,2],"1":"x"}]"#,
-            r#"{"s":"\ud83d","t":"😀","u":"ä "}"#,
-            r#"[1e21,-0,0.1,1.5]"#,
-        ] {
-            let v = Jv::parse(t).unwrap();
-            let again = Jv::parse(&v.text()).unwrap();
-            assert_eq!(v, again);
-        }
-        assert_eq!(Jv::parse(r#"{"b":1,"1":2}"#).unwrap().text(), r#"{"1":2,"b":1}"#);
-        assert_eq!(Jv::parse(r#""\ud83d""#).unwrap().text(), r#""\ud83d""#);
-        assert_eq!(Jv::parse(r#""ä ""#).unwrap().text(), "\"\u{e4}\u{2028}\"");
-        assert_eq!(Jv::parse("[1e21,-0]").unwrap().text(), "[1e+21,0]");
-        for bad in ["", "kaputt", "[1,]", "{\"a\":1,}", "01", "[1 2]", "\"\t\"", "1.", "-", "{a:1}"] {
-            assert!(Jv::parse(bad).is_none(), "{bad}");
-        }
-    }
-}

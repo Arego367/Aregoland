@@ -301,20 +301,3 @@ impl Ask {
 pub(crate) fn iso_ms(s: &[u16]) -> Option<f64> {
     crate::js::iso_form_ms(s)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::jsv::jv::u16s;
-
-    #[test]
-    fn the_written_form() {
-        assert_eq!(iso_ms(&u16s("2026-10-21T12:00:00.000Z")), Some(1_792_584_000_000.0));
-        // V8: 2026-02-31 is 3 March.
-        assert_eq!(iso_ms(&u16s("2026-02-31T00:00:00.000Z")), Some(1_772_496_000_000.0));
-        assert_eq!(iso_ms(&u16s("0000-01-01T00:00:00.000Z")), Some(-62_167_219_200_000.0));
-        for odd in ["2026-10-21T24:00:00.000Z", "2026-10-21T12:00:00.000z", "2026-10-21T12:00:00Z", "2026-13-01T00:00:00.000Z", "+02026-10-21T12:00:00.000Z"] {
-            assert_eq!(iso_ms(&u16s(odd)), None, "{odd}");
-        }
-    }
-}

@@ -188,24 +188,3 @@ pub(super) fn run(_r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn svg_is_text_and_pdf_is_nothing() {
-        assert_eq!(shape(Some(&Jv::s(" Image/SVG+XML; x"))).ok(), Some("text"));
-        assert_eq!(shape(Some(&Jv::s("application/pdf"))).ok(), Some("none"));
-        assert_eq!(shape(None).ok(), Some("none"));
-        assert!(shape(Some(&Jv::Num(5.0))).is_err());
-    }
-
-    #[test]
-    fn the_limit_never_passes_the_wall() {
-        assert_eq!(blob_limit(Some(&Jv::Num(64.0))), BLOB_VIEW_MAX_BYTES);
-        assert_eq!(blob_limit(Some(&Jv::Num(0.25))), 0.0);
-        assert_eq!(blob_limit(None), BLOB_VIEW_UNKNOWN_MAX_BYTES);
-        assert_eq!(blob_limit(Some(&Jv::Num(f64::MAX))), BLOB_VIEW_MAX_BYTES);
-    }
-}

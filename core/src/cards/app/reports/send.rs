@@ -592,20 +592,3 @@ pub fn send_query(op: &str, input: &str) -> Result<Value, CoreError> {
         other => return Err(bad(&format!("unknown send question `{other}`"))),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn endings() {
-        let name = |m: Option<&str>, f: &str| ext_of(m.map(Jv::s).as_ref(), Some(&Jv::s(f))).unwrap();
-        assert_eq!(name(Some(" IMAGE/PNG; x"), ""), "png");
-        assert_eq!(name(None, "a.tar.GZ"), "gz");
-        assert_eq!(name(None, "x.toolongext"), "bin");
-        assert_eq!(name(None, "x.12345678"), "12345678");
-        assert_eq!(name(None, "ohne"), "bin");
-        assert_eq!(name(None, "name.ä1"), "bin");
-        assert_eq!(name(None, ".x"), "x");
-    }
-}

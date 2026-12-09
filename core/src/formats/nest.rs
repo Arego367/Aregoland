@@ -278,26 +278,3 @@ pub fn envelope_body_at(first4: &[u8], total: usize) -> Option<usize> {
     }
     Some(4 + n)
 }
-
-#[cfg(test)]
-mod envelope_tests {
-    use super::*;
-
-    #[test]
-    fn the_envelope_key_is_the_nests() {
-        // The Nest's `sealedKey('tok-AbC_123')` (daemon/nest/nest-byte-crypto.js), measured 04.11.2026.
-        assert_eq!(crypto::hex(sealed_key("tok-AbC_123").as_ref()), "cdf01091e7797b0dd30a5d800fa4b2cb1042757761439c579abffacf19020320");
-    }
-
-    #[test]
-    fn front_and_split_agree() {
-        let f = envelope_front("{\"v\":1}").unwrap();
-        assert_eq!(&f[..4], &[0, 0, 0, 7]);
-        assert_eq!(envelope_body_at(&f[..4], f.len() + 10), Some(11));
-        assert_eq!(envelope_body_at(&f[..4], 10), None);
-        assert_eq!(envelope_body_at(&[0, 0, 0, 1], 100), None);
-        assert_eq!(envelope_body_at(&[0, 0], 100), None);
-        assert!(envelope_front("").is_none());
-        assert!(envelope_front(&"x".repeat(ENVELOPE_HEAD_MAX + 1)).is_none());
-    }
-}

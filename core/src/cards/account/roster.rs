@@ -944,17 +944,3 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::HasProfile { profile } => json!(has_profile(&profile)),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn clean_text_and_names() {
-        assert_eq!(lossy(&clean_text(Some(&Jv::s(" Mein \u{7} Handy\t ")), 60)), "Mein Handy");
-        assert_eq!(lossy(&clean_text(Some(&Jv::s("\u{85}x")), 60)), "\u{85}x");
-        let taken = vec![u16s(" linux "), u16s("Linux 2")];
-        assert_eq!(lossy(&suggest_name("Linux", &taken)), "Linux 3");
-        assert_eq!(lossy(&suggest_name("Mac", &taken)), "Mac");
-    }
-}

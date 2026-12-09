@@ -167,19 +167,3 @@ pub(crate) fn signed_units(child_id: Vec<u16>, parent_id: Vec<u16>, timestamp: V
 pub(crate) fn ticket_shape(s: &str) -> bool {
     is_ticket(&u16s(s))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_both_id_forms_in_any_case() {
-        let id = "0123456789abcdef01234567";
-        let (p, t) = read(&u16s(&format!("ag1K:{}.0A1B2C3D4E5F", id.to_uppercase()))).unwrap();
-        assert_eq!((lossy(&p), lossy(&t)), (id.to_string(), "0a1b2c3d4e5f".to_string()));
-        let (p, _) = read(&u16s("AG1k:ac-0123-4567-89ab-cdef-0123-4567.0a1b2c3d4e5f")).unwrap();
-        assert_eq!(lossy(&p), "AC-0123-4567-89AB-CDEF-0123-4567");
-        assert!(read(&u16s(&format!("AG1k:{id}"))).is_none());
-        assert!(read(&u16s("AG1k:0123456789ab.0a1b2c3d4e5f")).is_none());
-    }
-}

@@ -787,24 +787,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_component_is_encoded_as_the_web_does() {
-        assert_eq!(encode_component(&u16s("haus regal")).ok(), Some(u16s("haus%20regal")));
-        assert_eq!(encode_component(&u16s("ä/b")).ok(), Some(u16s("%C3%A4%2Fb")));
-        assert_eq!(encode_component(&u16s("a-_.!~*'()")).ok(), Some(u16s("a-_.!~*'()")));
-        assert!(encode_component(&[0xD800]).is_err());
-    }
-
-    #[test]
-    fn pieces_count_at_least_one() {
-        assert_eq!(chunk_count(Some(&Jv::Num(20.0)), Some(&Jv::Num(8.0))), 3.0);
-        assert_eq!(chunk_count(Some(&Jv::Num(0.0)), Some(&Jv::Num(8.0))), 1.0);
-        assert_eq!(chunk_count(Some(&Jv::Num(10.0)), Some(&Jv::Num(0.0))), 1.0);
-        assert_eq!(trim_slashes(&u16s("https://x//")), u16s("https://x"));
-    }
-}

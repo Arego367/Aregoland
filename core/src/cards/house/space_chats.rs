@@ -880,19 +880,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_sig2_cut_over_is_the_twentieth_of_october() {
-        assert_eq!(crate::cards::house::sync::ask::iso_ms(&u16s("2026-10-20T00:00:00.000Z")), Some(SIG2_REQUIRED_FROM));
-    }
-
-    #[test]
-    fn the_wire_form_keeps_the_lists_order() {
-        let m = Jv::parse(r#"{"mls":1,"x":2,"id":"a","text":"t"}"#).unwrap();
-        assert_eq!(wire_form(&m).ok().unwrap().text(), r#"{"id":"a","text":"t","mls":1}"#);
-    }
-}

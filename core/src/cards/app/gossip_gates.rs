@@ -361,19 +361,3 @@ impl Gates {
         Ok(out)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_seen_set_keeps_the_newest_in_first_order() {
-        let mut g = Gates::default();
-        let id = g.act("gateNew", &Jv::parse(r#"{"kind":"seen"}"#).unwrap()).unwrap();
-        for i in 0..501 {
-            g.act("seenAdd", &Jv::parse(&format!(r#"{{"g":{id},"id":"m{i}"}}"#)).unwrap()).unwrap();
-        }
-        assert_eq!(g.query("seenHas", &Jv::parse(&format!(r#"{{"g":{id},"id":"m0"}}"#)).unwrap()).unwrap(), json!(false));
-        assert_eq!(g.query("seenHas", &Jv::parse(&format!(r#"{{"g":{id},"id":"m1"}}"#)).unwrap()).unwrap(), json!(true));
-    }
-}

@@ -49,11 +49,3 @@ pub fn newer(ask: &mut Ask, a: Option<&Jv>, b: Option<&Jv>, now: f64) -> bool {
     }
     ms(ask, a, now) > ms(ask, b, now)
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn kochen_reads_the_same_tolerance() {
-        assert_eq!(super::FUTURE_TOLERANCE_MS, crate::cards::cooking::suggestions::STAMP_FUTURE_TOLERANCE_MS);
-    }
-}

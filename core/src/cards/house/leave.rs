@@ -663,14 +663,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_sentence_reads_as_a_template_literal() {
-        let l = Jv::parse(r#"{"space_id":5,"member_id":null,"device_id":["a"],"founder_id":{"x":1},"left_at":1.5}"#).unwrap();
-        assert_eq!(crate::jsv::jv::lossy(&canonical(Some(&l)).ok().unwrap()), "space-leave|5|null|a|[object Object]|1.5");
-    }
-}

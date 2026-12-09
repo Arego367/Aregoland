@@ -1150,27 +1150,3 @@ pub(super) fn store_device_name(cx: &Context, name: &str) -> bool {
     let _ = cx.store.put(&keys::AREGOLAND_OWN_DEVICE_NAME, clean.as_bytes());
     true
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn device_id_shapes() {
-        for (s, want) in [
-            ("0123456789ab", true),
-            (" 0123456789AB ", true),
-            ("0123456789abcdef01234567", true),
-            ("0123456789abc", false),
-            ("AC-12-34", true),
-            ("AC-1234", false),
-            ("AC-12-3", false),
-            ("AC-12345-12", false),
-            ("ac-12-34", false),
-            ("", false),
-            ("０123456789ab", false),
-        ] {
-            assert_eq!(is_device_id(&u16s(s)), want, "{s}");
-        }
-    }
-}

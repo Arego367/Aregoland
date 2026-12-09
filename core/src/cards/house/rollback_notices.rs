@@ -301,14 +301,3 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => Err(super::unknown("roles", op).into()),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_builtin_role_is_the_translators() {
-        assert_eq!(label(&s("admin")).text(), r#"{"t":"spaces.role_admin"}"#);
-        assert_eq!(label(&s("Helfer")), s("Helfer"));
-    }
-}

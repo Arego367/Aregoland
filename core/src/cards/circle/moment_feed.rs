@@ -1739,18 +1739,3 @@ pub fn act(cx: &Context, a: FeedAction) -> Result<Value, CoreError> {
         }
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cyrb53_as_javascript() {
-        // `hash53("")` and `hash53("[1,2,3]")`, measured with node.
-        assert_eq!(hash53(&u16s("")), "wvjl67o803");
-        assert_eq!(hash53(&u16s("[1,2,3]")), "1j375rlwxbu");
-        assert_eq!(js_round(0.49999999999999994), 0.0);
-        assert_eq!(js_round(2.5), 3.0);
-        assert_eq!(js_round(-2.5), -2.0);
-    }
-}

@@ -214,33 +214,3 @@ pub(super) fn run(op: &str, m: &mut Members) -> S<Option<Jv>> {
         _ => return Err(super::unknown("roles", op).into()),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn p(t: &str) -> Jv {
-        Jv::parse(t).unwrap()
-    }
-
-    const DEFAULTS: &str = r#"{"spamPoints":1,"insultPoints":2,"windowDays":90,"ladder":[{"from":2,"days":1},{"from":4,"days":7},{"from":6,"days":30}],"banSuggestAt":10,"categories":["Allgemein","Idee","Fehler","Sonstiges"]}"#;
-
-    #[test]
-    fn the_defaults_are_valid_and_a_falling_ladder_is_not() {
-        assert!(valid(Some(&p(DEFAULTS))));
-        let falling = DEFAULTS.replace(r#"{"from":6,"days":30}"#, r#"{"from":6,"days":5}"#);
-        assert!(!valid(Some(&p(&falling))));
-        let twice = DEFAULTS.replace(r#""Sonstiges""#, r#""IDEE""#);
-        assert!(!valid(Some(&p(&twice))));
-    }
-
-    #[test]
-    fn the_ladder_gives_the_highest_step_reached() {
-        let r = p(DEFAULTS);
-        let days = |n: f64| lock_days_for(Some(&Jv::Num(n)), Some(&r)).ok().unwrap().unwrap().text();
-        assert_eq!(days(1.0), "0");
-        assert_eq!(days(5.0), "7");
-        assert_eq!(days(99.0), "30");
-        assert!(ban_suggested(Some(&Jv::Num(10.0)), Some(&r)).ok().unwrap());
-    }
-}

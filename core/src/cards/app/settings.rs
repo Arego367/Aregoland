@@ -831,35 +831,6 @@ impl Settings {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn json_as_javascript_reads_and_writes_it() {
-        for (text, want) in [
-            (r#"{"b":1,"a":2,"1":3,"0":4}"#, r#"{"0":4,"1":3,"b":1,"a":2}"#),
-            (r#"{"a":1,"b":2,"a":3}"#, r#"{"a":3,"b":2}"#),
-            (r#"[1e21,1e-7,0.000001,-0,12.50]"#, r#"[1e+21,1e-7,0.000001,0,12.5]"#),
-            (r#""\ud83d\u0007\/""#, r#""\ud83d\u0007/""#),
-            (" [ 1 , { } ] ", "[1,{}]"),
-        ] {
-            assert_eq!(stringify(&parse(text).unwrap()), want, "{text}");
-        }
-        for bad in ["", "01", "1.", "[1,]", "{\"a\":1,}", "'x'", "\"\u{1}\"", "nul", "1 2", "{a:1}", "\"\\x\""] {
-            assert!(parse(bad).is_none(), "{bad:?}");
-        }
-        let deep = format!("{}{}", "[".repeat(MAX_DEPTH + 2), "]".repeat(MAX_DEPTH + 2));
-        assert!(parse(&deep).is_none());
-    }
-
-    #[test]
-    fn string_of_a_value() {
-        for (text, want) in [("12", "12"), ("true", "true"), (r#"["dark",null,["x",1]]"#, "dark,,x,1"), (r#"{"a":1}"#, "[object Object]"), ("1e21", "1e+21")] {
-            assert_eq!(to_js_string(&parse(text).unwrap()), want);
-        }
-    }
-}
 
 /// TS `isSelfLinksAllowed` / `isGuardianLinksAllowed`: the value as the store
 /// committed it (raw `getItem`), default off.

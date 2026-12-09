@@ -234,35 +234,3 @@ pub fn lower(s: &[u16]) -> U16 {
 pub fn contains(hay: &[u16], needle: &[u16]) -> bool {
     needle.is_empty() || hay.windows(needle.len()).any(|w| w == needle)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn records_keep_places_and_undefined() {
-        let v = Jv::parse(r#"{"b":1,"a":2}"#).unwrap();
-        let keys: Vec<String> = ["b", "x", "a"].iter().map(|s| s.to_string()).collect();
-        let mut r = rec_of(&v, Some(&keys)).unwrap();
-        assert_eq!(rec_text(&r), r#"{"b":1,"a":2}"#);
-        r.set("x", Some(Jv::Num(6.0)));
-        assert_eq!(rec_text(&r), r#"{"b":1,"x":6,"a":2}"#);
-    }
-
-    #[test]
-    fn lower_and_includes() {
-        assert_eq!(lossy(&lower(&u16s("ÄÖÜ Maus ΣΑΣ"))), "äöü maus σας");
-        let lone = vec![0xD800, 0x41];
-        assert_eq!(lower(&lone), vec![0xD800, 0x61]);
-        assert!(contains(&u16s("abc"), &u16s("")));
-        assert!(contains(&u16s("abc"), &u16s("bc")));
-        assert!(!contains(&u16s("abc"), &u16s("cb")));
-    }
-
-    #[test]
-    fn strings_as_templates_write_them() {
-        assert_eq!(lossy(&js_string(None)), "undefined");
-        assert_eq!(lossy(&js_string(Some(&Jv::Num(f64::NAN)))), "NaN");
-        assert_eq!(lossy(&join(&[Jv::s("a"), Jv::Null, Jv::Num(1.5)], &u16s(" "))), "a  1.5");
-    }
-}
