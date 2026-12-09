@@ -1,13 +1,8 @@
 import { wireName } from "@/app/lib/shareable-name";
 import {
   CenteredDialog,
-  CenteredAlertDialog,
   DialogTitle,
   DialogDescription,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
   ConfirmDialog,
 } from "@/app/components/ui/AppDialog";
 import {
@@ -456,173 +451,6 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         finalDescription={t('contactDetail.revokeAtChildConfirmFinal', { contact: sharedName, child: revokeTarget?.name ?? '' })}
         onConfirm={() => { if (revokeTarget) handleRevokeAtChild(revokeTarget.childId); }}
       />
-      {/* 81: „Beim Kind einfügen" — Kind-Auswahl + Erfolgs-/Fehler-Zustand. */}
-      <CenteredAlertDialog open={insertOpen} onOpenChange={(o) => { setInsertOpen(o); if (!o) { setInsertDoneChild(null); setInsertFailed(false); } }} layer="stacked">
-        {insertDoneChild ? (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-accent-soft rounded-full text-accent"><Check size={24} aria-hidden="true" /></div>
-              <div>
-                <AlertDialogTitle className="text-lg font-semibold text-fg">
-                  {t('contactDetail.insertAtChildSuccess', { contact: sharedName, child: insertDoneChild })}
-                </AlertDialogTitle>
-                <AlertDialogDescription className="text-sm text-fg-muted mt-1">
-                  {t('contactDetail.insertAtChildSuccessHint', { contact: sharedName })}
-                </AlertDialogDescription>
-              </div>
-            </div>
-            <AlertDialogAction asChild>
-              <Button variant="primary" block onClick={() => { setInsertOpen(false); setInsertDoneChild(null); }}>
-                {t('common.done')}
-              </Button>
-            </AlertDialogAction>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-icon-teal-soft rounded-full text-icon-teal"><Baby size={24} aria-hidden="true" /></div>
-              <div>
-                <AlertDialogTitle className="text-lg font-semibold text-fg">
-                  {t('contactDetail.insertAtChildTitle')}
-                </AlertDialogTitle>
-                <AlertDialogDescription className="text-sm text-fg-muted mt-1">
-                  {t('contactDetail.insertAtChildBody', { name: sharedName })}
-                </AlertDialogDescription>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              {insertableChildren.map((child) => {
-                const already = loadCallGrants().some((g) => g.childId === child.childId && g.contactId === contact.id);
-                const busy = insertingChildId === child.childId;
-                return (
-                  <button
-                    key={child.childId}
-                    onClick={() => handleInsertAtChild(child)}
-                    disabled={!!insertingChildId || !trusted}
-                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface hover:bg-surface-2 border border-line text-start text-fg transition-colors focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-60"
-                    aria-label={t('contactDetail.insertAtChildConfirm', { contact: sharedName, child: childLabel(child) })}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <Baby size={16} className="text-icon-teal shrink-0" aria-hidden="true" />
-                      <span className="font-medium truncate">{childLabel(child)}</span>
-                      {already && (
-                        <Badge className="shrink-0">{t('contactDetail.insertAtChildAlready')}</Badge>
-                      )}
-                    </span>
-                    {busy
-                      ? <Loader2 size={18} className="motion-safe:animate-spin text-icon-teal shrink-0" aria-hidden="true" />
-                      : <Check size={18} className="text-fg-muted shrink-0" aria-hidden="true" />}
-                  </button>
-                );
-              })}
-            </div>
-
-            {hasOlderChildren && (
-              <p className="text-[11px] text-fg-muted px-1">{t('contactDetail.insertAtChildOlderHint')}</p>
-            )}
-            {/* 2822y: Einfügen ist eine Verwalter-Freigabe — nur von einem bestätigten
-                Gerät (Server: device_not_verified). Der Grund steht da, kein Scheitern. */}
-            {!trusted && (
-              <p className="text-[11px] text-fg-muted px-1">{t('deviceTrust.actionLockedHintFamily')}</p>
-            )}
-
-            {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
-                Eintragen — sonst bliebe sie beim Erscheinen stumm. */}
-            <LiveRegion tone="assertive">
-              {insertFailed && (
-                <p className="text-sm text-danger">{insertWaitMinutes !== null
-                  ? t('contactDetail.insertAtChildRateLimited', { count: insertWaitMinutes })
-                  : t('contactDetail.insertAtChildError')}</p>
-              )}
-            </LiveRegion>
-
-            <AlertDialogCancel asChild>
-              <Button variant="ghost" block disabled={!!insertingChildId} className="border border-line text-fg-muted">
-                {t('common.cancel')}
-              </Button>
-            </AlertDialogCancel>
-          </div>
-        )}
-      </CenteredAlertDialog>
-
-      {/* 343b: „Teilen" — Auswahl des Kontakts, dem diese Karte empfohlen wird. */}
-      <CenteredAlertDialog open={shareOpen} onOpenChange={(o) => { setShareOpen(o); if (!o) { setShareDoneTo(null); setShareFailed(false); } }} layer="stacked">
-        {shareDoneTo ? (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-accent-soft rounded-full text-accent"><Check size={24} aria-hidden="true" /></div>
-              <div>
-                <AlertDialogTitle className="text-lg font-semibold text-fg">
-                  {t('contactDetail.shareContactSuccess', { contact: sharedName, target: shareDoneTo })}
-                </AlertDialogTitle>
-                <AlertDialogDescription className="text-sm text-fg-muted mt-1">
-                  {t('contactDetail.shareContactSuccessHint', { target: shareDoneTo })}
-                </AlertDialogDescription>
-              </div>
-            </div>
-            <AlertDialogAction asChild>
-              <Button variant="primary" block onClick={() => { setShareOpen(false); setShareDoneTo(null); }}>
-                {t('common.done')}
-              </Button>
-            </AlertDialogAction>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-icon-cyan-soft rounded-full text-icon-cyan"><Share2 size={24} aria-hidden="true" /></div>
-              <div>
-                <AlertDialogTitle className="text-lg font-semibold text-fg">
-                  {t('contactDetail.shareContactTitle')}
-                </AlertDialogTitle>
-                <AlertDialogDescription className="text-sm text-fg-muted mt-1">
-                  {t('contactDetail.shareContactBody', { name: sharedName })}
-                </AlertDialogDescription>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2 max-h-[50vh] overflow-y-auto no-scrollbar">
-              {shareTargets.map((target) => {
-                const busy = sharingToId === target.deviceId;
-                const name = targetName(target);
-                return (
-                  <button
-                    key={target.deviceId}
-                    onClick={() => handleShareToContact(target.deviceId)}
-                    disabled={!!sharingToId}
-                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface hover:bg-surface-2 border border-line text-start text-fg transition-colors focus-visible:ring-2 focus-visible:ring-icon-cyan disabled:opacity-60"
-                    aria-label={t('contactDetail.shareContactConfirm', { contact: sharedName, target: name })}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span className="w-7 h-7 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
-                        {(name[0] ?? "?").toUpperCase()}
-                      </span>
-                      <span className="font-medium truncate">{name}</span>
-                    </span>
-                    {busy
-                      ? <Loader2 size={18} className="motion-safe:animate-spin text-icon-cyan shrink-0" aria-hidden="true" />
-                      : <Share2 size={18} className="text-fg-muted shrink-0" aria-hidden="true" />}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
-                Teilen — sonst bliebe sie beim Erscheinen stumm. */}
-            <LiveRegion tone="assertive">
-              {shareFailed && (
-                <p className="text-sm text-danger">{t('contactDetail.shareContactError')}</p>
-              )}
-            </LiveRegion>
-
-            <AlertDialogCancel asChild>
-              <Button variant="ghost" block disabled={!!sharingToId} className="border border-line text-fg-muted">
-                {t('common.cancel')}
-              </Button>
-            </AlertDialogCancel>
-          </div>
-        )}
-      </CenteredAlertDialog>
     </>
   );
 
@@ -917,21 +745,145 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     </section>
   );
 
-  const pageEl = (
+  // One frame for the contact page and the pages it opens (5812br/bs): the one
+  // app header, the content scrolling under it, the bar below.
+  const frame = (attr: Record<string, string>, title: string, onBack: () => void, content: React.ReactNode, foot?: React.ReactNode) => (
     <div
       className={inFrame ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans" : "inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"}
-      data-contact-page=""
+      {...attr}
     >
       <AppHeader
-        title={sharedName}
-        onBack={onClose}
+        title={title}
+        onBack={onBack}
         onOpenProfile={onOpenProfile ?? (() => {})}
         onOpenQRCode={onOpenQRCode ?? (() => {})}
         onOpenSettings={onOpenSettings ?? (() => {})}
         onOpenHelp={onOpenHelp}
       />
       <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
-        <div className="max-w-lg mx-auto">
+        <div className="max-w-lg mx-auto">{content}</div>
+      </div>
+      {foot}
+    </div>
+  );
+
+  // A done state of „Kontakt teilen"/„Beim Kind einfügen": what happened and
+  // „Fertig", which leaves the page back to the contact (as the window's did).
+  const doneBlock = (title: string, hint: string, onDone: () => void) => (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-3">
+        <div className="p-3 bg-accent-soft rounded-full text-accent"><Check size={24} aria-hidden="true" /></div>
+        <div>
+          <p className="text-lg font-semibold text-fg">{title}</p>
+          <p className="text-sm text-fg-muted mt-1">{hint}</p>
+        </div>
+      </div>
+      <Button variant="primary" block onClick={onDone}>{t('common.done')}</Button>
+    </div>
+  );
+
+  const closeShare = () => { setShareOpen(false); setShareDoneTo(null); setShareFailed(false); };
+  const closeInsert = () => { setInsertOpen(false); setInsertDoneChild(null); setInsertFailed(false); };
+
+  // 343b/5812br: „Kontakt teilen" — a page of its own (0.1.124), the card „Wem
+  // empfehlen?" with its sentence and one row per contact; no bar, back leaves.
+  const sharePage = frame({ "data-contact-share-page": "" }, t('contactDetail.shareContact'), closeShare,
+    section(t('contactDetail.shareContactTitle'), shareDoneTo
+      ? doneBlock(t('contactDetail.shareContactSuccess', { contact: sharedName, target: shareDoneTo }), t('contactDetail.shareContactSuccessHint', { target: shareDoneTo }), closeShare)
+      : (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-fg-muted">{t('contactDetail.shareContactBody', { name: sharedName })}</p>
+          <div className="flex flex-col gap-2">
+              {shareTargets.map((target) => {
+                const busy = sharingToId === target.deviceId;
+                const name = targetName(target);
+                return (
+                  <button
+                    key={target.deviceId}
+                    onClick={() => handleShareToContact(target.deviceId)}
+                    disabled={!!sharingToId}
+                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface hover:bg-surface-2 border border-line text-start text-fg transition-colors focus-visible:ring-2 focus-visible:ring-icon-cyan disabled:opacity-60"
+                    aria-label={t('contactDetail.shareContactConfirm', { contact: sharedName, target: name })}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="w-7 h-7 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
+                        {(name[0] ?? "?").toUpperCase()}
+                      </span>
+                      <span className="font-medium truncate">{name}</span>
+                    </span>
+                    {busy
+                      ? <Loader2 size={18} className="motion-safe:animate-spin text-icon-cyan shrink-0" aria-hidden="true" />
+                      : <Share2 size={18} className="text-fg-muted shrink-0" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+          </div>
+          {/* Ansage-Bereich steht vorher schon da (0.1.64). */}
+            <LiveRegion tone="assertive">
+              {shareFailed && (
+                <p className="text-sm text-danger">{t('contactDetail.shareContactError')}</p>
+              )}
+            </LiveRegion>
+        </div>
+      )));
+
+  // 81/5812bs: „Beim Kind einfügen" — a page of its own (0.1.124), the card „Bei
+  // welchem Kind einfügen?" with its sentence and one row per child; no bar.
+  const insertPage = frame({ "data-contact-insert-page": "" }, t('contactDetail.insertAtChild'), closeInsert,
+    section(t('contactDetail.insertAtChildTitle'), insertDoneChild
+      ? doneBlock(t('contactDetail.insertAtChildSuccess', { contact: sharedName, child: insertDoneChild }), t('contactDetail.insertAtChildSuccessHint', { contact: sharedName }), closeInsert)
+      : (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-fg-muted">{t('contactDetail.insertAtChildBody', { name: sharedName })}</p>
+          <div className="flex flex-col gap-2">
+              {insertableChildren.map((child) => {
+                const already = loadCallGrants().some((g) => g.childId === child.childId && g.contactId === contact.id);
+                const busy = insertingChildId === child.childId;
+                return (
+                  <button
+                    key={child.childId}
+                    onClick={() => handleInsertAtChild(child)}
+                    disabled={!!insertingChildId || !trusted}
+                    className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface hover:bg-surface-2 border border-line text-start text-fg transition-colors focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-60"
+                    aria-label={t('contactDetail.insertAtChildConfirm', { contact: sharedName, child: childLabel(child) })}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Baby size={16} className="text-icon-teal shrink-0" aria-hidden="true" />
+                      <span className="font-medium truncate">{childLabel(child)}</span>
+                      {already && (
+                        <Badge className="shrink-0">{t('contactDetail.insertAtChildAlready')}</Badge>
+                      )}
+                    </span>
+                    {busy
+                      ? <Loader2 size={18} className="motion-safe:animate-spin text-icon-teal shrink-0" aria-hidden="true" />
+                      : <Check size={18} className="text-fg-muted shrink-0" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+          </div>
+            {hasOlderChildren && (
+              <p className="text-[11px] text-fg-muted px-1">{t('contactDetail.insertAtChildOlderHint')}</p>
+            )}
+            {/* 2822y: Einfügen ist eine Verwalter-Freigabe — nur von einem bestätigten
+                Gerät (Server: device_not_verified). Der Grund steht da, kein Scheitern. */}
+            {!trusted && (
+              <p className="text-[11px] text-fg-muted px-1">{t('deviceTrust.actionLockedHintFamily')}</p>
+            )}
+
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
+                Eintragen — sonst bliebe sie beim Erscheinen stumm. */}
+            <LiveRegion tone="assertive">
+              {insertFailed && (
+                <p className="text-sm text-danger">{insertWaitMinutes !== null
+                  ? t('contactDetail.insertAtChildRateLimited', { count: insertWaitMinutes })
+                  : t('contactDetail.insertAtChildError')}</p>
+              )}
+            </LiveRegion>
+        </div>
+      )));
+
+  const pageEl = shareOpen ? sharePage : insertOpen ? insertPage : frame({ "data-contact-page": "" }, sharedName, onClose, (
+        <>
           {section(t('contactDetail.cardContact'), (
             <div className="flex flex-col items-center text-center gap-3">
               {/* Without a picture the initials circle of the Menschen row and the chat
@@ -1250,11 +1202,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               )}
             </div>
           ))}
-        </div>
-      </div>
-      {bar}
-      {overlays}
-    </div>
-  );
+        </>
+  ), <>{bar}{overlays}</>);
   return inFrame ? pageEl : createPortal(pageEl, document.body);
 }
