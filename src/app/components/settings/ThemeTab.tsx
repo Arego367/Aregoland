@@ -8,7 +8,6 @@ import EventColorField from "../EventColorField";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { APPEARANCE_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import InlineError from "../InlineError";
-import LiveRegion from "../LiveRegion";
 import RadioCardGroup from "../RadioCardGroup";
 import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
@@ -881,9 +880,7 @@ function ImageChoice({
       </div>
 
       {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-      <LiveRegion tone="assertive">
-        {error && <p className="text-xs text-danger">{error}</p>}
-      </LiveRegion>
+      <InlineError>{error || null}</InlineError>
     </div>
   );
 }

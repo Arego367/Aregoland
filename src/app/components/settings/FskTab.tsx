@@ -13,7 +13,7 @@ import HelpLink from "../HelpLink";
 import { Group } from "./SettingsGroup";
 import FskLevelChoice from "../FskLevelChoice";
 import EudiWalletCard from "./EudiWalletCard";
-import LiveRegion from "../LiveRegion";
+import InlineError from "../InlineError";
 
 interface FskTabProps {
   onBack: () => void;
@@ -257,9 +257,7 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
                   <KeyRound size={18} aria-hidden="true" />
                   {generating ? t('common.loading') : t('settings.fskEudiHashGenerateBtn')}
                 </Button>
-                <LiveRegion tone="assertive">
-                  {generateFailed && <p className="text-xs text-danger mt-2">{t('common.error')}</p>}
-                </LiveRegion>
+                <InlineError className="mt-2">{generateFailed ? t('settings.fskEudiHashGenerateFailed') : null}</InlineError>
               </div>
             )}
 

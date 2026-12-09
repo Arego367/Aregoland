@@ -29,6 +29,7 @@ import {
 } from "@/app/lib/device-hold";
 import type { DeviceAddQr } from "@/app/lib/device-pairing";
 import LiveRegion from "../LiveRegion";
+import InlineError from "../InlineError";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -130,9 +131,7 @@ export default function SentDeviceHoldsList({
               )}
               {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
                   Absage beim Erscheinen stumm. */}
-              <LiveRegion tone="assertive">
-                {withdrawError === id && <p className="text-xs text-danger">{t("deviceHold.withdrawFailed")}</p>}
-              </LiveRegion>
+              <InlineError>{withdrawError === id ? t("deviceHold.withdrawFailed") : null}</InlineError>
             </div>
           </NoticeBox>
         );

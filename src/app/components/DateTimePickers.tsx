@@ -4,12 +4,12 @@ import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle, DialogClose } from "./ui/AppDialog";
 import Button from "./Button";
 import { cn } from "./ui/utils";
-import LiveRegion from "./LiveRegion";
 import { getMonthGrid, localDate, pickerStart, toDateStr, YEAR_PICKER_START, YEAR_PICKER_END, YEARS_PER_PAGE, yearPageStart } from "@/app/lib/calendar-grid";
 import NumberField from "./NumberField";
 import { createPortal } from "react-dom";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import { PageBar } from "./PageBar";
+import InlineError from "./InlineError";
 
 // Die beiden eigenen Auswähler des Eingabefelds (`0 App Module.md` 0.1.37).
 // Sie ersetzen die Auswähler, die `<input type="date">`/`type="time"` vom
@@ -392,13 +392,7 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickM
               {t("common.typeYearGo")}
             </Button>
           </div>
-          <LiveRegion tone="assertive">
-            {typedYearError && (
-              <p className="mt-1.5 text-xs text-danger">
-                {t("common.typeYearError", { min: YEAR_PICKER_START, max: YEAR_PICKER_END })}
-              </p>
-            )}
-          </LiveRegion>
+          <InlineError className="mt-1.5">{typedYearError ? t("common.typeYearError", { min: YEAR_PICKER_START, max: YEAR_PICKER_END }) : null}</InlineError>
         </div>
       ) : (
       <>

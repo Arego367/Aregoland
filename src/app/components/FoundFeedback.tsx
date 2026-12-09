@@ -13,10 +13,10 @@ import { useState } from "react";
 import { Check, Plus, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
-import LiveRegion from "./LiveRegion";
 import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
 import { sendFoundFeedback } from "@/app/lib/bedienung-found";
+import InlineError from "./InlineError";
 
 export default function FoundFeedback({
   chapter, query, onNewRequest,
@@ -67,9 +67,7 @@ export default function FoundFeedback({
       <p className="mt-2 text-xs text-fg-muted">
         {t(word && chapter ? "help.foundWhatGoes" : word ? "help.foundWhatGoesWord" : "help.foundWhatGoesChapter")}
       </p>
-      <LiveRegion tone="polite">
-        {state === "failed" && <p className="mt-1 text-xs text-danger">{t("help.foundFailed")}</p>}
-      </LiveRegion>
+      <InlineError className="mt-1">{state === "failed" ? t("help.foundFailed") : null}</InlineError>
     </SettingsCard>
   );
 }

@@ -13,7 +13,7 @@
  */
 import { useMemo, useState } from 'react';
 import { useTranslation } from '@/i18n/react';
-import { AlertCircle, FileText, Users, User, CloudUpload } from 'lucide-react';
+import { FileText, Users, User, CloudUpload } from 'lucide-react';
 import { CenteredDialog, DialogTitle, DialogDescription } from '@/app/components/ui/AppDialog';
 import Button from '@/app/components/Button';
 import ListRow from '@/app/components/ListRow';
@@ -21,6 +21,7 @@ import ProgressBar from '@/app/components/ProgressBar';
 import TextField from '@/app/components/TextField';
 import { formatBytes } from '@/app/lib/storage-limit';
 import { filterSendTargets, type SendTarget } from '@/app/lib/send-targets';
+import InlineError from "./InlineError";
 
 export interface SendFileRow {
   key: string;
@@ -91,10 +92,7 @@ export default function SendToChatDialog({ open, subtitle, files, targets, onPic
                 </div>
               )}
               {f.state === 'failed' && (
-                <p className="mt-1 flex items-start gap-1 text-xs text-danger">
-                  <AlertCircle size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{f.error ?? t('cloud.sendToChat.failedUnreadable')}</span>
-                </p>
+                <InlineError className="mt-1">{f.error ?? t('cloud.sendToChat.failedUnreadable')}</InlineError>
               )}
             </li>
           ))}

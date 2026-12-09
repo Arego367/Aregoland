@@ -12,6 +12,7 @@ import { provenAccountAnchor } from '@/app/lib/account-key-cert';
 import { resolveContactRequestName } from "@/app/lib/app-helpers";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { loadIdentity } from "@/app/auth/identity";
+import InlineError from "./InlineError";
 
 interface ContactLinkDialogProps {
   /** Über `?qr=` geöffnete Kontaktkarte, oder null wenn der Dialog geschlossen ist. */
@@ -197,7 +198,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
                 </div>
               )}
 
-              {error && <p className="text-danger text-sm text-center">{error}</p>}
+              <InlineError>{error || null}</InlineError>
 
               <div className="space-y-2">
                 {/* 1563: Bei einer reinen Altersgrenze („nur vor Ort") gibt es den

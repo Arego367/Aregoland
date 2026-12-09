@@ -15,7 +15,6 @@ import { useState } from "react";
 import { Clock, Lock } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "@/app/components/Button";
-import LiveRegion from "@/app/components/LiveRegion";
 import {
   CenteredAlertDialog,
   AlertDialogTitle,
@@ -23,6 +22,7 @@ import {
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
 import type { ClosingSpace } from "@/app/lib/space-death";
+import InlineError from "./InlineError";
 
 /** The eight solid icon tones (0.1.2) — the circle stands where a picture would, so it is opaque (0.1.63). */
 const CIRCLE_TONES = [
@@ -157,9 +157,7 @@ export function ClosingSpaceRow({
             >
               {t("spaces.closingTeardownButton")}
             </Button>
-            <LiveRegion tone="assertive">
-              {failed && <p className="text-xs text-danger text-center">{t("common.error")}</p>}
-            </LiveRegion>
+            <InlineError>{failed ? t("spaces.closingTeardownFailed") : null}</InlineError>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-2 mb-5">

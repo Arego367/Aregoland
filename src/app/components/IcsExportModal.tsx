@@ -13,7 +13,6 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Download, X, Check, FileText, Calendar, Cake, Timer, Share2 } from "lucide-react";
 import Button from "./Button";
-import LiveRegion from "./LiveRegion";
 import RadioCardGroup from "./RadioCardGroup";
 import TextField from "./TextField";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
@@ -30,6 +29,7 @@ import {
 } from "@/app/lib/ics-export";
 import type { CalendarEvent, CalendarBirthday, CalendarLayer, TimeBlock } from "@/app/types";
 import { loadCalendarSpaceFilter, filterBySpaceFilter } from "@/app/lib/calendar-proposals";
+import InlineError from "./InlineError";
 
 interface Props {
   onClose: () => void;
@@ -335,9 +335,7 @@ export default function IcsExportModal({ onClose }: Props) {
           {t("calendar.icsExportBusyNote")}
         </p>
 
-        <LiveRegion tone="assertive">
-          {failed && <p className="text-sm text-danger mb-2">{t("common.error")}</p>}
-        </LiveRegion>
+        <InlineError className="mb-2">{failed ? t("calendar.icsExportFailed") : null}</InlineError>
 
         {/* ── Aktion ─────────────────────────────────────────────────────── */}
         <Button onClick={handleExport} disabled={!canExport || generating} block className="font-bold">

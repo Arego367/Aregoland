@@ -16,7 +16,7 @@ import Button from '@/app/components/Button';
 import { listFolders, type CloudFolder } from '@/app/lib/cloud-api';
 import { loadIdentity, getSigningKey } from '@/app/auth/identity';
 import { uploadErrorText, uploadFileToCloudFolder } from '@/app/lib/cloud-file-io';
-import LiveRegion from './LiveRegion';
+import InlineError from "./InlineError";
 
 interface Crumb { id: string | null; name: string }
 
@@ -108,9 +108,7 @@ export default function CloudPlaceDialog({ open, loadFiles, onDone, onClose }: C
           </ul>
         )}
       </div>
-      <LiveRegion tone="assertive">
-        {error && <p className="text-sm text-danger pb-2">{error}</p>}
-      </LiveRegion>
+      <InlineError className="pb-2">{error || null}</InlineError>
       {!current.id && <p className="text-xs text-fg-muted pb-2">{t('cloud.uploadNeedsFolder')}</p>}
       <div className="flex justify-end gap-2 pt-3 border-t border-line">
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>

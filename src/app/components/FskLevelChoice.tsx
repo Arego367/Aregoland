@@ -5,8 +5,8 @@ import { loadIdentity } from "@/app/auth/identity";
 import { setOwnFskLevel } from "@/app/lib/fsk-actions";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
-import LiveRegion from "./LiveRegion";
 import RadioCardGroup, { type RadioCardOption } from "./RadioCardGroup";
+import InlineError from "./InlineError";
 
 /**
  * 1714 — Die freie Stufen-Wahl. EIN Baustein für beide Orte, an denen sie steht:
@@ -147,11 +147,7 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
   }, [busy, byGuardian, level, onDone]);
 
   const errorRegion = (
-    <LiveRegion tone="assertive">
-      {errorCode && (
-        <p className="text-sm text-danger">{t(reasonKey(errorCode))}</p>
-      )}
-    </LiveRegion>
+    <InlineError>{errorCode ? t(reasonKey(errorCode)) : null}</InlineError>
   );
 
   if (embedded) {

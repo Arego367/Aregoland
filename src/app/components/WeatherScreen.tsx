@@ -1489,9 +1489,7 @@ function renderClimate({
           {climateLoading && !climateSnapshot && (
             <p className="text-sm text-fg-muted">{t('weather.climateLoading')}</p>
           )}
-          {climateError && !climateSnapshot && (
-            <p className="text-sm text-danger">{climateError}</p>
-          )}
+          <InlineError>{climateError && !climateSnapshot ? climateError : null}</InlineError>
           {climateSnapshot && (
             <ClimateBody
               snapshot={climateSnapshot}

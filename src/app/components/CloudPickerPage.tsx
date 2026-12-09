@@ -21,7 +21,7 @@ import { loadIdentity } from '@/app/auth/identity';
 import { loadCloudFileBlob } from '@/app/lib/cloud-file-io';
 import { formatBytes } from '@/app/lib/storage-limit';
 import type { PhoneGalleryHeaderNav } from '@/app/components/PhoneGalleryView';
-import LiveRegion from './LiveRegion';
+import InlineError from "./InlineError";
 
 interface Crumb { id: string | null; name: string }
 
@@ -165,9 +165,7 @@ export default function CloudPickerPage({ nav, onSend, onCancel }: CloudPickerPa
             })}
           </ul>
         )}
-        <LiveRegion tone="assertive">
-          {error && <p className="text-sm text-danger py-2">{error}</p>}
-        </LiveRegion>
+        <InlineError className="py-2">{error || null}</InlineError>
       </div>
       <div className="border-t border-line bg-background px-4 py-3 flex items-center gap-3">
         <span className="flex-1 text-sm text-fg-muted" aria-live="polite">{hint}</span>

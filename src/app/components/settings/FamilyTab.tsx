@@ -4647,11 +4647,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     verschwand er lautlos und die Kamera lief weiter (**P14**). */}
                 <ScannedElsewhereNotice result={parentScannedOther ?? null} onRetry={rescanParent} />
                 {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-                <LiveRegion tone="assertive">
-                  {(parentScanError || parentCameraError) && (
-                    <p className="text-xs text-danger text-center">{parentScanError || parentCameraError}</p>
-                  )}
-                </LiveRegion>
+                <InlineError>{parentScanError || parentCameraError || null}</InlineError>
               </SettingsCard>
             </div>
           )}

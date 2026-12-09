@@ -84,6 +84,7 @@ import { alltagTasksAtOnce, setAlltagTasksAtOnce, TASKS_AT_ONCE, TASK_PLACES_EVE
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { compactWeekdays } from "@/app/lib/weekday-summary";
 import { PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
+import NoticeBox from "../NoticeBox";
 
 // ── Shared state hooks ───────────────────────────────────────────────────────
 
@@ -197,7 +198,7 @@ export function DayLayoutRows() {
         </div>
       </SortableList>
       {allOff && (
-        <p className="p-3 text-xs text-warning">{t("daySettings.layoutAllOff")}</p>
+        <NoticeBox tone="accent" className="m-3">{t("daySettings.layoutAllOff")}</NoticeBox>
       )}
     </>
   );

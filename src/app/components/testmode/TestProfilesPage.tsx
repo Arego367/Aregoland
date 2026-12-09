@@ -11,6 +11,7 @@ import { formatDateTime } from "@/app/lib/clock-format";
 import { deleteProfileOnServer, fetchProfiles, type SavedProfile } from "@/app/lib/testmode/roles-api";
 import { loadProfile, saveCurrentAsProfile } from "@/app/lib/testmode/profiles";
 import { loadedProfile } from "@/app/lib/testmode/test-mode-state";
+import NoticeBox from "../NoticeBox";
 
 export interface AccountMenu {
   onOpenProfile: () => void;
@@ -139,7 +140,7 @@ export default function TestProfilesPage({ role, onBack, menu }: { role: string;
         }}
       >
         <TextField value={name} onChange={setName} maxLength={60} label={t("testmode.profile.nameLabel")} autoFocus />
-        {taken && <p className="text-xs text-warning mt-1">{t("testmode.profile.nameTaken")}</p>}
+        {taken && <NoticeBox tone="danger" className="mt-1">{t("testmode.profile.nameTaken")}</NoticeBox>}
         {/* 3497: the copy is a real person's own data and lies readable on dev — said before it goes. */}
         <p className="text-xs text-fg-muted mt-2">{t("testmode.profile.saveServer")}</p>
       </ConfirmDialog>

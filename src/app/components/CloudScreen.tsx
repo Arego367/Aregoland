@@ -25,7 +25,7 @@ import {
 } from '@/app/components/ui/AppDialog';
 import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
 import {
-  ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText,
+  ArrowLeft, Bookmark, Cloud, Folder, FileText,
   Pencil, Trash2, Download,
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
@@ -117,6 +117,7 @@ import { getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNC
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { formatBytes } from "@/app/lib/storage-limit";
 import { cloudSubBack, type CloudSubPage } from "@/app/lib/screen-trail";
+import NoticeBox from "./NoticeBox";
 
 interface CloudScreenProps {
   onBack: () => void;
@@ -2214,10 +2215,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               autoComplete="url"
               spellCheck={false}
             />
-            <p className="text-xs text-warning mb-3 flex items-center gap-1">
-              <ExternalLink size={12} aria-hidden="true" />
-              <span>{t('cloud.bookmarkWeakerCrypto')}</span>
-            </p>
+            <NoticeBox tone="danger" className="mb-3">{t('cloud.bookmarkWeakerCrypto')}</NoticeBox>
             <div className="flex justify-end gap-2">
               <DialogClose asChild>
                 <Button variant="ghost">

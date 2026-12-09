@@ -45,6 +45,7 @@ import { sendContactShare } from "@/app/lib/contact-pairing";
 import { resolveContactDetailName, resolveShareableSenderName } from "@/app/lib/app-helpers";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { useDeviceTrust } from "@/app/auth/device-trust";
+import InlineError from "./InlineError";
 
 interface ContactDetailModalProps {
   contact: Contact | null;
@@ -829,11 +830,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
               })}
           </div>
           {/* Ansage-Bereich steht vorher schon da (0.1.64). */}
-            <LiveRegion tone="assertive">
-              {shareFailed && (
-                <p className="text-sm text-danger">{t('contactDetail.shareContactError')}</p>
-              )}
-            </LiveRegion>
+            <InlineError>{shareFailed ? t('contactDetail.shareContactError') : null}</InlineError>
         </div>
       )));
 
@@ -882,13 +879,9 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
 
             {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
                 Eintragen — sonst bliebe sie beim Erscheinen stumm. */}
-            <LiveRegion tone="assertive">
-              {insertFailed && (
-                <p className="text-sm text-danger">{insertWaitMinutes !== null
-                  ? t('contactDetail.insertAtChildRateLimited', { count: insertWaitMinutes })
-                  : t('contactDetail.insertAtChildError')}</p>
-              )}
-            </LiveRegion>
+            <InlineError>{insertFailed ? (insertWaitMinutes !== null
+              ? t('contactDetail.insertAtChildRateLimited', { count: insertWaitMinutes })
+              : t('contactDetail.insertAtChildError')) : null}</InlineError>
         </div>
       )));
 

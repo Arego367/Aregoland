@@ -10,6 +10,7 @@ import NoticeBox from "../NoticeBox";
 import QrCodeTile from "../QrCodeTile";
 import LiveRegion from "../LiveRegion";
 import { Group } from "./SettingsGroup";
+import InlineError from "../InlineError";
 
 interface EudiWalletCardProps {
   t: (key: string, opts?: Record<string, unknown>) => string;
@@ -135,9 +136,7 @@ export default function EudiWalletCard({ t }: EudiWalletCardProps) {
           {phase.kind === "under12" && (
             <p className="text-sm text-fg-muted">{t("settings.eudiWalletUnder12")}</p>
           )}
-          {phase.kind === "error" && (
-            <p className="text-sm text-danger">{t(phase.key)}</p>
-          )}
+          <InlineError>{phase.kind === "error" ? t(phase.key) : null}</InlineError>
         </LiveRegion>
 
         {phase.kind !== "waiting" && phase.kind !== "done" && (

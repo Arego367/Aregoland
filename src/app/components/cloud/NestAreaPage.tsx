@@ -313,7 +313,7 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
                 {t("settings.nestRetrieveChecking")}
               </div>
             ) : failed ? (
-              <p className="text-sm text-warning py-2">{t("settings.nestRetrieveError")}</p>
+              <InlineError className="py-2">{t("settings.nestRetrieveError")}</InlineError>
             ) : list.length === 0 && folders.length === 0 ? (
               <p className="text-sm text-fg-muted py-2">{t("cloud.nestArea.empty")}</p>
             ) : null}

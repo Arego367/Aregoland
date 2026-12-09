@@ -32,7 +32,7 @@ import { ensureMediaPermission, getLastMediaAccessMode, MEDIA_ACCESS_CHANGED_EVE
 import ReadingPlaceholder from '@/app/components/ReadingPlaceholder';
 import { useReadPhase } from '@/app/hooks/use-read-phase';
 import { placeholderCount, rememberedRows, rememberRows } from '@/app/lib/list-shape';
-import LiveRegion from './LiveRegion';
+import InlineError from "./InlineError";
 
 export interface PhoneGalleryHeaderNav {
   onOpenProfile: () => void;
@@ -306,11 +306,7 @@ export default function PhoneGalleryView(props: PhoneGalleryViewProps) {
           <p className="text-center text-fg-muted py-12 text-sm">{t('cloud.phoneGallery.empty')}</p>
         )}
 
-        <LiveRegion tone="assertive">
-          {loadError && state !== 'loading' && (
-            <p className="text-sm text-danger py-2">{failedText}</p>
-          )}
-        </LiveRegion>
+        <InlineError className="py-2">{loadError && state !== 'loading' ? failedText : null}</InlineError>
 
         {state === 'list' && (
           <CloudFolderGalleryView

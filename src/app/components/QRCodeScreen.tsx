@@ -38,6 +38,7 @@ import { type ScanResult } from "@/app/lib/scan-classify";
 import { applyTheme, saveTheme } from "@/app/lib/theme";
 import { isOwnDonationIban } from "@/app/lib/epc-code";
 import { DONATION_IBAN } from "@/app/lib/donation";
+import InlineError from "./InlineError";
 
 interface QRCodeScreenProps {
   onBack: () => void;
@@ -526,11 +527,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 {/* Kurzcode */}
                 {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt erst
                     nach dem Registrieren, sonst bliebe er beim Erscheinen stumm. */}
-                <LiveRegion tone="assertive">
-                  {!shortCodeLoading && shortCodeError && (
-                    <p className="text-sm text-danger text-center">{shortCodeError}</p>
-                  )}
-                </LiveRegion>
+                <InlineError>{!shortCodeLoading && shortCodeError ? shortCodeError : null}</InlineError>
                 {shortCodeLoading ? (
                   <div className="flex justify-center py-3">
                     <Loader2 size={22} className="text-accent animate-spin" aria-hidden="true" />
@@ -583,11 +580,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 />
                 {/* Ansage-Bereich steht mit dem Kamera-Bild schon da (0.1.64): der Fehler
                     kommt, während man vor der Kamera bleibt — sonst stumm. */}
-                <LiveRegion tone="assertive">
-                  {(scanError || cameraError) && (
-                    <p className="text-danger text-sm mt-4 text-center">{scanError || cameraError}</p>
-                  )}
-                </LiveRegion>
+                <InlineError className="mt-4">{scanError || cameraError || null}</InlineError>
                 {!scanning && !scanError && !cameraError && (
                   <Button onClick={startScanner} size="lg" className="mt-4">
                     <Camera size={20} aria-hidden="true" />
@@ -779,9 +772,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </div>
                       )}
                       </div>
-                      <LiveRegion tone="assertive" className="mt-4">
-                        {scanError && <p className="text-danger text-sm">{scanError}</p>}
-                      </LiveRegion>
+                      <InlineError className="mt-4">{scanError || null}</InlineError>
                       </div>
                     </SettingsCard>
                   )}
@@ -877,9 +868,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       {/* Ansage-Bereich steht mit der Karte schon da (0.1.64): sonst bliebe der
                           Fehler nach „Hinzufügen" stumm. In einer Hülle mit den Knöpfen, damit er
                           leer nicht als letztes `space-y`-Kind Abstand erzeugt. */}
-                      <LiveRegion tone="assertive" className="mt-4">
-                        {scanError && <p className="text-danger text-sm">{scanError}</p>}
-                      </LiveRegion>
+                      <InlineError className="mt-4">{scanError || null}</InlineError>
                       </div>
                     </SettingsCard>
                   )}
@@ -935,9 +924,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       {/* Ansage-Bereich steht mit der Karte schon da (0.1.64): sonst bliebe der
                           Fehler nach „Verknüpfen" stumm. In einer Hülle mit den Knöpfen, damit er
                           leer nicht als letztes `space-y`-Kind Abstand erzeugt. */}
-                      <LiveRegion tone="assertive" className="mt-3">
-                        {scanError && <p className="text-danger text-sm">{scanError}</p>}
-                      </LiveRegion>
+                      <InlineError className="mt-3">{scanError || null}</InlineError>
                       </div>
                     </div>
                   )}

@@ -9,6 +9,8 @@ import type { CalendarEvent } from "@/app/types";
 import { parseIcsDetailed } from "@/app/lib/ics-import";
 import { MAX_EVENTS } from "@/app/lib/ics-parse";
 import { whenCards } from "@/app/lib/core/app-core";
+import InlineError from "./InlineError";
+import NoticeBox from "./NoticeBox";
 
 /**
  * ICS-Import-Sheet — Datei wählen, Events markieren, übernehmen.
@@ -160,7 +162,7 @@ export default function IcsImportModal({ onImport, onClose, existingIds, blocked
               onChange={onFileChange}
             />
 
-            {error && <p className="text-sm text-danger">{error}</p>}
+            <InlineError>{error || null}</InlineError>
           </div>
         )}
 
@@ -208,7 +210,7 @@ export default function IcsImportModal({ onImport, onClose, existingIds, blocked
             </div>
 
             {truncated && (
-              <p className="text-xs text-warning">{t("calendar.icsImportTruncated", { max: MAX_EVENTS })}</p>
+              <NoticeBox tone="warning">{t("calendar.icsImportTruncated", { max: MAX_EVENTS })}</NoticeBox>
             )}
 
             <div className="max-h-[45vh] overflow-y-auto space-y-1.5">
@@ -253,7 +255,7 @@ export default function IcsImportModal({ onImport, onClose, existingIds, blocked
             </div>
 
             {blockedReason ? (
-              <p className="text-sm text-danger">{blockedReason}</p>
+              <NoticeBox tone="warning">{blockedReason}</NoticeBox>
             ) : (
               <Button onClick={handleImport} disabled={selectedIds.size === 0} block className="font-bold">
                 {t("calendar.icsImportBtn", { count: selectedIds.size })}

@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { todayLocal } from "@/app/lib/calendar-grid";
-import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff, CalendarOff } from "lucide-react";
+import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Cake, Globe, Users, EyeOff, CalendarOff } from "lucide-react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
 import { loadIdentity, loadAlId, saveAlId, changeAlIdOnServer, buildWhoamiUrl, wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN, redeemAlIdVoucherOnServer, type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster, IDENTITY_STORAGE_KEY, setOwnDisplayName, clearOwnDisplayName } from "@/app/auth/identity";
@@ -913,13 +913,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
           {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach der
               Bildwahl — sonst bliebe sie beim Erscheinen stumm. */}
-          <LiveRegion tone="assertive" className="-mt-6 mb-6 max-w-xs">
-            {avatarError && (
-              <p className="text-sm text-danger text-center">
-                {avatarError}
-              </p>
-            )}
-          </LiveRegion>
+          <InlineError className="-mt-6 mb-6 max-w-xs">{avatarError || null}</InlineError>
 
           {/* Unique ID Section */}
           <div className="w-full bg-accent-soft border border-accent/30 rounded-2xl p-4 mb-4 flex flex-col items-center text-center relative overflow-hidden">
@@ -1255,13 +1249,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
           <OwnProfilesSection onOpenHelp={onOpenHelp} />
 
           {/* Privacy Notice */}
-          <div className="w-full bg-warning-soft border border-warning/30 rounded-xl p-3 mb-8 flex items-start gap-3">
-             <AlertTriangle className="text-warning shrink-0 mt-0.5" size={18} />
-             <p className="text-xs text-warning leading-relaxed">
-               <strong>Hinweis:</strong>{' '}
-               <Trans i18nKey="profile.privacyNote" components={{ u: <u /> }} />
-             </p>
-          </div>
+          <NoticeBox tone="accent" className="w-full mb-8">
+            <Trans i18nKey="profile.privacyNote" components={{ u: <u /> }} />
+          </NoticeBox>
 
           {/* Form Fields */}
           <div className="w-full space-y-8">
@@ -1271,10 +1261,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                <h3 className="text-sm font-bold text-fg-muted uppercase tracking-wider mb-2 border-b border-line pb-1">{t('profile.personalData')}</h3>
 
                {isChild && (
-                 <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 flex items-start gap-2">
-                   <Lock size={14} className="text-warning shrink-0 mt-0.5" />
-                   <p className="text-xs text-warning">{t('settings.childNameOnlyVerwalter')}</p>
-                 </div>
+                 <NoticeBox tone="info">{t('settings.childNameOnlyVerwalter')}</NoticeBox>
                )}
 
                <div className="grid grid-cols-2 gap-4">

@@ -33,6 +33,7 @@ import {
   DESKTOP_BEHAVIOR_DEFAULTS,
   type DesktopBehavior,
 } from "@/app/lib/desktop-background";
+import InlineError from "../InlineError";
 
 // Struktur A (0 App Module.md 0.1.5). 4937l (sheet App-Einstellungen-Fassung4-4937,
 // Aras Q832): three open groups — ALLGEMEIN (Sprache, App öffnet mit), KACHELN,
@@ -149,11 +150,11 @@ function DesktopUpdateRows() {
             <p className="text-sm text-fg-muted">{t("settings.desktopUpdate.upToDate")}</p>
           )}
           {state.kind === "error" && (
-            <p className="text-sm text-warning">
+            <InlineError>
               {t(state.offline
                 ? "settings.desktopUpdate.checkErrorOffline"
                 : "settings.desktopUpdate.checkError")}
-            </p>
+            </InlineError>
           )}
         </div>
 
@@ -218,11 +219,7 @@ function DesktopBackgroundRows() {
         checked={behavior.closeToTray}
         onChange={next => { void apply({ ...behavior, closeToTray: next }); }}
       >
-        <div role="status" aria-live="polite">
-          {failed && (
-            <p className="text-sm text-warning">{t("settings.desktopBackground.failed")}</p>
-          )}
-        </div>
+        <InlineError>{failed ? t("settings.desktopBackground.failed") : null}</InlineError>
       </SwitchRow>
     </>
   );

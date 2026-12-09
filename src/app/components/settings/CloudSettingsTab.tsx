@@ -419,11 +419,7 @@ function CloudStatsSection({
         )}
 
         {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-        <LiveRegion tone="assertive">
-          {!loading && error && (
-            <p className="text-sm text-danger">{t("cloud.stats.loadError")}</p>
-          )}
-        </LiveRegion>
+        <InlineError>{!loading && error ? t("cloud.stats.loadError") : null}</InlineError>
 
         {!loading && !error && stats && stats.total.files === 0 && (
           <p className="text-sm text-fg-muted">{t("cloud.stats.empty")}</p>

@@ -44,7 +44,6 @@ import Tabs from "./Tabs";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { DAY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Button from "./Button";
-import LiveRegion from "./LiveRegion";
 import CollapsibleSection from "./CollapsibleSection";
 import ChoicePills from "./ChoicePills";
 import Badge from "./Badge";
@@ -206,6 +205,7 @@ import { generateId as generateRandomId } from "@/app/lib/random-id";
 import { showAppToast } from "@/app/lib/app-toast";
 import { FormGroup, FormPart } from "./FormGroup";
 import RepeatPart, { BYDAY_ORDER, weekdayCodeOf, recurrenceUnitToFreq, freqToRecurrenceUnit, type RecurrenceUnit } from "./RepeatPart";
+import InlineError from "./InlineError";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -5595,11 +5595,7 @@ export function EventFormModal({
             {spanHint && <p className="text-xs text-fg-muted">{spanHint}</p>}
             {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt beim Ändern
                 des Datums — sonst bliebe sie beim Erscheinen stumm. */}
-            <LiveRegion tone="assertive">
-              {endDateInvalid && (
-                <p className="text-xs text-danger">{t('calendar.endDateBeforeStart')}</p>
-              )}
-            </LiveRegion>
+            <InlineError>{endDateInvalid ? t('calendar.endDateBeforeStart') : null}</InlineError>
 
             {/* ── Wiederholung: a switch, then „Alle [n] [Einheit]“ (Aras 4115n) ── */}
             <FormPart>

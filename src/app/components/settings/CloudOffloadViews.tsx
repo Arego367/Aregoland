@@ -63,6 +63,7 @@ import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
 import { Group, SwitchRow } from "./SettingsGroup";
 import { cloudRestoreAnswer, type CloudRestoreAnswer, type CloudRestoreArea, type CloudRestoreHint } from "@/app/lib/cloud-restore-answer";
+import InlineError from "../InlineError";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -432,19 +433,12 @@ function CloudSyncControls({ t }: { t: TFn }) {
         {/* Ansage-Bereiche stehen vorher schon da (0.1.64), je einer pro Ton:
             sonst bleibt das Ergebnis der Sicherung beim Erscheinen stumm. */}
         <LiveRegion tone="polite">
-          {backupState === 'done' && <p className="text-xs text-accent">{t('settings.cloudSyncBackupDone', { count: backupCount })}</p>}
+          {backupState === 'done' && <NoticeBox tone="safe">{t('settings.cloudSyncBackupDone', { count: backupCount })}</NoticeBox>}
           {backupState === 'nothing' && <p className="text-xs text-fg-muted">{t('settings.cloudSyncBackupNothing')}</p>}
-          {backupState === 'partial' && <p className="text-xs text-warning">{t('settings.cloudSyncBackupPartial', { count: backupCount, failed: backupFailedCount })}</p>}
+          {backupState === 'partial' && <NoticeBox tone="warning">{t('settings.cloudSyncBackupPartial', { count: backupCount, failed: backupFailedCount })}</NoticeBox>}
         </LiveRegion>
-        <LiveRegion tone="assertive">
-          {backupState === 'failed' && <p className="text-xs text-danger">{t('settings.cloudSyncBackupFailed')}</p>}
-          {backupState === 'cors' && (
-            <div className="space-y-1.5">
-              <p className="text-xs text-danger">{t('settings.cloudSyncBackupCorsFailed')}</p>
-              <CorsGuideNotice t={t} />
-            </div>
-          )}
-        </LiveRegion>
+        <InlineError>{backupState === 'failed' ? t('settings.cloudSyncBackupFailed') : backupState === 'cors' ? t('settings.cloudSyncBackupCorsFailed') : null}</InlineError>
+        {backupState === 'cors' && <CorsGuideNotice t={t} />}
       </SettingsCard>
     </div>
   );
@@ -733,14 +727,8 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
                 </>
               )}
               {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-              <LiveRegion tone="assertive">
-                {failure && (
-                  <div className="space-y-1.5">
-                    <p className="text-xs text-danger text-center">{t(failure === 'cors' ? 'settings.cloudRestoreCorsFailed' : 'settings.cloudRestoreFailed')}</p>
-                    {failure === 'cors' && <CorsGuideNotice t={t} />}
-                  </div>
-                )}
-              </LiveRegion>
+              <InlineError>{failure ? t(failure === 'cors' ? 'settings.cloudRestoreCorsFailed' : 'settings.cloudRestoreFailed') : null}</InlineError>
+              {failure === 'cors' && <CorsGuideNotice t={t} />}
             </>
           )}
           {/* 1754: the answer to a run that gave less than lay there. Its region
