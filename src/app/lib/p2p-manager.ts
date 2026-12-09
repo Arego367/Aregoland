@@ -206,6 +206,7 @@ import {
 import { DeclineEcho, sendEchoOf } from '@/app/lib/call-decline';
 import { channelClose, pcChange, peerPresenceOf, roomCountAfter, toWaiting } from '@/app/lib/line-transitions';
 import { nestFits, nestMayHand, nestNumbers, nestReadFrames, nestSteps } from '@/app/lib/nest-handoff';
+import { idAgain, olmMarksDrop, olmTwin, rxBranch, rxEnter, rxNumbers, sessionLookup, storeWait } from '@/app/lib/rx-care';
 import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
 import { diagErrorText } from '@/app/lib/diag-error';
@@ -559,7 +560,7 @@ export { buildIceServers, initTurnPrefetch } from '@/app/lib/turn-credentials';
 // den Store. Kommt der Store in dieser Zeit nicht, ist der Rahmen nicht zu lesen
 // und geht verloren — kommt der Store später doch, baut er die Leitung neu auf
 // (`rebuildForLostIntroduction`), damit sich die Gegenseite neu vorstellt.
-const SIGNAL_STORE_WAIT_MS = 30_000;
+// 5984f: the number is the core's (`rxNumbers().storeWaitMs`).
 /**
  * 4703g/4703p: how often a line on Olm introduces itself once more over the
  * ECDH layer to a peer that has no Olm keys of ours (`reintroduceOverOlmWedge`).
@@ -602,8 +603,7 @@ const CALL_WAKE_PONG_TIMEOUT_MS = 2_000;
 
 /* 4931v: the upper bound of a buffered (legacy) file's chunk count, 10,000, is the core's (`file_rx.rs`). */
 
-/** 2943 (G MED 1): upper bound for one frame handler before the next frame is taken. */
-const RX_STEP_MAX_MS = 15_000;
+/* 2943 (G MED 1): the upper bound for one frame handler before the next frame is taken is the core's (5984f, `rxNumbers().rxStepMaxMs`). */
 
 /*
  * 4931d: the sender gate — who sends (blocked, a stranger, a co-member of a
@@ -614,12 +614,11 @@ const RX_STEP_MAX_MS = 15_000;
  * `core/src/cards/app/rx_gate.rs`, card 0 0.134.8). Here stay the lookups
  * the gate asks for.
  */
-/**
- * 5464c: Olm frames of the peer opened per line, kept to know a twin — a call
- * signal goes sealed once over the relay and the data channel. 64 covers the
- * twenty-odd ICE candidates of a handshake twice over.
+/*
+ * 5464c: Olm frames of the peer opened per line are kept to know a twin — a
+ * call signal goes sealed once over the relay and the data channel. How many
+ * and when a frame counts as a twin are the core's (5984f, `rx-care.ts`).
  */
-const OLM_OPENED_KEPT = 64;
 /** 5464c: a frame's mark — type, length and its last 32 bytes (Olm's MAC among them). */
 function olmFrameKey(type: number, body: Uint8Array): string {
   return `${type}:${body.length}:${bytesToBase64(body.subarray(Math.max(0, body.length - 32)))}`;
@@ -2691,7 +2690,7 @@ export class P2PManager {
   private signalStoreWaiters: Array<() => void> = [];
   /** 1852: Wartezeit eines Olm-Rahmens auf den Store — ein Feld statt nur der
    *  Konstante, damit der Leitungs-Test den Ablauf erreicht, ohne 30 s zu warten. */
-  private signalStoreWaitMs = SIGNAL_STORE_WAIT_MS;
+  private signalStoreWaitMs?: number;
   /** Eigenes signiertes Live-Bundle (379e) — geht im id-Handshake direkt P2P
    *  an die Gegenseite. `null`, wenn (noch) keins signiert werden konnte. */
   private localSignalBundle: LocalSignalBundle | null = null;
@@ -2743,7 +2742,7 @@ export class P2PManager {
     // (kein Sicherheits-Aufweichen, die geprüfte Linie bleibt Pflicht). Bei toter
     // Leitung baut der Mux (mux.wake oben) sie neu auf; der frische Kanal sendet
     // den Handshake bei onLineOpen/Aufbau ohnehin.
-    if (c.channel?.readyState === 'open' && !c.signalSession) void this.sendIdHandshake(c);
+    if (idAgain({ why: 'open', channelOpen: c.channel?.readyState === 'open', session: !!c.signalSession })) void this.sendIdHandshake(c);
     // 680: Signaling lebt, aber die WebRTC-Schicht liegt flach (DataChannel nach
     // Netz-Blip zu, peer state disconnected). Der Server sendet bei zwei still
     // verbundenen Sockets nie wieder peer_joined — ohne diesen Anstoß bliebe der
@@ -3254,7 +3253,7 @@ export class P2PManager {
     // (it sets the store once the identity, its Olm account and its bundle
     // stand). A frame that came first waits; past the wait the line is rebuilt
     // when the store arrives (`rebuildForLostIntroduction`).
-    if (!c.own && !this.signalStore) {
+    if (storeWait({ own: !!c.own, store: !!this.signalStore })) {
       await this.waitForSignalStore();
       if (!this.signalStore) {
         c.signalFrameLostBeforeStore = true;
@@ -3270,7 +3269,7 @@ export class P2PManager {
     // 27.11.2026: ×6/×16/×30 right after each call signal, sessions at the cap
     // of 5 — the needless fresh sessions push out the ones the peer sends on).
     const twinKey = olmFrameKey(type, body);
-    if (c.olmOpened?.includes(twinKey)) throw new OlmTwinFrameError();
+    if (olmTwin({ seen: !!c.olmOpened?.includes(twinKey) })) throw new OlmTwinFrameError();
     // 4931aj: what the peer's chosen message type grants and starts is the core's (`idframe`).
     const kind = idFrame<{ preKey: boolean }>('olmType', { type });
     if (kind.preKey) olm.allowOlmFirstUseFor(peer, identityId);
@@ -3281,10 +3280,11 @@ export class P2PManager {
     } catch (err) {
       // 5464c: both copies came at once — the first opened while this one waited
       // in the peer's chain. A twin, not a lost session: no repair, no log.
-      if (err instanceof olm.OlmNoSessionError && c.olmOpened?.includes(twinKey)) throw new OlmTwinFrameError();
+      const why = err instanceof olm.OlmStaleKeyError ? 'stale' : err instanceof olm.OlmNoSessionError ? 'noSession' : err instanceof olm.OlmUntrustedError ? 'untrusted' : 'other';
+      if (olmTwin({ seen: !!c.olmOpened?.includes(twinKey), failed: why })) throw new OlmTwinFrameError();
       const failed = idFrame<{ reintroduce: boolean; repair: boolean; log: boolean }>('olmFailed', {
         type,
-        error: err instanceof olm.OlmStaleKeyError ? 'stale' : err instanceof olm.OlmNoSessionError ? 'noSession' : err instanceof olm.OlmUntrustedError ? 'untrusted' : 'other',
+        error: why,
       });
       if (failed.reintroduce) {
         logDiag('connection', 'olm stale fallback key — introduction sent again', `room=${diagShortId(c.roomId)}`);
@@ -3343,7 +3343,7 @@ export class P2PManager {
     }
     const opened = (c.olmOpened ??= []);
     opened.push(twinKey);
-    if (opened.length > OLM_OPENED_KEPT) opened.shift();
+    opened.splice(0, olmMarksDrop(opened.length));
     c.signalProven = true; // 2943 (G MED 8): a checked frame came on this channel
     if (kind.preKey) olm.notePeerOpenedSession(identityId, peer, Date.now()); // 5034c
     const converged = !c.signalSession;
@@ -3423,7 +3423,7 @@ export class P2PManager {
    */
   private rehandshakeOpenConns(): void {
     for (const c of this.conns.values()) {
-      if (c.channel?.readyState === 'open' && !c.signalSession) void this.sendIdHandshake(c);
+      if (idAgain({ why: 'open', channelOpen: c.channel?.readyState === 'open', session: !!c.signalSession })) void this.sendIdHandshake(c);
     }
   }
 
@@ -3480,7 +3480,7 @@ export class P2PManager {
    */
   private waitForSignalStore(): Promise<void> {
     if (this.signalStore) return Promise.resolve();
-    const waitMs = this.signalStoreWaitMs;
+    const waitMs = this.signalStoreWaitMs ?? rxNumbers().storeWaitMs;
     return new Promise((resolve) => {
       const done = () => { clearTimeout(timer); resolve(); };
       const timer = setTimeout(() => {
@@ -3552,10 +3552,10 @@ export class P2PManager {
     // 3301 (H4b): a further identity's store loads with the connection.
     if (c.own && !c.own.store) return c.own.ready.then(() => (c.own?.store ? this.ensureSignalSessionLoaded(c) : undefined));
     const store = this.storeOf(c);
-    if (c.signalSession || !store) return Promise.resolve();
     // Negativ-Cache: Der letzte Lookup fand nichts → nicht bei jedem 400-ms-
     // Flush-Retry erneut IndexedDB anfragen (session-loses Fan-out-Ziel).
-    if (c.sessionLoadMissAt && Date.now() - c.sessionLoadMissAt < 3_000) return Promise.resolve();
+    // 5984f: when the store is asked is the core's (`sessionLookup`).
+    if (!sessionLookup({ session: !!c.signalSession, store: !!store, missAgoMs: c.sessionLoadMissAt ? Date.now() - c.sessionLoadMissAt : undefined })) return Promise.resolve();
     if (!c.sessionLoad) {
       const peer = this.peerForRoom(c.roomId);
       if (!peer) return Promise.resolve();
@@ -3681,7 +3681,7 @@ export class P2PManager {
     // über die versiegelte Leitung nach (der Initiator hat das gerade selbst
     // getan, dann steht der Merker schon auf false).
     const c = this.conns.get(roomId);
-    if (c?.idNameOwed && c.signalSession) void this.sendIdHandshake(c);
+    if (c && idAgain({ why: 'name', nameOwed: !!c.idNameOwed, session: !!c.signalSession })) void this.sendIdHandshake(c);
     setTimeout(() => this.statusCb?.(roomId, 'connected', null), 0);
   }
 
@@ -6612,7 +6612,7 @@ export class P2PManager {
         overrun.add(run);
         void run.finally(() => overrun.delete(run));
         resolve();
-      }, RX_STEP_MAX_MS);
+      }, rxNumbers().rxStepMaxMs);
       void run.finally(() => { clearTimeout(timer); resolve(); });
     }));
     c.rxChain = next;
@@ -6940,8 +6940,7 @@ export class P2PManager {
   }
 
   private async handleFrame(c: Conn, data: any, opened?: OpenedLineFrame): Promise<void> {
-      if (c.destroyed) return;
-      if (!opened && !c.sessionKey && !c.signalSession) return;
+      if (!rxEnter({ destroyed: !!c.destroyed, opened: !!opened, key: !!c.sessionKey, session: !!c.signalSession })) return;
 
       // 1146b: Eingehende Pakete von blockierten Sendern oder — wenn
       // `unknown_policy === 'block'` — von Sendern ausserhalb der Kontaktliste
@@ -7006,13 +7005,15 @@ export class P2PManager {
         const rest = restFrame(c, msg.t, text, (key) => this.momentHeld.get(key) ?? null, (id) => this.momentSends.get(id) ?? null);
         const signal = signalRx<Signal>('signal', { t: msg.t, text });
         const packet = packetRx<{ v: 'other' | 'ignore' | 'take'; handler?: string; ob?: string | null; split?: boolean }>('packet', { t: msg.t, text });
-        if (packet.v !== 'other') {
+        // 5984f: the order of the readers is the core's (`rxBranch`).
+        const branch = rxBranch({ packet: packet.v !== 'other', rest: rest.v !== 'other', signal: signal.v !== 'other' });
+        if (branch === 'packet') {
           if (packet.v === 'take') this.takePacket(c, text, packet as { handler: string; ob: string | null; split: boolean });
-        } else if (rest.v !== 'other') {
+        } else if (branch === 'rest') {
           // 4931ae: delivery state, moment heads, holds of my sends, media
           // requests and the retired family_group — the core's (`restrx`).
           this.takeRest(c, text, rest);
-        } else if (signal.v !== 'other') {
+        } else if (branch === 'signal') {
           // 4931ad: edits, deletions, clears, the gone slot packets, MLS welcomes,
           // profile shares and rosters — what each needs is the core's (`signalrx`).
           this.takeSignal(c, text, signal);

@@ -120,7 +120,25 @@ export async function build() {
   await intro('the Olm choice says no', k2.alice.bundle, false, false);
   await intro('a bundle without Olm keys', { ...k2.alice.bundle, olm: undefined }, false, true);
   await intro('a bundle that is no object', 'kaputt', false, true);
-  return { note: 'the live line\'s Olm frame type (4931aj): Bob\'s real manager decrypts real Olm frames; the grants, notes and repair questions at the core\'s door, the line\'s own steps standing in.', steps };
+  // 5984f: the receive care's own rules — its numbers, the twin, the marks
+  // kept, the store wait, the session lookup, the introduction again, the
+  // frame handler's entry gate and its branch order.
+  const rc = await import('../../../src/app/lib/rx-care');
+  const B = [false, true];
+  const care = {
+    numbers: ((n) => J({ storeWaitMs: n.storeWaitMs, rxStepMaxMs: n.rxStepMaxMs, olmOpenedKept: n.olmOpenedKept, sessionMissMs: n.sessionMissMs }))(rc.rxNumbers()),
+    twin: B.flatMap((seen) => [undefined, 'stale', 'noSession', 'untrusted', 'other'].map((failed) => ({ seen, failed: failed ?? null, ret: J(rc.olmTwin({ seen, failed })) }))),
+    marks: [0, 1, 63, 64, 65, 66, 200].map((kept) => ({ kept, ret: J(rc.olmMarksDrop(kept)) })),
+    store: B.flatMap((own) => B.map((store) => ({ own, store, ret: J(rc.storeWait({ own, store })) }))),
+    lookup: B.flatMap((session) => B.flatMap((store) => [undefined, 0, 1, 2_999, 3_000, 3_001, 60_000, -5].map((missAgoMs) => ({ session, store, missAgoMs: missAgoMs ?? null, ret: J(rc.sessionLookup({ session, store, missAgoMs })) })))),
+    again: [] as Array<Record<string, unknown>>,
+    enter: [] as Array<Record<string, unknown>>,
+    branch: [] as Array<Record<string, unknown>>,
+  };
+  for (const why of ['open', 'name'] as const) for (const channelOpen of B) for (const session of B) for (const nameOwed of B) care.again.push({ why, channelOpen, session, nameOwed, ret: J(rc.idAgain({ why, channelOpen, session, nameOwed })) });
+  for (const destroyed of B) for (const opened of B) for (const key of B) for (const session of B) care.enter.push({ destroyed, opened, key, session, ret: J(rc.rxEnter({ destroyed, opened, key, session })) });
+  for (const packet of B) for (const rest of B) for (const signal of B) care.branch.push({ packet, rest, signal, ret: J(rc.rxBranch({ packet, rest, signal })) });
+  return { note: 'the live line\'s Olm frame type (4931aj): Bob\'s real manager decrypts real Olm frames; the grants, notes and repair questions at the core\'s door, the line\'s own steps standing in; and the receive care\'s own rules (5984f).', steps, care };
 }
 
 export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<string[]> {
@@ -130,5 +148,7 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   any('a pre-key message was read', steps.some((s) => s.ret.startsWith('read') && s.door.includes('"grant"')));
   any('a lost session asked the repair', steps.some((s) => s.door.includes('"repair"')));
   if (steps.length < 8) problems.push(`olm-frame: only ${steps.length} steps`);
+  const care = (doc as { care?: { branch: Array<{ ret: string }>; lookup: Array<{ ret: string }> } }).care;
+  if (!care || new Set(care.branch.map((b) => b.ret)).size !== 4 || new Set(care.lookup.map((b) => b.ret)).size !== 2) problems.push('olm-frame: the receive care grids miss an answer');
   return problems;
 }

@@ -39,7 +39,19 @@
 //!   untrusted sender are logged; a read frame flushes what waited the first
 //!   time on the line or when the peer started over;
 //! * **a verified bundle with Olm keys** (`bundleOlm`, 3534e): moves a line
-//!   that is not on Olm yet to Olm.
+//!   that is not on Olm yet to Olm;
+//! * **the receive care** (5984f, `src/app/lib/rx-care.ts`): its numbers
+//!   (`rxNumbers`); an Olm frame whose mark the line knows is a twin before
+//!   the decryption, after a failed one only when no session opened it
+//!   (`olmTwin`, 5464c), and the oldest marks past the kept count go
+//!   (`olmMarks`); a frame of the page's identity waits for its store
+//!   (`storeWait`, 1852); the store is asked for a line's session only when
+//!   none stands, a store does and no lookup missed moments ago
+//!   (`sessionLookup`); the introduction goes again on an open channel still
+//!   unchecked, or with the owed name once the line is Olm (`idAgain`,
+//!   502a/3207); a frame is taken only on a standing line with a key or
+//!   opened already (`rxEnter`), and its readers go in their order
+//!   (`rxBranch`, 4931aa/ae/ad).
 
 use serde_json::{json, Value};
 
@@ -60,6 +72,15 @@ pub const RELAY_HOLD_MAX: f64 = 4.0;
 pub const ICE_HOLD_MAX: f64 = 64.0;
 /// 4703p/4703s: one Olm reintroduction per line in this window (ms).
 pub const REINTRO_EVERY_MS: f64 = 60_000.0;
+
+/// 1852: how long an Olm frame that came before the identity store waits for it (ms).
+pub const STORE_WAIT_MS: u64 = 30_000;
+/// 2943 (G MED 1): upper bound for one frame handler before the next frame is taken (ms).
+pub const RX_STEP_MAX_MS: u64 = 15_000;
+/// 5464c: Olm frames' marks kept per line — a handshake's twenty-odd ICE candidates twice over.
+pub const OLM_OPENED_KEPT: f64 = 64.0;
+/// Call quick start: a session lookup that found nothing is not asked again this soon (ms).
+pub const SESSION_MISS_MS: f64 = 3_000.0;
 
 fn args(m: &mut Members) -> Result<Jv, CoreError> {
     let a = m.string("a").map_err(bad)?;
@@ -207,6 +228,37 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
             let at = num(&a, "at").filter(|t| *t != 0.0);
             json!(at.is_none_or(|t| num(&a, "now").unwrap_or(0.0) - t >= REINTRO_EVERY_MS))
         }
+        // 5984f: the receive care.
+        "rxNumbers" => json!({ "storeWaitMs": STORE_WAIT_MS, "rxStepMaxMs": RX_STEP_MAX_MS, "olmOpenedKept": OLM_OPENED_KEPT as u64, "sessionMissMs": SESSION_MISS_MS as u64 }),
+        "olmTwin" => {
+            let failed = a.get("failed").filter(|f| !matches!(f, Jv::Null));
+            json!(truthy(&a, "seen") && failed.is_none_or(|f| f.is_str("noSession")))
+        }
+        "olmMarks" => json!((num(&a, "kept").unwrap_or(0.0) - OLM_OPENED_KEPT).max(0.0) as u64),
+        "storeWait" => json!(!truthy(&a, "own") && !truthy(&a, "store")),
+        "sessionLookup" => {
+            if truthy(&a, "session") || !truthy(&a, "store") {
+                return Ok(json!(false));
+            }
+            json!(!num(&a, "missAgoMs").is_some_and(|ms| ms < SESSION_MISS_MS))
+        }
+        "idAgain" => {
+            if a.get("why").is_some_and(|w| w.is_str("name")) {
+                json!(truthy(&a, "nameOwed") && truthy(&a, "session"))
+            } else {
+                json!(truthy(&a, "channelOpen") && !truthy(&a, "session"))
+            }
+        }
+        "rxEnter" => json!(!truthy(&a, "destroyed") && (truthy(&a, "opened") || truthy(&a, "key") || truthy(&a, "session"))),
+        "rxBranch" => json!(if truthy(&a, "packet") {
+            "packet"
+        } else if truthy(&a, "rest") {
+            "rest"
+        } else if truthy(&a, "signal") {
+            "signal"
+        } else {
+            "type"
+        }),
         other => return Err(bad(format!("no question `{other}`"))),
     })
 }

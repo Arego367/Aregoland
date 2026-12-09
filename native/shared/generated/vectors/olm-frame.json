@@ -1,5 +1,584 @@
 {
-  "note": "the live line's Olm frame type (4931aj): Bob's real manager decrypts real Olm frames; the grants, notes and repair questions at the core's door, the line's own steps standing in.",
+  "care": {
+    "again": [
+      {
+        "channelOpen": false,
+        "nameOwed": false,
+        "ret": "false",
+        "session": false,
+        "why": "open"
+      },
+      {
+        "channelOpen": false,
+        "nameOwed": true,
+        "ret": "false",
+        "session": false,
+        "why": "open"
+      },
+      {
+        "channelOpen": false,
+        "nameOwed": false,
+        "ret": "false",
+        "session": true,
+        "why": "open"
+      },
+      {
+        "channelOpen": false,
+        "nameOwed": true,
+        "ret": "false",
+        "session": true,
+        "why": "open"
+      },
+      {
+        "channelOpen": true,
+        "nameOwed": false,
+        "ret": "true",
+        "session": false,
+        "why": "open"
+      },
+      {
+        "channelOpen": true,
+        "nameOwed": true,
+        "ret": "true",
+        "session": false,
+        "why": "open"
+      },
+      {
+        "channelOpen": true,
+        "nameOwed": false,
+        "ret": "false",
+        "session": true,
+        "why": "open"
+      },
+      {
+        "channelOpen": true,
+        "nameOwed": true,
+        "ret": "false",
+        "session": true,
+        "why": "open"
+      },
+      {
+        "channelOpen": false,
+        "nameOwed": false,
+        "ret": "false",
+        "session": false,
+        "why": "name"
+      },
+      {
+        "channelOpen": false,
+        "nameOwed": true,
+        "ret": "false",
+        "session": false,
+        "why": "name"
+      },
+      {
+        "channelOpen": false,
+        "nameOwed": false,
+        "ret": "false",
+        "session": true,
+        "why": "name"
+      },
+      {
+        "channelOpen": false,
+        "nameOwed": true,
+        "ret": "true",
+        "session": true,
+        "why": "name"
+      },
+      {
+        "channelOpen": true,
+        "nameOwed": false,
+        "ret": "false",
+        "session": false,
+        "why": "name"
+      },
+      {
+        "channelOpen": true,
+        "nameOwed": true,
+        "ret": "false",
+        "session": false,
+        "why": "name"
+      },
+      {
+        "channelOpen": true,
+        "nameOwed": false,
+        "ret": "false",
+        "session": true,
+        "why": "name"
+      },
+      {
+        "channelOpen": true,
+        "nameOwed": true,
+        "ret": "true",
+        "session": true,
+        "why": "name"
+      }
+    ],
+    "branch": [
+      {
+        "packet": false,
+        "rest": false,
+        "ret": "\"type\"",
+        "signal": false
+      },
+      {
+        "packet": false,
+        "rest": false,
+        "ret": "\"signal\"",
+        "signal": true
+      },
+      {
+        "packet": false,
+        "rest": true,
+        "ret": "\"rest\"",
+        "signal": false
+      },
+      {
+        "packet": false,
+        "rest": true,
+        "ret": "\"rest\"",
+        "signal": true
+      },
+      {
+        "packet": true,
+        "rest": false,
+        "ret": "\"packet\"",
+        "signal": false
+      },
+      {
+        "packet": true,
+        "rest": false,
+        "ret": "\"packet\"",
+        "signal": true
+      },
+      {
+        "packet": true,
+        "rest": true,
+        "ret": "\"packet\"",
+        "signal": false
+      },
+      {
+        "packet": true,
+        "rest": true,
+        "ret": "\"packet\"",
+        "signal": true
+      }
+    ],
+    "enter": [
+      {
+        "destroyed": false,
+        "key": false,
+        "opened": false,
+        "ret": "false",
+        "session": false
+      },
+      {
+        "destroyed": false,
+        "key": false,
+        "opened": false,
+        "ret": "true",
+        "session": true
+      },
+      {
+        "destroyed": false,
+        "key": true,
+        "opened": false,
+        "ret": "true",
+        "session": false
+      },
+      {
+        "destroyed": false,
+        "key": true,
+        "opened": false,
+        "ret": "true",
+        "session": true
+      },
+      {
+        "destroyed": false,
+        "key": false,
+        "opened": true,
+        "ret": "true",
+        "session": false
+      },
+      {
+        "destroyed": false,
+        "key": false,
+        "opened": true,
+        "ret": "true",
+        "session": true
+      },
+      {
+        "destroyed": false,
+        "key": true,
+        "opened": true,
+        "ret": "true",
+        "session": false
+      },
+      {
+        "destroyed": false,
+        "key": true,
+        "opened": true,
+        "ret": "true",
+        "session": true
+      },
+      {
+        "destroyed": true,
+        "key": false,
+        "opened": false,
+        "ret": "false",
+        "session": false
+      },
+      {
+        "destroyed": true,
+        "key": false,
+        "opened": false,
+        "ret": "false",
+        "session": true
+      },
+      {
+        "destroyed": true,
+        "key": true,
+        "opened": false,
+        "ret": "false",
+        "session": false
+      },
+      {
+        "destroyed": true,
+        "key": true,
+        "opened": false,
+        "ret": "false",
+        "session": true
+      },
+      {
+        "destroyed": true,
+        "key": false,
+        "opened": true,
+        "ret": "false",
+        "session": false
+      },
+      {
+        "destroyed": true,
+        "key": false,
+        "opened": true,
+        "ret": "false",
+        "session": true
+      },
+      {
+        "destroyed": true,
+        "key": true,
+        "opened": true,
+        "ret": "false",
+        "session": false
+      },
+      {
+        "destroyed": true,
+        "key": true,
+        "opened": true,
+        "ret": "false",
+        "session": true
+      }
+    ],
+    "lookup": [
+      {
+        "missAgoMs": null,
+        "ret": "false",
+        "session": false,
+        "store": false
+      },
+      {
+        "missAgoMs": 0,
+        "ret": "false",
+        "session": false,
+        "store": false
+      },
+      {
+        "missAgoMs": 1,
+        "ret": "false",
+        "session": false,
+        "store": false
+      },
+      {
+        "missAgoMs": 2999,
+        "ret": "false",
+        "session": false,
+        "store": false
+      },
+      {
+        "missAgoMs": 3000,
+        "ret": "false",
+        "session": false,
+        "store": false
+      },
+      {
+        "missAgoMs": 3001,
+        "ret": "false",
+        "session": false,
+        "store": false
+      },
+      {
+        "missAgoMs": 60000,
+        "ret": "false",
+        "session": false,
+        "store": false
+      },
+      {
+        "missAgoMs": -5,
+        "ret": "false",
+        "session": false,
+        "store": false
+      },
+      {
+        "missAgoMs": null,
+        "ret": "true",
+        "session": false,
+        "store": true
+      },
+      {
+        "missAgoMs": 0,
+        "ret": "false",
+        "session": false,
+        "store": true
+      },
+      {
+        "missAgoMs": 1,
+        "ret": "false",
+        "session": false,
+        "store": true
+      },
+      {
+        "missAgoMs": 2999,
+        "ret": "false",
+        "session": false,
+        "store": true
+      },
+      {
+        "missAgoMs": 3000,
+        "ret": "true",
+        "session": false,
+        "store": true
+      },
+      {
+        "missAgoMs": 3001,
+        "ret": "true",
+        "session": false,
+        "store": true
+      },
+      {
+        "missAgoMs": 60000,
+        "ret": "true",
+        "session": false,
+        "store": true
+      },
+      {
+        "missAgoMs": -5,
+        "ret": "false",
+        "session": false,
+        "store": true
+      },
+      {
+        "missAgoMs": null,
+        "ret": "false",
+        "session": true,
+        "store": false
+      },
+      {
+        "missAgoMs": 0,
+        "ret": "false",
+        "session": true,
+        "store": false
+      },
+      {
+        "missAgoMs": 1,
+        "ret": "false",
+        "session": true,
+        "store": false
+      },
+      {
+        "missAgoMs": 2999,
+        "ret": "false",
+        "session": true,
+        "store": false
+      },
+      {
+        "missAgoMs": 3000,
+        "ret": "false",
+        "session": true,
+        "store": false
+      },
+      {
+        "missAgoMs": 3001,
+        "ret": "false",
+        "session": true,
+        "store": false
+      },
+      {
+        "missAgoMs": 60000,
+        "ret": "false",
+        "session": true,
+        "store": false
+      },
+      {
+        "missAgoMs": -5,
+        "ret": "false",
+        "session": true,
+        "store": false
+      },
+      {
+        "missAgoMs": null,
+        "ret": "false",
+        "session": true,
+        "store": true
+      },
+      {
+        "missAgoMs": 0,
+        "ret": "false",
+        "session": true,
+        "store": true
+      },
+      {
+        "missAgoMs": 1,
+        "ret": "false",
+        "session": true,
+        "store": true
+      },
+      {
+        "missAgoMs": 2999,
+        "ret": "false",
+        "session": true,
+        "store": true
+      },
+      {
+        "missAgoMs": 3000,
+        "ret": "false",
+        "session": true,
+        "store": true
+      },
+      {
+        "missAgoMs": 3001,
+        "ret": "false",
+        "session": true,
+        "store": true
+      },
+      {
+        "missAgoMs": 60000,
+        "ret": "false",
+        "session": true,
+        "store": true
+      },
+      {
+        "missAgoMs": -5,
+        "ret": "false",
+        "session": true,
+        "store": true
+      }
+    ],
+    "marks": [
+      {
+        "kept": 0,
+        "ret": "0"
+      },
+      {
+        "kept": 1,
+        "ret": "0"
+      },
+      {
+        "kept": 63,
+        "ret": "0"
+      },
+      {
+        "kept": 64,
+        "ret": "0"
+      },
+      {
+        "kept": 65,
+        "ret": "1"
+      },
+      {
+        "kept": 66,
+        "ret": "2"
+      },
+      {
+        "kept": 200,
+        "ret": "136"
+      }
+    ],
+    "numbers": "{\"storeWaitMs\":30000,\"rxStepMaxMs\":15000,\"olmOpenedKept\":64,\"sessionMissMs\":3000}",
+    "store": [
+      {
+        "own": false,
+        "ret": "true",
+        "store": false
+      },
+      {
+        "own": false,
+        "ret": "false",
+        "store": true
+      },
+      {
+        "own": true,
+        "ret": "false",
+        "store": false
+      },
+      {
+        "own": true,
+        "ret": "false",
+        "store": true
+      }
+    ],
+    "twin": [
+      {
+        "failed": null,
+        "ret": "false",
+        "seen": false
+      },
+      {
+        "failed": "stale",
+        "ret": "false",
+        "seen": false
+      },
+      {
+        "failed": "noSession",
+        "ret": "false",
+        "seen": false
+      },
+      {
+        "failed": "untrusted",
+        "ret": "false",
+        "seen": false
+      },
+      {
+        "failed": "other",
+        "ret": "false",
+        "seen": false
+      },
+      {
+        "failed": null,
+        "ret": "true",
+        "seen": true
+      },
+      {
+        "failed": "stale",
+        "ret": "false",
+        "seen": true
+      },
+      {
+        "failed": "noSession",
+        "ret": "true",
+        "seen": true
+      },
+      {
+        "failed": "untrusted",
+        "ret": "false",
+        "seen": true
+      },
+      {
+        "failed": "other",
+        "ret": "false",
+        "seen": true
+      }
+    ]
+  },
+  "note": "the live line's Olm frame type (4931aj): Bob's real manager decrypts real Olm frames; the grants, notes and repair questions at the core's door, the line's own steps standing in; and the receive care's own rules (5984f).",
   "steps": [
     {
       "calls": "[\"flush\"]",

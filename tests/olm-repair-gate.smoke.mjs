@@ -47,9 +47,9 @@ ok(/if \(kind\.preKey\) olm\.notePeerOpenedSession\(identityId, peer, Date\.now\
 // every such twin was taken for a session we lack — fresh sessions up to the cap
 // of 5 and „olm frame unreadable" ×6/×16/×30 right after each call signal.
 const dec = src.indexOf('private async decryptOlm(');
-const twinPre = src.indexOf('if (c.olmOpened?.includes(twinKey)) throw new OlmTwinFrameError();', dec);
+const twinPre = src.indexOf('if (olmTwin({ seen: !!c.olmOpened?.includes(twinKey) })) throw new OlmTwinFrameError();', dec);
 const decryptAt = src.indexOf('plain = await olm.olmDecrypt(peer, { type, body }', dec);
-const twinPost = src.indexOf('err instanceof olm.OlmNoSessionError && c.olmOpened?.includes(twinKey)) throw new OlmTwinFrameError();', dec);
+const twinPost = src.indexOf('if (olmTwin({ seen: !!c.olmOpened?.includes(twinKey), failed: why })) throw new OlmTwinFrameError();', dec);
 ok(dec > 0 && twinPre > dec && twinPre < decryptAt, 'decryptOlm drops a frame it opened already before it tries a session');
 ok(twinPost > decryptAt && twinPost < gate, 'a twin that waited in the chain is known before the repair starts or logs');
 ok(src.indexOf('opened.push(twinKey);', dec) > twinPost && src.indexOf('opened.push(twinKey);', dec) < src.indexOf('c.signalProven = true;', dec), 'an opened frame is noted on its line');
