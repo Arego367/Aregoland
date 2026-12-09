@@ -343,7 +343,6 @@ import { DatePickerSheet, PICKER_WEEK_ROWS } from '@/app/components/DateTimePick
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { deviceLockedHint } from '@/app/auth/device-trust';
 import KeyRotationPendingCard from '@/app/components/settings/KeyRotationPendingCard';
-import { deviceLockedHint } from '@/app/auth/device-trust';
 import { EntityManagerRow, ROW_DELETE_KEY } from '@/app/components/EntityManagerSheet';
 import CustomEmojiDeleteDialog from '@/app/components/CustomEmojiDeleteDialog';
 import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
