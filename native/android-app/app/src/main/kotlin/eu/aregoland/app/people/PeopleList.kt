@@ -11,6 +11,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.help.ReportKeep
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
 import org.json.JSONArray
@@ -50,6 +51,7 @@ class PeopleList(
     private val bans: ContactBans? = null,
     private val pairing: PairingSend? = null,
     private val reports: ReportSend? = null,
+    private val keep: ReportKeep? = null,
 ) {
 
     /** The words the list is built with (the language files). */
@@ -182,7 +184,7 @@ class PeopleList(
     fun contactIds(): Set<String> = names.contacts().mapNotNull { it.optString("deviceId").ifEmpty { null } }.toSet()
 
     /** The contact detail over the same core (4.23, 4477t). */
-    fun detail(): ContactDetail = ContactDetail(core, bans, pairing, reports)
+    fun detail(): ContactDetail = ContactDetail(core, bans, pairing, reports, keep)
 
     /** The answer to a contact request over the same core (4.28, 4477ar). */
     fun requestAnswer(): RequestAnswer = RequestAnswer(core, bans, pairing)

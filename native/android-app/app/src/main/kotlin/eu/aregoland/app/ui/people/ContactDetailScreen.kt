@@ -133,8 +133,12 @@ fun ContactDetailHost(detail: ContactDetail, id: String, row: JSONObject?, subsc
     }
     val scope = rememberCoroutineScope()
     var reportFacts by remember(id) { mutableStateOf<Pair<List<String>, Int>>(emptyList<String>() to 0) }
+    var reportCopy by remember(id) { mutableStateOf(ReportCopy()) }
     LaunchedEffect(id, shown?.reportable) {
-        if (shown?.reportable == true) reportFacts = withContext(Dispatchers.Default) { detail.reportReasons() to detail.reportNoteMax() }
+        if (shown?.reportable == true) {
+            reportFacts = withContext(Dispatchers.Default) { detail.reportReasons() to detail.reportNoteMax() }
+            reportCopy = withContext(Dispatchers.Default) { ReportCopy(detail.reportKeepOffered(), detail.reportKeepDefault(), detail.reportsLocked()) }
+        }
     }
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].toLanguageTag()
     ContactDetailScreen(
@@ -160,14 +164,25 @@ fun ContactDetailHost(detail: ContactDetail, id: String, row: JSONObject?, subsc
         },
         reportReasons = reportFacts.first,
         reportNoteMax = reportFacts.second,
+        reportCopy = reportCopy,
         onReport = { form, done ->
             val name = shown?.name ?: unknown
             scope.launch {
-                val (r, blocked) = withContext(Dispatchers.Default) {
-                    runCatching { detail.report(id, name, form.reasons.toList(), form.note, form.block, locale, System.currentTimeMillis(), form.request?.second ?: OwnSession.newRequestId()) }
-                        .getOrDefault(ReportSend.Result.Refused("offline") to false)
+                val r = withContext(Dispatchers.Default) {
+                    runCatching {
+                        detail.report(
+                            id, name, form.reasons.toList(), form.note, form.block, locale, System.currentTimeMillis(),
+                            form.request?.second ?: OwnSession.newRequestId(), ContactDetail.Copy(form.keep, form.keptId),
+                        )
+                    }.getOrDefault(ContactDetail.Reported(ReportSend.Result.Refused("offline"), false, form.keptId))
                 }
-                done(r, blocked)
+                done(r)
+            }
+        },
+        onSaveReport = { form, done ->
+            val name = shown?.name ?: unknown
+            scope.launch {
+                done(withContext(Dispatchers.Default) { runCatching { detail.saveReport(id, name, form.reasons.toList(), form.note, form.block, form.keptId) }.getOrNull() })
             }
         },
     )
@@ -195,7 +210,11 @@ fun ContactDetailScreen(
     reportReasons: List<String> = emptyList(),
     reportNoteMax: Int = 0,
     /** Sends the report as the form stands; calls back with the result and whether it blocked. */
-    onReport: (ReportState, (ReportSend.Result, Boolean) -> Unit) -> Unit = { _, done -> done(ReportSend.Result.Refused("no-session"), false) },
+    onReport: (ReportState, (ContactDetail.Reported) -> Unit) -> Unit = { _, done -> done(ContactDetail.Reported(ReportSend.Result.Refused("no-session"), false, null)) },
+    /** „Meldung speichern" as the form stands; calls back with the kept id and whether it blocked, null when it could not be kept. */
+    onSaveReport: (ReportState, (Pair<String, Boolean>?) -> Unit) -> Unit = { _, done -> done(null) },
+    /** The copy for me: offered, on at the start, a lock in front of the kept reports. */
+    reportCopy: ReportCopy = ReportCopy(),
     /** The report window as it starts (a picture may open it). */
     reportStart: ReportState = ReportState(),
 ) {
@@ -232,7 +251,7 @@ fun ContactDetailScreen(
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (shown.removable) RemoveButton { stage = 1 }
                     if (shown.blockable) BlockButton(onBlock)
-                    if (shown.reportable) ReportButton(shown.name) { report = ReportState(open = true) }
+                    if (shown.reportable) ReportButton(shown.name) { report = ReportState(open = true, keep = reportCopy.offered && reportCopy.keepDefault) }
                 }
             }
         }
@@ -257,15 +276,27 @@ fun ContactDetailScreen(
                     // One id per report (6095): kept while the same content is sent again.
                     val form = report.copy(sending = true, refused = null, request = report.requestFor(OwnSession::newRequestId))
                     report = form
-                    onReport(form) { r, blocked ->
-                        report = when (r) {
-                            is ReportSend.Result.Sent -> form.copy(sending = false, sentBlocked = blocked)
-                            is ReportSend.Result.Refused -> form.copy(sending = false, refused = r.reason)
+                    onReport(form) { done ->
+                        report = when (val r = done.result) {
+                            is ReportSend.Result.Sent -> form.copy(sending = false, sentBlocked = done.blocked, keptId = done.keptId, sentKept = done.keptId != null)
+                            is ReportSend.Result.Refused -> form.copy(sending = false, refused = r.reason, keptId = done.keptId)
+                        }
+                    }
+                },
+                copy = reportCopy,
+                onSave = {
+                    val form = report.copy(sending = true, refused = null)
+                    report = form
+                    onSaveReport(form) { saved ->
+                        report = if (saved == null) {
+                            form.copy(sending = false, refused = "save")
+                        } else {
+                            form.copy(sending = false, keptId = saved.first, savedBlocked = saved.second)
                         }
                     }
                 },
                 onFinish = {
-                    val blocked = report.sentBlocked == true
+                    val blocked = report.sentBlocked == true || report.savedBlocked == true
                     report = ReportState()
                     if (blocked) onBack()
                 },

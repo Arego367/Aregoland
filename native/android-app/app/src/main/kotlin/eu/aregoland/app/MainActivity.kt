@@ -27,6 +27,7 @@ import eu.aregoland.app.core.CoreHost
 import eu.aregoland.app.core.CoreSession
 import eu.aregoland.app.dashboard.DashboardTiles
 import eu.aregoland.app.help.KeptReports
+import eu.aregoland.app.help.ReportKeep
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
@@ -122,13 +123,18 @@ class MainActivity : ComponentActivity() {
             val tickets = remember(core) {
                 SupportTickets(core, { route, body, requestId -> session.call(route, emptyList(), "[]", body, requestId = requestId) }, version)
             }
+            // The reports kept on this device (6097n–p): their lock, the settings, the store, the copy from the report sheet.
+            val reportsLock = remember(core) { ReportsLock(core) }
+            val reportSettings = remember(core) { ReportSettings(core) }
+            val kept = remember(core) { KeptReports(core) }
+            val keep = remember(core) { ReportKeep(core, kept, reportSettings, reportsLock, reports.device) }
             AppHome(
                 remember(core) { DashboardTiles(core) },
-                remember(core) { PeopleList(core, PeopleList.Texts.of(context), bans, pairing, reports) },
+                remember(core) { PeopleList(core, PeopleList.Texts.of(context), bans, pairing, reports, keep) },
                 tickets,
-                remember(core) { ReportsLock(core) },
-                remember(core) { ReportSettings(core) },
-                remember(core) { KeptReports(core) },
+                reportsLock,
+                reportSettings,
+                kept,
                 reports,
             )
             return

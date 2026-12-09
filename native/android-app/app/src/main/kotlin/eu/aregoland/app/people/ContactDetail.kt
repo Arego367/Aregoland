@@ -6,6 +6,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.help.ReportKeep
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -41,13 +42,16 @@ import org.json.JSONTokener
  *  * whether „<Vorname> melden" stands (4477bv): for a real device's contact,
  *    as on the web (under „Blockieren"), when a server session can carry it;
  *    the report itself is [ReportSend] (the core's reasons, check and body),
- *    and a block asked for goes only once the report stands.
+ *    and a block asked for goes only once the report stands; „Für mich
+ *    speichern" / „Meldung speichern" keep a copy on this device through
+ *    [ReportKeep] (6097p).
  */
 class ContactDetail(
     private val core: AppCore,
     private val bans: ContactBans? = null,
     private val pairing: PairingSend? = null,
     private val reports: ReportSend? = null,
+    private val keep: ReportKeep? = null,
 ) {
 
     private val names = NameFacts(core)
@@ -138,12 +142,57 @@ class ContactDetail(
      * whether it blocked. [requestId] names this report (`x-support-request`,
      * 6095): the same id on a retry gets the ticket that already stands.
      */
-    fun report(id: String, name: String, reasons: List<String>, note: String, block: Boolean, locale: String, now: Long, requestId: String): Pair<ReportSend.Result, Boolean> {
-        val send = reports ?: return ReportSend.Result.Refused("no-session") to false
+    fun report(
+        id: String,
+        name: String,
+        reasons: List<String>,
+        note: String,
+        block: Boolean,
+        locale: String,
+        now: Long,
+        requestId: String,
+        copy: Copy = Copy(),
+    ): Reported {
+        val send = reports ?: return Reported(ReportSend.Result.Refused("no-session"), false, copy.keptId)
+        // „Für mich speichern": kept before the send, once — a retry after a refusal keeps no second copy.
+        val kept = if (copy.keep) copy.keptId ?: keepCopy(id, name, reasons, note) else copy.keptId
         val r = send.send(id, name, reasons, note, locale, now, requestId)
-        val blocked = r is ReportSend.Result.Sent && block && !blocks.isBlocked(id) && blocks.block(id)
-        return r to blocked
+        if (r is ReportSend.Result.Sent && kept != null) keep?.sent(kept, r.ticket)
+        val blocked = r is ReportSend.Result.Sent && block && blockOnce(id)
+        return Reported(r, blocked, kept)
     }
+
+    /** What the copy for me asks of a send: keep one, and the one already kept by an earlier try. */
+    data class Copy(val keep: Boolean = false, val keptId: String? = null)
+
+    /** A send's outcome: the result, whether it blocked, the kept copy's id (null without one). */
+    data class Reported(val result: ReportSend.Result, val blocked: Boolean, val keptId: String?)
+
+    /**
+     * „Meldung speichern" (the web's `saveOnly`): kept on this device, nothing
+     * goes to us; [id] blocked when [block] asks for it once the copy stands.
+     * Null when it could not be kept, else whether it blocked.
+     */
+    fun saveReport(id: String, name: String, reasons: List<String>, note: String, block: Boolean, keptId: String?): Pair<String, Boolean>? {
+        val kept = keptId ?: keepCopy(id, name, reasons, note) ?: return null
+        return kept to (block && blockOnce(id))
+    }
+
+    /** Whether the report sheet offers the copy for me (a store to keep it in). */
+    fun reportKeepOffered(): Boolean = keep != null
+
+    /** Whether „Für mich speichern" starts on (the setting). */
+    fun reportKeepDefault(): Boolean = keep?.keepDefault() ?: false
+
+    /** Whether the kept reports open only with a PIN or a fingerprint. */
+    fun reportsLocked(): Boolean = keep?.locked() ?: false
+
+    private fun keepCopy(id: String, name: String, reasons: List<String>, note: String): String? {
+        val alId = names.contacts().firstOrNull { it.optString("deviceId") == id }?.optString("alId")?.ifEmpty { null }
+        return keep?.keep(id, name, alId, reasons, note)
+    }
+
+    private fun blockOnce(id: String): Boolean = !blocks.isBlocked(id) && blocks.block(id)
 
     /** „Blockieren" from the detail (`blockContact(contact.id)`, no label). Returns whether the block took. */
     fun block(id: String): Boolean = blocks.block(id)

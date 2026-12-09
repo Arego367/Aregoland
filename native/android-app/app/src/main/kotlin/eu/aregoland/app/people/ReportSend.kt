@@ -33,6 +33,9 @@ class ReportSend(
     private val call: (String, String, String) -> ServerAnswer,
     private val version: String = "",
 ) {
+    /** „Gerät und App-Stand" as a kept copy names it: „Android · <version>" (the web's edition line). */
+    val device: String get() = listOf(SYSTEM, version).filter { it.isNotEmpty() }.joinToString(" · ")
+
     /** What a send came to: `ok` with the ticket, or the reason (the web's `SupportSendFailure`, `too-long`, `too-large`). */
     sealed interface Result {
         data class Sent(val ticket: String?) : Result
