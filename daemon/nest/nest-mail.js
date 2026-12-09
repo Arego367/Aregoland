@@ -334,6 +334,13 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
   // 5975: what became of a mail — `ack` (my device took it) or `undeliverable`
   // (nobody did within MAIL_HOLD_MS) — kept MAIL_OUTCOME_KEEP_MS; no sender, no content.
   db.exec('CREATE TABLE IF NOT EXISTS nest_mail_outcome (id TEXT PRIMARY KEY, tag TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)');
+  // 5975ah (Aras 5975aq): the found items from before option C (5815) go 7 days
+  // after this Nest first ran with C — the day is written once, the owner sees
+  // them in the Diagnose card until then. No answer goes out: their senders saw
+  // „delivered" back then.
+  db.exec('CREATE TABLE IF NOT EXISTS nest_mail_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)');
+  db.prepare("INSERT OR IGNORE INTO nest_mail_meta (k, v) VALUES ('found_drop_at', ?)").run(now() + MAIL_HOLD_MS);
+  const foundDropAt = () => db.prepare("SELECT v FROM nest_mail_meta WHERE k = 'found_drop_at'").get()?.v ?? Infinity;
   /** 5975: who hears of an outcome now — the mailbox, which tells the sender when it is known (this run). */
   let onOutcome = () => {};
   const noteOutcome = (id, tag, outcome, t, from) => {
@@ -387,8 +394,8 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
    * 5975 (option C, Aras 5975y): a waiting row my devices did not take within
    * MAIL_HOLD_MS is deleted with its body; its outcome `undeliverable` is
    * remembered (and told to its sender when known). Outcomes older than
-   * MAIL_OUTCOME_KEEP_MS go. Found items from before (5815) are not touched
-   * here (5975ah). Answers how many mails were deleted.
+   * MAIL_OUTCOME_KEEP_MS go. Found items from before (5815) go once the day
+   * written at the first run with C has come (5975ah). Answers how many were deleted.
    */
   const expire = (t) => {
     db.prepare('DELETE FROM nest_mail_outcome WHERE at < ?').run(t - MAIL_OUTCOME_KEEP_MS);
@@ -403,6 +410,17 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
       gone++;
     }
     if (gone) log(`[nest-mail] ${gone} nicht abgeholte Post nach 7 Tagen gelöscht, Absender erfährt „unzustellbar".`);
+    if (t >= foundDropAt()) {
+      let found = 0;
+      for (const r of db.prepare('SELECT id FROM nest_mail WHERE found_at IS NOT NULL').all()) {
+        if (!db.prepare('DELETE FROM nest_mail WHERE id = ?').run(r.id).changes) continue;
+        shareDrop(r.id);
+        if (bodiesDir && ID_RE.test(r.id)) dropBody(r.id);
+        found++;
+      }
+      if (found) log(`[nest-mail] ${found} alte Fundsachen gelöscht (5975).`);
+      gone += found;
+    }
     return gone;
   };
   /** 5145: the account's mail key `{ jwk, wrapped }`, or null while no device laid one. */
