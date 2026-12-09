@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.dashboard.DashboardTiles
 import eu.aregoland.app.people.PeopleList
+import eu.aregoland.app.ui.help.HelpHost
 import eu.aregoland.app.ui.people.PeopleHost
 
 /*
@@ -23,7 +24,7 @@ import eu.aregoland.app.ui.people.PeopleHost
  *
  * Until a module's screen is native its place shows the placeholder page
  * (designer order 4477i); a native screen goes into [PlaceView] without
- * touching the stack — Menschen since 4477s.
+ * touching the stack — Menschen since 4477s, Hilfe since 6097b.
  */
 
 /** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`. */
@@ -116,11 +117,15 @@ fun AppHome(model: DashboardTiles, people: PeopleList? = null) {
     }
 }
 
-/** What stands on a place: Menschen's native screen (4477s), else the placeholder page. */
+/** What stands on a place: Menschen's native screen (4477s), Hilfe (6097b), else the placeholder page. */
 @Composable
 private fun PlaceView(place: Place, people: PeopleList?, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     if (place == Place.Module("menschen") && people != null) {
         PeopleHost(people, onBack, onMenu)
+        return
+    }
+    if (place == Place.Menu(MenuEntry.HELP)) {
+        HelpHost(onBack, onMenu)
         return
     }
     val page = when (place) {

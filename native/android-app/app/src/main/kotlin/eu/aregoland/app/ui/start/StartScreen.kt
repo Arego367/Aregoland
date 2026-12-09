@@ -298,7 +298,7 @@ fun EmergencyPanel(onBack: () -> Unit) {
                             style = MaterialTheme.typography.labelMedium,
                             color = c.textMuted,
                         )
-                        for (contact in cat.contacts) ContactCard(contact) { uri -> open(context, uri) }
+                        for (contact in cat.contacts) ContactCard(contact) { uri -> openOutside(context, uri) }
                     }
                 }
             }
@@ -314,7 +314,7 @@ fun EmergencyPanel(onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ContactCard(contact: EmergencyContact, open: (String) -> Unit) {
+internal fun ContactCard(contact: EmergencyContact, open: (String) -> Unit) {
     val c = Aregoland.colors
     Surface(shape = MaterialTheme.shapes.medium, color = c.surface, contentColor = c.text, border = androidx.compose.foundation.BorderStroke(1.dp, c.line)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -386,7 +386,7 @@ private fun Modifier.named(name: String, onClick: () -> Unit): Modifier = clearA
 }
 
 /** Dialer for `tel:`, the mail app for `mailto:`, the browser for the rest; nothing happens where none exists. */
-private fun open(context: android.content.Context, uri: String) {
+internal fun openOutside(context: android.content.Context, uri: String) {
     val action = if (uri.startsWith("tel:")) Intent.ACTION_DIAL else Intent.ACTION_VIEW
     try {
         context.startActivity(Intent(action, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

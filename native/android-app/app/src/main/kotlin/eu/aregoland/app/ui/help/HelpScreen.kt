@@ -1,0 +1,286 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package eu.aregoland.app.ui.help
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import eu.aregoland.app.R
+import eu.aregoland.app.ui.dashboard.AvatarMenu
+import eu.aregoland.app.ui.dashboard.MenuEntry
+import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
+import eu.aregoland.app.ui.dashboard.PlaceholderPage
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.legal.LegalPageScreen
+import eu.aregoland.app.ui.legal.LegalPages
+import eu.aregoland.app.ui.start.ContactCard
+import eu.aregoland.app.ui.start.EmergencyContacts
+import eu.aregoland.app.ui.start.openOutside
+import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.app.ui.theme.tone
+import eu.aregoland.tokens.AccentTone
+
+/*
+ * Hilfe (card 2 2.3, cover 6097b) — the web's HelpScreen in variant C of the
+ * designer's Hilfe-Fenster-3295, drawn with the Native-Bausteine pieces: the
+ * 0.1.1 header (back, „Hilfe", the avatar menu), the help card „Wie können
+ * wir helfen?" with „Neues Anliegen", then the groups „Selbst nachsehen",
+ * „Für den Support", „Rechtliches" as 0.1.6 cards of 0.1.14 rows (soft glyph
+ * tile, grey second line), „Notfall" in a card of its own at the bottom.
+ *
+ * Native so far: Datenschutz and Nutzungsbedingungen (the legal pages of
+ * 4476ao) and Notfall (the emergency contacts of the start screen). Every
+ * other row opens the placeholder page (designer order 4477i) until its own
+ * step of 6097 swaps it in: Neues Anliegen (6097d), Bedienung, Sicherheit,
+ * Diagnose and Lizenzen (6097g). „Meine Anliegen" and the manual search in the
+ * help card come with their data (6097c, 6097g); on the web both stand only
+ * when there is something to show.
+ */
+
+/** A page under Hilfe. */
+enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
+    MENU(R.string.help__title, R.drawable.ic_circle_help),
+    NEW_REQUEST(R.string.help__newRequest, R.drawable.ic_plus),
+    USAGE(R.string.help__usage, R.drawable.ic_book_open),
+    SECURITY_FAQ(R.string.help__securityFaq, R.drawable.ic_shield),
+    DIAGNOSTICS(R.string.help__diagnostics, R.drawable.ic_activity),
+    PRIVACY(R.string.help__privacy, R.drawable.ic_file_text),
+    TERMS(R.string.help__terms, R.drawable.ic_scroll_text),
+    LICENCES(R.string.help__licences, R.drawable.ic_scale),
+    EMERGENCY(R.string.help__emergency, R.drawable.ic_phone),
+}
+
+/**
+ * Hilfe with its pages. [start] is the page it was entered on: a page entered
+ * straight (not from the menu) leaves Hilfe with its back, one step (6050p);
+ * once the menu was shown, back from a page goes to the menu.
+ */
+@Composable
+fun HelpHost(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, start: HelpPage = HelpPage.MENU) {
+    var page by rememberSaveable { mutableStateOf(start) }
+    var enteredDirect by rememberSaveable { mutableStateOf(start != HelpPage.MENU) }
+    val pageBack: () -> Unit = {
+        if (enteredDirect) {
+            onBack()
+        } else {
+            page = HelpPage.MENU
+        }
+    }
+    val open: (HelpPage) -> Unit = { next ->
+        enteredDirect = false
+        page = next
+    }
+    // The avatar menu's „Hilfe" on a Hilfe page leads to the menu, as on the web.
+    val menu: (MenuEntry) -> Unit = { entry -> if (entry == MenuEntry.HELP) open(HelpPage.MENU) else onMenu(entry) }
+
+    when (page) {
+        HelpPage.MENU -> HelpMenuScreen(onBack, menu, open)
+        HelpPage.PRIVACY -> LegalPageScreen(LegalPages.Which.PRIVACY, onBack = pageBack)
+        HelpPage.TERMS -> LegalPageScreen(LegalPages.Which.TERMS, onBack = pageBack)
+        HelpPage.EMERGENCY -> {
+            BackHandler(onBack = pageBack)
+            EmergencyScreen(pageBack, menu)
+        }
+        else -> {
+            BackHandler(onBack = pageBack)
+            ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), pageBack, menu)
+        }
+    }
+}
+
+/** The menu (HelpScreen.tsx, variant C). */
+@Composable
+fun HelpMenuScreen(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, open: (HelpPage) -> Unit) {
+    val c = Aregoland.colors
+    HelpPageFrame(label(R.string.help__title), onBack, onMenu) {
+        HelpCard(onNewRequest = { open(HelpPage.NEW_REQUEST) })
+
+        MenuGroup(R.string.help__groupSelf) {
+            MenuRow(HelpPage.USAGE, c.accent to c.accentSoft, R.string.help__usageSub, open)
+            MenuRow(HelpPage.SECURITY_FAQ, c.warning to c.warningSoft, R.string.help__securityFaqSub, open)
+        }
+        MenuGroup(R.string.help__groupSupport) {
+            MenuRow(HelpPage.DIAGNOSTICS, c.warning to c.warningSoft, R.string.help__diagnosticsSub, open)
+        }
+        MenuGroup(R.string.help__groupLegal) {
+            MenuRow(HelpPage.PRIVACY, c.tone(AccentTone.GREEN), null, open)
+            MenuRow(HelpPage.TERMS, c.tone(AccentTone.CYAN), null, open)
+            MenuRow(HelpPage.LICENCES, c.tone(AccentTone.INDIGO), null, open)
+        }
+        MenuCard {
+            MenuRow(HelpPage.EMERGENCY, c.danger to c.dangerSoft, R.string.help__emergencySub, open)
+        }
+    }
+}
+
+/** A Hilfe page's frame: the 0.1.1 header and a scrolling column of at most 512 dp. */
+@Composable
+internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, content: @Composable () -> Unit) {
+    val c = Aregoland.colors
+    Scaffold(
+        containerColor = c.background,
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { Text(title, maxLines = 1) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
+                        }
+                    },
+                    actions = { AvatarMenu(onMenu) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                )
+                HorizontalDivider(color = c.line)
+            }
+        },
+    ) { inner ->
+        Box(
+            Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) { content() }
+        }
+    }
+}
+
+/** „Wie können wir helfen?" — the line and „Neues Anliegen" (the manual search joins with 6097g). */
+@Composable
+private fun HelpCard(onNewRequest: () -> Unit) {
+    val c = Aregoland.colors
+    MenuCard {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                label(R.string.help__helpCardTitle),
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                label(R.string.help__helpCardLine),
+                Modifier.padding(top = 4.dp, bottom = 12.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.textMuted,
+            )
+            Button(onClick = onNewRequest, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Glyph(R.drawable.ic_plus, contentDescription = null, size = 18.dp)
+                Spacer(Modifier.size(8.dp))
+                Text(label(R.string.help__newRequest))
+            }
+        }
+    }
+}
+
+/** A group: its heading above, its rows in one card (the settings screen's look). */
+@Composable
+internal fun MenuGroup(@StringRes title: Int, rows: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            label(title).uppercase(),
+            Modifier.padding(horizontal = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = Aregoland.colors.textMuted,
+        )
+        MenuCard(rows)
+    }
+}
+
+@Composable
+internal fun MenuCard(content: @Composable () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Aregoland.colors.surface),
+        modifier = Modifier.fillMaxWidth(),
+    ) { Column { content() } }
+}
+
+/** One row: the page's glyph on its soft tile, its name, an optional grey line, the chevron. */
+@Composable
+private fun MenuRow(page: HelpPage, tone: Pair<Color, Color>, @StringRes sub: Int?, open: (HelpPage) -> Unit) {
+    val c = Aregoland.colors
+    val (ink, ground) = tone
+    ListItem(
+        headlineContent = { Text(label(page.title)) },
+        supportingContent = sub?.let { { Text(label(it), color = c.textMuted) } },
+        leadingContent = {
+            Box(Modifier.background(ground, RoundedCornerShape(8.dp)).padding(8.dp)) {
+                Glyph(page.glyph, contentDescription = null, tint = ink, size = 20.dp)
+            }
+        },
+        trailingContent = {
+            Glyph(R.drawable.ic_chevron_right, contentDescription = null, tint = c.textMuted, modifier = Modifier.mirrorInRtl())
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { open(page) },
+    )
+}
+
+/** Notfall (EmergencyContactsTab.tsx): the intro and the country's helplines by topic. */
+@Composable
+private fun EmergencyScreen(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    val context = LocalContext.current
+    val categories = remember { EmergencyContacts.categories(context) }
+    val c = Aregoland.colors
+    HelpPageFrame(label(R.string.help__emergency), onBack, onMenu) {
+        Text(label(R.string.help__emergencyIntro), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+        for (cat in categories) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    cat.title.uppercase(),
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = c.textMuted,
+                )
+                for (contact in cat.contacts) ContactCard(contact) { uri -> openOutside(context, uri) }
+            }
+        }
+    }
+}
