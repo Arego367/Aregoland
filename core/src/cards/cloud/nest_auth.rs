@@ -207,6 +207,17 @@ impl Session {
         format!("Nest-Sig t={t},s={}", crypto::hex(&mac))
     }
 
+    /// 6116d `nestSignature2`: the `X-Nest-Sig2` line for the same request —
+    /// signed with the key derived from the token (`formats::nest::sign_key`),
+    /// checked on the Nest with its public half only. Same `t` as
+    /// [`Session::signature`]; empty when no key comes out (never in practice).
+    pub fn signature2(&self, token: &str, method: &str, origin: &str, target: &str, now: f64) -> String {
+        let t = num(now + self.clock_offset.get(origin).copied().unwrap_or(0.0));
+        let Ok(k) = crate::formats::nest::sign_key(token) else { return String::new() };
+        let sig = k.sign(format!("{method}\n{target}\n{t}").as_bytes());
+        format!("Nest-Sig2 t={t},s={}", crypto::hex(&sig))
+    }
+
     /// A `401` on a signed request: with the Nest's time (`X-Nest-Time`) the
     /// offset is taken and the request signed once more (`true`).
     pub fn clock_skew(&mut self, origin: &str, nest_time: Option<&str>, now: f64) -> bool {

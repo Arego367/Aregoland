@@ -20,7 +20,7 @@
 import Database from 'better-sqlite3';
 import { mkdirSync, chmodSync } from 'fs';
 import { resolve } from 'path';
-import { deriveNestByteMaterial, materialFromWire, materialToWire } from './nest-byte-crypto.js';
+import { deriveNestByteMaterial, materialFromWire, materialToWire, nestVerifierFromToken, verifierOk } from './nest-byte-crypto.js';
 
 export function openNestStore(dataDir) {
   mkdirSync(dataDir, { recursive: true });
@@ -167,6 +167,28 @@ export function openNestStore(dataDir) {
       const w = material ? materialToWire(material) : { nest_key: '', nest_auth: '' };
       this.set('nest_byte_key', w.nest_key);
       this.set('nest_auth_token', w.nest_auth);
+      // 6116d: the verifier goes with every new token (pairing, rotation).
+      this.saveVerifier(material ? nestVerifierFromToken(material.authToken) : null);
+    },
+
+    /**
+     * 6116d: the public half of the key the account's devices sign with
+     * (`Nest-Sig2`) — `{ x, y }` or null. A Nest from before keeps only its
+     * token: the verifier is derived from it once and kept, so the token can
+     * leave the disk (6116f) and v2 still checks.
+     */
+    loadVerifier() {
+      let v = null;
+      try { v = JSON.parse(this.get('nest_verifier') || 'null'); } catch { v = null; }
+      if (verifierOk(v)) return v;
+      const m = this.loadMaterial();
+      if (!m) return null;
+      v = nestVerifierFromToken(m.authToken);
+      this.saveVerifier(v);
+      return v;
+    },
+    saveVerifier(v) {
+      this.set('nest_verifier', verifierOk(v) ? JSON.stringify({ x: v.x, y: v.y }) : '');
     },
 
     // ── Konto-Rettung (867): der E2E-verschlossene Tresor ────────────────────

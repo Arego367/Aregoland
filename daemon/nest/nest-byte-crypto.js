@@ -11,7 +11,7 @@
 //
 // Reines Node-`crypto` (Built-in) — KEIN Fremd-Baustein.
 
-import { hkdfSync, createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { hkdfSync, createCipheriv, createDecipheriv, createHmac, createECDH, createPublicKey, verify as cryptoVerify, randomBytes, timingSafeEqual } from 'crypto';
 
 const HKDF_SALT_KEY = 'aregoland-nest-byte-key';
 const HKDF_SALT_AUTH = 'aregoland-nest-byte-auth';
@@ -79,6 +79,61 @@ export function signatureMatches(authToken, header, method, path, now = Date.now
   const expected = createHmac('sha256', authToken).update(`${method}\n${path}\n${m[1]}`).digest('hex');
   if (!tokenMatches(expected, m[2])) return false;
   return Math.abs(now - t) <= SIGNATURE_WINDOW_MS ? true : 'stale';
+}
+
+// ── The request signature v2: the Nest keeps only a verifier (6116d) ────────
+// Aras 5927 / rule draft 831: nothing on the Nest's disk may open or stand in
+// for the account. v1 (above) is an HMAC under the token — the Nest needs the
+// token to check it, so whoever reads its disk can sign as the account. v2:
+// every account device derives a P-256 signing key from the token; the Nest
+// keeps only the public half and checks with it. Mirror of the core's
+// `formats::nest::{sign_key, verifier, sign_request_v2}`:
+//
+//   d    = HKDF-SHA-256(ikm = token, salt "aregoland-nest-sign", info "v1/<i>", 32),
+//          i = 0, 1, … the first with 0 < d < n
+//   line = `Nest-Sig2 t=<ms>,s=<128 lowercase hex = r ‖ s>` over
+//          "METHOD\n<path+query>\n<t>" (header `X-Nest-Sig2`)
+
+const P256_N = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
+
+/** The signing scalar from the token — devices sign with it; on the Nest only to derive the verifier. */
+export function nestSignKey(authToken) {
+  for (let i = 0; i < 16; i += 1) {
+    const d = Buffer.from(hkdfSync('sha256', Buffer.from(String(authToken), 'utf8'), Buffer.from('aregoland-nest-sign'), Buffer.from(`v1/${i}`), 32));
+    const n = BigInt(`0x${d.toString('hex')}`);
+    if (n > 0n && n < P256_N) return d;
+  }
+  throw new Error('nest sign key: no scalar in 16 rounds');
+}
+
+/** The verifier `{ x, y }` (JWK members, base64url) — all the Nest keeps to check v2. */
+export function nestVerifierFromToken(authToken) {
+  const ecdh = createECDH('prime256v1');
+  ecdh.setPrivateKey(nestSignKey(authToken));
+  const pub = ecdh.getPublicKey();
+  return { x: base64UrlNoPad(pub.subarray(1, 33)), y: base64UrlNoPad(pub.subarray(33, 65)) };
+}
+
+/** Form check of a stored verifier. */
+export function verifierOk(v) {
+  return !!v && typeof v === 'object' && /^[A-Za-z0-9_-]{43}$/.test(v.x ?? '') && /^[A-Za-z0-9_-]{43}$/.test(v.y ?? '');
+}
+
+/**
+ * A v2 line against the verifier — `true`, `false` or `'stale'` (time outside
+ * the window), like {@link signatureMatches}.
+ */
+export function signatureV2Matches(verifier, header, method, path, now = Date.now()) {
+  if (!verifierOk(verifier)) return false;
+  const m = /^Nest-Sig2 t=(\d{1,16}),s=([0-9a-f]{128})$/.exec(String(header || ''));
+  if (!m) return false;
+  let ok = false;
+  try {
+    const key = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: verifier.x, y: verifier.y }, format: 'jwk' });
+    ok = cryptoVerify('sha256', Buffer.from(`${method}\n${path}\n${m[1]}`, 'utf8'), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(m[2], 'hex'));
+  } catch { ok = false; }
+  if (!ok) return false;
+  return Math.abs(now - Number(m[1])) <= SIGNATURE_WINDOW_MS ? true : 'stale';
 }
 
 /**

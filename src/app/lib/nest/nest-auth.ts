@@ -189,6 +189,33 @@ export async function nestSignature(authToken: string, method: string, url: stri
 }
 
 /**
+ * 6116d: the `X-Nest-Sig2` line for the same request — signed with a key
+ * derived from the token; the Nest checks it with the public half alone
+ * (rule draft 831: nothing on its disk stands in for the account). Rides
+ * beside `Authorization` until the Nest drops the token (6116f).
+ */
+export async function nestSignature2(authToken: string, method: string, url: string): Promise<string> {
+  await ready();
+  const u = new URL(url);
+  // A core module from before 6116d does not know the question: then only v1 goes.
+  try {
+    return ask<string>({ q: "signature2", origin: u.origin, token: authToken, method, target: `${u.pathname}${u.search}`, now: Date.now() });
+  } catch {
+    return "";
+  }
+}
+
+/** `init` with the v2 line added to its headers (6116d). */
+async function withSig2(init: RequestInit, authToken: string, method: string, url: string): Promise<RequestInit> {
+  const sig2 = await nestSignature2(authToken, method, url);
+  if (!sig2) return init;
+  const headers: Record<string, string> = {};
+  new Headers(init.headers as HeadersInit | undefined).forEach((v, k) => { headers[k] = v; });
+  headers["x-nest-sig2"] = sig2;
+  return { ...init, headers };
+}
+
+/**
  * `fetch` an das eigene Nest — immer unterschrieben (5124), immer versiegelt (5130).
  *
  * 3361: while the Nest waits out its backoff this throws
@@ -304,7 +331,7 @@ async function overLine(url: string, init: RequestInit, authToken: string): Prom
   if (!lineRoute) return null;
   try {
     const method = (init.method ?? "GET").toUpperCase();
-    return await lineRoute(url, init, await nestSignature(authToken, method, url));
+    return await lineRoute(url, await withSig2(init, authToken, method, url), await nestSignature(authToken, method, url));
   } catch {
     return null;
   }
@@ -406,6 +433,9 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, au
   const headers: Record<string, string> = {};
   new Headers(init.headers as HeadersInit | undefined).forEach((v, k) => { headers[k] = v; });
   headers["authorization"] = authorization;
+  const method0 = (init.method ?? "GET").toUpperCase();
+  const sig2 = await nestSignature2(authToken, method0, url);
+  if (sig2) headers["x-nest-sig2"] = sig2;
   const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
   const method = (init.method ?? "GET").toUpperCase();
   const envelope = await sealEnvelope(authToken, { v: 1, id, method, path: `${u.pathname}${u.search}`, headers }, await bodyBytes(init.body));
@@ -437,13 +467,13 @@ async function signedFetch(url: string, init: RequestInit, authToken: string): P
   const sealed = ask<boolean>({ q: "seals", origin: new URL(url).origin, now: Date.now() });
   const once = async () => sealed
     ? sealedFetch(url, init, authToken, await nestSignature(authToken, method, url))
-    : fetch(url, {
-      ...init,
+    : withSig2(init, authToken, method, url).then(async (i2) => fetch(url, {
+      ...i2,
       headers: {
-        ...(init.headers as Record<string, string> | undefined),
+        ...(i2.headers as Record<string, string> | undefined),
         "Authorization": await nestSignature(authToken, method, url),
       },
-    });
+    }));
   let res: Response;
   try {
     res = await once();

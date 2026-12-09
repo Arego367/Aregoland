@@ -146,7 +146,7 @@ import { createServer } from 'http';
 import { createHash, createHmac } from 'crypto';
 import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
-import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope } from './nest-byte-crypto.js';
+import { deriveNestByteMaterial, tokenMatches, signatureMatches, signatureV2Matches, nestVerifierFromToken, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope } from './nest-byte-crypto.js';
 import { runHandler } from './nest-line-http.js';
 import { contactLineKey, lineBoot, lineKeysFor, dropLineRefs, lineRegistered, lineVaultState, unlockLineVault, LINE_REFS_PER_CALL } from './nest-contact-line.js';
 import { checkMailKey } from './nest-mail-seal.js';
@@ -604,6 +604,8 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   // 2949f: `let` — a rotation hand-over (POST /nest/rotate) replaces both while
   // the server runs. Every route reads them at request time.
   let { key, authToken } = material;
+  // 6116d: what checks `X-Nest-Sig2` — the stored verifier, else derived from the token.
+  let verifier = (typeof store?.loadVerifier === 'function' ? store.loadVerifier() : null) ?? nestVerifierFromToken(authToken);
   let secretRotatedAt = account?.secretRotatedAt ?? null;
   const rotationDoor = identity && account?.eudiHash
     ? createRotationDoor({
@@ -614,6 +616,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       adopt: (next, rotatedAt) => {
         if (store?.saveRotatedMaterial) store.saveRotatedMaterial(next, rotatedAt);
         ({ key, authToken } = next);
+        verifier = nestVerifierFromToken(authToken);
         secretRotatedAt = rotatedAt;
       },
       log,
@@ -908,14 +911,18 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         ? signatureMatches(authToken, auth, req.method || '', req.url || '')
         : false;
       const replayed = signed === true && signatureReused(auth, req.method || '');
-      const authed = (signed === true && !replayed) || tokenMatches(authToken, given);
+      // 6116d: the v2 line (`X-Nest-Sig2`) — checked with the verifier alone.
+      const sig2 = String(req.headers['x-nest-sig2'] || '');
+      const signed2 = sig2 ? signatureV2Matches(verifier, sig2, req.method || '', req.url || '') : false;
+      const replayed2 = signed2 === true && signatureReused(sig2, req.method || '');
+      const authed = (signed2 === true && !replayed2) || (signed === true && !replayed) || tokenMatches(authToken, given);
       if (authed) throttle.succeed(ip);
       // 5669: „online" in the owner's guest list — the last signed-in request, memory only.
       if (authed && onAuthed) { try { onAuthed(); } catch { /* egal */ } }
       const deny = () => {
         // Eine richtige Unterschrift mit falscher Uhr ist kein Rate-Versuch: die
         // App bekommt die Zeit des Nests und unterschreibt neu.
-        if (signed === 'stale') {
+        if (signed === 'stale' || signed2 === 'stale') {
           res.setHeader('X-Nest-Time', String(Date.now()));
           sendJson(res, 401, { ok: false, error: 'clock_skew' });
           return;

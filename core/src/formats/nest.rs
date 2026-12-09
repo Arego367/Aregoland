@@ -213,6 +213,47 @@ pub fn check_request(auth_token: &str, header: &str, method: &str, path_and_quer
     }
 }
 
+// ── the request signature v2: a key the Nest cannot sign with (6116d) ───────
+// Aras 5927 / rule draft 831: nothing on the Nest's disk may open or stand in
+// for the account. The v1 signature is an HMAC under the token — whoever
+// checks it holds the token and can sign as the account. v2 signs with a
+// P-256 key every account device derives from the same token; the Nest keeps
+// only its public half (the VERIFIER) and checks with it. Mirror:
+// `nestSignKey` / `nestVerifierFromToken` / `signatureV2Matches` in
+// `daemon/nest/nest-byte-crypto.js`.
+//
+//   d     = HKDF-SHA-256(ikm = token, salt "aregoland-nest-sign", info "v1/<i>", 32)
+//           for i = 0, 1, … the first that is a valid P-256 scalar (0 < d < n)
+//   line  = `Nest-Sig2 t=<ms>,s=<128 lowercase hex = r ‖ s>` over
+//           "METHOD\n<path+query>\n<t>" — the same text as v1.
+// It rides as `X-Nest-Sig2` beside the v1 line until the Nest drops the
+// token (6116f).
+
+const SALT_SIGN: &[u8] = b"aregoland-nest-sign";
+
+/// The signing key every device of the account derives from the Nest token.
+pub fn sign_key(auth_token: &str) -> Result<crypto::P256Secret> {
+    for i in 0u32..16 {
+        let bits = crypto::hkdf_sha256(auth_token.as_bytes(), SALT_SIGN, format!("v1/{i}").as_bytes(), 32)?;
+        if let Ok(k) = crypto::P256Secret::from_bytes(&bits) {
+            return Ok(k);
+        }
+    }
+    Err(CryptoError::Input("Nest sign key: no scalar in 16 rounds"))
+}
+
+/// The verifier the Nest keeps: JWK `x`, `y` (base64url) of [`sign_key`].
+pub fn verifier(auth_token: &str) -> Result<(String, String)> {
+    Ok(sign_key(auth_token)?.public().jwk_xy())
+}
+
+/// The `X-Nest-Sig2` value for ONE request (same inputs as [`sign_request`]).
+pub fn sign_request_v2(auth_token: &str, method: &str, path_and_query: &str, t_ms: u64) -> Result<String> {
+    let t = t_ms.to_string();
+    let sig = sign_key(auth_token)?.sign(format!("{method}\n{path_and_query}\n{t}").as_bytes());
+    Ok(format!("Nest-Sig2 t={t},s={}", crypto::hex(&sig)))
+}
+
 fn is_lower_hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
