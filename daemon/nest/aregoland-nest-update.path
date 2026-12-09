@@ -16,6 +16,9 @@ PathChanged=__DATADIR__/update/relay.json
 # changed policy.json / relay.json; PathExists is checked again when the run
 # ends, and the updater clears the file before it reads the settings.
 PathExists=__DATADIR__/update/settings-now
+# 5995r: the console lines (where the page is / who the Nest belongs to) — laid
+# by the Nest, shown above the console's login prompt at once.
+PathChanged=__DATADIR__/update/console.json
 Unit=aregoland-nest-update.service
 
 [Install]

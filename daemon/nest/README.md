@@ -133,6 +133,13 @@ Q1422/Q1503; Designer-Blatt `Designer/In-Bau/Nest-Heimnetz-Fassung2-5995.html`):
   (10/8, 172.16/12, 192.168/16, Link-Local, IPv6-ULA, Loopback). Auf einem
   gemieteten Server mit öffentlicher Adresse sieht aus dem Internet niemand
   Code oder Namen — dort bleibt der Code im Terminal.
+- **Proxmox-Konsole (5995r):** über dem Anmelde-Prompt steht vor dem Verbinden
+  „Nest verbinden: http://al-nest.local“ und „oder http://<IP>“, danach
+  „✓ Verbunden mit {Name} ({AL-ID}).“ Das Nest legt die Zeilen in
+  `update/console.json`, der Updater (root) schreibt sie nach
+  `/etc/issue.d/aregoland-nest.issue` und ruft `agetty --reload` — nur auf einer
+  Maschine, die allein dem Nest gehört. Ohne Heimnetz-Adresse (gemieteter
+  Server) steht vor dem Verbinden nichts dort.
 - **Der Dienst koppelt selbst:** Ein noch nicht verbundenes Nest wartet im
   Dienst auf die App (derselbe eine Code wie im Terminal); verbunden → der
   Dienst startet neu als verbundenes Nest. Installer und `aregoland-nest-pair`

@@ -485,7 +485,7 @@ async function main() {
     // vorher nachsieht, findet einen laufenden Dienst und einen geschlossenen
     // Port und hat ohne diese Zeile keinen Grund dafür (P14).
     log(`[nest] Bis dahin ist Port ${cfg.bytePort || '(aus)'} zu — der Byte-Empfang braucht das Konto-Geheimnis aus der Kopplung. Das ist kein Fehler.`);
-    const home = await startHome({ initial: { name: cfg.deviceName }, log });
+    const home = await startHome({ initial: { name: cfg.deviceName }, log, consoleFile: join(cfg.dataDir, 'update', 'console.json') });
     let stopping = false;
     const stopIdle = (signal) => { log(`[nest] ${signal} — Shutdown`); stopping = true; home.close(); store.close(); setTimeout(() => process.exit(0), 100); };
     process.on('SIGINT', () => stopIdle('SIGINT'));
@@ -618,6 +618,7 @@ async function main() {
   const home = await startHome({
     initial: { name: cfg.deviceName, linked: { name: store.get('owner_name') ?? '', alId: store.get('owner_al_id') ?? '' } },
     log,
+    consoleFile: join(cfg.dataDir, 'update', 'console.json'),
   });
 
   const keepAlive = setInterval(() => {}, 60 * 1000);

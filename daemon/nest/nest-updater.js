@@ -230,7 +230,7 @@ export async function runUpdater({
   let consoleState = null;
   if (lockConsole) {
     try {
-      const r = await lockConsole({ appDir, libDir });
+      const r = await lockConsole({ appDir, libDir, dataDir });
       consoleState = r?.state ?? null;
       if (r?.changed?.length) log(`[nest-update] Konsole geschlossen: ${r.changed.join(', ')}`);
     } catch (err) { log(`[nest-update] console: ${err?.message ?? err}`); }
@@ -563,9 +563,15 @@ async function loadSelfModule(name, { libDir, appDir }) {
 }
 
 /** 6116g: shut the console (nest-console-lock.js), loaded at run time like the relay rules. */
-async function lockConsoleReal({ libDir, appDir }) {
+async function lockConsoleReal({ libDir, appDir, dataDir }) {
   const m = await loadSelfModule('nest-console-lock.js', { libDir, appDir });
-  return m ? m.lockConsole(m.realLockDeps()) : null;
+  if (!m) return null;
+  const r = m.lockConsole(m.realLockDeps());
+  // 5995r: the lines above the login prompt (where the page is / who it belongs to).
+  if (dataDir && m.showConsoleLines) {
+    try { r.lines = m.showConsoleLines(m.realLineDeps(dataDir)); } catch { /* next run */ }
+  }
+  return r;
 }
 
 const TURNSERVER_PATHS = ['/usr/bin/turnserver', '/usr/sbin/turnserver', '/usr/local/bin/turnserver'];

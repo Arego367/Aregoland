@@ -22,7 +22,7 @@
 // Built-ins only (Node fs + child_process).
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Laid by install-proxmox.sh: this machine is the Nest's alone. */
@@ -88,5 +88,70 @@ export function realLockDeps() {
       })),
     remove: (path) => { rmSync(path, { force: true }); },
     reload: () => { execFileSync('systemctl', ['daemon-reload'], { stdio: 'ignore' }); },
+  };
+}
+
+// ── 5995r: the lines above the login prompt ─────────────────────────────────
+// The Nest service (no root) lays `<data>/update/console.json` — before linking
+// where its page is in the home network, after linking who it belongs to
+// (nest-home.js consoleLines). This root side puts them into getty's issue
+// folder, so Proxmox → Container → Konsole shows them above „login:“, and asks
+// the running gettys to show them again. Only on a Nest-only machine, like the
+// lock above; a person's own server keeps its console as it is.
+
+/** The issue file getty reads (agetty: /etc/issue.d/*.issue). */
+export const ISSUE_FILE = '/etc/issue.d/aregoland-nest.issue';
+
+/**
+ * The issue text from console.json: at most 4 lines of at most 120 characters,
+ * control characters out, and no backslash — agetty reads `\x` as an escape
+ * (\n would print the host name, \l the tty). Empty → null.
+ */
+export function issueText(json) {
+  let lines;
+  try { lines = JSON.parse(String(json ?? '')).lines; } catch { return null; }
+  if (!Array.isArray(lines)) return null;
+  const clean = lines
+    .filter((l) => typeof l === 'string')
+    .map((l) => l.replace(/[\u0000-\u001f\u007f\\]/g, '').trim().slice(0, 120))
+    .filter(Boolean)
+    .slice(0, 4);
+  return clean.length ? `\n${clean.join('\n')}\n\n` : null;
+}
+
+/**
+ * One pass. `deps`: { virt(), marker(), readJson() → text|null, readIssue() → text|null,
+ * writeIssue(text), removeIssue(), reload() }. Returns 'skipped'|'same'|'written'|'removed'.
+ */
+export function showConsoleLines(deps) {
+  if (!nestOnly({ virt: deps.virt(), marker: deps.marker() })) return 'skipped';
+  const want = issueText(deps.readJson());
+  const have = deps.readIssue();
+  if (want == null) {
+    if (have == null) return 'same';
+    deps.removeIssue();
+    deps.reload();
+    return 'removed';
+  }
+  if (have === want) return 'same';
+  deps.writeIssue(want);
+  deps.reload();
+  return 'written';
+}
+
+/** The real machine (root); `dataDir` = the Nest's folder. */
+export function realLineDeps(dataDir) {
+  const base = realLockDeps();
+  const read = (p) => { try { return readFileSync(p, 'utf8'); } catch { return null; } };
+  return {
+    virt: base.virt,
+    marker: base.marker,
+    readJson: () => read(join(dataDir, 'update', 'console.json')),
+    readIssue: () => read(ISSUE_FILE),
+    writeIssue: (text) => { mkdirSync('/etc/issue.d', { recursive: true }); writeFileSync(ISSUE_FILE, text, { mode: 0o644 }); },
+    removeIssue: () => { rmSync(ISSUE_FILE, { force: true }); },
+    // A getty already showing its prompt prints the new lines at once; an old
+    // agetty without --reload shows them at the next prompt.
+    reload: () => { try { execFileSync('agetty', ['--reload'], { stdio: 'ignore' }); } catch { /* next prompt */ } },
   };
 }

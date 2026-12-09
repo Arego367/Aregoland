@@ -18,7 +18,10 @@ import { createServer } from 'node:http';
 import { hostname } from 'node:os';
 import { renderHomePage, shownNestName } from './nest-home-page.js';
 import { pickLanguage } from './home-texts.js';
-import { startMdns } from './nest-mdns.js';
+import { startMdns, localIPv4 } from './nest-mdns.js';
+import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { linkedLine } from './account-pairing.js';
 
 export const HOME_PORT = 80;
 export const HOME_FALLBACK_PORT = 8780;
@@ -56,6 +59,36 @@ export function homeFacts(state, port) {
   };
 }
 
+/**
+ * 5995r: the lines the Nest's console shows above its login prompt (sheet
+ * Nest-Heimnetz-Fassung2-5995, „Proxmox-Konsole“): before linking where the
+ * page is, after linking who the Nest belongs to — the terminal's last line.
+ * Read only; nobody types there (the console stays shut, 6116g).
+ */
+export function consoleLines(state, host, port, ip) {
+  if (state.linked) return [linkedLine(state.linked.name, state.linked.alId)];
+  // Only with a home-network address: a rented server's public one does not
+  // get the page (isLocalAddress), so the console points nowhere there.
+  if (!ip || !isLocalAddress(ip)) return [];
+  const lines = [];
+  if (host) lines.push(`Nest verbinden: ${homeAddress(`${host}.local`, port)}`);
+  if (ip) lines.push(`${host ? 'oder ' : 'Nest verbinden: '}${homeAddress(ip, port)}`);
+  return lines;
+}
+
+/** Writes the console lines for the root updater (update/console.json) — only when they changed. */
+export function writeConsoleFile(file, lines) {
+  const body = `${JSON.stringify({ lines })}\n`;
+  let before = null;
+  try { before = readFileSync(file, 'utf8'); } catch { /* none yet */ }
+  if (before === body) return false;
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, body);
+  renameSync(tmp, file);
+  return true;
+}
+
 /** The page's address as the console and the terminal print it. */
 export function homeAddress(host, port) {
   return `http://${host}${port === 80 ? '' : `:${port}`}`;
@@ -77,7 +110,7 @@ function listen(server, port) {
  * close() }. Never throws: without a port or multicast it logs and carries on —
  * the pairing by code and the terminal stay.
  */
-export async function startHome({ initial = {}, log = () => {}, ports = [HOME_PORT, HOME_FALLBACK_PORT], mdns = startMdns }) {
+export async function startHome({ initial = {}, log = () => {}, ports = [HOME_PORT, HOME_FALLBACK_PORT], mdns = startMdns, consoleFile = null }) {
   const state = { name: initial.name ?? '', host: hostname(), code: initial.code ?? null, linked: initial.linked ?? null };
 
   const server = createServer((req, res) => {
@@ -127,11 +160,21 @@ export async function startHome({ initial = {}, log = () => {}, ports = [HOME_PO
   const host = name.host;
   log(`[nest-home] Seite im Heimnetz: ${homeAddress(host ? `${host}.local` : '<IP>', port)} (${shownNestName(state.name, state.host)}).`);
 
+  // 5995r: the console lines — now, on linking, and when the address changes.
+  const writeConsole = () => {
+    if (!consoleFile) return;
+    try { writeConsoleFile(consoleFile, consoleLines(state, name.host, port, localIPv4().find((o) => isLocalAddress(o.address))?.address ?? null)); }
+    catch (err) { log(`[nest-home] Konsolen-Zeilen: ${err.message}`); }
+  };
+  writeConsole();
+  const consoleWatch = consoleFile ? setInterval(writeConsole, 60 * 1000) : null;
+  consoleWatch?.unref?.();
+
   return {
     port,
     get host() { return name.host; },
     setCode(code) { if (state.linked) return; state.code = code || null; name.update(); },
-    setLinked(who) { state.linked = who ?? {}; state.code = null; name.update(); },
-    close() { name.close(); server.close(); server.closeAllConnections?.(); },
+    setLinked(who) { state.linked = who ?? {}; state.code = null; name.update(); writeConsole(); },
+    close() { if (consoleWatch) clearInterval(consoleWatch); name.close(); server.close(); server.closeAllConnections?.(); },
   };
 }
