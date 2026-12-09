@@ -5,6 +5,166 @@
     "me": "ME1",
     "peer": "PEER1"
   },
+  "signalRules": {
+    "ackGate": [
+      {
+        "ids": 0,
+        "ret": "false",
+        "target": false
+      },
+      {
+        "ids": 0,
+        "ret": "false",
+        "target": true
+      },
+      {
+        "ids": 1,
+        "ret": "false",
+        "target": false
+      },
+      {
+        "ids": 1,
+        "ret": "true",
+        "target": true
+      },
+      {
+        "ids": 4,
+        "ret": "false",
+        "target": false
+      },
+      {
+        "ids": 4,
+        "ret": "true",
+        "target": true
+      }
+    ],
+    "clearMay": [
+      {
+        "ret": "true",
+        "roomId": "ME1:PEER1"
+      },
+      {
+        "ret": "false",
+        "roomId": "group-1"
+      },
+      {
+        "ret": "false",
+        "roomId": ""
+      },
+      {
+        "ret": "true",
+        "roomId": ":"
+      },
+      {
+        "ret": "true",
+        "roomId": "a:b:c"
+      }
+    ],
+    "keep": [
+      {
+        "queue": "edit",
+        "ret": "\"message\""
+      },
+      {
+        "queue": "delete",
+        "ret": "\"message\""
+      },
+      {
+        "queue": "clear",
+        "ret": "\"line\""
+      },
+      {
+        "queue": "restore-ask",
+        "ret": "\"line\""
+      },
+      {
+        "queue": "restore-grant",
+        "ret": "\"line\""
+      },
+      {
+        "queue": "resync",
+        "ret": "\"line\""
+      }
+    ],
+    "move": [
+      {
+        "marked": false,
+        "pending": false,
+        "ret": "\"skip\"",
+        "target": false
+      },
+      {
+        "marked": false,
+        "pending": true,
+        "ret": "\"skip\"",
+        "target": false
+      },
+      {
+        "marked": true,
+        "pending": false,
+        "ret": "\"skip\"",
+        "target": false
+      },
+      {
+        "marked": true,
+        "pending": true,
+        "ret": "\"skip\"",
+        "target": false
+      },
+      {
+        "marked": false,
+        "pending": false,
+        "ret": "\"unmark\"",
+        "target": true
+      },
+      {
+        "marked": false,
+        "pending": true,
+        "ret": "\"unmark\"",
+        "target": true
+      },
+      {
+        "marked": true,
+        "pending": false,
+        "ret": "\"lay\"",
+        "target": true
+      },
+      {
+        "marked": true,
+        "pending": true,
+        "ret": "\"unmark\"",
+        "target": true
+      }
+    ],
+    "queues": "[\"edit\",\"delete\",\"clear\",\"restore-ask\",\"restore-grant\",\"resync\"]",
+    "write": [
+      {
+        "after": 0,
+        "before": 0,
+        "ret": "false"
+      },
+      {
+        "after": 1,
+        "before": 1,
+        "ret": "false"
+      },
+      {
+        "after": 1,
+        "before": 2,
+        "ret": "true"
+      },
+      {
+        "after": 0,
+        "before": 1,
+        "ret": "true"
+      },
+      {
+        "after": 3,
+        "before": 3,
+        "ret": "false"
+      }
+    ]
+  },
   "steps": [
     {
       "error": null,

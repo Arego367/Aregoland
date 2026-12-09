@@ -37,6 +37,7 @@ import {
 import { listLocalKeys, localKeyFamily } from "@/app/lib/local-store";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
 /** A correction waiting for its devices: the newest text of one message. */
 export interface PendingEditItem {
@@ -55,6 +56,64 @@ export interface PendingDeleteItem {
 export interface PendingClearItem {
   /** When it was asked for (ms) — only to tell two asks apart. */
   at: number;
+}
+
+// ── 5984j: the queues' own rules ─────────────────────────────────────────────
+
+/** The six chat-signal queues of the pot, in the order they are swept. */
+export type ChatSignalQueue = "edit" | "delete" | "clear" | "restore-ask" | "restore-grant" | "resync";
+
+/** A question of card 0's part `sendtable` (5984j: the queues' rules are the core's). */
+const sig = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.App, { sendtable: q });
+let signalQueues: ChatSignalQueue[] | null = null;
+
+/** The six queues in their order (`listChatSignalRooms`, the receipt sweep). */
+export function chatSignalQueues(): ChatSignalQueue[] {
+  return [...(signalQueues ??= sig<ChatSignalQueue[]>({ q: "sigQueues" }))];
+}
+
+/**
+ * How a queue takes a new entry: a correction and a deletion replace the
+ * older entry of the same message (`message`); the others hold one per line —
+ * the newest replaces it (`line`).
+ */
+export function chatSignalKeep(queue: ChatSignalQueue): "message" | "line" {
+  return sig({ q: "sigKeep", queue });
+}
+
+/** „Delete for both" of a whole chat goes only on a pair room (1:1). */
+export function chatSignalClearMay(roomId: string): boolean {
+  return sig({ q: "sigClearMay", room: roomId });
+}
+
+/** A removal writes only when it took something away. */
+export function chatSignalWrite(before: number, after: number): boolean {
+  return sig({ q: "sigWrite", before, after });
+}
+
+/** Receipts clear (and entries are asked for) only on a line with a target; a removal needs ids. */
+export function chatSignalAckGate(s: { ids: number; target: boolean }): boolean {
+  return sig({ q: "sigAckGate", ids: s.ids, target: s.target });
+}
+
+/**
+ * The old „delete for both" mark of one room at start: a room this account
+ * cannot name stays lying (`skip`); a mark the pot does not hold yet is laid
+ * there first (`lay`, the mark goes only once it is stored); else the mark
+ * goes (`unmark`).
+ */
+export function chatSignalMove(s: { target: boolean; marked: boolean; pending: boolean }): "skip" | "lay" | "unmark" {
+  return sig({ q: "sigMove", target: s.target, marked: s.marked, pending: s.pending });
+}
+
+/** What stays of a queue when a new entry comes (read only for a per-message queue). */
+function kept<T>(queue: ChatSignalQueue, items: () => WithReceipt<T>[], msgId?: string): WithReceipt<T>[] {
+  return chatSignalKeep(queue) === "message" ? items().filter((q) => (q as { msgId?: string }).msgId !== msgId) : [];
+}
+
+/** Write what is kept — only when something was taken away. */
+function cleared<T>(items: WithReceipt<T>[], keep: WithReceipt<T>[], write: (k: WithReceipt<T>[]) => unknown): void {
+  if (chatSignalWrite(items.length, keep.length)) write(keep);
 }
 
 // ── The old device-local keys (moved into the pot once, at start) ───────────
@@ -94,19 +153,18 @@ export function loadEditPending(roomId: string): WithReceipt<PendingEditItem>[] 
  * for this target. `false`: nothing stored (1409f).
  */
 export function addEditPending(roomId: string, msgId: string, text: string, ack: AckId = null): boolean {
-  const rest = loadEditPending(roomId).filter((q) => q.msgId !== msgId);
+  const rest = kept("edit", () => loadEditPending(roomId), msgId);
   return writeEditPending(roomId, [...rest, stampReceipt({ msgId, text }, "message-edit", ack)]);
 }
 
 export function removeEditPending(roomId: string, msgId: string): void {
   const items = loadEditPending(roomId);
-  const keep = items.filter((q) => q.msgId !== msgId);
-  if (keep.length !== items.length) writeEditPending(roomId, keep);
+  cleared(items, kept("edit", () => items, msgId), (k) => writeEditPending(roomId, k));
 }
 
 /** Every waiting correction of one line goes (the chat's history was deleted). */
 export function clearEditPending(roomId: string): void {
-  if (loadEditPending(roomId).length) writeEditPending(roomId, []);
+  cleared(loadEditPending(roomId), [], (k) => writeEditPending(roomId, k));
 }
 
 export function loadDeletePending(roomId: string): WithReceipt<PendingDeleteItem>[] {
@@ -115,18 +173,17 @@ export function loadDeletePending(roomId: string): WithReceipt<PendingDeleteItem
 
 /** Queue „delete for both" of one message. `false`: nothing stored. */
 export function addDeletePending(roomId: string, msgId: string, ack: AckId = null): boolean {
-  const rest = loadDeletePending(roomId).filter((q) => q.msgId !== msgId);
+  const rest = kept("delete", () => loadDeletePending(roomId), msgId);
   return writeDeletePending(roomId, [...rest, stampReceipt({ msgId }, "message-delete", ack)]);
 }
 
 export function removeDeletePending(roomId: string, msgId: string): void {
   const items = loadDeletePending(roomId);
-  const keep = items.filter((q) => q.msgId !== msgId);
-  if (keep.length !== items.length) writeDeletePending(roomId, keep);
+  cleared(items, kept("delete", () => items, msgId), (k) => writeDeletePending(roomId, k));
 }
 
 export function clearDeletePending(roomId: string): void {
-  if (loadDeletePending(roomId).length) writeDeletePending(roomId, []);
+  cleared(loadDeletePending(roomId), [], (k) => writeDeletePending(roomId, k));
 }
 
 export function loadChatClearPending(roomId: string): WithReceipt<PendingClearItem>[] {
@@ -139,8 +196,8 @@ export function loadChatClearPending(roomId: string): WithReceipt<PendingClearIt
  * first. `false`: nothing stored (2912w — the caller says so).
  */
 export function savePendingChatClear(roomId: string, ack: AckId = null): boolean {
-  if (!roomId.includes(":")) return false;
-  return writeChatClearPending(roomId, [stampReceipt({ at: Date.now() }, "chat-clear", ack)]);
+  if (!chatSignalClearMay(roomId)) return false;
+  return writeChatClearPending(roomId, [...kept("clear", () => loadChatClearPending(roomId)), stampReceipt({ at: Date.now() }, "chat-clear", ack)]);
 }
 
 export function hasPendingChatClear(roomId: string): boolean {
@@ -148,7 +205,7 @@ export function hasPendingChatClear(roomId: string): boolean {
 }
 
 export function clearPendingChatClear(roomId: string): void {
-  if (hasPendingChatClear(roomId)) writeChatClearPending(roomId, []);
+  cleared(loadChatClearPending(roomId), [], (k) => writeChatClearPending(roomId, k));
 }
 
 // ── 4349b: the history restore — the ask and the yes ─────────────────────────
@@ -183,11 +240,11 @@ export function loadRestoreAskPending(roomId: string): WithReceipt<PendingRestor
 
 /** One ask per line: a newer one replaces the older. `false`: nothing stored. */
 export function addRestoreAskPending(roomId: string, item: PendingRestoreAsk, ack: AckId = null): boolean {
-  return writeRestoreAskPending(roomId, [stampReceipt(item, "history-restore-ask", ack)]);
+  return writeRestoreAskPending(roomId, [...kept("restore-ask", () => loadRestoreAskPending(roomId)), stampReceipt(item, "history-restore-ask", ack)]);
 }
 
 export function clearRestoreAskPending(roomId: string): void {
-  if (loadRestoreAskPending(roomId).length) writeRestoreAskPending(roomId, []);
+  cleared(loadRestoreAskPending(roomId), [], (k) => writeRestoreAskPending(roomId, k));
 }
 
 export function loadRestoreGrantPending(roomId: string): WithReceipt<PendingRestoreGrant>[] {
@@ -196,11 +253,11 @@ export function loadRestoreGrantPending(roomId: string): WithReceipt<PendingRest
 
 /** One yes per line (towards the asking device): a newer one replaces the older. */
 export function addRestoreGrantPending(roomId: string, item: PendingRestoreGrant, ack: AckId = null): boolean {
-  return writeRestoreGrantPending(roomId, [stampReceipt(item, "history-restore-grant", ack)]);
+  return writeRestoreGrantPending(roomId, [...kept("restore-grant", () => loadRestoreGrantPending(roomId)), stampReceipt(item, "history-restore-grant", ack)]);
 }
 
 export function clearRestoreGrantPending(roomId: string): void {
-  if (loadRestoreGrantPending(roomId).length) writeRestoreGrantPending(roomId, []);
+  cleared(loadRestoreGrantPending(roomId), [], (k) => writeRestoreGrantPending(roomId, k));
 }
 
 /**
@@ -221,11 +278,11 @@ export function loadCalendarResyncPending(roomId: string): WithReceipt<PendingCa
 
 /** One per line: the newest ask counts. `false`: nothing stored. */
 export function addCalendarResyncPending(roomId: string, item: PendingCalendarResync, ack: AckId = null): boolean {
-  return writeCalendarResyncPending(roomId, [stampReceipt(item, "calendar-resync", ack)]);
+  return writeCalendarResyncPending(roomId, [...kept("resync", () => loadCalendarResyncPending(roomId)), stampReceipt(item, "calendar-resync", ack)]);
 }
 
 export function clearCalendarResyncPending(roomId: string): void {
-  if (loadCalendarResyncPending(roomId).length) writeCalendarResyncPending(roomId, []);
+  cleared(loadCalendarResyncPending(roomId), [], (k) => writeCalendarResyncPending(roomId, k));
 }
 
 /** Every pair room — of this device — with owed shared appointments. */
@@ -240,10 +297,7 @@ export function listRestoreGrantRooms(): string[] {
 
 /** Every pair room — of this device — with a waiting chat signal. */
 export function listChatSignalRooms(): string[] {
-  return Array.from(new Set([
-    ...circleQueueRooms("edit"), ...circleQueueRooms("delete"), ...circleQueueRooms("clear"),
-    ...circleQueueRooms("restore-ask"), ...circleQueueRooms("restore-grant"), ...circleQueueRooms("resync"),
-  ]));
+  return Array.from(new Set(chatSignalQueues().flatMap((q) => circleQueueRooms(q))));
 }
 
 // ── The receipt operations (built on first use — the door's import cycle) ────
@@ -308,7 +362,7 @@ const CHAT_SIGNAL_QUEUES: readonly ReceiptQueueOps<object>[] = [
 
 /** A receipt came back on this line — clear whichever chat signal waited for it. */
 export function removeChatSignalsByAckIds(roomId: string, ackIds: readonly string[]): number {
-  if (!ackIds.length || !targetOfRoom(roomId)) return 0;
+  if (!chatSignalAckGate({ ids: ackIds.length, target: !!targetOfRoom(roomId) })) return 0;
   let n = 0;
   for (const q of CHAT_SIGNAL_QUEUES) n += q.removeByAckIds(roomId, ackIds);
   return n;
@@ -317,7 +371,7 @@ export function removeChatSignalsByAckIds(roomId: string, ackIds: readonly strin
 // Only entries WITH a receipt id can be asked for — the answer clears through
 // the same path as `pkt_ack` (Card 0.69).
 registerAskSource("chat-signals", (roomId) =>
-  targetOfRoom(roomId) ? CHAT_SIGNAL_QUEUES.flatMap((q) => q.askIds(roomId).map((id) => ({ kind: q.kind, id }))) : [],
+  chatSignalAckGate({ ids: 1, target: !!targetOfRoom(roomId) }) ? CHAT_SIGNAL_QUEUES.flatMap((q) => q.askIds(roomId).map((id) => ({ kind: q.kind, id }))) : [],
 );
 
 // ── Once, at start: the old device-local queues into the pot ─────────────────
@@ -332,12 +386,14 @@ export function migrateLegacyChatSignals(): number {
   let moved = moveLegacyCircleQueue(EDIT_PREFIX, editPendingKey, "edit", "message-edit");
   for (const name of listLocalKeys(CLEAR_PREFIX)) {
     const roomId = name.slice(CLEAR_PREFIX.length);
-    if (!targetOfRoom(roomId)) continue;
+    const target = !!targetOfRoom(roomId);
+    const marked = target && !!peopleAsk<boolean>("chats", { q: "hasClear", room: roomId });
+    const step = chatSignalMove({ target, marked, pending: marked && hasPendingChatClear(roomId) });
+    if (step === "skip") continue;
     // Laid without marks: the run gives it its deadline and receipt id
     // (`ensureDeadlines`, `ensureReceiptIds`) — at start the cards module that
     // stamps may not stand yet.
-    if (peopleAsk<boolean>("chats", { q: "hasClear", room: roomId }) && !hasPendingChatClear(roomId)
-      && !writeChatClearPending(roomId, [{ at: Date.now() }])) continue;
+    if (step === "lay" && !writeChatClearPending(roomId, [{ at: Date.now() }])) continue;
     peopleAct("chats", { op: "unmarkClear", room: roomId });
     moved++;
   }

@@ -254,7 +254,7 @@ const ROWS: &[(&str, &[&str], &str)] = &[
     ("sendAvatarChunks", SHARE, "profile_share"),
 ];
 
-/// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs" | "fileAckMs" | "chunk" | "momentPlan" | "caps" | "nestNumbers" | "nestFits" | "nestMayHand" | "nestRead" | "nestSteps", "way": "…"}}` (`arm` also `id`, `room`,
+/// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs" | "fileAckMs" | "chunk" | "momentPlan" | "caps" | "nestNumbers" | "nestFits" | "nestMayHand" | "nestRead" | "nestSteps" | "sigQueues" | "sigKeep" | "sigClearMay" | "sigWrite" | "sigAckGate" | "sigMove", "way": "…"}}` (`arm` also `id`, `room`,
 /// for a group way `groupAck`, for a file `delivery` and `rest`; `momentPlan` takes `small`, `capable`, `from`, `total`).
 /// An optional yes/no; any other value is an error.
 fn opt_bool(m: &mut Members, key: &str) -> Result<Option<bool>, CoreError> {
@@ -264,6 +264,9 @@ fn opt_bool(m: &mut Members, key: &str) -> Result<Option<bool>, CoreError> {
         Some(_) => Err(bad(format!("`{key}` is not a yes/no"))),
     }
 }
+
+/// 5984j: the six chat-signal queues of the pot, in the order they are swept.
+pub const CHAT_SIGNAL_QUEUES: [&str; 6] = ["edit", "delete", "clear", "restore-ask", "restore-grant", "resync"];
 
 /// 5984e: the largest medium the Nest holds for an offline peer (bytes) and the
 /// wait before an unanswered body hand-off is tried again.
@@ -405,6 +408,37 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
             let body = m.bool("bodyForm").map_err(bad)?;
             let line = m.bool("theirLine").map_err(bad)?;
             json!(nest_steps(their, mine, fit, body, line))
+        }
+        // 5984j: the chat-signal queues of the pot (`chat-signals.ts`) — their
+        // order; a correction and a deletion replace the older entry of the
+        // same message, the others hold one per line; „delete for both" of a
+        // chat only on a pair room; a removal writes only when it took
+        // something away; receipts and asks only on a line with a target; the
+        // old clear mark at start: skip, lay (then unmark) or unmark.
+        "sigQueues" => json!(CHAT_SIGNAL_QUEUES),
+        "sigKeep" => {
+            let queue = m.string("queue").map_err(bad)?;
+            if !CHAT_SIGNAL_QUEUES.contains(&queue.as_str()) {
+                return Err(bad(format!("no chat-signal queue `{queue}`")));
+            }
+            json!(if queue == "edit" || queue == "delete" { "message" } else { "line" })
+        }
+        "sigClearMay" => json!(m.string("room").map_err(bad)?.contains(':')),
+        "sigWrite" => {
+            let before = m.number("before").map_err(bad)?;
+            let after = m.number("after").map_err(bad)?;
+            json!(after != before)
+        }
+        "sigAckGate" => {
+            let ids = m.number("ids").map_err(bad)?;
+            let target = m.bool("target").map_err(bad)?;
+            json!(ids > 0.0 && target)
+        }
+        "sigMove" => {
+            let target = m.bool("target").map_err(bad)?;
+            let marked = m.bool("marked").map_err(bad)?;
+            let pending = m.bool("pending").map_err(bad)?;
+            json!(if !target { "skip" } else if marked && !pending { "lay" } else { "unmark" })
         }
         other => return Err(bad(format!("no question `{other}`"))),
     };

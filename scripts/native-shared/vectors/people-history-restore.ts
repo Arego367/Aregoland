@@ -251,7 +251,18 @@ export async function build() {
     }
     void C;
     localStorage.clear();
-    return { about: 'a device without history asks the contact for it: the ask, the question in the chat, the yes, the packets and taking them in (card 4 4.85; cover 4457 piece 2)', ids: { me: ME, peer: PEER, kid: KID }, steps: out };
+    // 5984j: the chat-signal queues' own rules (`chat-signals.ts`).
+    const J = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
+    const queues = S.chatSignalQueues();
+    const signalRules = {
+      queues: J(queues),
+      keep: queues.map((queue) => ({ queue, ret: J(S.chatSignalKeep(queue)) })),
+      clearMay: ['ME1:PEER1', 'group-1', '', ':', 'a:b:c'].map((roomId) => ({ roomId, ret: J(S.chatSignalClearMay(roomId)) })),
+      write: [[0, 0], [1, 1], [2, 1], [1, 0], [3, 3]].map(([before, after]) => ({ before, after, ret: J(S.chatSignalWrite(before, after)) })),
+      ackGate: [0, 1, 4].flatMap((ids) => [false, true].map((target) => ({ ids, target, ret: J(S.chatSignalAckGate({ ids, target })) }))),
+      move: [false, true].flatMap((target) => [false, true].flatMap((marked) => [false, true].map((pending) => ({ target, marked, pending, ret: J(S.chatSignalMove({ target, marked, pending })) })))),
+    };
+    return { about: 'a device without history asks the contact for it: the ask, the question in the chat, the yes, the packets and taking them in (card 4 4.85; cover 4457 piece 2)', ids: { me: ME, peer: PEER, kid: KID }, steps: out, signalRules };
   } finally {
     localStorage.setItem = realSetItem;
     (globalThis as { Date: DateConstructor }).Date = RealDate;
