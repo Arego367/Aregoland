@@ -26165,6 +26165,12 @@
             "t": 900
           },
           {
+            "id": "calls.nest-relay",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.no-contact-ask",
             "s": "4.*",
             "st": "vorn",
@@ -27294,6 +27300,12 @@
           },
           {
             "id": "calls.relay-start",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.nest-relay",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28464,6 +28476,12 @@
             "t": 900
           },
           {
+            "id": "calls.nest-relay",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.no-contact-ask",
             "s": "4.*",
             "st": "vorn",
@@ -29568,6 +29586,12 @@
           },
           {
             "id": "calls.relay-start",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.nest-relay",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30687,6 +30711,12 @@
           },
           {
             "id": "calls.relay-start",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.nest-relay",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31707,6 +31737,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.nest-relay",
           "calls.no-contact-ask",
           "calls.callback-request",
           "calls.native-trail",
@@ -31931,6 +31962,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.nest-relay",
           "calls.no-contact-ask",
           "calls.callback-request",
           "calls.native-trail",
@@ -32165,6 +32197,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.nest-relay",
           "calls.no-contact-ask",
           "calls.callback-request",
           "calls.native-trail",
@@ -32406,6 +32439,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.nest-relay",
           "calls.no-contact-ask",
           "calls.callback-request",
           "calls.native-trail",
@@ -32660,6 +32694,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.nest-relay",
           "calls.no-contact-ask",
           "calls.callback-request",
           "calls.native-trail",
@@ -35346,6 +35381,22 @@
         "off",
         "on",
         "words"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.nest-relay",
+      "needs": [],
+      "sections": [
+        "4.136",
+        "4.137",
+        "10.74"
+      ],
+      "steps": [
+        "probe",
+        "source",
+        "nest",
+        "fallback"
       ]
     },
     {
