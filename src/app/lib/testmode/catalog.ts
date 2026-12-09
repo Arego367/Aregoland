@@ -12368,6 +12368,17 @@ const houseMemberCleanup = scenarioOf({
 });
 
 /**
+ * The app's dialogs that are open now. A closed AppDialog stays in the DOM
+ * with `data-state="closed"` while its exit animation runs (200–300 ms; WebKit
+ * off-screen may skip it, Chromium and Firefox do not) — counting it as still
+ * standing made `house.delete-stages` red on every Chromium/Firefox device
+ * (6129). Every scenario asking „is a question still there?" or clicking a
+ * dialog button reads through this.
+ */
+const openDialogs = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('[role="alertdialog"],[role="dialog"]'))
+  .filter((d) => d.getAttribute('data-state') !== 'closed');
+
+/**
  * 6039 (6.46, 5.43): the two-stage trash of a list row says what it does.
  * Renders the real `EntityManagerRow` in this device's bundle, once with the
  * word the house member row carries (`ROW_DELETE_KEY.remove`) and once with
@@ -12384,7 +12395,7 @@ const houseMemberRemoveLabel = scenarioOf({
   async run(ctx) {
     const settle = () => new Promise((r) => setTimeout(r, 80));
     const dialogButton = (text: string): HTMLButtonElement | undefined => {
-      for (const d of Array.from(document.querySelectorAll('[role="alertdialog"],[role="dialog"]'))) {
+      for (const d of openDialogs()) {
         const hit = Array.from(d.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === text);
         if (hit) return hit;
       }
@@ -12463,7 +12474,7 @@ const houseDeleteStages = scenarioOf({
   timeoutMs: 20_000,
   async run(ctx) {
     const settle = () => new Promise((r) => setTimeout(r, 80));
-    const dialogs = () => Array.from(document.querySelectorAll<HTMLElement>('[role="alertdialog"],[role="dialog"]'));
+    const dialogs = openDialogs;
     const dialogButton = (text: string): HTMLButtonElement | undefined => {
       for (const d of dialogs()) {
         const hit = Array.from(d.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === text);
