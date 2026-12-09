@@ -2913,10 +2913,17 @@ export class P2PManager {
    * danach (`HistoryVerdict`), und der Wert wird hier noch einmal geprüft, weil
    * ein Typ sich behaupten lässt (`settleStoredReceipt`).
    */
-  onMessage(cb: MessageCb) {
+  onMessage(cb: MessageCb, historyRoomOf?: (transportRoomId: string) => string) {
     this.messageCb = (roomId, msg) => settleStoredReceipt(cb(roomId, msg), {
       id: msg.senderMsgId,
-      roomMatches: (room) => isPairHistoryRoomOf(roomId, room),
+      // 6099c: the room the handler files into is ITS resolver's answer
+      // (`resolveCanonicalRoomId`: person index, family groups, proven
+      // same-account pairs). The roster lookup alone knows only the device
+      // lists proven in this run — where the two disagreed, the message lay
+      // in the chat and its receipt was held back as „misbound" on every
+      // resend (diagnose #377/#379: „Quittung fehlt" for hours). One resolver
+      // for filing and for the receipt.
+      roomMatches: (room) => isPairHistoryRoomOf(roomId, room) || (historyRoomOf !== undefined && historyRoomOf(roomId) === room),
     });
   }
   /**

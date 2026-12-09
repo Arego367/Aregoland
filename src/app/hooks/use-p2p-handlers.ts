@@ -710,14 +710,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
   } = args;
 
   useEffect(() => {
+    // Multi-Device (506): Nachrichten von JEDEM Gerät eines bekannten Kontakts
+    // in DESSEN eine Unterhaltung führen. Die Transport-Room-ID gehört zum
+    // sendenden Gerät; die kanonische Room-ID bündelt alle Geräte des Kontakts.
+    // Für direkte Kontakte/Unbekannte unverändert (= transportRoomId).
+    // 6099c: the same resolver goes to the manager, which checks the
+    // receipt's room with it — filing and receipt never ask two lookups.
+    const historyRoomOf = (transportRoomId: string): string =>
+      resolveCanonicalRoomId(transportRoomId, ownIdentityForRoom(transportRoomId)?.deviceId);
     // Eingehende P2P-Nachricht
     manager.onMessage(async (transportRoomId, msg) => {
-      // Multi-Device (506): Nachrichten von JEDEM Gerät eines bekannten Kontakts
-      // in DESSEN eine Unterhaltung führen. Die Transport-Room-ID gehört zum
-      // sendenden Gerät; die kanonische Room-ID bündelt alle Geräte des Kontakts.
-      // Für direkte Kontakte/Unbekannte unverändert (= transportRoomId).
-      const meId = ownIdentityForRoom(transportRoomId)?.deviceId;
-      const roomId = resolveCanonicalRoomId(transportRoomId, meId);
+      const roomId = historyRoomOf(transportRoomId);
       let chat = loadPersistedChats().find((c) => c.roomId === roomId);
 
       // Kind-Konto (4.9-Hardlock): Nachricht von Unbekanntem geht in die
@@ -1098,7 +1101,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // „nicht abgelegt": keine Quittung, die Nachricht bleibt beim Absender
       // liegen (**P16**).
       return filed;
-    });
+    }, historyRoomOf);
 
     // Status-Updates → React State + Pending-Flush
     manager.onStatusChange((roomId, status, error) => {
