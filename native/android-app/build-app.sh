@@ -96,6 +96,15 @@ for pair in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
   cp "${CORE_TARGET_DIR}/${triple}/release/libaregoland_core.so" "${AREGOLAND_CORE_JNILIBS}/${abi}/"
 done
 
+# ── The third-party list for „Lizenzen" (6097an, card 2.3.11) ─────────────────
+# The core's crates for the phone target with their licence files; the Gradle
+# task writeLicences adds the Android libraries and writes the app's list.
+export AREGOLAND_CORE_LICENCES="${PROJECT}/app/build/generated/aregoland/core-licences.json"
+( cd "${REPO_ROOT}/core" && cargo metadata --format-version 1 --locked --filter-platform aarch64-linux-android ) \
+  | python3 "${PROJECT}/crate-licences.py" "${AREGOLAND_CORE_LICENCES}" \
+  || fail "the core's crate list for the licences does not build"
+export AREGOLAND_COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || true)"
+
 # ── Lint and the APK (the JVM tests and the gallery went with 6091) ─────────
 rc=0
 "${GRADLE_BIN}" --no-daemon --console=plain -p "${PROJECT}" :app:lintDebug :app:assembleDebug || rc=$?

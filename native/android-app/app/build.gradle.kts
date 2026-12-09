@@ -1,4 +1,11 @@
 import groovy.json.JsonSlurper
+import java.security.MessageDigest
+import javax.xml.parsers.DocumentBuilderFactory
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+import org.w3c.dom.Element
 
 // The native Android app, module :app (cover sheet 4075, card 0 App Module.md 0.135).
 //
@@ -79,6 +86,8 @@ android {
         assets.srcDir(generated.resolve("content"))
         // The manual (6097g): written by build-app.sh from public/bedienung, never committed.
         assets.srcDir(generated.resolve("manual"))
+        // The third-party list for „Lizenzen" (6097an): written by the task writeLicences.
+        assets.srcDir(layout.buildDirectory.dir("generated/aregoland/licences"))
         res.srcDir(glyphRes)
         res.srcDir(generated.resolve("strings/android"))
     }
@@ -181,7 +190,129 @@ val checkCoreLibs by tasks.registering {
     }
 }
 
-tasks.named("preBuild") { dependsOn(copyGlyphs, copyLogo, checkStrings, checkVersionAboveTauri, checkCoreLibs) }
+// The third-party list for „Lizenzen" (6097an, card 2.3.11): Aregoland itself,
+// the core's crates (build-app.sh writes them from cargo metadata into
+// AREGOLAND_CORE_LICENCES, crate-licences.py) and every Android library the
+// APK carries (debugRuntimeClasspath, their licences read from the POMs,
+// a parent POM's when the module names none). Each licence text once, by
+// SHA-256 — the web's licences.json shape with `android` for `web`. A library
+// whose licence has no text here fails the build: a page that leaves one out
+// would be a notice we owe and do not give. Apache-2.0 is our own LICENSE.
+val licencesDir = layout.buildDirectory.dir("generated/aregoland/licences")
+val writeLicences by tasks.registering {
+    description = "Writes licences.json: Aregoland, the core's crates and the Android libraries with their licence texts"
+    val out = licencesDir.map { it.file("licences.json") }
+    outputs.file(out)
+    outputs.upToDateWhen { false }
+    doLast {
+        fun sha(t: String) = MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).joinToString("") { "%02x".format(it) }
+        val texts = sortedMapOf<String, String>()
+        fun keep(t: String): String = sha(t).also { texts[it] = t }
+        val own = repoRoot.resolve("LICENSE").readText()
+        val apache = keep(own)
+        // MPL-2.0 names no holder: its standard text is the notice (hpke-rs and uniffi
+        // ship no licence file), the same text the web's list takes (3901a).
+        val mpl = keep(repoRoot.resolve("scripts/licence-texts/MPL-2.0.txt").readText())
+        val standard = mapOf("Apache-2.0" to apache, "MPL-2.0" to mpl)
+        val mitBody = repoRoot.resolve("scripts/licences.ts").readText().substringAfter("const MIT_BODY = `").substringBefore("`")
+        val problems = mutableListOf<String>()
+
+        // The core's crates, as crate-licences.py wrote them.
+        val coreFile = System.getenv("AREGOLAND_CORE_LICENCES")?.let(::File)
+        if (coreFile == null || !coreFile.isFile) {
+            throw GradleException("no core crate list (AREGOLAND_CORE_LICENCES) — native/android-app/build-app.sh writes it")
+        }
+        @Suppress("UNCHECKED_CAST")
+        val coreJson = JsonSlurper().parse(coreFile) as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        (coreJson["texts"] as Map<String, String>).forEach { (h, t) -> texts[h] = t }
+        @Suppress("UNCHECKED_CAST")
+        val core = (coreJson["crates"] as List<Map<String, Any?>>).map { LinkedHashMap(it) }
+        for (row in core) {
+            @Suppress("UNCHECKED_CAST")
+            if ((row["files"] as List<Any?>).isNotEmpty()) { row.remove("author"); continue }
+            val choices = (row["license"] as String).split(Regex("\\s+(?:OR|/)\\s+|[()]")).map { it.trim() }.filter { it.isNotEmpty() }
+            val std = choices.firstNotNullOfOrNull { standard[it] }
+            val author = row.remove("author") as String?
+            when {
+                std != null -> row["files"] = listOf(mapOf("file" to "LICENSE (standard text)", "text" to std))
+                "MIT" in choices && author != null ->
+                    row["files"] = listOf(mapOf("file" to "LICENSE (standard text, holder from Cargo.toml)", "text" to keep("MIT License\n\nCopyright (c) $author\n\n$mitBody")))
+                else -> problems += "core: ${row["name"]}@${row["version"]} (${row["license"]}) ships no licence text"
+            }
+        }
+
+        // The Android libraries: each module's POM, its parent's when it names no licence.
+        fun pom(group: String, name: String, version: String): Element? {
+            val file = dependencies.createArtifactResolutionQuery()
+                .forModule(group, name, version)
+                .withArtifacts(MavenModule::class.java, MavenPomArtifact::class.java)
+                .execute().resolvedComponents
+                .flatMap { it.getArtifacts(MavenPomArtifact::class.java) }
+                .filterIsInstance<ResolvedArtifactResult>()
+                .firstOrNull()?.file ?: return null
+            return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
+        }
+        fun Element.child(tag: String): Element? =
+            (0 until childNodes.length).map { childNodes.item(it) }.filterIsInstance<Element>().firstOrNull { it.tagName == tag }
+        fun Element.children(tag: String): List<Element> =
+            (0 until childNodes.length).map { childNodes.item(it) }.filterIsInstance<Element>().filter { it.tagName == tag }
+        fun spdx(name: String, url: String): String? {
+            val s = "$name $url".lowercase()
+            return when {
+                "apache" in s && ("2.0" in s || "license-2" in s) -> "Apache-2.0"
+                "lgpl" in s && "2.1" in s -> "LGPL-2.1-or-later"
+                Regex("\\bmit\\b").containsMatchIn(s) -> "MIT"
+                else -> null
+            }
+        }
+        val ids = configurations.getByName("debugRuntimeClasspath").incoming.resolutionResult.allComponents
+            .mapNotNull { it.id as? ModuleComponentIdentifier }
+            .distinctBy { "${it.group}:${it.module}:${it.version}" }
+            .sortedBy { "${it.group}:${it.module}" }
+        val android: List<Map<String, Any>> = ids.map { id: ModuleComponentIdentifier ->
+            var p = pom(id.group, id.module, id.version)
+            val homepage = p?.child("url")?.textContent?.trim().orEmpty().ifEmpty { p?.child("scm")?.child("url")?.textContent?.trim().orEmpty() }
+            var licences = p?.child("licenses")?.children("license").orEmpty()
+            var depth = 0
+            while (licences.isEmpty() && p != null && depth++ < 4) {
+                val parent = p.child("parent") ?: break
+                p = pom(parent.child("groupId")?.textContent.orEmpty().trim(), parent.child("artifactId")?.textContent.orEmpty().trim(), parent.child("version")?.textContent.orEmpty().trim())
+                licences = p?.child("licenses")?.children("license").orEmpty()
+            }
+            val named = licences.map { l -> l.child("name")?.textContent?.trim().orEmpty() to l.child("url")?.textContent?.trim().orEmpty() }
+            val ids2 = named.map { (n, u) -> spdx(n, u) ?: n.ifEmpty { u } }.distinct()
+            val expression = ids2.joinToString(" OR ").ifEmpty { "see library" }
+            val text = ids2.firstNotNullOfOrNull { standard[it] }
+            if (text == null) problems += "android: ${id.group}:${id.module}@${id.version} ($expression) has no licence text here"
+            val files: List<Map<String, String>> =
+                if (text != null) listOf(mapOf("file" to "LICENSE (standard text)", "text" to text)) else emptyList()
+            mapOf<String, Any>(
+                "name" to "${id.group}:${id.module}",
+                "version" to id.version,
+                "license" to expression,
+                "repository" to homepage,
+                "files" to files,
+            )
+        }
+        if (problems.isNotEmpty()) throw GradleException("the third-party list is incomplete:\n  " + problems.joinToString("\n  "))
+
+        val list = mapOf<String, Any>(
+            "v" to 1,
+            "commit" to System.getenv("AREGOLAND_COMMIT").orEmpty(),
+            "own" to mapOf("name" to "Aregoland", "license" to "Apache-2.0", "text" to apache),
+            "core" to core,
+            "android" to android,
+            "texts" to texts,
+        )
+        val file = out.get().asFile
+        file.parentFile.mkdirs()
+        file.writeText(groovy.json.JsonOutput.toJson(list))
+        logger.lifecycle("licences.json: ${core.size} crates, ${android.size} Android libraries, ${texts.size} texts")
+    }
+}
+
+tasks.named("preBuild") { dependsOn(copyGlyphs, copyLogo, checkStrings, checkVersionAboveTauri, checkCoreLibs, writeLicences) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.05.01")
