@@ -252,7 +252,13 @@
       "remove": "{{name}} aus der Zeile entfernen"
     },
     "readingLateTitle": "Die Liste ist noch nicht gelesen.",
-    "readingLateHint": "Das dauert ungewöhnlich lange. Meist hilft ein Neustart der App."
+    "readingLateHint": "Das dauert ungewöhnlich lange. Meist hilft ein Neustart der App.",
+    "noticeKindError": "Fehler:",
+    "noticeKindDanger": "Gefahr:",
+    "noticeKindWarning": "Warnung:",
+    "noticeKindHint": "Hinweis:",
+    "noticeKindInfo": "Information:",
+    "noticeKindConfirmed": "Bestätigt:"
   },
   "columnFrame": {
     "hide": "Spalte ausblenden",

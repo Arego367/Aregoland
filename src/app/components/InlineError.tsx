@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
+import { useTranslation } from "@/i18n/react";
 import LiveRegion from "./LiveRegion";
+import { ERROR_KIND_KEY } from "./notice-tone";
 
 // Die EINE Form für „das ging nicht" (`0 App Module.md` 0.1.56). Eine Absage
 // steht dort, wo sie entstanden ist — unter dem Knopf, den der Nutzer gedrückt
@@ -13,6 +15,9 @@ import LiveRegion from "./LiveRegion";
 // Gefahr-Rolle ist nicht neu gewählt, sondern die, die die Fehlerzeile am
 // Eingabefeld schon immer trug — `TextField` malt sie jetzt über genau diesen
 // Baustein, damit „am Feld" und „am Knopf" nicht zweimal dasselbe sind.
+//
+// 6136: this line is the kind „Fehler" of the six fixed message kinds — it
+// writes the kind word „Fehler:" in bold before the sentence.
 
 interface InlineErrorProps {
   /**
@@ -47,6 +52,7 @@ interface InlineErrorProps {
  * (`{fehler ? t(grundKey) : null}`), nie den Baustein.
  */
 export default function InlineError({ children, id, className }: InlineErrorProps) {
+  const { t } = useTranslation();
   // „Leer" heißt: kein Satz. `0` zählt NICHT als leer — es stünde als Text da,
   // und eine Absage „0" wäre ein Fehler an der Aufrufstelle, den man sehen soll.
   const hasText = children !== null && children !== undefined && children !== false && children !== true && children !== "";
@@ -58,7 +64,7 @@ export default function InlineError({ children, id, className }: InlineErrorProp
           className={`flex items-start gap-1.5 mt-1.5 text-xs text-danger ${className ?? ""}`}
         >
           <AlertCircle size={14} aria-hidden="true" className="shrink-0 mt-0.5" />
-          <span className="min-w-0">{children}</span>
+          <span className="min-w-0"><span className="font-bold">{t(ERROR_KIND_KEY)}</span> {children}</span>
         </p>
       )}
     </LiveRegion>
