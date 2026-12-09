@@ -10460,6 +10460,17 @@
             "refuse": "Ein kaputter oder fremder Link ergibt keine Karte",
             "server": "Der Server liest weder Namen noch AL-ID"
           }
+        },
+        "menschen-pages": {
+          "title": "Menschen-Einstellungen als Seiten, Kontakt löschen fragt zweimal",
+          "steps": {
+            "list": "Einstellungen › Menschen: fünf Zeilen Liste, Chat, Kontakte, Profil-Sichtbarkeit, Anrufe",
+            "pages": "Jede Seite trägt ihren Titel und nur ihre Gruppe",
+            "back": "Eine Zeile öffnet ihre Seite, Zurück führt in die Liste",
+            "gear": "Das Zahnrad im Chat heißt „Chat einstellen“",
+            "delete": "Kontakt: „Löschen“ fragt in der Leiste, Abbrechen behält, „Ja, löschen“ löscht einmal",
+            "relic": "Ein Anruf mit Geräte-Kennung als Name steht unter dem aufgelösten Namen"
+          }
         }
       },
       "chat": {

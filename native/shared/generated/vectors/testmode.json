@@ -26117,6 +26117,12 @@
             "t": 900
           },
           {
+            "id": "connection.menschen-pages",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.share-link",
             "s": "4.*",
             "st": "vorn",
@@ -27256,6 +27262,12 @@
           },
           {
             "id": "connection.contact-detail-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.menschen-pages",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28406,6 +28418,12 @@
             "t": 900
           },
           {
+            "id": "connection.menschen-pages",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.share-link",
             "s": "4.*",
             "st": "vorn",
@@ -29514,6 +29532,12 @@
           },
           {
             "id": "connection.contact-detail-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.menschen-pages",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30631,6 +30655,12 @@
           },
           {
             "id": "connection.contact-detail-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.menschen-pages",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31668,6 +31698,7 @@
           "connection.house-discover",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.menschen-pages",
           "connection.share-link",
           "connection.nest-carry",
           "connection.world",
@@ -31893,6 +31924,7 @@
           "connection.house-discover",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.menschen-pages",
           "connection.share-link",
           "connection.nest-carry",
           "connection.world",
@@ -32123,6 +32155,7 @@
           "connection.house-discover",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.menschen-pages",
           "connection.share-link",
           "connection.nest-carry",
           "connection.world",
@@ -32363,6 +32396,7 @@
           "connection.house-discover",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.menschen-pages",
           "connection.share-link",
           "connection.nest-carry",
           "connection.world",
@@ -32616,6 +32650,7 @@
           "connection.house-discover",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.menschen-pages",
           "connection.share-link",
           "connection.nest-carry",
           "connection.world",
@@ -36340,6 +36375,25 @@
       "steps": [
         "emoji",
         "template"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.menschen-pages",
+      "needs": [],
+      "sections": [
+        "0.1.124",
+        "0.1.61",
+        "4.3",
+        "4.55"
+      ],
+      "steps": [
+        "list",
+        "pages",
+        "back",
+        "gear",
+        "delete",
+        "relic"
       ]
     },
     {

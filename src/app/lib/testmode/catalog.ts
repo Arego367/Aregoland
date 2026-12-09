@@ -4037,6 +4037,154 @@ const alltagSettingsPages = scenarioOf({
 });
 
 /**
+ * 5812bx (card 0 App Module 0.1.124 „The page pattern", 0.1.61 „Settings per
+ * page"; card 4 4.3, 4.55): Menschen after the page pattern. Renders off-screen
+ * in this device's bundle; nothing of the person's is written.
+ * `list`: Einstellungen › Menschen is one card of five rows in order — Liste,
+ * Chat, Kontakte, Profil-Sichtbarkeit, Anrufe — and no group head of its own.
+ * `pages`: each page (as a gear opens it) carries its title in the head and
+ * only its own group (Kontakte may add „Schutz" on a child account).
+ * `back`: a row opens its page, the back arrow returns to the list.
+ * `gear`: the chat head's gear is named „Chat einstellen".
+ * `delete` (4.55): a made-up contact's page — „Löschen" in the bar asks there
+ * („Kontakt „…“ löschen?"), Abbrechen keeps it, the second „Löschen" asks
+ * „Bist du sicher?", „Ja, löschen" removes once (a stand-in, nothing deleted).
+ * `relic` (4.55): a made-up call whose name is a bare device id stands in the
+ * list under the resolved name, never the device id (the list's rules only).
+ */
+const menschenPages = scenarioOf({
+  id: 'connection.menschen-pages',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await whenCards();
+    const { default: MenschenSettingsTab } = await import('@/app/components/settings/MenschenSettingsTab');
+    const noop = () => {};
+    const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o) as string;
+    const nav = { onBack: noop, onOpenProfile: noop, onOpenQRCode: noop, onOpenSettings: noop, t };
+    const css = 'position:fixed;left:-10000px;top:0;width:390px;height:844px;visibility:hidden';
+    const title = (host: HTMLElement) => [...host.querySelectorAll('header h1')].map((h) => (h.textContent ?? '').trim()).pop() ?? '';
+    const rows = (host: HTMLElement) => [...host.querySelectorAll('button')].filter((b) => !b.closest('header')).map((b) => (b.textContent ?? '').trim());
+    const heads = (host: HTMLElement) => [...host.querySelectorAll('section h3')].map((h) => (h.textContent ?? '').trim().toLowerCase());
+    const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+    const listWant = ['Liste', 'Chat', 'Kontakte', 'Profil-Sichtbarkeit', 'Anrufe'];
+    await ctx.step('list', async () => {
+      const { host, root, done } = probeRoot(ctx.signal, css);
+      try {
+        flushSync(() => root.render(createElement(MenschenSettingsTab, nav)));
+        const got = rows(host);
+        if (got.join(' · ') !== listWant.join(' · ')) throw new Error(`Zeilen „${got.join('“, „')}“ statt „${listWant.join('“, „')}“`);
+        if (heads(host).length) throw new Error(`die Liste trägt Gruppen-Köpfe: ${heads(host).join(', ')}`);
+        if (title(host) !== i18n.t('dashboard.menschen')) throw new Error(`Titel „${title(host)}“`);
+      } finally { done(); }
+    });
+    await ctx.step('pages', async () => {
+      const want: Array<['liste' | 'chat' | 'kontakte' | 'sichtbarkeit' | 'anrufe', string, string]> = [
+        ['liste', 'Liste', 'settings.menschenPage.groupList'],
+        ['chat', 'Chat', 'settings.menschenPage.groupTransfer'],
+        ['kontakte', 'Kontakte', 'settings.menschenPage.groupContacts'],
+        ['sichtbarkeit', 'Profil-Sichtbarkeit', 'settings.profileVisibility'],
+        ['anrufe', 'Anrufe', 'settings.menschenPage.groupCalls'],
+      ];
+      const schutz = i18n.t('settings.menschenPage.groupProtection').toLowerCase();
+      for (const [page, name, group] of want) {
+        const { host, root, done } = probeRoot(ctx.signal, css);
+        try {
+          flushSync(() => root.render(createElement(MenschenSettingsTab, { ...nav, page })));
+          if (title(host) !== name) throw new Error(`${page}: Titel „${title(host)}“ statt „${name}“`);
+          const got = heads(host).filter((h) => !(page === 'kontakte' && h === schutz));
+          const soll = i18n.t(group).toLowerCase();
+          if (got.join(' · ') !== soll) throw new Error(`„${name}“: Gruppen „${got.join('“, „')}“ statt „${soll}“`);
+        } finally { done(); }
+      }
+    });
+    await ctx.step('back', async () => {
+      const { host, root, done } = probeRoot(ctx.signal, css);
+      try {
+        flushSync(() => root.render(createElement(MenschenSettingsTab, nav)));
+        const row = [...host.querySelectorAll('button')].find((b) => !b.closest('header') && (b.textContent ?? '').trim() === 'Anrufe');
+        if (!row) throw new Error('keine Zeile „Anrufe“');
+        flushSync(() => row.click());
+        await tick();
+        if (title(host) !== 'Anrufe') throw new Error(`die Zeile öffnet „${title(host)}“`);
+        const back = host.querySelector<HTMLElement>('header [data-device-back]');
+        if (!back) throw new Error('kein Zurück-Pfeil auf „Anrufe“');
+        flushSync(() => back.click());
+        await tick();
+        if (rows(host).join(' · ') !== listWant.join(' · ')) throw new Error(`Zurück zeigt „${rows(host).join('“, „')}“ statt der Liste`);
+      } finally { done(); }
+    });
+    await ctx.step('gear', async () => {
+      const { default: AppHeader } = await import('@/app/components/AppHeader');
+      const { host, root, done } = probeRoot(ctx.signal, css);
+      try {
+        flushSync(() => root.render(createElement(AppHeader, { title: 'Chat', ...nav, pageGear: { label: i18n.t('chat.settingsGear'), onSettings: noop } })));
+        if (!host.querySelector('header [aria-label="Chat einstellen"]')) throw new Error('kein Zahnrad „Chat einstellen“ im Kopf');
+      } finally { done(); }
+    });
+    await ctx.step('delete', async () => {
+      const { ContactDetailModal } = await import('@/app/components/ContactDetailModal');
+      // A made-up contact (device-id shaped, in no store); the remove is a stand-in.
+      const id = 'a5812b0de1e7';
+      const removed: string[] = [];
+      const contact = { id, name: 'Testkontakt Löschen', type: 'individual' as const, categories: [], avatar: '' };
+      const { host, root, done } = probeRoot(ctx.signal, css);
+      try {
+        flushSync(() => root.render(createElement(ContactDetailModal, {
+          contact, inFrame: true, tabs: [], onClose: noop, onUpdateContact: noop,
+          onRemoveContact: (cid: string) => { removed.push(cid); },
+          onOpenProfile: noop, onOpenQRCode: noop, onOpenSettings: noop,
+        })));
+        const btn = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => !b.closest('header') && (b.textContent ?? '').trim() === label);
+        const del = i18n.t('common.delete');
+        const first = btn(del);
+        if (!first) throw new Error('kein „Löschen“ in der Leiste');
+        flushSync(() => first.click());
+        await tick();
+        const ask = i18n.t('contactDetail.deleteTitle', { name: contact.name });
+        if (!(host.textContent ?? '').includes(ask)) throw new Error(`Stufe 1 fragt nicht „${ask}“`);
+        if (document.querySelector('[role="alertdialog"]')) throw new Error('es öffnet ein Fenster statt der Frage in der Leiste');
+        const keep = btn(i18n.t('common.cancel'));
+        if (!keep) throw new Error('kein „Abbrechen“ in Stufe 1');
+        flushSync(() => keep.click());
+        await tick();
+        if (removed.length) throw new Error('„Abbrechen“ hat gelöscht');
+        const again = btn(del);
+        if (!again) throw new Error('nach „Abbrechen“ steht „Löschen“ nicht wieder');
+        flushSync(() => again.click());
+        await tick();
+        const second = btn(del);
+        if (!second) throw new Error('Stufe 1 ohne „Löschen“');
+        flushSync(() => second.click());
+        await tick();
+        if (!(host.textContent ?? '').includes(i18n.t('common.confirmSureTitle'))) throw new Error('Stufe 2 fragt nicht „Bist du sicher?“');
+        const yes = btn(i18n.t('common.confirmYesDelete'));
+        if (!yes) throw new Error('kein „Ja, löschen“');
+        flushSync(() => yes.click());
+        await tick();
+        if (removed.join(',') !== id) throw new Error(`„Ja, löschen“ löschte ${removed.length}× (${removed.join(', ') || 'nichts'})`);
+      } finally { done(); }
+    });
+    await ctx.step('relic', async () => {
+      const { buildMenschenFrom, gatherMenschen } = await import('@/app/lib/menschen');
+      // A made-up call whose stored name is another bare device id (old call logs).
+      const id = 'a5812b0de1e8';
+      const g = gatherMenschen();
+      g.calls = [...g.calls, { id: 'tm-5812bx-relic', contactId: id, contactName: 'b5812b0de1e9', callType: 'audio', direction: 'incoming', timestamp: Date.now(), durationSeconds: 12 }];
+      const resolved = 'Aufgelöster Name';
+      const entries = buildMenschenFrom(g, {
+        name: (rid) => (rid === id ? resolved : rid),
+        requestName: (r) => r.displayName ?? r.deviceId,
+        sharePreview: (n) => n,
+        hidden: () => false,
+      });
+      const row = entries.find((e) => e.id === id);
+      if (!row) throw new Error('der Anruf steht nicht in der Liste');
+      if (row.name !== resolved) throw new Error(`die Zeile heißt „${row.name}“ statt des aufgelösten Namens`);
+    });
+  },
+});
+
+/**
  * 5812 (card 0 App Module 0.1.124 „The page pattern", 0.1.8): every former
  * window in Alltag is a page — the one header, the content in cards with a
  * heading over each, the actions fixed in a bottom bar, deleting asks in that
@@ -15764,6 +15912,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseMemberCleanup,
   houseMemberRemoveLabel,
   houseDeleteStages,
+  menschenPages,
   houseFounderSide,
   connectionShareLink,
   familyRevokeCall,
