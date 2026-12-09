@@ -26135,6 +26135,12 @@
             "t": 900
           },
           {
+            "id": "chat.signal-queues",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calendar.group-invite",
             "s": "4.*",
             "st": "vorn",
@@ -27258,6 +27264,12 @@
           },
           {
             "id": "chat.background-fetch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "chat.signal-queues",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28410,6 +28422,12 @@
             "t": 900
           },
           {
+            "id": "chat.signal-queues",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "media.picture",
             "s": "4.*",
             "st": "vorn",
@@ -29502,6 +29520,12 @@
           },
           {
             "id": "chat.background-fetch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "chat.signal-queues",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30603,6 +30627,12 @@
           },
           {
             "id": "chat.background-fetch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "chat.signal-queues",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31606,6 +31636,7 @@
           "connection.module-gear",
           "chat.background-fetch",
           "chat.incoming-transfer",
+          "chat.signal-queues",
           "media.moment-video-cellular",
           "media.moment-audio",
           "media.moment-comment-emoji",
@@ -31828,6 +31859,7 @@
           "connection.module-gear",
           "chat.background-fetch",
           "chat.incoming-transfer",
+          "chat.signal-queues",
           "media.moment-video-cellular",
           "media.moment-audio",
           "media.moment-comment-emoji",
@@ -32058,6 +32090,7 @@
           "chat.read-mark",
           "chat.background-fetch",
           "chat.incoming-transfer",
+          "chat.signal-queues",
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
@@ -32295,6 +32328,7 @@
           "chat.read-mark",
           "chat.background-fetch",
           "chat.incoming-transfer",
+          "chat.signal-queues",
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
@@ -32545,6 +32579,7 @@
           "chat.read-mark",
           "chat.background-fetch",
           "chat.incoming-transfer",
+          "chat.signal-queues",
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
@@ -36363,6 +36398,21 @@
         "stalled",
         "second-head",
         "end"
+      ]
+    },
+    {
+      "category": "chat",
+      "id": "chat.signal-queues",
+      "needs": [],
+      "sections": [
+        "4.89",
+        "4.85"
+      ],
+      "steps": [
+        "edit",
+        "delete",
+        "clear",
+        "restore"
       ]
     },
     {

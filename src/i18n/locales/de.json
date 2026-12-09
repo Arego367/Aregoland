@@ -10490,6 +10490,15 @@
             "second-head": "Dieselbe Datei von einem zweiten Gerät bleibt eine Blase",
             "end": "Nach der Übergabe verschwindet die Blase"
           }
+        },
+        "signal-queues": {
+          "title": "Wartende Änderungen und Verlauf zurückholen",
+          "steps": {
+            "edit": "Eine Korrektur wartet einmal je Nachricht, nur die neueste",
+            "delete": "Ein Löschen wartet einmal je Nachricht, die Quittung räumt es nur mit Ziel",
+            "clear": "„Für beide löschen“ geht nur im 1:1-Chat und ersetzt das vorige",
+            "restore": "Den Verlauf fragt nur ein leerer 1:1-Chat, höchstens 200 Nachrichten, 7 Tage lang"
+          }
         }
       },
       "media": {

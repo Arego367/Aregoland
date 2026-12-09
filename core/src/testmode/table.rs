@@ -329,6 +329,8 @@ pub const SCENARIOS: &[Row] = &[
     row("chat.background-fetch", "chat", &[], &["4.132", "0.1.68"], &["sign", "wake", "nest"], None),
     // 5595d: a file on its way into a chat on one device — kind, running, stopped after 20 s, second head, handed over (0.1.111).
     row("chat.incoming-transfer", "chat", &[], &["0.1.111"], &["kind", "running", "stalled", "second-head", "end"], None),
+    // 5984ci: the waiting chat signals and the history restore on one device, made-up rooms — correction, deletion, clear, restore (4.89, 4.85). Nothing is stored or sent.
+    row("chat.signal-queues", "chat", &[], &["4.89", "4.85"], &["edit", "delete", "clear", "restore"], None),
     row("media.picture", "media", &["partner"], &["4.72", "4.126"], &["partner", "send", "receipt"], None),
     row("media.pictures", "media", &["partner"], &["4.72"], &["partner", "send", "receipt"], None),
     row("media.moment-video-cellular", "media", &[], &["11.9"], &["rule", "words"], None),
