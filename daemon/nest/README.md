@@ -134,13 +134,15 @@ Fenster, ohne `pct enter`, ohne Passwort:
 curl -fsSL https://aregoland.eu/nest/install-proxmox | bash
 ```
 
-- Die Konsole des Containers (Proxmox → Container → Konsole) öffnet ohne
-  Anmeldung (`--cmode shell`).
-- Neu verbinden, auf dem Host: `aregoland-nest-pair [<Container-ID>]`. Er setzt
-  auch bei älteren Containern `--cmode shell` und ruft drinnen
-  `aregoland-nest-pair` auf.
+- Die Konsole des Nests ist zu: keine Anmeldung, kein Passwort, kein Befehl
+  (`--cmode tty`, root gesperrt). Der Updater hält sie alle 15 Minuten zu,
+  auch auf einem Nest einer älteren Fassung (`nest-console-lock.js`).
+  Neustart und Ausschalten gehen über die App.
+- Neu verbinden, auf dem Host: `aregoland-nest-pair [<Container-ID>]`. Er
+  schließt bei älteren Containern auch die Konsole (`--cmode shell` →
+  `--cmode tty`) und ruft drinnen `aregoland-nest-pair` auf.
 - Ein Container einer älteren Fassung ohne den Host-Befehl:
-  `pct set <ID> --cmode shell` und `pct exec <ID> -- aregoland-nest-pair`.
+  `pct exec <ID> -- aregoland-nest-pair`, dann `pct set <ID> --cmode tty`.
 
 ## Große Dateien, Abbrüche, volles Nest
 

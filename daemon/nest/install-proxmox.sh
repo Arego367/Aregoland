@@ -13,11 +13,14 @@
 #
 # 5927k: alles im SELBEN Fenster — der Container wird angelegt, das Nest darin
 # eingerichtet und mit EINEM Code verbunden (Code in der App eingeben, fertig).
-# Kein `pct enter`, keine Container-Konsole, kein Passwort. Die Konsole des
-# Containers (Proxmox → Container → Konsole) öffnet ohne Anmeldung
-# (`--cmode shell`). Auf dem Host liegt danach `aregoland-nest-pair [<ID>]`:
-# er verbindet das Nest im Container neu, ohne dass man hineinmuss — auch für
-# einen Container, den eine ältere Fassung dieses Skripts angelegt hat.
+# Kein `pct enter`, keine Container-Konsole, kein Passwort. 6116g (Aras 5927):
+# die Konsole des Containers ist ZU — `--cmode tty` (Anmeldung), root ohne
+# Passwort (`passwd -l root`, der Updater hält es so, nest-console-lock.js);
+# Neustart und Ausschalten gehen über die App, Wartung über den Notfall-Code.
+# Auf dem Host liegt danach `aregoland-nest-pair [<ID>]`: er verbindet das
+# Nest im Container neu, ohne dass man hineinmuss (`pct exec`) — und schließt
+# die Konsole eines Containers, den eine ältere Fassung dieses Skripts mit
+# `--cmode shell` (ohne Anmeldung) angelegt hat.
 #
 # Eigenbau: reine `pct`-Kommandos (Proxmox-Bordmittel) — kein Fremd-Tool.
 
@@ -66,15 +69,18 @@ pct create "$CTID" "local:vztmpl/$TEMPLATE" \
   --features nesting=1 \
   --unprivileged 1 \
   --onboot 1 \
-  --cmode shell
+  --cmode tty
 pct start "$CTID"
 sleep 5
+# 6116g: dieser Container gehört dem Nest allein — sein Updater hält die
+# Konsole zu (nest-console-lock.js liest diese Marke).
+pct exec "$CTID" -- touch /etc/aregoland-nest-locked
 
 # 5927k: der Host-Befehl zum (Neu-)Verbinden — er liegt bereit, bevor gekoppelt
 # wird, damit ein Strg+C nie in „command not found“ endet. Er merkt sich den
-# Container, öffnet dessen Konsole ohne Anmeldung (cmode shell, auch für ältere
-# Container) und ruft drinnen `aregoland-nest-pair` auf — das braucht kein
-# Terminal mehr, nur den einen Code in der App.
+# Container, schließt die Konsole eines älteren Containers (cmode shell → tty,
+# 6116g) und ruft drinnen per `pct exec` `aregoland-nest-pair` auf — das braucht
+# kein Terminal, nur den einen Code in der App.
 echo "$CTID" > /etc/aregoland-nest-ct
 cat > /usr/local/sbin/aregoland-nest-pair <<'HOSTPAIR'
 #!/usr/bin/env bash
@@ -84,8 +90,9 @@ CT="${1:-$(cat /etc/aregoland-nest-ct 2>/dev/null || true)}"
 if [[ -z "$CT" ]]; then read -rp "Container-ID des Nests: " CT; fi
 pct status "$CT" >/dev/null 2>&1 || { echo "Container $CT gibt es hier nicht." >&2; exit 1; }
 echo "$CT" > /etc/aregoland-nest-ct
-pct set "$CT" --cmode shell >/dev/null 2>&1 || true
+pct set "$CT" --cmode tty >/dev/null 2>&1 || true
 [[ "$(pct status "$CT")" == *running* ]] || pct start "$CT"
+pct exec "$CT" -- touch /etc/aregoland-nest-locked >/dev/null 2>&1 || true
 exec pct exec "$CT" -- /usr/local/bin/aregoland-nest-pair
 HOSTPAIR
 chmod 755 /usr/local/sbin/aregoland-nest-pair

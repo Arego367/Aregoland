@@ -325,7 +325,7 @@ systemctl daemon-reload
 # das Nest nur liest.
 mkdir -p "$UPDATE_LIBDIR" "$UPDATE_STATUS_DIR" "$DATADIR/update"
 chmod 755 "$UPDATE_LIBDIR" "$UPDATE_STATUS_DIR"
-cp "$APPDIR/nest/nest-updater.js" "$APPDIR/nest/nest-update.js" "$APPDIR/nest/nest-relay.js" "$UPDATE_LIBDIR/"
+cp "$APPDIR/nest/nest-updater.js" "$APPDIR/nest/nest-update.js" "$APPDIR/nest/nest-relay.js" "$APPDIR/nest/nest-console-lock.js" "$UPDATE_LIBDIR/"
 # Der Updater ist ein ES-Modul: ohne package.json mit "type":"module" läse Node
 # seine import-Zeilen nicht.
 printf '{"type":"module"}\n' > "$UPDATE_LIBDIR/package.json"
@@ -343,6 +343,13 @@ chmod 644 "$UPDATE_STATUS_DIR/status.json"
 systemctl daemon-reload
 systemctl enable --now aregoland-nest-update.timer aregoland-nest-update.path >/dev/null 2>&1 || \
   say "Hinweis: der Update-Timer ließ sich nicht einschalten — das Nest läuft, aktualisiert sich aber nicht selbst."
+# 6116g: on a machine that is the Nest's alone (a container, or the Proxmox
+# installer's marker) the console is shut right away — no root password, no
+# automatic login. The updater keeps it so on every run. A person's own server
+# with other things on it keeps its logins (nest-console-lock.js).
+NEST_LOCK_FILE="$UPDATE_LIBDIR/nest-console-lock.js" node --input-type=module -e \
+  'const m = await import(process.env.NEST_LOCK_FILE); const r = m.lockConsole(m.realLockDeps()); if (r.state === "locked") console.log("Konsole des Nests geschlossen (keine Anmeldung).");' \
+  || say "Hinweis: die Konsole ließ sich nicht schließen — der Updater versucht es in 15 Minuten wieder."
 
 # ── 9. Kopplung mit EINEM Code (5927k) ───────────────────────────────────────
 # Als root koppeln (Identität + nest.db entstehen als root), danach DATADIR wieder

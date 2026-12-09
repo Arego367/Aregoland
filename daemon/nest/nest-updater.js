@@ -102,7 +102,7 @@ export function npmCiCommand(home, user = NEST_USER) {
 }
 
 /** Files of the new bundle that replace the updater's own copies. */
-export const SELF_FILES = ['nest-updater.js', 'nest-update.js', 'nest-relay.js'];
+export const SELF_FILES = ['nest-updater.js', 'nest-update.js', 'nest-relay.js', 'nest-console-lock.js'];
 /** Unit files of the new bundle that replace the installed ones. */
 export const UNIT_FILES = ['aregoland-nest-update.service', 'aregoland-nest-update.timer', 'aregoland-nest-update.path'];
 
@@ -218,10 +218,20 @@ export async function runUpdater({
   dataDir, appDir, statusDir = DEFAULT_UPDATE_STATUS_DIR, libDir = null, unitDir = '/etc/systemd/system',
   manifestUrl = DEFAULT_MANIFEST_URL, bundleUrl = DEFAULT_BUNDLE_URL, sumsUrl = DEFAULT_SUMS_URL,
   keys = TRUSTED_KEYS, fetchJson, fetchText, download, unpack, npmInstall, service, secureEnv = () => {}, gatherHost = null,
-  setHostUpdates = null, applyRelay = null, now = () => new Date(), log = () => {},
+  setHostUpdates = null, applyRelay = null, lockConsole = null, now = () => new Date(), log = () => {},
 }) {
   // 5127: before anything else, also on a run that brings nothing.
   try { secureEnv(); } catch (err) { log(`[nest-update] env file: ${err?.message ?? err}`); }
+  // 6116g: the console stays shut — every run, so an existing Nest shuts it
+  // with its next run and a hand-made opening is closed again (nest-console-lock.js).
+  let consoleState = null;
+  if (lockConsole) {
+    try {
+      const r = await lockConsole({ appDir, libDir });
+      consoleState = r?.state ?? null;
+      if (r?.changed?.length) log(`[nest-update] Konsole geschlossen: ${r.changed.join(', ')}`);
+    } catch (err) { log(`[nest-update] console: ${err?.message ?? err}`); }
+  }
   const at = () => now().toISOString();
   const prev = readStatusFile(statusDir) || {};
   const installed = readInstalled(appDir);
@@ -263,6 +273,7 @@ export async function runUpdater({
     ...prev,
     host,
     relay,
+    console: consoleState ?? prev.console ?? null,
     installedVersion: installed.version,
     installedSha: installed.sha,
     checkedAt: at(),
@@ -525,11 +536,22 @@ export function setHostUpdatesReal({ on }) {
  * stop the updater for good; this way the relay just waits one run.
  */
 async function loadRelayRules({ libDir, appDir }) {
+  return loadSelfModule('nest-relay.js', { libDir, appDir });
+}
+
+/** One of the updater's own modules: its folder first, else the installed program (an updater from before copies fewer). */
+async function loadSelfModule(name, { libDir, appDir }) {
   for (const dir of [libDir, appDir && join(appDir, 'nest')].filter(Boolean)) {
-    const f = join(dir, 'nest-relay.js');
+    const f = join(dir, name);
     if (existsSync(f)) return import(f);
   }
   return null;
+}
+
+/** 6116g: shut the console (nest-console-lock.js), loaded at run time like the relay rules. */
+async function lockConsoleReal({ libDir, appDir }) {
+  const m = await loadSelfModule('nest-console-lock.js', { libDir, appDir });
+  return m ? m.lockConsole(m.realLockDeps()) : null;
 }
 
 const TURNSERVER_PATHS = ['/usr/bin/turnserver', '/usr/sbin/turnserver', '/usr/local/bin/turnserver'];
@@ -698,6 +720,7 @@ function realDeps(log) {
     gatherHost: (args) => gatherHostReal(args),
     setHostUpdates: (args) => setHostUpdatesReal(args),
     applyRelay: (args) => applyRelayReal(args),
+    lockConsole: (args) => lockConsoleReal(args),
     secureEnv: () => {
       if (!existsSync(ENV_FILE)) return;
       const gid = Number(execFileSync('id', ['-g', NEST_USER], { encoding: 'utf8' }).trim());
