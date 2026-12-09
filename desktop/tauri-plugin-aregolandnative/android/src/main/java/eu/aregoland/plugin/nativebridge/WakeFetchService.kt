@@ -31,17 +31,21 @@ import androidx.core.content.ContextCompat
  *
  * WHEN. Started by [AregolandFcmService] for a `_t:'wakeup'` while the app is not
  * visible and a WebView is alive to thaw (the broadcast found the plugin's
- * receiver). A swiped-away app has no WebView: nothing to keep alive, the
+ * receiver), and only for a wake that brings something to fetch or send
+ * ([wantsWindow], 6145): not for the silent own-device kinds `sync`/`seen`,
+ * not for `reminder` (shown natively), not for a muted-only message wake. A swiped-away app has no WebView: nothing to keep alive, the
  * service is not started (the honest limit of 4.132). A high-priority FCM
  * message is one of the moments Android allows a foreground-service start from
  * the background. Android 14+: type `shortService` (no special permission, at
  * most 3 min, ended by [onTimeout] at the latest); before it no type is needed.
  *
  * HOW LONG. The thaw window plus a little ([WINDOW_MS]); a later wake-up
- * extends it. Then it stops itself and its notice goes with it.
+ * extends it — only the timer, the notice is not posted again (6145). Then it
+ * stops itself and its notice goes with it.
  *
  * ITS NOTICE. Android requires one; it is silent, minimal importance, no badge,
- * one line „Aregoland holt Neues ab" and gone with the service.
+ * one line „Aregoland holt Neues ab" and gone with the service. A tap opens
+ * the app at the chat list (6145; before, it had no target).
  *
  * IRON RULE: local platform service, no server traffic of its own, stores
  * nothing.
@@ -56,11 +60,23 @@ class WakeFetchService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 6145: already in the foreground — only the timer moves; a second
+        // startForeground would post the notice again.
+        if (running) {
+            extendWindow()
+            return START_NOT_STICKY
+        }
         if (!startInForeground()) return START_NOT_STICKY
-        handler.removeCallbacks(selfStop)
-        handler.postDelayed(selfStop, WINDOW_MS)
+        extendWindow()
+        instance = this
         running = true
         return START_NOT_STICKY
+    }
+
+    /** Thread-safe: the FCM service calls it from its worker thread. */
+    private fun extendWindow() {
+        handler.removeCallbacks(selfStop)
+        handler.postDelayed(selfStop, WINDOW_MS)
     }
 
     /** Android 14+: a `shortService` past its time is ended here — never left to the system's ANR. */
@@ -72,6 +88,7 @@ class WakeFetchService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(selfStop)
         running = false
+        if (instance === this) instance = null
         super.onDestroy()
     }
 
@@ -82,6 +99,7 @@ class WakeFetchService : Service() {
             .setColor(ContextCompat.getColor(this, R.color.aregoland_blue))
             .setContentTitle(NotifTextsStore.text(this, R.string.wake_fetch_title))
             .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setContentIntent(WakeupNotifier.openAppPendingIntent(this, NOTIF_ID, CHAT_LIST_TARGET))
             .setOngoing(true)
             .setShowWhen(false)
             .build()
@@ -112,8 +130,32 @@ class WakeFetchService : Service() {
         /** The thaw window ([AregolandNativePlugin.WAKEUP_THAW_MS], 45 s) and a margin for the last frames. */
         const val WINDOW_MS = 55_000L
 
+        /** The tap target of the notice: the chat list (same JSON as a message notice). */
+        private const val CHAT_LIST_TARGET = """{"screen":"messages"}"""
+
         @Volatile
         private var running = false
+
+        @Volatile
+        private var instance: WakeFetchService? = null
+
+        /**
+         * 6145: does this wake need the thaw window? Only when the page has
+         * something to fetch or to send. The silent own-device kinds `sync`
+         * (another own device changed something) and `seen` (read there) carry
+         * nothing for this device that cannot wait for the next opening;
+         * `reminder` is shown by the shell itself; a message/file wake that
+         * names only muted chats stays still. `deliver` keeps the window — the
+         * page must run to send what waits for the woken peer. A wake without a
+         * kind (relay catch-up, 372) keeps it too.
+         */
+        fun wantsWindow(kind: String?, mutedOnly: Boolean): Boolean {
+            if (mutedOnly) return false
+            return when (kind) {
+                "sync", "seen", "reminder" -> false
+                else -> true
+            }
+        }
 
         /** Is the service holding the process right now? */
         fun isActive(): Boolean = running
@@ -123,6 +165,12 @@ class WakeFetchService : Service() {
          * push. Never throws: a refused start costs only the protection.
          */
         fun start(ctx: Context) {
+            // 6145: running — extend the timer in place, no new start, no new notice.
+            val live = instance
+            if (running && live != null) {
+                live.extendWindow()
+                return
+            }
             val i = Intent(ctx, WakeFetchService::class.java)
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i) else ctx.startService(i)

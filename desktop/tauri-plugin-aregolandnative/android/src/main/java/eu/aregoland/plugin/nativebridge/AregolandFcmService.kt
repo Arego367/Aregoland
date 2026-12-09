@@ -358,7 +358,13 @@ class AregolandFcmService : FirebaseMessagingService() {
         // a high-priority push is the moment Android allows the start.
         val visible = AppVisibility.visible.get()
         Log.i(TAG, "wake to page kind=${kind ?: "?"} pageAlive=$pageAlive visible=$visible")
-        if (data["_t"] == "wakeup" && pageAlive && !visible) WakeFetchService.start(applicationContext)
+        // 6145: only a wake that brings something to fetch or send gets the window
+        // (and with it the notice „Aregoland holt Neues ab"); sync/seen/reminder
+        // and a muted-only wake stay still — the page runs again on opening.
+        if (data["_t"] == "wakeup" && pageAlive && !visible) {
+            if (WakeFetchService.wantsWindow(kind, mutedOnly)) WakeFetchService.start(applicationContext)
+            else CallDiagStore.log(applicationContext, "wake-fgs:skip", "kind=${kind ?: "?"} stumm=$mutedOnly")
+        }
         // 5539: why a wake-up opened no thaw window. The receiver lives from the
         // page's first load to the end of the process, so `pageAlive=false` means
         // this process has no page at all: Android ended the app and FCM started a

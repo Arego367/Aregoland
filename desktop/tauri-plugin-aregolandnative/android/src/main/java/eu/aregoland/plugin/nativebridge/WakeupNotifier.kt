@@ -469,7 +469,7 @@ object WakeupNotifier {
      * aus dem Push. `AregolandNativePlugin` liest es und reicht es in die
      * WebView.
      */
-    private fun openAppPendingIntent(ctx: Context, notificationId: Int, target: String?): PendingIntent {
+    fun openAppPendingIntent(ctx: Context, notificationId: Int, target: String?): PendingIntent {
         // 3522cj: the tap opens NotificationTapActivity first — it keeps the
         // target (TappedTargetStore) and opens the app. Straight to the app's
         // activity, the target was lost wherever Android re-created that
