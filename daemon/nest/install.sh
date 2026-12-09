@@ -346,9 +346,10 @@ systemctl enable --now aregoland-nest-update.timer aregoland-nest-update.path >/
 # 6116g: on a machine that is the Nest's alone (a container, or the Proxmox
 # installer's marker) the console is shut right away — no root password, no
 # automatic login. The updater keeps it so on every run. A person's own server
-# with other things on it keeps its logins (nest-console-lock.js).
+# keeps its logins: securing it is the owner's matter, the install only gives
+# a hint (Aras Q1523; nest-console-lock.js `skipped`).
 NEST_LOCK_FILE="$UPDATE_LIBDIR/nest-console-lock.js" node --input-type=module -e \
-  'const m = await import(process.env.NEST_LOCK_FILE); const r = m.lockConsole(m.realLockDeps()); if (r.state === "locked") console.log("Konsole des Nests geschlossen (keine Anmeldung).");' \
+  'const m = await import(process.env.NEST_LOCK_FILE); const r = m.lockConsole(m.realLockDeps()); if (r.state === "locked") console.log("Konsole des Nests geschlossen (keine Anmeldung)."); else console.error("Tipp: Melde dich an diesem Server nicht als root mit Passwort an, wenn du das nicht brauchst (zum Beispiel: passwd -l root). Das schützt das Nest vor jemandem, der an den Server selbst kommt.");' \
   || say "Hinweis: die Konsole ließ sich nicht schließen — der Updater versucht es in 15 Minuten wieder."
 
 # ── 9. Kopplung mit EINEM Code (5927k) ───────────────────────────────────────
