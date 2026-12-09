@@ -682,10 +682,17 @@ export default function App() {
   // Profil, a Wolke page), so back has to open the page again.
   const settingsOpenRef = useRef<SettingsPageSpot | null>(null);
   const noteSettingsOpen = useCallback((open: SettingsPageSpot | null) => { settingsOpenRef.current = open; }, []);
+  // 6050j (Aras, Q1434): the app was entered by a notification tap — started
+  // by it, or tapped while the start page was up (nothing on the trail). Back
+  // out of what it opened goes straight to the start page, not to a list the
+  // person never saw (a chat used to go to Menschen or Kreis). Cleared as soon
+  // as the start page shows.
+  const notificationEntryRef = useRef(notificationStart !== null);
   const [settingsReopen, setSettingsReopen] = useState<(SettingsPageSpot & { nonce: number }) | null>(null);
   useEffect(() => {
     const left = trailScreenRef.current;
     trailScreenRef.current = currentScreen;
+    if (currentScreen === "dashboard") notificationEntryRef.current = false;
     if (left === currentScreen) return;
     let trail = trailRef.current;
     if (left === "kreis") trail = trailWithSpot(trail, left, { groupId: kreisOpenGroupRef.current });
@@ -1105,6 +1112,8 @@ export default function App() {
       // angelegt) läuft der Start-Effekt erst NACH diesem Handler und würde
       // sein Ziel sonst mit dem Startbildschirm überschreiben.
       screenClaimedRef.current = true;
+      // 6050j: a tap with nothing on the trail (app just started, or on the start page) is an entry.
+      notificationEntryRef.current = trailRef.current.length === 0 || currentScreenRef.current === "dashboard";
       switch (target.screen) {
         case "chat":
         case "messages": {
@@ -1998,6 +2007,11 @@ export default function App() {
   /** Where back out of the open chat goes now — `leaveChat` and its preload ask the same. */
   const chatBackStopNow = () => {
     if (!activeChatData) return null;
+    // 6050j: entered by a notification and nothing below the chat on the trail → the start page.
+    const below = trailRef.current.filter((s) => s.screen !== "chatConversation");
+    if (notificationEntryRef.current && below.length === 0) {
+      return { stop: { screen: "dashboard" as AppScreen }, trail: [] as TrailStop<AppScreen>[] };
+    }
     let origin: AppScreen = chatBackTarget(activeChatData.isGroup, chatOrigin);
     if (origin === "groupProfile" && !groupProfileData) origin = chatBackTarget(activeChatData.isGroup, null);
     if (!isTileReachable(origin)) origin = chatBackTarget(activeChatData.isGroup, null);
