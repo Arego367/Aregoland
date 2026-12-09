@@ -128,6 +128,7 @@ import { redeemNodePairCode, sendNodePairAnchor } from '@/app/lib/node-pairing';
 import { claimSpaceNode, isNodeOnline, readSpaceNodes } from '@/app/lib/space-nodes';
 import { maintainNodeGrants } from '@/app/lib/node-grant-duty';
 import { houseNodeReadersOf } from '@/app/lib/node-sender-keys';
+import { houseLineOpen, houseLineStates, reconcileHouseLines } from '@/app/lib/house-line';
 import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, readOwnClusterDevices, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
 import { checkChildNotice, signChildNotice } from '@/app/lib/child-notice-signing';
@@ -12041,7 +12042,12 @@ async function closeTestHouseTidy(identity: UserIdentity, space: Space): Promise
  *    other role the step shows whether this device stands in the Testhaus'
  *    roster (skipped with its reason when not yet — the founder takes it in on
  *    its own run);
- *  - `line`: each device's line to the node — 5794g.
+ *  - `line` (5794g): on every member device, the founder too, its house
+ *    line to the node is dialled again (`reconcileHouseLines`) and must stand
+ *    open within 45 s; else red naming the line's state (`houseLineStates`)
+ *    or why it is not dialled at all, and `testhaus:line-<state>` in the
+ *    diagnosis (the line's own entries `house-line:<state>` stand beside it).
+ * Once a day per device (`every_ms` DAY in core/src/testmode/table.rs).
  */
 export const TESTHAUS_FOUNDER_ROLE = 'chrome-laptop';
 export const TESTHAUS_NAME = 'Testhaus';
@@ -12049,6 +12055,8 @@ const TESTHAUS_LEVELS: SpaceFskLevel[] = [6, 12, 16, 18];
 /** How long the founder waits for a partner's join request, and then for the house to stand there. */
 const TESTHAUS_ASK_WAIT_MS = 150_000;
 const TESTHAUS_ARRIVE_WAIT_MS = 120_000;
+/** 5794g: how long a device's house line to the node may take to stand open. */
+const TESTHAUS_LINE_WAIT_MS = 45_000;
 
 /** The founder's standing test house on this device (the oldest when there are more), or null. */
 export function standingTesthaus(founderId: string): Space | null {
@@ -12064,6 +12072,26 @@ function testhausDiag(what: string, spaceId?: string): void {
 /** 5794e: `deviceId` stands in the house's roster on this device. */
 function testhausHas(spaceId: string, deviceId: string): boolean {
   return (loadSpaces().find((s) => s.id === spaceId)?.members ?? []).some((m) => memberHasDevice(m, deviceId));
+}
+
+/** 5794g: this device's house line to the Testhaus' node — dialled again, it must stand open. */
+async function testhausLine(spaceId: string, signal: AbortSignal): Promise<void> {
+  await reconcileHouseLines(true);
+  const until = Date.now() + TESTHAUS_LINE_WAIT_MS;
+  while (!houseLineOpen(spaceId) && Date.now() < until) {
+    if (signal.aborted) throw new Error('abgebrochen');
+    await new Promise((r) => setTimeout(r, 1_000));
+  }
+  if (houseLineOpen(spaceId)) {
+    testhausDiag('line-open', spaceId);
+    return;
+  }
+  const line = houseLineStates().find((l) => l.space === shortId(spaceId));
+  testhausDiag(`line-${line?.state ?? 'none'}`, spaceId);
+  if (line) throw new Error(`die Hausleitung zum Knoten ${line.node} steht auf „${line.state}" (${TESTHAUS_LINE_WAIT_MS / 1000} s gewartet)`);
+  throw new Error(houseNodeReadersOf(spaceId).length
+    ? 'dieses Gerät wählt keine Hausleitung — für den Knoten des Testhauses kennt es keine Adresse'
+    : 'das Testhaus nennt auf diesem Gerät keinen Knoten als Leser');
 }
 
 /**
@@ -12097,17 +12125,18 @@ const houseTesthaus = scenarioOf({
     const { identity } = getTestBridge();
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
       for (const step of ['house', 'level', 'node']) ctx.skip(step, `the founder (${TESTHAUS_FOUNDER_ROLE}) keeps them`);
-      ctx.skip('line', 'the lines are read from 5794g on');
       const founder = (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
       const sp = founder ? standingTesthaus(founder.deviceId) : null;
       if (!sp || !testhausHas(sp.id, identity.deviceId)) {
         testhausDiag('not-member', sp?.id);
         ctx.skip('members', `not yet a member — ${TESTHAUS_FOUNDER_ROLE} takes this device in on its own run`);
+        ctx.skip('line', 'no line without membership');
         return;
       }
       await ctx.step('members', async () => {
         testhausDiag('member', sp.id);
       });
+      await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
       return;
     }
     let founded = 0;
@@ -12201,7 +12230,7 @@ const houseTesthaus = scenarioOf({
         throw new Error(`nicht im Testhaus: ${failed.join('; ')}`);
       }
     });
-    ctx.skip('line', 'the lines are read from 5794g on');
+    await ctx.step('line', () => testhausLine(house.id, ctx.signal));
     ctx.figures?.({ founded, levelSet, granted, joined });
   },
 });
