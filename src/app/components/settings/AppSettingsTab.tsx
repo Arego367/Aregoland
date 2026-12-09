@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "@/i18n/react";
-import { RefreshCw, Download, WifiOff } from "lucide-react";
+import { RefreshCw, Download } from "lucide-react";
 import { LANGUAGES } from "@/app/lib/languages";
 import i18n, { setLanguage, localeSize, rememberPendingLanguage, LANGUAGE_KEY } from "@/i18n/i18n";
 import { reloadWithTransition } from "@/app/lib/boot-splash";
@@ -335,7 +335,7 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
                     laden — kommt nach dem Tippen, sonst bliebe es beim Erscheinen stumm. */}
                 <LiveRegion tone="assertive">
                   {langFailed && (
-                    <NoticeBox tone="warning" icon={<WifiOff size={14} aria-hidden="true" />}>
+                    <NoticeBox tone="warning">
                       <div className="space-y-2">
                         <p>{t('settings.languageOffline')}</p>
                         {/* Der zweite Anlauf braucht einen frischen Start: der Browser

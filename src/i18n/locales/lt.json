@@ -1281,7 +1281,7 @@
     "notifChatPreviewNone": "Tik „Nauja žinutė“",
     "notifChatPreviewSender": "Tik vardas",
     "notifChatPreviewFull": "Vardas ir žinutė",
-    "notifContentForensicHint": "Dėmesio: kai tik vardas ar turinys pasirodo pranešime, telefonas juos išsaugo savo pranešimų istorijoje. Atliekant techninę įrenginio apžiūrą juos vėliau galima ten perskaityti — net ir po to, kai programėlė ištrinta arba žinutė savaime išnyko.",
+    "notifContentForensicHint": "Kai tik vardas ar turinys pasirodo pranešime, telefonas juos išsaugo savo pranešimų istorijoje. Atliekant techninę įrenginio apžiūrą juos vėliau galima ten perskaityti — net ir po to, kai programėlė ištrinta arba žinutė savaime išnyko.",
     "notifContentConfirmTitle": "Rodyti daugiau pranešime?",
     "notifContentConfirmBody": "Jei tai įjungsite, vardas arba turinys bus rodomas tiesiogiai pranešime — taip pat ir užrakinimo ekrane. Telefonas tai įsimena savo pranešimų istorijoje; atliekant techninę įrenginio apžiūrą tai vėliau galima perskaityti, net jei programėlė ištrinta arba žinutė savaime išnyko.",
     "notifContentConfirmOk": "Įjungti",

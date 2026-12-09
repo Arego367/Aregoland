@@ -18,6 +18,8 @@ import { CheckCircle2, Clock, PackageOpen, RefreshCw, Loader2 } from "lucide-rea
 import { loadIdentity } from "@/app/auth/identity";
 import { reconcileOffload, cleanupOffload, type OffloadStatus, type OffloadCleanupResult } from "@/app/lib/cloud-offload-engine";
 import LiveRegion from "../LiveRegion";
+import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 import Button from "../Button";
 import { Group } from "./SettingsGroup";
 
@@ -147,23 +149,17 @@ export default function OffloadCleanupCard({ t }: Props): JSX.Element {
         </div>
 
         {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-        <LiveRegion tone="assertive">
-          {error && (
-            <div className="rounded-md border border-danger/40 bg-danger-soft p-3 text-sm text-danger">
-              {error}
-            </div>
-          )}
-        </LiveRegion>
+        <InlineError>{error}</InlineError>
 
         {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
         <LiveRegion tone="polite">
           {result && (
-            <div className="rounded-md border border-accent/30 bg-accent-soft p-3 text-sm text-fg">
+            <NoticeBox tone="safe">
               {t("settings.offloadCleanupDone", { count: result.cleanedCount, size: formatBytes(result.cleanedBytes) })}
               {result.uploadedCount > 0 && ` ${t("settings.offloadCleanupUploaded", { count: result.uploadedCount })}`}
               {result.skippedCount > 0 && ` ${t("settings.offloadCleanupSkipped", { count: result.skippedCount })}`}
               {result.unverifiedCount > 0 && ` ${t("settings.offloadCleanupUnverified", { count: result.unverifiedCount })}`}
-            </div>
+            </NoticeBox>
           )}
         </LiveRegion>
       </div>

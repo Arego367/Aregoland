@@ -1282,7 +1282,7 @@
     "notifChatPreviewNone": "Vain ”Uusi viesti”",
     "notifChatPreviewSender": "Vain nimi",
     "notifChatPreviewFull": "Nimi ja viesti",
-    "notifContentForensicHint": "Huomio: heti kun nimi tai sisältö näkyy ilmoituksessa, puhelin tallentaa sen ilmoitushistoriaansa. Laitteen teknisessä tutkimuksessa ne voidaan lukea sieltä myöhemmin — myös sen jälkeen, kun sovellus on poistettu tai viesti on kadonnut itsestään.",
+    "notifContentForensicHint": "Heti kun nimi tai sisältö näkyy ilmoituksessa, puhelin tallentaa sen ilmoitushistoriaansa. Laitteen teknisessä tutkimuksessa ne voidaan lukea sieltä myöhemmin — myös sen jälkeen, kun sovellus on poistettu tai viesti on kadonnut itsestään.",
     "notifContentConfirmTitle": "Näytetäänkö ilmoituksessa enemmän?",
     "notifContentConfirmBody": "Jos otat tämän päälle, nimi tai sisältö näkyy suoraan ilmoituksessa — myös lukitusnäytöllä. Puhelin muistaa tämän ilmoitushistoriassaan; laitteen teknisessä tutkimuksessa se on myöhemmin luettavissa, vaikka sovellus olisi poistettu tai viesti kadonnut itsestään.",
     "notifContentConfirmOk": "Kytke päälle",

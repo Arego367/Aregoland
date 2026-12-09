@@ -1402,7 +1402,7 @@
     "notifChatPreviewNone": "Doar « Mesaj nou »",
     "notifChatPreviewSender": "Doar numele",
     "notifChatPreviewFull": "Nume și mesaj",
-    "notifContentForensicHint": "Atenție: de îndată ce numele sau conținutul apar într-o notificare, telefonul le stochează în istoricul său de notificări. La o investigație tehnică a dispozitivului, ele pot fi citite acolo mai târziu — chiar și după ce aplicația a fost ștearsă sau mesajul s-a șters de la sine.",
+    "notifContentForensicHint": "De îndată ce numele sau conținutul apar într-o notificare, telefonul le stochează în istoricul său de notificări. La o investigație tehnică a dispozitivului, ele pot fi citite acolo mai târziu — chiar și după ce aplicația a fost ștearsă sau mesajul s-a șters de la sine.",
     "notifContentConfirmTitle": "Afișezi mai mult în notificare?",
     "notifContentConfirmBody": "Dacă activezi asta, numele, respectiv conținutul, apare direct în notificare — și pe ecranul de blocare. Telefonul reține asta în istoricul său de notificări; la o investigație tehnică a dispozitivului este citibil mai târziu, chiar dacă aplicația a fost ștearsă sau mesajul a dispărut de la sine.",
     "notifContentConfirmOk": "Activează",

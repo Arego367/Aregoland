@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { BellRing, ShieldAlert, PhoneCall, CheckCircle2, BatteryWarning } from "lucide-react";
 import { isChildAccount } from "@/app/lib/child-lock";
 import {
   hasTauriAndroidShell,
@@ -352,10 +351,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
               denn er kann nichts tun. Bei „noch nicht gefragt" steht der Knopf
               dabei, der genau das nachholt. */}
           {deadText && (
-            <NoticeBox
-              tone={deadReason === "no-wake-channel" ? "warning" : "danger"}
-              icon={<BellRing size={16} aria-hidden="true" />}
-            >
+            <NoticeBox tone="warning">
               <div className="space-y-2">
                 <p className="font-semibold">
                   {deadReason === "no-wake-channel"
@@ -412,7 +408,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 Nutzer direkt auf die System-Sonderseite schicken. */}
             {masterOn && notif.calls && fsiMissing && (
               <div className="p-3">
-                <NoticeBox tone="warning" icon={<PhoneCall size={16} aria-hidden="true" />}>
+                <NoticeBox tone="warning">
                   <div className="space-y-2">
                     <p>{t("settings.notifCallFullScreenHint")}</p>
                     <Button
@@ -432,7 +428,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 die Zustellung selbst, nicht um Meldungen. */}
             {batteryUnrestricted === false && (
               <div className="p-3">
-                <NoticeBox tone="warning" icon={<BatteryWarning size={16} aria-hidden="true" />}>
+                <NoticeBox tone="warning">
                   <div className="space-y-2">
                     <p>{t("settings.notifBatteryHint")}</p>
                     <Button
@@ -450,7 +446,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 keine Warnung — NoticeBox kennt (0.1) nur info/accent/warning/danger. */}
             {batteryUnrestricted === true && (
               <div className="p-3">
-                <NoticeBox tone="info" icon={<CheckCircle2 size={16} aria-hidden="true" />}>
+                <NoticeBox tone="safe">
                   {t("settings.notifBatteryDone")}
                 </NoticeBox>
               </div>
@@ -569,7 +565,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                   value={content.chat_preview}
                   onChange={chooseChatPreview}
                 />
-                <NoticeBox tone="warning" icon={<ShieldAlert size={16} aria-hidden="true" />}>
+                <NoticeBox tone="danger">
                   {t("settings.notifContentForensicHint")}
                 </NoticeBox>
               </div>

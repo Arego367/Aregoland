@@ -1281,7 +1281,7 @@
     "notifChatPreviewNone": "Bara «Nytt meddelande»",
     "notifChatPreviewSender": "Bara namn",
     "notifChatPreviewFull": "Namn och meddelande",
-    "notifContentForensicHint": "Obs: Så snart namn eller innehåll visas i en avisering sparar telefonen dem i sin aviseringshistorik. Vid en teknisk undersökning av enheten kan de senare läsas ut därifrån — även efter att appen har tagits bort eller meddelandet självraderats.",
+    "notifContentForensicHint": "Så snart namn eller innehåll visas i en avisering sparar telefonen dem i sin aviseringshistorik. Vid en teknisk undersökning av enheten kan de senare läsas ut därifrån — även efter att appen har tagits bort eller meddelandet självraderats.",
     "notifContentConfirmTitle": "Visa mer i aviseringen?",
     "notifContentConfirmBody": "Om du slår på det visas namnet respektive innehållet direkt i aviseringen — även på låsskärmen. Telefonen sparar det i sin aviseringshistorik; vid en teknisk undersökning av enheten går det senare att läsa ut, även om appen har tagits bort eller meddelandet har försvunnit av sig själv.",
     "notifContentConfirmOk": "Slå på",

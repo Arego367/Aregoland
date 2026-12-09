@@ -1,13 +1,13 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Sun, Moon, SunMoon, Check, RotateCcw, ImageIcon, Trash2, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle } from "lucide-react";
+import { Sun, Moon, SunMoon, Check, RotateCcw, ImageIcon, Trash2, Plus, Share2, Camera, Copy, X, XCircle } from "lucide-react";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
 import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import ColorPicker, { type ColorPickerOption } from "../ColorPicker";
 import EventColorField from "../EventColorField";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { APPEARANCE_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
-import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
 import RadioCardGroup from "../RadioCardGroup";
 import ChoicePills from "../ChoicePills";
@@ -287,13 +287,7 @@ function ThemeShareSection({
                 <ScannedElsewhereNotice result={scannedOther ?? null} onRetry={rescan} />
 
                 {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-                <LiveRegion tone="assertive">
-                  {(error || cameraError) && (
-                    <NoticeBox tone="danger" icon={<AlertCircle size={14} aria-hidden="true" />}>
-                      {error || cameraError}
-                    </NoticeBox>
-                  )}
-                </LiveRegion>
+                <InlineError>{(error || cameraError) ? error || cameraError : null}</InlineError>
               </div>
             )}
           </div>

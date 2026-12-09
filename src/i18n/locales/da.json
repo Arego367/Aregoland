@@ -1281,7 +1281,7 @@
     "notifChatPreviewNone": "Kun «Ny besked»",
     "notifChatPreviewSender": "Kun navn",
     "notifChatPreviewFull": "Navn og besked",
-    "notifContentForensicHint": "Bemærk: Så snart navn eller indhold vises i en notifikation, gemmer telefonen dem i sin notifikations-historik. Ved en teknisk undersøgelse af enheden kan de senere aflæses der — også efter appen er blevet slettet, eller beskeden er slettet af sig selv.",
+    "notifContentForensicHint": "Så snart navn eller indhold vises i en notifikation, gemmer telefonen dem i sin notifikations-historik. Ved en teknisk undersøgelse af enheden kan de senere aflæses der — også efter appen er blevet slettet, eller beskeden er slettet af sig selv.",
     "notifContentConfirmTitle": "Vise mere i notifikationen?",
     "notifContentConfirmBody": "Hvis du slår dette til, vises navnet hhv. indholdet direkte i notifikationen — også på låseskærmen. Telefonen husker det i sin notifikations-historik; ved en teknisk undersøgelse af enheden kan det senere aflæses, selv hvis appen er slettet, eller beskeden er forsvundet af sig selv.",
     "notifContentConfirmOk": "Slå til",

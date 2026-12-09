@@ -1,21 +1,10 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { useState, useEffect, useCallback } from "react";
-import {
-  Smartphone,
-  AlertCircle,
-  Lock,
-  KeyRound,
-  Eye,
-  EyeOff,
-  ShieldCheck,
-  Download,
-  Trash2,
-  RefreshCw,
-} from "lucide-react";
+import { Lock, KeyRound, Eye, EyeOff, ShieldCheck, Download, Trash2, RefreshCw } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
-import LiveRegion from "../LiveRegion";
+import InlineError from "../InlineError";
 import GuardianLockNotice from "../GuardianLockNotice";
 import HelpLink from "../HelpLink";
 import DurationInput from "../DurationInput";
@@ -110,21 +99,16 @@ import { formatBytes } from "@/app/lib/storage-limit";
  * entsperren (PIN/Biometrie); die Verbindungs-Sperren sind rein
  * zustandsabhängig und heben sich von selbst (`SecurityGateScreen`).
  */
-const KEY_NOTICE: Record<DeviceKeyProtection, { tone: "accent" | "warning" | "info"; text: string }> = {
-  "chip-unlock": { tone: "accent", text: "settings.securityKeyChipUnlock" },
-  "chip-locked": { tone: "accent", text: "settings.securityKeyChipLocked" },
-  chip: { tone: "accent", text: "settings.securityKeyChip" },
+const KEY_NOTICE: Record<DeviceKeyProtection, { tone: "warning" | "info"; text: string }> = {
+  "chip-unlock": { tone: "info", text: "settings.securityKeyChipUnlock" },
+  "chip-locked": { tone: "info", text: "settings.securityKeyChipLocked" },
+  chip: { tone: "info", text: "settings.securityKeyChip" },
   "keystore-unconfirmed": { tone: "warning", text: "settings.securityKeyUnconfirmed" },
   passkey: { tone: "info", text: "settings.securityKeyPasskey" },
   "software-android": { tone: "warning", text: "settings.securityKeySoftwareAndroid" },
   software: { tone: "warning", text: "settings.securityKeySoftware" },
 };
 
-const KEY_NOTICE_ICON = {
-  accent: <Smartphone size={16} aria-hidden="true" />,
-  warning: <AlertCircle size={16} aria-hidden="true" />,
-  info: <KeyRound size={16} aria-hidden="true" />,
-};
 
 interface SecuritySettingsTabProps {
   t: (key: string, opts?: Record<string, unknown>) => string;
@@ -397,7 +381,6 @@ export default function SecuritySettingsTab({
           {keyProtection && (
             <NoticeBox
               tone={KEY_NOTICE[keyProtection].tone}
-              icon={KEY_NOTICE_ICON[KEY_NOTICE[keyProtection].tone]}
             >
               {t(KEY_NOTICE[keyProtection].text)}
             </NoticeBox>
@@ -454,7 +437,7 @@ export default function SecuritySettingsTab({
                   onChange={toggleLastContactEudi}
                 />
                 {settings.lastContactEudiEnabled && (
-                  <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                  <NoticeBox tone="warning">
                     {t('settings.securityLockLastContactEudiActive')}
                   </NoticeBox>
                 )}
@@ -504,7 +487,7 @@ export default function SecuritySettingsTab({
             ) : (
               <div>
                 <div className="p-3 pb-0">
-                  <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                  <NoticeBox tone="accent">
                     {t('settings.unlockSecretMissingNotice')}
                   </NoticeBox>
                 </div>
@@ -560,22 +543,16 @@ export default function SecuritySettingsTab({
               />
 
               {listBusy && (
-                <NoticeBox tone="info" icon={<Download size={16} aria-hidden="true" />}>
+                <NoticeBox tone="info">
                   {listProgress ?? t('settings.linkSafetyLoadingStart')}
                 </NoticeBox>
               )}
 
               {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach dem Laden der Liste — sonst stumm. */}
-              <LiveRegion tone="assertive">
-                {!listBusy && listError && (
-                  <NoticeBox tone="danger" icon={<AlertCircle size={16} aria-hidden="true" />}>
-                    {listError}
-                  </NoticeBox>
-                )}
-              </LiveRegion>
+              <InlineError>{!listBusy && listError ? listError : null}</InlineError>
 
               {!listStatus.loaded && linkSafety && !listBusy && (
-                <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                <NoticeBox tone="warning">
                   {t('settings.linkSafetyMissing')}
                 </NoticeBox>
               )}
@@ -583,7 +560,7 @@ export default function SecuritySettingsTab({
               {/* 866c: Ist der Bestand älter als eine Woche, wird gefragt — nie
                   erzwungen. Mit der alten Liste wird ganz normal weitergeprüft. */}
               {listStatus.loaded && !listBusy && listStale && (
-                <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                <NoticeBox tone="warning">
                   {t('settings.linkSafetyStale', { count: listAgeDays ?? 0 })}
                 </NoticeBox>
               )}
@@ -690,7 +667,7 @@ export default function SecuritySettingsTab({
             : t('settings.unlockSecretSetupBody')}
         </DialogDescription>
 
-        <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+        <NoticeBox tone="danger">
           {t('settings.unlockSecretSetupNotice')}
         </NoticeBox>
 

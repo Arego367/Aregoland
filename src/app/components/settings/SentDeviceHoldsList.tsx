@@ -14,7 +14,6 @@
  *  * gekoppelt → der Eintrag verschwindet.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Smartphone } from "lucide-react";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
 import {
@@ -97,7 +96,6 @@ export default function SentDeviceHoldsList({
           <NoticeBox
             key={id}
             tone={s === "approved" || s === "free" ? "accent" : s === "none" ? "warning" : "info"}
-            icon={<Smartphone size={18} aria-hidden="true" />}
           >
             <div className="space-y-2">
               <p>{text}</p>

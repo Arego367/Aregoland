@@ -41,7 +41,6 @@ import { loadSpaces } from "@/app/lib/spaces-domain";
 import { getActiveProfileId, listProfiles } from "@/app/lib/profiles";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
-import { Check } from "lucide-react";
 import { Users, Trash2, HardDrive, Loader2 } from "lucide-react";
 import { deleteOwnProfileData } from "@/app/lib/own-profile-sync";
 import { deleteAccountOnServer, wipeLocalCacheKeepIdentity, type DeleteAccountResult } from "@/app/auth/account-deletion";
@@ -97,7 +96,7 @@ export default function DataDeletionSection({ t, onResetAccount }: Props) {
         <LiveRegion tone="polite">
           {profilGeloescht && (
             <div className="p-3">
-              <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+              <NoticeBox tone="safe">
                 <p>{t('settings.profileDeleted')}</p>
               </NoticeBox>
             </div>
@@ -234,7 +233,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
         onConfirm={() => setStep('rescue')}
       >
         {istGruender && (
-          <NoticeBox tone="warning">
+          <NoticeBox tone="danger">
             {t('settings.resetConfirmTransferWarn')}
           </NoticeBox>
         )}
@@ -351,7 +350,7 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
         onConfirm={() => setStep('rescue')}
       >
         {otherProfiles > 0 && (
-          <NoticeBox tone="warning">
+          <NoticeBox tone="danger">
             {t('settings.localDeleteOtherProfilesRescue', { count: otherProfiles })}
           </NoticeBox>
         )}

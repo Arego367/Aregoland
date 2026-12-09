@@ -1281,7 +1281,7 @@
     "notifChatPreviewNone": "Samo «Novo sporočilo»",
     "notifChatPreviewSender": "Samo ime",
     "notifChatPreviewFull": "Ime in sporočilo",
-    "notifContentForensicHint": "Pozor: takoj ko se ime ali vsebina prikažeta v obvestilu, ju telefon shrani v svojo zgodovino obvestil. Pri tehničnem pregledu naprave ju je mogoče pozneje prebrati — tudi potem, ko je bila aplikacija izbrisana ali se je sporočilo samo izbrisalo.",
+    "notifContentForensicHint": "Takoj ko se ime ali vsebina prikažeta v obvestilu, ju telefon shrani v svojo zgodovino obvestil. Pri tehničnem pregledu naprave ju je mogoče pozneje prebrati — tudi potem, ko je bila aplikacija izbrisana ali se je sporočilo samo izbrisalo.",
     "notifContentConfirmTitle": "Prikazati več v obvestilu?",
     "notifContentConfirmBody": "Če to vklopiš, se ime oz. vsebina prikažeta neposredno v obvestilu — tudi na zaklenjenem zaslonu. Telefon si to zapomni v svoji zgodovini obvestil; pri tehničnem pregledu naprave je pozneje mogoče prebrati, tudi če je bila aplikacija izbrisana ali je sporočilo samo izginilo.",
     "notifContentConfirmOk": "Vklopi",

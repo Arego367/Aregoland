@@ -22,7 +22,7 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { Check, Loader2, Server } from "lucide-react";
+import { Loader2, Server } from "lucide-react";
 import {
   redeemNestPairCodeChecked,
   sendNestPairAnchor,
@@ -48,6 +48,7 @@ import {
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
@@ -259,16 +260,14 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
       </div>
 
       {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-      <LiveRegion tone="assertive">
-        {error && <NoticeBox tone="danger" className="text-sm"><p>{error}</p></NoticeBox>}
-      </LiveRegion>
+      <InlineError>{error}</InlineError>
 
       {/* Ansage-Bereich steht vorher schon da (0.1.64): Warten, Unbestätigt und
           Verbunden springen um, während der Mensch schon hier ist — als Zweige
           im Ternary kamen sie samt Rolle herein und blieben stumm. */}
       <LiveRegion tone="polite">
         {state === 'sent' && (
-          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+          <NoticeBox tone="safe">
             <p>{t('settings.nestAddSent')}</p>
           </NoticeBox>
         )}

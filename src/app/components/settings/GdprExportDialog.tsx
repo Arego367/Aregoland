@@ -11,12 +11,12 @@
  */
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Loader2, AlertTriangle, Fingerprint } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { CenteredDialog, DialogTitle, type Layer } from "../ui/AppDialog";
 import Button from "../Button";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
-import LiveRegion from "../LiveRegion";
+import InlineError from "../InlineError";
 import type { UserIdentity } from "@/app/auth/identity";
 import { ACTIVE_PART, analyzeGdprMedia, downloadGdprArchive, type GdprMediaAnalysis, type GdprOtherChoice } from "@/app/lib/gdpr-export";
 
@@ -126,18 +126,12 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
 
       {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt erst nach
           der Analyse bzw. dem Export — sonst bliebe er beim Erscheinen stumm. */}
-      <LiveRegion tone="assertive">
-        {phase === "error" && (
-          <NoticeBox tone="danger" icon={<AlertTriangle size={14} aria-hidden="true" />}>
-            {t("settings.gdprExportError")}
-          </NoticeBox>
-        )}
-      </LiveRegion>
+      <InlineError>{phase === "error" ? t("settings.gdprExportError") : null}</InlineError>
 
       {analysis != null && (phase === "ready" || phase === "building") && (
         <div className="space-y-3">
           {analysis.mediaUnavailable ? (
-            <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+            <NoticeBox tone="warning">
               {t("settings.gdprExportMediaUnavailable")}
             </NoticeBox>
           ) : (
@@ -186,7 +180,7 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
                 <p className="text-sm text-fg-muted">{t("settings.gdprExportNoMedia")}</p>
               )}
               {analysis.missing > 0 && (
-                <NoticeBox tone="info" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+                <NoticeBox tone="info">
                   {t("settings.gdprExportMissing", { count: analysis.missing })}
                 </NoticeBox>
               )}
@@ -195,7 +189,7 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
           {/* Steht außerhalb der Medien-Weiche: die Abfrage kommt auch, wenn
               der Medien-Speicher nicht lesbar ist. */}
           {asksForFingerprint && (
-            <NoticeBox tone="info" icon={<Fingerprint size={14} aria-hidden="true" />}>
+            <NoticeBox tone="info">
               {t("settings.gdprExportOnePrompt")}
             </NoticeBox>
           )}

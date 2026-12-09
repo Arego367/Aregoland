@@ -1282,7 +1282,7 @@
     "notifChatPreviewNone": "Csak „Új üzenet”",
     "notifChatPreviewSender": "Csak a név",
     "notifChatPreviewFull": "Név és üzenet",
-    "notifContentForensicHint": "Figyelem: amint név vagy tartalom jelenik meg egy értesítésben, a telefon elmenti azt az értesítési előzményeibe. Az eszköz technikai vizsgálatakor ezek később kiolvashatók onnan — akkor is, ha az alkalmazást már törölték, vagy az üzenet magától eltűnt.",
+    "notifContentForensicHint": "Amint név vagy tartalom jelenik meg egy értesítésben, a telefon elmenti azt az értesítési előzményeibe. Az eszköz technikai vizsgálatakor ezek később kiolvashatók onnan — akkor is, ha az alkalmazást már törölték, vagy az üzenet magától eltűnt.",
     "notifContentConfirmTitle": "Többet mutasson az értesítés?",
     "notifContentConfirmBody": "Ha ezt bekapcsolod, a név, illetve a tartalom közvetlenül az értesítésben jelenik meg — a zárolt képernyőn is. A telefon ezt megjegyzi az értesítési előzményeiben; az eszköz technikai vizsgálatakor később kiolvasható, még akkor is, ha az alkalmazást törölték, vagy az üzenet magától eltűnt.",
     "notifContentConfirmOk": "Bekapcsolás",

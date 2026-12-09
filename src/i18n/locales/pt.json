@@ -1282,7 +1282,7 @@
     "notifChatPreviewNone": "Apenas «Nova mensagem»",
     "notifChatPreviewSender": "Apenas o nome",
     "notifChatPreviewFull": "Nome e mensagem",
-    "notifContentForensicHint": "Atenção: assim que o nome ou o conteúdo aparecem numa notificação, o telemóvel guarda-os no seu histórico de notificações. Numa análise técnica do dispositivo podem ser lidos aí mais tarde — mesmo depois de a app ter sido eliminada ou de a mensagem se ter apagado sozinha.",
+    "notifContentForensicHint": "Assim que o nome ou o conteúdo aparecem numa notificação, o telemóvel guarda-os no seu histórico de notificações. Numa análise técnica do dispositivo podem ser lidos aí mais tarde — mesmo depois de a app ter sido eliminada ou de a mensagem se ter apagado sozinha.",
     "notifContentConfirmTitle": "Mostrar mais na notificação?",
     "notifContentConfirmBody": "Se ligares isto, o nome ou o conteúdo aparecem diretamente na notificação — também no ecrã de bloqueio. O telemóvel guarda-o no seu histórico de notificações; numa análise técnica do dispositivo pode ser lido mais tarde, mesmo que a app tenha sido eliminada ou a mensagem tenha desaparecido sozinha.",
     "notifContentConfirmOk": "Ligar",

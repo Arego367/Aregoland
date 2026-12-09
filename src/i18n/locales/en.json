@@ -1332,7 +1332,7 @@
     "notifChatPreviewNone": "Only „New message“",
     "notifChatPreviewSender": "Name only",
     "notifChatPreviewFull": "Name and message",
-    "notifContentForensicHint": "Careful: as soon as a name or content appears in a notification, the phone stores it in its notification history. In a technical examination of the device it can be read out from there later — even after the app has been deleted or the message has deleted itself.",
+    "notifContentForensicHint": "As soon as a name or content appears in a notification, the phone stores it in its notification history. In a technical examination of the device it can be read out from there later — even after the app has been deleted or the message has deleted itself.",
     "notifContentConfirmTitle": "Show more in the notification?",
     "notifContentConfirmBody": "If you turn this on, the name or content appears right in the notification — including on the lock screen. The phone remembers this in its notification history; in a technical examination of the device it can be read out later, even if the app has been deleted or the message has disappeared on its own.",
     "notifContentConfirmOk": "Turn on",

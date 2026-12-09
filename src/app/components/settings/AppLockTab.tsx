@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { AlertCircle } from "lucide-react";
 import { CenteredDialog, DialogTitle, DialogDescription } from "@/app/components/ui/AppDialog";
 import InlineError from "../InlineError";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -186,12 +185,12 @@ export function AppLockSettingsSections() {
             disabled={bioBusy || (!bioOn && (!webAuthnSupported || !platformAvail))}
           />
           {!webAuthnSupported && (
-            <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
+            <NoticeBox tone="info">
               {t("appLock.settingsBioNoWebAuthn")}
             </NoticeBox>
           )}
           {webAuthnSupported && !platformAvail && (
-            <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
+            <NoticeBox tone="info">
               {t("appLock.settingsBioNoPlatform")}
             </NoticeBox>
           )}
@@ -210,7 +209,7 @@ export function AppLockSettingsSections() {
         {/* Automatische Sperre (574d Schalter 3) — greift nur mit einem Faktor. */}
         <div className="p-3 space-y-3">
           {!lockConfigured && (
-            <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
+            <NoticeBox tone="accent">
               {t("appLock.settingsAutoNeedsFactor")}
             </NoticeBox>
           )}

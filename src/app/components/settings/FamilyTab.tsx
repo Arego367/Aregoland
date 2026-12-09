@@ -2,7 +2,7 @@ import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
-import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Hourglass, Users, UserCog, Calendar } from "lucide-react";
+import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Hourglass, Users, UserCog, Calendar } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
@@ -2370,7 +2370,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   Nicht bloß ausblenden: der Server weist die Änderung ohnehin ab
                   (child_self_verified) — eine versteckte Regel ist keine Regel (863). */}
               {isSelfDetermined && (
-                <NoticeBox tone="info" icon={<ShieldCheck size={18} aria-hidden="true" />}>
+                <NoticeBox tone="info">
                   {t('settings.childProfileSelfDeterminedNotice', { name: childDisplayName, level: childFsk })}
                 </NoticeBox>
               )}
@@ -2540,7 +2540,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               </LiveRegion>
 
               {!isSelfDetermined && (
-                <NoticeBox tone="accent" icon={<Bell size={18} aria-hidden="true" />}>
+                <NoticeBox tone="info">
                   {t('settings.childActionInfo')}
                 </NoticeBox>
               )}
@@ -2566,7 +2566,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   freigeben, Kalender-Ebenen). Sichtbar bleiben die Geräte-Karte
                   (Anzeige) und „Verknüpfung lösen" — die darf jede Seite jederzeit. */}
               {isSelfDetermined && (
-                <NoticeBox tone="info" icon={<ShieldCheck size={18} aria-hidden="true" />}>
+                <NoticeBox tone="info">
                   <p className="font-medium">{t('settings.childSettingsSelfDeterminedTitle', { level: childFsk })}</p>
                   <p>{t('settings.childSettingsSelfDeterminedRewardDesc', { name: childDisplayName })}</p>
                 </NoticeBox>
@@ -2834,28 +2834,18 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         die Quittung, dass es beim Kind angekommen IST. */}
                     <LiveRegion tone="polite">
                       {releaseDone && (
-                        <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                        <NoticeBox tone="safe">
                           {t('settings.childReleaseDone', { contact: releaseDone, name: childDisplayName })}
                         </NoticeBox>
                       )}
                       {heldRevokes.map(({ contactId, failed, name: nm }) => (
-                        <NoticeBox key={`held-${contactId}`} tone={failed ? 'warning' : 'info'} icon={failed ? <AlertTriangle size={16} aria-hidden="true" /> : <Hourglass size={16} aria-hidden="true" />}>
+                        <NoticeBox key={`held-${contactId}`} tone="info">
                           {t(failed ? 'settings.childRevokeHeldFailed' : 'settings.childRevokeHeld', { contact: nm, name: childDisplayName })}
                         </NoticeBox>
                       ))}
                     </LiveRegion>
-                    <LiveRegion tone="assertive">
-                      {releaseFailed && (
-                        <NoticeBox tone="danger" icon={<AlertTriangle size={16} aria-hidden="true" />}>
-                          {t('settings.childReleaseFailed')}
-                        </NoticeBox>
-                      )}
-                      {releasePartial && (
-                        <NoticeBox tone="danger" icon={<AlertTriangle size={16} aria-hidden="true" />}>
-                          {t('settings.childReleasePartial', { contact: releasePartial.contact, name: childDisplayName, ok: releasePartial.ok, total: releasePartial.total })}
-                        </NoticeBox>
-                      )}
-                    </LiveRegion>
+                    <InlineError>{releaseFailed ? t('settings.childReleaseFailed') : null}</InlineError>
+                    <InlineError>{releasePartial ? t('settings.childReleasePartial', { contact: releasePartial.contact, name: childDisplayName, ok: releasePartial.ok, total: releasePartial.total }) : null}</InlineError>
                     {/* 2822y: Freigeben braucht ein bestätigtes Gerät (Zurückziehen nicht). */}
                     {releaseRows.length > 0 && <FreigabeGesperrt trusted={trusted} t={t} />}
                     {releaseRows.length === 0 ? (
@@ -2956,7 +2946,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 </div>
               </CollapsibleSection>
 
-              <NoticeBox tone="warning" icon={<ShieldCheck size={18} aria-hidden="true" />}>
+              <NoticeBox tone="info">
                 <p className="font-medium">{t('settings.childProtectionTitle')}</p>
                 <p>{t('settings.childProtectionDesc')}</p>
               </NoticeBox>
@@ -3169,7 +3159,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       mit der Server-Antwort und löst „lädt" ab — sonst bliebe es stumm. */}
                   <LiveRegion tone="polite">
                     {coGuardians !== undefined && coGuardians.length === 0 && (
-                      <NoticeBox tone="info" icon={<Check size={16} aria-hidden="true" />}>
+                      <NoticeBox tone="info">
                         {t('settings.coGuardianNone')}
                       </NoticeBox>
                     )}
@@ -3198,7 +3188,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           Gerät über seine eigene Stufe glaubt, ist eine Vermutung;
                           die Antwort gibt der Server und steht dann unter dem Knopf. */}
                       {childFsk >= 12 && (
-                        <NoticeBox tone="info" icon={<Shield size={16} aria-hidden="true" />}>
+                        <NoticeBox tone="info">
                           {t('settings.coGuardianSelfDeterminedHint', { name: childDisplayName })}
                         </NoticeBox>
                       )}
@@ -3206,7 +3196,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           steht, und wer den Platz freigeben kann (**P14**). Ab 12
                           sagt das der Hinweis darüber schon für alle Plätze. */}
                       {childFsk < 12 && coGuardians.filter(o => coGuardiansSenior.includes(o)).map((other) => (
-                        <NoticeBox key={`senior-${other}`} tone="info" icon={<Shield size={16} aria-hidden="true" />}>
+                        <NoticeBox key={`senior-${other}`} tone="info">
                           {t('settings.coGuardianSeniorHint', { other: resolveContactAlId(other) ?? other, name: childDisplayName })}
                         </NoticeBox>
                       ))}
@@ -3314,7 +3304,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   Daten" (gdpr-export.ts zieht ihn mit). Der Verlauf bleibt hier
                   sichtbar — lesen darf der Verwalter, herunterladen nicht mehr. */}
               {isSelfDetermined ? (
-                <NoticeBox tone="info" icon={<Download size={18} aria-hidden="true" />}>
+                <NoticeBox tone="info">
                   {t('settings.childExportSelfDeterminedNotice', { name: childDisplayName })}
                 </NoticeBox>
               ) : (
@@ -3526,7 +3516,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               Wahrheit rückt der andere auf Platz 1 nach und das Kind bleibt allein
               bei ihm. */}
           {!!coGuardians?.length && (
-            <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+            <NoticeBox tone="warning">
               {t('settings.childUnlinkConfirmCoGuardian', {
                 other: resolveContactAlId(coGuardians[0]) ?? coGuardians[0],
                 name: childDisplayName,
@@ -3651,7 +3641,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                       </div>
                     </div>
-                    <NoticeBox tone="info" icon={<Shield size={16} aria-hidden="true" />}>
+                    <NoticeBox tone="info">
                       {t('settings.childLinkRequestHint')}
                     </NoticeBox>
                     <div className="flex gap-2">
@@ -3722,7 +3712,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                         </div>
                       </div>
-                      <NoticeBox tone="warning" icon={<Shield size={16} aria-hidden="true" />}>
+                      <NoticeBox tone="warning">
                         {t('settings.childLinkConsentHint', { name })}
                       </NoticeBox>
                       <div className="flex gap-2">
@@ -3856,7 +3846,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         <AnswerMark childId={req.childId} deliveryKey={contactDeliveryKey(req.fromDeviceId)} />
                       ) : childSelfDetermined ? (
                         <>
-                          <NoticeBox tone="info" icon={<ShieldCheck size={16} aria-hidden="true" />}>
+                          <NoticeBox tone="info">
                             {t('settings.parentInboxSelfDetermined', { name: childName })}
                           </NoticeBox>
                           <Button variant="secondary" size="sm" block onClick={() => handleRejectRequest(req)}>
@@ -4416,7 +4406,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   rückt die Anleitung, die vorher klein und grau unter dem Code
                   stand: was der Verwalter hier braucht, ist nicht die Stufe,
                   sondern was sein Kind jetzt tun soll. */}
-              <NoticeBox tone="accent" icon={<QrCode size={16} aria-hidden="true" />}>
+              <NoticeBox tone="accent">
                 {t('settings.addChildScanInstruction')}
               </NoticeBox>
               {/* 1589: Eine eingetroffene Bitte steht AUCH hier — dort, wo der
@@ -4430,7 +4420,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   der Verwalter hier wartet — sonst bliebe sie beim Erscheinen stumm. */}
               <LiveRegion tone="polite">
                 {childLinkRequests.length > 0 && (
-                  <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                  <NoticeBox tone="accent">
                     <div className="space-y-2">
                       <p>{t('settings.addChildRequestArrived', { count: childLinkRequests.length })}</p>
                       <Button variant="secondary" size="sm" onClick={() => { setShowAddChild(false); setChildLinkCode(null); setChildLinkCodeUnstored(false); }}>
@@ -4450,7 +4440,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach „Neuer Code" — sonst stumm. */}
               <LiveRegion tone="assertive">
                 {childLinkCodeUnstored && (
-                  <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+                  <NoticeBox tone="warning">
                     <div className="space-y-2">
                       <p>{t('settings.addChildCodeNotStored')}</p>
                       <Button variant="secondary" size="sm" onClick={handleGenerateQR}>
@@ -4590,7 +4580,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                        beiden Sätze zutrifft, hängt an der eigenen Stufe; die Stufe
                        selbst steht nicht im Text (FSK-Katalog Regel 1). */
                     <div className="space-y-2 py-1">
-                      <NoticeBox tone="accent" icon={<Baby size={16} aria-hidden="true" />}>
+                      <NoticeBox tone="warning">
                         {guardianName(parentConfirm.parentId, [])
                           ? t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDetermined' : 'qrScreen.childLinkConfirm', { name: guardianName(parentConfirm.parentId, []) })
                           : t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDeterminedNoName' : 'qrScreen.childLinkConfirmNoName')}

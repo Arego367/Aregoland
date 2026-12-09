@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
-import { Shield, ShieldCheck, Check, KeyRound } from "lucide-react";
+import { Shield, ShieldCheck, KeyRound } from "lucide-react";
 import { loadFsk, isGuardianFskLocked, loadProvenAge } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash, generateEudiHashCandidate, getVerwalter } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
@@ -207,7 +207,7 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
             {currentEudiHash ? (
               <>
                 <div className="p-3">
-                  <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                  <NoticeBox tone="safe">
                     <p className="font-medium">{t('settings.fskEudiHashActive')}</p>
                   </NoticeBox>
                 </div>

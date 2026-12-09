@@ -40,8 +40,7 @@ import { distributeFolderKey } from "@/app/lib/space-cloud-folder-key-sync";
 import { loadLatestFolderKey } from "@/app/lib/space-cloud-folder-key-cache";
 import { generateFolderKey } from "@/app/lib/space-cloud-folder-key";
 import ActionRow from "../ActionRow";
-import NoticeBox from "../NoticeBox";
-import LiveRegion from "../LiveRegion";
+import InlineError from "../InlineError";
 
 interface EligibleFolder {
   id: string;
@@ -218,9 +217,7 @@ export default function SpaceAttachmentStorageSection({
       ) : null}
 
       {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-      <LiveRegion tone="assertive" className="p-3">
-        {error && <NoticeBox tone="danger">{error}</NoticeBox>}
-      </LiveRegion>
+      <InlineError className="px-3 pb-3">{error}</InlineError>
     </>
   );
 }

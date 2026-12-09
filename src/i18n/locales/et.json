@@ -1282,7 +1282,7 @@
     "notifChatPreviewNone": "Ainult „Uus sõnum\"",
     "notifChatPreviewSender": "Ainult nimi",
     "notifChatPreviewFull": "Nimi ja sõnum",
-    "notifContentForensicHint": "Tähelepanu: niipea kui nimi või sisu ilmub teavitusse, salvestab telefon selle oma teavituste ajalukku. Seadme tehnilisel uurimisel saab need sealt hiljem välja lugeda — isegi pärast seda, kui rakendus on kustutatud või sõnum on ise kadunud.",
+    "notifContentForensicHint": "Niipea kui nimi või sisu ilmub teavitusse, salvestab telefon selle oma teavituste ajalukku. Seadme tehnilisel uurimisel saab need sealt hiljem välja lugeda — isegi pärast seda, kui rakendus on kustutatud või sõnum on ise kadunud.",
     "notifContentConfirmTitle": "Kuvada teavituses rohkem?",
     "notifContentConfirmBody": "Kui lülitad selle sisse, ilmub nimi või sisu otse teavitusse — ka lukustuskuvale. Telefon jätab selle meelde oma teavituste ajalukku; seadme tehnilisel uurimisel on see hiljem loetav, isegi kui rakendus on kustutatud või sõnum on ise kadunud.",
     "notifContentConfirmOk": "Lülita sisse",

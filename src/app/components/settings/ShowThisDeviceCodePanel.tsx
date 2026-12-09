@@ -81,6 +81,7 @@ import QrCodeTile from "../QrCodeTile";
 import ReadoutField from "../ReadoutField";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
 import TextField from "../TextField";
 import { AnchorInbox, PAIR_CODE_LENGTH, PAIR_CODE_CHARSET_RE } from "@/app/lib/pairing-code-gate";
@@ -436,13 +437,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
   return (
     <div className="space-y-3">
         {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-        <LiveRegion tone="assertive">
-          {error && (
-            <NoticeBox tone="danger" className="text-sm">
-              <p>{error}</p>
-            </NoticeBox>
-          )}
-        </LiveRegion>
+        <InlineError>{error}</InlineError>
 
         {/* Ansage-Bereich steht vorher schon da (0.1.64): „wird übernommen" löst
             den Code-Zweig ab, als eigener Zweig kam es samt Rolle herein und blieb stumm. */}
@@ -467,7 +462,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
                   {t("settings.deviceRelinkSwitchIntro", { account: switchTarget ?? "" })}
                 </p>
               </div>
-              <NoticeBox tone="warning">
+              <NoticeBox tone="danger">
                 <p>{t("settings.deviceRelinkSwitchWarning")}</p>
               </NoticeBox>
             </div>
@@ -478,7 +473,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
           // P14: der Grund steht dort, wo es nicht ging — und der Weg zurück
           // gleich daneben, sonst ist das Panel eine Sackgasse.
           <div className="space-y-3">
-            <NoticeBox tone="warning" className="text-sm">
+            <NoticeBox tone="info" className="text-sm">
               <p>{t("settings.deviceRelinkHardwareHint")}</p>
             </NoticeBox>
             <Button variant="secondary" block onClick={onClose}>
@@ -539,7 +534,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
                 maxWidthClass="max-w-[260px]"
               />
             </div>
-            <NoticeBox tone="info">
+            <NoticeBox tone="accent">
               <p>{t("settings.deviceCodeWaiting")}</p>
             </NoticeBox>
             {/* Der Reparatur-Anlass steht dort, wo der Code steht — als zweiter

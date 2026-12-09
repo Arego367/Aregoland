@@ -1281,7 +1281,7 @@
     "notifChatPreviewNone": "Bare «Ny melding»",
     "notifChatPreviewSender": "Bare navn",
     "notifChatPreviewFull": "Navn og melding",
-    "notifContentForensicHint": "Obs: Så snart navn eller innhold vises i et varsel, lagrer telefonen det i varsel-historikken sin. Ved en teknisk undersøkelse av enheten kan det senere leses ut derfra — selv etter at appen er slettet eller meldingen har slettet seg selv.",
+    "notifContentForensicHint": "Så snart navn eller innhold vises i et varsel, lagrer telefonen det i varsel-historikken sin. Ved en teknisk undersøkelse av enheten kan det senere leses ut derfra — selv etter at appen er slettet eller meldingen har slettet seg selv.",
     "notifContentConfirmTitle": "Vise mer i varselet?",
     "notifContentConfirmBody": "Hvis du slår på dette, vises navnet eller innholdet direkte i varselet — også på låseskjermen. Telefonen husker dette i varsel-historikken sin; ved en teknisk undersøkelse av enheten kan det leses ut senere, selv om appen er slettet eller meldingen har forsvunnet av seg selv.",
     "notifContentConfirmOk": "Slå på",

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Wallet, ShieldCheck, Info } from "lucide-react";
+import { Wallet } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadProvenAge } from "@/app/auth/fsk";
 import {
@@ -96,7 +96,7 @@ export default function EudiWalletCard({ t }: EudiWalletCardProps) {
   return (
     <Group title={t("settings.eudiWalletTitle")}>
       <div className="p-3">
-        <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>
+        <NoticeBox tone="info">
           <p>{t("settings.eudiWalletSandboxNote")}</p>
         </NoticeBox>
       </div>
@@ -124,7 +124,7 @@ export default function EudiWalletCard({ t }: EudiWalletCardProps) {
         {/* The outcome lands in a region that stands there beforehand (0.1.64). */}
         <LiveRegion tone="polite">
           {phase.kind === "done" && (
-            <NoticeBox tone="accent" icon={<ShieldCheck size={16} aria-hidden="true" />}>
+            <NoticeBox tone="safe">
               <p className="font-medium">
                 {phase.raised
                   ? t("settings.eudiWalletDone", { level: phase.level, age: phase.age })

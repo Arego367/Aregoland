@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Activity, Share2, Trash2, Info, RefreshCw } from "lucide-react";
+import { Activity, Share2, Trash2, RefreshCw } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
@@ -109,7 +109,7 @@ export default function CallDiagnosticsSection({
       <div className="p-3 space-y-3">
         <p className="text-xs text-fg-muted">{t("settings.callDiagnostics.intro")}</p>
 
-        <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+        <NoticeBox tone="info">
           {t(DEVELOPMENT_PHASE ? "settings.callDiagnostics.privacyHintDevPhaseDaily" : "settings.callDiagnostics.privacyHint")}
         </NoticeBox>
 
@@ -126,7 +126,7 @@ export default function CallDiagnosticsSection({
         />
 
         {!enabled && (
-          <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+          <NoticeBox tone="info">
             {t("settings.callDiagnostics.offNotice")}
           </NoticeBox>
         )}

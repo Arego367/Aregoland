@@ -19,11 +19,7 @@
 import { useState, useEffect } from "react";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import i18n from "@/i18n/i18n";
-import {
-  Cloud, Check, Loader2, RefreshCcw, HardDrive, AlertTriangle, ShieldCheck,
-  Upload, Download, Users, Calendar, BookHeart, LayoutGrid, Globe, Euro, UserCog, Vault, Settings,
-  type LucideIcon,
-} from "lucide-react";
+import { Cloud, Check, Loader2, RefreshCcw, HardDrive, AlertTriangle, Upload, Download, Users, Calendar, BookHeart, LayoutGrid, Globe, Euro, UserCog, Vault, Settings, type LucideIcon } from "lucide-react";
 import CircleOfPeople from "../icons/CircleOfPeople";
 import TextField from "../TextField";
 import {
@@ -154,7 +150,7 @@ export function CloudOffloadEntryCard({
         onChange={handleCellular}
       >
         {onCellular && !allowCellular && (
-          <NoticeBox tone="warning">{t('settings.autoUploadCellularDetected')}</NoticeBox>
+          <NoticeBox tone="info">{t('settings.autoUploadCellularDetected')}</NoticeBox>
         )}
       </SwitchRow>
     </Group>
@@ -174,7 +170,7 @@ function CorsGuideNotice({ t }: { t: TFn }) {
   // Kein Ansage-Rahmen: steht beim Öffnen schon da (Plattform-Prüfung, kein Abo); nach Fehlern trägt ihn die Aufrufstelle.
   const origin = typeof window !== 'undefined' ? window.location.origin : 'app.aregoland.eu';
   return (
-    <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>
+    <NoticeBox tone="info">
       <div className="space-y-1.5">
         <p className="font-medium">{t('settings.cloudSyncCorsUseApp')}</p>
         <p>{t('settings.cloudSyncCorsGuide')}</p>
@@ -340,7 +336,7 @@ function CloudSyncControls({ t }: { t: TFn }) {
           disabled={!ready}
         />
         {!ready && (
-          <NoticeBox tone="info" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudSyncNotReady')}</NoticeBox>
+          <NoticeBox tone="accent">{t('settings.cloudSyncNotReady')}</NoticeBox>
         )}
         {showPhotoBackup && (
           <SettingRow
@@ -370,7 +366,7 @@ function CloudSyncControls({ t }: { t: TFn }) {
                 removed device still knows it, and only the provider can
                 replace it (cloud-access-sync.ts). */}
             {accessKnownToRemoved && (
-              <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+              <NoticeBox tone="warning">
                 {t('settings.cloudSyncAccessKnownToRemoved')}
               </NoticeBox>
             )}
@@ -520,7 +516,7 @@ function ScopeTileCard({
         {(tile.hasPhotos || tile.hasVoice) && (
           <div className={`space-y-3 ${anyDirection ? '' : 'opacity-60'}`}>
             {tile.sizeHintKey && (
-              <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+              <NoticeBox tone="warning">
                 {t(`settings.${tile.sizeHintKey}`)}
               </NoticeBox>
             )}
@@ -577,8 +573,8 @@ export function CloudBackupScopeView({ onBack, t, ...sub }: { onBack: () => void
 
           <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 pt-2">{t('settings.cloudScopeTitle')}</h3>
 
-          <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudScopeLossWarning')}</NoticeBox>
-          <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>{t('settings.cloudScopeAlwaysIdentity')}</NoticeBox>
+          <NoticeBox tone="danger">{t('settings.cloudScopeLossWarning')}</NoticeBox>
+          <NoticeBox tone="info">{t('settings.cloudScopeAlwaysIdentity')}</NoticeBox>
 
           <div className="space-y-3">
             {scope && CLOUD_BACKUP_TILES.map(tile => (
@@ -699,7 +695,7 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
           <p className="text-sm text-fg-muted">{t('settings.cloudRestoreIntro')}</p>
-          <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudRestoreAnchorWarning')}</NoticeBox>
+          <NoticeBox tone="info">{t('settings.cloudRestoreAnchorWarning')}</NoticeBox>
 
           {/* Ansage-Bereich steht vorher schon da (0.1.64): „Wiederhergestellt" kommt erst
               nach dem Knopfdruck und bliebe sonst stumm. */}
@@ -780,7 +776,7 @@ function restoreAreaLabel(t: TFn, area: Exclude<CloudRestoreArea, 'unknown'>): s
 function CloudRestoreAnswerNotice({ t, answer }: { t: TFn; answer: CloudRestoreAnswer }) {
   return (
     <div className="space-y-3">
-      <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+      <NoticeBox tone="warning">
         <div className="space-y-2">
           <p className="font-semibold">{t('settings.cloudRestorePartialTitle')}</p>
           <ul className="list-disc pl-4 space-y-0.5">

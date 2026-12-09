@@ -1281,7 +1281,7 @@
     "notifChatPreviewNone": "Alleen «Nieuw bericht»",
     "notifChatPreviewSender": "Alleen naam",
     "notifChatPreviewFull": "Naam en bericht",
-    "notifContentForensicHint": "Let op: zodra naam of inhoud in een melding verschijnen, slaat de telefoon ze op in zijn meldingsgeschiedenis. Bij een technisch onderzoek van het apparaat kunnen ze daar later uitgelezen worden — ook nadat de app verwijderd is of het bericht zichzelf heeft gewist.",
+    "notifContentForensicHint": "Zodra naam of inhoud in een melding verschijnen, slaat de telefoon ze op in zijn meldingsgeschiedenis. Bij een technisch onderzoek van het apparaat kunnen ze daar later uitgelezen worden — ook nadat de app verwijderd is of het bericht zichzelf heeft gewist.",
     "notifContentConfirmTitle": "Meer in de melding tonen?",
     "notifContentConfirmBody": "Als je dit aanzet, verschijnt de naam resp. de inhoud direct in de melding — ook op het vergrendelscherm. De telefoon onthoudt dit in zijn meldingsgeschiedenis; bij een technisch onderzoek van het apparaat is het later uit te lezen, zelfs als de app verwijderd is of het bericht vanzelf verdwenen is.",
     "notifContentConfirmOk": "Inschakelen",

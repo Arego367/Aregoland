@@ -33,8 +33,7 @@ import { PENDING_WAIT_DAYS, renewWithOldKey, renewWithoutOldKey, type RenewOutco
 import { pendingState, type PendingState } from "@/app/auth/account-proof-pending";
 import Button from "../Button";
 import TextField from "../TextField";
-import LiveRegion from "../LiveRegion";
-import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 
 type Face = "ask" | "scan" | "words" | "none";
 
@@ -169,17 +168,13 @@ export default function RecoveryRenewDialog({ open, pending, onClose, onRenewed 
       {face === "scan" && (
         <div className="mb-4 space-y-2">
           <div id={SCAN_REGION} className="w-full rounded-xl overflow-hidden" />
-          <LiveRegion tone="assertive">
-            {scanner.cameraError && <NoticeBox tone="warning"><p>{scanner.cameraError}</p></NoticeBox>}
-          </LiveRegion>
+          <InlineError>{scanner.cameraError}</InlineError>
         </div>
       )}
 
       {/* Present from the start (0.1.64); in `words` the error stands under the field. */}
-      <LiveRegion tone="assertive" className="mb-4 empty:mb-0">
-        {error && face !== "words" && <NoticeBox tone="warning"><p>{error}</p></NoticeBox>}
-        {!error && face === "none" && refusal && <NoticeBox tone="warning"><p>{refusal}</p></NoticeBox>}
-      </LiveRegion>
+      <InlineError className="mb-4">{error && face !== "words" ? error : null}</InlineError>
+      <InlineError className="mb-4">{!error && face === "none" && refusal ? refusal : null}</InlineError>
 
       <div className="flex flex-col gap-2">
         {face === "ask" && (

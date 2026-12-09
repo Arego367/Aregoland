@@ -1282,7 +1282,7 @@
     "notifChatPreviewNone": "Seulement « Nouveau message »",
     "notifChatPreviewSender": "Nom seul",
     "notifChatPreviewFull": "Nom et message",
-    "notifContentForensicHint": "Attention : dès qu'un nom ou un contenu apparaît dans une notification, le téléphone les conserve dans son historique de notifications. Lors d'un examen technique de l'appareil, ils peuvent y être relus plus tard — même après la suppression de l'application ou l'effacement automatique du message.",
+    "notifContentForensicHint": "Dès qu'un nom ou un contenu apparaît dans une notification, le téléphone les conserve dans son historique de notifications. Lors d'un examen technique de l'appareil, ils peuvent y être relus plus tard — même après la suppression de l'application ou l'effacement automatique du message.",
     "notifContentConfirmTitle": "Montrer plus dans la notification ?",
     "notifContentConfirmBody": "Si tu actives cela, le nom ou le contenu apparaît directement dans la notification — même sur l'écran verrouillé. Le téléphone le retient dans son historique de notifications ; lors d'un examen technique de l'appareil, c'est relisible plus tard, même si l'application est supprimée ou le message disparu de lui-même.",
     "notifContentConfirmOk": "Activer",

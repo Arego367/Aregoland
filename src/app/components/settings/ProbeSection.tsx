@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Share2, Trash2, Info, RefreshCw, type LucideIcon } from "lucide-react";
+import { Share2, Trash2, RefreshCw, type LucideIcon } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
@@ -127,7 +127,7 @@ export default function ProbeSection({
       <div className="p-3 space-y-3">
         <p className="text-xs text-fg-muted">{t(`${base}.intro`)}</p>
 
-        <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+        <NoticeBox tone="info">
           {t(DEVELOPMENT_PHASE ? "settings.diagnostics.common.privacyHintDevPhaseDaily" : "settings.diagnostics.common.privacyHint")}
         </NoticeBox>
 
@@ -144,7 +144,7 @@ export default function ProbeSection({
         />
 
         {!enabled && (
-          <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+          <NoticeBox tone="info">
             {t("settings.diagnostics.common.offNotice")}
           </NoticeBox>
         )}

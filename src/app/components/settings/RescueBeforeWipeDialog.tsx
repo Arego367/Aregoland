@@ -64,7 +64,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { useTranslation } from "@/i18n/react";
-import { AlertTriangle, Check, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import {
   CenteredAlertDialog,
   AlertDialogTitle,
@@ -214,7 +214,7 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
         )}
 
         {cloudBackupExists && (
-          <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />} className="mb-3">
+          <NoticeBox tone="danger" className="mb-3">
             {t("settings.rescueBeforeWipeCloudSealed")}
           </NoticeBox>
         )}
@@ -241,7 +241,7 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
 
         <LiveRegion tone="polite">
           {exported && (
-            <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />} className="mb-3">
+            <NoticeBox tone="safe" className="mb-3">
               {t("settings.rescueBeforeWipeDone")}
             </NoticeBox>
           )}

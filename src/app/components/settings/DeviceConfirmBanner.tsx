@@ -13,11 +13,11 @@
  * (NoticeBox, Button, CenteredDialog, SectionTile) aus „0 App Module.md".
  */
 import { useState } from "react";
-import { ShieldCheck, ShieldAlert, Loader2 } from "lucide-react";
+import { ShieldCheck, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import NoticeBox from "../NoticeBox";
-import LiveRegion from "../LiveRegion";
+import InlineError from "../InlineError";
 import Button from "../Button";
 import SectionTile from "../SectionTile";
 import {
@@ -49,7 +49,7 @@ export default function DeviceConfirmBanner() {
   // Server weist den Aufruf ohnehin ab (`child_device_needs_guardian`).
   if (guardianHeld) {
     return (
-      <NoticeBox tone="warning" icon={<ShieldAlert size={20} aria-hidden="true" />}>
+      <NoticeBox tone="info">
         <p className="text-sm font-medium text-fg">{t("deviceTrust.bannerTitle")}</p>
         <p className="mt-1 leading-relaxed">{guardianHeldBody(t)}</p>
       </NoticeBox>
@@ -89,17 +89,13 @@ export default function DeviceConfirmBanner() {
   return (
     <>
       {/* Kein Ansage-Bereich nötig: steht beim Öffnen der Seite schon da (beim Rendern gelesen); seine Richtung ist das Verschwinden nach dem Bestätigen. */}
-      <NoticeBox tone="warning" icon={<ShieldAlert size={20} aria-hidden="true" />}>
+      <NoticeBox tone="accent">
         <p className="text-sm font-medium text-fg">{t("deviceTrust.bannerTitle")}</p>
         <p className="mt-1 leading-relaxed">
           {oneTap ? t("deviceTrust.bannerBodyOneTap") : t("deviceTrust.bannerBody")}
         </p>
         {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-        <LiveRegion tone="assertive">
-          {oneTap && error && (
-            <NoticeBox tone="danger" className="mt-3"><p>{error}</p></NoticeBox>
-          )}
-        </LiveRegion>
+        <InlineError>{oneTap && error ? error : null}</InlineError>
         <Button
           variant="warn"
           onClick={oneTap ? handleOneTap : () => { setInput(""); setError(null); setOpen(true); }}

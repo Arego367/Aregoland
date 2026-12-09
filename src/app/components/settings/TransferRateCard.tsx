@@ -242,7 +242,7 @@ export function TransferRateBody({ t }: { t: Props["t"] }) {
           save={setCloudDownloadRateLimit}
         />
 
-        <NoticeBox tone="info" icon={<Gauge size={14} aria-hidden="true" />}>
+        <NoticeBox tone="info">
           {t("cloud.transfer.hint")}
         </NoticeBox>
       </div>

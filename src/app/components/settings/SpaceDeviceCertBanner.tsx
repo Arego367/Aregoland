@@ -28,9 +28,10 @@
  * Verwalter-Linie tut.
  */
 import { useState } from "react";
-import { ShieldCheck, ShieldAlert, Loader2 } from "lucide-react";
+import { ShieldCheck, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
 import Button from "../Button";
 import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
@@ -76,7 +77,7 @@ export default function SpaceDeviceCertBanner() {
     <>
       <LiveRegion tone="polite">
         {needed && (
-          <NoticeBox tone="warning" icon={<ShieldAlert size={20} aria-hidden="true" />}>
+          <NoticeBox tone="accent">
             <p className="text-sm font-medium text-fg">{t("spaceDeviceCert.bannerTitle")}</p>
             <p className="mt-1 leading-relaxed">{t("spaceDeviceCert.bannerBody")}</p>
             <Button variant="warn" onClick={handleConfirm} disabled={busy} block className="mt-3">
@@ -88,11 +89,7 @@ export default function SpaceDeviceCertBanner() {
           </NoticeBox>
         )}
       </LiveRegion>
-      <LiveRegion tone="assertive">
-        {needed && error && (
-          <NoticeBox tone="danger" className="mt-3"><p>{t("spaceDeviceCert.error")}</p></NoticeBox>
-        )}
-      </LiveRegion>
+      <InlineError>{needed && error ? t("spaceDeviceCert.error") : null}</InlineError>
     </>
   );
 }

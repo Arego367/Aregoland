@@ -1282,7 +1282,7 @@
     "notifChatPreviewNone": "Solo «Nuevo mensaje»",
     "notifChatPreviewSender": "Solo el nombre",
     "notifChatPreviewFull": "Nombre y mensaje",
-    "notifContentForensicHint": "Atención: en cuanto el nombre o el contenido aparecen en una notificación, el móvil los guarda en su historial de notificaciones. En un análisis técnico del dispositivo se pueden leer allí más tarde — incluso después de borrar la app o de que el mensaje se haya borrado por sí solo.",
+    "notifContentForensicHint": "En cuanto el nombre o el contenido aparecen en una notificación, el móvil los guarda en su historial de notificaciones. En un análisis técnico del dispositivo se pueden leer allí más tarde — incluso después de borrar la app o de que el mensaje se haya borrado por sí solo.",
     "notifContentConfirmTitle": "¿Mostrar más en la notificación?",
     "notifContentConfirmBody": "Si activas esto, el nombre o el contenido aparecen directamente en la notificación — también en la pantalla de bloqueo. El móvil lo recuerda en su historial de notificaciones; en un análisis técnico del dispositivo se puede leer más tarde, aunque la app se haya borrado o el mensaje haya desaparecido por sí solo.",
     "notifContentConfirmOk": "Activar",

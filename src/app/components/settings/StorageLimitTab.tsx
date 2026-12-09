@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import { TriangleAlert } from "lucide-react";
 import NumberField from "../NumberField";
 import { Group, Row } from "./SettingsGroup";
 import { AutoFetchRows } from "./AutoFetchLimitTab";
@@ -182,7 +181,7 @@ export function StorageSettingsGroup() {
           decimal
         />
         {(pressure.near || pressure.over) && (
-          <NoticeBox tone="warning" icon={<TriangleAlert size={14} aria-hidden="true" />}>
+          <NoticeBox tone="warning">
             {t("settings.storageLimit.warnBox")}
           </NoticeBox>
         )}

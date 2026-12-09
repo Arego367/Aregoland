@@ -25,7 +25,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import StatusCard, { type StatusTone } from "../StatusCard";
 import NoticeBox from "../NoticeBox";
-import LiveRegion from "../LiveRegion";
+import InlineError from "../InlineError";
 import Button from "../Button";
 import { whenCards } from "@/app/lib/core/app-core";
 import ActionRow from "../ActionRow";
@@ -375,9 +375,7 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
         ) : null}
 
         {/* Present from the start (0.1.64): errors come only after a tap. */}
-        <LiveRegion tone="assertive" className="space-y-3">
-          {error && <NoticeBox tone="warning"><p>{error}</p></NoticeBox>}
-        </LiveRegion>
+        <InlineError>{error}</InlineError>
 
         <Button variant="primary" size="sm" block onClick={() => void (status === "none" ? store() : refresh())} disabled={busy || status === "checking"}>
           {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <LifeBuoy size={16} aria-hidden="true" />}

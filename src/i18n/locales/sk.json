@@ -1281,7 +1281,7 @@
     "notifChatPreviewNone": "Len «Nová správa»",
     "notifChatPreviewSender": "Len meno",
     "notifChatPreviewFull": "Meno a správa",
-    "notifContentForensicHint": "Pozor: Hneď ako sa meno alebo obsah objavia v oznámení, telefón si ich uloží do histórie oznámení. Pri technickom skúmaní zariadenia sa dajú neskôr odtiaľ vyčítať — aj potom, čo bola aplikácia odstránená alebo sa správa sama vymazala.",
+    "notifContentForensicHint": "Hneď ako sa meno alebo obsah objavia v oznámení, telefón si ich uloží do histórie oznámení. Pri technickom skúmaní zariadenia sa dajú neskôr odtiaľ vyčítať — aj potom, čo bola aplikácia odstránená alebo sa správa sama vymazala.",
     "notifContentConfirmTitle": "Zobraziť viac v oznámení?",
     "notifContentConfirmBody": "Keď to zapneš, meno, resp. obsah sa zobrazí priamo v oznámení — aj na uzamknutej obrazovke. Telefón si to zapamätá vo svojej histórii oznámení; pri technickom skúmaní zariadenia je to neskôr vyčítateľné, aj keď bola aplikácia odstránená alebo správa sama zmizla.",
     "notifContentConfirmOk": "Zapnúť",

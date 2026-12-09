@@ -1282,7 +1282,7 @@
     "notifChatPreviewNone": "Solo «Nuovo messaggio»",
     "notifChatPreviewSender": "Solo il nome",
     "notifChatPreviewFull": "Nome e messaggio",
-    "notifContentForensicHint": "Attenzione: appena un nome o un contenuto compaiono in una notifica, il telefono li conserva nella sua cronologia delle notifiche. Durante un esame tecnico del dispositivo possono essere riletti lì più tardi — anche dopo che l'app è stata eliminata o il messaggio si è cancellato da solo.",
+    "notifContentForensicHint": "Appena un nome o un contenuto compaiono in una notifica, il telefono li conserva nella sua cronologia delle notifiche. Durante un esame tecnico del dispositivo possono essere riletti lì più tardi — anche dopo che l'app è stata eliminata o il messaggio si è cancellato da solo.",
     "notifContentConfirmTitle": "Mostrare di più nella notifica?",
     "notifContentConfirmBody": "Se lo attivi, il nome o il contenuto compare direttamente nella notifica — anche sulla schermata di blocco. Il telefono lo ricorda nella sua cronologia delle notifiche; durante un esame tecnico del dispositivo è rileggibile più tardi, anche se l'app è stata eliminata o il messaggio è sparito da solo.",
     "notifContentConfirmOk": "Attiva",

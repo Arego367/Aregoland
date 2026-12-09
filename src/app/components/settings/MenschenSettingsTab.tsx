@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { Ban, Check, UserPlus, MessageSquare, Plus, Trash2, Lock, AlertTriangle, List, Users, Eye, Phone } from "lucide-react";
+import { Ban, Check, UserPlus, MessageSquare, Plus, Trash2, Lock, List, Users, Eye, Phone } from "lucide-react";
 import SettingsCard from "../SettingsCard";
 import ListRow from "../ListRow";
 import { moduleColor } from "@/app/lib/module-colors";
@@ -549,7 +549,7 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
             <Row label={t('settings.menschenPage.tabsRow')}>
               <LiveRegion tone="assertive">
                 {tabsNotSaved && (
-                  <NoticeBox tone="warning" icon={<AlertTriangle size={13} aria-hidden="true" />}>
+                  <NoticeBox tone="warning">
                     {t('settings.menschenTabsNotSaved')}
                   </NoticeBox>
                 )}

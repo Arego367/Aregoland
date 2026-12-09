@@ -5,8 +5,7 @@ import SectionTile from "../SectionTile";
 import SettingsCard from "../SettingsCard";
 import StatusCard from "../StatusCard";
 import ActionRow from "../ActionRow";
-import NoticeBox from "../NoticeBox";
-import LiveRegion from "../LiveRegion";
+import InlineError from "../InlineError";
 import { ConfirmDialog } from "../ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import { listVaultDevices, unlinkVaultDevice, VaultDeviceCallError, type VaultDeviceInfo } from "@/app/lib/passwords/vault-device-api";
@@ -54,9 +53,7 @@ export default function VaultDeviceList({ t, language, refreshSignal = 0 }: { t:
   if (!devices.length) return null;
   return (
     <div className="space-y-2">
-      <LiveRegion tone="assertive">
-        {error && <NoticeBox tone="danger">{error}</NoticeBox>}
-      </LiveRegion>
+      <InlineError>{error}</InlineError>
       {devices.map((device) => {
         const name = device.deviceName || t("passwords.vaultDeviceNameGeneric");
         const seen = formatDeviceLastSeen(device.lastSeenAt, t, language);

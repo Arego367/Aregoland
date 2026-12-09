@@ -214,7 +214,7 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
               )}
               {cloudReady === false && (
                 <div className="p-3">
-                  <NoticeBox tone="warning">{t("kreis.settings.keepNoCloud")}</NoticeBox>
+                  <NoticeBox tone="accent">{t("kreis.settings.keepNoCloud")}</NoticeBox>
                 </div>
               )}
               {groups.length > 0 && (

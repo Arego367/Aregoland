@@ -28,6 +28,7 @@ import { useCallback, useState } from "react";
 import { Smartphone } from "lucide-react";
 import ActionRow from "../ActionRow";
 import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
 import SettingsCard from "../SettingsCard";
 import AddDeviceByQrCard from "./AddDeviceByQrCard";
@@ -136,24 +137,18 @@ export default function ReplaceChildDeviceCard({
     <div className="space-y-3">
       <p className="text-xs text-fg-muted">{t('settings.childDeviceReplaceIntro', { name: childName })}</p>
 
-      <NoticeBox tone="warning">
+      <NoticeBox tone="info">
         <p>{t('settings.childDeviceReplaceHonest')}</p>
       </NoticeBox>
 
       {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-      <LiveRegion tone="assertive">
-        {error && (
-          <NoticeBox tone="danger">
-            <p>{error}</p>
-          </NoticeBox>
-        )}
-      </LiveRegion>
+      <InlineError>{error}</InlineError>
 
       {/* Ansage-Bereich steht vorher schon da (0.1.64): „gesendet" ersetzt die
           Geräte-Karte, als eigener Zweig kam es samt Rolle herein und blieb stumm. */}
       <LiveRegion tone="polite">
         {phase === 'done' && (
-          <NoticeBox tone="accent">
+          <NoticeBox tone="safe">
             <p>{t('settings.childDeviceReplaceSent', { name: childName })}</p>
             <p className="mt-1">{t('settings.childDeviceReplaceOldHint')}</p>
           </NoticeBox>
@@ -163,7 +158,7 @@ export default function ReplaceChildDeviceCard({
       {phase === 'done' ? null : phase === 'ready' && anchor ? (
         <>
           {anchor.unwitnessedCount > 0 && (
-            <NoticeBox tone="warning">
+            <NoticeBox tone="info">
               <p>{t('settings.childDeviceReplaceUnwitnessed', { name: childName, count: anchor.unwitnessedCount })}</p>
             </NoticeBox>
           )}

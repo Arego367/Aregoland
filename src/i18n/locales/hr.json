@@ -1281,7 +1281,7 @@
     "notifChatPreviewNone": "Samo «Nova poruka»",
     "notifChatPreviewSender": "Samo ime",
     "notifChatPreviewFull": "Ime i poruka",
-    "notifContentForensicHint": "Pozor: Čim se ime ili sadržaj pojave u obavijesti, mobitel ih sprema u svoju povijest obavijesti. Kod tehničke istrage uređaja mogu se tamo kasnije očitati — čak i nakon što je aplikacija izbrisana ili se poruka sama izbrisala.",
+    "notifContentForensicHint": "Čim se ime ili sadržaj pojave u obavijesti, mobitel ih sprema u svoju povijest obavijesti. Kod tehničke istrage uređaja mogu se tamo kasnije očitati — čak i nakon što je aplikacija izbrisana ili se poruka sama izbrisala.",
     "notifContentConfirmTitle": "Prikazati više u obavijesti?",
     "notifContentConfirmBody": "Ako to uključiš, ime odnosno sadržaj pojavljuje se izravno u obavijesti — i na zaključanom zaslonu. Mobitel to pamti u svojoj povijesti obavijesti; kod tehničke istrage uređaja kasnije je moguće to očitati, čak i ako je aplikacija izbrisana ili je poruka sama nestala.",
     "notifContentConfirmOk": "Uključi",

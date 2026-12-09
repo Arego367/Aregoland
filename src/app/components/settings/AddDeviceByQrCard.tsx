@@ -24,7 +24,7 @@
 
 import { nestCodeFromText, openNestPairWithCode } from "@/app/lib/nest/nest-pair-open";
 import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
-import { Check, X, Loader2, QrCode, Camera, Terminal, Users } from "lucide-react";
+import { X, Loader2, QrCode, Camera, Terminal } from "lucide-react";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
 import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
@@ -34,6 +34,7 @@ import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
@@ -305,9 +306,7 @@ export default function AddDeviceByQrCard({
       )}
 
       {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-      <LiveRegion tone="assertive">
-        {(error || cameraError) && <NoticeBox tone="danger" className="text-sm"><p>{error || cameraError}</p></NoticeBox>}
-      </LiveRegion>
+      <InlineError>{(error || cameraError) ? error || cameraError : null}</InlineError>
 
       {/* 1951b: Geräte, deren Code hier gelesen wurde und die auf den Verwalter warten.
           live-region-ok: `deliver` ist eine feste Eigenschaft dieser Karte — der
@@ -338,7 +337,7 @@ export default function AddDeviceByQrCard({
           als eigene Zweige im Ternary kamen sie samt Rolle herein und blieben stumm. */}
       <LiveRegion tone="polite">
         {state === 'sent' && (
-          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+          <NoticeBox tone="safe">
             <p>{sentText ?? t('settings.deviceAddSent')}</p>
           </NoticeBox>
         )}
@@ -413,7 +412,7 @@ export default function AddDeviceByQrCard({
               nachgesehen (FamilyTab → „Geräte" → „Neues Gerät verbinden", nur
               unter FSK 12 gerendert), nicht geraten (A4). */}
           {canShowOwnCode && childBelowEudiAge && (
-            <NoticeBox tone="info" icon={<Users size={16} aria-hidden="true" />}>
+            <NoticeBox tone="info">
               <p>{t('settings.deviceAddChildGuardianWay')}</p>
             </NoticeBox>
           )}

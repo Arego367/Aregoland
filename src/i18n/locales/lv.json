@@ -1281,7 +1281,7 @@
     "notifChatPreviewNone": "Tikai „Jauna ziņa“",
     "notifChatPreviewSender": "Tikai vārds",
     "notifChatPreviewFull": "Vārds un ziņa",
-    "notifContentForensicHint": "Uzmanību: tiklīdz vārds vai saturs parādās paziņojumā, telefons to saglabā savā paziņojumu vēsturē. Ierīces tehniskas izmeklēšanas gadījumā tos vēlāk var izlasīt no turienes — arī pēc tam, kad lietotne ir dzēsta vai ziņa ir pati izdzēsusies.",
+    "notifContentForensicHint": "Tiklīdz vārds vai saturs parādās paziņojumā, telefons to saglabā savā paziņojumu vēsturē. Ierīces tehniskas izmeklēšanas gadījumā tos vēlāk var izlasīt no turienes — arī pēc tam, kad lietotne ir dzēsta vai ziņa ir pati izdzēsusies.",
     "notifContentConfirmTitle": "Vai rādīt paziņojumā vairāk?",
     "notifContentConfirmBody": "Ja to ieslēdz, vārds vai saturs parādās tieši paziņojumā — arī bloķēšanas ekrānā. Telefons to iegaumē savā paziņojumu vēsturē; ierīces tehniskas izmeklēšanas gadījumā tas vēlāk ir izlasāms, pat ja lietotne ir dzēsta vai ziņa ir pati pazudusi.",
     "notifContentConfirmOk": "Ieslēgt",

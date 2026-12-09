@@ -24,12 +24,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import {
-  Trash2, Edit2, Check, X, Loader2, RefreshCw,
-  Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
-  AlertTriangle,
-  UserX, PowerOff, KeyRound, Fingerprint, Gauge, Plus, ChevronRight, Server, SlidersHorizontal,
-} from "lucide-react";
+import { Trash2, Edit2, Check, X, Loader2, RefreshCw, Star, HardDrive, MonitorSmartphone, CloudOff, ShieldOff, AlertTriangle, UserX, PowerOff, KeyRound, Gauge, Plus, ChevronRight, Server, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import {
@@ -1030,7 +1025,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         {header}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="max-w-lg mx-auto">
-            <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />} className="p-5">
+            <NoticeBox tone="accent" className="p-5">
               {t('settings.devicesNoEudi')}
             </NoticeBox>
           </div>
@@ -1127,21 +1122,19 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               die Abfrage selbst (System bzw. Browser) nennt keinen Grund. */}
           <LiveRegion tone="polite">
             {certPromptOpen && (
-              <NoticeBox tone="info" icon={<Fingerprint size={20} aria-hidden="true" />} className="text-sm">
+              <NoticeBox tone="accent" className="text-sm">
                 {t('settings.deviceRemoveCertLine')}
               </NoticeBox>
             )}
             {nestPromptOpen && (
-              <NoticeBox tone="info" icon={<Fingerprint size={20} aria-hidden="true" />} className="text-sm">
+              <NoticeBox tone="accent" className="text-sm">
                 {t('settings.deviceRemoveNestLine')}
               </NoticeBox>
             )}
           </LiveRegion>
 
           {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-          <LiveRegion tone="assertive">
-            {error && <NoticeBox tone="danger" className="text-sm">{error}</NoticeBox>}
-          </LiveRegion>
+          <InlineError>{error}</InlineError>
 
           {/* 2949al: the Nest did not take the new key while removing. The
               button sits right under it; on success the notice turns. */}

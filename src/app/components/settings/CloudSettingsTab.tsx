@@ -18,11 +18,7 @@
 
 import { useState, useEffect, useId, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import {
-  Cloud, Smartphone, AlertTriangle, Check,
-  HardDrive, Loader2, MonitorSmartphone, Image as ImageIcon,
-  Film, FileText, Info,
-} from "lucide-react";
+import { Cloud, Smartphone, Check, HardDrive, Loader2, MonitorSmartphone, Image as ImageIcon, Film, FileText } from "lucide-react";
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import OffloadCleanupCard from "./OffloadCleanupCard";
 import { CloudOffloadEntryCard, CloudBackupScopeView, CloudRestoreView } from "./CloudOffloadViews";
@@ -41,6 +37,7 @@ import { TransferPriorityPills, TransferSpeedGroup } from "./TransferSettingsTab
 import { StorageSettingsGroup, StorageUsedLines, useStorageUsed } from "./StorageLimitTab";
 import RadioCardGroup from "../RadioCardGroup";
 import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
 import ActionRow from "../ActionRow";
 import ProgressBar, { type ProgressTone } from "../ProgressBar";
@@ -248,13 +245,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
               </div>
 
               {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-              <LiveRegion tone="assertive">
-                {retentionError && (
-                  <NoticeBox tone="danger" icon={<AlertTriangle size={14} aria-hidden="true" />}>
-                    {retentionError}
-                  </NoticeBox>
-                )}
-              </LiveRegion>
+              <InlineError>{retentionError}</InlineError>
             </div>
           </Group>
 
@@ -268,7 +259,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
               Erklärung: solange gebaut wird, kann ein Umbau etwas mitnehmen
               (0.1.12). Fällt die Entwicklungsphase, fallen beide Sätze zusammen
               — dieser hier und der am Eingang. */}
-          <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+          <NoticeBox tone="info">
             <p>{t('settings.devPhaseCloudHint')}</p>
           </NoticeBox>
 

@@ -1281,7 +1281,7 @@
     "notifChatPreviewNone": "Tylko «Nowa wiadomość»",
     "notifChatPreviewSender": "Tylko nazwa",
     "notifChatPreviewFull": "Nazwa i wiadomość",
-    "notifContentForensicHint": "Uwaga: gdy tylko nazwa lub treść pojawią się w powiadomieniu, telefon zapisuje je w swojej historii powiadomień. Podczas technicznej analizy urządzenia mogą zostać stamtąd później odczytane — nawet po usunięciu aplikacji albo po tym, jak wiadomość sama się skasowała.",
+    "notifContentForensicHint": "Gdy tylko nazwa lub treść pojawią się w powiadomieniu, telefon zapisuje je w swojej historii powiadomień. Podczas technicznej analizy urządzenia mogą zostać stamtąd później odczytane — nawet po usunięciu aplikacji albo po tym, jak wiadomość sama się skasowała.",
     "notifContentConfirmTitle": "Pokazywać więcej w powiadomieniu?",
     "notifContentConfirmBody": "Jeśli to włączysz, nazwa lub treść pojawi się bezpośrednio w powiadomieniu — także na ekranie blokady. Telefon zapamiętuje to w swojej historii powiadomień; podczas technicznej analizy urządzenia można to później odczytać, nawet jeśli aplikacja zostanie usunięta albo wiadomość sama zniknie.",
     "notifContentConfirmOk": "Włącz",
