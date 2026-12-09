@@ -1,5 +1,368 @@
 {
-  "note": "the live line's streamed send ways (5984s): each call on each kind of line — ticket, refusal, block, Nest hand-off (frames or one body), fail-closed hold, the head and its chunks sealed, the wire, the stream, the receipt timer and the answer.",
+  "nestRules": {
+    "fits": [
+      {
+        "bytes": 0,
+        "ret": "true"
+      },
+      {
+        "bytes": 1,
+        "ret": "true"
+      },
+      {
+        "bytes": 8388607,
+        "ret": "true"
+      },
+      {
+        "bytes": 8388608,
+        "ret": "true"
+      },
+      {
+        "bytes": 8388608.5,
+        "ret": "false"
+      },
+      {
+        "bytes": 8388609,
+        "ret": "false"
+      },
+      {
+        "bytes": 1000000000000,
+        "ret": "false"
+      },
+      {
+        "bytes": -1,
+        "ret": "true"
+      },
+      {
+        "bytes": "NaN",
+        "ret": "true"
+      }
+    ],
+    "mayHand": [
+      {
+        "receipts": null,
+        "ret": "true",
+        "roomId": "aa:bb"
+      },
+      {
+        "receipts": 0,
+        "ret": "false",
+        "roomId": "aa:bb"
+      },
+      {
+        "receipts": 1,
+        "ret": "true",
+        "roomId": "aa:bb"
+      },
+      {
+        "receipts": 3,
+        "ret": "true",
+        "roomId": "aa:bb"
+      },
+      {
+        "receipts": null,
+        "ret": "false",
+        "roomId": "group-1"
+      },
+      {
+        "receipts": 2,
+        "ret": "false",
+        "roomId": "group-1"
+      },
+      {
+        "receipts": null,
+        "ret": "false",
+        "roomId": ""
+      },
+      {
+        "receipts": 1,
+        "ret": "true",
+        "roomId": ":"
+      }
+    ],
+    "numbers": "{\"mediaMaxBytes\":8388608,\"bodyRetryMs\":65000}",
+    "read": [
+      {
+        "myNest": false,
+        "ret": "false",
+        "theirNest": false
+      },
+      {
+        "myNest": false,
+        "ret": "true",
+        "theirNest": true
+      },
+      {
+        "myNest": true,
+        "ret": "true",
+        "theirNest": false
+      },
+      {
+        "myNest": true,
+        "ret": "true",
+        "theirNest": true
+      }
+    ],
+    "steps": [
+      {
+        "bodyForm": false,
+        "framesFit": false,
+        "myNest": false,
+        "ret": "[]",
+        "theirLine": false,
+        "theirNest": false
+      },
+      {
+        "bodyForm": false,
+        "framesFit": false,
+        "myNest": false,
+        "ret": "[]",
+        "theirLine": true,
+        "theirNest": false
+      },
+      {
+        "bodyForm": true,
+        "framesFit": false,
+        "myNest": false,
+        "ret": "[]",
+        "theirLine": false,
+        "theirNest": false
+      },
+      {
+        "bodyForm": true,
+        "framesFit": false,
+        "myNest": false,
+        "ret": "[]",
+        "theirLine": true,
+        "theirNest": false
+      },
+      {
+        "bodyForm": false,
+        "framesFit": true,
+        "myNest": false,
+        "ret": "[]",
+        "theirLine": false,
+        "theirNest": false
+      },
+      {
+        "bodyForm": false,
+        "framesFit": true,
+        "myNest": false,
+        "ret": "[]",
+        "theirLine": true,
+        "theirNest": false
+      },
+      {
+        "bodyForm": true,
+        "framesFit": true,
+        "myNest": false,
+        "ret": "[]",
+        "theirLine": false,
+        "theirNest": false
+      },
+      {
+        "bodyForm": true,
+        "framesFit": true,
+        "myNest": false,
+        "ret": "[]",
+        "theirLine": true,
+        "theirNest": false
+      },
+      {
+        "bodyForm": false,
+        "framesFit": false,
+        "myNest": true,
+        "ret": "[]",
+        "theirLine": false,
+        "theirNest": false
+      },
+      {
+        "bodyForm": false,
+        "framesFit": false,
+        "myNest": true,
+        "ret": "[]",
+        "theirLine": true,
+        "theirNest": false
+      },
+      {
+        "bodyForm": true,
+        "framesFit": false,
+        "myNest": true,
+        "ret": "[\"myBody\"]",
+        "theirLine": false,
+        "theirNest": false
+      },
+      {
+        "bodyForm": true,
+        "framesFit": false,
+        "myNest": true,
+        "ret": "[\"myBody\"]",
+        "theirLine": true,
+        "theirNest": false
+      },
+      {
+        "bodyForm": false,
+        "framesFit": true,
+        "myNest": true,
+        "ret": "[\"myFrames\"]",
+        "theirLine": false,
+        "theirNest": false
+      },
+      {
+        "bodyForm": false,
+        "framesFit": true,
+        "myNest": true,
+        "ret": "[\"myFrames\"]",
+        "theirLine": true,
+        "theirNest": false
+      },
+      {
+        "bodyForm": true,
+        "framesFit": true,
+        "myNest": true,
+        "ret": "[\"myFramesElseBody\"]",
+        "theirLine": false,
+        "theirNest": false
+      },
+      {
+        "bodyForm": true,
+        "framesFit": true,
+        "myNest": true,
+        "ret": "[\"myFramesElseBody\"]",
+        "theirLine": true,
+        "theirNest": false
+      },
+      {
+        "bodyForm": false,
+        "framesFit": false,
+        "myNest": false,
+        "ret": "[]",
+        "theirLine": false,
+        "theirNest": true
+      },
+      {
+        "bodyForm": false,
+        "framesFit": false,
+        "myNest": false,
+        "ret": "[]",
+        "theirLine": true,
+        "theirNest": true
+      },
+      {
+        "bodyForm": true,
+        "framesFit": false,
+        "myNest": false,
+        "ret": "[]",
+        "theirLine": false,
+        "theirNest": true
+      },
+      {
+        "bodyForm": true,
+        "framesFit": false,
+        "myNest": false,
+        "ret": "[\"theirBody\"]",
+        "theirLine": true,
+        "theirNest": true
+      },
+      {
+        "bodyForm": false,
+        "framesFit": true,
+        "myNest": false,
+        "ret": "[\"theirFrames\"]",
+        "theirLine": false,
+        "theirNest": true
+      },
+      {
+        "bodyForm": false,
+        "framesFit": true,
+        "myNest": false,
+        "ret": "[\"theirFrames\"]",
+        "theirLine": true,
+        "theirNest": true
+      },
+      {
+        "bodyForm": true,
+        "framesFit": true,
+        "myNest": false,
+        "ret": "[\"theirFrames\"]",
+        "theirLine": false,
+        "theirNest": true
+      },
+      {
+        "bodyForm": true,
+        "framesFit": true,
+        "myNest": false,
+        "ret": "[\"theirFrames\"]",
+        "theirLine": true,
+        "theirNest": true
+      },
+      {
+        "bodyForm": false,
+        "framesFit": false,
+        "myNest": true,
+        "ret": "[]",
+        "theirLine": false,
+        "theirNest": true
+      },
+      {
+        "bodyForm": false,
+        "framesFit": false,
+        "myNest": true,
+        "ret": "[]",
+        "theirLine": true,
+        "theirNest": true
+      },
+      {
+        "bodyForm": true,
+        "framesFit": false,
+        "myNest": true,
+        "ret": "[\"myBody\"]",
+        "theirLine": false,
+        "theirNest": true
+      },
+      {
+        "bodyForm": true,
+        "framesFit": false,
+        "myNest": true,
+        "ret": "[\"theirBody\",\"myBody\"]",
+        "theirLine": true,
+        "theirNest": true
+      },
+      {
+        "bodyForm": false,
+        "framesFit": true,
+        "myNest": true,
+        "ret": "[\"theirFrames\",\"myFrames\"]",
+        "theirLine": false,
+        "theirNest": true
+      },
+      {
+        "bodyForm": false,
+        "framesFit": true,
+        "myNest": true,
+        "ret": "[\"theirFrames\",\"myFrames\"]",
+        "theirLine": true,
+        "theirNest": true
+      },
+      {
+        "bodyForm": true,
+        "framesFit": true,
+        "myNest": true,
+        "ret": "[\"theirFrames\",\"myFramesElseBody\"]",
+        "theirLine": false,
+        "theirNest": true
+      },
+      {
+        "bodyForm": true,
+        "framesFit": true,
+        "myNest": true,
+        "ret": "[\"theirFrames\",\"myFramesElseBody\"]",
+        "theirLine": true,
+        "theirNest": true
+      }
+    ]
+  },
+  "note": "the live line's streamed send ways (5984s): each call on each kind of line — ticket, refusal, block, Nest hand-off (frames or one body), fail-closed hold, the head and its chunks sealed, the wire, the stream, the receipt timer and the answer; and the Nest hand-off's own rules (5984e).",
   "steps": [
     {
       "armed": "[]",

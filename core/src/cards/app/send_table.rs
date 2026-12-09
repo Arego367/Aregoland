@@ -254,7 +254,7 @@ const ROWS: &[(&str, &[&str], &str)] = &[
     ("sendAvatarChunks", SHARE, "profile_share"),
 ];
 
-/// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs" | "fileAckMs" | "chunk" | "momentPlan" | "caps", "way": "…"}}` (`arm` also `id`, `room`,
+/// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs" | "fileAckMs" | "chunk" | "momentPlan" | "caps" | "nestNumbers" | "nestFits" | "nestMayHand" | "nestRead" | "nestSteps", "way": "…"}}` (`arm` also `id`, `room`,
 /// for a group way `groupAck`, for a file `delivery` and `rest`; `momentPlan` takes `small`, `capable`, `from`, `total`).
 /// An optional yes/no; any other value is an error.
 fn opt_bool(m: &mut Members, key: &str) -> Result<Option<bool>, CoreError> {
@@ -263,6 +263,36 @@ fn opt_bool(m: &mut Members, key: &str) -> Result<Option<bool>, CoreError> {
         Some(Value::Bool(b)) => Ok(Some(b)),
         Some(_) => Err(bad(format!("`{key}` is not a yes/no"))),
     }
+}
+
+/// 5984e: the largest medium the Nest holds for an offline peer (bytes) and the
+/// wait before an unanswered body hand-off is tried again.
+pub const NEST_MEDIA_MAX_BYTES: f64 = 8.0 * 1024.0 * 1024.0;
+pub const NEST_BODY_RETRY_MS: u64 = 65_000;
+
+/// A JavaScript number across the border: a number, or "Infinity" / "-Infinity" / "NaN".
+fn js_num(m: &mut Members, key: &str) -> Result<f64, CoreError> {
+    match m.opt_value(key).map_err(bad)? {
+        Some(Value::Number(n)) => n.as_f64().ok_or_else(|| bad(format!("`{key}` is not a number"))),
+        Some(Value::String(t)) if t == "Infinity" => Ok(f64::INFINITY),
+        Some(Value::String(t)) if t == "-Infinity" => Ok(f64::NEG_INFINITY),
+        Some(Value::String(t)) if t == "NaN" => Ok(f64::NAN),
+        _ => Err(bad(format!("`{key}` is not a number"))),
+    }
+}
+
+/// 5984e: the steps of a Nest hand-off, in their order. Frames that fit go as
+/// frames; else one body — to their Nest only while their line still stands.
+fn nest_steps(their: bool, mine: bool, frames_fit: bool, body_form: bool, their_line: bool) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if !frames_fit {
+        if their && body_form && their_line { out.push("theirBody"); }
+        if mine && body_form { out.push("myBody"); }
+        return out;
+    }
+    if their { out.push("theirFrames"); }
+    if mine { out.push(if body_form { "myFramesElseBody" } else { "myFrames" }); }
+    out
 }
 
 pub fn query(v: &Value) -> Result<Value, CoreError> {
@@ -350,6 +380,32 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
         }
         "ackMs" => json!(ACK_MS),
         "fileAckMs" => json!(FILE_ACK_MS),
+        // 5984e: the Nest hand-off — its numbers, the medium limit (NaN fits, as `!(n > max)`),
+        // the gate (pair room only; a frames hand-off only with something to receipt),
+        // whether the frames are read, and the steps in their order.
+        "nestNumbers" => json!({ "mediaMaxBytes": NEST_MEDIA_MAX_BYTES as u64, "bodyRetryMs": NEST_BODY_RETRY_MS }),
+        "nestFits" => {
+            let bytes = js_num(&mut m, "bytes")?;
+            json!(!(bytes > NEST_MEDIA_MAX_BYTES))
+        }
+        "nestMayHand" => {
+            let room = m.string("room").map_err(bad)?;
+            let receipts = m.opt_number("receipts").map_err(bad)?;
+            json!(room.contains(':') && receipts.is_none_or(|r| r > 0.0))
+        }
+        "nestRead" => {
+            let their = m.bool("theirNest").map_err(bad)?;
+            let mine = m.bool("myNest").map_err(bad)?;
+            json!(their || mine)
+        }
+        "nestSteps" => {
+            let their = m.bool("theirNest").map_err(bad)?;
+            let mine = m.bool("myNest").map_err(bad)?;
+            let fit = m.bool("framesFit").map_err(bad)?;
+            let body = m.bool("bodyForm").map_err(bad)?;
+            let line = m.bool("theirLine").map_err(bad)?;
+            json!(nest_steps(their, mine, fit, body, line))
+        }
         other => return Err(bad(format!("no question `{other}`"))),
     };
     m.done().map_err(bad)?;

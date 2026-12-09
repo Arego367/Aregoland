@@ -205,6 +205,7 @@ import {
 } from '@/app/lib/renegotiate-ladder';
 import { DeclineEcho, sendEchoOf } from '@/app/lib/call-decline';
 import { channelClose, pcChange, peerPresenceOf, roomCountAfter, toWaiting } from '@/app/lib/line-transitions';
+import { nestFits, nestMayHand, nestNumbers, nestReadFrames, nestSteps } from '@/app/lib/nest-handoff';
 import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
 import { diagErrorText } from '@/app/lib/diag-error';
@@ -2364,14 +2365,13 @@ function emitPairRefused(roomId: string): void {
  * 4220bo: a packet that goes in several frames — a file, a moment with its
  * medium, a Kreis attachment — reaches a Nest as ONE mail of this pseudo tag,
  * its payload the frames in order (`{tag, payload}[]`). Only these frame tags
- * may stand in it, and only up to {@link NEST_MEDIA_MAX_BYTES} of medium: what
+ * may stand in it, and only up to the core's medium limit (`nestFits`): what
  * is larger waits for the recipient's own devices as before (CEO 4220ca, way 1
  * — nothing of it passes our server in pieces).
  */
 export const NEST_FRAMES_TAG = 'nest:frames';
 /* 4931z: which frame tags such a mail (or a body) may carry is the core's (`nest_in.rs`). */
-/** The largest medium handed to a Nest (raw bytes; sealed it is ~16/9 of it, under the server's frame cap). */
-export const NEST_MEDIA_MAX_BYTES = 8 * 1024 * 1024;
+/* 5984e: the largest medium handed to a Nest is the core's (`nestNumbers().mediaMaxBytes`, `nestFits`). */
 type NestFrame = { tag: OutboundKey; payload: string };
 /** 4353d: a packet as its first frame + a body the other frames are cut from (`NestBodyForm`). */
 type NestBodyBuild = {
@@ -4001,7 +4001,7 @@ export class P2PManager {
    */
   private async offerNest(roomId: string, tag: OutboundKey, payload: () => string | Promise<string>): Promise<boolean> {
     try {
-      if (!roomId.includes(':')) return false;
+      if (!nestMayHand(roomId)) return false;
       const peerId = this.peerForRoom(roomId);
       if (!peerId) return false;
       if (this.nestRoute === undefined) {
@@ -4050,7 +4050,7 @@ export class P2PManager {
   /**
    * 4220bo: {@link offerNest} for a packet of several frames. `build` returns
    * the frames in order, or `null` when the medium is too large for a Nest
-   * ({@link NEST_MEDIA_MAX_BYTES}) — then nothing is handed and the packet
+   * (`nestFits`, the core's limit) — then nothing is handed and the packet
    * waits for the recipient's own devices. `receipt` = what its receipt
    * clears (the message id of a file, the door id of a moment or attachment).
    */
@@ -4065,7 +4065,8 @@ export class P2PManager {
     bodyForm?: () => Promise<NestBodyBuild | null>,
   ): Promise<boolean> {
     try {
-      if (!roomId.includes(':') || (!receipt.msgIds.length && !receipt.packetIds.length)) return false;
+      // 5984e: the gate, whether the frames are read and the steps are the core's (`sendtable`).
+      if (!nestMayHand(roomId, receipt.msgIds.length + receipt.packetIds.length)) return false;
       const peerId = this.peerForRoom(roomId);
       if (!peerId) return false;
       if (this.nestRoute === undefined) {
@@ -4079,23 +4080,25 @@ export class P2PManager {
       // contact has one.
       const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
       const myNest = !!getOwnNestCard();
-      if (!theirNest && !myNest) return false; // no Nest on either side — the frames are not even read
+      if (!nestReadFrames({ theirNest, myNest })) return false; // no Nest on either side — the frames are not even read
       const frames = await build();
-      if (!frames?.length) {
+      const framesFit = !!frames?.length;
+      const payload = framesFit ? JSON.stringify(frames) : '';
+      const steps = nestSteps({ theirNest, myNest, framesFit, bodyForm: !!bodyForm, theirLine: !!nestForPeer(peerId)?.line });
+      for (const step of steps) {
         // 4353d: too large for one mail — over the line to their Nest, any size.
-        if (theirNest && bodyForm && nestForPeer(peerId)?.line) await this.offerNestBody(roomId, peerId, receipt, bodyForm);
-        // 4354f: and MY Nest carries it as one body packet.
-        if (myNest && bodyForm) await this.bodyCarryForOwnNest(roomId, peerId, receipt, bodyForm);
-        return false;
-      }
-      const payload = JSON.stringify(frames);
-      if (theirNest) await this.nestRoute!.offer({ roomId, peerId, tag: NEST_FRAMES_TAG, payload, receipt });
-      // 4352d: the same frames hang on the waiting order as its carry, so MY
-      // Nest can hand a small file on while all my devices are off (up to the
-      // carry's inline size). 4354f: a larger one goes as a body packet whose
-      // bytes lie sealed on my Nest.
-      if (myNest && !(await this.carryFramesForOwnNest(roomId, peerId, receipt, payload)) && bodyForm) {
-        await this.bodyCarryForOwnNest(roomId, peerId, receipt, bodyForm);
+        if (step === 'theirBody') await this.offerNestBody(roomId, peerId, receipt, bodyForm!);
+        // 4354f: MY Nest carries it as one body packet.
+        else if (step === 'myBody') await this.bodyCarryForOwnNest(roomId, peerId, receipt, bodyForm!);
+        else if (step === 'theirFrames') await this.nestRoute!.offer({ roomId, peerId, tag: NEST_FRAMES_TAG, payload, receipt });
+        // 4352d: the same frames hang on the waiting order as its carry, so MY
+        // Nest can hand a small file on while all my devices are off (up to the
+        // carry's inline size). 4354f: a larger one goes as a body packet whose
+        // bytes lie sealed on my Nest.
+        else if (step === 'myFrames') await this.carryFramesForOwnNest(roomId, peerId, receipt, payload);
+        else if (step === 'myFramesElseBody' && !(await this.carryFramesForOwnNest(roomId, peerId, receipt, payload))) {
+          await this.bodyCarryForOwnNest(roomId, peerId, receipt, bodyForm!);
+        }
       }
     } catch (err) {
       console.warn('[P2P] Nest-Übergabe (mehrteilig) fehlgeschlagen', err);
@@ -4194,7 +4197,7 @@ export class P2PManager {
         const o = loadOrders(target).find((x) => x.carry?.id === carry.id);
         return !!o && putCarriedBody(t, rest.url, { orderId: o.id, hash: sha, mime, blob: bf.blob });
       };
-      if (!(await put())) setTimeout(() => { void put().catch(() => { /* the order waits for my devices */ }); }, 65_000);
+      if (!(await put())) setTimeout(() => { void put().catch(() => { /* the order waits for my devices */ }); }, nestNumbers().bodyRetryMs);
     } catch (err) {
       console.warn('[P2P] Auftrag ohne Paket (groß)', err);
     }
@@ -4207,7 +4210,7 @@ export class P2PManager {
     meta: () => Promise<string> | string,
     chunk: (idx: number, data: string) => string,
   ): Promise<NestFrame[] | null> {
-    if (blob.size > NEST_MEDIA_MAX_BYTES) return null;
+    if (!nestFits(blob.size)) return null;
     const frames: NestFrame[] = [{ tag, payload: await meta() }];
     const total = chunkCountForSize(blob.size);
     for (let i = 0; i < total; i++) frames.push({ tag, payload: chunk(i, await readChunkBase64(blob, i)) });
@@ -4720,7 +4723,7 @@ export class P2PManager {
         const totalChunks = original ? Math.ceil(original.length / unit) : 0;
         const startFrame = async (): Promise<NestFrame> => ({ tag, payload: await groupPacketJson(startOf(original, wireMomentKind(moment), original ? genCallSignalNonce() : '', false), moment.groupId) });
         return this.offerNestFrames(roomId, { msgIds: [], packetIds: ob ? [ob] : [] }, async () => {
-          if (bytesOf(original) > NEST_MEDIA_MAX_BYTES) return null;
+          if (!nestFits(bytesOf(original))) return null;
           const frames: NestFrame[] = [await startFrame()];
           for (let i = 0; i < totalChunks; i++) frames.push({ tag: 'moment_chunk', payload: JSON.stringify(chunkOf(original, i)) });
           return frames;
@@ -4900,7 +4903,7 @@ export class P2PManager {
     return this.sendPlain('sendAttachment', roomId, startJson, {
       items: totalChunks,
       frames: (tag) => this.offerNestFrames(roomId, { msgIds: [], packetIds: ob ? [ob] : [] }, async () => {
-        if (!media || media.length * 3 / 4 > NEST_MEDIA_MAX_BYTES) return null;
+        if (!media || !nestFits(media.length * 3 / 4)) return null;
         const frames: NestFrame[] = [{ tag, payload: await startJson() }];
         for (let i = 0; i < totalChunks; i++) frames.push({ tag: 'attachment_chunk', payload: JSON.stringify(chunkOf(i)) });
         return frames;

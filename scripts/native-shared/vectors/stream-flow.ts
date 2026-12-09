@@ -170,7 +170,21 @@ export async function build() {
         });
       }
     }
-    return { note: 'the live line\'s streamed send ways (5984s): each call on each kind of line — ticket, refusal, block, Nest hand-off (frames or one body), fail-closed hold, the head and its chunks sealed, the wire, the stream, the receipt timer and the answer.', steps };
+    // 5984e: the Nest hand-off's own rules — its numbers, the medium limit,
+    // the gate, whether the frames are read and the steps in their order.
+    const nh = await import('../../../src/app/lib/nest-handoff');
+    const nestRules = {
+      numbers: ((n) => J({ mediaMaxBytes: n.mediaMaxBytes, bodyRetryMs: n.bodyRetryMs }))(nh.nestNumbers()),
+      fits: [0, 1, 8 * 1024 * 1024 - 1, 8 * 1024 * 1024, 8 * 1024 * 1024 + 0.5, 8 * 1024 * 1024 + 1, 1e12, -1, NaN].map((bytes) => ({ bytes: Number.isFinite(bytes) ? bytes : String(bytes), ret: J(nh.nestFits(bytes)) })),
+      mayHand: ([['aa:bb', undefined], ['aa:bb', 0], ['aa:bb', 1], ['aa:bb', 3], ['group-1', undefined], ['group-1', 2], ['', undefined], [':', 1]] as Array<[string, number | undefined]>)
+        .map(([roomId, receipts]) => ({ roomId, receipts: receipts ?? null, ret: J(nh.nestMayHand(roomId, receipts)) })),
+      read: [[false, false], [true, false], [false, true], [true, true]].map(([theirNest, myNest]) => ({ theirNest, myNest, ret: J(nh.nestReadFrames({ theirNest, myNest })) })),
+      steps: [] as Array<Record<string, unknown>>,
+    };
+    for (const theirNest of [false, true]) for (const myNest of [false, true]) for (const framesFit of [false, true]) for (const bodyForm of [false, true]) for (const theirLine of [false, true]) {
+      nestRules.steps.push({ theirNest, myNest, framesFit, bodyForm, theirLine, ret: J(nh.nestSteps({ theirNest, myNest, framesFit, bodyForm, theirLine })) });
+    }
+    return { note: 'the live line\'s streamed send ways (5984s): each call on each kind of line — ticket, refusal, block, Nest hand-off (frames or one body), fail-closed hold, the head and its chunks sealed, the wire, the stream, the receipt timer and the answer; and the Nest hand-off\'s own rules (5984e).', steps, nestRules };
   } finally {
     (globalThis as Record<string, unknown>).setTimeout = realSet;
     console.log = realLog;
@@ -198,5 +212,7 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   any('a blocked peer got no avatar', steps.some((s) => s.way === 'sendAvatarChunks' && s.line.endsWith('the peer blocked') && s.frames === '[]'));
   any('a file was streamed', steps.some((s) => (s.log ?? '').includes('"stream"')));
   if (steps.length < 200) problems.push(`stream-flow: only ${steps.length} steps`);
+  const nr = (doc as { nestRules?: { steps: Array<{ ret: string }> } }).nestRules;
+  if (!nr || !nr.steps.some((s) => s.ret.includes('myFramesElseBody')) || !nr.steps.some((s) => s.ret.includes('theirBody'))) problems.push('stream-flow: the Nest steps grid misses a step');
   return problems;
 }
