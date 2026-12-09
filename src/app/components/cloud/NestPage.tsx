@@ -48,7 +48,7 @@
  * gelöscht" on the card) and leaves the list by itself once wiped
  * (`noteGuestPlace`). It never offers „Schlüssel übergeben".
  */
-import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { NEST_SEEN_EVENT, nestLastRoute, nestLastSeen, type NestAnswerRoute, type NestSeenState } from "@/app/lib/nest/nest-seen";
 import {
@@ -135,6 +135,8 @@ export type NestDeviceState =
 const NEST_LIVE_MS = 15_000;
 /** 5902: how often the open Nest page reads its state again on its own. */
 const NEST_OPEN_BEAT_MS = 30_000;
+/** 5585d: how often (every 5 s) the page looks for the relay's outside check after „Ja" — 2 min. */
+const RELAY_CHECK_WAIT_TRIES = 24;
 
 /** Reads one Nest's state (GET /nest/settings) — `force` when a person opened it. */
 export function useNestDevice(url: string, force: boolean, endpoint?: NestDeviceEndpoint) {
@@ -437,11 +439,16 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   }, [refresh]);
   // 5902: the open page reads the Nest again on its own — a self-update by the
   // root timer, the relay's outside check or a version switch otherwise stood
-  // still until the page was left (3764ah). Only while the page is in view;
-  // coming back into view reads at once.
+  // still until the page was left (3764ah). Coming back into view reads at once.
+  // 5585d: the beat runs while the page is open, NOT only while the document
+  // says „visible" — the real Linux app (WebKitGTK) reports a page on screen
+  // as hidden when its window is covered or unfocused, so the open page kept
+  // „Ja" for minutes after the outside check said „Nein" (P241). One small
+  // read every 30 s while the Nest page is open; a hidden browser tab
+  // throttles it by itself.
   useEffect(() => {
     const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
-    const timer = window.setInterval(() => { if (visible()) refresh(); }, NEST_OPEN_BEAT_MS);
+    const timer = window.setInterval(refresh, NEST_OPEN_BEAT_MS);
     const onVisible = () => { if (visible()) refresh(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
@@ -526,6 +533,19 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
     const id = window.setTimeout(refresh, 5000);
     return () => window.clearTimeout(id);
   }, [relay?.state, refresh, state]);
+  // 5585d: „Ja" right after a change is the relay running before the outside
+  // check (5679) answered — the Nest asks within about a minute. Until it did
+  // (`reachable` still null) the page looks again every 5 s, for at most
+  // RELAY_CHECK_WAIT_TRIES, so a closed port turns „Nein" within seconds; then
+  // the 30 s beat takes over (the Nest retries a failed check after 10 min).
+  const relayUnchecked = relay?.state === "yes" && settings?.relay?.reachable == null;
+  const relayCheckTries = useRef(0);
+  useEffect(() => {
+    if (!relayUnchecked) { relayCheckTries.current = 0; return; }
+    if (relayCheckTries.current >= RELAY_CHECK_WAIT_TRIES) return;
+    const id = window.setTimeout(() => { relayCheckTries.current += 1; refresh(); }, 5000);
+    return () => window.clearTimeout(id);
+  }, [relayUnchecked, refresh, state]);
   const relayPill = relayOtherOpen ? "other" : relay?.pill ?? "use";
   const setRelay = async (patch: NestRelayPatch) => {
     setRelayBusy(true);
