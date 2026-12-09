@@ -8,18 +8,20 @@
 import { isBlocked } from "@/app/auth/contacts";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import type { AbsenceAudience } from "@/app/lib/contact-absence";
+import { categoryLabel, loadOwnTabs } from "@/app/lib/menschen-tabs";
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
 /** A list is a Reiter of Menschen — the category's own word, else its id. */
-export function audienceListLabel(id: string, t: T): string {
-  return t(`menschen.categories.${id}`, { defaultValue: id });
+/** 6084: an own tab by its label; a tab that does not exist on this device: null (see `categoryLabel`). */
+export function audienceListLabel(id: string, t: T): string | null {
+  return categoryLabel(id, loadOwnTabs(), t);
 }
 
 export function summarizeAudience(audience: AbsenceAudience, t: T): string {
   if (audience.mode === "all") return t("absence.audienceAll");
   const names = [
-    ...audience.lists.map((l) => audienceListLabel(l, t)),
+    ...audience.lists.map((l) => audienceListLabel(l, t)).filter((l): l is string => l !== null),
     ...audience.contacts.filter((id) => !isBlocked(id)).map((id) => resolveSenderDisplayName(id)),
   ];
   if (names.length === 0) return audience.mode === "only" ? t("absence.audienceNobody") : t("absence.audienceAll");

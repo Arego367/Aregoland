@@ -9,6 +9,7 @@
 import type { MenschenEntry, MenschenKind } from "@/app/lib/menschen";
 import { localKey } from "@/app/lib/local-store";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+import { knownContactCategoryIds } from "@/app/lib/contact-categories";
 
 export type MenschenSortMode = "activity" | "calls" | "az" | "za";
 
@@ -33,7 +34,7 @@ export interface MenschenTab {
 
 export const DEFAULT_TAB_ID = "default-activity";
 
-const TABS_KEY = localKey("aregoland_menschen_tabs", {
+export const TABS_KEY = localKey("aregoland_menschen_tabs", {
   stays: "unserved",
   why: "Selbst angelegte Menschen-Reiter sind eine Einstellung des Menschen, kein Topf trägt sie.",
 });
@@ -118,4 +119,53 @@ export function sortByMode(entries: MenschenEntry[], mode: MenschenSortMode): Me
     rows: list.map((e, i) => [e.missedCallCount ?? null, e.unreadCount ?? null, e.lastActivity?.timestamp ?? null, e.lastCallAt ?? null, rank[i]]),
   });
   return (order ? order.map((i) => list[i]) : undefined) as MenschenEntry[];
+}
+
+/** The id an own tab gets (`listOrder` `newTab`: `user-<time>-<random>`). */
+const OWN_TAB_ID_PREFIX = "user-";
+
+type Translate = (key: string, opts?: Record<string, unknown>) => string;
+
+/** 6084: the own tabs a contact can be sorted into — every tab but „Aktivität", in the order of Einstellungen › Menschen. */
+export function loadOwnTabs(): MenschenTab[] {
+  return loadTabs().filter((tab) => !tab.isDefault && tab.id !== DEFAULT_TAB_ID);
+}
+
+/**
+ * 6084: the name a contact's category shows under. An own tab's id shows by
+ * the tab's label. The tabs stay on their device while the sorting travels to
+ * the own devices, so a tab id can arrive here whose tab does not exist on
+ * this device: it shows nowhere (null), never as a raw id. A circle name
+ * („friends", „family") shows translated, as before.
+ */
+export function categoryLabel(id: string, tabs: readonly MenschenTab[], t: Translate): string | null {
+  const tab = tabs.find((x) => x.id === id);
+  if (tab) return tab.label.trim() || null;
+  if (id.startsWith(OWN_TAB_ID_PREFIX) || id === DEFAULT_TAB_ID) return null;
+  return t(`menschen.categories.${id}`, { defaultValue: id });
+}
+
+/**
+ * 6084: what a „who sees it" choice offers — the categories contacts carry,
+ * the own tabs (each by its label), and `keep` (a choice already made). An id
+ * without a name here is left out (see {@link categoryLabel}).
+ */
+export function categoryChoices(keep: readonly string[], t: Translate): { id: string; label: string }[] {
+  const tabs = loadOwnTabs();
+  return knownContactCategoryIds([...keep, ...tabs.map((tab) => tab.id)])
+    .map((id) => ({ id, label: categoryLabel(id, tabs, t) }))
+    .filter((c): c is { id: string; label: string } => c.label !== null);
+}
+
+/**
+ * 6084 (Aras Q1481, Q1480 = 0): the filter the Menschen list applies for a
+ * tab. An own tab somebody is sorted into shows only the persons sorted into
+ * it — no houses; a row that waits for my answer still shows (the core's rule
+ * in {@link entryMatchesFilter}). An own tab nobody is sorted into keeps its
+ * own filter (everyone, as before); „Aktivität" always shows everyone.
+ */
+export function tabRowFilter(tab: MenschenTab, entries: readonly MenschenEntry[]): MenschenTabFilter {
+  if (tab.isDefault || tab.id === DEFAULT_TAB_ID) return tab.filter;
+  const sortedIn = entries.some((e) => e.kind === "person" && (e.categories ?? []).includes(tab.id));
+  return sortedIn ? { kinds: ["person"], categories: [tab.id], roomIds: [] } : tab.filter;
 }

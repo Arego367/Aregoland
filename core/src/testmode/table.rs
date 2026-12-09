@@ -241,6 +241,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.sw-call-gate", "connection", &[], &["4.111"], &["payload", "stored", "contact", "stranger", "group"], None),
     // 4936af: the Menschen list and its settings on the device's own data; read only.
     row("connection.people-list", "connection", &[], &["4.3", "4.4", "4.5", "4.16", "2.4", "4.9"], &["tabs", "sort", "search", "add", "pairing", "visibility"], None),
+    // 6084: a contact sorted into the own Menschen tabs — made-up tabs and contacts on the core, the store put back; nothing is sent.
+    row("connection.contact-tabs", "connection", &[], &["4.3", "4.4", "4.23"], &["sort", "drop", "filter", "label", "page"], None),
     // 5181d: 2.2 — one's own contact code (the card on „QR-Code" and on „Kontakt hinzufügen", 4.16).
     row("connection.own-code", "connection", &[], &["2.2", "2.2.1", "2.2.1a", "2.2.1b", "2.2.1c", "4.16"], &["register", "scan", "used", "share"], None),
     // 5766e: 2.1.1 — one's own AL-ID: the proven /whoami names it, the device mirrors it, a bare ask gets none.

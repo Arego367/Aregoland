@@ -3765,7 +3765,6 @@ export default function ChatScreen({
             }
             setContactDetailData(updated);
           }}
-          tabs={[]}
           onStartCall={(_contact, type) => { setShowContactDetail(false); setContactDetailData(null); initiateCall(type); }}
           // 5812bq: the contact is a page over the chat (0.1.124); its account menu leaves it.
           onOpenProfile={() => { setShowContactDetail(false); setContactDetailData(null); onOpenProfile(); }}

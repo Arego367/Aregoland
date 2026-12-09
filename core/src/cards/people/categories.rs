@@ -33,6 +33,14 @@ pub enum CategoriesAction {
     RemoveLocal { id: String },
     /// The distributor's upsert (`applyIncomingContactCategories`), JSON text.
     Apply { entry: String },
+    /// 6084: sort a contact into an own Menschen tab or take it out again
+    /// (`toggleContactTab`); `at` is the stamp (ISO text). Answers the pot
+    /// entry to send (JSON text), or null when the store refused it.
+    ToggleTab { id: String, tab: String, at: String },
+    /// 6084: an own tab was deleted — its id leaves every contact that
+    /// carried it (`dropTabFromContacts`). Answers the changed pot entries
+    /// (JSON text of an array) to send.
+    DropTab { tab: String, at: String },
 }
 
 #[derive(Debug, Clone)]
@@ -118,10 +126,90 @@ fn apply(cx: &Context, entry: &Jv) -> Result<bool, CoreError> {
     Ok(true)
 }
 
+fn entry_of(id: &str, categories: Vec<Jv>, at: &str) -> Jv {
+    let mut o = JsObject::new();
+    o.set("deviceId", Jv::s(id));
+    o.set("categories", Jv::Arr(categories));
+    o.set("updatedAt", Jv::s(at));
+    Jv::Obj(o)
+}
+
+/// The own entry of `id` (not the prototype's names); none ⇒ the display
+/// default „friends", so sorting a contact into a first tab keeps him a friend
+/// and who sees my profile does not change by sorting (6084).
+fn own_categories(map: &JsObject<Jv>, id: &str) -> Vec<Jv> {
+    match map.get(id) {
+        Some(Jv::Arr(a)) => a.clone(),
+        Some(_) => Vec::new(),
+        None => vec![Jv::s(DEFAULT_CATEGORY)],
+    }
+}
+
+fn toggle_tab(cx: &Context, id: &str, tab: &str, at: &str) -> Option<Jv> {
+    // Only a person (a real device's id) is sorted: an own tab shows persons
+    // only (Aras Q1480), so a group id would never show anywhere (6084i).
+    if !crate::formats::account::is_device_id(id) || tab.is_empty() || tab == DEFAULT_CATEGORY {
+        return None;
+    }
+    let mut map = read_map(cx);
+    let mut cats = own_categories(&map, id);
+    let wanted = Jv::s(tab);
+    if cats.iter().any(|c| c == &wanted) {
+        cats.retain(|c| c != &wanted);
+    } else {
+        cats.push(wanted);
+    }
+    map.set(id, Jv::Arr(cats.clone()));
+    if !write_map(cx, map) {
+        return None;
+    }
+    let mut stamps = read_stamps(cx);
+    stamps.set(id, Jv::s(at));
+    write_stamps(cx, stamps);
+    Some(entry_of(id, cats, at))
+}
+
+fn drop_tab(cx: &Context, tab: &str, at: &str) -> Vec<Jv> {
+    if tab.is_empty() || tab == DEFAULT_CATEGORY {
+        return Vec::new();
+    }
+    let wanted = Jv::s(tab);
+    let mut map = read_map(cx);
+    let carriers: Vec<String> = map
+        .iter()
+        .filter(|(_, v)| matches!(v, Jv::Arr(a) if a.iter().any(|c| c == &wanted)))
+        .map(|(id, _)| id.to_string())
+        .collect();
+    if carriers.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for id in &carriers {
+        let mut cats = own_categories(&map, id);
+        cats.retain(|c| c != &wanted);
+        map.set(id, Jv::Arr(cats.clone()));
+        out.push(entry_of(id, cats, at));
+    }
+    if !write_map(cx, map) {
+        return Vec::new();
+    }
+    let mut stamps = read_stamps(cx);
+    for id in &carriers {
+        stamps.set(id, Jv::s(at));
+    }
+    write_stamps(cx, stamps);
+    out
+}
+
 pub fn act(cx: &Context, a: CategoriesAction) -> Result<Value, CoreError> {
     Ok(match a {
         CategoriesAction::RemoveLocal { id } => json!(remove_local(cx, &id)),
         CategoriesAction::Apply { entry } => json!(apply(cx, &js::parse(&entry)?)?),
+        CategoriesAction::ToggleTab { id, tab, at } => match toggle_tab(cx, &id, &tab, &at) {
+            Some(e) => json!(e.text()),
+            None => Value::Null,
+        },
+        CategoriesAction::DropTab { tab, at } => json!(Jv::Arr(drop_tab(cx, &tab, &at)).text()),
     })
 }
 

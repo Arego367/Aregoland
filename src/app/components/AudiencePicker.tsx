@@ -6,7 +6,8 @@ import Button from "./Button";
 import RadioCardGroup from "./RadioCardGroup";
 import NoticeBox from "./NoticeBox";
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
-import { knownContactCategoryIds, loadContactCategories } from "@/app/lib/contact-categories";
+import { loadContactCategories } from "@/app/lib/contact-categories";
+import { categoryChoices } from "@/app/lib/menschen-tabs";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import type { AbsenceAudience, AbsenceAudienceMode } from "@/app/lib/contact-absence";
 import { audienceListLabel as listLabel, summarizeAudience } from "@/app/lib/audience-summary";
@@ -100,7 +101,8 @@ export function AudienceSheet({ open, audience, onChange, onClose, outsideNote }
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [open]);
   const categories = useMemo(() => (open ? loadContactCategories() : {}), [open]);
-  const lists = useMemo(() => (open ? knownContactCategoryIds(audience.lists) : []), [open, audience.lists]);
+  // 6084: the categories and own tabs, each by its label; a tab of another device is left out.
+  const lists = useMemo(() => (open ? categoryChoices(audience.lists, t) : []), [open, audience.lists, t]);
   const membersOf = (list: string) => people.filter((p) => (categories[p.id] ?? []).includes(list));
 
   const modes: { value: AbsenceAudienceMode; label: string }[] = [
@@ -138,12 +140,12 @@ export function AudienceSheet({ open, audience, onChange, onClose, outsideNote }
             <ul className="divide-y divide-line">
               {lists.map((l) => (
                 <CheckRow
-                  key={l}
+                  key={l.id}
                   list
-                  label={listLabel(l, t)}
-                  sub={membersOf(l).map((p) => p.name.split(" ")[0]).join(", ") || undefined}
-                  checked={audience.lists.includes(l)}
-                  onToggle={() => toggle("lists", l)}
+                  label={l.label}
+                  sub={membersOf(l.id).map((p) => p.name.split(" ")[0]).join(", ") || undefined}
+                  checked={audience.lists.includes(l.id)}
+                  onToggle={() => toggle("lists", l.id)}
                 />
               ))}
             </ul>
@@ -152,7 +154,7 @@ export function AudienceSheet({ open, audience, onChange, onClose, outsideNote }
             </div>
             <ul className="divide-y divide-line">
               {people.map((p) => {
-                const via = (categories[p.id] ?? []).filter((c) => audience.lists.includes(c));
+                const via = (categories[p.id] ?? []).filter((c) => audience.lists.includes(c) && listLabel(c, t) !== null);
                 return (
                   <CheckRow
                     key={p.id}

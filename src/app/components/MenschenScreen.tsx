@@ -36,8 +36,9 @@ import {
   type MenschenTab,
   DEFAULT_TAB_ID,
   loadTabs, loadActiveTabId, saveActiveTabId,
-  entryMatchesFilter, sortByMode,
+  entryMatchesFilter, sortByMode, tabRowFilter,
 } from "@/app/lib/menschen-tabs";
+import { CONTACT_CATEGORIES_EVENT } from "@/app/lib/contact-categories";
 import { spaceSurfacePaint, type SpaceTextColor } from "@/app/lib/space-text-color";
 
 interface MenschenScreenProps {
@@ -404,8 +405,11 @@ export default function MenschenScreen({
     window.addEventListener("aregoland-call-logged", refresh);
     // 2943 (Aras 2943s item 3): a changed own level re-gates the houses shown here.
     window.addEventListener("aregoland-fsk-updated", refresh);
+    // 6084: sorted into an own tab (here or on an own device) — the tab's rows change.
+    window.addEventListener(CONTACT_CATEGORIES_EVENT, refresh);
     window.addEventListener("storage", refresh);
     return () => {
+      window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-contact-requests-changed", refresh);
       window.removeEventListener("aregoland-contact-shares-changed", refresh);
@@ -449,7 +453,9 @@ export default function MenschenScreen({
       // exists, and dropping its id would turn a tab for just that house into
       // "all houses".
       const liveRoomIds = new Set(loadSpaces().map((s) => s.id));
-      return entries.filter((entry) => entryMatchesFilter(entry, activeTab.filter, liveRoomIds));
+      // 6084: an own tab somebody is sorted into shows only those persons.
+      const filter = tabRowFilter(activeTab, entries);
+      return entries.filter((entry) => entryMatchesFilter(entry, filter, liveRoomIds));
     },
     [entries, activeTab],
   );

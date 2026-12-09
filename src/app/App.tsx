@@ -5169,7 +5169,6 @@ export default function App() {
             }
             setContactDetail(updated);
           }}
-          tabs={[]}
           onStartChat={(c) => {
             setContactDetail(null);
             const persisted = loadPersistedChats().find((p) => p.id === c.id);

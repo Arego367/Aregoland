@@ -2338,7 +2338,7 @@
   },
   "contactDetail": {
     "cardContact": "Kontakt",
-    "cardLists": "Listen",
+    "cardTabs": "Reiter",
     "cardPassOn": "Weitergeben",
     "report": "Melden",
     "deleteTitle": "Kontakt „{{name}}“ löschen?",
@@ -2354,7 +2354,8 @@
     "message": "Nachricht",
     "audio": "Audio",
     "video": "Video",
-    "addToList": "Zu Liste hinzufügen",
+    "addToTab": "Zu Reiter hinzufügen",
+    "noOwnTab": "Noch kein eigener Reiter. Lege einen unter Einstellungen › Menschen an.",
     "groupInfo": "Gruppen Information",
     "creator": "Ersteller",
     "admin": "Admin",
@@ -10345,6 +10346,16 @@
             "add": "Kontakt hinzufügen folgt der Altersstufe",
             "pairing": "Gesperrtes Kind nimmt Kopplung nur vom Verwalter oder Freigegebenen",
             "visibility": "Profil-Sichtbarkeit folgt der Stufe"
+          }
+        },
+        "contact-tabs": {
+          "title": "Kontakt in eigene Reiter einsortieren",
+          "steps": {
+            "sort": "Erster Reiter behält „Freunde“, zweites Tippen nimmt ihn heraus",
+            "drop": "Gelöschter Reiter verschwindet bei jedem Kontakt",
+            "filter": "Reiter mit Einsortierten zeigt nur sie, leerer Reiter zeigt alle",
+            "label": "Reiter heißt nach seinem Namen, fremder Reiter zeigt keine rohe Kennung",
+            "page": "Kontaktseite bietet die eigenen Reiter oder sagt, wo man einen anlegt"
           }
         },
         "own-code": {

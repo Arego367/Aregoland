@@ -438,6 +438,8 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("blocked", "unblock") => PeopleAction::Blocked(blocked::BlockedAction::Unblock { id: m.string("id")? }),
         ("categories", "removeLocal") => PeopleAction::Categories(categories::CategoriesAction::RemoveLocal { id: m.string("id")? }),
         ("categories", "apply") => PeopleAction::Categories(categories::CategoriesAction::Apply { entry: m.string("entry")? }),
+        ("categories", "toggleTab") => PeopleAction::Categories(categories::CategoriesAction::ToggleTab { id: m.string("id")?, tab: m.string("tab")?, at: m.string("at")? }),
+        ("categories", "dropTab") => PeopleAction::Categories(categories::CategoriesAction::DropTab { tab: m.string("tab")?, at: m.string("at")? }),
         ("notes", "save") => PeopleAction::Notes(notes::NotesAction::Save { id: m.string("id")?, fields: m.string("fields")? }),
         ("notes", "delete") => PeopleAction::Notes(notes::NotesAction::Delete { id: m.string("id")? }),
         ("shares", "add") => PeopleAction::Shares(shares::SharesAction::Add { share: m.string("share")? }),

@@ -25,7 +25,9 @@ import Button from "@/app/components/Button";
 import Badge from "@/app/components/Badge";
 import TextField from "@/app/components/TextField";
 import Toggle from "@/app/components/Toggle";
-import { Contact, Tab } from "@/app/types";
+import { Contact } from "@/app/types";
+import { CONTACT_CATEGORIES_EVENT, loadContactCategories, toggleContactTab } from "@/app/lib/contact-categories";
+import { loadOwnTabs, type MenschenTab } from "@/app/lib/menschen-tabs";
 import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
@@ -48,7 +50,6 @@ interface ContactDetailModalProps {
   contact: Contact | null;
   onClose: () => void;
   onUpdateContact: (updatedContact: Contact) => void;
-  tabs: Tab[];
   onStartChat?: (contact: Contact) => void;
   onStartCall?: (contact: Contact, type: 'audio' | 'video') => void;
   onRemoveContact?: (contactId: string) => void;
@@ -79,7 +80,7 @@ function childLabel(child: Pick<CachedLinkedChild, 'childId' | 'displayName' | '
   return own || alId || i18n.t('menschen.unknownLabel');
 }
 
-export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, onStartChat, onStartCall, onRemoveContact, onBlockContact, inFrame, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: ContactDetailModalProps) {
+export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartChat, onStartCall, onRemoveContact, onBlockContact, inFrame, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: ContactDetailModalProps) {
   const { t } = useTranslation();
   // 3375bi — the report window for this contact (0.1.104).
   const [reportOpen, setReportOpen] = useState(false);
@@ -123,8 +124,23 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const comingSoonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Kategorien = alle Tabs außer "Alle"
-  const categoryTabs = tabs.filter(t => t.id !== 'all');
+  // 6084 (sheet Kontakt-Reiter-Fassung2-6084): the „Liste" of a contact is
+  // the own Menschen tabs (Einstellungen › Menschen › Reiter), every tab but
+  // „Aktivität", read from the store — the callers' `tabs={[]}` was the lost
+  // wire that left the button dead. Which tabs he is in is read live: a
+  // change on an own device shows here too.
+  const [ownTabs] = useState<MenschenTab[]>(() => loadOwnTabs());
+  const [sortedInto, setSortedInto] = useState<string[]>([]);
+  const sortedId = contact?.id;
+  useEffect(() => {
+    if (!sortedId) return;
+    const read = () => setSortedInto(loadContactCategories()[sortedId] ?? []);
+    read();
+    window.addEventListener(CONTACT_CATEGORIES_EVENT, read);
+    return () => window.removeEventListener(CONTACT_CATEGORIES_EVENT, read);
+  }, [sortedId]);
+  // Only tabs that exist on this device: a tab id from another device shows nowhere (6084).
+  const memberTabs = ownTabs.filter((tab) => sortedInto.includes(tab.id));
 
   const showComingSoon = (feature: string) => {
     if (comingSoonTimer.current) clearTimeout(comingSoonTimer.current);
@@ -278,22 +294,58 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const sharedStatus = !isGroup ? sharedProfile?.status?.trim() : undefined;
 
   const handleToggleList = (tabId: string) => {
-    const currentCategories = contact.categories || [];
-    let newCategories;
-
-    if (currentCategories.includes(tabId)) {
-      newCategories = currentCategories.filter(id => id !== tabId);
-    } else {
-      newCategories = [...currentCategories, tabId];
-    }
-    
-    // Ensure at least one category if needed, or allow none? 
-    // Usually 'other' is default. But let's allow empty for now or handle it.
-    // If empty, maybe default to 'other'?
-    if (newCategories.length === 0) newCategories = ["other"];
-
-    onUpdateContact({ ...contact, categories: newCategories });
+    // Saved at once, and on to the own devices (pot contact_category).
+    if (!toggleContactTab(contact.id, tabId)) console.warn("[contact] tab sorting not saved (store full)");
   };
+
+  // 6084: the panel of own tabs (tap toggles the tick; several at once).
+  const tabPanel = (
+    <div>
+       {/* Werkzeug-Knopf mit Zustand (0.1.7): zu ist die leise Stufe, auf
+           die weiche Akzent-Tönung — die volle Fläche gehört der einen
+           Haupt-Aktion, nicht einem Auf/Zu-Schalter. */}
+       <Button
+         variant={showListSelector ? "soft" : "secondary"}
+         size="lg"
+         block
+         aria-expanded={showListSelector}
+         onClick={() => setShowListSelector(!showListSelector)}
+       >
+         <ListPlus size={20} aria-hidden="true" />
+         {t('contactDetail.addToTab')}
+       </Button>
+
+       {showListSelector && (
+         <div className="mt-3 bg-surface border border-line rounded-xl overflow-hidden animate-slideUpAndFade">
+           {ownTabs.length === 0 ? (
+             <p className="p-3 text-sm text-fg-muted">{t('contactDetail.noOwnTab')}</p>
+           ) : (
+           <div className="p-2 grid grid-cols-2 gap-2">
+             {ownTabs.map(tab => {
+               const isSelected = sortedInto.includes(tab.id);
+               return (
+                 <button
+                   key={tab.id}
+                   type="button"
+                   aria-pressed={isSelected}
+                   onClick={() => handleToggleList(tab.id)}
+                   className={`flex items-center justify-between p-3 rounded-lg text-sm transition-all border ${
+                     isSelected
+                     ? "bg-accent-soft text-accent border-accent/50 shadow-sm shadow-accent/30"
+                     : "bg-surface hover:bg-surface-2 border-transparent text-fg-muted"
+                   }`}
+                 >
+                   <span className="font-medium">{tab.label}</span>
+                   {isSelected && <Check size={16} aria-hidden="true" />}
+                 </button>
+               );
+             })}
+           </div>
+           )}
+         </div>
+       )}
+    </div>
+  );
 
   // 81: „Beim Kind einfügen" — nur für echte P2P-Einzelkontakte (mit Public-Key)
   // und nur wenn der Nutzer mindestens ein Kind verwaltet. storedForInsert ist
@@ -528,14 +580,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   placeholder={t('contactDetail.groupName')}
                   className="w-full mb-1"
                 />
-              <div className="flex items-center gap-2 text-fg-muted text-sm flex-wrap justify-center mt-2">
-                {(contact.categories || []).map(catId => {
-                  // 2822: Standard-Kategorien ohne eigenen Reiter über i18n, nicht als rohe ID.
-                  const label = categoryTabs.find(t => t.id === catId)?.label
-                    ?? t(`menschen.categories.${catId}`, { defaultValue: catId });
-                  return <Badge key={catId} tone="accent">{label}</Badge>;
-                })}
-              </div>
+              {/* 6084i: a group carries no tab chips. */}
             </div>
 
 
@@ -656,47 +701,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 </div>
             </div>
 
-            {/* Zu Liste hinzufügen */}
-            <div className="mt-8">
-               {/* Werkzeug-Knopf mit Zustand (0.1.7): zu ist die leise Stufe, auf
-                   die weiche Akzent-Tönung — die volle Fläche gehört der einen
-                   Haupt-Aktion, nicht einem Auf/Zu-Schalter. */}
-               <Button
-                 variant={showListSelector ? "soft" : "secondary"}
-                 size="lg"
-                 block
-                 aria-expanded={showListSelector}
-                 onClick={() => setShowListSelector(!showListSelector)}
-               >
-                 <ListPlus size={20} aria-hidden="true" />
-                 {t('contactDetail.addToList')}
-               </Button>
-
-               {showListSelector && (
-                 <div className="mt-3 bg-surface border border-line rounded-xl overflow-hidden animate-slideUpAndFade">
-                   <div className="p-2 grid grid-cols-2 gap-2">
-                     {categoryTabs.map(tab => {
-                       const isSelected = (contact.categories || []).includes(tab.id);
-                       return (
-                         <button
-                           key={tab.id}
-                           onClick={() => handleToggleList(tab.id)}
-                           className={`flex items-center justify-between p-3 rounded-lg text-sm transition-all border ${
-                             isSelected
-                             ? "bg-accent-soft text-accent border-accent/50 shadow-sm shadow-accent/30"
-                             : "bg-surface hover:bg-surface-2 border-transparent text-fg-muted"
-                           }`}
-                         >
-                           <span className="font-medium">{tab.label}</span>
-                           {isSelected && <Check size={16} aria-hidden="true" />}
-                         </button>
-                       );
-                     })}
-                   </div>
-                 </div>
-               )}
-            </div>
-
+            {/* 6084i: no „Reiter" in the group dialog — an own tab shows persons only (Aras Q1480). */}
           </div>
     </CenteredDialog>
   );
@@ -926,12 +931,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   {sharedProfile?.birthday && <BirthdayAge birthday={sharedProfile.birthday} />}
               </div>
               <div className="flex items-center gap-2 text-fg-muted text-sm flex-wrap justify-center mt-2">
-                {(contact.categories || []).map(catId => {
-                  // 2822: Standard-Kategorien ohne eigenen Reiter über i18n, nicht als rohe ID.
-                  const label = categoryTabs.find(t => t.id === catId)?.label
-                    ?? t(`menschen.categories.${catId}`, { defaultValue: catId });
-                  return <Badge key={catId} tone="accent">{label}</Badge>;
-                })}
+                {/* 6084: the own tabs he is sorted into, by the tab's label. */}
+                {memberTabs.map(tab => <Badge key={tab.id} tone="accent">{tab.label}</Badge>)}
               </div>
               {/* 377: Aregoland-ID — die AL-ID des Kontakts, nicht seine Geräte-ID. */}
               {contactAlId && (
@@ -1113,44 +1114,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             </div>
           </section>
 
-          {section(t('contactDetail.cardLists'), (
-            <div>
-               <Button
-                 variant={showListSelector ? "soft" : "secondary"}
-                 size="lg"
-                 block
-                 aria-expanded={showListSelector}
-                 onClick={() => setShowListSelector(!showListSelector)}
-               >
-                 <ListPlus size={20} aria-hidden="true" />
-                 {t('contactDetail.addToList')}
-               </Button>
-
-               {showListSelector && (
-                 <div className="mt-3 bg-surface border border-line rounded-xl overflow-hidden animate-slideUpAndFade">
-                   <div className="p-2 grid grid-cols-2 gap-2">
-                     {categoryTabs.map(tab => {
-                       const isSelected = (contact.categories || []).includes(tab.id);
-                       return (
-                         <button
-                           key={tab.id}
-                           onClick={() => handleToggleList(tab.id)}
-                           className={`flex items-center justify-between p-3 rounded-lg text-sm transition-all border ${
-                             isSelected
-                             ? "bg-accent-soft text-accent border-accent/50 shadow-sm shadow-accent/30"
-                             : "bg-surface hover:bg-surface-2 border-transparent text-fg-muted"
-                           }`}
-                         >
-                           <span className="font-medium">{tab.label}</span>
-                           {isSelected && <Check size={16} aria-hidden="true" />}
-                         </button>
-                       );
-                     })}
-                   </div>
-                 </div>
-               )}
-            </div>
-          ))}
+          {section(t('contactDetail.cardTabs'), tabPanel)}
 
           {passOn && section(t('contactDetail.cardPassOn'), (
             <div className="space-y-5">

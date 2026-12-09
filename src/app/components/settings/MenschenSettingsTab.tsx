@@ -45,8 +45,9 @@ import {
   loadActiveTabId,
   saveActiveTabId,
   newUserTab,
+  categoryChoices,
 } from "@/app/lib/menschen-tabs";
-import { knownContactCategoryIds } from "@/app/lib/contact-categories";
+import { dropTabFromContacts } from "@/app/lib/contact-categories";
 import {
   loadPrivacyVisibility,
   savePrivacyVisibility,
@@ -112,7 +113,8 @@ function loadCategoryChoices(
   vis: PrivacyVisibility,
 ): { id: string; label: string }[] {
   const selected = [vis.personalCats, vis.addressCats, vis.contactCats, vis.socialCats].flatMap((c) => c ?? []);
-  return knownContactCategoryIds(selected).map((id) => ({ id, label: t(`menschen.categories.${id}`, { defaultValue: id }) }));
+  // 6084: the own tabs too, each by its label; a tab of another device is left out.
+  return categoryChoices(selected, t);
 }
 
 // 4936p (sheet Menschen-Einstellungen-Fassung6-4936 #bauvorlage, Aras Q825):
@@ -220,6 +222,8 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
   const handleDeleteMenschenTab = (tabId: string) => {
     if (tabId === DEFAULT_TAB_ID) return;
     setMenschenTabs((prev) => prev.filter((tb) => tb.id !== tabId));
+    // 6084: nobody stays sorted into a tab that is gone.
+    dropTabFromContacts(tabId);
     setActiveMenschenTabId((prev) => (prev === tabId ? DEFAULT_TAB_ID : prev));
   };
   const handleMenschenSortMode = (mode: MenschenSortMode) => {
