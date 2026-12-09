@@ -1226,10 +1226,37 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                 tone="warning"
                 icon={<KeyRound size={20} aria-hidden="true" />}
                 title={t('settings.deviceKeyRotationPendingTitle')}
-                description={t('settings.deviceKeyRotationPendingDesc', {
-                  devices: rotationPending.map(deviceLabel).join(', '),
-                })}
-              />
+                description={t('settings.deviceKeyRotationPendingDesc')}
+              >
+                {/* 6040k: one line per waiting device with its last-seen and
+                    „Öffnen" — a device that never comes back is removed from
+                    its page, and that ends its line at once. */}
+                <div className="mt-3 space-y-2">
+                  {rotationPending.map((id) => {
+                    const label = deviceLabel(id);
+                    const seen = formatDeviceLastSeen(getDeviceLastSeen(id), t, i18n.language);
+                    return (
+                      <div key={id} className="flex items-center gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium text-fg truncate">{label}</div>
+                          <div className="text-xs text-fg-muted">
+                            {seen ? t('settings.deviceLastSeen', { when: seen }) : t('settings.deviceKeyRotationNeverSeen')}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setDeviceView(id)}
+                          aria-label={t('settings.deviceOpenAria', { device: label })}
+                        >
+                          {t('common.open')}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                  <p className="text-xs text-fg-muted leading-relaxed">{t('settings.deviceKeyRotationRemoveHint')}</p>
+                </div>
+              </StatusCard>
             )}
           </LiveRegion>
 
