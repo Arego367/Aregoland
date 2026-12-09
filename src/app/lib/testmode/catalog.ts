@@ -6499,9 +6499,10 @@ const folderSyncRound = scenarioOf({
  * `POST /nest/sealed` with no route and no `Authorization` line. `kept`: the
  * same Nest now answers its health without `seal` — the request still goes
  * sealed (remembered for good; the health is not even asked).
- * `sign2` (6116d, 10.90): the plain request also carries the v2 line
- * `X-Nest-Sig2: Nest-Sig2 t=<ms>,s=<128 hex>`, its time now, another path a
- * different signature. `verified`: the own Nest (Nest 1.74 or newer, reachable
+ * `sign2` (6116d, 10.90): the request also carries the v2 line
+ * `X-Nest-Sig2: Nest-Sig2 t=<ms>,s=<128 hex>` (inside the envelope's head,
+ * opened here with the test token), its time now, another path a different
+ * signature. `verified`: the own Nest (Nest 1.74 or newer, reachable
  * now) takes a request inside the envelope that carries ONLY the v2 line, and
  * refuses one whose v2 line comes from another token. No own Nest, an older
  * one or none reachable: `verified` is left out.
@@ -6516,7 +6517,7 @@ const nestSignIn = scenarioOf({
     const plainNest = `https://nest-testlauf-${run}.invalid`;
     // The sealing one is fixed: remembered for good, it must not grow the list each round.
     const sealNest = 'https://nest-testlauf-sealed.invalid';
-    type Seen = { url: string; method: string; auth: string; sig2: string; body: string };
+    type Seen = { url: string; method: string; auth: string; sig2: string; body: string; raw: Uint8Array | null };
     const seen: Seen[] = [];
     let sealHealth = '{"ok":true,"sig":1,"seal":1}';
     const realFetch = globalThis.fetch;
@@ -6527,7 +6528,7 @@ const nestSignIn = scenarioOf({
       const headers = new Headers(init?.headers);
       const raw = init?.body;
       const body = typeof raw === 'string' ? raw : raw instanceof Uint8Array ? new TextDecoder('latin1').decode(raw) : '';
-      seen.push({ url, method: (init?.method ?? 'GET').toUpperCase(), auth: headers.get('authorization') ?? '', sig2: headers.get('x-nest-sig2') ?? '', body });
+      seen.push({ url, method: (init?.method ?? 'GET').toUpperCase(), auth: headers.get('authorization') ?? '', sig2: headers.get('x-nest-sig2') ?? '', body, raw: raw instanceof Uint8Array ? raw : null });
       if (url.endsWith('/nest/health')) return new Response(origin === sealNest ? sealHealth : '{"ok":true}', { status: 200 });
       // 401 without a known error: no clock repeat, no hand-over — the answer is enough.
       if (url.endsWith('/nest/sealed')) return new Response('{}', { status: 401 });
@@ -6568,14 +6569,20 @@ const nestSignIn = scenarioOf({
         sealedOnly('später ohne seal');
       });
       await ctx.step('sign2', async () => {
-        const line = async (path: string) => {
+        // 6151: since 5130 every request goes sealed — the v2 line rides in the envelope's head.
+        const sigOf = async (path: string) => {
           seen.length = 0;
           await nestFetch(`${plainNest}${path}`, {}, token);
-          const c = seen.find((x) => x.url.endsWith(path));
-          if (!c) throw new Error(`die Anfrage ${path} ging nicht hinaus`);
-          return c;
+          for (const c of seen) {
+            if (c.url.endsWith(path)) return c.sig2;
+            if (!c.url.endsWith('/nest/sealed') || !c.raw) continue;
+            const opened = await openEnvelope(token, c.raw);
+            if (!opened || opened.head.path !== path) continue;
+            const h = (opened.head.headers ?? {}) as Record<string, unknown>;
+            return typeof h['x-nest-sig2'] === 'string' ? h['x-nest-sig2'] : '';
+          }
+          throw new Error(`die Anfrage ${path} ging nicht hinaus`);
         };
-        const sigOf = async (path: string) => (await line(path)).sig2;
         const a = await sigOf('/nest/settings');
         const m = /^Nest-Sig2 t=(\d+),s=([0-9a-f]{128})$/.exec(a);
         if (!m) throw new Error(`keine v2-Unterschrift: „${a}“`);
