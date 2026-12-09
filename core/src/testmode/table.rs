@@ -113,6 +113,8 @@ pub const SCENARIOS: &[Row] = &[
     // 4092: the own-device mesh's pieces on this device's core (card 2 part
     // 7d under 2.10, 0.133): split, put back together, guards, a room dropped.
     row("connection.mesh-pieces", "connection", &[], &["2.10", "0.133"], &["split", "join", "refuse", "drop"], None),
+    // 6040: the key-rotation card (2.7.11) — the open list trimmed to the account on the core (own list put back), the real card with made-up devices.
+    row("connection.key-rotation-card", "connection", &[], &["2.7.11"], &["prune", "lines", "open", "empty"], None),
     row("connection.diagnostics", "connection", &[], &["2.3.6"], &["switch", "line", "text", "mask", "auto"], None),
     // 4998: the call diagnostics switch; on Android also the shell's own call store emptied when off.
     row("connection.call-diagnostics", "connection", &[], &["4.54"], &["switch", "line", "off", "native"], None),

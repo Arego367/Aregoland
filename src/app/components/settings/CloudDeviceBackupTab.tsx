@@ -24,7 +24,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Trash2, Edit2, Check, X, Loader2, RefreshCw, Star, HardDrive, MonitorSmartphone, CloudOff, ShieldOff, AlertTriangle, UserX, PowerOff, KeyRound, Gauge, Plus, ChevronRight, Server, SlidersHorizontal } from "lucide-react";
+import { Trash2, Edit2, Check, X, Loader2, RefreshCw, Star, HardDrive, MonitorSmartphone, CloudOff, ShieldOff, AlertTriangle, UserX, PowerOff, Gauge, Plus, ChevronRight, Server, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import {
@@ -113,6 +113,7 @@ import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import StatusCard from "../StatusCard";
+import KeyRotationPendingCard from "./KeyRotationPendingCard";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
 import CollapsibleSection from "../CollapsibleSection";
@@ -1214,43 +1215,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               selbst, nicht auf Knopfdruck (S6: kein stilles Herabstufen). */}
           {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
           <LiveRegion tone="polite">
-            {rotationPending.length > 0 && (
-              <StatusCard
-                tone="warning"
-                icon={<KeyRound size={20} aria-hidden="true" />}
-                title={t('settings.deviceKeyRotationPendingTitle')}
-                description={t('settings.deviceKeyRotationPendingDesc')}
-              >
-                {/* 6040k: one line per waiting device with its last-seen and
-                    „Öffnen" — a device that never comes back is removed from
-                    its page, and that ends its line at once. */}
-                <div className="mt-3 space-y-2">
-                  {rotationPending.map((id) => {
-                    const label = deviceLabel(id);
-                    const seen = formatDeviceLastSeen(getDeviceLastSeen(id), t, i18n.language);
-                    return (
-                      <div key={id} className="flex items-center gap-3">
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium text-fg truncate">{label}</div>
-                          <div className="text-xs text-fg-muted">
-                            {seen ? t('settings.deviceLastSeen', { when: seen }) : t('settings.deviceKeyRotationNeverSeen')}
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => setDeviceView(id)}
-                          aria-label={t('settings.deviceOpenAria', { device: label })}
-                        >
-                          {t('common.open')}
-                        </Button>
-                      </div>
-                    );
-                  })}
-                  <p className="text-xs text-fg-muted leading-relaxed">{t('settings.deviceKeyRotationRemoveHint')}</p>
-                </div>
-              </StatusCard>
-            )}
+            <KeyRotationPendingCard ids={rotationPending} labelOf={deviceLabel} onOpen={setDeviceView} />
           </LiveRegion>
 
           {/* 1159 (S6): „Hier wurde ein Gerät stillgelegt." Reist P2P zu den
