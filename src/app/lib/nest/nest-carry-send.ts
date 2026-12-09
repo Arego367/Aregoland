@@ -15,8 +15,10 @@
  *     from/jwk  this device (its key's fingerprint) — the AUTHOR; the Nest never is
  *     sealed    PWv1 to the target device of {inner, sig, to, at}
  *               sig = my identity key over aregoland/nest-carry/v1|to|from|id|sha256hex(inner)
- *     nest      {id, sealed} — the same packet in the nest_mail form for the
- *               target's own Nest, when the target has a Nest card
+ *     nest      {id, sealed, proof} — the same packet in the nest_mail form for
+ *               the target's own Nest, when the target has a Nest card; 5975:
+ *               `hold:1` inside the seal, `proof` = sha256hex(inner), with which
+ *               my Nest asks the target's Nest what became of a held mail
  *
  * The id is the same one a direct hand-over to the target's Nest uses
  * (`nest-mail-send.ts`: hash of pair room and packet), so the target's Nest
@@ -79,7 +81,7 @@ export interface OrderCarry {
    * my Nest needs it to open that Nest's line for a body (any size); a small
    * packet goes into its inbox without it.
    */
-  nest?: { id: string; sealed: string; line?: string };
+  nest?: { id: string; sealed: string; proof?: string; line?: string };
   /**
    * 4354f: a large order's body — the object my Nest already holds sealed at
    * rest (`nest-transit.ts`), named by its Nest address, its sealed size and
@@ -176,7 +178,9 @@ export async function buildCarry(args: {
   if (tn && carry<boolean>("nestSealFor", { targetNest: jt({ nestId: tn.nestId }), me })) {
     try {
       const sig = await signData(key, nestMailSignedData(tn.nestId, me, id, innerSha));
-      nest = { id: tn.nestId, sealed: await sealTo(tn.nestId, tn.jwk, { inner, sig, to: args.target, kind: args.tag, at }), ...(tn.line?.key ? { line: tn.line.key } : {}) };
+      // 5975 C4: `hold` inside the seal (the target's Nest answers `held` and keeps
+      // it until a device takes it); `proof` lets my Nest ask what became of it.
+      nest = { id: tn.nestId, sealed: await sealTo(tn.nestId, tn.jwk, { inner, sig, to: args.target, kind: args.tag, at, hold: 1 }), proof: innerSha, ...(tn.line?.key ? { line: tn.line.key } : {}) };
     } catch {
       nest = undefined; // the target device's own seal still goes
     }

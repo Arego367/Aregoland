@@ -39,7 +39,7 @@
 // MAIL_HOLD_MS (7 days): it is deleted with its body and answered
 // `nest_mail_undeliverable`. Either outcome is remembered MAIL_OUTCOME_KEEP_MS
 // (14 days) under the mail id and an ask tag only — never the sender (5212) —
-// so a re-sent mail or a `nest_mail_ask {id, from, proof}` gets the final
+// so a re-sent mail or a `nest_mail_ask {id, from, proof, ackTo?}` gets the final
 // answer and the mail is never kept twice. A mail without `hold` (an older
 // app) keeps the immediate receipt; it, too, goes after 7 days.
 //
@@ -777,13 +777,16 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
     handle(msg) {
       if (msg?.type === 'nest_mail_ask') {
         // 5975: a sender asks what became of its held mail — no body, the proof is
-        // its packet's hash. Unknown → no answer; known → the signed answer to its inbox.
+        // its packet's hash. Unknown → no answer; known → the signed answer to its inbox
+        // (and to the carrying Nest in `ackTo`, C4).
         if (inboxClosed) return true;
         const { id, from, proof } = msg;
         if (msg.v !== 1 || typeof from !== 'string' || !DEVICE_RE.test(from) || idHex(from) === idHex(nestId)) return true;
         const kind = mailStore.ask(id, proof);
         if (!kind || !askMay(from)) return true;
-        void sendAnswer(kind, id, from, null).catch((err) => log(`[nest-mail] Antwort nicht gesendet: ${err.message}`));
+        // 5975 C4: the sender's Nest that carries the mail (its devices are off) asks
+        // in its name and names itself in `ackTo` — the answer goes there too.
+        void sendAnswer(kind, id, from, typeof msg.ackTo === 'string' ? msg.ackTo : null).catch((err) => log(`[nest-mail] Antwort nicht gesendet: ${err.message}`));
         return true;
       }
       if (msg?.type !== 'nest_mail') return false;

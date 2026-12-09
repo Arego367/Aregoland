@@ -317,9 +317,23 @@ fn open_out(c: Option<&Jv>, inner: Option<&Jv>, pot_f: &Jv, id_f: &Jv, old_ok: b
     let carrier = get(get(c, "item"), "carrier");
     if get(inner, "pot").is_some_and(|p| p.is_str(CARRIER_POT)) && item.as_ref().is_some_and(|i| i.truthy() && is_object(Some(i))) && carrier.is_some_and(Jv::truthy) {
         let i = item.as_ref().unwrap();
+        let mut next = i.spread();
+        let mut changed = false;
         if let Some(att) = merge_attempts(i.get("attemptsBy"), get(carrier, "attemptsBy")) {
-            let mut next = i.spread();
             next.set("attemptsBy", att);
+            changed = true;
+        }
+        // 5975 C4: the carrier ends its trying when the target's Nest says the mail
+        // went undelivered — it writes an earlier deadline into its clear part,
+        // and every own device then shows the No. Only ever earlier: the Nest can
+        // shorten an order's trying (as its counted tries already can), never stretch it.
+        if let (Some(Jv::Num(mine)), Some(Jv::Num(its))) = (i.get("triesUntil"), get(carrier, "triesUntil")) {
+            if its.is_finite() && *its < *mine {
+                next.set("triesUntil", Jv::Num(*its));
+                changed = true;
+            }
+        }
+        if changed {
             item = Some(Jv::Obj(next));
         }
     }

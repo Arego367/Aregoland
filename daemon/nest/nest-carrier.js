@@ -43,9 +43,23 @@
 // A signed receipt — `nest_carry_ack` from the target device, or the target
 // Nest's `nest_mail_ack` — removes the order through the sync store. Every own
 // device then sees it delivered: the normal state, no new sign (Aras B).
+//
+// 5975 (option C, C4): the mail for the target's Nest carries `hold:1` inside
+// its seal. A target Nest that knows C answers `nest_mail_held` (signed): it
+// keeps the mail until one of its owner's devices takes it, at most 7 days.
+// Then this Nest stops carrying the bytes (to the target device and its Nest)
+// but keeps the order — the own devices keep the clock. It asks the target's
+// Nest at most every MAIL_ASK_MS with `nest_mail_ask {id, from, proof, ackTo}`
+// (proof = the packet's hash, `carry.nest.proof`); the late `nest_mail_ack`
+// removes the order as above. `nest_mail_undeliverable` (nobody took it, the
+// target's Nest deleted it) ends the order's trying: its clear `triesUntil`
+// becomes now, an own device takes that earlier deadline when it opens the
+// order (core nestSeal), and shows the No (0.80, no reason named). The held
+// state lives in memory: after a restart the mail goes once more and the
+// target's Nest answers `held` again (it keeps a mail once).
 
 import { deriveDeviceIdFromJwk } from './account-crypto.js';
-import { mailAckSignedData } from './nest-mail.js';
+import { mailAnswerSignedData } from './nest-mail.js';
 
 export const CARRY_POT = 'delivery_order';
 
@@ -65,6 +79,10 @@ const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const SHA_RE = /^[0-9a-f]{64}$/;
 /** 4896: what a target answers once and for all — this Nest stops trying that order. */
 export const FINAL_REFUSALS = new Set(['no_cloud']);
+/** 5975: how often this Nest asks the target's Nest about a held mail (core nestMail `askMs`). */
+export const MAIL_ASK_MS = 10 * 60_000;
+/** 5975: the target Nest's three signed answers. */
+const ANSWER_KIND = { nest_mail_ack: 'ack', nest_mail_held: 'held', nest_mail_undeliverable: 'undeliverable' };
 /** 4896: the largest door taken from an order. */
 const DOOR_MAX_CHARS = 16 * 1024;
 
@@ -142,6 +160,18 @@ export function createNestCarrier({
     }]);
   };
 
+  /** 5975: the target's Nest deleted the mail untaken — the order's deadline becomes now (every own device shows the No). */
+  const endTrying = (id, order, raw, rowAt) => {
+    const t = now();
+    if (Number.isFinite(order.triesUntil) && order.triesUntil <= t) return;
+    const at = new Date(Math.max(stampNow(), (Date.parse(order.updatedAt ?? rowAt) || 0) + 1)).toISOString();
+    const ended = { ...order, triesUntil: t, updatedAt: at };
+    syncStore.applyChanges([{
+      pot: CARRY_POT, id, op: 'upsert', updatedAt: at, origin: 'Nest',
+      item: raw && raw.v === 2 ? { ...raw, carrier: ended } : ended,
+    }]);
+  };
+
   /**
    * 4354g: the sealed object a carried body names — only when this Nest holds
    * exactly it (address, sealed size and hash as the order says). The line reads
@@ -202,8 +232,18 @@ export function createNestCarrier({
         state.set(id, st);
       }
       if (others > st.others) { st.others = others; st.holdUntil = t + CARRY_BRAKE_MS; }
-      if (st.ended || t < st.holdUntil || t < st.nextAt) continue;
+      if (st.ended || t < st.holdUntil) continue;
       const c = order.carry;
+      if (st.held) {
+        // 5975: the target's Nest keeps it — no bytes again, only the ask.
+        const proof = typeof c.nest?.proof === 'string' && SHA_RE.test(c.nest.proof) ? c.nest.proof : null;
+        if (proof && DEVICE_RE.test(String(c.nest.id)) && t - (st.askedAt ?? 0) >= MAIL_ASK_MS) {
+          st.askedAt = t;
+          sendInto(c.nest.id, { type: 'nest_mail_ask', v: 1, id: c.id, from: c.from, proof, ackTo: nestId });
+        }
+        continue;
+      }
+      if (t < st.nextAt) continue;
       const { kty, crv, x, y } = c.jwk;
       const jwk = { kty: kty ?? 'EC', crv: crv ?? 'P-256', x, y };
       const carryFrame = { type: 'nest_carry', v: 1, id: c.id, from: c.from, jwk, sealed: c.sealed, carrier: nestId };
@@ -247,16 +287,33 @@ export function createNestCarrier({
     let signer = '';
     try { signer = await deriveDeviceIdFromJwk({ kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }); } catch { return; }
     let good = false;
+    const kind = msg.type === 'nest_carry_ack' ? 'ack' : ANSWER_KIND[msg.type];
     if (msg.type === 'nest_carry_ack') {
       // From the target device itself.
       if (!sameId(signer, order.target) || !sameId(msg.from, order.target)) return;
       good = await verify(jwk, msg.sig, carryAckSignedData(id, c.from, order.target, msg.at));
     } else {
-      // From the target's Nest.
-      if (!c.nest || !sameId(signer, c.nest.id) || !sameId(msg.nest, c.nest.id)) return;
-      good = await verify(jwk, msg.sig, mailAckSignedData(id, c.from, msg.nest, msg.at));
+      // From the target's Nest (5975: its receipt, `held` or `undeliverable`).
+      if (!kind || !c.nest || !sameId(signer, c.nest.id) || !sameId(msg.nest, c.nest.id)) return;
+      good = await verify(jwk, msg.sig, mailAnswerSignedData(kind, id, c.from, msg.nest, msg.at));
     }
     if (!good) return;
+    if (kind === 'held') {
+      let st = state.get(row.id);
+      if (!st) { st = { tries: Number(order.attemptsBy?.[nestId]) || 0, nextAt: 0, others: othersOf(order), holdUntil: 0 }; state.set(row.id, st); }
+      if (!st.held) log('[nest-carrier] das Ziel-Nest hält die Sendung — dieses Nest fragt nur noch nach.');
+      st.held = true;
+      st.askedAt = st.askedAt ?? now();
+      return;
+    }
+    if (kind === 'undeliverable') {
+      const st = state.get(row.id);
+      if (st) st.ended = 'undeliverable';
+      else state.set(row.id, { tries: 0, nextAt: 0, others: 0, holdUntil: 0, ended: 'undeliverable' });
+      endTrying(row.id, order, row.raw, row.updatedAt);
+      log('[nest-carrier] das Ziel-Nest hat die Sendung nach 7 Tagen ungeholt gelöscht — Versuche beendet.');
+      return;
+    }
     removeOrder(row.id, { ...order, updatedAt: order.updatedAt ?? row.updatedAt }, row.raw);
     state.delete(row.id);
     log('[nest-carrier] zugestellt — Auftrag aus der Warteschlange genommen.');
@@ -267,7 +324,7 @@ export function createNestCarrier({
     /** 5355: how many orders wait to be handed on (the Diagnose card's „Wartet auf Weitergabe"). */
     waiting: () => orders().length,
     handle(msg) {
-      if (msg?.type !== 'nest_carry_ack' && msg?.type !== 'nest_mail_ack') return false;
+      if (msg?.type !== 'nest_carry_ack' && !ANSWER_KIND[msg?.type]) return false;
       if (msg.v !== 1 || typeof msg.id !== 'string') return true;
       void onAck(msg).catch((err) => log(`[nest-carrier] Fehler: ${err.message}`));
       return true;

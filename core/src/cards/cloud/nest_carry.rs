@@ -344,6 +344,14 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
                 let mut n = Jv::obj();
                 n.set("id", get(Some(nest), "id").cloned().unwrap_or(Jv::Null));
                 n.set("sealed", get(Some(nest), "sealed").cloned().unwrap_or(Jv::Null));
+                // 5975 C4: the packet's hash — my Nest asks the target's Nest with it
+                // what became of a held mail (`nest_mail_ask`).
+                if let Some(Jv::Str(p)) = get(Some(nest), "proof") {
+                    let p = lossy(p);
+                    if p.len() == 64 && p.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+                        n.set("proof", Jv::s(&p));
+                    }
+                }
                 if body.is_some() {
                     if let Some(line) = get(Some(nest), "line").filter(|l| l.truthy()) {
                         n.set("line", line.clone());
