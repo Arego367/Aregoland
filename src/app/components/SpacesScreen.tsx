@@ -10621,11 +10621,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               </AnimatePresence>
               {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
                   Meldung beim Erscheinen stumm. */}
-              <LiveRegion tone="assertive">
-                {appearanceError && (
-                  <p className="mt-2 text-xs text-danger">{appearanceError}</p>
-                )}
-              </LiveRegion>
+              <InlineError className="mt-2">{appearanceError || null}</InlineError>
             </div>
 
             {/* Name + Beschreibung — sichtbare Beschriftung mit echter
@@ -10732,10 +10728,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </div>
 
             {/* Privacy Info */}
-            <div className="bg-accent-soft border border-accent/30 rounded-xl p-4 flex gap-3">
-              <Info size={20} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="text-sm text-accent leading-relaxed">{t('spaces.createSpaceInfo')}</div>
-            </div>
+            <NoticeBox tone="info">{t('spaces.createSpaceInfo')}</NoticeBox>
 
             {/* 1258d: FSK-18-Hinweis. Festwert beim Erstellen — seit 1714et gilt
                 das für JEDES neue Haus, auch unter einem Gründer unter 18: ein
@@ -10757,12 +10750,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 nennen, den es wirklich gibt, hält
                 `tests/wegweiser-abschnitt.smoke.mjs` (Gate, Phase 1) — als
                 Beziehung, nicht als Wortlaut: der Designer darf umformulieren. */}
-            <div className="bg-accent-soft border border-accent/30 rounded-xl p-4 flex gap-3" role="note">
-              <Shield size={20} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="text-sm text-accent leading-relaxed">
-                {t('spaces.createSpaceFskHint')}
-              </div>
-            </div>
+            <NoticeBox tone="accent">{t('spaces.createSpaceFskHint')}</NoticeBox>
 
             {/* Preis-Hinweis zum Raum-Abo — stillgelegt, siehe
                 PAY_ENFORCEMENT_ENABLED. Solange das Flag aus ist, gibt es
@@ -10771,21 +10759,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 seit 1290 auch im ausgeschalteten Zustand mitgeprüft
                 (tests/no-price-claims.smoke.mjs). */}
             {PAY_ENFORCEMENT_ENABLED && (
-              <div className="bg-warning-soft border border-warning/30 rounded-xl p-4 flex gap-3">
-                <Sparkles size={20} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
-                <div className="text-sm text-warning leading-relaxed">
-                  {t('spaces.createSpacePremiumHint')}
-                </div>
-              </div>
+              <NoticeBox tone="accent">{t('spaces.createSpacePremiumHint')}</NoticeBox>
             )}
 
             {/* Create Button */}
             <Button onClick={handleCreateSpace} disabled={!name.trim() || creatingSpace} block className="py-4 font-bold shadow-lg shadow-accent/20">
               <Plus size={20}  aria-hidden="true" /> {t('spaces.createSpace')}
             </Button>
-            <LiveRegion tone="assertive">
-              {createSpaceFailed && <p className="text-sm text-danger text-center">{t('common.error')}</p>}
-            </LiveRegion>
+            <InlineError>{createSpaceFailed ? t('spaces.createSpaceFailed') : null}</InlineError>
           </div>
         </div>
       </div>
@@ -11083,23 +11064,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               if (payStatusEff === "grace") {
                 const days = spaceGraceDaysRemaining(payState);
                 return (
-                  <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 flex gap-3 items-start">
-                    <Euro size={18} className="text-warning shrink-0 mt-0.5"  aria-hidden="true" />
-                    <div className="flex-1 text-sm">
-                      <p className="font-medium text-warning">{t('spaces.roomSubBannerGraceTitle')}</p>
-                      <p className="text-xs text-warning mt-0.5">{t('spaces.roomSubBannerGraceDesc', { days })}</p>
-                    </div>
+                  <NoticeBox tone="warning">
+                    <span className="font-semibold">{t('spaces.roomSubBannerGraceTitle')}</span>{' '}
+                    {t('spaces.roomSubBannerGraceDesc', { days })}
                     {isFounder && (
                       <Button
                         variant="warn"
                         size="sm"
                         onClick={() => setActiveTab("settings" as typeof tab)}
-                        className="shrink-0 text-xs"
+                        className="mt-2 text-xs"
                       >
                         {t('spaces.roomSubBannerOpenSettings')}
                       </Button>
                     )}
-                  </div>
+                  </NoticeBox>
                 );
               }
               if (payStatusEff === "suspended" || payStatusEff === "deleted_pending") {
@@ -11107,14 +11085,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // Gründer-Sicht: prominenter Hinweis + Direkt-CTA in Settings.
                 if (isFounder) {
                   return (
-                    <div className="bg-danger-soft border border-danger/30 rounded-xl p-4 space-y-3">
-                      <div className="flex gap-3 items-start">
-                        <Lock size={20} className="text-danger shrink-0 mt-0.5"  aria-hidden="true" />
-                        <div className="flex-1 text-sm">
-                          <p className="font-semibold text-danger">{t('spaces.roomSubBannerSuspendedTitle')}</p>
-                          <p className="text-xs text-danger mt-0.5">{t('spaces.roomSubBannerSuspendedFounder', { days })}</p>
-                        </div>
-                      </div>
+                    <div className="space-y-3">
+                      <NoticeBox tone="danger">
+                        <span className="font-semibold">{t('spaces.roomSubBannerSuspendedTitle')}</span>{' '}
+                        {t('spaces.roomSubBannerSuspendedFounder', { days })}
+                      </NoticeBox>
                       <Button
                         variant="warn"
                         onClick={() => setActiveTab("settings" as typeof tab)}
@@ -12539,13 +12514,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         )}
                         {/* Large file warning */}
                         {showLargeFileWarning && (
-                          <div className="px-4 py-3 bg-warning-soft border-b border-warning/30 space-y-2">
-                            <p className="text-xs text-warning">{t('spaces.largeFileWarning', { name: showLargeFileWarning.name, size: (showLargeFileWarning.size / (1024 * 1024)).toFixed(0) })}</p>
-                            <div className="flex gap-2">
+                          <NoticeBox tone="warning" className="mx-4 my-2">
+                            {t('spaces.largeFileWarning', { name: showLargeFileWarning.name, size: (showLargeFileWarning.size / (1024 * 1024)).toFixed(0) })}
+                            <div className="flex gap-2 mt-2">
                               <Button variant="soft" tone="warning" size="sm" onClick={confirmLargeFile} className="flex-1 text-xs">{t('spaces.sendAnyway')}</Button>
                               <Button variant="secondary" size="sm" onClick={() => setShowLargeFileWarning(null)} className="flex-1 text-xs">{t('common.cancel')}</Button>
                             </div>
-                          </div>
+                          </NoticeBox>
                         )}
                         {/* Upload progress */}
                         {uploadProgress && (
@@ -14406,11 +14381,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
                           {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
                               Meldung beim Erscheinen stumm. */}
-                          <LiveRegion tone="assertive">
-                            {appearanceError && (
-                              <p className="text-xs text-danger">{appearanceError}</p>
-                            )}
-                          </LiveRegion>
+                          <InlineError>{appearanceError || null}</InlineError>
                           {/* Beschreibung */}
                           <TextField
                             form="multiline"
@@ -15386,18 +15357,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {/* Hinweis: welche Daten gemeldet werden */}
                       {(selectedSpace.visibility ?? "private") === "public" && (
                         <div className="space-y-2">
-                          <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
-                            <p className="text-[10px] font-bold text-accent uppercase tracking-wider mb-1">{t('spaces.publicReportedDataTitle')}</p>
-                            <p className="text-[11px] text-accent leading-relaxed">
-                              {t('spaces.publicReportedDataText')}
-                            </p>
-                          </div>
-                          <div className="bg-warning-soft border border-warning/30 rounded-xl p-3">
-                            <p className="text-[10px] font-bold text-warning uppercase tracking-wider mb-1">{t('spaces.publicInactivityTitle')}</p>
-                            <p className="text-[11px] text-warning leading-relaxed">
-                              {t('spaces.publicInactivityText')}
-                            </p>
-                          </div>
+                          <NoticeBox tone="info">
+                            <span className="font-semibold">{t('spaces.publicReportedDataTitle')}</span>{' '}
+                            {t('spaces.publicReportedDataText')}
+                          </NoticeBox>
+                          <NoticeBox tone="info">
+                            <span className="font-semibold">{t('spaces.publicInactivityTitle')}</span>{' '}
+                            {t('spaces.publicInactivityText')}
+                          </NoticeBox>
                         </div>
                       )}
                   </SettingsSection>
@@ -15458,9 +15425,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       })}
                     </div>
                     {(selectedSpace.joinIdentityRequirement ?? 'displayName') === 'fullName' && (
-                      <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 mt-3">
-                        <p className="text-[11px] text-warning leading-relaxed">{t('spaces.joinIdentityFullNameNote')}</p>
-                      </div>
+                      <NoticeBox tone="info" className="mt-3">{t('spaces.joinIdentityFullNameNote')}</NoticeBox>
                     )}
                   </SettingsSection>
 
@@ -15589,7 +15554,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               )}
 
                               {isHighRole(inviteRole) && (
-                                <p className="text-[10px] text-warning px-1">{t('spaces.ttlMaxForRole')}</p>
+                                <NoticeBox tone="info">{t('spaces.ttlMaxForRole')}</NoticeBox>
                               )}
 
                               {/* QR-Code — einheitliche Schablone (599i): QrCodeTile,
@@ -15627,16 +15592,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       darunter ist der Weg zurück, der Grund gehört daneben. */}
                                   {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
                                       Meldung beim Erscheinen stumm. */}
-                                  <LiveRegion tone="polite">
-                                    {inviteCodeError && !inviteCodeLoading && (
-                                      <p className="text-[11px] text-warning leading-relaxed mt-2">
-                                        {t(inviteCodeError === "sign" ? 'spaces.inviteErrSign'
+                                  <InlineError className="mt-2">
+                                    {inviteCodeError && !inviteCodeLoading
+                                        ? t(inviteCodeError === "sign" ? 'spaces.inviteErrSign'
                                           : inviteCodeError === "denied" ? 'spaces.inviteErrDenied'
                                           : inviteCodeError === "retry" ? 'spaces.inviteErrRetry'
-                                          : 'spaces.inviteErrOffline')}
-                                      </p>
-                                    )}
-                                  </LiveRegion>
+                                          : 'spaces.inviteErrOffline')
+                                      : null}
+                                  </InlineError>
                                   {inviteCodeLoading ? (
                                     <div className="flex justify-center py-2">
                                       <div className="w-5 h-5 border-2 border-accent border-t-transparent rounded-full animate-spin" />
@@ -15672,16 +15635,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bliebe
                                     der Grund beim Erscheinen stumm. Der Knopf „Nochmal" bleibt
                                     unten im Zweig. */}
-                                <LiveRegion tone="polite" className="mb-2">
-                                  {!inviteCodeLoading && !inviteShortCode && inviteCodeError && (
-                                    <p className="text-[11px] text-warning text-center leading-relaxed">
-                                      {t(inviteCodeError === "sign" ? 'spaces.inviteErrSign'
+                                <InlineError className="mb-2">
+                                  {!inviteCodeLoading && !inviteShortCode && inviteCodeError
+                                      ? t(inviteCodeError === "sign" ? 'spaces.inviteErrSign'
                                         : inviteCodeError === "denied" ? 'spaces.inviteErrDenied'
                                         : inviteCodeError === "retry" ? 'spaces.inviteErrRetry'
-                                        : 'spaces.inviteErrOffline')}
-                                    </p>
-                                  )}
-                                </LiveRegion>
+                                        : 'spaces.inviteErrOffline')
+                                    : null}
+                                </InlineError>
                                 {inviteCodeLoading ? (
                                   <div className="flex justify-center py-2">
                                     <div className="w-5 h-5 border-2 border-accent border-t-transparent rounded-full animate-spin" />
@@ -15857,11 +15818,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   stehen, bis der nächste Versuch startet (**P14**, 0.1.56). */}
                               {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
                                   Meldung beim Erscheinen stumm. */}
-                              <LiveRegion tone="assertive">
-                                {spaceFskError && (
-                                  <p className="text-xs text-danger">{t(spaceFskErrorKey(spaceFskError))}</p>
-                                )}
-                              </LiveRegion>
+                              <InlineError>{spaceFskError ? t(spaceFskErrorKey(spaceFskError)) : null}</InlineError>
                               <Button
                                 size="sm"
                                 variant="secondary"
@@ -15881,9 +15838,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
 
                             {/* Erklaerung */}
-                            <div className="bg-warning-soft border border-warning/30 rounded-xl p-3">
-                              <p className="text-xs text-warning leading-relaxed">{t('spaces.protectionExplanation')}</p>
-                            </div>
+                            <NoticeBox tone="info">{t('spaces.protectionExplanation')}</NoticeBox>
 
                             {/* 366ad: Kein Selbst-Freischalten mehr (Code/Token raus). */}
                             <div className="space-y-2 pt-2 border-t border-line">
@@ -16341,11 +16296,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               einen Weg, den er gar nicht gehen kann, wäre kein
                               Hinweis, sondern Lärm (**P13**). */}
                           {myRole === "founder" && (
-                            <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
-                              <p className="text-xs text-accent leading-relaxed whitespace-pre-line">
-                                {t('spaces.founderHandoverExplain')}
-                              </p>
-                            </div>
+                            <NoticeBox tone="info"><span className="whitespace-pre-line">{t('spaces.founderHandoverExplain')}</span></NoticeBox>
                           )}
 
                           {founderTransferLoading && !founderTransfer && (
@@ -16363,16 +16314,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
 
                           {founderTransfer && status === "pending" && (
-                            <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 space-y-1">
-                              <p className="text-sm font-medium text-warning">{t('spaces.founderHandoverStatusPending')}</p>
-                              <p className="text-[11px] text-warning leading-relaxed">
+                            <div className="space-y-2">
+                              <NoticeBox tone="info">
+                                <span className="font-semibold">{t('spaces.founderHandoverStatusPending')}</span>{' '}
                                 {t(abgebend ? 'spaces.founderHandoverStatusPendingHint' : 'spaces.founderHandoverStatusPendingReceiver',
                                   { name: empfaengerName })}
-                              </p>
+                              </NoticeBox>
                               {/* 3398b (GDPR Art. 14): the named person learns what the
                                   requester told us about them, while we hold it. */}
                               {!abgebend && (
-                                <p className="text-[11px] text-warning leading-relaxed">{t('spaces.founderHandoverReceiverDataNote')}</p>
+                                <NoticeBox tone="info">{t('spaces.founderHandoverReceiverDataNote')}</NoticeBox>
                               )}
                               {/* 1617 Schritt AF Punkt 4 (**P14**): die Reihenfolge steht dort, wo
                                   der Gründer sie zerstören kann. Ein laufender Antrag verfällt mit
@@ -16383,25 +16334,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   seiner eigenen Löschung zwar auch beenden, aber er zerstört damit
                                   nichts, was er selbst angestoßen hat. */}
                               {abgebend && (
-                                <p className="text-[11px] text-warning leading-relaxed">
-                                  {t('spaces.founderHandoverAccountDeleteWarn')}
-                                </p>
+                                <NoticeBox tone="danger">{t('spaces.founderHandoverAccountDeleteWarn')}</NoticeBox>
                               )}
                             </div>
                           )}
 
                           {founderTransfer && status === "approved" && abgebend && (
-                            <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 space-y-1">
-                              <p className="text-sm font-medium text-warning">{t('spaces.founderHandoverStatusApproved')}</p>
-                              <p className="text-[11px] text-warning leading-relaxed">
+                            <div className="space-y-2">
+                              <NoticeBox tone="info">
+                                <span className="font-semibold">{t('spaces.founderHandoverStatusApproved')}</span>{' '}
                                 {t('spaces.founderHandoverStatusApprovedHint', { name: empfaengerName })}
-                              </p>
+                              </NoticeBox>
                               {/* Freigegeben und noch nicht angenommen — genau hier ist die
                                   Reihenfolge am teuersten: die Freigabe eines Menschen bei uns
                                   liegt schon vor, und sie ist mit der Löschung weg. */}
-                              <p className="text-[11px] text-warning leading-relaxed">
-                                {t('spaces.founderHandoverAccountDeleteWarn')}
-                              </p>
+                              <NoticeBox tone="danger">{t('spaces.founderHandoverAccountDeleteWarn')}</NoticeBox>
                             </div>
                           )}
 
@@ -16410,11 +16357,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               wäre keine Prüfung (1521ag), erst seine eigene
                               Unterschrift stellt ihn fest. */}
                           {founderTransfer && status === "approved" && !abgebend && (
-                            <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 space-y-3">
-                              <div>
-                                <p className="text-sm font-medium text-accent">{t('spaces.founderHandoverOfferTitle')}</p>
-                                <p className="text-[11px] text-accent leading-relaxed mt-0.5">{t('spaces.founderHandoverOfferDesc')}</p>
-                              </div>
+                            <div className="space-y-3">
+                              <NoticeBox tone="warning">
+                                <span className="font-semibold">{t('spaces.founderHandoverOfferTitle')}</span>{' '}
+                                {t('spaces.founderHandoverOfferDesc')}
+                              </NoticeBox>
                               <Button
                                 block
                                 disabled={ftBusy}
@@ -16445,19 +16392,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           )}
 
                           {founderTransfer && status === "rejected" && (
-                            <div className="bg-danger-soft border border-danger/30 rounded-xl p-3 space-y-1">
-                              <p className="text-sm font-medium text-danger">{t('spaces.founderHandoverStatusRejected')}</p>
-                              {/* Der Grund steht dort, wo es nicht ging, und
-                                  bleibt stehen (**P14**). Ihn bekommt nur der
-                                  Antragsteller — warum wir abgelehnt haben, ist
-                                  zwischen uns und ihm (**P9**). */}
-                              {abgebend && founderTransfer.rejection_reason && (
-                                <p className="text-[11px] text-danger leading-relaxed">{founderTransfer.rejection_reason}</p>
-                              )}
-                              {abgebend && !founderTransfer.rejection_reason && (
-                                <p className="text-[11px] text-danger leading-relaxed">{t('spaces.founderHandoverStatusRejectedHint')}</p>
-                              )}
-                            </div>
+                            // Der Grund steht dort, wo es nicht ging, und bleibt stehen
+                            // (**P14**). Ihn bekommt nur der Antragsteller — warum wir
+                            // abgelehnt haben, ist zwischen uns und ihm (**P9**).
+                            <InlineError>
+                              <span className="font-semibold">{t('spaces.founderHandoverStatusRejected')}</span>
+                              {abgebend && <>{' '}{founderTransfer.rejection_reason || t('spaces.founderHandoverStatusRejectedHint')}</>}
+                            </InlineError>
                           )}
 
                           {founderTransfer && status === "withdrawn" && (
@@ -16847,17 +16788,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="space-y-4">
                   {/* Cancellation alert banner */}
                   {todayCancellations.length > 0 && (
-                    <div className="bg-danger-soft border border-danger/30 rounded-xl p-3 flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-danger-soft flex items-center justify-center shrink-0">
-                        <X size={16} className="text-danger"  aria-hidden="true" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-xs font-semibold text-danger">{t('spaces.timetableCancellationAlert')}</div>
-                        <div className="text-[11px] text-danger mt-0.5">
-                          {todayCancellations.map(e => e.subject).join(", ")}
-                        </div>
-                      </div>
-                    </div>
+                    <NoticeBox tone="warning">
+                      <span className="font-semibold">{t('spaces.timetableCancellationAlert')}</span>{' '}
+                      {todayCancellations.map(e => e.subject).join(", ")}
+                    </NoticeBox>
                   )}
 
                   {/* Header */}
@@ -17297,14 +17231,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     Knopfdruck — dringend unterbräche sie jedes Tippen (0.1.13). */}
                                 <LiveRegion tone="polite">
                                   {csErrors.length > 0 && (
-                                    <div className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 space-y-1">
+                                    <InlineError>
                                       {csErrors.map((msg, i) => (
-                                        <div key={i} className="flex items-start gap-2 text-[11px] text-warning">
-                                          <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden="true" />
-                                          <span>{msg}</span>
-                                        </div>
+                                        <span key={i} className="block">{msg}</span>
                                       ))}
-                                    </div>
+                                    </InlineError>
                                   )}
                                 </LiveRegion>
                                 <div className="flex gap-2 pt-1">
@@ -19017,16 +18948,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               </div>
 
               {softBlockSuggestion && softBlockSuggestion.stage > 1 && (
-                <div className="bg-warning-soft border border-warning/30 rounded-xl px-3 py-2">
-                  <div className="text-[10px] uppercase tracking-wider text-warning font-bold mb-1">
-                    {t('spaces.softBlockStageLabel', { stage: softBlockSuggestion.stage })}
-                  </div>
-                  <div className="text-xs text-fg-muted">
-                    {softBlockSuggestion.stage === 2
-                      ? t('spaces.softBlockStage2Hint', { count: softBlockSuggestion.count30 })
-                      : t('spaces.softBlockStage3Hint', { count: softBlockSuggestion.count90 })}
-                  </div>
-                </div>
+                <NoticeBox tone="accent">
+                  <span className="font-semibold">{t('spaces.softBlockStageLabel', { stage: softBlockSuggestion.stage })}</span>{' '}
+                  {softBlockSuggestion.stage === 2
+                    ? t('spaces.softBlockStage2Hint', { count: softBlockSuggestion.count30 })
+                    : t('spaces.softBlockStage3Hint', { count: softBlockSuggestion.count90 })}
+                </NoticeBox>
               )}
 
               <div>
@@ -19126,11 +19053,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </DialogClose>
               </div>
 
-              <div className="bg-danger-soft border border-danger/30 rounded-xl px-3 py-2">
-                <div className="text-xs text-fg-muted leading-relaxed">{t('spaces.permanentBanSheetHintPerson')}</div>
+              <NoticeBox tone="danger">
+                {t('spaces.permanentBanSheetHintPerson')}
                 {/* 3299j: the honest limit on a paragraph of its own (designer). */}
-                <p className="text-xs text-fg-muted leading-relaxed mt-1.5">{t('spaces.permanentBanSheetHintLimit')}</p>
-              </div>
+                <span className="block mt-1.5">{t('spaces.permanentBanSheetHintLimit')}</span>
+              </NoticeBox>
 
               {/* 3299: how long — two fixed choices with an explanation, so the
                   choice cards (0.1.16); the day only when „bis" is chosen. */}
@@ -19199,7 +19126,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
                 <p className="text-sm text-fg-muted leading-relaxed">{t(bodyKey)}</p>
                 {!myRoleIsRealRole && (
-                  <p className="text-xs text-warning leading-relaxed">{t('spaces.channelNoSelfAccessNoRole')}</p>
+                  <NoticeBox tone="warning">{t('spaces.channelNoSelfAccessNoRole')}</NoticeBox>
                 )}
                 <div className="flex flex-col gap-2">
                   {myRoleIsRealRole && (
@@ -19292,16 +19219,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   )}
                 </div>
 
-                <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <Lock size={12} className="text-warning shrink-0"  aria-hidden="true" />
-                    <span className="text-[11px] font-bold text-warning uppercase tracking-wider">{t('spaces.subroomNoSelfAccessTitle')}</span>
-                  </div>
-                  <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.createRoomSelfAccessHint')}</p>
+                <NoticeBox tone="warning">
+                  <span className="font-semibold">{t('spaces.subroomNoSelfAccessTitle')}</span>{' '}
+                  {t('spaces.createRoomSelfAccessHint')}
                   {!myRoleIsRealRole && (
-                    <p className="text-[11px] text-warning leading-relaxed">{t('spaces.createRoomNoRoleWarning')}</p>
+                    <span className="block mt-1.5">{t('spaces.createRoomNoRoleWarning')}</span>
                   )}
-                </div>
+                </NoticeBox>
 
                 <div className="flex flex-col gap-2 pt-2 border-t border-line">
                   {myRoleIsRealRole && (

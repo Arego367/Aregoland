@@ -159,12 +159,10 @@ export default function CalendarFeedSection({ spaceId, termineAn, onZuKnoten, on
           <b>{t("spaces.calendarSubOfflineLead")}</b> — {t("spaces.calendarSubOfflineRest")}
         </NoticeBox>
       )}
-      <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
-        <p className="text-[10px] font-bold text-accent uppercase tracking-wider mb-1">{t("spaces.caldavFeedHowToTitle")}</p>
-        <p className="text-[11px] text-accent leading-relaxed whitespace-pre-line">
-          {t("spaces.caldavFeedHowToBody")}
-        </p>
-      </div>
+      <NoticeBox tone="info">
+        <span className="font-semibold">{t("spaces.caldavFeedHowToTitle")}</span>{" "}
+        <span className="whitespace-pre-line">{t("spaces.caldavFeedHowToBody")}</span>
+      </NoticeBox>
     </div>
   );
 }

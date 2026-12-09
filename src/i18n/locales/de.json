@@ -6992,6 +6992,7 @@
     "useMobileData": "Mobile Daten nutzen",
     "mobileDataDetected": "Du bist mit mobilen Daten verbunden. Netzwerk-Helfer wurde deaktiviert, um dein Datenvolumen zu schonen. Aktiviere „Mobile Daten nutzen“, wenn du eine Flat hast.",
     "createSpaceInfo": "Aregoland speichert keine Nachrichten, Dateien oder Anrufe. Von jedem Haus kennt der Server seine Kennung, seinen Gründer und den Stand seines Abos. Steht ein Haus in der Suche, kommen Name, Beschreibung, Sprache, Schlagwörter und Mitgliederzahl dazu; dieser Eintrag und Einladungscodes werden nach Inaktivität automatisch gelöscht. Alles andere läuft direkt zwischen euren Geräten. Netzwerk-Helfer in deinem Haus teilen ihre Bandbreite — je mehr dabei sind, desto schneller und stabiler wird alles.",
+    "createSpaceFailed": "Das Haus ließ sich gerade nicht anlegen. Versuch es noch einmal.",
     "createSpacePremiumHint": "Häuser sind Premium: 1 € pro Monat pro Haus. Die ersten 7 Tage sind gratis — danach lädst du in den Haus-Einstellungen 1 € auf. Ohne Aufladung läuft eine Karenz von 7 Tagen, dann wird das Haus gesperrt und 30 Tage später gelöscht.",
     "createSpaceMenuHint": "Wähle eine Vorlage oder erstelle ein eigenes Haus.",
     "createSpaceFskHint": "Dein Haus startet auf FSK 18 — wer diese Stufe hat, findet es und kann beitreten. Für wen es offen sein soll, stellst du danach selbst ein: in den Haus-Einstellungen unter „Altersfreigabe & Schutz-Schalter“.",

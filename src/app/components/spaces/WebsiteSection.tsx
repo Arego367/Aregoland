@@ -342,14 +342,14 @@ export default function WebsiteSection({
     return (
       <div className="space-y-4">
         {kopf}
-        <div className="bg-warning-soft border border-warning/30 rounded-xl p-3">
-          <p className="text-xs text-warning leading-relaxed">
+        <NoticeBox tone="accent">
+          <span>
             {knoten.kind === "none"
               ? "Deine Webseite liegt auf einem Knoten deines Hauses, unter deiner eigenen Adresse — nicht bei Aregoland. Stell zuerst einen Knoten für das ganze Haus auf."
               : `Dein Knoten „${knoten.name}“ hat noch keine eigene Adresse. Ohne sie gibt es keine Webseite. Richte deine Domain am Knoten ein, dann steht deine Seite darunter.`}
-          </p>
+          </span>
           {zuKnoten}
-        </div>
+        </NoticeBox>
       </div>
     );
   }

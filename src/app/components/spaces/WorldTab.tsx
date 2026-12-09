@@ -3,6 +3,7 @@
 
 import { Globe } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
+import NoticeBox from "../NoticeBox";
 
 export default function WorldTab() {
   const { t } = useTranslation();
@@ -22,9 +23,7 @@ export default function WorldTab() {
           <span key={fsk} className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-surface border border-line text-fg-muted">{fsk}</span>
         ))}
       </div>
-      <div className="bg-accent-soft border border-accent/30 rounded-xl p-4 max-w-xs">
-        <p className="text-xs text-accent leading-relaxed">{t('spaces.worldPrivacy')}</p>
-      </div>
+      <NoticeBox tone="info" className="max-w-xs">{t('spaces.worldPrivacy')}</NoticeBox>
       <span className="px-4 py-2 rounded-full bg-surface border border-line text-xs font-medium text-fg-muted">{t('spaces.comingSoon')}</span>
     </div>
   );

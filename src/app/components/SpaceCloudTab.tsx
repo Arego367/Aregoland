@@ -119,6 +119,8 @@ import { useSpaceCloudLive } from '@/app/hooks/use-space-cloud-live';
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
+import NoticeBox from "./NoticeBox";
+import InlineError from "./InlineError";
 
 /** Maximale Verschachtelungs-Tiefe der Haus-Wolke-Ordner — gehalten in
  *  `createSpaceFolder`/`moveSpaceFolder` (index-only, kein Server prüft mehr). */
@@ -1669,8 +1671,8 @@ export default function SpaceCloudTab({
           {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
           <LiveRegion tone="assertive">
           {trashError && (
-            <div className="mb-3 p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs flex items-start justify-between gap-2">
-              <span>{trashError}</span>
+            <div className="mb-3 flex items-start justify-between gap-2">
+              <InlineError className="flex-1">{trashError}</InlineError>
               <button
                 onClick={() => setTrashError(null)}
                 aria-label={t('common.close')}
@@ -1767,8 +1769,8 @@ export default function SpaceCloudTab({
       {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
       <LiveRegion tone="assertive">
       {!showTrash && error && (
-        <div className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs flex items-start justify-between gap-2">
-          <span>{error}</span>
+        <div className="flex items-start justify-between gap-2">
+          <InlineError className="flex-1">{error}</InlineError>
           <button
             onClick={() => setError(null)}
             aria-label={t('common.close')}
@@ -2244,16 +2246,12 @@ export default function SpaceCloudTab({
           {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
           <LiveRegion tone="assertive">
             {shareError && (
-              <div className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs">
-                {shareError}
-              </div>
+              <InlineError>{shareError}</InlineError>
             )}
           </LiveRegion>
           <LiveRegion tone="polite">
             {shareNotice && (
-              <div className="p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs">
-                {shareNotice}
-              </div>
+              <NoticeBox tone="warning">{shareNotice}</NoticeBox>
             )}
           </LiveRegion>
         </div>
@@ -2326,16 +2324,12 @@ export default function SpaceCloudTab({
           {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
           <LiveRegion tone="assertive">
             {delegationError && (
-              <div className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs">
-                {delegationError}
-              </div>
+              <InlineError>{delegationError}</InlineError>
             )}
           </LiveRegion>
           <LiveRegion tone="polite">
             {delegationNotice && (
-              <div className="p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs">
-                {delegationNotice}
-              </div>
+              <NoticeBox tone="info">{delegationNotice}</NoticeBox>
             )}
           </LiveRegion>
         </div>
