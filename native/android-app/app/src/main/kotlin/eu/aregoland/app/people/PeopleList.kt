@@ -164,10 +164,11 @@ class PeopleList(
      * The rows the open tab shows (`entryMatchesFilter`, card 4 `menschen`
      * `match`): a row waiting for my answer shows in every tab — the core's
      * rule. A tab's house ids count only while the house is stored (card 6
-     * `store` `spaces`).
+     * `store` `spaces`). An own tab with a person sorted into it shows just
+     * those persons ([rowFilter], 6084).
      */
     fun visible(entries: List<JSONObject>, tab: JSONObject): List<JSONObject> {
-        val filter = tab.optJSONObject("filter") ?: return entries
+        val filter = rowFilter(tab, entries) ?: return entries
         val live = JSONArray()
         val spaces = (core.ask(CARD_HOUSE, "store", JSONObject().put("q", "spaces")).orNull() as? String)
             ?.let { JSONTokener(it).nextValue() as? JSONArray } ?: JSONArray()
@@ -178,6 +179,22 @@ class PeopleList(
                 JSONObject().put("q", "match").put("entry", e.toString()).put("filter", filter.toString()).put("live", live.toString()),
             ) == true
         }
+    }
+
+    /**
+     * `tabRowFilter` (6084, 4477bg): an own tab (not a standard one, not
+     * „Aktivität") with at least one person sorted into it filters by that
+     * sorting — persons in the tab only; else the tab's own filter.
+     */
+    internal fun rowFilter(tab: JSONObject, entries: List<JSONObject>): JSONObject? {
+        val own = tab.optJSONObject("filter")
+        if (tab.optBoolean("isDefault") || tab.optString("id") == DEFAULT_TAB) return own
+        val id = tab.optString("id")
+        val sortedIn = entries.any { e ->
+            e.optString("kind") == "person" && e.optJSONArray("categories")?.let { c -> (0 until c.length()).any { c.optString(it) == id } } == true
+        }
+        if (!sortedIn) return own
+        return JSONObject().put("kinds", JSONArray().put("person")).put("categories", JSONArray().put(id)).put("roomIds", JSONArray())
     }
 
     /** My contacts' device ids — the screen's unknown marker (1146b). */

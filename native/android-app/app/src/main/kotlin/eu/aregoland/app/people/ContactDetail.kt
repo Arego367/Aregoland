@@ -11,6 +11,10 @@ import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * One contact's detail as the web's `ContactDetailModal` reads it (card 4
@@ -44,7 +48,9 @@ import org.json.JSONTokener
  *    the report itself is [ReportSend] (the core's reasons, check and body),
  *    and a block asked for goes only once the report stands; „Für mich
  *    speichern" / „Meldung speichern" keep a copy on this device through
- *    [ReportKeep] (6097p).
+ *    [ReportKeep] (6097p);
+ *  * my own Menschen tabs and which of them the contact is sorted into
+ *    (4477bg, 6084: „Reiter" — [ownTabs], [toggleTab]).
  */
 class ContactDetail(
     private val core: AppCore,
@@ -64,8 +70,8 @@ class ContactDetail(
         val avatar: String?,
         val status: String?,
         val alId: String?,
-        /** Each category id with the label of the user tab of that id, if there is one (2822). */
-        val categories: List<Pair<String, String?>>,
+        /** My own Menschen tabs, each with whether this contact is sorted into it (6084). */
+        val tabs: List<OwnTab>,
         val keyAmbiguous: Boolean,
         val notes: Map<String, String>,
         /** „Blockieren" stands: a real device's contact, not blocked yet. */
@@ -87,7 +93,6 @@ class ContactDetail(
         val a = JSONObject().put("id", id).put("name", rowName ?: JSONObject.NULL).put("unknown", unknown)
         val name = names.names("detailName", a, id) as? String ?: unknown
         val shared = sharedProfile(id)
-        val cats = row?.optJSONArray("categories")
         val device = isDeviceId(id)
         return Shown(
             id = id,
@@ -96,7 +101,7 @@ class ContactDetail(
             avatar = shared?.optString("avatarBase64")?.ifEmpty { null } ?: row?.optString("avatar")?.ifEmpty { null },
             status = shared?.optString("status")?.trim()?.ifEmpty { null },
             alId = stored?.optString("alId")?.ifEmpty { null },
-            categories = if (cats == null) emptyList() else (0 until cats.length()).map { cats.optString(it) }.map { it to tabLabel(it) },
+            tabs = ownTabs(id),
             keyAmbiguous = keyAmbiguous(stored),
             notes = notes(id),
             blockable = device && !blocks.isBlocked(id),
@@ -222,12 +227,47 @@ class ContactDetail(
             ?.let { runCatching { JSONTokener(it).nextValue().orNull() }.getOrNull() as? JSONObject }
             ?.optJSONObject(id)
 
-    /** The label of the user tab with this id (`categoryTabs`: every tab but „all"). */
-    private fun tabLabel(id: String): String? {
+    /** An own Menschen tab and whether the contact is sorted into it. */
+    data class OwnTab(val id: String, val label: String, val inside: Boolean)
+
+    /**
+     * `loadOwnTabs` with the contact's sorting (6084): every tab of mine but
+     * the standard ones and „Aktivität", ticked when [id]'s entry holds its
+     * id (card 4 `categories` `map`). A tab id from another device has no tab
+     * here and shows nowhere — never as a raw id.
+     */
+    internal fun ownTabs(id: String): List<OwnTab> {
         val tabs = JSONArray(core.ask(CARD_PEOPLE, "menschen", JSONObject().put("q", "tabs")) as String)
+        val map = JSONTokener(core.ask(CARD_PEOPLE, "categories", JSONObject().put("q", "map")) as String).nextValue() as? JSONObject
+        val sorted = map?.optJSONArray(id)?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
         return (0 until tabs.length()).mapNotNull { tabs.optJSONObject(it) }
-            .firstOrNull { it.optString("id") == id && id != "all" }?.optString("label")
+            .filter { !it.optBoolean("isDefault") && it.optString("id") != ACTIVITY_TAB }
+            .map { OwnTab(it.optString("id"), it.optString("label"), it.optString("id") in sorted) }
     }
+
+    /**
+     * „Zu Reiter hinzufügen", one tap (`toggleContactTab`): [id] goes into
+     * [tab] or out of it again — the rule is the core's (card 4 `categories`
+     * `toggleTab`: no entry yet starts from „friends"); the changed entry is
+     * noted for my own devices (card 2 `sync` `upsert`, pot
+     * `contact_category`). False when the store refused it.
+     */
+    fun toggleTab(id: String, tab: String, now: Long): Boolean {
+        val action = JSONObject().put("op", "toggleTab").put("id", id).put("tab", tab).put("at", iso(now))
+        val text = act(CARD_PEOPLE, "categories", action) as? String ?: return false
+        val entry = JSONTokener(text).nextValue() as? JSONObject ?: return false
+        val origin = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
+        act(
+            CARD_ACCOUNT,
+            "sync",
+            JSONObject().put("op", "upsert").put("pot", POT_CONTACT_CATEGORY).put("id", id).put("stamp", entry.optString("updatedAt"))
+                .put("hidden", false).put("vol", false).put("origin", origin).put("resend", false),
+        )
+        return true
+    }
+
+    private fun act(card: UByte, part: String, action: JSONObject): Any? =
+        JSONTokener(core.act(card, JSONObject().put(part, action).toString())).nextValue().orNull()
 
     /** 1843r: only a contact bound with a certified account key has a succession to ask about. */
     private fun keyAmbiguous(stored: JSONObject?): Boolean {
@@ -244,5 +284,14 @@ class ContactDetail(
 
         /** A child below this FSK level is locked: its contacts are the guardian's to insert, not to recommend to (437i, 464). */
         private const val LOCKED_BELOW = 12
+
+        /** „Aktivität": a tab of the list, no tab to sort into (`DEFAULT_TAB_ID`). */
+        private const val ACTIVITY_TAB = "default-activity"
+
+        private const val POT_CONTACT_CATEGORY = "contact_category"
+
+        /** `new Date().toISOString()`: the stamp the core compares (last write wins). */
+        private fun iso(at: Long): String =
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(at))
     }
 }

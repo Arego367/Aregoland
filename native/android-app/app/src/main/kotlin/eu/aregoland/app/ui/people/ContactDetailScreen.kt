@@ -8,6 +8,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -111,9 +113,12 @@ import org.json.JSONObject
  * glyph; it opens [ReportSheet]. A report that also blocked closes the
  * detail on „Fertig", as the web's `onBlocked`.
  *
- * Not yet (each its own step): the report's kept copy and settings (4477bw),
- * child (4477bj, waits on 6085 and the native family view
- * 4478b), lists (4477bg, the designer's 6084); the message button (the chat,
+ * „Reiter" (4477bg, 6084) stands under the notes: „Zu Reiter hinzufügen"
+ * opens my own Menschen tabs to tick (several at once); the badges under the
+ * name are the own tabs the contact is in, by their labels.
+ *
+ * Not yet (each its own step): child (4477bj, waits on 6085 and the native
+ * family view 4478b); the message button (the chat,
  * 4477u); the call buttons (cover 4481); the shared birthday's age and the
  * absence line.
  */
@@ -179,6 +184,14 @@ fun ContactDetailHost(detail: ContactDetail, id: String, row: JSONObject?, subsc
                 done(r)
             }
         },
+        onToggleTab = { tab ->
+            scope.launch {
+                shown = withContext(Dispatchers.Default) {
+                    runCatching { detail.toggleTab(id, tab, System.currentTimeMillis()) }
+                    detail.read(id, row, unknown)
+                }
+            }
+        },
         onSaveReport = { form, done ->
             val name = shown?.name ?: unknown
             scope.launch {
@@ -217,10 +230,15 @@ fun ContactDetailScreen(
     reportCopy: ReportCopy = ReportCopy(),
     /** The report window as it starts (a picture may open it). */
     reportStart: ReportState = ReportState(),
+    /** Sorts the contact into an own tab or takes him out (4477bg). */
+    onToggleTab: (String) -> Unit = {},
+    /** Whether the panel of own tabs starts open (a picture may open it). */
+    tabsStart: Boolean = false,
 ) {
     var stage by remember(shown?.id) { mutableIntStateOf(confirmStage) }
     var share by remember(shown?.id) { mutableStateOf(shareStart) }
     var report by remember(shown?.id) { mutableStateOf(reportStart) }
+    var tabsOpen by remember(shown?.id) { mutableStateOf(tabsStart) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -242,10 +260,11 @@ fun ContactDetailScreen(
         ) {
             Picture(shown)
             SharedCard(shown)
-            if (shown.categories.isNotEmpty()) Categories(shown.categories)
+            if (shown.tabs.any { it.inside }) TabBadges(shown.tabs.filter { it.inside })
             shown.alId?.let { AlIdBlock(it) }
             KeyNotice(shown)
             NotesSection(shown, onNote)
+            TabsSection(shown.tabs, tabsOpen, onOpen = { tabsOpen = !tabsOpen }, onToggle = onToggleTab)
             if (shown.shareTargets.isNotEmpty()) ShareButton { share = ShareState(open = true) }
             if (shown.removable || shown.blockable || shown.reportable) {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -458,21 +477,96 @@ private fun SharedCard(shown: ContactDetail.Shown) {
     }
 }
 
-/** 2822: one badge per category — the user tab's label, a standard one in words, an unknown id as it is. */
+/** 6084: one badge per own tab the contact is sorted into, by the tab's label. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Categories(categories: List<Pair<String, String?>>) {
+private fun TabBadges(tabs: List<ContactDetail.OwnTab>) {
     val c = Aregoland.colors
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        categories.forEach { (id, tab) ->
-            val word = tab ?: when (id) {
-                "friends" -> label(R.string.menschen__categories__friends)
-                "family" -> label(R.string.menschen__categories__family)
-                "work" -> label(R.string.menschen__categories__work)
-                "child" -> label(R.string.menschen__categories__child)
-                else -> id
+        tabs.forEach { Pill(null, it.label, c.accent, c.accentSoft) }
+    }
+}
+
+/**
+ * „Reiter" (4477bg, 6084): the web's section — head, then a card with the
+ * tool button „Zu Reiter hinzufügen" (0.1.7: quiet when closed, the soft
+ * accent tint when open, ListPlus glyph); open, it lists my own tabs two to
+ * a row, a tap ticks or unticks one (several at once), or says where to make
+ * one when I have none.
+ */
+@Composable
+private fun TabsSection(tabs: List<ContactDetail.OwnTab>, open: Boolean, onOpen: () -> Unit, onToggle: (String) -> Unit) {
+    val c = Aregoland.colors
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            label(R.string.contactDetail__cardTabs).uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = c.textMuted,
+            modifier = Modifier.padding(horizontal = 8.dp).semantics { heading() },
+        )
+        Column(
+            Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(16.dp)).border(1.dp, c.line, RoundedCornerShape(16.dp)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val word = label(R.string.contactDetail__addToTab)
+            OutlinedButton(
+                onClick = onOpen,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, if (open) c.accent.copy(alpha = 0.3f) else c.line),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (open) c.accentSoft else c.surface2,
+                    contentColor = if (open) c.accent else c.text,
+                ),
+            ) {
+                Glyph(R.drawable.ic_list_plus, contentDescription = null, size = 20.dp)
+                Text(word, modifier = Modifier.padding(start = 8.dp))
             }
-            Pill(null, word, c.accent, c.accentSoft)
+            if (open) TabPanel(tabs, onToggle)
+        }
+    }
+}
+
+/** The open panel: the own tabs as ticking tiles, two to a row, or the hint where one is made. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TabPanel(tabs: List<ContactDetail.OwnTab>, onToggle: (String) -> Unit) {
+    val c = Aregoland.colors
+    Column(Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(12.dp)).border(1.dp, c.line, RoundedCornerShape(12.dp))) {
+        if (tabs.isEmpty()) {
+            Text(label(R.string.contactDetail__noOwnTab), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, modifier = Modifier.padding(12.dp))
+            return@Column
+        }
+        FlowRow(
+            Modifier.fillMaxWidth().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 2,
+        ) {
+            tabs.forEach { tab ->
+                val shape = RoundedCornerShape(8.dp)
+                Row(
+                    Modifier.weight(1f).heightIn(min = 48.dp)
+                        .background(if (tab.inside) c.accentSoft else c.surface, shape)
+                        .border(1.dp, if (tab.inside) c.accent.copy(alpha = 0.5f) else Color.Transparent, shape)
+                        .toggleable(value = tab.inside, role = Role.Checkbox) { onToggle(tab.id) }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        tab.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (tab.inside) c.accent else c.textMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (tab.inside) Glyph(R.drawable.ic_check, contentDescription = null, tint = c.accent, size = 16.dp)
+                }
+            }
         }
     }
 }
