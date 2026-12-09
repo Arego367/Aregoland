@@ -12030,21 +12030,22 @@ async function closeTestHouseTidy(identity: UserIdentity, space: Space): Promise
  *    (`maintainNodeGrants`, forced) and must stand granted at the server,
  *    named as reader in the house, with a house line address, and online;
  *    missing → red naming the pairing recipe (card 6.73);
- *  - `members` (5794e): on the founder every adult role not yet a member
- *    gets a fresh invite code over the partner half (`[Testlauf-Haus]`,
+ *  - `members` (5794e/f): on the founder every role not yet a member gets a
+ *    fresh invite code over the partner half (`[Testlauf-Haus]`,
  *    house-partner.ts `joinOnInvite`), joins through its app and is taken in
  *    by the founder (`approveWhenAsked`); who is still missing is named in the
- *    red and the diagnosis. On an adult role the step shows whether this
- *    device stands in the Testhaus' roster (skipped with its reason when
- *    not yet — the founder takes it in on its own run). kind and kind2 join
- *    by the child path (5794f);
+ *    red and the diagnosis. kind and kind2 too (5794f): they stand at 12 and
+ *    decide for themselves (6.91), so the child's own join gate on its device
+ *    lets them knock like an adult; a child below 12 would be refused there by
+ *    name („… Zustimmung eines Verwalters …"), never pushed through. On every
+ *    other role the step shows whether this device stands in the Testhaus'
+ *    roster (skipped with its reason when not yet — the founder takes it in on
+ *    its own run);
  *  - `line`: each device's line to the node — 5794g.
  */
 export const TESTHAUS_FOUNDER_ROLE = 'chrome-laptop';
 export const TESTHAUS_NAME = 'Testhaus';
 const TESTHAUS_LEVELS: SpaceFskLevel[] = [6, 12, 16, 18];
-/** 5794e: the child roles — they come in by the child path (5794f), not by an adult's invite. */
-const TESTHAUS_CHILD_ROLES: ReadonlySet<string> = new Set(['kind', 'kind2']);
 /** How long the founder waits for a partner's join request, and then for the house to stand there. */
 const TESTHAUS_ASK_WAIT_MS = 150_000;
 const TESTHAUS_ARRIVE_WAIT_MS = 120_000;
@@ -12066,7 +12067,7 @@ function testhausHas(spaceId: string, deviceId: string): boolean {
 }
 
 /**
- * 5794e: the founder takes one adult partner in — a fresh code over the
+ * 5794e: the founder takes one partner in — a fresh code over the
  * partner half, the partner's join request approved as the request toast does,
  * then its receipt that the house stands there with it in the roster.
  */
@@ -12090,17 +12091,13 @@ async function testhausTakeIn(identity: UserIdentity, house: Space, p: Partner, 
 
 const houseTesthaus = scenarioOf({
   id: 'house.testhaus',
-  // 5794e: the founder may take several adults in at once (each up to 150 s + 120 s).
+  // 5794e: the founder may take several roles in at once (each up to 150 s + 120 s).
   timeoutMs: 360_000,
   async run(ctx) {
     const { identity } = getTestBridge();
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
       for (const step of ['house', 'level', 'node']) ctx.skip(step, `the founder (${TESTHAUS_FOUNDER_ROLE}) keeps them`);
       ctx.skip('line', 'the lines are read from 5794g on');
-      if (TESTHAUS_CHILD_ROLES.has(ctx.role)) {
-        ctx.skip('members', 'the children join by the child path from 5794f on');
-        return;
-      }
       const founder = (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
       const sp = founder ? standingTesthaus(founder.deviceId) : null;
       if (!sp || !testhausHas(sp.id, identity.deviceId)) {
@@ -12184,8 +12181,8 @@ const houseTesthaus = scenarioOf({
     });
     let joined = 0;
     await ctx.step('members', async () => {
-      const adults = (await partners()).filter((p) => p.role !== TESTHAUS_FOUNDER_ROLE && !TESTHAUS_CHILD_ROLES.has(p.role) && !isScriptRole(p.role));
-      const missing = adults.filter((p) => !testhausHas(house.id, p.deviceId));
+      const roles = (await partners()).filter((p) => p.role !== TESTHAUS_FOUNDER_ROLE && !isScriptRole(p.role));
+      const missing = roles.filter((p) => !testhausHas(house.id, p.deviceId));
       if (!missing.length) return;
       const failed = missing.filter((p) => !isContact(p.deviceId)).map((p) => `${p.role}: kein Kontakt des Gründers`);
       const asked = missing.filter((p) => isContact(p.deviceId));
