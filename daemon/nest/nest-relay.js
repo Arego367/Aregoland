@@ -30,12 +30,14 @@
 //     really runs as `relay` in ITS status.json. The Nest only reads that.
 //   * The static-auth-secret is made at install (install.sh), or by the
 //     updater on a Nest installed before 5584: `/etc/aregoland-nest-turn.secret`,
-//     root:aregoland-nest 0640 — the Nest will mint short-lived credentials for
-//     its own devices from it (Part 2), it never leaves the machine.
+//     root:aregoland-nest 0640 — the Nest mints short-lived credentials for
+//     its own devices from it (5585, `nestTurnCredentials`), it never leaves
+//     the machine.
 //
 // No Nest-special limits: no quota, no bandwidth cap — the Nest is a device of
 // its person like any other (5349a).
 
+import { createHmac, randomBytes } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { updateDirOf, writeSettingsFile } from './nest-update.js';
@@ -280,6 +282,68 @@ export function relayStateForApp({ choice, status, reach = null }) {
     error: applied && typeof r.error === 'string' && r.error ? r.error.slice(0, 200) : null,
     at: typeof r?.at === 'string' ? r.at.slice(0, 64) : null,
   };
+}
+
+// ── Credentials for the person's own devices (5585, Part 2 of 3 of 5349) ────
+//
+// The owner's devices ask GET /nest/turn-credentials (byte-server.js) — over
+// the Nest's line or its own address, the one door every Nest request takes
+// (nestFetch). The Nest mints coturn's TURN REST form from its secret, as our
+// server's GET /turn-credentials does: username `<expiry>:<nonce>` (a random
+// nonce, never the device — the relay cannot tell who it carries), credential
+// base64(HMAC-SHA1(secret, username)), valid NEST_TURN_TTL_S. The secret never
+// leaves the machine. The address is the one STUN against our relay saw
+// (`publicIp` in the updater's status.json) — the relay's own outside address.
+//
+// Only when the relay may carry calls: the person chose „use", coturn runs
+// with that choice, and the outside check (5679) did not find a port closed
+// — the same „Ja" the Nest page shows (`through`). Otherwise the answer names
+// why, and the device keeps our relay (Part 3 decides with its own probe).
+
+/** How long one credential holds — the same as ours (TURN_TTL) and the node's. */
+export const NEST_TURN_TTL_S = 60 * 60;
+
+/**
+ * The answer of GET /nest/turn-credentials.
+ *   state   relayStateForApp(...) for this Nest
+ *   secret  the static-auth-secret (TURN_SECRET_FILE) or null when unreadable
+ * → { ok: true, username, credential, ttl, urls, stunUrls, publicIp }
+ *   the same shape as our server's /turn-credentials, plus `publicIp`;
+ * → { ok: false, error } with error one of
+ *   relay_off       the person chose „off"
+ *   not_running     the choice is not applied yet, coturn does not run, or no updater
+ *   closed          the outside check found a port closed
+ *   no_address      STUN found no outside address
+ *   no_secret       the secret cannot be read
+ */
+export function nestTurnCredentials({ state, secret, now = Date.now(), nonce = randomBytes(8).toString('hex'), ttl = NEST_TURN_TTL_S }) {
+  if (!state || state.choice !== 'use') return { ok: false, error: 'relay_off' };
+  if (!state.running) return { ok: false, error: 'not_running' };
+  if (!state.through) return { ok: false, error: 'closed' };
+  if (!isIpv4(state.publicIp)) return { ok: false, error: 'no_address' };
+  if (!isSecret(secret)) return { ok: false, error: 'no_secret' };
+  const h = state.publicIp;
+  const username = `${Math.floor(now / 1000) + ttl}:${nonce}`;
+  const credential = createHmac('sha1', secret).update(username).digest('base64');
+  return {
+    ok: true,
+    username,
+    credential,
+    ttl,
+    urls: [`turn:${h}:${state.port}`, `turn:${h}:${state.port}?transport=tcp`, `turns:${h}:${state.tlsPort}?transport=tcp`],
+    stunUrls: [`stun:${h}:${state.port}`],
+    publicIp: h,
+  };
+}
+
+/** The secret as the Nest service may read it (root:aregoland-nest 0640), or null. */
+export function readTurnSecret(file = TURN_SECRET_FILE) {
+  try {
+    const s = readFileSync(file, 'utf8').trim();
+    return isSecret(s) ? s : null;
+  } catch {
+    return null;
+  }
 }
 
 // ── The outside check (5679) ─────────────────────────────────────────────────

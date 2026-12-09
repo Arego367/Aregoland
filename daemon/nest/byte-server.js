@@ -158,7 +158,7 @@ import { restMetaOk } from './nest-uploads.js';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 import { mergePolicyPatch, normalizePolicy, readStatusFile, updateRequested, updateStateForApp, hostStateForApp, writePolicyFile, writeUpdateRequest } from './nest-update.js';
-import { RELAY_REACH_STORE_KEY, mergeRelayPatch, normalizeRelay, relayStateForApp, writeRelayFile } from './nest-relay.js';
+import { RELAY_REACH_STORE_KEY, mergeRelayPatch, nestTurnCredentials, normalizeRelay, readTurnSecret, relayStateForApp, writeRelayFile } from './nest-relay.js';
 import { GUESTS_CEILING } from './places.js';
 
 /**
@@ -978,6 +978,25 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         if (!owner || !diag) { sendJson(res, 403, { ok: false, error: 'owner_only' }); return; }
         if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
         sendJson(res, 200, diag());
+        return;
+      }
+
+      // ── The call relay's credentials (5585, nest-relay.js, card 10 10.74) — the owner's door only ─
+      //   GET /nest/turn-credentials → enc { ok, username, credential, ttl, urls, stunUrls, publicIp }
+      //          or enc { ok: false, error } (relay_off | not_running | closed | no_address | no_secret)
+      //   Sealed with the account key like every answer that carries a secret:
+      //   over the line the frame is sealed anyway, over the Nest's own address
+      //   the credential must not travel readable. Only the machine owner's
+      //   devices — the relay is the owner's (5670); a guest place gets 403.
+      if (req.url === '/nest/turn-credentials') {
+        if (!authed) { deny(); return; }
+        if (!owner) { sendJson(res, 403, { ok: false, error: 'owner_only' }); return; }
+        if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+        const state = relayStateForApp({ choice: relayChoice(), status: cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null, reach: relayReach() });
+        const answer = nestTurnCredentials({ state, secret: readTurnSecret(cfg.turnSecretFile || undefined) });
+        const enc = encryptResponseBody(key, Buffer.from(JSON.stringify(answer), 'utf8'));
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': enc.length, 'Cache-Control': 'no-store' });
+        res.end(enc);
         return;
       }
 

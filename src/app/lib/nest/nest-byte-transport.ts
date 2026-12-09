@@ -531,6 +531,17 @@ export interface NestRelayState {
   at: string | null;
 }
 
+/**
+ * 5585: short-lived credentials for the own Nest's call relay
+ * (`GET /nest/turn-credentials`, daemon/nest/nest-relay.js `nestTurnCredentials`,
+ * card 10.74) — the same shape as our server's `/turn-credentials`, plus the
+ * Nest's outside address. `no` names why the Nest gives none.
+ */
+export type NestTurnAnswer =
+  | { kind: "ok"; username: string; credential: string; ttl: number; urls: string[]; stunUrls: string[]; publicIp: string }
+  | { kind: "no"; reason: "relay_off" | "not_running" | "closed" | "no_address" | "no_secret" | "owner_only" | "old_nest" }
+  | { kind: "unreachable" };
+
 /** 5584: what the Nest page sends for the call relay (strict on the Nest: `bad_relay`). */
 export interface NestRelayPatch {
   choice?: "use" | "off";
@@ -1937,6 +1948,37 @@ export class NestByteTransport {
       return readNestDiag(await res.json());
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * 5585: the own Nest's relay credentials (`GET /nest/turn-credentials`,
+   * the owner's door, sealed answer). Over the Nest's line or its own address
+   * — the one door `nestFetch`. A Nest from before 1.67 answers 404 (`old_nest`).
+   */
+  async fetchNestTurn(url: string): Promise<NestTurnAnswer> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return { kind: "unreachable" };
+    try {
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/turn-credentials", {
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      if (res.status === 404) return { kind: "no", reason: "old_nest" };
+      if (res.status === 403) return { kind: "no", reason: "owner_only" };
+      if (!res.ok) return { kind: "unreachable" };
+      const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
+      if (!plain) return { kind: "unreachable" };
+      const a = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
+      const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((u) => typeof u === "string");
+      if (a.ok === true && typeof a.username === "string" && typeof a.credential === "string"
+        && typeof a.ttl === "number" && strings(a.urls) && strings(a.stunUrls) && typeof a.publicIp === "string") {
+        return { kind: "ok", username: a.username, credential: a.credential, ttl: a.ttl, urls: a.urls, stunUrls: a.stunUrls, publicIp: a.publicIp };
+      }
+      const reasons = ["relay_off", "not_running", "closed", "no_address", "no_secret"] as const;
+      const r = reasons.find((x) => x === a.error);
+      return r ? { kind: "no", reason: r } : { kind: "unreachable" };
+    } catch {
+      return { kind: "unreachable" };
     }
   }
 
