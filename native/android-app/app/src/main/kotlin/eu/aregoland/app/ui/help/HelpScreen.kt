@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
@@ -64,6 +66,8 @@ import eu.aregoland.app.ui.start.openOutside
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /*
  * Hilfe (card 2 2.3, cover 6097b) — the web's HelpScreen in variant C of the
@@ -77,9 +81,9 @@ import eu.aregoland.tokens.AccentTone
  * 4476ao) and Notfall (the emergency contacts of the start screen). Every
  * other row opens the placeholder page (designer order 4477i) until its own
  * step of 6097 swaps it in: Neues Anliegen (6097d), Bedienung, Sicherheit,
- * Diagnose and Lizenzen (6097g). „Meine Anliegen" and the manual search in the
- * help card come with their data (6097c, 6097g); on the web both stand only
- * when there is something to show.
+ * Diagnose and Lizenzen (6097g). „Meine Anliegen" (6097c, SupportScreens.kt)
+ * stands only when this device holds a request; the manual search in the help
+ * card comes with 6097g.
  */
 
 /** A page under Hilfe. */
@@ -93,17 +97,31 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
     TERMS(R.string.help__terms, R.drawable.ic_scroll_text),
     LICENCES(R.string.help__licences, R.drawable.ic_scale),
     EMERGENCY(R.string.help__emergency, R.drawable.ic_phone),
+    REQUESTS(R.string.help__myRequests, R.drawable.ic_circle_help),
+    THREAD(R.string.help__myRequests, R.drawable.ic_circle_help),
 }
 
 /**
  * Hilfe with its pages. [start] is the page it was entered on: a page entered
  * straight (not from the menu) leaves Hilfe with its back, one step (6050p);
- * once the menu was shown, back from a page goes to the menu.
+ * once the menu was shown, back from a page goes to the menu. A thread and
+ * „Neues Anliegen" go back to the page they were opened from (the list or
+ * the thread). [tickets] is null where the app has no core (the gallery):
+ * then „Meine Anliegen" stays out, as on a device without a request.
  */
 @Composable
-fun HelpHost(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, start: HelpPage = HelpPage.MENU) {
+fun HelpHost(
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+    tickets: SupportTickets? = null,
+    start: HelpPage = HelpPage.MENU,
+    startThread: String? = null,
+) {
     var page by rememberSaveable { mutableStateOf(start) }
     var enteredDirect by rememberSaveable { mutableStateOf(start != HelpPage.MENU) }
+    var thread by rememberSaveable { mutableStateOf(startThread) }
+    var threadFrom by rememberSaveable { mutableStateOf(HelpPage.MENU) }
+    var requestFrom by rememberSaveable { mutableStateOf(HelpPage.MENU) }
     val pageBack: () -> Unit = {
         if (enteredDirect) {
             onBack()
@@ -113,18 +131,57 @@ fun HelpHost(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, start: HelpPage = 
     }
     val open: (HelpPage) -> Unit = { next ->
         enteredDirect = false
+        if (next == HelpPage.NEW_REQUEST) requestFrom = page
         page = next
+    }
+    val openThread: (String) -> Unit = { id ->
+        threadFrom = page
+        thread = id
+        page = HelpPage.THREAD
+    }
+    val backTo: (HelpPage) -> Unit = { to ->
+        if (to == HelpPage.MENU) {
+            pageBack()
+        } else {
+            page = to
+        }
     }
     // The avatar menu's „Hilfe" on a Hilfe page leads to the menu, as on the web.
     val menu: (MenuEntry) -> Unit = { entry -> if (entry == MenuEntry.HELP) open(HelpPage.MENU) else onMenu(entry) }
 
+    // Hilfe opened: the waiting answers are fetched (the web does it at login and at every knock).
+    if (tickets != null) {
+        LaunchedEffect(tickets) { withContext(Dispatchers.IO) { runCatching { tickets.fetchAnswers() } } }
+    }
+
     when (page) {
-        HelpPage.MENU -> HelpMenuScreen(onBack, menu, open)
+        HelpPage.MENU -> HelpMenuScreen(onBack, menu, open, tickets, openThread)
         HelpPage.PRIVACY -> LegalPageScreen(LegalPages.Which.PRIVACY, onBack = pageBack)
         HelpPage.TERMS -> LegalPageScreen(LegalPages.Which.TERMS, onBack = pageBack)
         HelpPage.EMERGENCY -> {
             BackHandler(onBack = pageBack)
             EmergencyScreen(pageBack, menu)
+        }
+        HelpPage.REQUESTS -> if (tickets != null) {
+            BackHandler(onBack = pageBack)
+            RequestsScreen(tickets, pageBack, menu, openThread)
+        } else {
+            LaunchedEffect(Unit) { page = HelpPage.MENU }
+        }
+        HelpPage.THREAD -> {
+            val id = thread
+            if (tickets != null && id != null) {
+                val back = { backTo(threadFrom) }
+                BackHandler(onBack = back)
+                ThreadScreen(tickets, id, back, menu, onNewRequest = { open(HelpPage.NEW_REQUEST) })
+            } else {
+                LaunchedEffect(Unit) { page = HelpPage.MENU }
+            }
+        }
+        HelpPage.NEW_REQUEST -> {
+            val back = { backTo(requestFrom) }
+            BackHandler(onBack = back)
+            ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), back, menu)
         }
         else -> {
             BackHandler(onBack = pageBack)
@@ -135,10 +192,17 @@ fun HelpHost(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, start: HelpPage = 
 
 /** The menu (HelpScreen.tsx, variant C). */
 @Composable
-fun HelpMenuScreen(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, open: (HelpPage) -> Unit) {
+fun HelpMenuScreen(
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+    open: (HelpPage) -> Unit,
+    tickets: SupportTickets? = null,
+    openThread: (String) -> Unit = {},
+) {
     val c = Aregoland.colors
     HelpPageFrame(label(R.string.help__title), onBack, onMenu) {
         HelpCard(onNewRequest = { open(HelpPage.NEW_REQUEST) })
+        tickets?.let { MyRequestsGroup(it, openThread, onAll = { open(HelpPage.REQUESTS) }) }
 
         MenuGroup(R.string.help__groupSelf) {
             MenuRow(HelpPage.USAGE, c.accent to c.accentSoft, R.string.help__usageSub, open)

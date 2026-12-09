@@ -26,6 +26,7 @@ import eu.aregoland.app.account.OwnLevel
 import eu.aregoland.app.core.CoreHost
 import eu.aregoland.app.core.CoreSession
 import eu.aregoland.app.dashboard.DashboardTiles
+import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.people.ContactBans
 import eu.aregoland.app.people.PairingSend
 import eu.aregoland.app.people.PeopleList
@@ -114,7 +115,13 @@ class MainActivity : ComponentActivity() {
                 val watching = runCatching { net?.registerDefaultNetworkCallback(back) }.isSuccess && net != null
                 onDispose { if (watching) runCatching { net?.unregisterNetworkCallback(back) } }
             }
-            AppHome(remember(core) { DashboardTiles(core) }, remember(core) { PeopleList(core, PeopleList.Texts.of(context), bans, pairing, reports) })
+            // The support requests of this device (6097c): answers fetched and requests closed over the same session.
+            val tickets = remember(core) { SupportTickets(core) { route, body -> session.call(route, emptyList(), "[]", body) } }
+            AppHome(
+                remember(core) { DashboardTiles(core) },
+                remember(core) { PeopleList(core, PeopleList.Texts.of(context), bans, pairing, reports) },
+                tickets,
+            )
             return
         }
         FirstRun(
