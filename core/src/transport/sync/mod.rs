@@ -21,6 +21,7 @@
 //! | [`outbox`] | `device-sync-outbox.ts` |
 //! | [`tombstones`] | `device-sync-tombstones.ts` |
 //! | [`clock`] | `device-sync-clock.ts` |
+//! | [`pace`] | `device-sync-pace.ts` (the per-peer throttles, the heal tick) |
 //! | [`wake`] | `device-sync-wake.ts` (who is woken when, the kept heal counts) |
 //! | [`memory`] | the seen / sealed-peer / broken / known-device records of `device-sync.ts` |
 //! | [`grace`] | `getPrevAccountSecret` (`src/app/auth/account-secret.ts`) |
@@ -84,6 +85,7 @@ pub mod json;
 pub mod memory;
 pub mod mesh;
 pub mod outbox;
+pub mod pace;
 pub mod tombstones;
 pub mod wake;
 
@@ -102,13 +104,7 @@ use crate::formats::device_sync::{self, FrameKind, SyncError, SyncKey};
 use crate::store::{Store, StoreError};
 use crate::transport::Millis;
 
-pub const RECENT_SEND_WINDOW_MS: Millis = 5_000;
-pub const RECENT_SNAPSHOT_WINDOW_MS: Millis = 60_000;
-pub const FETCH_RETRY_MS: Millis = 90_000;
-pub const RESTORE_OFFER_WINDOW_MS: Millis = 20_000;
-pub const PERIODIC_HEAL_MS: Millis = 30_000;
-pub const RESEED_MS: Millis = 60_000;
-pub const RESEED_HIDDEN_MS: Millis = 5 * 60_000;
+pub use pace::{FETCH_RETRY_MS, PERIODIC_HEAL_MS, RECENT_SEND_WINDOW_MS, RECENT_SNAPSHOT_WINDOW_MS, RESEED_HIDDEN_MS, RESEED_MS, RESTORE_OFFER_WINDOW_MS};
 pub const INITIAL_SNAPSHOT_MAX_ASKS: u32 = 40;
 pub const DECRYPT_FAIL_THRESHOLD: u32 = 3;
 pub const SYNC_BROKEN_TOUCH_MS: Millis = 60_000;
@@ -752,7 +748,7 @@ impl SyncEngine {
     }
 
     fn request_snapshot_from(&mut self, peer: &str, now: Millis) {
-        if self.snapshot_req_at.get(peer).is_some_and(|&t| now - t < RECENT_SNAPSHOT_WINDOW_MS) {
+        if !pace::may(pace::Gate::Snapshot, self.snapshot_req_at.get(peer).copied().unwrap_or(0) as f64, now as f64) {
             return;
         }
         let Some(req) = self.build_state_request(peer, false, now) else { return };
@@ -763,7 +759,7 @@ impl SyncEngine {
     }
 
     fn request_restore_offer_from(&mut self, peer: &str, now: Millis) {
-        if self.restore_offer_req_at.get(peer).is_some_and(|&t| now - t < RESTORE_OFFER_WINDOW_MS) {
+        if !pace::may(pace::Gate::Offer, self.restore_offer_req_at.get(peer).copied().unwrap_or(0) as f64, now as f64) {
             return;
         }
         self.restore_offer_req_at.insert(peer.to_string(), now);
@@ -810,7 +806,7 @@ impl SyncEngine {
         }
         if self.needs_initial {
             self.request_initial_snapshot(now);
-        } else if self.restore_fetch_pending && self.fetch_retry_at.is_none_or(|t| now - t >= FETCH_RETRY_MS) {
+        } else if self.restore_fetch_pending && pace::may(pace::Gate::Fetch, self.fetch_retry_at.unwrap_or(0) as f64, now as f64) {
             self.fetch_retry_at = Some(now);
             for p in self.mesh.reachable_peer_ids() {
                 self.request_snapshot_from(&p, now);
@@ -819,8 +815,8 @@ impl SyncEngine {
     }
 
     fn maybe_reseed(&mut self, now: Millis) {
-        let gap = if self.hidden { RESEED_HIDDEN_MS } else { RESEED_MS };
-        if self.last_seed_at.is_some_and(|t| now - t < gap) {
+        let gate = if self.hidden { pace::Gate::ReseedHidden } else { pace::Gate::Reseed };
+        if !pace::may(gate, self.last_seed_at.unwrap_or(0) as f64, now as f64) {
             return;
         }
         self.last_seed_at = Some(now);
@@ -890,13 +886,13 @@ impl SyncEngine {
 
     fn note_sent(&mut self, peer: &str, ob: &str, now: Millis) {
         let m = self.recently_sent.entry(peer.to_string()).or_default();
-        m.retain(|(_, at)| now - at <= RECENT_SEND_WINDOW_MS);
+        m.retain(|(_, at)| pace::may(pace::Gate::Sent, *at as f64, now as f64));
         m.retain(|(id, _)| id != ob);
         m.push((ob.to_string(), now));
     }
 
     fn sent_recently(&self, peer: &str, ob: &str, now: Millis) -> bool {
-        self.recently_sent.get(peer).is_some_and(|m| m.iter().any(|(id, at)| id == ob && now - at <= RECENT_SEND_WINDOW_MS))
+        self.recently_sent.get(peer).is_some_and(|m| m.iter().any(|(id, at)| id == ob && pace::may(pace::Gate::Sent, *at as f64, now as f64)))
     }
 
     fn remember_seen(&mut self, id: &str, ob: Option<&str>, sealed: bool, now: Millis) {

@@ -54,29 +54,14 @@ import {
 } from "@/app/lib/device-sync-outbox";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { wakePlan, healDrop } from "@/app/lib/device-sync-wake";
+import { paceMay, healTickMs } from "@/app/lib/device-sync-pace";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 
-// 2943 (J LOW 4): an outbox entry sent to a peer this recently is not sent to
-// it again by the drain on a fresh meeting.
-const RECENT_SEND_WINDOW_MS = 5_000;
-const RECENT_SNAPSHOT_WINDOW_MS = 60_000;
-// 2943cj: a pending way-back fetch is asked again at most this often.
-const FETCH_RETRY_MS = 90_000;
-// 869: Mindestabstand zwischen zwei Angebots-Anfragen an denselben Peer. Die
-// Antwort kostet den Geschwister-Gerät einen Durchlauf über alle Töpfe — der
-// Heiltakt (30 s) darf das nicht im Sekundentakt auslösen, während die Abfrage
-// offen auf dem Bildschirm steht. Kürzer als die Snapshot-Drossel, damit ein
-// gerade erst erreichbares Gerät zügig in der Liste auftaucht.
-const RESTORE_OFFER_WINDOW_MS = 20_000;
-// 607g (Befund 2+3): zeitgesteuerter Selbst-Heil-Takt — hält das Mesh wach, lernt
-// neu verknüpfte Geräte und holt den Erst-Schnappschuss nach, AUCH ohne ein
-// Lifecycle-Ereignis (Vordergrund/Online/Weckruf). Bewusst gemächlich (Akku/Netz).
-const PERIODIC_HEAL_MS = 30_000;
-// The heal tick learns the account's devices at most this often (`maybeReseed`)
-// — and, 3435b, at most every five minutes while the app is in the background.
-const RESEED_MS = 60_000;
-const RESEED_HIDDEN_MS = 5 * 60_000;
+// 577l/869/2943/2943cj/3435b/607g: the per-peer throttles (snapshot ask 60 s,
+// restore offer 20 s, recent send 5 s), the way-back fetch's retry (90 s), the
+// reseed (60 s, hidden 5 min) and the heal tick's period are
+// `device-sync-pace.ts`.
 // 607g (Befund 2): Marker „dieses Gerät hat seit dem Koppeln noch KEINEN
 // Schnappschuss bekommen". Gesetzt vom Pairing-Flow (Tür C) VOR dem Reload,
 // gelöscht beim ersten empfangenen Schnappschuss. Treibt das Erst-Abgleich-
@@ -654,7 +639,7 @@ class DeviceSyncManager {
     // 607g (Befund 2+3): zeitgesteuerter Selbst-Heil-Takt — hält das Mesh wach und
     // holt den Erst-Schnappschuss nach, auch ohne Vordergrund/Online-Ereignis.
     if (this.healTimer) clearInterval(this.healTimer);
-    this.healTimer = setInterval(() => this.periodicHeal(), PERIODIC_HEAL_MS);
+    this.healTimer = setInterval(() => this.periodicHeal(), healTickMs());
     // Schon bekannte Geräte sofort anwählen; dann die Liste aus der EUDI-Registry
     // nachziehen (483g) und alle eigenen Geräte wecken, damit sie sich treffen.
     this.syncMeshPeers();
@@ -713,8 +698,7 @@ class DeviceSyncManager {
    */
   private requestRestoreOfferFrom(peerId: string): void {
     const now = Date.now();
-    const last = this.restoreOfferReqAt.get(peerId) ?? 0;
-    if (now - last < RESTORE_OFFER_WINDOW_MS) return;
+    if (!paceMay("offer", this.restoreOfferReqAt.get(peerId) ?? 0, now)) return;
     this.restoreOfferReqAt.set(peerId, now);
     this.sendEventTo(peerId, { type: "restore_offer_request", ts: new Date().toISOString() });
   }
@@ -761,8 +745,7 @@ class DeviceSyncManager {
    */
   private requestSnapshotFrom(peerId: string): void {
     const now = Date.now();
-    const last = this.snapshotReqAt.get(peerId) ?? 0;
-    if (now - last < RECENT_SNAPSHOT_WINDOW_MS) return;
+    if (!paceMay("snapshot", this.snapshotReqAt.get(peerId) ?? 0, now)) return;
     // 869: Die Drossel erst setzen, wenn wirklich gefragt wird. Sonst brennt die
     // zurückgehaltene Anfrage (offene Neuverbinden-Abfrage) das Zeitfenster ab
     // und der Bestand käme nach der Wahl bis zu einer Minute später.
@@ -773,7 +756,7 @@ class DeviceSyncManager {
   }
 
   /**
-   * 607g (Befund 2+3): Zeitgesteuerter Selbst-Heil-Takt (PERIODIC_HEAL_MS). Hält
+   * 607g (Befund 2+3): Zeitgesteuerter Selbst-Heil-Takt (30 s, `healTickMs`). Hält
    * das Mesh ohne Lifecycle-Ereignis am Leben (tote Paar-Raum-Sockets neu
    * aufbauen, neu verknüpfte Geräte aus der Registry lernen) und holt den Erst-
    * Schnappschuss nach, solange dieses frisch gekoppelte Gerät noch keinen hat.
@@ -787,11 +770,11 @@ class DeviceSyncManager {
     // 2943cj: the way back („Holen") asked its siblings once. An answer lost on
     // the line was never asked for again — the rows said „wird geholt" and
     // nothing came. Until an answer ends the fetch, it is asked again — at most
-    // every FETCH_RETRY_MS, since each answer is a full state.
+    // every 90 s (`device-sync-pace.ts`), since each answer is a full state.
     const fetching = isRestoreFetchPending();
     if (this.needsInitialSnapshot || havePending || fetching) this.wakeOwnDevices({ heal: true });
     if (this.needsInitialSnapshot) this.requestInitialSnapshot();
-    else if (fetching && this.mesh && Date.now() - this.fetchRetryAt >= FETCH_RETRY_MS) {
+    else if (fetching && this.mesh && paceMay("fetch", this.fetchRetryAt, Date.now())) {
       this.fetchRetryAt = Date.now();
       for (const peerId of this.mesh.reachablePeerIds()) this.requestSnapshotFrom(peerId);
     }
@@ -939,7 +922,7 @@ class DeviceSyncManager {
     // not every minute (#50, #66: an idle phone asked around the clock). A new
     // token and a confirmed pairing still ask at once (`refreshOwnDevices`).
     const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
-    if (Date.now() - this.lastSeedAt < (hidden ? RESEED_HIDDEN_MS : RESEED_MS)) return;
+    if (!paceMay(hidden ? "reseedHidden" : "reseed", this.lastSeedAt, Date.now())) return;
     void this.seedKnownDevices({ tick: true });
   }
 
@@ -1314,13 +1297,13 @@ class DeviceSyncManager {
     const now = Date.now();
     let m = this.recentlySent.get(peerId);
     if (!m) { m = new Map(); this.recentlySent.set(peerId, m); }
-    for (const [id, at] of m) if (now - at > RECENT_SEND_WINDOW_MS) m.delete(id);
+    for (const [id, at] of m) if (!paceMay("sent", at, now)) m.delete(id);
     m.set(ob, now);
   }
 
   private sentRecently(peerId: string, ob: string): boolean {
     const at = this.recentlySent.get(peerId)?.get(ob);
-    return at !== undefined && Date.now() - at <= RECENT_SEND_WINDOW_MS;
+    return at !== undefined && paceMay("sent", at, Date.now());
   }
 
   /** Sendet eine inhaltslose Empfangs-Bestätigung gezielt an den Absender (483g). */

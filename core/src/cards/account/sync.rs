@@ -42,6 +42,10 @@
 //!   `aregoland_device_sync_heal_wakes` (5985b, over `transport::sync::wake`,
 //!   the same rules the engine follows): the manager's state handed in and
 //!   back, the kept counts as their stored text;
+//! * the per-peer throttles (snapshot ask 60 s, restore offer 20 s, recent
+//!   send 5 s), the way-back fetch's retry (90 s), the reseed (60 s, hidden
+//!   5 min) and the heal tick's period (5985c, over `transport::sync::pace`,
+//!   the gates the engine follows too);
 //! * the proven decrypt failures `aregoland_device_sync_broken` (662p):
 //!   three in a row without a success, then the failure is stored; a stored
 //!   one only touches `lastAt` once a minute; a readable envelope heals it;
@@ -73,6 +77,7 @@ use crate::transport::sync::memory::{load_broken, load_known, save_broken, strin
 use crate::transport::sync::tombstones::{bundle_json, Tombstones};
 use crate::transport::sync::history::{drop_peer_seq, peer_seq_of, raise_peer_seq, History};
 use crate::transport::sync::incoming::{self, Outcome};
+use crate::transport::sync::pace;
 use crate::transport::sync::wake;
 use crate::viewmodel::{Context, CoreError};
 
@@ -192,6 +197,12 @@ pub enum Query {
     WakePlan { known: Vec<String>, own: String, now: f64, sent_at: Vec<f64>, wake_at: HashMap<String, f64>, heal: bool, heal_text: Option<String>, key: bool, timer: bool },
     /// 5985b, `dropHealCount`: `{healText, save}` after a meeting.
     HealDrop { text: String, peer: String, now: f64 },
+    /// 5985c, the per-peer throttles (`transport::sync::pace`): may the
+    /// gate go now (`last`: the last one, 0 for never); for `sent`, is the
+    /// send at `last` still recent?
+    Pace { gate: pace::Gate, last: f64, now: f64 },
+    /// 5985c: the heal tick's period.
+    HealTickMs,
     /// 4928e, `buildFullState` / the full `exportChangesSince`: per pot (in
     /// the platform's order, `{pot, ids, home}`) which entries go — `keep` (positions),
     /// `changedAt` (`[[id, at]]` in their order), `origins` (one per kept
@@ -424,6 +435,12 @@ impl Query {
                 key: m.bool("key")?,
                 timer: m.bool("timer")?,
             },
+            "pace" => Query::Pace {
+                gate: pace::Gate::parse(&m.string("gate")?).ok_or("sync: unknown pace gate")?,
+                last: m.number("last")?,
+                now: m.number("now")?,
+            },
+            "healTickMs" => Query::HealTickMs,
             "healDrop" => Query::HealDrop { text: m.string("text")?, peer: m.string("peer")?, now: m.number("now")? },
             other => return Err(format!("sync question: unknown variant `{other}`")),
         };
@@ -718,6 +735,8 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
             timer,
         })
         .to_value(),
+        Query::Pace { gate, last, now } => json!(pace::may(gate, last, now)),
+        Query::HealTickMs => json!(pace::PERIODIC_HEAL_MS),
         Query::HealDrop { text, peer, now } => {
             let (text, save) = wake::heal_drop(&text, &peer, now);
             json!({ "healText": text, "save": save })

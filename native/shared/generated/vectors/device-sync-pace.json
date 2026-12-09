@@ -1,0 +1,1341 @@
+{
+  "about": "the own-device sync's per-peer throttles and heal tick (5985c, card 0 §0.134.8): device-sync-pace.ts paceMay / healTickMs",
+  "healTickMs": "30000",
+  "sources": [
+    "src/app/lib/device-sync-pace.ts"
+  ],
+  "steps": [
+    {
+      "gate": "snapshot",
+      "last": 0,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792584000000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583940001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583940000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583939999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583939999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583939001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583939000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583935001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583935000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583935000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583934999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583934999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583920001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583920000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583920000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583919999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583919999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583910001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583910000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583909999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583880001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583880000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583880000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583879999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583879999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583850001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583850000.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583850000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583849999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583849999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583640001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583640000.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583640000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583639999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1792583639999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "snapshot",
+      "last": 1791979140000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 0,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792584000000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583940001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583940000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583939999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583939999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583939001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583939000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583935001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583935000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583935000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583934999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583934999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583920001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583920000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583920000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583919999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583919999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583910001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583910000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583909999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583880001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583880000.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583880000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583879999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583879999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583850001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583850000.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583850000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583849999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583849999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583640001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583640000.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583640000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583639999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1792583639999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "offer",
+      "last": 1791979140000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 0,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792584000000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583940001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583940000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583939999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583939999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583939001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583939000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583935001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583935000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583935000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583934999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583934999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583920001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583920000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583920000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583919999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583919999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583910001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583910000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583909999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583880001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583880000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583880000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583879999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583879999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583850001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583850000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583850000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583849999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583849999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583640001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583640000.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583640000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583639999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1792583639999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "fetch",
+      "last": 1791979140000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 0,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792584000000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583940001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583940000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583939999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583939999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583939001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583939000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583935001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583935000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583935000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583934999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583934999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583920001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583920000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583920000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583919999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583919999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583910001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583910000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583909999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583880001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583880000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583880000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583879999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583879999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583850001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583850000.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583850000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583849999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583849999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583640001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583640000.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583640000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583639999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1792583639999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseed",
+      "last": 1791979140000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 0,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792584000000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583940001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583940000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583939999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583939999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583939001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583939000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583935001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583935000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583935000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583934999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583934999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583920001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583920000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583920000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583919999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583919999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583910001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583910000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583909999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583880001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583880000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583880000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583879999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583879999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583850001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583850000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583850000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583849999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583849999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583640001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583640000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583640000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583639999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1792583639999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "reseedHidden",
+      "last": 1791979140000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 0,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792584000000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583940001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583940000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583939999.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583939999,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583939001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583939000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583935001,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583935000.5,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583935000,
+      "may": "true",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583934999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583934999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583920001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583920000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583920000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583919999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583919999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583910001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583910000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583909999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583880001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583880000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583880000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583879999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583879999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583850001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583850000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583850000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583849999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583849999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583640001,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583640000.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583640000,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583639999.5,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1792583639999,
+      "may": "false",
+      "now": 1792583940000
+    },
+    {
+      "gate": "sent",
+      "last": 1791979140000,
+      "may": "false",
+      "now": 1792583940000
+    }
+  ]
+}
