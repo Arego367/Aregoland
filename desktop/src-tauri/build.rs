@@ -148,6 +148,8 @@ fn main() {
         "folder_write_done",
         "folder_remove",
         "folder_free_space",
+        // 5995p: the Nest search in the home network (src/nest_home.rs).
+        "nest_home_search",
     ];
     if test_app {
         commands.push("get_world");

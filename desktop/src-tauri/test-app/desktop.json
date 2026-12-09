@@ -54,6 +54,7 @@
     "allow-folder-remove",
     "allow-folder-free-space",
     "allow-get-world",
-    "allow-device-metrics"
+    "allow-device-metrics",
+    "allow-nest-home-search"
   ]
 }

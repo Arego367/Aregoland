@@ -37,6 +37,7 @@ use tauri::Manager;
 mod b64;
 mod background;
 mod folder_sync;
+mod nest_home;
 #[cfg(target_os = "linux")]
 mod linux_webrtc;
 #[cfg(target_os = "windows")]
@@ -87,6 +88,7 @@ macro_rules! app_commands {
             folder_sync::folder_write_done,
             folder_sync::folder_remove,
             folder_sync::folder_free_space,
+            nest_home::nest_home_search,
             $($extra),*
         ]
     };

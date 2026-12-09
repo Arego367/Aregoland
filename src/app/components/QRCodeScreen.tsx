@@ -1,4 +1,5 @@
 import { wireName } from "@/app/lib/shareable-name";
+import { nestCodeFromAppLink, openNestPairWithCode } from "@/app/lib/nest/nest-pair-open";
 import { Clock, Camera, UserPlus, Baby, ExternalLink, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, Hash, Copy, RefreshCw, Hourglass, AlertCircle, Palette, Landmark } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
@@ -143,6 +144,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   } = useCodeScanner({
     regionId: 'qr-scan-region',
     onMatch: (r) => {
+      // 5995p: a Nest's QR from its page in the home network — straight to
+      // „Nest hinzufügen“, which connects at once (designer order 5995n).
+      const nestCode = r.type === "link" ? nestCodeFromAppLink(r.url) : null;
+      if (nestCode) { openNestPairWithCode(nestCode); return; }
       setScanResult(r);
       setContactAdded(false);
       setGuardianAsked(false);

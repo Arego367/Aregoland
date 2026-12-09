@@ -240,7 +240,7 @@ import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHand
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { initNestCaptureManager } from "@/app/lib/nest/nest-capture-manager";
-import { NEST_PAIR_OPEN_EVENT } from "@/app/lib/nest/nest-pair-open";
+import { NEST_PAIR_OPEN_EVENT, nestCodeParam } from "@/app/lib/nest/nest-pair-open";
 import { flushNativeColdStartCalls, suppressSystemIncomingCallUi, nativeSetWeatherWidgetLocation, nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { noteCallRoom } from "@/app/lib/signal/call-room-token";
 import { loadOwnSenderKey } from "@/app/lib/sender-keys";
@@ -1274,13 +1274,23 @@ export default function App() {
     // einmalig auslesen, an SpacesScreen geben und den Parameter aus der URL
     // streichen, damit ein Reload den Beitritt nicht erneut anstößt.
     const invite = params.get("invite");
-    if (!qr && !invite) return;
+    // 5995p: a Nest's page in the home network (QR code, „In Aregoland öffnen“)
+    // links `?nest=<code>` — „Nest hinzufügen“ opens with it and connects at once.
+    const nestRaw = params.get("nest");
+    if (!qr && !invite && !nestRaw) return;
     const payload = qr ? decodePayload(qr) : null;
     params.delete("qr");
     params.delete("invite");
+    params.delete("nest");
     const rest = params.toString();
     window.history.replaceState({}, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
     if (payload) setLinkContactPayload(payload);
+    const nestCode = nestCodeParam(nestRaw);
+    if (nestCode) {
+      setCloudNestPair({ code: nestCode, nonce: Date.now() });
+      setCurrentScreen("cloud");
+      screenClaimedRef.current = true;
+    }
     if (invite) {
       setPendingSpaceInvite(invite);
       setCurrentScreen("spaces");

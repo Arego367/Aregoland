@@ -19,6 +19,13 @@
  * rotation, 10.27) and then pairs as above — the anchor carries the NEW secret,
  * so a removed device does not get back in. The Nest takes it only from the
  * same account (daemon `anchorFits`).
+ *
+ * 5995p — the home network (designer order 5995n, card 10 10.92): the Android
+ * and the Windows app search it when the card opens („Suche im Heimnetz …“)
+ * and list every NEW Nest that answered under „Im Heimnetz gefunden“ with
+ * „Verbinden“; one tap takes the same way as a typed code, with the code the
+ * Nest announces. Nothing found: a notice pointing to http://al-nest.local and
+ * „Code eingeben“. The browser does not search.
  */
 
 import { useState, useCallback, useRef, useEffect } from "react";
@@ -55,6 +62,7 @@ import { useDeviceTrust } from "@/app/auth/device-trust";
 import i18n from "@/i18n/i18n";
 import TextField from "../TextField";
 import { nestNameFrom, rememberNestName } from "@/app/lib/nest/nest-name";
+import { homeNestName, homeSearchOffered, searchHomeNests, type HomeNest } from "@/app/lib/nest/nest-home-search";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -88,6 +96,9 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
   // 5357: set = the Nest is already ours (take-over); the devices to sign off.
   const [takeover, setTakeover] = useState<NestTakeoverDevice[] | null>(null);
   const [signOff, setSignOff] = useState<Set<string>>(new Set());
+  // 5995p: the home-network search — 'searching', the new Nests found, or
+  // null where this app does not search (browser, Apple devices).
+  const [home, setHome] = useState<HomeNest[] | 'searching' | null>(null);
 
   // Auf die Erfolgs-Bestätigung des Knotens warten — nur für den laufenden Versuch.
   const settle = useCallback((mine: number, confirmed: boolean, to: NestPairInfo) => {
@@ -163,6 +174,18 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
     startedWith.current = true;
     void submitCode(initialCode);
   }, [initialCode, trusted, submitCode]);
+
+  // 5995p: search once when the card opens on a confirmed device (not when it
+  // came with a code — that one connects at once).
+  const searched = useRef(false);
+  useEffect(() => {
+    if (searched.current || initialCode || !trusted || !homeSearchOffered()) return;
+    searched.current = true;
+    let live = true;
+    setHome('searching');
+    void searchHomeNests().then((found) => { if (live) setHome(found); });
+    return () => { live = false; };
+  }, [initialCode, trusted]);
 
   // 5357: „Übernehmen" — sign the chosen devices off, then connect.
   const accept = useCallback(async () => {
@@ -335,9 +358,44 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
       ) : !trusted ? (
         <DeviceConfirmBanner />
       ) : (
-        <Button block onClick={() => { setState('enter'); setError(null); }}>
-          {t('settings.nestAddEnterBtn')}
-        </Button>
+        <>
+          {/* 5995p: the home network first, „Code eingeben“ below as before. */}
+          {home === 'searching' && (
+            <div className="flex items-center justify-center gap-2 py-1 text-fg-muted">
+              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              <span className="text-sm">{t('settings.nestHomeSearching')}</span>
+            </div>
+          )}
+          {Array.isArray(home) && home.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-fg-muted px-1">{t('settings.nestHomeFound')}</p>
+              <div className="bg-surface-2 rounded-xl border border-line divide-y divide-line">
+                {home.map((n) => (
+                  <div key={n.instance} className="flex items-center gap-3 px-3 py-2">
+                    <div className="p-2 rounded-lg shrink-0 bg-accent-soft text-accent">
+                      <Server size={18} aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm text-fg break-all">{homeNestName(n)}</div>
+                      <div className="text-xs text-fg-muted">{t('settings.nestHomeNew')}</div>
+                    </div>
+                    <Button onClick={() => void submitCode(n.code)} disabled={busy}>
+                      {t('settings.nestAddEnterConnect')}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {Array.isArray(home) && home.length === 0 && (
+            <NoticeBox tone="info">
+              <p>{t('settings.nestHomeNone')}</p>
+            </NoticeBox>
+          )}
+          <Button block onClick={() => { setState('enter'); setError(null); }}>
+            {t('settings.nestAddEnterBtn')}
+          </Button>
+        </>
       )}
 
       {/* 5357: „Dein Nest übernehmen" — only for a Nest that is already ours

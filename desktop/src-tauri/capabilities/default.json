@@ -48,6 +48,7 @@
     "allow-folder-write-chunk",
     "allow-folder-write-done",
     "allow-folder-remove",
-    "allow-folder-free-space"
+    "allow-folder-free-space",
+    "allow-nest-home-search"
   ]
 }
