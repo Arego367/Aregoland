@@ -240,7 +240,7 @@ export default function RestoreChoiceDialog({ wayBack }: { wayBack?: WayBack } =
             kein Erklärkasten (0.1.64). */}
         <LiveRegion tone="polite">
           {deviceCount > 0 ? (
-            <NoticeBox tone="accent">
+            <NoticeBox tone="info">
               {t("restore.foundDevices", { count: deviceCount })}
             </NoticeBox>
           ) : latchReason ? (
@@ -255,7 +255,7 @@ export default function RestoreChoiceDialog({ wayBack }: { wayBack?: WayBack } =
             // Die Region bleibt leer stehen, damit der Riegel-Fall angesagt wird.
             null
           ) : graceOver ? (
-            <NoticeBox tone="warning">{t("restore.noDevices")}</NoticeBox>
+            <NoticeBox tone="info">{t("restore.noDevices")}</NoticeBox>
           ) : (
             <NoticeBox tone="info">{t("restore.searchingDevices")}</NoticeBox>
           )}

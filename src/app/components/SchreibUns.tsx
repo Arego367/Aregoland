@@ -16,10 +16,10 @@
  * (0.1.12), `InlineError` (0.1.56).
  */
 import { useRef, useState, type ReactNode } from "react";
-import { CheckCircle2, Send } from "lucide-react";
+import { Send } from "lucide-react";
 import Button from "./Button";
-import NoticeBox from "./NoticeBox";
-import InlineError from "./InlineError";
+import { NoticeBoxPlain as NoticeBox } from "./NoticeBoxCore";
+import { InlineErrorPlain as InlineError } from "./InlineErrorCore";
 import { TextFieldPlain } from "./TextFieldCore";
 import {
   SUPPORT_OUTSIDE_REPLY_MAX, SUPPORT_OUTSIDE_TEXT_MAX, replyAddressOk, sealMessage, solveWork,
@@ -101,7 +101,7 @@ export default function SchreibUns() {
   if (phase.kind === "angekommen") {
     return (
       <div className="space-y-3">
-        <NoticeBox tone="accent" icon={<CheckCircle2 size={16} />}>
+        <NoticeBox tone="safe">
           <span className="text-sm">
             <b>Angekommen. Danke!</b>{" "}
             {phase.mitAdresse

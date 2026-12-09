@@ -29,7 +29,7 @@
  * says why.
  */
 import { useEffect, useRef, useState } from "react";
-import { Activity, Check, CircleCheck, Info, Paperclip, Plus, Send } from "lucide-react";
+import { Activity, Check, CircleCheck, Paperclip, Plus, Send } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Badge from "./Badge";
@@ -183,7 +183,7 @@ export default function SupportThreadTab({
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20`}>
         <div className="max-w-lg mx-auto space-y-3">
           {justSent && (
-            <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />}>
+            <NoticeBox tone="safe">
               {t("help.requestArrived")}
             </NoticeBox>
           )}
@@ -215,7 +215,7 @@ export default function SupportThreadTab({
           </div>
 
           {ticket.filesMissing ? (
-            <NoticeBox tone="warning" icon={<Info size={14} aria-hidden="true" />}>
+            <NoticeBox tone="warning">
               {t("help.supportWindowFilesMissing", { count: ticket.filesMissing })}
             </NoticeBox>
           ) : null}
@@ -287,7 +287,7 @@ export default function SupportThreadTab({
           )}
 
           {status === "done" && (
-            <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+            <NoticeBox tone="info">
               <p>{t("help.requestDoneNotice", { when: supportWhen(ticket.doneAt!) })}</p>
               <Button variant="secondary" size="sm" className="mt-2" onClick={onNewRequest}>
                 <Plus size={16} aria-hidden="true" />

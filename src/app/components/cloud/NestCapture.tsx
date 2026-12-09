@@ -24,6 +24,7 @@ import {
 } from "@/app/lib/native/photo-backup-bridge";
 import { putFilesIntoNest } from "./nest-put";
 import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
@@ -174,13 +175,7 @@ export function NestCaptureControls({
           ariaLabel={t("settings.nestManualButtonAria", { area: areaName })}
           onClick={() => inputRef.current?.click()}
         />
-        <LiveRegion tone="assertive">
-          {pickFailed.length > 0 && (
-            <NoticeBox tone="danger">
-              {t("settings.nestManualFailed", { count: pickFailed.length, names: pickFailed.join(", ") })}
-            </NoticeBox>
-          )}
-        </LiveRegion>
+        <InlineError>{pickFailed.length > 0 ? t("settings.nestManualFailed", { count: pickFailed.length, names: pickFailed.join(", ") }) : null}</InlineError>
         <input
           ref={inputRef}
           type="file"
@@ -204,15 +199,13 @@ export function NestCaptureControls({
         onChange={toggle}
       />
       {/* Ansage-Bereiche stehen vorher schon da (0.1.64). */}
-      <LiveRegion tone="assertive">
-        {askFailed && <NoticeBox tone="danger">{t("common.error")}</NoticeBox>}
-      </LiveRegion>
+      <InlineError>{askFailed ? t("settings.nestAutoCaptureAskFailed") : null}</InlineError>
       <LiveRegion tone="polite">
         {usesGallery && asking && (
           <NoticeBox tone="info">{t("settings.nestAutoCaptureAsking")}</NoticeBox>
         )}
         {usesGallery && missing && !asking && !denied && (
-          <NoticeBox tone="warning">{t("settings.nestAutoCaptureNeedsAccess")}</NoticeBox>
+          <NoticeBox tone="accent">{t("settings.nestAutoCaptureNeedsAccess")}</NoticeBox>
         )}
         {usesGallery && auto && !missing && !asking && !denied && accessMode === "partial" && (
           <NoticeBox tone="warning">{t("settings.nestAutoCapturePartial")}</NoticeBox>

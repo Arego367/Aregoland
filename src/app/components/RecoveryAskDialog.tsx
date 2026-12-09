@@ -22,8 +22,7 @@ import {
   type RecoveryAsk,
 } from "@/app/auth/recovery-ask";
 import Button from "./Button";
-import LiveRegion from "./LiveRegion";
-import NoticeBox from "./NoticeBox";
+import InlineError from "./InlineError";
 
 const DAY_MONTH: Intl.DateTimeFormatOptions = { day: "numeric", month: "long" };
 
@@ -83,9 +82,7 @@ export default function RecoveryAskDialog() {
       <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">{title}</AlertDialogTitle>
       <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-4">{body}</AlertDialogDescription>
       {/* Present from the start (0.1.64): the error comes only after „Nein". */}
-      <LiveRegion tone="assertive" className="mb-4 empty:mb-0">
-        {failed && <NoticeBox tone="warning"><p>{t("settings.recoveryAskNoFailed")}</p></NoticeBox>}
-      </LiveRegion>
+      <InlineError className="mb-4">{failed ? t("settings.recoveryAskNoFailed") : null}</InlineError>
       <div className="flex flex-col gap-2">
         <Button variant="secondary" className="border border-line" block disabled={busy} onClick={yes}>{t("settings.recoveryAskYes")}</Button>
         <Button variant="secondary" className="border border-line" block disabled={busy} onClick={() => void no()}>

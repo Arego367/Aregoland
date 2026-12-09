@@ -108,7 +108,7 @@ export function ContactShareDialog({ share, onClose, onRequest, onDismiss, resul
               Ergebnis beim Erscheinen stumm. */}
           <LiveRegion tone="polite" className="mb-3">
             {result && (
-              <NoticeBox tone="accent" icon={<UserPlus size={16} aria-hidden="true" />}>
+              <NoticeBox tone="safe">
                 <p>{result}</p>
               </NoticeBox>
             )}

@@ -258,10 +258,10 @@ export default function NestGuestsCard({ nestUrl, formatStorage }: { nestUrl: st
             <InlineError>{maxFailed ? t("cloud.nestPage.relaySaveFailed") : null}</InlineError>
             {/* 5354p (Aras Q1342/Q1345): no seat free → a clear notice where the button stood, nobody has to go. */}
             {slot === "button" && <AddEntryButton label={t("cloud.nestPage.guestInvite")} onClick={openForm} />}
-            {slot === "full" && <NoticeBox tone="accent">{t("cloud.nestPage.guestsFull", { max: view.guestsMax })}</NoticeBox>}
-            {slot === "over" && <NoticeBox tone="accent">{t("cloud.nestPage.guestsOver", { count: seats, max: view.guestsMax })}</NoticeBox>}
-            {slot === "none" && <NoticeBox tone="accent">{t("cloud.nestPage.guestsNone")}</NoticeBox>}
-            {slot === "noneWith" && <NoticeBox tone="accent">{t("cloud.nestPage.guestsNoneWith", { count: seats })}</NoticeBox>}
+            {slot === "full" && <NoticeBox tone="info">{t("cloud.nestPage.guestsFull", { max: view.guestsMax })}</NoticeBox>}
+            {slot === "over" && <NoticeBox tone="info">{t("cloud.nestPage.guestsOver", { count: seats, max: view.guestsMax })}</NoticeBox>}
+            {slot === "none" && <NoticeBox tone="info">{t("cloud.nestPage.guestsNone")}</NoticeBox>}
+            {slot === "noneWith" && <NoticeBox tone="info">{t("cloud.nestPage.guestsNoneWith", { count: seats })}</NoticeBox>}
           </>
         )}
       </div>

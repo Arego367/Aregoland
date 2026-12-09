@@ -1,5 +1,4 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { Lock } from "lucide-react";
 import NoticeBox from "./NoticeBox";
 import LiveRegion from "./LiveRegion";
 import { useTranslation } from "@/i18n/react";
@@ -64,7 +63,7 @@ export default function GuardianHiddenSpacesNotice({ className }: Props) {
   return (
     <LiveRegion tone="polite" className={className}>
       {(show || waitingHint) && (
-        <NoticeBox tone="warning" icon={<Lock size={16} aria-hidden="true" />}>
+        <NoticeBox tone="warning">
           {eigenerStand
             ? <p>{safeStateHint}</p>
             : show && (

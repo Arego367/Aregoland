@@ -31,23 +31,7 @@ import SelectField from "./SelectField";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "@/i18n/react";
 import { ownDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
-import {
-  X,
-  Trash2,
-  Lock,
-  CornerDownRight,
-  ChevronRight,
-  CalendarDays,
-  ListChecks,
-  SquareCheck,
-  Sparkles,
-  Users,
-  Plus,
-  SlidersHorizontal,
-  Camera,
-  Copy,
-  Check,
-} from "lucide-react";
+import { X, Trash2, Lock, CornerDownRight, ChevronRight, CalendarDays, ListChecks, SquareCheck, Sparkles, Plus, SlidersHorizontal, Camera, Copy, Check } from "lucide-react";
 import { PageBarRow, PageDeleteQuestion } from "./PageBar";
 import type {
   Task,
@@ -85,7 +69,6 @@ import SettingRow from "./SettingRow";
 import SectionTile from "./SectionTile";
 import HelpLink from "./HelpLink";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
-import { shortColorName, toEventColor } from "@/app/lib/event-colors";
 import NoticeBox from "./NoticeBox";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
 import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
@@ -1860,11 +1843,11 @@ export default function TaskEditorModal({
           {/* 4851e: a house task is the house's — deleting it removes it for
               every member (room_task_remove), nobody is asked. */}
           {house ? (
-            <NoticeBox tone="warning" icon={<Users size={16} aria-hidden="true" />}>
+            <NoticeBox tone="danger">
               {t("day.editorHouseTaskDeleteHint")}
             </NoticeBox>
           ) : sharedMemberCount > 0 && (
-            <NoticeBox tone="warning" icon={<Users size={16} aria-hidden="true" />}>
+            <NoticeBox tone="info">
               {t("day.editorTaskDeleteSharedHint")}
             </NoticeBox>
           )}

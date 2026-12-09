@@ -36,7 +36,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Euro, Copy, Check, Server, Info, Calendar } from "lucide-react";
+import { Euro, Copy, Check, Server, Calendar } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import Badge from "./Badge";
@@ -227,7 +227,7 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           >
             <div className="p-3 space-y-3">
               <p className="text-sm text-fg-muted leading-relaxed">{t("money.pricesIntro")}</p>
-              <NoticeBox tone="info" icon={<Info size={14} />}>
+              <NoticeBox tone="info">
                 {t("money.pricesExample")}
               </NoticeBox>
               <RadioCardGroup

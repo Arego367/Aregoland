@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Check, ChevronRight, Info, KeyRound, Keyboard, MoveRight, ScanBarcode, Ticket, Image as ImageIcon, TriangleAlert, Wallet, X, type LucideIcon } from "lucide-react";
+import { Camera, ChevronRight, KeyRound, Keyboard, MoveRight, ScanBarcode, Ticket, Image as ImageIcon, Wallet, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle, FullScreenDialog } from "../ui/AppDialog";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
-import LiveRegion from "../LiveRegion";
 import TextField from "../TextField";
 import ChoicePills from "../ChoicePills";
 import CollapsibleSection from "../CollapsibleSection";
@@ -198,9 +197,7 @@ function ScanPage({
         {/* bg-black bleibt: das ist die Fläche, auf der das Kamerabild läuft — Inhalt, keine Theme-Fläche (0.1.27). */}
         <div id="passwords-scan-region" className="w-full aspect-square rounded-2xl overflow-hidden bg-black" />
         <p className={progress ? "text-sm font-semibold text-fg" : "text-sm text-fg-muted"}>{message}</p>
-        <LiveRegion tone="assertive">
-          {cameraError && <NoticeBox tone="warning">{cameraError}</NoticeBox>}
-        </LiveRegion>
+        <InlineError>{cameraError}</InlineError>
         <InlineError>{refusal}</InlineError>
         <ScannedElsewhereNotice result={other} onRetry={restart} />
         {!scanning && !cameraError && !other && <p className="sr-only">{t("passwords.scanStarting")}</p>}
@@ -341,7 +338,7 @@ function FoundSheet({
     <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
       <div className="p-6 pt-2 space-y-4">
         <SheetHead title={t("passwords.foundTitle")} onClose={onClose} />
-        <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>{t("passwords.foundRecognised")}</NoticeBox>
+        <NoticeBox tone="safe">{t("passwords.foundRecognised")}</NoticeBox>
         <TextField label={t("passwords.formName")} value={name} onChange={setName} error={nameError} />
         {account.account && <p className="text-xs text-fg-muted">{t("passwords.foundAccount", { account: account.account })}</p>}
         <div>
@@ -402,7 +399,7 @@ function SelectSheet({
         <SheetHead title={t("passwords.selectTitle")} onClose={onClose} />
         <p className="text-xs text-fg-muted">{t("passwords.selectFound", { count: accounts.length })}</p>
         {refused > 0 && (
-          <NoticeBox tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+          <NoticeBox tone="warning">
             {t("passwords.selectRefused", { count: refused })}
           </NoticeBox>
         )}
@@ -495,10 +492,10 @@ export default function AddOtpFlow({ context, entries, onClose, onNewPassword, o
       <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
         <div className="p-6 pt-2 space-y-4">
           <SheetHead title={t("passwords.doneTitle")} onClose={onClose} />
-          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+          <NoticeBox tone="safe">
             {t("passwords.doneBody", { count: step.count })}
           </NoticeBox>
-          <NoticeBox tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />}>{t("passwords.doneCheck")}</NoticeBox>
+          <NoticeBox tone="accent">{t("passwords.doneCheck")}</NoticeBox>
           <Button block onClick={onClose}>{t("common.done")}</Button>
         </div>
       </BottomSheet>
@@ -589,7 +586,7 @@ export default function AddOtpFlow({ context, entries, onClose, onNewPassword, o
             )}
           </>
         )}
-        <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>{t("passwords.addMicrosoft")}</NoticeBox>
+        <NoticeBox tone="info">{t("passwords.addMicrosoft")}</NoticeBox>
       </div>
     </BottomSheet>
   );

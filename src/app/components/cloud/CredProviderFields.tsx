@@ -13,6 +13,7 @@ import SelectField from '@/app/components/SelectField';
 import TextField from '@/app/components/TextField';
 import NumberField from '@/app/components/NumberField';
 import NoticeBox from '@/app/components/NoticeBox';
+import InlineError from '@/app/components/InlineError';
 import LiveRegion from '@/app/components/LiveRegion';
 import Badge from '@/app/components/Badge';
 import type { TFunction } from '@/i18n/lookup';
@@ -128,7 +129,7 @@ function S3EndpointNotice({ endpoint, bucket }: { endpoint: string; bucket: stri
   if (!endpoint.trim()) return null;
   const url = ensureUrlScheme(endpoint);
   const problem = s3EndpointProblem(url, bucket);
-  if (problem) return <NoticeBox tone="danger">{t(problem)}</NoticeBox>;
+  if (problem) return <InlineError>{t(problem)}</InlineError>;
   const info = inspectS3Endpoint(url, bucket);
   if (!info.valid) return null;
   // 2996o: a web page on https may not reach an http:// address (mixed content,

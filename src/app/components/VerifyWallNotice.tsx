@@ -1,4 +1,3 @@
-import { ShieldQuestion } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { loadAlId, loadIdentity } from "@/app/auth/identity";
 import { isAccountUnverified } from "@/app/lib/child-lock";
@@ -33,7 +32,7 @@ export default function VerifyWallNotice() {
 
   // Kein Ansage-Bereich nötig (1745): beim Rendern gelesen, kein Abo — der Kasten steht schon da, wenn die Ansicht aufgeht.
   return (
-    <NoticeBox tone="info" icon={<ShieldQuestion size={20} aria-hidden="true" />}>
+    <NoticeBox tone="accent">
       <p>{t("verifyWall.socialBlocked")}</p>
       {kennung && (
         <p className="mt-1">

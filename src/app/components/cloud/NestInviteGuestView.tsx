@@ -16,7 +16,7 @@
  * A child's offer never shows the card — it is taken by itself.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Check, Server } from "lucide-react";
+import { Server } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "@/app/components/Button";
 import NoticeBox from "@/app/components/NoticeBox";
@@ -154,7 +154,7 @@ export default function NestInviteGuestView() {
       ))}
       <LiveRegion tone="polite">
         {accepted && (
-          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+          <NoticeBox tone="safe">
             <p>{t("cloud.nestInvite.accepted", { name: accepted })}</p>
           </NoticeBox>
         )}

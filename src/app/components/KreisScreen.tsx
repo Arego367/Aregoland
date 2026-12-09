@@ -3692,13 +3692,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             {/* 1673 (P14): der Knopf fehlt aus einem Grund, und der Grund steht
                 hier. Nur wenn der Knopf wirklich fehlt — sonst wäre er Lärm. */}
             {!canModerateMoment(live) && moderationGap?.momentId === live.id && moderationGap.reason === "device-gone" && (
-              <NoticeBox tone="warning" icon={<UsersRound size={16} aria-hidden="true" />}>
+              <NoticeBox tone="warning">
                 {t("groupProfile.ownerUnknown")}
               </NoticeBox>
             )}
             {!canModerateMoment(live) && moderationGap?.momentId === live.id
               && (moderationGap.reason === "old-device-id" || moderationGap.reason === "group-unknown" || moderationGap.reason === "unprovable") && (
-              <NoticeBox tone="warning" icon={<ShieldAlert size={16} aria-hidden="true" />}>
+              <NoticeBox tone="warning">
                 {t(moderationGap.reason === "old-device-id" ? "kreis.momentModerateOldDevice"
                   : moderationGap.reason === "group-unknown" ? "kreis.momentModerateGroupUnknown"
                   : "kreis.momentModerateUnprovable")}
@@ -3740,13 +3740,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   }
                 />
                 {/* Ansage-Bereich steht vorher schon da (1745): sonst bleibt die Absage beim Erscheinen stumm. */}
-                <LiveRegion tone="assertive">
-                  {certError && (
-                    <NoticeBox tone="danger">
-                      <p>{t("guardianCert.error")}</p>
-                    </NoticeBox>
-                  )}
-                </LiveRegion>
+                <InlineError>{certError ? t("guardianCert.error") : null}</InlineError>
               </>
             )}
           </div>
@@ -4518,7 +4512,7 @@ function PocketCorrectionSheet({
             maxLength={120}
             placeholder={t("kreis.pocketNotePlaceholder")}
           />
-          <NoticeBox tone="accent">{t("kreis.pocketCorrectHint")}</NoticeBox>
+          <NoticeBox tone="info">{t("kreis.pocketCorrectHint")}</NoticeBox>
           <InlineError id="pocket-correct-save-error">{saveFailed ? t("kreis.composeSaveFailed") : null}</InlineError>
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>

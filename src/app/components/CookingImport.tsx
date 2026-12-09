@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AlertTriangle, Camera, Check, ChevronRight, Download, Globe, ImageIcon, Link2, Pencil, Settings } from "lucide-react";
+import { Camera, Check, ChevronRight, Download, Globe, ImageIcon, Link2, Pencil, Settings } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle } from "./ui/AppDialog";
 import Button from "./Button";
@@ -88,7 +88,7 @@ export function LinkImportSheet({ onTake, onClose }: { onTake: (r: ImportedRecip
         <InlineError>{error}</InlineError>
         {found ? (
           <>
-            <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />}>
+            <NoticeBox tone="safe">
               <strong>{t("cooking.add.found", { name: found.name })}</strong>
               <span className="block">{t("cooking.add.foundCounts", { ingredients: found.ingredients.length, steps: found.steps.length })}</span>
             </NoticeBox>
@@ -246,12 +246,12 @@ export function PhotoImportSheet({ onTake, onClose }: { onTake: (r: PhotoRecipe)
         <input ref={galleryRef} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void read(e.target.files?.[0])} />
         {found ? (
           <>
-            <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />}>
+            <NoticeBox tone="safe">
               <strong>{found.name ? t("cooking.add.photoFound", { name: found.name }) : t("cooking.add.photoFoundNoName")}</strong>
               <span className="block">{t("cooking.add.photoCounts", { ingredients: found.ingredients.length, steps: found.steps.length })}</span>
             </NoticeBox>
             {found.uncertainIds.length > 0 && (
-              <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t("cooking.add.photoUncertain")}</NoticeBox>
+              <NoticeBox tone="accent">{t("cooking.add.photoUncertain")}</NoticeBox>
             )}
             <Button block onClick={() => onTake(found)}>{t("cooking.add.takeAndCheck")}</Button>
           </>

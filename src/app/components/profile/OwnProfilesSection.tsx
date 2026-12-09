@@ -585,9 +585,7 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
 
       <div className="space-y-3">
         {/* Ansage-Bereich steht vorher schon da (0.1.64). */}
-        <LiveRegion tone="assertive">
-          {error && <NoticeBox tone="danger">{error}</NoticeBox>}
-        </LiveRegion>
+        <InlineError>{error}</InlineError>
 
         {/* 3301 (U5): „Brauchst du dieses Profil noch?" — asked once, never a deletion by itself. */}
         {(() => {
@@ -595,7 +593,7 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
           const card = due ? view.cards.find((x) => x.id === due.identityId) : undefined;
           if (!due || !card) return null;
           return (
-            <NoticeBox tone="warning" icon={<Clock size={18} aria-hidden="true" />}>
+            <NoticeBox tone="warning">
               <p className="font-semibold">
                 {due.place
                   ? t("ownProfiles.askTitlePlace", { nick: due.nickname, haus: due.place })
@@ -752,7 +750,7 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
 
         {/* Ohne Konto-Anker lässt sich kein Profil anlegen (er weist das Konto beim Abspalten aus). */}
         {!eudi && fskOk && (
-          <NoticeBox tone="warning">{t("settings.profilesEudiRequired")}</NoticeBox>
+          <NoticeBox tone="accent">{t("settings.profilesEudiRequired")}</NoticeBox>
         )}
 
         <SettingsCard padding="none" className="divide-y divide-line">

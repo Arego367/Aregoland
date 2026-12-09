@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
@@ -84,7 +84,7 @@ export default function CookingMode({ recipe, persons, onDone, onOpenProfile, on
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-6 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-4">
-          <NoticeBox tone={screenOn ? "accent" : "info"} icon={<Sparkles size={14} aria-hidden="true" />}>
+          <NoticeBox tone={screenOn ? "safe" : "info"}>
             {screenOn ? t("cooking.cookScreenOn") : t("cooking.cookScreenNotHeld")}
           </NoticeBox>
 

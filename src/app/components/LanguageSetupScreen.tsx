@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import { Globe, WifiOff } from "lucide-react";
-
+import { Globe } from "lucide-react";
 import { LANGUAGES } from "@/app/lib/languages";
 import { formatBytes } from "@/app/lib/storage-limit";
 import { bootPlayground, bootStrings } from "@/i18n/boot-strings";
@@ -184,7 +183,7 @@ export default function LanguageSetupScreen({ onDone }: Props) {
               dem Laden auf „Weiter" und bliebe beim Erscheinen sonst stumm. */}
           <LiveRegion tone="assertive">
             {failed && (
-              <NoticeBox tone="warning" icon={<WifiOff size={14} aria-hidden="true" />}>
+              <NoticeBox tone="warning">
                 {text("needsInternet")}
               </NoticeBox>
             )}

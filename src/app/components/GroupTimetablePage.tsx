@@ -22,7 +22,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TFunction } from "@/i18n/lookup";
-import { BookOpen, CalendarDays, Camera, ChevronDown, ChevronRight, Clock, Copy, Eye, FileText, Home, Image as ImageIcon, Lock, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { BookOpen, CalendarDays, Camera, ChevronDown, ChevronRight, Clock, Copy, Eye, FileText, Home, Image as ImageIcon, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, ConfirmDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import AddEntryButton from "@/app/components/AddEntryButton";
@@ -1262,7 +1262,7 @@ export default function GroupTimetablePage({ open, plan, draft, plans, memberDev
           )}
         </div>
         {!canEdit && nurName && (
-          <NoticeBox tone="info" icon={<Lock size={16} />}>{nurName}</NoticeBox>
+          <NoticeBox tone="info">{nurName}</NoticeBox>
         )}
         {/* 5113: „Bild wechseln" / „Neu holen" — were under the plan in the group. */}
         {canEdit && stand.source === "image" && (

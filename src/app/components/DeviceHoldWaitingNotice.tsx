@@ -12,7 +12,6 @@
  * Rendert nichts, solange das Gerät auf niemanden wartet.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Smartphone, Check } from "lucide-react";
 import NoticeBox from "./NoticeBox";
 import {
   loadDeviceHoldWaiting,
@@ -62,7 +61,6 @@ export default function DeviceHoldWaitingNotice({ t }: { t: TFn }) {
       {waiting ? (
         <NoticeBox
           tone={waiting.approved ? "accent" : "info"}
-          icon={waiting.approved ? <Check size={18} aria-hidden="true" /> : <Smartphone size={18} aria-hidden="true" />}
         >
           <p>
             {waiting.approved

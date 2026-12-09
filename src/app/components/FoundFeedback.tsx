@@ -10,7 +10,7 @@
  * answer a `NoticeBox` (0.1.12) in place — it is the answer to one's own tap.
  */
 import { useState } from "react";
-import { Check, Info, Plus, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import LiveRegion from "./LiveRegion";
@@ -36,11 +36,11 @@ export default function FoundFeedback({
   };
 
   if (state === "ja") {
-    return <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />}>{t("help.foundThanksYes")}</NoticeBox>;
+    return <NoticeBox tone="safe">{t("help.foundThanksYes")}</NoticeBox>;
   }
   if (state === "nein") {
     return (
-      <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+      <NoticeBox tone="info">
         <p>{t("help.foundThanksNo")}</p>
         {onNewRequest && (
           <Button variant="secondary" size="sm" className="mt-2" onClick={onNewRequest}>

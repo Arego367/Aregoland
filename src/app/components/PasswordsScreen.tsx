@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, Eye, EyeOff, ExternalLink, Fingerprint, Info, NotebookPen, Pencil, Search, Smartphone, Trash2 } from "lucide-react";
+import { Copy, Eye, EyeOff, ExternalLink, Fingerprint, NotebookPen, Pencil, Search, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import ColumnFrame from "./ColumnFrame";
 import { useReplaceConfirm } from "./ColumnReplaceConfirm";
@@ -156,7 +156,7 @@ function PasskeyCard({ entry, passkey }: { entry: PasswordEntry; passkey: VaultP
         {passkey.userName && <FieldRow label={t("passwords.fieldUser")} actions={null}>{passkey.userName}</FieldRow>}
         <FieldRow label={t("passwords.passkeyMade")} actions={null}>{t("passwords.passkeyMadeOn", { date: made, device: passkey.createdOn })}</FieldRow>
       </div>
-      <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />} className="mt-2">
+      <NoticeBox tone="info" className="mt-2">
         {t("passwords.passkeyHint", { site: passkey.rpId })}
       </NoticeBox>
       <ActionRow
@@ -645,7 +645,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
 
           {/* 597j: the hint goes after „Einrichten" or „Später" and does not stand forever (0.1.12). */}
           {autofillAvailable && !autofill?.enabled && !hintDismissed && (
-            <NoticeBox tone="accent" icon={<Smartphone size={16} aria-hidden="true" />}>
+            <NoticeBox tone="accent">
               <span className="block">
                 <strong>{t("passwords.autofillHintTitle")}</strong> {t("passwords.autofillHintBody")}
               </span>

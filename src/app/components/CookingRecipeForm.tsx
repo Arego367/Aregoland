@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Camera, Clock, Globe, Image as ImageIcon, Play, Plus, Trash2, Video, X } from "lucide-react";
+import { Camera, Clock, Globe, Image as ImageIcon, Play, Plus, Trash2, Video, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle, FullScreenDialog } from "./ui/AppDialog";
 import Button from "./Button";
@@ -422,7 +422,7 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
     <FullScreenDialog open onClose={onClose} title={recipe ? t("cooking.formEditTitle") : t("cooking.formNewTitle")}>
       <div className="space-y-5 pb-4">
         {uncertain.size > 0 && (
-          <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t("cooking.formFromPhoto")}</NoticeBox>
+          <NoticeBox tone="accent">{t("cooking.formFromPhoto")}</NoticeBox>
         )}
         {source && (
           <p className="flex items-center gap-1.5 text-xs text-fg-muted">

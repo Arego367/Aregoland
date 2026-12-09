@@ -3,7 +3,7 @@ import { useState, useRef, useCallback, useEffect, useId } from "react";
 import { nativeDeviceLog } from "@/app/lib/native/bridge";
 import DeviceHoldWaitingNotice from "./DeviceHoldWaitingNotice";
 import { useTranslation } from "@/i18n/react";
-import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy, Info, CircleAlert } from "lucide-react";
+import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy } from "lucide-react";
 import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
@@ -29,6 +29,7 @@ import Button from "./Button";
 import TextField from "./TextField";
 import ReadoutField from "./ReadoutField";
 import NoticeBox from "./NoticeBox";
+import InlineError from "./InlineError";
 import LiveRegion from "./LiveRegion";
 import { AnchorInbox, PAIR_CODE_LENGTH, PAIR_CODE_CHARSET_RE, type ReceivedAnchor } from "@/app/lib/pairing-code-gate";
 import ProofMissingBanner from "./ProofMissingBanner";
@@ -622,7 +623,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
                   hätte, hielte ein Archiv ohne sein Tagebuch in der Hand und
                   erführe es erst, wenn das Original weg ist (**P16**). Wer den
                   Export wieder verengt, nimmt diesen Satz mit. */}
-              <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+              <NoticeBox tone="info">
                 <p>
                   <span className="font-semibold">{t("onboarding.devPhaseTitle")}</span>{" "}
                   {t("onboarding.devPhaseDataHint")}
@@ -762,18 +763,14 @@ export default function OnboardingScreen({ onComplete }: Props) {
               </button>
 
               {/* 6008: the failure stands directly under the door card (Regel 180). */}
-              <LiveRegion tone="assertive">
-                {createFailed && (
-                  <NoticeBox tone="danger" icon={<CircleAlert size={16} />}>
-                    <div className="flex items-center gap-2" data-testid="onboarding-create-failed">
-                      <p className="flex-1 font-semibold">{t("common.error")}</p>
-                      <Button size="sm" onClick={createAccount} disabled={verifying}>
-                        {t("common.retry")}
-                      </Button>
-                    </div>
-                  </NoticeBox>
-                )}
-              </LiveRegion>
+              <InlineError>{createFailed ? t("onboarding.createFailed") : null}</InlineError>
+              {createFailed && (
+                <div data-testid="onboarding-create-failed" className="mt-2">
+                  <Button size="sm" onClick={createAccount} disabled={verifying}>
+                    {t("common.retry")}
+                  </Button>
+                </div>
+              )}
 
               <button
                 type="button"
@@ -830,13 +827,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
 
               {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach dem
                   Aufbau bzw. Beitritt — sonst bliebe er beim Erscheinen stumm. */}
-              <LiveRegion tone="assertive">
-                {deviceError && (
-                  <NoticeBox tone="danger">
-                    <p>{deviceError}</p>
-                  </NoticeBox>
-                )}
-              </LiveRegion>
+              <InlineError>{deviceError}</InlineError>
 
               {/* 1315 (P14): Der Anker des anderen Geräts kommt über den Raum
                   `inbox:<dieses Gerät>`, und dort stellt der Server nur an eine
@@ -989,7 +980,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
               </div>
 
               {/* 5356cs: until the EU-Wallet can name the account, only this. */}
-              <NoticeBox tone="warning">
+              <NoticeBox tone="info">
                 <p>{t("onboarding.recoverNotYet")}</p>
               </NoticeBox>
             </div>

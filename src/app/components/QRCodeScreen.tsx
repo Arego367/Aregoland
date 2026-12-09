@@ -1,5 +1,5 @@
 import { wireName } from "@/app/lib/shareable-name";
-import { Clock, Camera, UserPlus, Baby, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, Hash, Copy, RefreshCw, Hourglass, AlertCircle, Palette, Landmark } from "lucide-react";
+import { Clock, Camera, UserPlus, Baby, ExternalLink, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, Hash, Copy, RefreshCw, Hourglass, AlertCircle, Palette, Landmark } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
@@ -1013,7 +1013,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <p className="text-xs text-fg-muted">{t(linkBlockedHintKey())}</p>
                       )}
                       {linksAllowed && isRisky(scanResult.url) && (
-                        <NoticeBox tone="danger" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+                        <NoticeBox tone="danger">
                           {t('links.riskyScanned')}
                         </NoticeBox>
                       )}

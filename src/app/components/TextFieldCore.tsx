@@ -17,7 +17,8 @@ import {
 } from "react";
 import { CalendarDays, Clock, Eye, EyeOff, Search, X, type LucideIcon } from "lucide-react";
 import { cn } from "./ui/utils";
-import InlineError from "./InlineError";
+import InlineErrorCore from "./InlineErrorCore";
+import { KIND_WORD_DE } from "./notice-tone";
 import {
   dateMask,
   datePlaceholder,
@@ -113,6 +114,8 @@ export interface TextFieldWorte {
    * Einzahl/Mehrzahl-Grenze. Das kann nur der Wortschatz entscheiden.
    */
   suggestionCount: (count: number) => string;
+  /** The kind word before the field's error line („Fehler:", 0.1.56). */
+  errorKind: string;
 }
 
 /**
@@ -133,6 +136,7 @@ export const TEXT_FIELD_WORTE_DE: TextFieldWorte = {
   dateMaskYear: "JJJJ",
   timeMask: "HH:MM",
   suggestions: "Vorschläge",
+  errorKind: KIND_WORD_DE.error,
   suggestionCount: (count) => (count === 1 ? "1 Vorschlag" : `${count} Vorschläge`),
 };
 
@@ -1172,7 +1176,7 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
           Der Baustein steht UNBEDINGT da, auch ohne Fehler (1745i): ein Fehler
           am Feld kommt beim Tippen oder Absenden, also mitten in der Sitzung,
           und angesagt wird er nur, wenn sein Bereich schon vorher steht. */}
-      <InlineError id={errorId}>{error}</InlineError>
+      <InlineErrorCore id={errorId} word={worte.errorKind}>{error}</InlineErrorCore>
       {!error && hint ? (
         <p id={hintId} className="mt-1.5 text-xs text-fg-muted">
           {hint}

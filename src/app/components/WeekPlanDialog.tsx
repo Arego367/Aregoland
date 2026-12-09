@@ -17,14 +17,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import SelectField from "./SelectField";
 import { useTranslation } from "@/i18n/react";
-import {
-  CalendarRange,
-  Utensils,
-  ListChecks,
-  Plus,
-  Check,
-  CalendarClock,
-} from "lucide-react";
+import { CalendarRange, ListChecks, Plus, Check } from "lucide-react";
 import type {
   TimeBlock,
   BlockTypeDef,
@@ -228,7 +221,7 @@ export default function WeekPlanDialog({
                 <p className="p-3 text-sm text-fg-muted leading-relaxed">{t("day.weekPlanIntro")}</p>
                 <div className="p-3 space-y-3">
                   {timeBlocks.length === 0 ? (
-                    <NoticeBox tone="accent" icon={<CalendarClock size={16} />}>
+                    <NoticeBox tone="accent">
                       {t("day.weekPlanBlocksNone")}
                     </NoticeBox>
                   ) : (
@@ -240,7 +233,7 @@ export default function WeekPlanDialog({
                     />
                   )}
                   {/* Essen is planned in Kochen's Wochenplan (0.1.106) — this step points there. */}
-                  <NoticeBox tone="info" icon={<Utensils size={16} aria-hidden="true" />}>
+                  <NoticeBox tone="info">
                     <span className="block">{t("day.weekPlanMealsInCooking")}</span>
                     {cookingUse ? (
                       <Button variant="ghost" size="sm" className="ps-0" onClick={() => { onClose(); openCooking({ view: "week" }); }}>

@@ -5,7 +5,7 @@ import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { identityIdOfChat, shownPlaceOf } from '@/app/lib/identities/identity-place';
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ChevronDown, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home, Flag, Bookmark, BookmarkX, CalendarOff, Phone, Cloud as CloudIcon } from "lucide-react";
+import { ArrowLeft, ChevronDown, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, RotateCw, AlertCircle, Home, Flag, Bookmark, BookmarkX, CalendarOff, Phone, Cloud as CloudIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import IncomingTransferBubbles from "./IncomingTransferBubbles";
 import PhoneGalleryView from "./PhoneGalleryView";
@@ -64,7 +64,6 @@ import {
   type IncomingRestoreRequest,
 } from "@/app/lib/history-restore";
 import { mayLackSharedHistory } from "@/app/lib/history-restore-offer";
-import { resolveMediaDuration, isUsableDuration } from "@/app/lib/media-duration";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { resolveCanonicalRoomId, getPeerIdFromRoomId, resolveGroupSenderName, localContactNickname, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
@@ -2978,7 +2977,7 @@ export default function ChatScreen({
         {/* 5042: a call runs in this group without me — the same card as in the group window. */}
         {isGroup && runningGroupCall && <GroupCallLiveCard groupId={runningGroupCall.groupId} onJoin={runningGroupCall.onJoin} />}
         {restoreRequest && (
-          <NoticeBox tone="accent" icon={<History size={16} />}>
+          <NoticeBox tone="warning">
             <p className="font-semibold mb-1">{t('chat.restore.requestTitle')}</p>
             <p className="mb-2">{t('chat.restore.requestBody', { name: resolvePeerLabel(restoreRequest.fromDeviceId, restoreRequest.fromName) })}</p>
             <div className="flex gap-2">
@@ -3063,7 +3062,7 @@ export default function ChatScreen({
         <InlineError className="mb-2">{storageTrouble === 'unsaved' ? t('chat.storageFullUnsaved') : null}</InlineError>
         <LiveRegion tone="polite">
           {storageTrouble === 'trimmed' && (
-            <NoticeBox tone="warning" className="mb-2" icon={<History size={16} aria-hidden="true" />}>
+            <NoticeBox tone="warning" className="mb-2">
               <p>{t('chat.storageFullTrimmed')}</p>
             </NoticeBox>
           )}
@@ -3075,7 +3074,7 @@ export default function ChatScreen({
             Löschen — sonst bliebe es beim Erscheinen stumm. */}
         <LiveRegion tone="polite">
           {clearResult?.ok && (
-            <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />} className="mb-2">
+            <NoticeBox tone="safe" className="mb-2">
               <p>{clearResult.text}</p>
             </NoticeBox>
           )}
@@ -3089,7 +3088,7 @@ export default function ChatScreen({
             Ehrlich benannt, was zurückkommt (nur geschriebene Nachrichten) und
             was nicht (Bilder, Sprachnachrichten, Dateien). */}
         {!isGroup && !isBlocked(chatId) && restoreCanAsk && (
-          <NoticeBox tone="info" icon={<History size={16} />}>
+          <NoticeBox tone="info">
             <p className="font-semibold mb-1">{t('chat.restore.emptyTitle')}</p>
             <p className="mb-2">
               {restoreAsked

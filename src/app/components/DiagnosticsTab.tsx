@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Wifi, Send, BellRing, Smartphone, CalendarDays, Users, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal, UploadCloud, TriangleAlert, SendHorizontal, Gauge } from "lucide-react";
+import { Wifi, Send, BellRing, Smartphone, CalendarDays, Users, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal, UploadCloud, SendHorizontal, Gauge } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import NoticeBox from "./NoticeBox";
 import Button from "./Button";
@@ -127,7 +127,7 @@ export default function DiagnosticsTab({
         <div className="space-y-3 max-w-lg mx-auto">
           <p className="text-sm text-fg-muted">{t("settings.diagnostics.intro")}</p>
 
-          <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>
+          <NoticeBox tone="info">
             {t(DEVELOPMENT_PHASE ? "settings.diagnostics.areaHintDevPhaseDaily" : "settings.diagnostics.areaHint")}
           </NoticeBox>
 
@@ -146,7 +146,7 @@ export default function DiagnosticsTab({
                   />
                 </div>
               </SettingsCard>
-              <NoticeBox tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+              <NoticeBox tone="warning">
                 {t("settings.diagnostics.devPhaseNoticeDaily")}
               </NoticeBox>
             </>

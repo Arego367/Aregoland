@@ -55,6 +55,7 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
       timeMask: t("common.timeMask"),
       suggestions: t("common.suggestions"),
       suggestionCount: (count: number) => t("common.suggestionCount", { count }),
+      errorKind: t("common.noticeKindError"),
     }),
     [t],
   );

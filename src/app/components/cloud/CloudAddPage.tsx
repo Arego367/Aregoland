@@ -21,8 +21,7 @@ import { useTranslation } from "@/i18n/react";
 import { Cloud, FolderPlus, Link2, Loader2, MonitorSmartphone, Server, Upload, type LucideIcon } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import ListRow from "../ListRow";
-import LiveRegion from "../LiveRegion";
-import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 import { Group } from "../settings/SettingsGroup";
 import { putFilesIntoNest } from "./nest-put";
 
@@ -140,13 +139,7 @@ export default function CloudAddPage({
               />
             )}
           </Group>
-          <LiveRegion tone="assertive">
-            {putFailed.length > 0 && (
-              <NoticeBox tone="danger">
-                {t("settings.nestManualFailed", { count: putFailed.length, names: putFailed.join(", ") })}
-              </NoticeBox>
-            )}
-          </LiveRegion>
+          <InlineError>{putFailed.length > 0 ? t("settings.nestManualFailed", { count: putFailed.length, names: putFailed.join(", ") }) : null}</InlineError>
           {!atRoot && !bookmarkMode && (
             <input
               ref={uploadRef}

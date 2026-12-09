@@ -8,7 +8,6 @@
  * not on this device (0.1.69), never for a server answer, never as a screen
  * piece's Suspense fallback (0.35).
  */
-import { RefreshCw } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import NoticeBox from "./NoticeBox";
 import Button from "./Button";
@@ -49,7 +48,7 @@ function PlaceholderBody({ phase, shape, count, gridClassName }: ReadingPlacehol
   if (phase === "late") {
     return (
       <div className="flex flex-col gap-3">
-        <NoticeBox tone="warning" icon={<RefreshCw size={18} />}>
+        <NoticeBox tone="warning">
           <div className="flex flex-col gap-1">
             <span className="font-semibold">{t("common.readingLateTitle")}</span>
             <span>{t("common.readingLateHint")}</span>

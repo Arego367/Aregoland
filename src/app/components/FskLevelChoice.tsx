@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Info } from "lucide-react";
 import { FSK_LEVELS, GUARDIAN_FSK_LEVELS, loadFsk, type AccountFskLevel } from "@/app/auth/fsk";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { loadIdentity } from "@/app/auth/identity";
@@ -162,7 +161,7 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
       <>
         {!supervised && (
           <div className="p-3">
-            <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>
+            <NoticeBox tone="info">
               <p>{t("settings.fskPhaseNotice")}</p>
             </NoticeBox>
           </div>
@@ -195,7 +194,7 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
       )}
 
       {!supervised && (
-        <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>
+        <NoticeBox tone="info">
           <p>{t("settings.fskPhaseNotice")}</p>
         </NoticeBox>
       )}

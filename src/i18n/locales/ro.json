@@ -2537,7 +2537,7 @@
     "riskyDesc": "Se află pe o listă de pagini cunoscute de fraudă sau dăunătoare. Deschide-o doar dacă ești absolut sigur că este în regulă.",
     "riskyCancel": "Nu deschide",
     "riskyOpenAnyway": "Deschide oricum",
-    "riskyScanned": "Atenție: această adresă se află pe o listă de pagini cunoscute de fraudă sau dăunătoare.",
+    "riskyScanned": "Această adresă se află pe o listă de pagini cunoscute de fraudă sau dăunătoare.",
     "staleHint_one": "Lista ta de pericole are {{count}} zi vechime. O reîmprospătezi?",
     "staleHint_other": "Lista ta de pericole are {{count}} zile vechime. O reîmprospătezi?",
     "staleRefresh": "Reîmprospătează",

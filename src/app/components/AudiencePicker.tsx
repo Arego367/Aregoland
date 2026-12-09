@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Check, ChevronRight, Info, ListPlus, Users, X } from "lucide-react";
+import { Check, ChevronRight, ListPlus, Users, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
@@ -168,7 +168,7 @@ export function AudienceSheet({ open, audience, onChange, onClose, outsideNote }
               })}
             </ul>
             <div className="px-4 pt-3">
-              <NoticeBox tone="accent" icon={<Info size={14} aria-hidden="true" />}>
+              <NoticeBox tone="info">
                 <p>{t("absence.audienceOutside")} {outsideNote}</p>
               </NoticeBox>
             </div>

@@ -1,4 +1,3 @@
-import { Lock } from "lucide-react";
 import NoticeBox from "./NoticeBox";
 import LiveRegion from "./LiveRegion";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
@@ -44,7 +43,7 @@ export default function GuardianLockNotice({ kategorie, className }: Props) {
   return (
     <LiveRegion tone="polite" className={className}>
       {(erster || waitingHint) && (
-        <NoticeBox tone="warning" icon={<Lock size={16} aria-hidden="true" />}>
+        <NoticeBox tone="warning">
           {erster && <p>{erster}</p>}
           {waitingHint && <p className={erster ? "mt-1" : undefined}>{waitingHint}</p>}
         </NoticeBox>

@@ -18,9 +18,9 @@ import { usePageCore } from "@/app/hooks/use-page-core";
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowLeft, CheckCircle2, ChevronRight, Download, Lock, Send, Smartphone } from "lucide-react";
 import Button from "./Button";
-import NoticeBox from "./NoticeBox";
+import { NoticeBoxPlain as NoticeBox } from "./NoticeBoxCore";
 import LiveRegion from "./LiveRegion";
-import InlineError from "./InlineError";
+import { InlineErrorPlain as InlineError } from "./InlineErrorCore";
 import ReportCheckRow from "./ReportCheckRow";
 import { TextFieldPlain } from "./TextFieldCore";
 import {

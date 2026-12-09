@@ -341,7 +341,6 @@ export default function GroupProfileScreen({
           {ownerUnknown && (
             <NoticeBox
               tone="warning"
-              icon={<UsersIcon size={16} aria-hidden="true" />}
               className="mb-2"
             >
               {t("groupProfile.ownerUnknown")}

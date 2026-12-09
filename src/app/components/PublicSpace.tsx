@@ -6,7 +6,7 @@ import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store
 import { mailtoHref } from "../lib/mailto-href";
 import { usePageCore } from "../hooks/use-page-core";
 import Button, { buttonClasses } from "./Button";
-import NoticeBox from "./NoticeBox";
+import { NoticeBoxPlain as NoticeBox } from "./NoticeBoxCore";
 import FormattedTextCore, { type FormattedTextEnv } from "./FormattedTextCore";
 import type { ParseOptions } from "@/app/lib/text-format";
 import PageReportWindow from "./PageReportWindow";

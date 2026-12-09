@@ -184,7 +184,7 @@ export function CookingFilterEditor({ filter, recipes, settings, onBack, onSave,
             ]}
           />
         </div>
-        <NoticeBox tone="accent">
+        <NoticeBox tone="info">
           <strong>{t("cooking.filterFits", { count: n })}</strong> · {filterSummary(draft, settings, t)}
         </NoticeBox>
         {filter && (

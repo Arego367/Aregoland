@@ -21,7 +21,7 @@
  * the refusal an `InlineError` under „Senden" (0.1.56).
  */
 import { useMemo, useRef, useState } from "react";
-import { BookOpen, Lightbulb, Paperclip, Send, X } from "lucide-react";
+import { BookOpen, Paperclip, Send, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
@@ -154,7 +154,7 @@ export default function SupportNewRequestTab({
 
           <LiveRegion tone="polite">
             {hints.length > 0 && (
-              <NoticeBox tone="info" icon={<Lightbulb size={14} aria-hidden="true" />}>
+              <NoticeBox tone="info">
                 <p className="font-semibold">{t("help.newRequestHints")}</p>
                 <ul className="mt-1 space-y-1">
                   {hints.map((e) => (

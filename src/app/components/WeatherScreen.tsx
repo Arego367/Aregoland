@@ -15,7 +15,7 @@ import AppMenu, { type AppMenuAction } from './AppMenu';
 import Button from './Button';
 import ChoicePills from './ChoicePills';
 import CollapsibleSection from './CollapsibleSection';
-import NoticeBox from './NoticeBox';
+import InlineError from "./InlineError";
 import LiveRegion from './LiveRegion';
 import ProgressBar from './ProgressBar';
 import TextField from './TextField';
@@ -820,11 +820,7 @@ export default function WeatherScreen({
           )}
           {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach der
               Suche — sonst bliebe er beim Erscheinen stumm. */}
-          <LiveRegion tone="assertive" className="px-4 py-4">
-            {!searching && searchError && (
-              <NoticeBox tone="danger">{searchError}</NoticeBox>
-            )}
-          </LiveRegion>
+          <InlineError className="px-4 pb-4">{!searching && searchError ? searchError : null}</InlineError>
           {!searching && !searchError && searchQuery.trim() && searchResults.length === 0 && (
             <p className="px-4 py-6 text-sm text-fg-muted">{t('weather.noMatches')}</p>
           )}

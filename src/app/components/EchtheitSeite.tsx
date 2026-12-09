@@ -17,10 +17,10 @@
  * German only, in the frame of our public page; its bundle carries no word list.
  */
 import { useRef, useState } from "react";
-import { FileUp, CheckCircle2, TriangleAlert } from "lucide-react";
-import NoticeBox from "./NoticeBox";
+import { FileUp } from "lucide-react";
+import { NoticeBoxPlain as NoticeBox } from "./NoticeBoxCore";
 import LiveRegion from "./LiveRegion";
-import InlineError from "./InlineError";
+import { InlineErrorPlain as InlineError } from "./InlineErrorCore";
 import { pageReportFingerprint, verifyNodeProof, type PageReport } from "@/app/lib/page-report";
 import { aregolandApiBase, evidenceCheck } from "@/app/lib/page-report-net";
 import { readStoredZip } from "@/app/lib/report-zip";
@@ -158,7 +158,7 @@ export default function EchtheitSeite() {
         <LiveRegion tone="polite">
           {result?.kind === "ok" && (
             <>
-              <NoticeBox tone="accent" icon={<CheckCircle2 size={16} aria-hidden="true" />}>
+              <NoticeBox tone="accent">
                 <span className="text-sm">
                   <b>Echt und unverändert</b> seit {utcDay(result.since)}, {utcTime(result.since)} (UTC).
                   {result.host && (result.nodeOk === null
@@ -174,7 +174,7 @@ export default function EchtheitSeite() {
             </>
           )}
           {result?.kind === "changed" && (
-            <NoticeBox tone="danger" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+            <NoticeBox tone="warning">
               <span className="text-sm">
                 <b>Weicht ab.</b>{" "}
                 {result.since !== null
@@ -184,7 +184,7 @@ export default function EchtheitSeite() {
             </NoticeBox>
           )}
           {result?.kind === "unknown" && (
-            <NoticeBox tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+            <NoticeBox tone="warning">
               <span className="text-sm"><b>Uns unbekannt.</b> Zu dieser Datei liegt bei uns kein Prüfwert.</span>
             </NoticeBox>
           )}

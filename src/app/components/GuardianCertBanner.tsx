@@ -109,7 +109,7 @@
 import { useEffect, useState } from "react";
 import { ShieldCheck, ShieldAlert, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
-import NoticeBox from "./NoticeBox";
+import InlineError from "./InlineError";
 import { BannerEntry } from "./BannerRow";
 import Button from "./Button";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
@@ -216,11 +216,7 @@ export default function GuardianCertBanner() {
         description={
           <>
             {t(bodyKey)}
-            {error && (
-              <NoticeBox tone="danger" className="mt-2">
-                <p role="alert">{t("guardianCert.error")}</p>
-              </NoticeBox>
-            )}
+            <InlineError>{error ? t("guardianCert.error") : null}</InlineError>
           </>
         }
         actions={

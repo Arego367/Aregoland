@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Fingerprint, Smartphone, TriangleAlert } from "lucide-react";
+import { Check, Fingerprint, Smartphone } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { FullScreenDialog } from "../ui/AppDialog";
 import Button from "../Button";
@@ -127,7 +127,7 @@ export default function AutofillSettingsSheet({
           <div className="p-3 space-y-4">
             <p className="text-xs text-fg-muted">{t("passwords.autofillIntro")}</p>
             {noLock && (
-              <NoticeBox tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+              <NoticeBox tone="accent">
                 {t("passwords.autofillNoScreenLock")}
               </NoticeBox>
             )}
@@ -191,7 +191,7 @@ export default function AutofillSettingsSheet({
               ) : (
                 <>
                   {providerNoLock && (
-                    <NoticeBox tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+                    <NoticeBox tone="accent">
                       {t("passwords.passkeyProviderNoScreenLock")}
                     </NoticeBox>
                   )}

@@ -6,13 +6,7 @@ import TextField from "./TextField";
 import NumberField from "./NumberField";
 import EventColorField from "./EventColorField";
 import { readyColorOf, readyName, toEventColor, eventColorPaint, eventColorSurface, eventColorTint } from "@/app/lib/event-colors";
-import {
-  PALETTE_BORDER_CLASS,
-  PALETTE_SOFT_CLASS,
-  PALETTE_TEXT_CLASS,
-  toPaletteTone,
-  isPaletteTone,
-} from "@/app/lib/palette-color";
+import { isPaletteTone } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useToday } from "@/app/hooks/use-today";
 import { useTranslation } from "@/i18n/react";
@@ -53,14 +47,13 @@ import Button from "./Button";
 import LiveRegion from "./LiveRegion";
 import CollapsibleSection from "./CollapsibleSection";
 import ChoicePills from "./ChoicePills";
-import MultiSelect from "./MultiSelect";
 import Badge from "./Badge";
 import DurationInput from "./DurationInput";
 import {
   loadDurationPresets, formatDurationClock, formatDurationWords,
 } from "@/app/lib/duration-presets";
 import { loadLabels, saveLabels } from "@/app/lib/calendar-labels";
-import { formatClockStamp, formatDate } from "@/app/lib/clock-format";
+import { formatClockStamp } from "@/app/lib/clock-format";
 import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
 import PeoplePart, { SELF_ROW, type PersonRow } from "./PeoplePart";
@@ -5634,7 +5627,7 @@ export function EventFormModal({
             (5.10.2). Er braucht eine Antwort, darum steht er für sich unter
             „Wann“ (0.1.113). */}
         {overlappingBlocks.filter(({ source, block }) => !block.isInterruptible && !dismissedTbHints.has(source.id)).map(({ source, block }) => (
-          <NoticeBox key={source.id} tone="warning" icon={<AlertTriangle size={16} />}>
+          <NoticeBox key={source.id} tone="warning">
             {/* Name des Blocks, der an dem Tag WIRKLICH dort steht — pausiert
                 wird aber der Block, dem das Zeitfenster gehört. */}
             <p className="mb-2">{t('calendar.tbHintInBlock', { name: block.name })}</p>
@@ -6094,7 +6087,7 @@ export function EventDetailModal({
           oder mich entfernt → Behalten (eigener Termin) / Löschen. Statt RSVP. */}
         {event.id.startsWith("invite-") && event.revoked && (
           <div>
-            <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+            <NoticeBox tone="info">
               <p className="font-semibold">
                 {event.revoked.origin === "removed"
                   ? t('calendar.eventRevokedRemovedTitle')

@@ -852,7 +852,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               )}
 
               {recorder.recording && (
-                <NoticeBox tone="danger" icon={<Mic size={18} aria-hidden="true" />}>
+                <NoticeBox tone="info">
                   {t("diary.recording", { seconds: recorder.seconds })}
                 </NoticeBox>
               )}

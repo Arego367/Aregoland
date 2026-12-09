@@ -2,7 +2,7 @@ import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
-import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Hourglass, Users, UserCog, Calendar } from "lucide-react";
+import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Users, UserCog, Calendar } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
@@ -4525,9 +4525,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           nichts (**P16**). */}
                       <NoticeBox
                         tone={(parentPending.declinedAt || parentPending.consentDeclinedBy) ? "warning" : "info"}
-                        icon={(parentPending.declinedAt || parentPending.consentDeclinedBy)
-                          ? <X size={16} aria-hidden="true" />
-                          : <Hourglass size={16} aria-hidden="true" />}
                       >
                         {parentPending.declinedAt
                           ? t('settings.fskParentDeclined')

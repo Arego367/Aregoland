@@ -723,7 +723,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
             {/* 5740: the owner ended this guest place — fixed, not hideable, at the top. */}
             {guest && until != null && (
               <div data-nest-guest-leaving="">
-                <NoticeBox tone="warning" icon={<TriangleAlert size={16} />}>
+                <NoticeBox tone="warning">
                   {guestLeavingText(guest.ownerName, until, t, i18n.language)}
                 </NoticeBox>
               </div>
@@ -878,7 +878,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                     <span className="text-sm font-medium text-fg">{t("cloud.nestPage.updates")}</span>
                     <span className={`ms-auto text-xs ${up?.available && !updating ? "text-accent font-semibold" : "text-fg-muted"}`}>{versionText}</span>
                   </div>
-                  {settings.rest !== 1 && <NoticeBox tone="warning">{t("cloud.nestPage.restOutdated")}</NoticeBox>}
+                  {settings.rest !== 1 && <NoticeBox tone="accent">{t("cloud.nestPage.restOutdated")}</NoticeBox>}
                   {resealLeft(state) > 0 && <NoticeBox tone="info">{t("cloud.nestPage.resealLeft", { count: resealLeft(state) })}</NoticeBox>}
                   {up && up.installed ? (
                     <>
@@ -933,7 +933,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                       </LiveRegion>
                     </>
                   ) : (
-                    <NoticeBox tone="info">{t("cloud.nestPage.noUpdater")}</NoticeBox>
+                    <NoticeBox tone="accent">{t("cloud.nestPage.noUpdater")}</NoticeBox>
                   )}
                   <InlineError>{updateError}</InlineError>
                   <div className="border-t border-line" />
@@ -985,9 +985,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                   error={limitError}
                 />
               </div>
-              <LiveRegion tone="assertive">
-                {saveError && <NoticeBox tone="warning">{saveError}</NoticeBox>}
-              </LiveRegion>
+              <InlineError>{saveError}</InlineError>
               <div className="flex items-center gap-2">
                 <Button variant="secondary" size="sm" onClick={save} disabled={saving || !settings || !!limitError}>
                   {saving ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
@@ -1025,10 +1023,10 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                     </NoticeBox>
                   )}
                   {relay.closedPort !== null && (
-                    <NoticeBox tone="warning">{t("cloud.nestPage.relayClosed", { port: relay.closedPort })}</NoticeBox>
+                    <NoticeBox tone="accent">{t("cloud.nestPage.relayClosed", { port: relay.closedPort })}</NoticeBox>
                   )}
                 </LiveRegion>
-                {relay.notInstalled && <NoticeBox tone="info">{t("cloud.nestPage.relayNoUpdater")}</NoticeBox>}
+                {relay.notInstalled && <NoticeBox tone="accent">{t("cloud.nestPage.relayNoUpdater")}</NoticeBox>}
                 <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.relayPortsIntro")}</p>
                 <ReadoutField label={t("cloud.nestPage.relayPortsLabel")} rows={3} copy value={relayPortLines(settings.relay.needs, t)} />
                 <div>
@@ -1075,9 +1073,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                         </div>
                       ))}
                     </div>
-                    <LiveRegion tone="assertive">
-                      <InlineError>{relayBad ? t("cloud.nestPage.relayBadPorts") : null}</InlineError>
-                    </LiveRegion>
+                    <InlineError>{relayBad ? t("cloud.nestPage.relayBadPorts") : null}</InlineError>
                     <div className="flex items-center gap-2">
                       <Button variant="secondary" size="sm" onClick={applyOtherPorts} disabled={relayBusy || relay.locked}>
                         {relayBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}

@@ -1,5 +1,4 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { WifiOff, RefreshCw, TriangleAlert } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "@/app/components/Button";
 import NoticeBox from "@/app/components/NoticeBox";
@@ -81,7 +80,7 @@ function ScreenCrashed({ onHome }: { onHome?: () => void }) {
   return (
     <div className="min-h-dvh flex items-center justify-center p-6">
       <div className="w-full max-w-sm flex flex-col gap-4">
-        <NoticeBox tone="warning" icon={<TriangleAlert size={18} />}>
+        <NoticeBox tone="warning">
           <div className="flex flex-col gap-1">
             <span className="font-semibold">{t("screenLoad.crashTitle")}</span>
             <span>{t(onHome ? "screenLoad.crashHint" : "screenLoad.crashHintHome")}</span>
@@ -116,7 +115,7 @@ function ScreenLoadFailed() {
   return (
     <div className="min-h-dvh flex items-center justify-center p-6">
       <div className="w-full max-w-sm flex flex-col gap-4">
-        <NoticeBox tone="warning" icon={offline ? <WifiOff size={18} /> : <RefreshCw size={18} />}>
+        <NoticeBox tone="warning">
           <div className="flex flex-col gap-1">
             <span className="font-semibold">{t("screenLoad.title")}</span>
             <span>{offline ? t("screenLoad.offline") : t("screenLoad.retryHint")}</span>

@@ -29,34 +29,7 @@ import { Fragment, createContext, useContext, useState, useEffect, useMemo, useR
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
-import {
-  Plus,
-  Minus,
-  Check,
-  Clock,
-  Cake,
-  CalendarDays,
-  CheckSquare,
-  ListChecks,
-  AlarmClock,
-  Pencil,
-  Eye,
-  CornerDownRight,
-  Sparkles,
-  Award,
-  Building2,
-  ClipboardList,
-  Repeat,
-  Clock3,
-  Utensils,
-  Trash2,
-  Undo2,
-  AlertTriangle,
-  CalendarRange,
-  Home,
-  Users,
-  User as UserIcon,
-} from "lucide-react";
+import { Plus, Minus, Check, Clock, Cake, CalendarDays, CheckSquare, ListChecks, AlarmClock, Pencil, Eye, CornerDownRight, Sparkles, Award, Building2, ClipboardList, Repeat, Clock3, Utensils, Trash2, Undo2, CalendarRange, Home, Users, User as UserIcon } from "lucide-react";
 import type {
   CalendarEvent,
   CalendarBirthday,
@@ -3270,7 +3243,7 @@ function ContainerBubble({
         )}
         {list?.revoked && (
           <div className="px-4 pt-1 pb-2">
-            <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+            <NoticeBox tone="info">
               <p className="font-semibold">
                 {list.revoked.origin === "removed"
                   ? t("day.listRevokedRemovedTitle")
@@ -4300,7 +4273,7 @@ function TaskRowExtras({
           Prüf-Streifen. */}
       {master.revoked && (
         <div className={`${indentClass} mb-1`}>
-          <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+          <NoticeBox tone="info">
             <p className="font-semibold">
               {master.revoked.origin === "removed"
                 ? t("day.taskRevokedRemovedTitle")

@@ -1,5 +1,4 @@
 import { useTranslation } from "@/i18n/react";
-import { User } from "lucide-react";
 import SettingRow from "../SettingRow";
 import ChoicePills from "../ChoicePills";
 import TextField from "../TextField";
@@ -27,7 +26,7 @@ export default function JoinProfileChoice({ choice, onChange, alwaysMain, canCre
   const { t } = useTranslation();
   if (alwaysMain) {
     return (
-      <NoticeBox tone="info" icon={<User size={16} aria-hidden="true" />}>
+      <NoticeBox tone="info">
         {t("ownProfiles.joinAlwaysMainNote")}
       </NoticeBox>
     );

@@ -14,7 +14,7 @@ import { ColumnSlotContext, useColumnPage, useColumnPageSlot } from "./column-sl
 import { createPortal } from "react-dom";
 import { useTranslation } from "@/i18n/react";
 import { resolvePeerLabel } from "@/app/lib/app-helpers";
-import { Trash2, Lock, Users, UserPlus } from "lucide-react";
+import { Trash2, Lock, UserPlus } from "lucide-react";
 import { ConfirmDialog, type Layer } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
 import ChoicePills from "./ChoicePills";
@@ -438,7 +438,7 @@ const TaskListEditorModal: FC<Props> = ({
           onConfirm={onDelete}
         >
           {sharedMemberCount > 0 && (
-            <NoticeBox tone="warning" icon={<Users size={16} aria-hidden="true" />}>
+            <NoticeBox tone="info">
               {t("day.editorListDeleteSharedHint")}
             </NoticeBox>
           )}

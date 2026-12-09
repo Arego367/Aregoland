@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { todayLocal } from "@/app/lib/calendar-grid";
-import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff, Ticket, CalendarOff, Info } from "lucide-react";
+import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff, CalendarOff } from "lucide-react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
 import { loadIdentity, loadAlId, saveAlId, changeAlIdOnServer, buildWhoamiUrl, wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN, redeemAlIdVoucherOnServer, type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster, IDENTITY_STORAGE_KEY, setOwnDisplayName, clearOwnDisplayName } from "@/app/auth/identity";
@@ -1074,7 +1074,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               </DialogClose>
             </div>
             <div className="px-5 pb-6 space-y-4">
-              <NoticeBox tone="warning" icon={<AlertTriangle size={14} />}>
+              <NoticeBox tone="danger">
                 {t('profile.idWishWarn')}
               </NoticeBox>
               <TextField
@@ -1109,7 +1109,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                   </p>
                 )}
               </LiveRegion>
-              <NoticeBox tone="info" icon={<AlertCircle size={14} />}>
+              <NoticeBox tone="info">
                 {t('profile.idWishReserved')}
               </NoticeBox>
               <Button
@@ -1144,7 +1144,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               </DialogClose>
             </div>
             <div className="px-5 pb-6 space-y-4">
-              <NoticeBox tone="warning" icon={<AlertTriangle size={14} />}>
+              <NoticeBox tone="danger">
                 {t('profile.idVoucherWarn')}
               </NoticeBox>
               <TextField
@@ -1181,7 +1181,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     dann ein Feld und nie, was hineingehoert. Also ein eigener
                     Kasten, der stehen bleibt (P14).
                   */}
-                  <NoticeBox tone="info" icon={<Ticket size={14} />}>
+                  <NoticeBox tone="info">
                     {t(
                       voucherMuster.max === null
                         ? 'profile.idVoucherWishHintAb'
@@ -1230,7 +1230,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     vorher wissen, nicht Monate später aus einem Zwangstausch
                     (2.1.19) erfahren (Aras, 1491a).
                   */}
-                  <NoticeBox tone="warning" icon={<AlertTriangle size={14} />}>
+                  <NoticeBox tone="warning">
                     {t('profile.idVoucherRightsWarn')}
                   </NoticeBox>
                 </>
@@ -1376,7 +1376,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       ))}
                     </SettingsCard>
                     {!birthdayPreview && (
-                      <NoticeBox tone="info" icon={<EyeOff size={14} aria-hidden="true" />}>
+                      <NoticeBox tone="info">
                         {t('birthday.partsNoneHint')}
                       </NoticeBox>
                     )}
@@ -1411,7 +1411,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       />
                     </SettingsCard>
                     {!birthdayHasAge && (
-                      <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                      <NoticeBox tone="info">
                         {t('birthday.unitsLockedHint')}
                       </NoticeBox>
                     )}
@@ -1899,7 +1899,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
                       <AudienceRow audience={absenceDraft.audience} onOpen={() => setAudienceOpen(true)} />
 
-                      <NoticeBox tone="accent" icon={<Info size={14} aria-hidden="true" />}>
+                      <NoticeBox tone="info">
                         <p className="text-xs leading-relaxed">{t('absence.onlineHint')}</p>
                       </NoticeBox>
 
