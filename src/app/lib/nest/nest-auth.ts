@@ -87,6 +87,7 @@ import { logDiag } from "@/app/lib/diagnostics";
 import { actCard, cardsReady, cardsWasm, queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { sealPiece, openPiece } from "@/app/lib/nest/nest-byte-crypto";
 import { isTauri } from "@/app/lib/tauri-bridge";
+import { askSeal2, forgetSeal2, openV2Answer, sealV2 } from "@/app/lib/nest/nest-seal2";
 
 // Declared here so the core's door knows the key (reach: this device).
 localKey("aregoland_nest_signed_origins", {
@@ -438,17 +439,41 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, au
   if (sig2) headers["x-nest-sig2"] = sig2;
   const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
   const method = (init.method ?? "GET").toUpperCase();
-  const envelope = await sealEnvelope(authToken, { v: 1, id, method, path: `${u.pathname}${u.search}`, headers }, await bodyBytes(init.body));
-  const res = await fetch(`${u.origin}/nest/sealed`, {
+  const head = { id, method, path: `${u.pathname}${u.search}`, headers };
+  const bytes = await bodyBytes(init.body);
+  const post = (envelope: Uint8Array) => fetch(`${u.origin}/nest/sealed`, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: envelope as BlobPart as BodyInit,
     signal: init.signal,
   });
-  noteSealedDoor(u.origin, res.status);
-  if (res.status !== 200) return res;
-  const opened = await openEnvelope(authToken, new Uint8Array(await res.arrayBuffer()));
-  if (!opened) throw new NestSealedAnswerError();
+  // 6116aj: sealed to the own Nest's key when it said `seal2` (10.93); a
+  // door that does not open it (a new install at the address) answers 401 —
+  // then its key is forgotten and this one request goes as v1.
+  let opened: { head: Record<string, unknown>; body: Uint8Array } | null = null;
+  let res: Response | null = null;
+  const nest2 = await askSeal2(u.origin, async () => {
+    const h = await fetch(`${u.origin}/nest/health`, { signal: AbortSignal.timeout(flowJson<{ healthMs: number }>("limits").healthMs) });
+    return h.ok ? h.json().catch(() => null) : null;
+  });
+  if (nest2) {
+    const v2 = await sealV2(nest2, { v: 2, ...head }, bytes);
+    res = await post(v2.sealed);
+    if (res.status === 401) { forgetSeal2(u.origin); res = null; }
+    else {
+      noteSealedDoor(u.origin, res.status);
+      if (res.status !== 200) return res;
+      opened = await openV2Answer(v2.answerKey, new Uint8Array(await res.arrayBuffer()));
+      if (!opened) throw new NestSealedAnswerError();
+    }
+  }
+  if (!opened) {
+    res = await post(await sealEnvelope(authToken, { v: 1, ...head }, bytes));
+    noteSealedDoor(u.origin, res.status);
+    if (res.status !== 200) return res;
+    opened = await openEnvelope(authToken, new Uint8Array(await res.arrayBuffer()));
+    if (!opened) throw new NestSealedAnswerError();
+  }
   // 5200g: the answer to this request, a whole status 200–599, text headers only — the core's.
   const a = flowJson<{ ok: boolean; status: number; noBody: boolean }>("sealedAnswer", { headId: fj(opened.head.id), id, status: fj(opened.head.status) });
   if (!a.ok) throw new NestSealedAnswerError();

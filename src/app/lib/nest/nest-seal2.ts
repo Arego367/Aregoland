@@ -1,0 +1,145 @@
+/**
+ * 6116aj (card 10 10.93): the sealed envelope v2 on the device's side.
+ *
+ * v1 seals with `sealedKey(token)` — a key the Nest could also make from what
+ * lies on its disk. v2 seals each request to the Nest's own identity key
+ * (P-256) with a fresh key of this device, so only that Nest opens it, and only
+ * this request's sender opens the answer:
+ *
+ *   envelope  "NSv2" ‖ epk (65, uncompressed P-256) ‖ iv (12) ‖ AES-256-GCM
+ *             over len(4, BE) ‖ head (UTF-8 JSON) ‖ body
+ *   keys      z = ECDH(epk, Nest identity); HKDF-SHA-256(z, salt empty,
+ *             info "aregoland/nest-sealed/v2|<nestDeviceId>|req" or "…|ans")
+ *   answer    iv (12) ‖ AES-256-GCM under `ans`, head { v: 2, id, status, headers }
+ *
+ * The Nest's key comes from its open health (`seal2: { deviceId, x, y }`) and
+ * is taken only when the device id certifies it AND this account lists that id
+ * as its own storage device — the same check as the rotation hand-over
+ * (`nest-secret-handover.ts`). A guest's place on someone else's Nest never
+ * passes that check and stays on v1 for now.
+ */
+import { cardsWasm } from "@/app/lib/core/app-core";
+import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
+import { deviceIdSelfCertifies } from "@/app/lib/learned-identity-keys";
+import { readOwnClusterDevices } from "@/app/auth/identity";
+
+export type Seal2Key = { deviceId: string; x: string; y: string };
+
+const SEAL2_KEY = localKey("aregoland_nest_seal2", {
+  stays: "device",
+  why: "Der öffentliche Schlüssel jedes eigenen Nests, an den dieses Gerät seine Anfragen versiegelt — geprüft gegen die Geräte-ID des Nests und die eigene Geräteliste.",
+});
+
+const MAGIC = new Uint8Array([0x4e, 0x53, 0x76, 0x32]); // "NSv2"
+const ASK_EVERY_MS = 10 * 60 * 1000;
+const asked = new Map<string, number>();
+
+function stored(): Record<string, Seal2Key> {
+  try {
+    const v = JSON.parse(readLocal(SEAL2_KEY) || "{}") as unknown;
+    return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, Seal2Key> : {};
+  } catch {
+    return {};
+  }
+}
+
+function keep(origin: string, k: Seal2Key | null): void {
+  const all = stored();
+  if (k) all[origin] = k; else delete all[origin];
+  writeLocal(SEAL2_KEY, JSON.stringify(all));
+}
+
+/** The checked v2 key of this own Nest's address, or `null` (v1 then). */
+export function seal2For(origin: string): Seal2Key | null {
+  const k = stored()[origin];
+  return k && typeof k.deviceId === "string" && typeof k.x === "string" && typeof k.y === "string" ? k : null;
+}
+
+/** Forget it — the Nest at this address did not open a v2 envelope (a new install). */
+export function forgetSeal2(origin: string): void {
+  keep(origin, null);
+  asked.set(origin, Date.now());
+}
+
+/** Takes `seal2` from a health answer when it passes both checks. */
+export async function noteSeal2(origin: string, body: unknown): Promise<Seal2Key | null> {
+  const s = (body as { seal2?: unknown } | null)?.seal2 as Partial<Seal2Key> | undefined;
+  if (!s || typeof s.deviceId !== "string" || typeof s.x !== "string" || typeof s.y !== "string") return null;
+  const k: Seal2Key = { deviceId: s.deviceId, x: s.x, y: s.y };
+  try {
+    const derived = await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: k.x, y: k.y });
+    if (!deviceIdSelfCertifies(derived, k.deviceId)) return null;
+    const cluster = await readOwnClusterDevices();
+    if (!cluster.devices.some((d) => d.deviceId === k.deviceId && d.isStorageDevice)) return null;
+  } catch {
+    return null;
+  }
+  keep(origin, k);
+  return k;
+}
+
+/**
+ * The v2 key of this address; while none is known, `health` (the open health
+ * call, made by `nest-auth.ts`) is asked at most every 10 minutes. A Nest from
+ * before (no `seal2`) or a foreign one: `null`.
+ */
+export async function askSeal2(origin: string, health: () => Promise<unknown>): Promise<Seal2Key | null> {
+  const known = seal2For(origin);
+  if (known) return known;
+  const last = asked.get(origin) ?? 0;
+  if (Date.now() - last < ASK_EVERY_MS) return null;
+  asked.set(origin, Date.now());
+  try {
+    return await noteSeal2(origin, await health());
+  } catch {
+    return null;
+  }
+}
+
+async function keysFor(shared: ArrayBuffer, nestDeviceId: string): Promise<{ req: CryptoKey; ans: CryptoKey }> {
+  const ikm = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
+  const k = (what: string) => crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: new TextEncoder().encode(`aregoland/nest-sealed/v2|${nestDeviceId}|${what}`) },
+    ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"],
+  );
+  return { req: await k("req"), ans: await k("ans") };
+}
+
+/** Seals one request to the Nest → the envelope and the key its answer opens with. */
+export async function sealV2(nest: Seal2Key, head: Record<string, unknown>, body: Uint8Array): Promise<{ sealed: Uint8Array; answerKey: CryptoKey }> {
+  const nestKey = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: nest.x, y: nest.y, ext: true }, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const eph = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: nestKey }, eph.privateKey, 256);
+  const keys = await keysFor(shared, nest.deviceId);
+  const epk = new Uint8Array(await crypto.subtle.exportKey("raw", eph.publicKey));
+  const front = (await cardsWasm()).nest_envelope_front(JSON.stringify(head));
+  const plain = new Uint8Array(front.length + body.length);
+  plain.set(front, 0);
+  plain.set(body, front.length);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, keys.req, plain));
+  const sealed = new Uint8Array(MAGIC.length + epk.length + iv.length + ct.length);
+  sealed.set(MAGIC, 0);
+  sealed.set(epk, MAGIC.length);
+  sealed.set(iv, MAGIC.length + epk.length);
+  sealed.set(ct, MAGIC.length + epk.length + iv.length);
+  return { sealed, answerKey: keys.ans };
+}
+
+/** Opens the Nest's answer to a v2 request → head (`v: 2`) and body, or `null`. */
+export async function openV2Answer(answerKey: CryptoKey, sealed: Uint8Array): Promise<{ head: Record<string, unknown>; body: Uint8Array } | null> {
+  if (sealed.length < 12 + 16 + 4) return null;
+  let plain: Uint8Array;
+  try {
+    plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: sealed.slice(0, 12) }, answerKey, sealed.slice(12)));
+  } catch {
+    return null;
+  }
+  const at = (await cardsWasm()).nest_envelope_body_at(plain.subarray(0, 4), plain.length);
+  if (at < 0) return null;
+  let head: unknown;
+  try { head = JSON.parse(new TextDecoder().decode(plain.subarray(4, at))); } catch { return null; }
+  if (!head || typeof head !== "object" || Array.isArray(head) || (head as { v?: unknown }).v !== 2) return null;
+  return { head: head as Record<string, unknown>, body: plain.subarray(at) };
+}
