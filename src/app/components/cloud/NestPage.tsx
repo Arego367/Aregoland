@@ -139,9 +139,39 @@ const NEST_OPEN_BEAT_MS = 30_000;
 const RELAY_CHECK_WAIT_TRIES = 24;
 
 /** Reads one Nest's state (GET /nest/settings) — `force` when a person opened it. */
+/**
+ * 6114: one Nest's fresh state, told to every other reader of the same Nest.
+ * The root card and the device row read once on mount; the open page reads
+ * again every 30 s (5902) and after each change. Without this the card on the
+ * left kept „Version 1.62" after the Nest updated itself to 1.66, while the
+ * page beside it already said 1.66. detail = { url, state }; only the page tells.
+ */
+const NEST_STATE_EVENT = "aregoland:nest-state";
+type NestStateNews = { url: string; state: NestDeviceState };
+
+function nestUrlKey(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
 export function useNestDevice(url: string, force: boolean, endpoint?: NestDeviceEndpoint) {
   const transport = useMemo(() => getNestByteTransport(), []);
-  const [state, setState] = useState<NestDeviceState>({ kind: "loading" });
+  const [state, setOwnState] = useState<NestDeviceState>({ kind: "loading" });
+  // 6114: what the open page learns (a `force` reader: it asks even while the
+  // Nest waits out its backoff), the other readers of the same Nest learn too.
+  // A card's own read may be only the backoff's „does not answer" — it tells no one.
+  const setState = useCallback((next: NestDeviceState) => {
+    setOwnState(next);
+    if (!force || next.kind === "loading") return;
+    window.dispatchEvent(new CustomEvent<NestStateNews>(NEST_STATE_EVENT, { detail: { url: nestUrlKey(url), state: next } }));
+  }, [url, force]);
+  useEffect(() => {
+    const onNews = (e: Event) => {
+      const news = (e as CustomEvent<NestStateNews>).detail;
+      if (news && news.url === nestUrlKey(url)) setOwnState(news.state);
+    };
+    window.addEventListener(NEST_STATE_EVENT, onNews);
+    return () => window.removeEventListener(NEST_STATE_EVENT, onNews);
+  }, [url]);
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
@@ -156,7 +186,7 @@ export function useNestDevice(url: string, force: boolean, endpoint?: NestDevice
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the entry is read at the answer; its identity changes every render
-  }, [transport, url, force, tick]);
+  }, [transport, url, force, tick, setState]);
   // 4307ak: while older files are being locked, the count is read again —
   // else it stood still until Wolke was opened anew.
   const resealing = resealLeft(state) > 0;
