@@ -6,6 +6,14 @@
 //!
 //! * the signed strings of a mail and its receipt (`mailSigned`,
 //!   `ackSigned`; device ids as bare upper-case hex);
+//! * option C (5975, Aras: the Nest keeps a mail and receipts it only when
+//!   one of its owner's devices took it): a mail of a sender who knows C
+//!   carries `hold: 1`, bound in its signed string (`mailSigned` with
+//!   `hold`, form v2); the Nest's two further signed answers `held` (kept,
+//!   not yet taken) and `undeliverable` (nobody took it within
+//!   `NEST_MAIL_HOLD_MS`, deleted) — `answerSigned`; which of the three
+//!   answers a frame is (`answerKind`); and the light question a sender
+//!   sends instead of the whole mail once it is held (`askFrame`);
 //! * which Nest a peer's packet goes to (`nestForPeer`: the contact whose
 //!   anchor or attested device the peer is);
 //! * what its receipt clears (`receiptIds`: a packet's `_ob`, else the
@@ -43,6 +51,10 @@ pub const NEST_MAIL_MAX_SEALED_CHARS: f64 = 14_913_081.0 + 131_072.0;
 pub const NEST_MAIL_RESEND_MS: f64 = 60_000.0;
 /// A mail not on the line is forgotten after this.
 pub const NEST_MAIL_PENDING_MS: f64 = 10.0 * 60_000.0;
+/// Option C (5975, Aras 5975y): a held mail nobody took is deleted and answered `undeliverable` after this.
+pub const NEST_MAIL_HOLD_MS: f64 = 7.0 * 24.0 * 60.0 * 60_000.0;
+/// Option C: a held mail is asked after at most this often (the ask, not the bytes).
+pub const NEST_MAIL_ASK_MS: f64 = 10.0 * 60_000.0;
 /// The largest packet that goes in the head of a contact-line transfer.
 pub const LINE_INNER_MAX_CHARS: f64 = 512.0 * 1024.0;
 
@@ -123,7 +135,45 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
     Ok(match q {
         "mailSigned" => {
             let (nest, from, id, sha) = (s(m, "nestId")?, s(m, "from")?, s(m, "id")?, s(m, "sha")?);
-            Value::String(format!("aregoland/nest-mail/v1|{}|{}|{id}|{sha}", id_hex(&nest), id_hex(&from)))
+            // 5975: `hold` binds the sender's „I know option C" into the signature (v2),
+            // so nobody on the way can strip it and turn the Nest's answer into an early receipt.
+            if flag(m, "hold") {
+                Value::String(format!("aregoland/nest-mail/v2|{}|{}|{id}|{sha}|hold", id_hex(&nest), id_hex(&from)))
+            } else {
+                Value::String(format!("aregoland/nest-mail/v1|{}|{}|{id}|{sha}", id_hex(&nest), id_hex(&from)))
+            }
+        }
+        "answerSigned" => {
+            // 5975: the Nest's `held` and `undeliverable` answers, in the receipt's shape.
+            let (kind, id, from, nest, at) = (s(m, "kind")?, s(m, "id")?, s(m, "from")?, s(m, "nest")?, s(m, "at")?);
+            let word = match kind.as_str() {
+                "held" => "nest-mail-held",
+                "undeliverable" => "nest-mail-undeliverable",
+                "ack" => "nest-mail-ack",
+                other => return Err(bad(format!("cloud nestMail: unknown answer `{other}`"))),
+            };
+            Value::String(format!("aregoland/{word}/v1|{id}|{}|{}|{at}", id_hex(&from), id_hex(&nest)))
+        }
+        "answerKind" => {
+            // 5975: which of the Nest's three answers a frame is (`ack`, `held`,
+            // `undeliverable`), or null — the head only, its signature is checked after.
+            let msg = arg(m, "msg")?;
+            let kind = match text(get(msg.as_ref(), "type")).as_deref() {
+                Some("nest_mail_ack") => Some("ack"),
+                Some("nest_mail_held") => Some("held"),
+                Some("nest_mail_undeliverable") => Some("undeliverable"),
+                _ => None,
+            };
+            let ok = matches!(get(msg.as_ref(), "v"), Some(Jv::Num(n)) if *n == 1.0) && text(get(msg.as_ref(), "id")).is_some();
+            match kind {
+                Some(k) if ok => Value::String(k.into()),
+                _ => Value::Null,
+            }
+        }
+        "askFrame" => {
+            // 5975: the question for a held mail — its id and sender, no body.
+            let (id, from) = (s(m, "id")?, s(m, "from")?);
+            Value::String(json!({ "type": "nest_mail_ask", "v": 1, "id": id, "from": from }).to_string())
         }
         "ackSigned" => {
             let (id, from, nest, at) = (s(m, "id")?, s(m, "from")?, s(m, "nest")?, s(m, "at")?);
@@ -245,6 +295,7 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
         }
         "limits" => json!({
             "sealedMax": NEST_MAIL_MAX_SEALED_CHARS, "resendMs": NEST_MAIL_RESEND_MS, "pendingMs": NEST_MAIL_PENDING_MS, "lineInnerMax": LINE_INNER_MAX_CHARS,
+            "holdMs": NEST_MAIL_HOLD_MS, "askMs": NEST_MAIL_ASK_MS,
         }),
         other => return Err(bad(format!("cloud nestMail: unknown question `{other}`"))),
     })

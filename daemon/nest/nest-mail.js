@@ -109,8 +109,24 @@ const idForms = (id) => {
 };
 
 /** What the contact signs: binds the packet to this Nest, the sender and the id. */
-export function mailSignedData(nestId, from, id, inner) {
+export function mailSignedData(nestId, from, id, inner, hold = false) {
+  // 5975 (option C): a sender who knows C signs `hold` into the string (v2),
+  // so nobody on the way can strip it and turn `held` into an early receipt.
+  if (hold) return `aregoland/nest-mail/v2|${idHex(nestId)}|${idHex(from)}|${id}|${sha256hex(inner)}|hold`;
   return `aregoland/nest-mail/v1|${idHex(nestId)}|${idHex(from)}|${id}|${sha256hex(inner)}`;
+}
+
+/**
+ * 5975 (option C): the Nest's two further answers in the receipt's shape —
+ * `held` (kept, none of the owner's devices took it yet) and `undeliverable`
+ * (nobody took it within MAIL_HOLD_MS, deleted). Same strings as the core's
+ * `answerSigned` (card 10 part nestMail).
+ */
+export const MAIL_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
+export function mailAnswerSignedData(kind, id, from, nest, at) {
+  const word = { ack: 'nest-mail-ack', held: 'nest-mail-held', undeliverable: 'nest-mail-undeliverable' }[kind];
+  if (!word) throw new Error(`unknown answer ${kind}`);
+  return `aregoland/${word}/v1|${id}|${idHex(from)}|${idHex(nest)}|${at}`;
 }
 
 /** What the Nest signs in its receipt. */

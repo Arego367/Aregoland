@@ -112,8 +112,30 @@ export interface NestReceiptSink {
 
 /** A device id as the signed strings carry it: bare upper-case hex (both written forms agree). */
 
-export function nestMailSignedData(nestId: string, from: string, id: string, innerSha256Hex: string): string {
-  return mail<string>("mailSigned", { nestId, from, id, sha: innerSha256Hex });
+export function nestMailSignedData(nestId: string, from: string, id: string, innerSha256Hex: string, hold = false): string {
+  return mail<string>("mailSigned", { nestId, from, id, sha: innerSha256Hex, hold: hold || undefined });
+}
+
+/**
+ * Option C (5975): the Nest keeps a mail and receipts it only when one of its
+ * owner's devices took it. Until then it answers `held`; nobody took it
+ * within 7 days → `undeliverable` (the mail is deleted). Both signed by the
+ * Nest key in the receipt's shape — the core's (`answerSigned`).
+ */
+export type NestMailAnswer = "ack" | "held" | "undeliverable";
+
+export function nestMailAnswerSignedData(kind: NestMailAnswer, id: string, from: string, nest: string, at: string): string {
+  return mail<string>("answerSigned", { kind, id, from, nest, at });
+}
+
+/** 5975: which of the Nest's three answers a frame is — its head only; null for none. */
+export function nestMailAnswerKind(msg: Record<string, unknown>): NestMailAnswer | null {
+  return mail<NestMailAnswer | null>("answerKind", { msg: jt(msg) });
+}
+
+/** 5975: the light question for a held mail (id and sender, no body), sent instead of the whole mail. */
+export function nestMailAskFrame(id: string, from: string): Record<string, unknown> {
+  return JSON.parse(mail<string>("askFrame", { id, from })) as Record<string, unknown>;
 }
 
 export function nestMailAckSignedData(id: string, from: string, nest: string, at: string): string {
