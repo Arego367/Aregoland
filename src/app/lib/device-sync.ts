@@ -53,6 +53,7 @@ import {
   loadDeviceSyncOutbox,
 } from "@/app/lib/device-sync-outbox";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
+import { wakePlan, healDrop } from "@/app/lib/device-sync-wake";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 
@@ -109,53 +110,13 @@ const SYNC_BROKEN_KEY = localKey("aregoland_device_sync_broken", {
   why: "Hält fest, dass DIESES Gerät die Umschläge eines Geschwister-Geräts wiederholt nicht öffnen kann.",
 });
 
-// 634a: Mindestabstand zwischen zwei Weckruf-Schüben an die eigenen Geräte.
-// `wakeOwnDevices` wird aus vielen Auslösern gerufen (App-Vordergrund/Fokus/Online/
-// Plattform-Weckruf via `nudge`, der 30-s-Heiltakt, jeder `broadcast` mit Outbox-
-// Eintrag). Auf einem Handy flackert die Sichtbarkeit (hidden/visible) im Minuten-
-// takt — jedes Flackern feuerte bisher einen Weckruf, was das Server-Rate-Limit
-// (5/min pro Gerät auf `/push/sync-wakeup`) sofort sprengte (Dauer-429). Eine
-// gedrosselte Rate hält die Weckrufe darunter; der Heiltakt (30 s) holt versäumte
-// Treffen ohnehin nach, der Outbox-Eintrag wartet bis zum nächsten Treffen.
-const WAKE_THROTTLE_MS = 30_000;
-// 2943: client-side budget under the server pots on `/push/sync-wakeup`
-// (5 per sender AND sibling, 60 per sender per minute — server.js
-// SYNC_WAKEUPS_PER_SENDER). Each sibling is woken at most every
-// WAKE_THROTTLE_MS (2/min, under its pair pot); the total stays well under the
-// sender pot. The window carries a little slack for the clock gap between
-// sending and the server's count.
-const WAKE_BUDGET_PER_WINDOW = 30;
-const WAKE_WINDOW_MS = 61_000;
-// 3491: the heal tick's wake-ups end with the sibling's absence. A pending
-// outbox woke a sibling every WAKE_THROTTLE_MS without end: the Windows app of
-// #89 knocked its Android sibling (#87) every 30 s for 35 min, each wake-up a
-// 45-s thaw that never brought the line up — the entry was only taken when the
-// phone was opened by hand. Now each heal wake-up at a sibling not reached
-// since doubles the pause (30 s, 1 min, 2 min … up to HEAL_WAKE_MAX_GAP_MS),
-// and after HEAL_WAKES_PER_ABSENCE it stops. A meeting (`onPeerReachable`)
-// starts the count over; the app's own causes (foreground, online, a new
-// change) still wake as before.
-const HEAL_WAKES_PER_ABSENCE = 10;
-const HEAL_WAKE_MAX_GAP_MS = 30 * 60_000;
-// 5308: the heal count and the last heal wake-up per sibling are kept on the
-// device. In memory only, every start of the sender began the curve again at
-// 30 s: the PC app of #307 (web part reloading on each update) woke its two
-// siblings at 30 s, 1, 2, 4, 8 … min after each start — the pushes of report
-// 308. Now a start goes on where the last run stood; only a meeting
-// (`onPeerReachable`) clears it. Like the resend knocks (3536c) a kept count
-// holds HEAL_COUNT_KEEP_MS after its first wake-up and is then forgotten.
-const HEAL_COUNT_KEEP_MS = 7 * 24 * 60 * 60_000;
+// 634a/2943/3491/5308: who of the own siblings is woken when — the 30 s per
+// sibling, the 30 per 61 s budget, the heal tick's doubling pause and its ten
+// per absence, the heal counts kept 7 days — is `device-sync-wake.ts`.
 const HEAL_WAKES_KEY = localKey("aregoland_device_sync_heal_wakes", {
   stays: "transport",
   why: "How often this device already woke each absent sibling on the heal tick since they last met, and when — this device's own knocking, which no other device does for it.",
 });
-/** 5308: one kept heal count — how many wake-ups, since when, the last one at. */
-interface HealSpent {
-  count: number;
-  since: number;
-  at: number;
-}
-
 // ── Event-Typen ──────────────────────────────────────────────────────────────
 
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
@@ -550,10 +511,10 @@ class DeviceSyncManager {
   private lifecycleWired = false;
   /** 577l: letzter Abruf der Geräte-Liste aus der EUDI-Registry (gedrosselt). */
   private lastSeedAt = 0;
-  /** 2943: last wake-up per sibling (each at most once per WAKE_THROTTLE_MS). */
-  private wakeAtByTarget: Map<string, number> = new Map();
-  /** 3491: heal-tick wake-ups per sibling since it was last reached (5308: kept in HEAL_WAKES_KEY). */
-  private healWakes: Map<string, HealSpent> | null = null;
+  /** 2943: last wake-up per sibling (`device-sync-wake.ts`). */
+  private wakeAtByTarget: Record<string, number> = {};
+  /** 3491: heal-tick wake-ups per sibling since it was last reached (5308: the text kept in HEAL_WAKES_KEY; null = not read yet). */
+  private healWakes: string | null = null;
   /** 2943: send times of the wake-ups inside the current server window. */
   private wakeSentAt: number[] = [];
   /** 2943: one pending timer for siblings that did not fit into the window. */
@@ -1085,7 +1046,7 @@ class DeviceSyncManager {
 
   /**
    * Stillen Sync-Weckruf an alle bekannten eigenen Geräte (best-effort).
-   * 634a: gedrosselt auf {@link WAKE_THROTTLE_MS} — die vielen Auslöser
+   * 634a: gedrosselt auf 30 s pro Geschwister (`device-sync-wake.ts`) — die vielen Auslöser
    * (Sichtbarkeits-Flackern via `nudge`, Heiltakt, jeder Broadcast) hätten sonst
    * das Server-Rate-Limit (5/min) gesprengt und die Weckrufe in Dauer-429 versenkt,
    * sodass das Schwester-Gerät gar nicht mehr zuverlässig geweckt wurde.
@@ -1094,8 +1055,8 @@ class DeviceSyncManager {
   // 2943: The throttle used to be one burst to ALL siblings every 30 s — 2N
   // wake-ups a minute against a server pot of 5/min per sender. From four
   // devices on, the same last sibling in the list always drew the 429 and was
-  // never woken. Now each sibling is woken at most once per WAKE_THROTTLE_MS,
-  // the whole schedule stays inside WAKE_BUDGET_PER_WINDOW per minute, and the
+  // never woken. Now each sibling is woken at most once per 30 s,
+  // the whole schedule stays inside 30 per 61 s (`device-sync-wake.ts`), and the
   // sibling waiting longest goes first; what does not fit is sent once the
   // window frees up (a single timer), so the wake-ups spread over time.
   /**
@@ -1116,83 +1077,47 @@ class DeviceSyncManager {
     }
   }
 
-  /** 5308: the kept heal counts, read once per run; one past HEAL_COUNT_KEEP_MS is forgotten. */
-  private healCounts(now: number): Map<string, HealSpent> {
-    if (!this.healWakes) {
-      this.healWakes = new Map();
-      try {
-        const raw = readLocal(HEAL_WAKES_KEY);
-        const parsed: unknown = raw ? JSON.parse(raw) : {};
-        if (parsed && typeof parsed === "object") {
-          for (const [t, v] of Object.entries(parsed as Record<string, Partial<HealSpent>>)) {
-            if (v && typeof v.count === "number" && typeof v.since === "number" && typeof v.at === "number") {
-              this.healWakes.set(t, { count: v.count, since: v.since, at: v.at });
-            }
-          }
-        }
-      } catch { /* nothing kept — start from zero, as before 5308 */ }
-    }
-    let dropped = false;
-    for (const [t, v] of this.healWakes) {
-      if (now - v.since > HEAL_COUNT_KEEP_MS) { this.healWakes.delete(t); dropped = true; }
-    }
-    if (dropped) this.saveHealCounts();
+  /** 5308: the kept heal counts as text, read once per run. */
+  private healText(): string {
+    if (this.healWakes === null) this.healWakes = readLocal(HEAL_WAKES_KEY) ?? "";
     return this.healWakes;
   }
 
-  private saveHealCounts(): void {
-    const out: Record<string, HealSpent> = {};
-    for (const [t, v] of this.healWakes ?? []) out[t] = v;
-    writeLocalBackground(HEAL_WAKES_KEY, JSON.stringify(out));
-  }
-
   private dropHealCount(peerId: string): void {
-    if (this.healCounts(Date.now()).delete(peerId)) this.saveHealCounts();
+    const kept = healDrop(this.healText(), peerId, Date.now());
+    this.healWakes = kept.healText;
+    if (kept.save) writeLocalBackground(HEAL_WAKES_KEY, kept.healText);
   }
 
   private wakeOwnDevices(opts: { heal?: boolean } = {}): void {
-    if (this.stopped || !this.identity || this.knownDevices.size === 0) return;
-    const now = Date.now();
-    this.wakeSentAt = this.wakeSentAt.filter((t) => now - t < WAKE_WINDOW_MS);
-    const myId = this.identity.deviceId;
-    // 3491: on the heal tick a sibling not reached since waits a doubling pause, and only so often.
-    const heal = opts.heal ? this.healCounts(now) : null;
-    const gapFor = (t: string): number => {
-      if (!heal) return WAKE_THROTTLE_MS;
-      const n = heal.get(t)?.count ?? 0;
-      return n >= HEAL_WAKES_PER_ABSENCE ? Infinity : Math.min(WAKE_THROTTLE_MS * 2 ** n, HEAL_WAKE_MAX_GAP_MS);
-    };
-    // 5308: on the heal tick the pause runs from the last heal wake-up, also one from before this start.
-    const lastFor = (t: string): number => Math.max(this.wakeAtByTarget.get(t) ?? 0, heal?.get(t)?.at ?? 0);
-    const due = [...this.knownDevices]
-      .filter((t) => t !== myId && now - lastFor(t) >= gapFor(t))
-      .sort((a, b) => (this.wakeAtByTarget.get(a) ?? 0) - (this.wakeAtByTarget.get(b) ?? 0));
-    if (!due.length) return;
-    const budget = Math.max(0, WAKE_BUDGET_PER_WINDOW - this.wakeSentAt.length);
-    const sendNow = due.slice(0, budget);
-    if (sendNow.length) {
-      let signingKey;
-      try { signingKey = getSigningKey(this.identity); } catch { return; }
-      const myJwk = this.identity.publicKeyJwk;
-      for (const target of sendNow) {
-        this.wakeAtByTarget.set(target, now);
-        this.wakeSentAt.push(now);
-        if (heal) {
-          const before = heal.get(target);
-          heal.set(target, { count: (before?.count ?? 0) + 1, since: before?.since ?? now, at: now });
-        }
-        sendSyncWakeup(myId, signingKey, target, myJwk).catch(() => {});
-      }
-      if (heal) this.saveHealCounts();
+    if (this.stopped || !this.identity) return;
+    const identity = this.identity;
+    let signingKey: ReturnType<typeof getSigningKey> | null = null;
+    try { signingKey = getSigningKey(identity); } catch { /* no key: nothing is sent */ }
+    const heal = !!opts.heal;
+    const plan = wakePlan({
+      known: [...this.knownDevices],
+      own: identity.deviceId,
+      now: Date.now(),
+      sentAt: this.wakeSentAt,
+      wakeAt: this.wakeAtByTarget,
+      heal,
+      healText: heal ? this.healText() : this.healWakes,
+      key: signingKey !== null,
+      timer: this.wakeTimer !== null,
+    });
+    this.wakeSentAt = plan.sentAt;
+    this.wakeAtByTarget = plan.wakeAt;
+    this.healWakes = plan.healText;
+    if (plan.save && plan.healText !== null) writeLocalBackground(HEAL_WAKES_KEY, plan.healText);
+    if (signingKey) {
+      for (const target of plan.send) sendSyncWakeup(identity.deviceId, signingKey, target, identity.publicKeyJwk).catch(() => {});
     }
-    if (due.length > sendNow.length && !this.wakeTimer) {
-      // Next free slot: when the oldest send in the window drops out.
-      const oldest = this.wakeSentAt.length ? Math.min(...this.wakeSentAt) : now;
-      const wait = Math.max(1_000, oldest + WAKE_WINDOW_MS - now + 250);
+    if (plan.timerMs !== null) {
       this.wakeTimer = setTimeout(() => {
         this.wakeTimer = null;
         this.wakeOwnDevices(opts);
-      }, wait);
+      }, plan.timerMs);
     }
   }
 

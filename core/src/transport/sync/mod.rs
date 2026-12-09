@@ -21,6 +21,7 @@
 //! | [`outbox`] | `device-sync-outbox.ts` |
 //! | [`tombstones`] | `device-sync-tombstones.ts` |
 //! | [`clock`] | `device-sync-clock.ts` |
+//! | [`wake`] | `device-sync-wake.ts` (who is woken when, the kept heal counts) |
 //! | [`memory`] | the seen / sealed-peer / broken / known-device records of `device-sync.ts` |
 //! | [`grace`] | `getPrevAccountSecret` (`src/app/auth/account-secret.ts`) |
 //! | [`json`] | `JSON.stringify` member order and number form, for the stored records |
@@ -64,7 +65,8 @@
 //! `aregoland_device_sync_outbox`, `aregoland_sync_tombstones`,
 //! `aregoland_device_sync_seen`, `aregoland_device_sync_sealed_peers`,
 //! `aregoland_device_sync_broken`, `aregoland_device_sync_known_devices`,
-//! `aregoland_device_sync_needs_initial`; it reads (and, as the web app does,
+//! `aregoland_device_sync_needs_initial`, `aregoland_device_sync_heal_wakes`
+//! (5985b); it reads (and, as the web app does,
 //! stamps or clears) `aregoland_account_secret_prev` / `_prev_at`. All in the
 //! web app's stored form — vectors in `device-sync-store.json`.
 //!
@@ -83,6 +85,7 @@ pub mod memory;
 pub mod mesh;
 pub mod outbox;
 pub mod tombstones;
+pub mod wake;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -109,11 +112,7 @@ pub const RESEED_HIDDEN_MS: Millis = 5 * 60_000;
 pub const INITIAL_SNAPSHOT_MAX_ASKS: u32 = 40;
 pub const DECRYPT_FAIL_THRESHOLD: u32 = 3;
 pub const SYNC_BROKEN_TOUCH_MS: Millis = 60_000;
-pub const WAKE_THROTTLE_MS: Millis = 30_000;
-pub const WAKE_BUDGET_PER_WINDOW: usize = 30;
-pub const WAKE_WINDOW_MS: Millis = 61_000;
-pub const HEAL_WAKES_PER_ABSENCE: u32 = 10;
-pub const HEAL_WAKE_MAX_GAP_MS: Millis = 30 * 60_000;
+pub use wake::{HEAL_COUNT_KEEP_MS, HEAL_WAKES_PER_ABSENCE, HEAL_WAKE_MAX_GAP_MS, WAKE_BUDGET_PER_WINDOW, WAKE_THROTTLE_MS, WAKE_WINDOW_MS};
 
 /// What happened on a pair room or a direct channel, as the driver reports it.
 /// The pair rooms ride the one signaling line (the line machine demultiplexes
@@ -234,9 +233,10 @@ pub struct SyncEngine {
     restore_offer_req_at: HashMap<String, Millis>,
     last_seed_at: Option<Millis>,
     wake_after_seed: bool,
-    wake_at: HashMap<String, Millis>,
-    heal_wakes: HashMap<String, u32>,
-    wake_sent_at: Vec<Millis>,
+    wake_at: HashMap<String, f64>,
+    /// 5308: the kept heal counts as stored text (`None`: not read yet).
+    heal_wakes: Option<String>,
+    wake_sent_at: Vec<f64>,
     wake_timer: Option<(Millis, bool)>,
     heal_at: Millis,
     needs_initial: bool,
@@ -319,7 +319,7 @@ impl SyncEngine {
             last_seed_at: None,
             wake_after_seed: true,
             wake_at: HashMap::new(),
-            heal_wakes: HashMap::new(),
+            heal_wakes: None,
             wake_sent_at: Vec::new(),
             wake_timer: None,
             heal_at: now + PERIODIC_HEAL_MS,
@@ -714,7 +714,7 @@ impl SyncEngine {
 
     fn on_peer_reachable(&mut self, peer: &str, now: Millis) {
         self.push(Output::PeerReachable { peer: peer.to_string() });
-        self.heal_wakes.remove(peer);
+        self.drop_heal_count(peer, now);
         self.drain_outbox_to(peer, now);
         self.request_snapshot_from(peer, now);
         if self.restore_question_open {
@@ -827,55 +827,62 @@ impl SyncEngine {
         self.push(Output::Reseed { tick: true });
     }
 
-    /// `wakeOwnDevices`: each sibling at most every 30 s (on the heal tick a
-    /// doubling pause and at most ten per absence, 3491), the whole inside 30
-    /// per 61 s; the longest waiting first, the rest on one timer.
+    /// 5308: the kept heal counts, read once per run.
+    fn heal_text(&mut self) -> String {
+        if self.heal_wakes.is_none() {
+            self.heal_wakes = Some(read_text(self.store.as_ref(), &keys::AREGOLAND_DEVICE_SYNC_HEAL_WAKES).unwrap_or_default());
+        }
+        self.heal_wakes.clone().unwrap_or_default()
+    }
+
+    fn save_heal(&mut self, text: &str) {
+        let r = self.store.put(&keys::AREGOLAND_DEVICE_SYNC_HEAL_WAKES, text.as_bytes());
+        self.store_result("heal counts", r);
+    }
+
+    /// 3491: a meeting starts the heal count over.
+    fn drop_heal_count(&mut self, peer: &str, now: Millis) {
+        let text = self.heal_text();
+        let (after, save) = wake::heal_drop(&text, peer, now as f64);
+        if save {
+            self.save_heal(&after);
+        }
+        self.heal_wakes = Some(after);
+    }
+
+    /// `wakeOwnDevices` ([`wake::plan`], 5985b): each sibling at most every
+    /// 30 s (on the heal tick a doubling pause, at most ten per absence and
+    /// the count kept, 3491/5308), the whole inside 30 per 61 s; the longest
+    /// waiting first, the rest on one timer.
     fn wake(&mut self, heal: bool, now: Millis) {
-        if self.stopped || self.known.is_empty() {
+        if self.stopped {
             return;
         }
-        self.wake_sent_at.retain(|t| now - t < WAKE_WINDOW_MS);
-        let gap_for = |e: &SyncEngine, t: &str| -> Option<Millis> {
-            if !heal {
-                return Some(WAKE_THROTTLE_MS);
+        let heal_text = if heal { Some(self.heal_text()) } else { self.heal_wakes.clone() };
+        let answer = wake::plan(&wake::WakeAsk {
+            known: &self.known,
+            own: &self.own,
+            now: now as f64,
+            sent_at: &self.wake_sent_at,
+            wake_at: &self.wake_at,
+            heal,
+            heal_text: heal_text.as_deref(),
+            key: true,
+            timer: self.wake_timer.is_some(),
+        });
+        self.wake_sent_at = answer.sent_at;
+        self.wake_at = answer.wake_at;
+        self.heal_wakes = answer.heal_text;
+        if answer.save {
+            if let Some(t) = self.heal_wakes.clone() {
+                self.save_heal(&t);
             }
-            let n = e.heal_wakes.get(t).copied().unwrap_or(0);
-            if n >= HEAL_WAKES_PER_ABSENCE {
-                None
-            } else {
-                Some((WAKE_THROTTLE_MS.saturating_mul(1 << n.min(20))).min(HEAL_WAKE_MAX_GAP_MS))
-            }
-        };
-        let mut due: Vec<String> = self
-            .known
-            .iter()
-            .filter(|t| **t != self.own)
-            .filter(|t| match (gap_for(self, t), self.wake_at.get(*t)) {
-                (None, _) => false,
-                (Some(_), None) => true,
-                (Some(g), Some(&at)) => now - at >= g,
-            })
-            .cloned()
-            .collect();
-        // Stable sort: the sibling woken longest ago (or never) first.
-        due.sort_by_key(|t| self.wake_at.get(t).copied().unwrap_or(0));
-        if due.is_empty() {
-            return;
         }
-        let budget = WAKE_BUDGET_PER_WINDOW.saturating_sub(self.wake_sent_at.len());
-        let send_now: Vec<String> = due.iter().take(budget).cloned().collect();
-        for t in &send_now {
-            self.wake_at.insert(t.clone(), now);
-            self.wake_sent_at.push(now);
-            if heal {
-                *self.heal_wakes.entry(t.clone()).or_insert(0) += 1;
-            }
-            self.push(Output::Wake { target: t.clone() });
+        for target in answer.send {
+            self.push(Output::Wake { target });
         }
-        if due.len() > send_now.len() && self.wake_timer.is_none() {
-            let oldest = self.wake_sent_at.iter().copied().min().unwrap_or(now);
-            let wait = (oldest + WAKE_WINDOW_MS - now + 250).max(1_000);
-            self.wake_timer = Some((now + wait, heal));
+        if let Some(wait) = answer.timer_ms {
+            self.wake_timer = Some((now + wait as Millis, heal));
         }
     }
 

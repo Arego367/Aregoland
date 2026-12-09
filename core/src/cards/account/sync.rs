@@ -38,6 +38,10 @@
 //! * the known own devices `aregoland_device_sync_known_devices` and their
 //!   reconcile with the registry's answer (only an answer listing this
 //!   device counts, 1131a — the caller hands in only such an answer);
+//! * who of the own siblings is woken now and the kept heal counts
+//!   `aregoland_device_sync_heal_wakes` (5985b, over `transport::sync::wake`,
+//!   the same rules the engine follows): the manager's state handed in and
+//!   back, the kept counts as their stored text;
 //! * the proven decrypt failures `aregoland_device_sync_broken` (662p):
 //!   three in a row without a success, then the failure is stored; a stored
 //!   one only touches `lastAt` once a minute; a readable envelope heals it;
@@ -69,6 +73,7 @@ use crate::transport::sync::memory::{load_broken, load_known, save_broken, strin
 use crate::transport::sync::tombstones::{bundle_json, Tombstones};
 use crate::transport::sync::history::{drop_peer_seq, peer_seq_of, raise_peer_seq, History};
 use crate::transport::sync::incoming::{self, Outcome};
+use crate::transport::sync::wake;
 use crate::viewmodel::{Context, CoreError};
 
 /// Failures in a row (without one success) that prove a broken channel.
@@ -182,6 +187,11 @@ pub enum Query {
     PruneIds { pot: String, items: Vec<(String, f64)> },
     /// `missedText`: `[[key, n], …]` as one line.
     MissedText { entries: Vec<(String, f64)> },
+    /// 5985b, `wakeOwnDevices`: who of the own siblings is woken now
+    /// (`transport::sync::wake::plan`); the manager's state in and out.
+    WakePlan { known: Vec<String>, own: String, now: f64, sent_at: Vec<f64>, wake_at: HashMap<String, f64>, heal: bool, heal_text: Option<String>, key: bool, timer: bool },
+    /// 5985b, `dropHealCount`: `{healText, save}` after a meeting.
+    HealDrop { text: String, peer: String, now: f64 },
     /// 4928e, `buildFullState` / the full `exportChangesSince`: per pot (in
     /// the platform's order, `{pot, ids, home}`) which entries go — `keep` (positions),
     /// `changedAt` (`[[id, at]]` in their order), `origins` (one per kept
@@ -400,6 +410,21 @@ impl Query {
                     })
                     .collect::<Result<_, String>>()?,
             },
+            "wakePlan" => Query::WakePlan {
+                known: m.strings("known")?,
+                own: m.string("own")?,
+                now: m.number("now")?,
+                sent_at: m.list("sentAt")?.into_iter().map(|v| v.as_f64().ok_or("sync: sentAt holds numbers")).collect::<Result<_, _>>()?,
+                wake_at: match m.required("wakeAt")? {
+                    Value::Object(o) => o.into_iter().map(|(k, v)| Ok((k, v.as_f64().ok_or("sync: wakeAt holds numbers")?))).collect::<Result<_, String>>()?,
+                    _ => return Err("sync: wakeAt is no object".to_string()),
+                },
+                heal: m.bool("heal")?,
+                heal_text: m.opt_string("healText")?,
+                key: m.bool("key")?,
+                timer: m.bool("timer")?,
+            },
+            "healDrop" => Query::HealDrop { text: m.string("text")?, peer: m.string("peer")?, now: m.number("now")? },
             other => return Err(format!("sync question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -681,6 +706,22 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
             json!(at)
         }
         Query::MissedText { entries } => json!(incoming::missed_text(&entries)),
+        Query::WakePlan { known, own, now, sent_at, wake_at, heal, heal_text, key, timer } => wake::plan(&wake::WakeAsk {
+            known: &known,
+            own: &own,
+            now,
+            sent_at: &sent_at,
+            wake_at: &wake_at,
+            heal,
+            heal_text: heal_text.as_deref(),
+            key,
+            timer,
+        })
+        .to_value(),
+        Query::HealDrop { text, peer, now } => {
+            let (text, save) = wake::heal_drop(&text, &peer, now);
+            json!({ "healText": text, "save": save })
+        }
         Query::Ack { own, to, ob, iv } => {
             let Some(key) = &sync.key else { return Ok(Value::Null) };
             let iv = iv12(&iv)?;
