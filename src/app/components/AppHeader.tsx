@@ -97,7 +97,7 @@ interface AppHeaderProps {
    * Menschen — Lupe, dann Zahnrad vor dem Profil (0.1.1 Ausnahme 7, 4936n).
    * Eng getippt wie `dayTools`: genau diese zwei Knöpfe, kein freier Slot. Die
    * Lupe klappt die Suchzeile auf (`searchOpen` = gedrückt), das Zahnrad
-   * „Menschen einstellen" öffnet Einstellungen › Menschen.
+   * „Menschen einstellen" öffnet Einstellungen › Menschen › Liste (5812bw).
    */
   peopleTools?: {
     searchOpen: boolean;

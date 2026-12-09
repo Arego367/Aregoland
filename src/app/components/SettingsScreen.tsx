@@ -23,7 +23,7 @@ import CloudSettingsTab from "./settings/CloudSettingsTab";
 import HausSettingsTab from "./settings/HausSettingsTab";
 import WorldSettingsTab from "./settings/WorldSettingsTab";
 import DiscoverSettingsTab from "./settings/DiscoverSettingsTab";
-import MenschenSettingsTab from "./settings/MenschenSettingsTab";
+import MenschenSettingsTab, { type MenschenSettingsPage } from "./settings/MenschenSettingsTab";
 import KreisSettingsTab from "./settings/KreisSettingsTab";
 import CircleOfPeople from "./icons/CircleOfPeople";
 import SecuritySettingsTab from "./settings/SecuritySettingsTab";
@@ -100,6 +100,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   // never saw. One flag for every way in; it used to be three, and the
   // notices' pages (security, notifications, storage, backup, moments) had none.
   const [enteredDirect, setEnteredDirect] = useState(false);
+  // 5812bw: the page the Menschen gear opened; it stands only while the
+  // settings were entered directly — from the list a row opens its own.
+  const [menschenGearPage, setMenschenGearPage] = useState<MenschenSettingsPage | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { t } = useTranslation();
@@ -129,6 +132,8 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     } else if (notificationDeepLink.submenu === "menschen") {
       setActiveSubmenu("module");
       setModuleSubmenuId("menschen");
+      // 5812bw: the Menschen gear opens its page „Liste" (0.1.61).
+      setMenschenGearPage("liste");
     } else if (isGearSubmenu(notificationDeepLink.submenu)) {
       const id = GEAR_MODULE[notificationDeepLink.submenu];
       setActiveSubmenu("module");
@@ -245,7 +250,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   else if (activeSubmenu === "rescue") page = <AccountRescueTab onBack={pageBack} t={t} {...subHeaderProps} />;
   else if (activeSubmenu === "fsk") page = <FskTab onBack={pageBack} t={t} {...subHeaderProps} />;
   const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
-  if (moduleOpen && moduleSubmenuId === "menschen") page = <MenschenSettingsTab onBack={pageBack} t={t} onScanQRCode={onScanQRCode} onContactAdded={onContactAdded} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "menschen") page = <MenschenSettingsTab page={enteredDirect ? menschenGearPage : null} onBack={pageBack} t={t} onScanQRCode={onScanQRCode} onContactAdded={onContactAdded} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "calendar") page = <CalendarSettingsTab onBack={pageBack} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "cooking") page = <CookingSettingsTab onBack={pageBack} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "kreis") page = <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={pageBack} {...subHeaderProps} />;

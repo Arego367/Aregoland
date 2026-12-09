@@ -1,5 +1,8 @@
 import { useState, useMemo, useEffect } from "react";
-import { Ban, Check, UserPlus, MessageSquare, Plus, Trash2, Lock, AlertTriangle } from "lucide-react";
+import { Ban, Check, UserPlus, MessageSquare, Plus, Trash2, Lock, AlertTriangle, List, Users, Eye, Phone } from "lucide-react";
+import SettingsCard from "../SettingsCard";
+import ListRow from "../ListRow";
+import { moduleColor } from "@/app/lib/module-colors";
 import { loadIdentity } from "@/app/auth/identity";
 import { canSelfUnlockReachability, isChildAccount as readIsChildAccount, isChildLocked } from "@/app/lib/child-lock";
 import { AddContactScreen } from "../AddContactScreen";
@@ -53,14 +56,45 @@ import {
   type VisLevel,
 } from "@/app/lib/privacy-visibility";
 
+/**
+ * The settings pages of Menschen (5812bw, rule 0.1.61): Einstellungen ›
+ * Menschen is a list of these, each row opening its page. The Menschen gear
+ * opens „liste", the chat head's gear „chat"; the other three stand only here.
+ */
+export type MenschenSettingsPage = "liste" | "chat" | "kontakte" | "sichtbarkeit" | "anrufe";
+
+/** The rows of Einstellungen › Menschen, in this order (sheet 5812). */
+const MENSCHEN_SETTINGS_PAGES: MenschenSettingsPage[] = ["liste", "chat", "kontakte", "sichtbarkeit", "anrufe"];
+
+const PAGE_TITLE_KEY: Record<MenschenSettingsPage, string> = {
+  liste: "settings.menschenPage.pageList",
+  chat: "settings.menschenPage.pageChat",
+  kontakte: "settings.menschenPage.pageContacts",
+  sichtbarkeit: "settings.menschenPage.pageVisibility",
+  anrufe: "settings.menschenPage.pageCalls",
+};
+
+const PAGE_ICON: Record<MenschenSettingsPage, typeof List> = {
+  liste: List,
+  chat: MessageSquare,
+  kontakte: Users,
+  sichtbarkeit: Eye,
+  anrufe: Phone,
+};
+
 interface MenschenSettingsTabProps {
   onBack: () => void;
+  /**
+   * Opened from a gear: exactly this page, its back closes it. Without it the
+   * list of pages stands (Einstellungen › Menschen), each row opening its page.
+   */
+  page?: MenschenSettingsPage | null;
   t: (key: string, opts?: Record<string, unknown>) => string;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
-  onOpenSearch: () => void;
+  onOpenSearch?: () => void;
   /** 4936n: „QR-Code scannen" on the add-contact page opened here. */
   onScanQRCode?: () => void;
   /** 4936n: a contact was added from here — the lists reload. */
@@ -88,11 +122,13 @@ function loadCategoryChoices(
 // 367a: Hierher (Einstellungen → Menschen) kamen Kontakt-Anfragen von Unbekannten
 // und Profil-Sichtbarkeit — beide aus dem PrivacyTab, weil sie thematisch zu
 // Menschen gehören.
-export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onScanQRCode, onContactAdded }: MenschenSettingsTabProps) {
+export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onScanQRCode, onContactAdded }: MenschenSettingsTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
   // 4936n: „Kontakt hinzufügen" left the Menschen profile menu and lives here.
   // Child accounts get it disabled, as the menu entry was (4.9; the page checks again).
   const [addContactOpen, setAddContactOpen] = useState(false);
+  // 5812bw: the page opened from the list (Einstellungen › Menschen).
+  const [listPage, setListPage] = useState<MenschenSettingsPage | null>(null);
   const childLocked = useMemo(() => isChildLocked(), []);
   // 2943: the stricter of storage and the last server answer (child-lock.ts) —
   // a raw read of the stored identity could be edited open on the device.
@@ -284,8 +320,44 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     savePrivacyVisibility(next);
   };
 
+  // 5812bw: without a page the list of pages, one card of rows (as Alltag).
+  const shown = page ?? listPage;
+  if (!shown) {
+    return (
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans" data-menschen-settings-list="">
+        <AppHeader
+          title={t('dashboard.menschen')}
+          onBack={onBack}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+        />
+        <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+          <div className="max-w-lg mx-auto">
+            <SettingsCard padding="none">
+              {MENSCHEN_SETTINGS_PAGES.map((p) => {
+                const Icon = PAGE_ICON[p];
+                return (
+                  <ListRow
+                    key={p}
+                    onClick={() => setListPage(p)}
+                    icon={<div className={`${moduleColor('menschen').bgSoft} p-2 rounded-lg ${moduleColor('menschen').text}`}><Icon size={20} aria-hidden="true" /></div>}
+                    label={t(PAGE_TITLE_KEY[p])}
+                  />
+                );
+              })}
+            </SettingsCard>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  // A gear's page closes on back; a page from the list returns to the list.
+  const shownBack = page ? onBack : () => setListPage(null);
+
   return (
-    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans" data-menschen-settings-page={shown}>
       {/* 2955cb/4936n: while the full page „Kontakt hinzufügen“ covers this
           page, the page under it is out of reach — inert for focus and clicks,
           aria-hidden for screen readers. `display: contents` keeps the layout. */}
@@ -295,8 +367,8 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
         {...(addContactOpen ? ({ inert: "" } as unknown as { inert?: string }) : null)}
       >
       <AppHeader
-        title={t('dashboard.menschen')}
-        onBack={onBack}
+        title={t(PAGE_TITLE_KEY[shown])}
+        onBack={shownBack}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
@@ -305,6 +377,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
 
+          {shown === "kontakte" && (
           <Group title={t('settings.menschenPage.groupContacts')}>
             <div className="p-3">
               <Button
@@ -375,7 +448,9 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               )}
             </Row>
           </Group>
+          )}
 
+          {shown === "sichtbarkeit" && (
           <Group title={t('settings.profileVisibility')}>
             {visRows.map(({ key, label }) => (
               <Row key={key} label={label}>
@@ -398,7 +473,9 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               </Row>
             ))}
           </Group>
+          )}
 
+          {shown === "anrufe" && (
           <Group title={t('settings.menschenPage.groupCalls')}>
             <SwitchRow
               label={t('settings.menschenPage.relayStartSwitch')}
@@ -451,15 +528,19 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               </div>
             </Row>
           </Group>
+          )}
 
           {/* 894 (0.36) — Vorrang der Chat-Medien in der Übertragungs-Schleuse;
               the shared body without its intro and with this one label (4936p). */}
+          {shown === "chat" && (
           <Group title={t('settings.menschenPage.groupTransfer')}>
             <div className="p-3">
               <TransferPriorityBody kinds={["menschen"]} intro={false} labelFor={() => t('settings.menschenPage.transferRow')} />
             </div>
           </Group>
+          )}
 
+          {shown === "liste" && (
           <Group title={t('settings.menschenPage.groupList')}>
             <Row label={t('settings.menschenPage.tabsRow')}>
               <LiveRegion tone="assertive">
@@ -548,17 +629,19 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               />
             </Row>
           </Group>
+          )}
 
           {/* 4987h: group „Schutz" — only a child account from 12; at 0/6
-              nothing unsafe can be switched on, so there is no reset. */}
-          {isChildAccount && !childLocked && (
+              nothing unsafe can be switched on, so there is no reset.
+              5812bw: on the page „Kontakte", whom a child lets in. */}
+          {shown === "kontakte" && isChildAccount && !childLocked && (
             <ChildSafeDefaultsSection
               t={t}
               onResult={(msg, isError) => setKindResetError(isError ? msg : null)}
             />
           )}
           {/* Immer da, nur der Satz ist bedingt (0.1.64). */}
-          <InlineError>{kindResetError}</InlineError>
+          {shown === "kontakte" && <InlineError>{kindResetError}</InlineError>}
 
         </div>
       </div>

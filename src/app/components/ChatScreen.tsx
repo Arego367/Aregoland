@@ -72,6 +72,7 @@ import Button from "./Button";
 import GroupCallLiveCard from "./GroupCallLiveCard";
 import TextField from "./TextField";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import MenschenSettingsTab from "./settings/MenschenSettingsTab";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager";
@@ -808,6 +809,8 @@ export default function ChatScreen({
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
+  // 5812bw: the page „Chat" of the Menschen settings, opened by the head's gear.
+  const [showChatSettings, setShowChatSettings] = useState(false);
   // 3384 — marked messages: only this device knows them (message-marks.ts).
   const [marks, setMarks] = useState<Set<string>>(() => markedIds(roomId));
   const [showMarked, setShowMarked] = useState(false);
@@ -2740,6 +2743,9 @@ export default function ChatScreen({
             ? undefined
             : { onAudio: () => initiateCall('audio'), onVideo: () => initiateCall('video') }
         }
+        // 5812bw (0.1.61): the chat's own gear „Chat einstellen" before the
+        // avatar — it opens Einstellungen › Menschen › Chat, the same page.
+        pageGear={{ label: t('chat.settingsGear'), onSettings: () => setShowChatSettings(true) }}
         actions={[
           {
             id: "search",
@@ -2863,6 +2869,21 @@ export default function ChatScreen({
           column), the one app header (back = close, also the device's; the
           account menu) and the card „Medien und Dokumente" with the grid or the
           empty sentence. */}
+      {/* 5812bw: „Chat einstellen" — the settings page „Chat" in the chat's
+          area like the media page; back closes it, back in the chat. */}
+      {showChatSettings && (
+        <div className="absolute inset-0 z-30 bg-background text-fg flex flex-col" data-chat-settings-page="">
+          <MenschenSettingsTab
+            page="chat"
+            t={t}
+            onBack={() => setShowChatSettings(false)}
+            onOpenProfile={() => { setShowChatSettings(false); onOpenProfile(); }}
+            onOpenQRCode={() => { setShowChatSettings(false); onOpenQRCode(); }}
+            onOpenSettings={() => { setShowChatSettings(false); onOpenSettings(); }}
+            onOpenHelp={onOpenHelp ? () => { setShowChatSettings(false); onOpenHelp(); } : undefined}
+          />
+        </div>
+      )}
       {showMediaGallery && (
         <div className="absolute inset-0 z-30 bg-background text-fg flex flex-col" data-media-page="">
           <AppHeader

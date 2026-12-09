@@ -2299,7 +2299,8 @@
     "marked": {
       "aria": "Markiert",
       "empty": "Noch nichts markiert."
-    }
+    },
+    "settingsGear": "Chat einstellen"
   },
   "people": {
     "addContact": "Kontakt hinzufügen",
@@ -4250,7 +4251,12 @@
       "newTabName": "Name des Reiters",
       "newTabSave": "Reiter speichern",
       "deleteTab": "Reiter „{{name}}“ löschen",
-      "sortOf": "Sortierung von „{{name}}“"
+      "sortOf": "Sortierung von „{{name}}“",
+      "pageList": "Liste",
+      "pageChat": "Chat",
+      "pageContacts": "Kontakte",
+      "pageVisibility": "Profil-Sichtbarkeit",
+      "pageCalls": "Anrufe"
     },
     "appPage": {
       "groupGeneral": "Allgemein",
