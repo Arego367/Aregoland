@@ -20,8 +20,10 @@ import ReportSheet from "@/app/components/ReportSheet";
 import { loadHistory } from "@/app/lib/chats";
 import { deriveRoomId } from "@/app/auth/share";
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "@/i18n/react";
-import { SCREEN_EDGE } from "@/app/components/AppHeader";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
+import { PageBar, PageBarRow, PageDeleteQuestion } from "@/app/components/PageBar";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { getInitials } from "@/app/lib/initials";
 import Button from "@/app/components/Button";
@@ -56,6 +58,13 @@ interface ContactDetailModalProps {
   onStartCall?: (contact: Contact, type: 'audio' | 'video') => void;
   onRemoveContact?: (contactId: string) => void;
   onBlockContact?: (contactId: string) => void;
+  /** 5812bq: the page stands as a column of Menschen's frame (0.1.120) — no portal over the screen. */
+  inFrame?: boolean;
+  /** The one app header's account menu (0.1.1) — the contact is a page of its own (5812bq, 0.1.124). */
+  onOpenProfile?: () => void;
+  onOpenQRCode?: () => void;
+  onOpenSettings?: () => void;
+  onOpenHelp?: () => void;
 }
 
 /**
@@ -75,13 +84,14 @@ function childLabel(child: Pick<CachedLinkedChild, 'childId' | 'displayName' | '
   return own || alId || i18n.t('menschen.unknownLabel');
 }
 
-export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, onStartChat, onStartCall, onRemoveContact, onBlockContact }: ContactDetailModalProps) {
+export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, onStartChat, onStartCall, onRemoveContact, onBlockContact, inFrame, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: ContactDetailModalProps) {
   const { t } = useTranslation();
   // 3375bi — the report window for this contact (0.1.104).
   const [reportOpen, setReportOpen] = useState(false);
   const [showListSelector, setShowListSelector] = useState(false);
   const [comingSoon, setComingSoon] = useState<string | null>(null);
-  const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
+  // 5812bq: „Löschen" asks in the page's bar (PageDeleteQuestion, 0.1.124).
+  const [asking, setAsking] = useState(false);
   const [idCopied, setIdCopied] = useState(false);
   // 442/1187f: erzwingt ein Neu-Rendern (und damit Neu-Lesen des Kontakt-
   // Schnappschusses), sobald die AL-ID des Kontakts eingetroffen ist.
@@ -137,10 +147,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     setSharingToId(null);
     setShareDoneTo(null);
     setShareFailed(false);
+    setAsking(false);
     if (!contact) {
       setShowListSelector(false);
       setComingSoon(null);
-      setShowRemoveConfirm(false);
       setIdCopied(false);
       setSharedProfile(null);
       setManagedChildren([]);
@@ -415,525 +425,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     }
   };
 
-  return (
-    <CenteredDialog
-      open={!!contact}
-      onClose={onClose}
-      size="sm"
-      radius="3xl"
-      padding="none"
-      className="overflow-hidden flex flex-col"
-    >
-      <DialogTitle className="sr-only">
-        {isGroup ? t('contactDetail.groupDetails') : t('contactDetail.contactDetails')}
-      </DialogTitle>
-      <DialogDescription className="sr-only">
-            {t('contactDetail.detailsFor', { name: sharedName })}
-          </DialogDescription>
-          
-          {/* 479: Header + Avatar bilden einen festen, nicht scrollenden Kopf
-              (shrink-0). Der Avatar überlappt den Verlaufs-Header nach oben; der
-              scrollende Bereich beginnt erst darunter und wird an seiner Oberkante
-              abgeschnitten — so läuft gescrollter Inhalt nicht mehr in den Header. */}
-          <div className="shrink-0">
-            {/* Header */}
-            <div className={`relative h-32 ${isGroup ? 'bg-icon-indigo-solid text-white' : 'bg-icon-blue-solid text-white'}`}>
-              {/* Kopf ist eine voll-deckende Palette-Kachel: die Aufschrift darauf
-                  bleibt weiss (0.1.2). `text-fg` wäre im Hell-Theme dunkel und
-                  säße dann auf einem satten Blau/Indigo. */}
-              <button
-                onClick={onClose}
-                className="absolute top-4 end-4 min-h-[44px] min-w-[44px] flex items-center justify-center bg-white/20 hover:bg-white/30 rounded-full text-white backdrop-blur-md transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                aria-label={t('common.close')}
-              >
-                <X size={20} aria-hidden="true" />
-              </button>
-
-              {isGroup && (
-                <div className="absolute top-4 start-4 flex gap-2">
-                   <Badge icon={Users}>{t('contactDetail.group')}</Badge>
-                </div>
-              )}
-            </div>
-
-            {/* Avatar — überlappt den Header nach oben (-mt-12), bleibt fest. */}
-            {/* Without a picture the initials circle of the Menschen row and the chat
-                header — an empty src would show the „could not be loaded" placeholder. */}
-            <div className={`w-24 h-24 rounded-full border-4 border-line overflow-hidden shadow-xl mx-auto -mt-12 relative group ${sharedAvatar ? 'bg-surface' : 'bg-icon-blue-solid text-white flex items-center justify-center'}`}>
-              {sharedAvatar ? (
-                <ImageWithFallback src={sharedAvatar} alt={sharedName} className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-2xl font-bold select-none" aria-hidden="true">{getInitials(sharedName)}</span>
-              )}
-              {isGroup && (
-                <div className="absolute inset-0 flex items-center justify-center bg-fg/20 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
-                  <span className="text-xs font-medium">{t('contactDetail.change')}</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className={`${SCREEN_EDGE} pb-8 pt-4 flex-1 overflow-y-auto no-scrollbar`}>
-
-            {/* Name & Role */}
-            <div className="flex flex-col items-center mb-6 w-full">
-              {isGroup ? (
-                <TextField
-                  value={contact.name}
-                  onChange={(v) => onUpdateContact({...contact, name: v})}
-                  ariaLabel={t('contactDetail.groupName')}
-                  placeholder={t('contactDetail.groupName')}
-                  className="w-full mb-1"
-                />
-              ) : (
-                /* 63c: „Was [Name] teilt" — read-only aus dem vom-Kontakt-geteilten Speicher. */
-                <section
-                  aria-label={t('contactDetail.sharedSectionLabel')}
-                  className="w-full rounded-2xl bg-surface border border-line px-4 py-3 mb-2 flex flex-col items-center text-center"
-                >
-                  <Badge icon={User} className="mb-2">{t('contactDetail.fromContact')}</Badge>
-                  <h2 className="text-2xl font-bold text-fg break-words w-full">{sharedName}</h2>
-                  {sharedStatus ? (
-                    <p className="text-sm text-fg-muted mt-1 break-words w-full">{sharedStatus}</p>
-                  ) : (
-                    <p className="text-sm text-fg-muted italic mt-1">{t('contactDetail.noStatusShared')}</p>
-                  )}
-                  {/* 1827: his absence — a line under the status, before and during. */}
-                  {contactAbsence && (
-                    <div className="flex items-start gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg text-start mt-2">
-                      <CalendarOff size={16} className="shrink-0 mt-0.5 text-fg-muted" aria-hidden="true" />
-                      <div className="flex-1 min-w-0">
-                        {t('absence.profileLine', {
-                          a: formatAbsenceDay(contactAbsence.absence.from, i18n.language),
-                          b: formatAbsenceDay(contactAbsence.absence.until, i18n.language),
-                        })}
-                        {contactAbsence.absence.text && <> <i className="text-fg-muted">„{contactAbsence.absence.text}“</i></>}
-                      </div>
-                    </div>
-                  )}
-                  {/* Support #74: geteilter Geburtstag / Alter (Spielerei). */}
-                  {sharedProfile?.birthday && <BirthdayAge birthday={sharedProfile.birthday} />}
-                </section>
-              )}
-              <div className="flex items-center gap-2 text-fg-muted text-sm flex-wrap justify-center mt-2">
-                {(contact.categories || []).map(catId => {
-                  // 2822: Standard-Kategorien ohne eigenen Reiter über i18n, nicht als rohe ID.
-                  const label = categoryTabs.find(t => t.id === catId)?.label
-                    ?? t(`menschen.categories.${catId}`, { defaultValue: catId });
-                  return <Badge key={catId} tone="accent">{label}</Badge>;
-                })}
-              </div>
-            </div>
-
-            {/* 377: Aregoland-ID — die AL-ID des Kontakts, nicht seine Geräte-ID. Nur
-                bei Einzel-Kontakten und nur wenn die AL-ID lokal vorliegt. */}
-            {!isGroup && contactAlId && (
-              <div className="w-full bg-accent-soft border border-accent/30 rounded-xl p-3 mb-6 flex flex-col items-center text-center">
-                <span className="text-accent text-[10px] font-bold uppercase tracking-wider mb-1">
-                  {t('contactDetail.aregolandId')}
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-mono font-semibold tracking-wider text-fg break-all">{contactAlId}</span>
-                  <Button
-                    variant="ghost"
-                    onClick={handleCopyId}
-                    className="w-11 h-11 rounded-lg px-0 text-accent hover:bg-accent-soft"
-                    title={t('profile.copyId')}
-                    aria-label={t('profile.copyId')}
-                  >
-                    {idCopied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {/* 1843r: Nur das gekoppelte Gerät ist erreichbar (0.1.13 — Zustand im
-                Hintergrund, bleibt bis zur Auflösung). Der Bereich steht vorher
-                schon da — auch bei Gruppen, leer nimmt er keinen Platz (0.1.64);
-                gefüllt wird er, sobald die Prüfung „mehrdeutig" sagt. */}
-            <LiveRegion tone="polite" className="w-full mb-6">
-              {!isGroup && keyAmbiguous && (
-                <StatusCard
-                  tone="warning"
-                  icon={<Unlink size={18} />}
-                  title={t('contactDetail.keyAmbiguousTitle', { name: sharedName })}
-                  description={t('contactDetail.keyAmbiguousDesc', { name: sharedName })}
-                />
-              )}
-            </LiveRegion>
-
-            {/* 454cn: Sicherheits-Check (Sicherheitsnummer) entfernt — die
-                Schlüssel-Echtheit ist durch die ID-Bindung (454r/454af/454ax:
-                Arego-ID = Fingerabdruck des Schlüssels) ohnehin garantiert, ein
-                manueller Abgleich bringt keinen sichtbaren Zusatz-Schutz mehr
-                (Aras 454cm). Since 4.46 the code behind it (safety-number.ts,
-                contact-verification.ts) is gone too, not only the UI. */}
-
-            {/* Actions */}
-            <div className="flex flex-col items-center mb-8 gap-3">
-              <div className="flex justify-center gap-6">
-                <button
-                  onClick={() => { if (onStartChat) { onStartChat(contact); onClose(); } }}
-                  className="flex flex-col items-center gap-2 group"
-                  title={t('contactDetail.message')}
-                >
-                  {/* Glyph auf voll-deckender Fläche trägt deren Aufschrift-Farbe
-                      (0.1.2): Palette-Kachel = weiss, Akzent = `accent-fg`. */}
-                  <div className={`w-12 h-12 ${isGroup ? 'bg-icon-indigo-solid text-white shadow-icon-indigo/30' : 'bg-accent text-accent-fg shadow-accent/30'} rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
-                    <MessageCircle size={24} aria-hidden="true" />
-                  </div>
-                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.message')}</span>
-                </button>
-
-                <button
-                  onClick={() => { if (onStartCall) { onStartCall(contact, 'audio'); onClose(); } else showComingSoon(t('contactDetail.audio')); }}
-                  className="flex flex-col items-center gap-2 group" title={t('contactDetail.audio')}
-                >
-                  <div className="w-12 h-12 bg-accent text-accent-fg rounded-full flex items-center justify-center shadow-lg shadow-accent/30 group-hover:scale-110 transition-transform">
-                    <Phone size={24} aria-hidden="true" />
-                  </div>
-                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.audio')}</span>
-                </button>
-
-                <button
-                  onClick={() => { if (onStartCall) { onStartCall(contact, 'video'); onClose(); } else showComingSoon(t('contactDetail.video')); }}
-                  className="flex flex-col items-center gap-2 group" title={t('contactDetail.video')}
-                >
-                  <div className="w-12 h-12 bg-icon-violet-solid text-white rounded-full flex items-center justify-center shadow-lg shadow-icon-violet/30 group-hover:scale-110 transition-transform">
-                    <Video size={24} aria-hidden="true" />
-                  </div>
-                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.video')}</span>
-                </button>
-
-              </div>
-
-              {comingSoon && (
-                <div className="text-xs text-fg-muted bg-surface border border-line rounded-full px-3 py-1.5 animate-in fade-in duration-200">
-                  {t('common.comingSoon', { feature: comingSoon })}
-                </div>
-              )}
-            </div>
-            
-            {/* Conditional Content */}
-            <div className="space-y-4 pt-4 border-t border-line">
-              {isGroup && (
-                <h3 className="text-sm font-bold text-fg-muted uppercase tracking-wider mb-2">
-                  {t('contactDetail.groupInfo')}
-                </h3>
-              )}
-
-              {isGroup ? (
-                /* GROUP VIEW */
-                <div className="space-y-3">
-                   {/* Die Zeilen-Überschrift ist die sichtbare Beschriftung des
-                       Feldes — darum trägt das Feld `ariaLabel` statt `label`
-                       (0.1.37), sonst stünde der Name zweimal da. */}
-                   <div className="bg-surface p-3 rounded-xl border border-line">
-                     <div className="flex items-center gap-3 mb-2">
-                       <Crown size={18} className="text-warning shrink-0" aria-hidden="true" />
-                       <span className="text-sm font-medium text-fg-muted">{t('contactDetail.creator')}</span>
-                     </div>
-                     <TextField
-                       value={contact.groupCreator || t('contactDetail.you')}
-                       onChange={(v) => onUpdateContact({...contact, groupCreator: v})}
-                       ariaLabel={t('contactDetail.creator')}
-                       size="sm"
-                     />
-                   </div>
-
-                   <div className="bg-surface p-3 rounded-xl border border-line">
-                     <div className="flex items-center gap-3 mb-2">
-                       <Shield size={18} className="text-accent shrink-0" aria-hidden="true" />
-                       <span className="text-sm font-medium text-fg-muted">{t('contactDetail.admin')}</span>
-                     </div>
-                     <TextField
-                       value={contact.groupAdmin || t('contactDetail.you')}
-                       onChange={(v) => onUpdateContact({...contact, groupAdmin: v})}
-                       ariaLabel={t('contactDetail.admin')}
-                       size="sm"
-                     />
-                   </div>
-
-                   {/* 2943 (H LOW): the "managers" field (comma-split free text)
-                       is gone. Nothing ever stored `groupManagers` — both callers
-                       of `onUpdateContact` keep group edits in React state only
-                       (App.tsx / ChatScreen.tsx persist notes for non-groups), so
-                       there is no legacy data to show, and the split(", ") turned
-                       every edit into a broken list. */}
-
-                   {/* 1021t: Pro-Gruppe Anruf-Knöpfe in Listen-Ansichten verbergen. */}
-                   <div className="flex items-start gap-3 bg-surface p-3 rounded-xl border border-line">
-                     <div className="flex-1 min-w-0">
-                       <p className="text-sm font-semibold text-fg">{t('contactDetail.groupHideCalls')}</p>
-                       <p className="text-[11px] text-fg-muted mt-0.5">{t('contactDetail.groupHideCallsDesc')}</p>
-                     </div>
-                     <Toggle
-                       tone="blue"
-                       checked={groupHideCalls}
-                       onChange={(next) => {
-                         setGroupSettings(contact.id, { hideCallButtons: next });
-                         setGroupHideCalls(next);
-                       }}
-                       aria-label={t('contactDetail.groupHideCalls')}
-                       title={t('contactDetail.groupHideCalls')}
-                     />
-                   </div>
-                </div>
-              ) : (
-                /* INDIVIDUAL VIEW — 63c: „Deine Notizen", rein lokal, editierbar, dezent
-                   pink getönt (Menschen-Modul-Farbe) zur klaren Abgrenzung vom read-only
-                   „vom Kontakt"-Bereich oben. */
-                <section
-                  aria-label={t('contactDetail.notesSectionLabel')}
-                  className="space-y-3 rounded-2xl bg-icon-pink-soft border border-icon-pink/30 p-4"
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <h3 className="flex items-center gap-1.5 text-sm font-bold text-icon-pink uppercase tracking-wider">
-                      <Pencil size={14} aria-hidden="true" />
-                      {t('contactDetail.yourNotes')}
-                    </h3>
-                    <Badge tone="pink" icon={Lock}>{t('contactDetail.onlyForYou')}</Badge>
-                  </div>
-
-                  {/* 63b: Spitzname, Kontaktdaten und Notiz — rein lokal, nur für
-                      den Betrachter. Die Zeilen-Symbole sind Schmuck; die
-                      Beschriftung trägt das Feld selbst (0.1.37). */}
-                  <div className="flex items-center gap-3">
-                    <User size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
-                    <TextField
-                      value={contact.nickname || ""}
-                      onChange={(v) => onUpdateContact({...contact, nickname: v})}
-                      label={t('contactDetail.nickname')}
-                      placeholder={t('contactDetail.addNickname')}
-                      size="sm"
-                      className="flex-1 min-w-0"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <Phone size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
-                    <TextField
-                      value={contact.phone || ""}
-                      onChange={(v) => onUpdateContact({...contact, phone: v})}
-                      label={t('contactDetail.phone')}
-                      placeholder={t('contactDetail.addPhone')}
-                      inputMode="tel"
-                      size="sm"
-                      className="flex-1 min-w-0"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <Mail size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
-                    <TextField
-                      value={contact.email || ""}
-                      onChange={(v) => onUpdateContact({...contact, email: v})}
-                      label={t('contactDetail.email')}
-                      placeholder={t('contactDetail.addEmail')}
-                      inputMode="email"
-                      size="sm"
-                      className="flex-1 min-w-0"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <MapPin size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
-                    <TextField
-                      value={contact.address || ""}
-                      onChange={(v) => onUpdateContact({...contact, address: v})}
-                      label={t('contactDetail.address')}
-                      placeholder={t('contactDetail.addAddress')}
-                      size="sm"
-                      className="flex-1 min-w-0"
-                    />
-                  </div>
-
-                  {/* Gespeichert bleibt „TT.MM.JJJJ"; das Feld spricht ISO
-                      (0.1.37), darum hier hin und zurück gedreht. */}
-                  <div className="flex items-center gap-3">
-                    <Calendar size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
-                    <TextField
-                      form="date"
-                      value={contact.birthday ? contact.birthday.split('.').reverse().join('-') : ""}
-                      onChange={(v) => {
-                        if (!v) {
-                          onUpdateContact({...contact, birthday: ""});
-                        } else {
-                          const [y, m, d] = v.split('-');
-                          onUpdateContact({...contact, birthday: `${d}.${m}.${y}`});
-                        }
-                      }}
-                      label={t('contactDetail.birthday')}
-                      size="sm"
-                      className="flex-1 min-w-0"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <Pencil size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
-                    <TextField
-                      form="multiline"
-                      rows={3}
-                      value={contact.note || ""}
-                      onChange={(v) => onUpdateContact({...contact, note: v})}
-                      label={t('contactDetail.note')}
-                      placeholder={t('contactDetail.addNote')}
-                      size="sm"
-                      className="flex-1 min-w-0"
-                    />
-                  </div>
-
-                  <p className="flex items-center gap-1.5 text-[11px] text-icon-pink px-1">
-                    <Lock size={12} className="shrink-0" aria-hidden="true" />
-                    {t('contactDetail.noteHint')}
-                  </p>
-                </section>
-              )}
-            </div>
-
-            {/* Zu Liste hinzufügen */}
-            <div className="mt-8">
-               {/* Werkzeug-Knopf mit Zustand (0.1.7): zu ist die leise Stufe, auf
-                   die weiche Akzent-Tönung — die volle Fläche gehört der einen
-                   Haupt-Aktion, nicht einem Auf/Zu-Schalter. */}
-               <Button
-                 variant={showListSelector ? "soft" : "secondary"}
-                 size="lg"
-                 block
-                 aria-expanded={showListSelector}
-                 onClick={() => setShowListSelector(!showListSelector)}
-               >
-                 <ListPlus size={20} aria-hidden="true" />
-                 {t('contactDetail.addToList')}
-               </Button>
-
-               {showListSelector && (
-                 <div className="mt-3 bg-surface border border-line rounded-xl overflow-hidden animate-slideUpAndFade">
-                   <div className="p-2 grid grid-cols-2 gap-2">
-                     {categoryTabs.map(tab => {
-                       const isSelected = (contact.categories || []).includes(tab.id);
-                       return (
-                         <button
-                           key={tab.id}
-                           onClick={() => handleToggleList(tab.id)}
-                           className={`flex items-center justify-between p-3 rounded-lg text-sm transition-all border ${
-                             isSelected
-                             ? "bg-accent-soft text-accent border-accent/50 shadow-sm shadow-accent/30"
-                             : "bg-surface hover:bg-surface-2 border-transparent text-fg-muted"
-                           }`}
-                         >
-                           <span className="font-medium">{tab.label}</span>
-                           {isSelected && <Check size={16} aria-hidden="true" />}
-                         </button>
-                       );
-                     })}
-                   </div>
-                 </div>
-               )}
-            </div>
-
-            {/* 81: „Beim Kind einfügen" — nur sichtbar, wenn der Nutzer ein
-                Kinderkonto verwaltet. Setzt den Kontakt direkt als freigegeben
-                beim Kind ein (Verwalter-Freigabe, ohne Umweg über die Inbox). */}
-            {canInsertAtChild && (
-              <div className="mt-6">
-                <Button
-                  onClick={() => { setInsertFailed(false); setInsertDoneChild(null); setInsertOpen(true); }}
-                  block
-                  className="text-icon-teal bg-icon-teal-soft hover:bg-icon-teal-soft border border-icon-teal/30 focus-visible:ring-icon-teal"
-                  aria-label={t('contactDetail.insertAtChild')}
-                >
-                  <Baby size={18} aria-hidden="true" />
-                  <span>{t('contactDetail.insertAtChild')}</span>
-                </Button>
-                <p className="text-[11px] text-fg-muted mt-1.5 px-1">{t('contactDetail.insertAtChildHint')}</p>
-              </div>
-            )}
-
-            {/* 454i: Bestehende Anruf-Freigaben dieses Kontakts pro Kind, sichtbar
-                zurücknehmbar. Der Widerruf stoppt die 7-Tage-Erneuerung des
-                Erlaubnis-Scheins (FamilyTab); der vorhandene Schein wird dann nicht
-                mehr aufgefrischt und läuft aus. Nur sichtbar, wenn Freigaben
-                bestehen (also nur auf dem Verwalter-Gerät). */}
-            {revocableChildren.length > 0 && (
-              <div className="mt-6">
-                <p className="text-xs font-medium text-fg-muted px-1 mb-1.5">
-                  {t('contactDetail.revokeAtChildSection')}
-                </p>
-                <div className="rounded-xl bg-surface-2 border border-line divide-y divide-line overflow-hidden">
-                  {revocableChildren.map((rc) => (
-                    <ActionRow
-                      key={rc.childId}
-                      icon={<Baby size={16} aria-hidden="true" />}
-                      iconTone="accent"
-                      title={rc.name}
-                      subtitle={t('contactDetail.revokeAtChildAllowed', { contact: sharedName })}
-                      actionLabel={t('contactDetail.revokeAtChildActionShort')}
-                      actionAriaLabel={t('contactDetail.revokeAtChildActionFor', { child: rc.name })}
-                      actionVariant="danger"
-                      onAction={() => setRevokeTarget({ childId: rc.childId, name: rc.name })}
-                    />
-                  ))}
-                </div>
-                <p className="text-[11px] text-fg-muted mt-1.5 px-1">{t('contactDetail.revokeAtChildHint')}</p>
-              </div>
-            )}
-
-            {/* 343b: „Teilen" — die Kontaktkarte dieses Kontakts einem anderen
-                eigenen Kontakt empfehlen. Der Empfänger entscheidet selbst, ob er
-                daraus eine Anfrage startet. */}
-            {canShareContact && (
-              <div className="mt-6">
-                <Button
-                  onClick={() => { setShareFailed(false); setShareDoneTo(null); setShareOpen(true); }}
-                  block
-                  className="text-icon-cyan bg-icon-cyan-soft hover:bg-icon-cyan-soft border border-icon-cyan/30 focus-visible:ring-icon-cyan"
-                  aria-label={t('contactDetail.shareContact')}
-                >
-                  <Share2 size={18} aria-hidden="true" />
-                  <span>{t('contactDetail.shareContact')}</span>
-                </Button>
-                <p className="text-[11px] text-fg-muted mt-1.5 px-1">{t('contactDetail.shareContactHint')}</p>
-              </div>
-            )}
-
-            {/* Kontakt entfernen + Blockieren — nur für echte P2P-Kontakte */}
-            {isDeviceId(contact.id) && (
-              <div className="mt-6 space-y-2">
-                <Button
-                  onClick={() => setShowRemoveConfirm(true)}
-                  block
-                  className="text-danger bg-danger-soft hover:bg-danger-soft border border-danger/30 focus-visible:ring-danger"
-                >
-                  <Trash2 size={18} aria-hidden="true" />
-                  <span>{t('people.removeContact')}</span>
-                </Button>
-                {!isBlocked(contact.id) && (
-                  <Button
-                    onClick={() => {
-                      blockContact(contact.id);
-                      onBlockContact?.(contact.id);
-                      onClose();
-                    }}
-                    block
-                    className="text-warning bg-warning-soft hover:bg-warning-soft border border-warning/30 focus-visible:ring-warning"
-                  >
-                    <Ban size={18} aria-hidden="true" />
-                    <span>{t('people.blockContact')}</span>
-                  </Button>
-                )}
-                {/* 3375bi — „<Vorname> melden" under „Blockieren" (0.1.104). */}
-                <Button
-                  variant="soft"
-                  tone="danger"
-                  block
-                  onClick={() => setReportOpen(true)}
-                >
-                  <Flag size={18} aria-hidden="true" />
-                  <span>{t('people.reportContact', { name: sharedName.split(' ')[0] })}</span>
-                </Button>
-              </div>
-            )}
+  const overlays = (
+    <>
             {reportOpen && (
               <ReportSheet
                 open
@@ -950,8 +443,6 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 onBlocked={() => { onBlockContact?.(contact.id); onClose(); }}
               />
             )}
-          </div>
-
       {/* 454i: Anruf-Freigabe-Widerruf bestätigen — zweistufig (0.1.8, 3276). */}
       <ConfirmDialog
         open={!!revokeTarget}
@@ -965,25 +456,6 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         finalDescription={t('contactDetail.revokeAtChildConfirmFinal', { contact: sharedName, child: revokeTarget?.name ?? '' })}
         onConfirm={() => { if (revokeTarget) handleRevokeAtChild(revokeTarget.childId); }}
       />
-
-      {/* Kontakt entfernen — zweistufig (0.1.8, 3276). */}
-      <ConfirmDialog
-        open={showRemoveConfirm}
-        onOpenChange={setShowRemoveConfirm}
-        layer="stacked"
-        title={t('people.removeConfirmTitle', { name: sharedName })}
-        description={t('people.removeConfirmDesc')}
-        confirmLabel={t('common.delete')}
-        cancelLabel={t('common.cancel')}
-        variant="delete"
-        finalDescription={t('people.removeConfirmFinal', { name: sharedName })}
-        onConfirm={() => {
-          onRemoveContact?.(contact.id);
-          setShowRemoveConfirm(false);
-          onClose();
-        }}
-      />
-
       {/* 81: „Beim Kind einfügen" — Kind-Auswahl + Erfolgs-/Fehler-Zustand. */}
       <CenteredAlertDialog open={insertOpen} onOpenChange={(o) => { setInsertOpen(o); if (!o) { setInsertDoneChild(null); setInsertFailed(false); } }} layer="stacked">
         {insertDoneChild ? (
@@ -1151,6 +623,638 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
           </div>
         )}
       </CenteredAlertDialog>
+    </>
+  );
+
+  if (isGroup) return (
+    <CenteredDialog
+      open={!!contact}
+      onClose={onClose}
+      size="sm"
+      radius="3xl"
+      padding="none"
+      className="overflow-hidden flex flex-col"
+    >
+      <DialogTitle className="sr-only">
+        {isGroup ? t('contactDetail.groupDetails') : t('contactDetail.contactDetails')}
+      </DialogTitle>
+      <DialogDescription className="sr-only">
+            {t('contactDetail.detailsFor', { name: sharedName })}
+          </DialogDescription>
+          
+          {/* 479: Header + Avatar bilden einen festen, nicht scrollenden Kopf
+              (shrink-0). Der Avatar überlappt den Verlaufs-Header nach oben; der
+              scrollende Bereich beginnt erst darunter und wird an seiner Oberkante
+              abgeschnitten — so läuft gescrollter Inhalt nicht mehr in den Header. */}
+          <div className="shrink-0">
+            {/* Header */}
+            <div className={`relative h-32 ${isGroup ? 'bg-icon-indigo-solid text-white' : 'bg-icon-blue-solid text-white'}`}>
+              {/* Kopf ist eine voll-deckende Palette-Kachel: die Aufschrift darauf
+                  bleibt weiss (0.1.2). `text-fg` wäre im Hell-Theme dunkel und
+                  säße dann auf einem satten Blau/Indigo. */}
+              <button
+                onClick={onClose}
+                className="absolute top-4 end-4 min-h-[44px] min-w-[44px] flex items-center justify-center bg-white/20 hover:bg-white/30 rounded-full text-white backdrop-blur-md transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                aria-label={t('common.close')}
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+
+              {isGroup && (
+                <div className="absolute top-4 start-4 flex gap-2">
+                   <Badge icon={Users}>{t('contactDetail.group')}</Badge>
+                </div>
+              )}
+            </div>
+
+            {/* Avatar — überlappt den Header nach oben (-mt-12), bleibt fest. */}
+            {/* Without a picture the initials circle of the Menschen row and the chat
+                header — an empty src would show the „could not be loaded" placeholder. */}
+            <div className={`w-24 h-24 rounded-full border-4 border-line overflow-hidden shadow-xl mx-auto -mt-12 relative group ${sharedAvatar ? 'bg-surface' : 'bg-icon-blue-solid text-white flex items-center justify-center'}`}>
+              {sharedAvatar ? (
+                <ImageWithFallback src={sharedAvatar} alt={sharedName} className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-2xl font-bold select-none" aria-hidden="true">{getInitials(sharedName)}</span>
+              )}
+              {isGroup && (
+                <div className="absolute inset-0 flex items-center justify-center bg-fg/20 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
+                  <span className="text-xs font-medium">{t('contactDetail.change')}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className={`${SCREEN_EDGE} pb-8 pt-4 flex-1 overflow-y-auto no-scrollbar`}>
+
+            {/* Name & Role */}
+            <div className="flex flex-col items-center mb-6 w-full">
+                <TextField
+                  value={contact.name}
+                  onChange={(v) => onUpdateContact({...contact, name: v})}
+                  ariaLabel={t('contactDetail.groupName')}
+                  placeholder={t('contactDetail.groupName')}
+                  className="w-full mb-1"
+                />
+              <div className="flex items-center gap-2 text-fg-muted text-sm flex-wrap justify-center mt-2">
+                {(contact.categories || []).map(catId => {
+                  // 2822: Standard-Kategorien ohne eigenen Reiter über i18n, nicht als rohe ID.
+                  const label = categoryTabs.find(t => t.id === catId)?.label
+                    ?? t(`menschen.categories.${catId}`, { defaultValue: catId });
+                  return <Badge key={catId} tone="accent">{label}</Badge>;
+                })}
+              </div>
+            </div>
+
+
+            {/* 454cn: Sicherheits-Check (Sicherheitsnummer) entfernt — die
+                Schlüssel-Echtheit ist durch die ID-Bindung (454r/454af/454ax:
+                Arego-ID = Fingerabdruck des Schlüssels) ohnehin garantiert, ein
+                manueller Abgleich bringt keinen sichtbaren Zusatz-Schutz mehr
+                (Aras 454cm). Since 4.46 the code behind it (safety-number.ts,
+                contact-verification.ts) is gone too, not only the UI. */}
+
+            {/* Actions */}
+            <div className="flex flex-col items-center mb-8 gap-3">
+              <div className="flex justify-center gap-6">
+                <button
+                  onClick={() => { if (onStartChat) { onStartChat(contact); onClose(); } }}
+                  className="flex flex-col items-center gap-2 group"
+                  title={t('contactDetail.message')}
+                >
+                  {/* Glyph auf voll-deckender Fläche trägt deren Aufschrift-Farbe
+                      (0.1.2): Palette-Kachel = weiss, Akzent = `accent-fg`. */}
+                  <div className={`w-12 h-12 ${isGroup ? 'bg-icon-indigo-solid text-white shadow-icon-indigo/30' : 'bg-accent text-accent-fg shadow-accent/30'} rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
+                    <MessageCircle size={24} aria-hidden="true" />
+                  </div>
+                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.message')}</span>
+                </button>
+
+                <button
+                  onClick={() => { if (onStartCall) { onStartCall(contact, 'audio'); onClose(); } else showComingSoon(t('contactDetail.audio')); }}
+                  className="flex flex-col items-center gap-2 group" title={t('contactDetail.audio')}
+                >
+                  <div className="w-12 h-12 bg-accent text-accent-fg rounded-full flex items-center justify-center shadow-lg shadow-accent/30 group-hover:scale-110 transition-transform">
+                    <Phone size={24} aria-hidden="true" />
+                  </div>
+                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.audio')}</span>
+                </button>
+
+                <button
+                  onClick={() => { if (onStartCall) { onStartCall(contact, 'video'); onClose(); } else showComingSoon(t('contactDetail.video')); }}
+                  className="flex flex-col items-center gap-2 group" title={t('contactDetail.video')}
+                >
+                  <div className="w-12 h-12 bg-icon-violet-solid text-white rounded-full flex items-center justify-center shadow-lg shadow-icon-violet/30 group-hover:scale-110 transition-transform">
+                    <Video size={24} aria-hidden="true" />
+                  </div>
+                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.video')}</span>
+                </button>
+
+              </div>
+
+              {comingSoon && (
+                <div className="text-xs text-fg-muted bg-surface border border-line rounded-full px-3 py-1.5 animate-in fade-in duration-200">
+                  {t('common.comingSoon', { feature: comingSoon })}
+                </div>
+              )}
+            </div>
+            
+            {/* Conditional Content */}
+            <div className="space-y-4 pt-4 border-t border-line">
+              {isGroup && (
+                <h3 className="text-sm font-bold text-fg-muted uppercase tracking-wider mb-2">
+                  {t('contactDetail.groupInfo')}
+                </h3>
+              )}
+
+                <div className="space-y-3">
+                   {/* Die Zeilen-Überschrift ist die sichtbare Beschriftung des
+                       Feldes — darum trägt das Feld `ariaLabel` statt `label`
+                       (0.1.37), sonst stünde der Name zweimal da. */}
+                   <div className="bg-surface p-3 rounded-xl border border-line">
+                     <div className="flex items-center gap-3 mb-2">
+                       <Crown size={18} className="text-warning shrink-0" aria-hidden="true" />
+                       <span className="text-sm font-medium text-fg-muted">{t('contactDetail.creator')}</span>
+                     </div>
+                     <TextField
+                       value={contact.groupCreator || t('contactDetail.you')}
+                       onChange={(v) => onUpdateContact({...contact, groupCreator: v})}
+                       ariaLabel={t('contactDetail.creator')}
+                       size="sm"
+                     />
+                   </div>
+
+                   <div className="bg-surface p-3 rounded-xl border border-line">
+                     <div className="flex items-center gap-3 mb-2">
+                       <Shield size={18} className="text-accent shrink-0" aria-hidden="true" />
+                       <span className="text-sm font-medium text-fg-muted">{t('contactDetail.admin')}</span>
+                     </div>
+                     <TextField
+                       value={contact.groupAdmin || t('contactDetail.you')}
+                       onChange={(v) => onUpdateContact({...contact, groupAdmin: v})}
+                       ariaLabel={t('contactDetail.admin')}
+                       size="sm"
+                     />
+                   </div>
+
+                   {/* 2943 (H LOW): the "managers" field (comma-split free text)
+                       is gone. Nothing ever stored `groupManagers` — both callers
+                       of `onUpdateContact` keep group edits in React state only
+                       (App.tsx / ChatScreen.tsx persist notes for non-groups), so
+                       there is no legacy data to show, and the split(", ") turned
+                       every edit into a broken list. */}
+
+                   {/* 1021t: Pro-Gruppe Anruf-Knöpfe in Listen-Ansichten verbergen. */}
+                   <div className="flex items-start gap-3 bg-surface p-3 rounded-xl border border-line">
+                     <div className="flex-1 min-w-0">
+                       <p className="text-sm font-semibold text-fg">{t('contactDetail.groupHideCalls')}</p>
+                       <p className="text-[11px] text-fg-muted mt-0.5">{t('contactDetail.groupHideCallsDesc')}</p>
+                     </div>
+                     <Toggle
+                       tone="blue"
+                       checked={groupHideCalls}
+                       onChange={(next) => {
+                         setGroupSettings(contact.id, { hideCallButtons: next });
+                         setGroupHideCalls(next);
+                       }}
+                       aria-label={t('contactDetail.groupHideCalls')}
+                       title={t('contactDetail.groupHideCalls')}
+                     />
+                   </div>
+                </div>
+            </div>
+
+            {/* Zu Liste hinzufügen */}
+            <div className="mt-8">
+               {/* Werkzeug-Knopf mit Zustand (0.1.7): zu ist die leise Stufe, auf
+                   die weiche Akzent-Tönung — die volle Fläche gehört der einen
+                   Haupt-Aktion, nicht einem Auf/Zu-Schalter. */}
+               <Button
+                 variant={showListSelector ? "soft" : "secondary"}
+                 size="lg"
+                 block
+                 aria-expanded={showListSelector}
+                 onClick={() => setShowListSelector(!showListSelector)}
+               >
+                 <ListPlus size={20} aria-hidden="true" />
+                 {t('contactDetail.addToList')}
+               </Button>
+
+               {showListSelector && (
+                 <div className="mt-3 bg-surface border border-line rounded-xl overflow-hidden animate-slideUpAndFade">
+                   <div className="p-2 grid grid-cols-2 gap-2">
+                     {categoryTabs.map(tab => {
+                       const isSelected = (contact.categories || []).includes(tab.id);
+                       return (
+                         <button
+                           key={tab.id}
+                           onClick={() => handleToggleList(tab.id)}
+                           className={`flex items-center justify-between p-3 rounded-lg text-sm transition-all border ${
+                             isSelected
+                             ? "bg-accent-soft text-accent border-accent/50 shadow-sm shadow-accent/30"
+                             : "bg-surface hover:bg-surface-2 border-transparent text-fg-muted"
+                           }`}
+                         >
+                           <span className="font-medium">{tab.label}</span>
+                           {isSelected && <Check size={16} aria-hidden="true" />}
+                         </button>
+                       );
+                     })}
+                   </div>
+                 </div>
+               )}
+            </div>
+
+          </div>
     </CenteredDialog>
   );
+
+  // 5812bq (0.1.124 „The page pattern"): the contact is a page of its own —
+  // the one app header (back, the contact's name, the account menu), the
+  // content in cards with a heading over each, and Löschen · Blockieren ·
+  // Melden fixed in the bar at the bottom. Löschen asks in that bar, no
+  // window opens over the page. In Menschen's column frame (0.1.120) the page
+  // stands as a column; elsewhere it lies over the screen.
+  const canAct = isDeviceId(contact.id);
+  const blocked = isBlocked(contact.id);
+  const bar = !canAct ? null : asking ? (
+    <PageDeleteQuestion
+      title={t('contactDetail.deleteTitle', { name: sharedName })}
+      finalDescription={t('contactDetail.deleteFinal')}
+      onCancel={() => setAsking(false)}
+      onConfirm={() => { setAsking(false); onRemoveContact?.(contact.id); onClose(); }}
+    >
+      <p className="text-sm text-fg-muted">{t('people.removeConfirmDesc')}</p>
+    </PageDeleteQuestion>
+  ) : (
+    <PageBar>
+      <PageBarRow>
+        {onRemoveContact && (
+          <Button variant="secondary" onClick={() => setAsking(true)} className="px-2 text-danger hover:bg-danger-soft">
+            <Trash2 size={16} aria-hidden="true" /> {t('common.delete')}
+          </Button>
+        )}
+        {!blocked && (
+          <Button
+            variant="secondary"
+            onClick={() => { blockContact(contact.id); onBlockContact?.(contact.id); onClose(); }}
+            className="px-2 text-warning hover:bg-warning-soft"
+          >
+            <Ban size={16} aria-hidden="true" /> {t('people.blockContact')}
+          </Button>
+        )}
+        <Button variant="secondary" onClick={() => setReportOpen(true)} className="px-2 text-danger hover:bg-danger-soft">
+          <Flag size={16} aria-hidden="true" /> {t('contactDetail.report')}
+        </Button>
+      </PageBarRow>
+    </PageBar>
+  );
+
+  const passOn = canInsertAtChild || revocableChildren.length > 0 || canShareContact;
+  const section = (title: React.ReactNode, children: React.ReactNode, extra?: string) => (
+    <section className="mb-6">
+      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{title}</h3>
+      <div className={`bg-surface rounded-2xl border border-line ${extra ?? "p-4"}`}>{children}</div>
+    </section>
+  );
+
+  const pageEl = (
+    <div
+      className={inFrame ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans" : "inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"}
+      data-contact-page=""
+    >
+      <AppHeader
+        title={sharedName}
+        onBack={onClose}
+        onOpenProfile={onOpenProfile ?? (() => {})}
+        onOpenQRCode={onOpenQRCode ?? (() => {})}
+        onOpenSettings={onOpenSettings ?? (() => {})}
+        onOpenHelp={onOpenHelp}
+      />
+      <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-lg mx-auto">
+          {section(t('contactDetail.cardContact'), (
+            <div className="flex flex-col items-center text-center gap-3">
+              {/* Without a picture the initials circle of the Menschen row and the chat
+                  header — an empty src would show the „could not be loaded" placeholder. */}
+              <div className={`w-24 h-24 rounded-full border-4 border-line overflow-hidden ${sharedAvatar ? 'bg-surface' : 'bg-icon-blue-solid text-white flex items-center justify-center'}`}>
+                {sharedAvatar ? (
+                  <ImageWithFallback src={sharedAvatar} alt={sharedName} className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-2xl font-bold select-none" aria-hidden="true">{getInitials(sharedName)}</span>
+                )}
+              </div>
+              {/* 63c: „Was [Name] teilt" — read-only aus dem vom-Kontakt-geteilten Speicher. */}
+              <div aria-label={t('contactDetail.sharedSectionLabel')} role="group" className="w-full flex flex-col items-center">
+                  <Badge icon={User} className="mb-2">{t('contactDetail.fromContact')}</Badge>
+                  <h2 className="text-2xl font-bold text-fg break-words w-full">{sharedName}</h2>
+                  {sharedStatus ? (
+                    <p className="text-sm text-fg-muted mt-1 break-words w-full">{sharedStatus}</p>
+                  ) : (
+                    <p className="text-sm text-fg-muted italic mt-1">{t('contactDetail.noStatusShared')}</p>
+                  )}
+                  {/* 1827: his absence — a line under the status, before and during. */}
+                  {contactAbsence && (
+                    <div className="flex items-start gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg text-start mt-2">
+                      <CalendarOff size={16} className="shrink-0 mt-0.5 text-fg-muted" aria-hidden="true" />
+                      <div className="flex-1 min-w-0">
+                        {t('absence.profileLine', {
+                          a: formatAbsenceDay(contactAbsence.absence.from, i18n.language),
+                          b: formatAbsenceDay(contactAbsence.absence.until, i18n.language),
+                        })}
+                        {contactAbsence.absence.text && <> <i className="text-fg-muted">„{contactAbsence.absence.text}“</i></>}
+                      </div>
+                    </div>
+                  )}
+                  {/* Support #74: geteilter Geburtstag / Alter (Spielerei). */}
+                  {sharedProfile?.birthday && <BirthdayAge birthday={sharedProfile.birthday} />}
+              </div>
+              <div className="flex items-center gap-2 text-fg-muted text-sm flex-wrap justify-center mt-2">
+                {(contact.categories || []).map(catId => {
+                  // 2822: Standard-Kategorien ohne eigenen Reiter über i18n, nicht als rohe ID.
+                  const label = categoryTabs.find(t => t.id === catId)?.label
+                    ?? t(`menschen.categories.${catId}`, { defaultValue: catId });
+                  return <Badge key={catId} tone="accent">{label}</Badge>;
+                })}
+              </div>
+              {/* 377: Aregoland-ID — die AL-ID des Kontakts, nicht seine Geräte-ID. */}
+              {contactAlId && (
+              <div className="w-full bg-accent-soft border border-accent/30 rounded-xl p-3 mb-6 flex flex-col items-center text-center">
+                <span className="text-accent text-[10px] font-bold uppercase tracking-wider mb-1">
+                  {t('contactDetail.aregolandId')}
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-mono font-semibold tracking-wider text-fg break-all">{contactAlId}</span>
+                  <Button
+                    variant="ghost"
+                    onClick={handleCopyId}
+                    className="w-11 h-11 rounded-lg px-0 text-accent hover:bg-accent-soft"
+                    title={t('profile.copyId')}
+                    aria-label={t('profile.copyId')}
+                  >
+                    {idCopied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                  </Button>
+                </div>
+              </div>
+              )}
+              {/* 1843r: nur das gekoppelte Gerät ist erreichbar (0.1.13). */}
+            <LiveRegion tone="polite" className="w-full mb-6">
+              {!isGroup && keyAmbiguous && (
+                <StatusCard
+                  tone="warning"
+                  icon={<Unlink size={18} />}
+                  title={t('contactDetail.keyAmbiguousTitle', { name: sharedName })}
+                  description={t('contactDetail.keyAmbiguousDesc', { name: sharedName })}
+                />
+              )}
+            </LiveRegion>
+            <div className="flex flex-col items-center mb-8 gap-3">
+              <div className="flex justify-center gap-6">
+                <button
+                  onClick={() => { if (onStartChat) { onStartChat(contact); onClose(); } }}
+                  className="flex flex-col items-center gap-2 group"
+                  title={t('contactDetail.message')}
+                >
+                  {/* Glyph auf voll-deckender Fläche trägt deren Aufschrift-Farbe
+                      (0.1.2): Palette-Kachel = weiss, Akzent = `accent-fg`. */}
+                  <div className={`w-12 h-12 ${isGroup ? 'bg-icon-indigo-solid text-white shadow-icon-indigo/30' : 'bg-accent text-accent-fg shadow-accent/30'} rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
+                    <MessageCircle size={24} aria-hidden="true" />
+                  </div>
+                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.message')}</span>
+                </button>
+
+                <button
+                  onClick={() => { if (onStartCall) { onStartCall(contact, 'audio'); onClose(); } else showComingSoon(t('contactDetail.audio')); }}
+                  className="flex flex-col items-center gap-2 group" title={t('contactDetail.audio')}
+                >
+                  <div className="w-12 h-12 bg-accent text-accent-fg rounded-full flex items-center justify-center shadow-lg shadow-accent/30 group-hover:scale-110 transition-transform">
+                    <Phone size={24} aria-hidden="true" />
+                  </div>
+                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.audio')}</span>
+                </button>
+
+                <button
+                  onClick={() => { if (onStartCall) { onStartCall(contact, 'video'); onClose(); } else showComingSoon(t('contactDetail.video')); }}
+                  className="flex flex-col items-center gap-2 group" title={t('contactDetail.video')}
+                >
+                  <div className="w-12 h-12 bg-icon-violet-solid text-white rounded-full flex items-center justify-center shadow-lg shadow-icon-violet/30 group-hover:scale-110 transition-transform">
+                    <Video size={24} aria-hidden="true" />
+                  </div>
+                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.video')}</span>
+                </button>
+
+              </div>
+
+              {comingSoon && (
+                <div className="text-xs text-fg-muted bg-surface border border-line rounded-full px-3 py-1.5 animate-in fade-in duration-200">
+                  {t('common.comingSoon', { feature: comingSoon })}
+                </div>
+              )}
+            </div>
+            </div>
+          ))}
+
+          {/* 63c/63b: „Deine Notizen" — rein lokal, nur für den Betrachter, in der
+              Karten-Form des Musters (5812bq; vorher ein rosa getöntes Feld). */}
+          <section className="mb-6" aria-label={t('contactDetail.notesSectionLabel')}>
+            <div className="flex items-center justify-between gap-2 px-2 mb-2">
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('contactDetail.yourNotes')}</h3>
+              <Badge tone="pink" icon={Lock}>{t('contactDetail.onlyForYou')}</Badge>
+            </div>
+            <div className="bg-surface rounded-2xl border border-line p-4 space-y-3">
+                  {/* 63b: Spitzname, Kontaktdaten und Notiz — rein lokal, nur für
+                      den Betrachter. Die Zeilen-Symbole sind Schmuck; die
+                      Beschriftung trägt das Feld selbst (0.1.37). */}
+                  <div className="flex items-center gap-3">
+                    <User size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                    <TextField
+                      value={contact.nickname || ""}
+                      onChange={(v) => onUpdateContact({...contact, nickname: v})}
+                      label={t('contactDetail.nickname')}
+                      placeholder={t('contactDetail.addNickname')}
+                      size="sm"
+                      className="flex-1 min-w-0"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <Phone size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                    <TextField
+                      value={contact.phone || ""}
+                      onChange={(v) => onUpdateContact({...contact, phone: v})}
+                      label={t('contactDetail.phone')}
+                      placeholder={t('contactDetail.addPhone')}
+                      inputMode="tel"
+                      size="sm"
+                      className="flex-1 min-w-0"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <Mail size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                    <TextField
+                      value={contact.email || ""}
+                      onChange={(v) => onUpdateContact({...contact, email: v})}
+                      label={t('contactDetail.email')}
+                      placeholder={t('contactDetail.addEmail')}
+                      inputMode="email"
+                      size="sm"
+                      className="flex-1 min-w-0"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <MapPin size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                    <TextField
+                      value={contact.address || ""}
+                      onChange={(v) => onUpdateContact({...contact, address: v})}
+                      label={t('contactDetail.address')}
+                      placeholder={t('contactDetail.addAddress')}
+                      size="sm"
+                      className="flex-1 min-w-0"
+                    />
+                  </div>
+
+                  {/* Gespeichert bleibt „TT.MM.JJJJ"; das Feld spricht ISO
+                      (0.1.37), darum hier hin und zurück gedreht. */}
+                  <div className="flex items-center gap-3">
+                    <Calendar size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                    <TextField
+                      form="date"
+                      value={contact.birthday ? contact.birthday.split('.').reverse().join('-') : ""}
+                      onChange={(v) => {
+                        if (!v) {
+                          onUpdateContact({...contact, birthday: ""});
+                        } else {
+                          const [y, m, d] = v.split('-');
+                          onUpdateContact({...contact, birthday: `${d}.${m}.${y}`});
+                        }
+                      }}
+                      label={t('contactDetail.birthday')}
+                      size="sm"
+                      className="flex-1 min-w-0"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <Pencil size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                    <TextField
+                      form="multiline"
+                      rows={3}
+                      value={contact.note || ""}
+                      onChange={(v) => onUpdateContact({...contact, note: v})}
+                      label={t('contactDetail.note')}
+                      placeholder={t('contactDetail.addNote')}
+                      size="sm"
+                      className="flex-1 min-w-0"
+                    />
+                  </div>
+
+                  <p className="flex items-center gap-1.5 text-[11px] text-icon-pink px-1">
+                    <Lock size={12} className="shrink-0" aria-hidden="true" />
+                    {t('contactDetail.noteHint')}
+                  </p>
+            </div>
+          </section>
+
+          {section(t('contactDetail.cardLists'), (
+            <div>
+               <Button
+                 variant={showListSelector ? "soft" : "secondary"}
+                 size="lg"
+                 block
+                 aria-expanded={showListSelector}
+                 onClick={() => setShowListSelector(!showListSelector)}
+               >
+                 <ListPlus size={20} aria-hidden="true" />
+                 {t('contactDetail.addToList')}
+               </Button>
+
+               {showListSelector && (
+                 <div className="mt-3 bg-surface border border-line rounded-xl overflow-hidden animate-slideUpAndFade">
+                   <div className="p-2 grid grid-cols-2 gap-2">
+                     {categoryTabs.map(tab => {
+                       const isSelected = (contact.categories || []).includes(tab.id);
+                       return (
+                         <button
+                           key={tab.id}
+                           onClick={() => handleToggleList(tab.id)}
+                           className={`flex items-center justify-between p-3 rounded-lg text-sm transition-all border ${
+                             isSelected
+                             ? "bg-accent-soft text-accent border-accent/50 shadow-sm shadow-accent/30"
+                             : "bg-surface hover:bg-surface-2 border-transparent text-fg-muted"
+                           }`}
+                         >
+                           <span className="font-medium">{tab.label}</span>
+                           {isSelected && <Check size={16} aria-hidden="true" />}
+                         </button>
+                       );
+                     })}
+                   </div>
+                 </div>
+               )}
+            </div>
+          ))}
+
+          {passOn && section(t('contactDetail.cardPassOn'), (
+            <div className="space-y-5">
+              {canInsertAtChild && (
+                <div>
+                <Button
+                  onClick={() => { setInsertFailed(false); setInsertDoneChild(null); setInsertOpen(true); }}
+                  block
+                  className="text-icon-teal bg-icon-teal-soft hover:bg-icon-teal-soft border border-icon-teal/30 focus-visible:ring-icon-teal"
+                  aria-label={t('contactDetail.insertAtChild')}
+                >
+                  <Baby size={18} aria-hidden="true" />
+                  <span>{t('contactDetail.insertAtChild')}</span>
+                </Button>
+                <p className="text-[11px] text-fg-muted mt-1.5 px-1">{t('contactDetail.insertAtChildHint')}</p>
+                </div>
+              )}
+            {revocableChildren.length > 0 && (
+              <div>
+                <p className="text-xs font-medium text-fg-muted px-1 mb-1.5">
+                  {t('contactDetail.revokeAtChildSection')}
+                </p>
+                <div className="rounded-xl bg-surface-2 border border-line divide-y divide-line overflow-hidden">
+                  {revocableChildren.map((rc) => (
+                    <ActionRow
+                      key={rc.childId}
+                      icon={<Baby size={16} aria-hidden="true" />}
+                      iconTone="accent"
+                      title={rc.name}
+                      subtitle={t('contactDetail.revokeAtChildAllowed', { contact: sharedName })}
+                      actionLabel={t('contactDetail.revokeAtChildActionShort')}
+                      actionAriaLabel={t('contactDetail.revokeAtChildActionFor', { child: rc.name })}
+                      actionVariant="danger"
+                      onAction={() => setRevokeTarget({ childId: rc.childId, name: rc.name })}
+                    />
+                  ))}
+                </div>
+                <p className="text-[11px] text-fg-muted mt-1.5 px-1">{t('contactDetail.revokeAtChildHint')}</p>
+              </div>
+            )}
+              {canShareContact && (
+                <div>
+                <Button
+                  onClick={() => { setShareFailed(false); setShareDoneTo(null); setShareOpen(true); }}
+                  block
+                  className="text-icon-cyan bg-icon-cyan-soft hover:bg-icon-cyan-soft border border-icon-cyan/30 focus-visible:ring-icon-cyan"
+                  aria-label={t('contactDetail.shareContact')}
+                >
+                  <Share2 size={18} aria-hidden="true" />
+                  <span>{t('contactDetail.shareContact')}</span>
+                </Button>
+                <p className="text-[11px] text-fg-muted mt-1.5 px-1">{t('contactDetail.shareContactHint')}</p>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+      {bar}
+      {overlays}
+    </div>
+  );
+  return inFrame ? pageEl : createPortal(pageEl, document.body);
 }

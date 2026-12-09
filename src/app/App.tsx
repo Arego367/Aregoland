@@ -5189,6 +5189,13 @@ export default function App() {
             void contactId;
             setContactDetail(null);
           }}
+          // 5812bq: a page of its own (0.1.124) — a column in Menschen's frame,
+          // over the screen elsewhere; the account menu leaves the page.
+          inFrame={contactInMenschen}
+          onOpenProfile={() => { setContactDetail(null); navigateTo("profile"); }}
+          onOpenQRCode={() => { setContactDetail(null); navigateTo("qrcode"); }}
+          onOpenSettings={() => { setContactDetail(null); navigateTo("settings"); }}
+          onOpenHelp={() => { setContactDetail(null); openHelp(); }}
         /></AfterPaint>
   ) : null;
 
@@ -5619,7 +5626,7 @@ export default function App() {
               levels={[
                 { id: "list", title: i18n.t("menschen.title"), node: menschenNode },
                 ...(chatInMenschen && chatScreenNode ? [{ id: "chat", key: activeChatData?.id, title: activeChatData?.name ?? "", node: chatScreenNode }] : []),
-                ...(contactInMenschen && contactDetailNode ? [{ id: "contact", key: contactDetail?.id, title: contactDetail?.name ?? "", node: contactDetailNode, headerless: true }] : []),
+                ...(contactInMenschen && contactDetailNode ? [{ id: "contact", key: contactDetail?.id, title: contactDetail?.name ?? "", node: contactDetailNode }] : []),
               ]}
             />
             {menschenReplace.dialog}

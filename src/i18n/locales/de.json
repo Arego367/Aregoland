@@ -2334,6 +2334,12 @@
     "qrOnlyHint": "Scanne den QR-Code der anderen Person. Dafür müsst ihr zusammen sein."
   },
   "contactDetail": {
+    "cardContact": "Kontakt",
+    "cardLists": "Listen",
+    "cardPassOn": "Weitergeben",
+    "report": "Melden",
+    "deleteTitle": "Kontakt „{{name}}“ löschen?",
+    "deleteFinal": "Dieser Kontakt ist danach weg.",
     "keyAmbiguousTitle": "Von {{name}} erreichst du gerade nur das eine Gerät, mit dem ihr euch gekoppelt habt.",
     "keyAmbiguousDesc": "Koppelt euch neu, dann erreichst du wieder alle Geräte von {{name}}.",
     "groupDetails": "Gruppen Details",
