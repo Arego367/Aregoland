@@ -203,6 +203,9 @@ class PeopleList(
     /** The contact detail over the same core (4.23, 4477t). */
     fun detail(): ContactDetail = ContactDetail(core, bans, pairing, reports, keep)
 
+    /** A 1:1 chat over the same core, read only (4.41, 4477ce). */
+    fun chat(): ChatView = ChatView(core) { me() }
+
     /** The answer to a contact request over the same core (4.28, 4477ar). */
     fun requestAnswer(): RequestAnswer = RequestAnswer(core, bans, pairing)
 

@@ -49,6 +49,10 @@ data class PeopleRow(
     val opensRequest: Boolean
         get() = !room && !bitte && mark == RowMark.REQUEST
 
+    /** The row's middle opens the person's 1:1 chat (4.41, the web's `handleMenschenOpenChat`, 4477ce). */
+    val opensChat: Boolean
+        get() = opensDetail
+
     /** Whether a tap on this row's avatar opens anything yet. */
     val opens: Boolean
         get() = opensDetail || opensRequest

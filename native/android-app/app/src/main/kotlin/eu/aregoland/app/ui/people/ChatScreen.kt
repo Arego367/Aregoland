@@ -1,0 +1,219 @@
+package eu.aregoland.app.ui.people
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import eu.aregoland.app.R
+import eu.aregoland.app.people.ChatView
+import eu.aregoland.app.ui.appFormatLocale
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.theme.Aregoland
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Calendar
+import java.util.Locale
+
+/*
+ * The 1:1 chat in the native app, read only (card 4 4.41, cover 4477ce),
+ * drawn as the web's ChatScreen through the Native-Bausteine mapping: the
+ * 0.1.1 header (back, the contact's name — a tap opens the contact detail,
+ * „Kontakt-Details öffnen"), the history newest at the bottom: my messages at
+ * the end in the accent bubble, the contact's at the start in the surface
+ * bubble with its line; a quoted message on top in the bubble's own tint;
+ * an image, a voice message, a file or a call as its word with its glyph (the
+ * bytes are not on this device yet); under each the clock time, „bearbeitet"
+ * when edited. A discussion marker is the web's pill: who, „kommentiert in
+ * {title}", the text's first 80 characters.
+ *
+ * Not yet (4477cf): the input row, sending and receiving, the send state
+ * behind an own message, the history-restore question, the chat menu. No
+ * input row stands until it can send — a field that does nothing is a dead
+ * end (0.1.78).
+ */
+
+/** The chat with its data: read off the main thread, again whenever a card changes; opening it reads it. */
+@Composable
+fun ChatHost(chat: ChatView, id: String, name: String, subscribe: (() -> Unit) -> () -> Unit, onDetail: () -> Unit, onBack: () -> Unit) {
+    var tick by remember { mutableIntStateOf(0) }
+    DisposableEffect(id) {
+        val stop = subscribe { tick++ }
+        onDispose { stop() }
+    }
+    var shown by remember(id) { mutableStateOf<ChatView.Shown?>(null) }
+    LaunchedEffect(id, tick) {
+        shown = withContext(Dispatchers.Default) { chat.read(id) }
+    }
+    // Opened is read (the web's clearChatUnread + noteChatRead), once per opening.
+    LaunchedEffect(id) {
+        withContext(Dispatchers.Default) { runCatching { chat.markRead(id, System.currentTimeMillis()) } }
+    }
+    ChatScreen(shown, name, onDetail, onBack)
+}
+
+/** The screen itself; [shown] null while the first read runs. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatScreen(shown: ChatView.Shown?, name: String, onDetail: () -> Unit, onBack: () -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable(onClickLabel = label(R.string.chat__openContactDetail), role = Role.Button, onClick = onDetail),
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
+                    }
+                },
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { inner ->
+        if (shown == null) return@Scaffold
+        val messages = shown.messages
+        LazyColumn(
+            Modifier.fillMaxSize().padding(inner),
+            reverseLayout = true,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(messages.asReversed(), key = { it.id }) { m ->
+                if (m.kind == "task_discussion_marker") TaskPill(m, name) else Bubble(m)
+            }
+        }
+    }
+}
+
+/** One message: mine at the end in the accent, theirs at the start on the surface with its line. */
+@Composable
+private fun Bubble(m: ChatView.Message) {
+    val c = Aregoland.colors
+    val ink = if (m.mine) c.accentFg else c.text
+    val shape = if (m.mine) RoundedCornerShape(16.dp, 0.dp, 16.dp, 16.dp) else RoundedCornerShape(0.dp, 16.dp, 16.dp, 16.dp)
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Column(
+            Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp * 0.75f).dp)
+                .background(if (m.mine) c.accent else c.surface, shape)
+                .then(if (m.mine) Modifier else Modifier.border(1.dp, c.line, shape))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            m.reply?.let { (who, text) ->
+                Column(
+                    Modifier.padding(bottom = 8.dp).background(ink.copy(alpha = 0.15f), RoundedCornerShape(8.dp)).padding(8.dp),
+                ) {
+                    Text(who, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ink.copy(alpha = 0.8f))
+                    Text(text, style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            when (m.kind) {
+                "image" -> MediaLine(R.drawable.ic_image, label(R.string.chat__messageText__image), ink)
+                "audio" -> MediaLine(R.drawable.ic_mic, label(R.string.chat__messageText__voice), ink)
+                "file" -> MediaLine(R.drawable.ic_file_text, m.fileName ?: label(R.string.chat__file__fallbackName), ink)
+                "call" -> MediaLine(R.drawable.ic_phone, label(R.string.chat__messageText__call), ink)
+                else -> Text(m.text, fontSize = 15.sp, lineHeight = 22.sp, color = ink)
+            }
+            Row(
+                Modifier.align(Alignment.End).padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (m.edited) Text(label(R.string.chat__edited), fontSize = 10.sp, fontStyle = FontStyle.Italic, color = ink.copy(alpha = 0.8f))
+                Text(clockText(m.clock), fontSize = 10.sp, color = ink.copy(alpha = 0.8f))
+            }
+        }
+    }
+}
+
+/** A message whose bytes are not on this device: its word with its glyph. */
+@Composable
+private fun MediaLine(glyph: Int, word: String, ink: androidx.compose.ui.graphics.Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 24.dp)) {
+        Glyph(glyph, contentDescription = null, tint = ink, size = 18.dp)
+        Text(word, fontSize = 15.sp, color = ink)
+    }
+}
+
+/** A discussion marker (1155d): the web's pill — who, in which task, the text's start; mine with the accent line. */
+@Composable
+private fun TaskPill(m: ChatView.Message, name: String) {
+    val c = Aregoland.colors
+    val shape = RoundedCornerShape(12.dp)
+    val who = if (m.mine) label(R.string.day__miniChatYou) else name
+    val verb = label(R.string.day__taskDiscussionVerb, m.taskTitle ?: label(R.string.day__miniChatFallbackTitle))
+    val preview = if (m.text.length > 80) m.text.take(80) + "…" else m.text
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp * 0.85f).dp)
+                .background(c.surface, shape).border(1.dp, if (m.mine) c.accent.copy(alpha = 0.4f) else c.line, shape)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Glyph(R.drawable.ic_clipboard_list, contentDescription = null, tint = c.textMuted, size = 16.dp)
+            Column {
+                Text("$who · $verb", fontSize = 12.sp, color = c.textMuted)
+                Text(preview, fontSize = 13.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(clockText(m.clock), fontSize = 10.sp, color = c.textMuted)
+            }
+        }
+    }
+}
+
+/** `formatClockStamp`: a stored „HH:MM" in the app language's own way; anything else as it stands. */
+@Composable
+private fun clockText(stamp: String): String {
+    val locale = appFormatLocale()
+    return remember(stamp, locale) { formatClock(stamp, locale) }
+}
+
+internal fun formatClock(stamp: String, locale: Locale): String {
+    val hit = Regex("""^(\d{1,2}):(\d{2})""").find(stamp) ?: return stamp
+    val h = hit.groupValues[1].toInt()
+    val m = hit.groupValues[2].toInt()
+    if (h > 23 || m > 59) return stamp
+    val cal = Calendar.getInstance().apply { set(2000, 0, 1, h, m, 0) }
+    return DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(cal.time)
+}

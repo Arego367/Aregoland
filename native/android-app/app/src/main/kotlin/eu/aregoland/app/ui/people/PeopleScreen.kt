@@ -100,10 +100,12 @@ import java.util.Locale
  * opens the central search (4.5, 4477al, [SearchField]). A person row's
  * avatar — and a plain person hit of the search — opens the contact detail
  * (4.23, 4477t, [ContactDetailHost]); a request row (avatar or row) and a
- * request hit open its answer (4.28, 4477ar, [RequestDialogHost]). Not yet
- * on this screen (each its own step of cover 4477): accepting a request
- * (4477as), the recommendation and share dialogs, the chat on a row tap
- * (4477u); the call buttons (calls are cover 4481).
+ * request hit open its answer (4.28, 4477ar, [RequestDialogHost]); a person
+ * row itself opens the 1:1 chat, read only (4.41, 4477ce, [ChatHost]) — its
+ * name leads on to the contact detail and back returns to the chat. Not yet
+ * on this screen (each its own step of cover 4477): the recommendation and
+ * share dialogs, sending in the chat (4477cf); the call buttons (calls are
+ * cover 4481).
  */
 
 /** The screen with its data: reads the list off the main thread and again on every change. */
@@ -111,6 +113,7 @@ import java.util.Locale
 fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     val detail = remember(people) { people.detail() }
     val answer = remember(people) { people.requestAnswer() }
+    val chat = remember(people) { people.chat() }
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(people) {
         val stop = people.subscribe { tick++ }
@@ -155,6 +158,13 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
     var contactOpen by rememberSaveable { mutableStateOf<String?>(null) }
     // The answer to a contact request (4.28, 4477ar): a dialog over the list, kept by the request's id.
     var requestOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    // The 1:1 chat (4.41, 4477ce): kept over a rotation by the contact's id, named as its row.
+    var chatOpen by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    if (contactOpen == null) chatOpen?.let { (id, name) ->
+        BackHandler { chatOpen = null }
+        ChatHost(chat, id, name, people::subscribe, onDetail = { contactOpen = id }, onBack = { chatOpen = null })
+        return
+    }
     contactOpen?.let { id ->
         BackHandler { contactOpen = null }
         ContactDetailHost(detail, id, visible.firstOrNull { it.optString("id") == id }, people::subscribe, onBack = { contactOpen = null })
@@ -167,6 +177,7 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
         onQuery = { search = search.copy(query = it) },
         onEmergency = { emergency = true },
         onOpen = { r -> if (r.opensRequest) requestOpen = r.id else contactOpen = r.id },
+        onChat = { r -> chatOpen = r.id to r.name },
     )
     requestOpen?.let { id -> RequestDialogHost(answer, id, tick, onClose = { requestOpen = null }) }
 }
@@ -196,6 +207,8 @@ fun PeopleScreen(
     onQuery: (String) -> Unit = {},
     onEmergency: () -> Unit = {},
     onOpen: (PeopleRow) -> Unit = {},
+    /** A person's row tapped: their chat (4477ce). */
+    onChat: (PeopleRow) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -220,14 +233,14 @@ fun PeopleScreen(
                 HorizontalDivider(color = Aregoland.colors.line)
             }
             Box(Modifier.fillMaxWidth().weight(1f)) {
-                PeopleBody(rows, anyone, search, onEmergency, onOpen)
+                PeopleBody(rows, anyone, search, onEmergency, onOpen, onChat)
             }
         }
     }
 }
 
 @Composable
-private fun PeopleBody(rows: List<PeopleRow>?, anyone: Boolean, search: PeopleSearch, onEmergency: () -> Unit, onOpen: (PeopleRow) -> Unit) {
+private fun PeopleBody(rows: List<PeopleRow>?, anyone: Boolean, search: PeopleSearch, onEmergency: () -> Unit, onOpen: (PeopleRow) -> Unit, onChat: (PeopleRow) -> Unit) {
     when {
         search.active && search.crisis -> CrisisHelpCard(onEmergency)
         search.active -> search.hits?.let { SearchResults(search.query, it, onOpen) }
@@ -236,7 +249,7 @@ private fun PeopleBody(rows: List<PeopleRow>?, anyone: Boolean, search: PeopleSe
         rows.isEmpty() -> EmptyState(R.drawable.ic_search, R.string.menschen__tabEmpty, R.string.menschen__tabEmptyDesc)
         else -> LazyColumn(Modifier.fillMaxSize()) {
             items(rows, key = { it.id }) { row ->
-                PeopleRowView(row, onOpen)
+                PeopleRowView(row, onOpen, onChat)
                 HorizontalDivider(color = Aregoland.colors.line)
             }
         }
@@ -286,12 +299,19 @@ private fun toneOf(mark: RowMark): MarkTone? {
 }
 
 @Composable
-internal fun PeopleRowView(row: PeopleRow, onAvatar: (PeopleRow) -> Unit = {}) {
+internal fun PeopleRowView(row: PeopleRow, onAvatar: (PeopleRow) -> Unit = {}, onChat: (PeopleRow) -> Unit = {}) {
     val tone = toneOf(row.mark)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
         // 343a: a request row opens its answer from anywhere on the row, not only the avatar.
-        Modifier.fillMaxWidth().then(if (row.opensRequest) Modifier.clickable { onAvatar(row) } else Modifier)
+        Modifier.fillMaxWidth().then(
+            when {
+                row.opensRequest -> Modifier.clickable { onAvatar(row) }
+                // 4477ce: a person's row opens the chat with them (the avatar keeps the detail).
+                row.opensChat -> Modifier.clickable(onClickLabel = label(R.string.menschen__openChat, row.name), role = Role.Button) { onChat(row) }
+                else -> Modifier
+            },
+        )
             .background(tone?.ground ?: Color.Transparent).drawBehind {
             // The 4 dp stripe at the row's start edge (the web's `start-0 w-1`).
             if (tone != null) {
