@@ -302,7 +302,7 @@ private fun Sent(name: String, first: String, blocked: Boolean, onFinish: () -> 
 
 /** The web's `refusalText`: what a refused send says. */
 @Composable
-private fun refusalText(reason: String): String = when (reason) {
+internal fun refusalText(reason: String): String = when (reason) {
     "too-large" -> label(R.string.chat__report__refusalTooLarge)
     "too-long" -> label(R.string.chat__report__refusalTooLong)
     "rate-limited" -> label(R.string.help__supportWindowRateLimited)
@@ -312,7 +312,7 @@ private fun refusalText(reason: String): String = when (reason) {
 
 /** A reason's words (`chat.report.reason.<r>`); one the app does not know yet shows as it is. */
 @Composable
-private fun reasonText(r: String): String = when (r) {
+internal fun reasonText(r: String): String = when (r) {
     "insult" -> label(R.string.chat__report__reason__insult)
     "spam" -> label(R.string.chat__report__reason__spam)
     "inappropriate" -> label(R.string.chat__report__reason__inappropriate)

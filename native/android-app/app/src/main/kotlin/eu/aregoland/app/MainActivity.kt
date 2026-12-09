@@ -26,6 +26,7 @@ import eu.aregoland.app.account.OwnLevel
 import eu.aregoland.app.core.CoreHost
 import eu.aregoland.app.core.CoreSession
 import eu.aregoland.app.dashboard.DashboardTiles
+import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
@@ -127,6 +128,8 @@ class MainActivity : ComponentActivity() {
                 tickets,
                 remember(core) { ReportsLock(core) },
                 remember(core) { ReportSettings(core) },
+                remember(core) { KeptReports(core) },
+                reports,
             )
             return
         }

@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.account.OwnSession
+import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.help.SupportTickets.Status
 import eu.aregoland.app.help.SupportTickets.Ticket
@@ -139,9 +140,15 @@ internal fun RequestRow(model: SupportTickets, t: Ticket, onOpen: () -> Unit) {
  * „Weitere Anliegen" (6097e) while a report stands.
  */
 @Composable
-internal fun MyRequestsGroup(model: SupportTickets, onOpen: (String) -> Unit, onAll: () -> Unit, onMore: () -> Unit = {}) {
+internal fun MyRequestsGroup(
+    model: SupportTickets,
+    onOpen: (String) -> Unit,
+    onAll: () -> Unit,
+    onMore: () -> Unit = {},
+    kept: KeptReports? = null,
+) {
     val tickets = rememberTickets(model)
-    val reports = rememberReportTickets(model)
+    val reports = rememberReportEntries(model, kept)
     if (tickets.isEmpty() && reports.isEmpty()) return
     val c = Aregoland.colors
     MenuGroup(R.string.help__myRequests) {
@@ -160,7 +167,7 @@ internal fun MyRequestsGroup(model: SupportTickets, onOpen: (String) -> Unit, on
                 modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onAll),
             )
         }
-        MoreRequestsRow(model, onMore)
+        MoreRequestsRow(model, kept, onMore)
     }
 }
 

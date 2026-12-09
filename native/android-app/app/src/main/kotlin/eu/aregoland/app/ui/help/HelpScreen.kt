@@ -50,9 +50,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
+import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
@@ -104,6 +106,7 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
     MORE_GATE(R.string.help__moreRequests, R.drawable.ic_lock),
     MORE(R.string.help__moreRequests, R.drawable.ic_flag),
     REPORT(R.string.help__reportViewTitle, R.drawable.ic_flag),
+    KEPT(R.string.help__reportViewTitle, R.drawable.ic_flag),
     REPORT_SETTINGS(R.string.chat__report__settings, R.drawable.ic_settings),
 }
 
@@ -115,7 +118,8 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
  * the thread). [tickets] is null where the app has no core (the gallery):
  * then „Meine Anliegen" stays out, as on a device without a request.
  * [lock] stands in front of „Weitere Anliegen" (6097e, MoreRequestsScreen.kt);
- * [reportSettings] is „Einstellungen fürs Melden" under it (6097m).
+ * [reportSettings] is „Einstellungen fürs Melden" under it (6097m); [kept]
+ * the copies kept on this device and [reportSend] sends one of them later (6097o).
  */
 @Composable
 fun HelpHost(
@@ -126,6 +130,8 @@ fun HelpHost(
     startThread: String? = null,
     lock: ReportsLock? = null,
     reportSettings: ReportSettings? = null,
+    kept: KeptReports? = null,
+    reportSend: ReportSend? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(start) }
     var enteredDirect by rememberSaveable { mutableStateOf(start != HelpPage.MENU) }
@@ -169,7 +175,7 @@ fun HelpHost(
     }
 
     when (page) {
-        HelpPage.MENU -> HelpMenuScreen(onBack, menu, open, tickets, openThread)
+        HelpPage.MENU -> HelpMenuScreen(onBack, menu, open, tickets, openThread, kept)
         HelpPage.MORE_GATE -> if (tickets != null && lock != null) {
             BackHandler(onBack = pageBack)
             MoreRequestsGate(lock, onOpen = { page = HelpPage.MORE }, onCancel = pageBack)
@@ -183,9 +189,10 @@ fun HelpHost(
                 tickets,
                 pageBack,
                 menu,
-                onOpen = { id ->
-                    report = id
-                    page = HelpPage.REPORT
+                kept,
+                onOpen = { e ->
+                    report = e.id
+                    page = if (e is ReportEntry.Saved) HelpPage.KEPT else HelpPage.REPORT
                 },
                 onSettings = if (reportSettings != null && lock != null) ({ page = HelpPage.REPORT_SETTINGS }) else null,
             )
@@ -205,6 +212,16 @@ fun HelpHost(
                 val back = { page = HelpPage.MORE }
                 BackHandler(onBack = back)
                 ReportTicketScreen(tickets, id, back, menu)
+            } else {
+                LaunchedEffect(Unit) { page = HelpPage.MENU }
+            }
+        }
+        HelpPage.KEPT -> {
+            val id = report
+            if (tickets != null && kept != null && id != null) {
+                val back = { page = HelpPage.MORE }
+                BackHandler(onBack = back)
+                KeptReportScreen(kept, tickets, reportSend, id, back, menu)
             } else {
                 LaunchedEffect(Unit) { page = HelpPage.MENU }
             }
@@ -261,11 +278,12 @@ fun HelpMenuScreen(
     open: (HelpPage) -> Unit,
     tickets: SupportTickets? = null,
     openThread: (String) -> Unit = {},
+    kept: KeptReports? = null,
 ) {
     val c = Aregoland.colors
     HelpPageFrame(label(R.string.help__title), onBack, onMenu) {
         HelpCard(onNewRequest = { open(HelpPage.NEW_REQUEST) })
-        tickets?.let { MyRequestsGroup(it, openThread, onAll = { open(HelpPage.REQUESTS) }, onMore = { open(HelpPage.MORE_GATE) }) }
+        tickets?.let { MyRequestsGroup(it, openThread, onAll = { open(HelpPage.REQUESTS) }, onMore = { open(HelpPage.MORE_GATE) }, kept = kept) }
 
         MenuGroup(R.string.help__groupSelf) {
             MenuRow(HelpPage.USAGE, c.accent to c.accentSoft, R.string.help__usageSub, open)

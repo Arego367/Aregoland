@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.help.SupportTickets.Ticket
@@ -67,9 +69,41 @@ import org.json.JSONObject
  * ReportsGate + SavedReportsTab; cover 6097e): the reports of this device
  * behind the lock. A report sent from here keeps its ticket (ReportSend,
  * `ticketReport`); its row names the reported person, the day and „Gesendet",
- * a new answer of ours puts the dot on it. The kept copies (6097n/o) and
- * „Einstellungen fürs Melden" (6097m) join this page.
+ * a new answer of ours puts the dot on it. A kept copy (6097n/o) is a row of
+ * its own, „Noch nicht gesendet" until it went out, and stands for its ticket;
+ * „Einstellungen fürs Melden" (6097m) closes the page.
  */
+
+/** One row of „Weitere Anliegen": a kept copy (with its ticket once sent) or a ticket alone. */
+internal sealed class ReportEntry {
+    abstract val id: String
+    abstract val at: Long
+    abstract val ticket: Ticket?
+
+    data class Saved(val rep: KeptReports.Kept, override val ticket: Ticket?) : ReportEntry() {
+        override val id get() = rep.id
+        override val at get() = rep.savedAt
+    }
+
+    data class Sent(override val ticket: Ticket) : ReportEntry() {
+        override val id get() = ticket.id
+        override val at get() = ticket.sentAt
+    }
+}
+
+/** The kept copies and the tickets no copy stands for, newest first (the web's useEntries). */
+@Composable
+internal fun rememberReportEntries(model: SupportTickets, kept: KeptReports?): List<ReportEntry> {
+    val tickets = rememberReportTickets(model)
+    val saved = if (kept != null) rememberKept(kept) else emptyList()
+    return remember(tickets, saved) {
+        val byId = tickets.associateBy { it.id }
+        val out = saved.map<KeptReports.Kept, ReportEntry> { ReportEntry.Saved(it, it.ticket?.let(byId::get)) }.toMutableList()
+        val taken = saved.mapNotNull { it.ticket }.toSet()
+        for (t in tickets) if (t.id !in taken) out.add(ReportEntry.Sent(t))
+        out.sortedByDescending { it.at }
+    }
+}
 
 /** Who a report ticket names (`report.name` of the core's record). */
 internal fun reportName(t: Ticket): String =
@@ -80,15 +114,15 @@ internal fun reportName(t: Ticket): String =
  * name; absent with no report; the dot for an unread answer.
  */
 @Composable
-internal fun MoreRequestsRow(model: SupportTickets, onOpen: () -> Unit) {
-    val reports = rememberReportTickets(model)
+internal fun MoreRequestsRow(model: SupportTickets, kept: KeptReports?, onOpen: () -> Unit) {
+    val reports = rememberReportEntries(model, kept)
     if (reports.isEmpty()) return
     val c = Aregoland.colors
     ListItem(
         headlineContent = { Text(label(R.string.help__moreRequests), color = c.textMuted) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                UnreadDot(reports.any { it.unread })
+                UnreadDot(reports.any { it.ticket?.unread == true })
                 Glyph(R.drawable.ic_chevron_right, contentDescription = null, tint = c.textMuted, modifier = Modifier.mirrorInRtl())
             }
         },
@@ -187,10 +221,11 @@ internal fun MoreRequestsScreen(
     model: SupportTickets,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
-    onOpen: (String) -> Unit,
+    kept: KeptReports?,
+    onOpen: (ReportEntry) -> Unit,
     onSettings: (() -> Unit)? = null,
 ) {
-    val reports = rememberReportTickets(model)
+    val reports = rememberReportEntries(model, kept)
     val c = Aregoland.colors
     HelpPageFrame(label(R.string.help__moreRequests), onBack, onMenu) {
         if (reports.isEmpty()) {
@@ -223,43 +258,41 @@ internal fun MoreRequestsScreen(
     }
 }
 
-/** The reports as rows: the flag with the dot, „Meldung: <Name>", the day, „Gesendet". */
+/** The reports as rows: the flag with the dot, „Meldung: <Name>", the day (and what a copy holds), the badge. */
 @Composable
-private fun ReportRows(reports: List<Ticket>, onOpen: (String) -> Unit) {
+private fun ReportRows(reports: List<ReportEntry>, onOpen: (ReportEntry) -> Unit) {
     val c = Aregoland.colors
     MenuCard {
         Column {
-            for (t in reports) {
+            for (e in reports) {
+                val sent = e is ReportEntry.Sent || (e is ReportEntry.Saved && e.rep.sentAt != null)
+                val name = when (e) {
+                    is ReportEntry.Saved -> e.rep.name
+                    is ReportEntry.Sent -> reportName(e.ticket)
+                }
+                // A native copy holds no messages yet (4477u): its line says „0 Nachrichten".
+                val sub = when (e) {
+                    is ReportEntry.Saved -> whenText(e.at) + " · " + pluralStringResource(R.plurals.help__reportCountMessages, 0, 0)
+                    is ReportEntry.Sent -> whenText(e.at)
+                }
                 ListItem(
-                    headlineContent = { Text(label(R.string.help__reportRowTitle, reportName(t)), maxLines = 2) },
-                    supportingContent = { Text(whenText(t.sentAt), color = c.textMuted) },
+                    headlineContent = { Text(label(R.string.help__reportRowTitle, name), maxLines = 2) },
+                    supportingContent = { Text(sub, color = c.textMuted) },
                     leadingContent = {
                         Box {
                             Box(Modifier.size(36.dp).background(c.dangerSoft, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                                 Glyph(R.drawable.ic_flag, contentDescription = null, tint = c.danger, size = 18.dp)
                             }
-                            Box(Modifier.align(Alignment.TopEnd)) { UnreadDot(t.unread) }
+                            Box(Modifier.align(Alignment.TopEnd)) { UnreadDot(e.ticket?.unread == true) }
                         }
                     },
-                    trailingContent = { SentBadge(label(R.string.help__reportSent)) },
+                    trailingContent = { ReportBadge(sent, if (sent) label(R.string.help__reportSent) else label(R.string.help__reportNotSent)) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onOpen(t.id) },
+                    modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onOpen(e) },
                 )
             }
         }
     }
-}
-
-/** The green „Gesendet" badge (0.1.15). */
-@Composable
-private fun SentBadge(text: String) {
-    val c = Aregoland.colors
-    Text(
-        text,
-        Modifier.background(c.safeSoft, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.labelSmall,
-        color = c.safe,
-    )
 }
 
 /**
@@ -278,7 +311,7 @@ internal fun ReportTicketScreen(model: SupportTickets, id: String, onBack: () ->
     var confirm by rememberSaveable { mutableIntStateOf(0) }
     HelpPageFrame(label(R.string.help__reportViewTitle), onBack, onMenu) {
         if (t == null) return@HelpPageFrame
-        SentBadge(label(R.string.help__reportSentAt, whenText(t.sentAt)))
+        ReportBadge(true, label(R.string.help__reportSentAt, whenText(t.sentAt)))
         MenuCard {
             Column(Modifier.padding(12.dp)) {
                 Row(Modifier.padding(vertical = 4.dp)) {
