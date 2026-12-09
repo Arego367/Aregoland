@@ -6559,9 +6559,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         let refusedSinceAsk = false;
         const heldSenderKeyFor = (authorId: string): string | null =>
           loadReceivedSenderKey(authorId, channel.id)?.keyBase64 ?? null;
+        // 6146: which way a post came in, once per way and sender on this line —
+        // the probe line a check reads when a post shows where nobody who holds
+        // it sat in the channel (6:P243). Short ids only, never content.
+        const arrivalsNoted = new Set<string>();
+        const noteArrival = (via: "live" | "gossip" | "backfill", authorId: string, from?: string) => {
+          const by = via === "live" ? authorId : (from ?? "");
+          const key = `${via}|${by}`;
+          if (arrivalsNoted.has(key) || arrivalsNoted.size > 64) return;
+          arrivalsNoted.add(key);
+          const sender = via === "live" ? "" : ` from=${from ? shortId(from) : (via === "backfill" ? "node-or-older-app" : "?")}`;
+          logDiag("chat", `post came in via ${via}`, `ch=${shortId(channel.id)} author=${shortId(authorId)}${sender}`);
+        };
         const processIncomingMsg = async (
           incoming: SpaceChatMessage,
-          opts?: { retry?: boolean; onAdmitted?: (admitted: SpaceChatMessage) => void },
+          opts?: {
+            retry?: boolean;
+            onAdmitted?: (admitted: SpaceChatMessage) => void;
+            /** 6146: the way it came (`noteArrival`); absent on a buffer retry. */
+            via?: "live" | "gossip" | "backfill";
+            /** 6146: who handed it on, as the frame names it (unverified, probe only). */
+            from?: string;
+          },
         ) => {
           // Eingangstür zuerst — vor dem SeenSet, denn der greift schon auf `.id`
           // zu: der Backfill reicht durch, was im `messages`-Array steht, und das
@@ -6585,6 +6604,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             return;
           }
           if (!opts?.retry && seenSet.has(msg.id)) return;
+          if (opts?.via) noteArrival(opts.via, msg.authorId, opts.from);
           // 829: Zugangs-Pruefung VOR dem Entschluesseln UND vor dem Warte-Puffer.
           // Sie braucht nur authorId + lokale Mitglieder-Liste + writeRoles des
           // Kanals — nichts aus dem Ciphertext. Wer kein schreibberechtigtes
@@ -7189,6 +7209,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // geht er als Hop 1. `originPeerId` ist bei uns entstandene Info.
               processIncomingMsg(msg, {
                 onAdmitted: (admitted) => forwardGossip(admitted, 0, identity?.deviceId),
+                via: "live",
               });
               return;
             }
@@ -7211,6 +7232,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const originPeerId = sanitizeOriginPeerId(data.originPeerId);
               processIncomingMsg(msg, {
                 onAdmitted: (admitted) => forwardGossip(admitted, incomingHop, originPeerId),
+                via: "gossip",
+                from: originPeerId,
               });
               return;
             }
@@ -7298,6 +7321,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       if (ws.readyState !== WebSocket.OPEN) return;
                       ws.send(JSON.stringify({
                         type: "space-chat-backfill", channelId: channel.id, messages: [w], targetId: requesterId,
+                        // 6146: who answers — read only for the receiver's probe line.
+                        ...(identity?.deviceId ? { from: identity.deviceId } : {}),
                       }));
                     }
                     // Jetzt — und keinen Schritt frueher — ist die Auskunft wahr.
@@ -7385,7 +7410,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // vormerken (der Timer wird dabei zurueckgesetzt, es feuert also eine
                 // Runde nach dem LETZTEN Stueck). Ob wirklich gefragt wird, entscheidet
                 // der Fortschritts-Blick dort.
-                async (m) => { await processIncomingMsg(m); scheduleFollowUpDigest(); },
+                async (m) => {
+                  await processIncomingMsg(m, { via: "backfill", from: typeof data.from === "string" ? data.from.slice(0, 128) : undefined });
+                  scheduleFollowUpDigest();
+                },
               );
               if (!enqueued) {
                 console.warn("[space-chat] dropping backfill batch — receive queue saturated", { channelId: channel.id });
