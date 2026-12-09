@@ -20,18 +20,27 @@ import java.util.concurrent.CopyOnWriteArrayList
  * its writers and every rule over it are the core's (card 0 part `reports`,
  * `core/src/cards/app/reports/tickets.rs`); this class only carries the
  * network calls over the session line ([call]: route, body as JSON
- * [name, value] pairs) and tells the screens that the list changed.
+ * [name, value] pairs, the `x-support-request` id where the route reads one)
+ * and tells the screens that the list changed.
  *
  * The answer is fetched with the device's own session (`support-answers`),
  * stored, then confirmed (`support-answers-ack`) — stored first, so a lost
  * receipt costs a second fetch, never the answer. The server deletes what was
  * confirmed: the answer stands on the device that fetched it first.
  *
- * [fetchAnswers] and [close] block: call them off the main thread.
+ * A new request (`support-message`, 6097d) carries the text, the app's
+ * version and system and the interface language; files and the diagnostics
+ * recording join with the native diagnostics (6097g). A follow-up
+ * (`support-followup`) goes into the same request, onto its issue.
+ *
+ * [fetchAnswers], [close], [send] and [followup] block: call them off the
+ * main thread.
  */
 class SupportTickets(
     private val core: AppCore,
-    private val call: (String, String) -> ServerAnswer,
+    /** One session call: route, body as [name, value] pairs, the request id or null → the answer. */
+    private val call: (String, String, String?) -> ServerAnswer,
+    private val version: String = "",
 ) {
     data class Answer(val text: String, val video: String?, val answeredAt: Long, val sectionFile: String?, val sectionHeading: String?)
 
@@ -55,6 +64,12 @@ class SupportTickets(
     )
 
     enum class Status { WAITING, ANSWERED, DONE }
+
+    /** What a send came to: the request's ticket, or the reason (the web's `SupportSendFailure`). */
+    sealed interface Sent {
+        data class Ok(val ticket: String) : Sent
+        data class Refused(val reason: String) : Sent
+    }
 
     /** Why a close was refused (the web's `SupportSendFailure`, card 2.3.9 „The refusals"). */
     sealed interface Closed {
@@ -117,7 +132,7 @@ class SupportTickets(
         t.issue?.let { issue ->
             val body = JSONArray().put(JSONArray().put("ticket").put(t.id)).put(JSONArray().put("issue").put(issue)).toString()
             val answer = try {
-                call(ROUTE_DONE, body)
+                call(ROUTE_DONE, body, null)
             } catch (f: CoreFault.Refused) {
                 return Closed.Refused(if (f.message?.contains("session") == true || f.message?.contains("sign") == true) "no-session" else "unavailable")
             } catch (_: Throwable) {
@@ -146,7 +161,7 @@ class SupportTickets(
     @Synchronized
     fun fetchAnswers(): List<String> {
         val answer = try {
-            call(ROUTE_ANSWERS, "[]")
+            call(ROUTE_ANSWERS, "[]", null)
         } catch (_: Throwable) {
             return emptyList()
         }
@@ -154,9 +169,86 @@ class SupportTickets(
         val done = act(JSONObject().put("op", "answers").put("raw", answer.body)) as? JSONObject ?: return emptyList()
         val tickets = done.optJSONArray("tickets") ?: JSONArray()
         if (tickets.length() == 0) return emptyList()
-        runCatching { call(ROUTE_ACK, JSONArray().put(JSONArray().put("tickets").put(tickets)).toString()) }
+        runCatching { call(ROUTE_ACK, JSONArray().put(JSONArray().put("tickets").put(tickets)).toString(), null) }
         val neu = done.optJSONArray("neu") ?: JSONArray()
         return (0 until neu.length()).map { neu.getString(it) }
+    }
+
+    /** How long a message may be (the server's limit, from the core). */
+    fun textMax(): Int = (ask(JSONObject().put("q", "limits")) as? JSONObject)?.optInt("supportTextMax") ?: 0
+
+    /** Is the text past the limit once trimmed (the core's check, asked as one types)? */
+    fun tooLong(text: String): Boolean =
+        ask(JSONObject().put("q", "send").put("op", "supportText").put("input", JSONObject().put("text", text).toString())) == true
+
+    /**
+     * Sends a new request (`sendSupportMessage`). [requestId] names this one
+     * message: the caller keeps it while the same text is sent again, so a
+     * retry after a timeout gets the ticket that already stands. A sent
+     * request is recorded here at once; an older server without a ticket gives
+     * it an id of its own (`local-<id>`), no answer can reach it.
+     */
+    fun send(text: String, locale: String, requestId: String): Sent {
+        val message = text.trim()
+        if (tooLong(message)) return Sent.Refused("too-long")
+        val ed = jsonText(
+            ask(JSONObject().put("q", "send").put("op", "edition").put("input", JSONObject()
+                .put("edition", JSONObject().put("system", SYSTEM).put("version", version)).put("git", "").toString())),
+        ) as? JSONObject ?: JSONObject()
+        val body = JSONArray()
+            .put(JSONArray().put("text").put(message))
+            .put(JSONArray().put("version").put(ed.optString("version")))
+            .put(JSONArray().put("platform").put(ed.optString("platform")))
+            .put(JSONArray().put("locale").put(locale))
+            .toString()
+        val r = result(ROUTE_MESSAGE, body, requestId)
+        if (!r.optBoolean("ok")) return Sent.Refused(r.optString("reason", "unavailable"))
+        val ticket = (r.opt("ticket").orNull() as? String) ?: "local-$requestId"
+        val opts = JSONObject()
+            .put("files", JSONArray())
+            .put("diag", false)
+            .put("filesMissing", r.optInt("filesMissing"))
+            .put("issue", r.opt("issue") ?: JSONObject.NULL)
+        act(JSONObject().put("op", "ticketRecord").put("ticket", ticket).put("text", JSONObject.quote(message)).put("opts", opts.toString()))
+        return Sent.Ok(ticket)
+    }
+
+    /**
+     * „Nein, nachfragen" (3295n): the follow-up goes into the SAME request, a
+     * comment on its issue; the request waits again. Same [requestId] on a
+     * retry: the server writes one comment.
+     */
+    fun followup(t: Ticket, text: String, requestId: String): Sent {
+        val message = text.trim()
+        val issue = t.issue ?: return Sent.Refused("followup-gone")
+        if (tooLong(message)) return Sent.Refused("too-long")
+        val body = JSONArray()
+            .put(JSONArray().put("ticket").put(t.id))
+            .put(JSONArray().put("issue").put(issue))
+            .put(JSONArray().put("text").put(message))
+            .toString()
+        val r = result(ROUTE_FOLLOWUP, body, requestId)
+        if (!r.optBoolean("ok")) return Sent.Refused(r.optString("reason", "unavailable"))
+        act(JSONObject().put("op", "ticketFollowup").put("ticket", t.id).put("text", JSONObject.quote(message)))
+        return Sent.Ok(t.id)
+    }
+
+    /** One send over the session and how its answer reads (card 0 `sendResult`); the call's own failure as the web names it. */
+    private fun result(route: String, body: String, requestId: String): JSONObject {
+        val answer = try {
+            call(route, body, requestId)
+        } catch (f: CoreFault.Refused) {
+            val reason = if (f.message?.contains("session") == true || f.message?.contains("sign") == true) "no-session" else "unavailable"
+            return JSONObject().put("ok", false).put("reason", reason)
+        } catch (_: Throwable) {
+            return JSONObject().put("ok", false).put("reason", "offline")
+        }
+        val read = runCatching { JSONTokener(answer.body).nextValue() as? JSONObject }.getOrNull() ?: JSONObject()
+        val rest = JSONObject()
+        for (k in listOf("error", "ticket", "issue")) read.opt(k)?.let { rest.put(k, it) }
+        read.opt("attachmentsMissing")?.let { rest.put("missing", it) }
+        return ask(JSONObject().put("q", "sendResult").put("status", answer.status.toInt()).put("rest", rest.toString())) as? JSONObject
+            ?: JSONObject().put("ok", false).put("reason", "unavailable")
     }
 
     /** One reports question of card 0. */
@@ -173,6 +265,11 @@ class SupportTickets(
         const val ROUTE_ANSWERS = "support-answers"
         const val ROUTE_ACK = "support-answers-ack"
         const val ROUTE_DONE = "support-done"
+        const val ROUTE_MESSAGE = "support-message"
+        const val ROUTE_FOLLOWUP = "support-followup"
+
+        /** What a request names as the system it came from. */
+        const val SYSTEM = "Android"
 
         /** A value the core hands back as JSON text, read; anything else as it is. */
         internal fun jsonText(v: Any?): Any? = if (v is String) runCatching { JSONTokener(v).nextValue() }.getOrNull().orNull() else v

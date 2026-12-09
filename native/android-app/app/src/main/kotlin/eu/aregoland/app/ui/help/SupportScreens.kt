@@ -28,6 +28,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.help.SupportTickets.Status
 import eu.aregoland.app.help.SupportTickets.Ticket
@@ -73,9 +75,8 @@ import kotlinx.coroutines.withContext
  * mapping. What a request is and where it stands is the core's
  * (SupportTickets); the screens only draw it.
  *
- * Not yet native here: the follow-up in the same request („Nein, nachfragen"
- * opens a new request until 6097d builds the field), the arrival notice after
- * a send (6097d) and the answer's way into the manual (6097g).
+ * „Neues Anliegen" and the follow-up in the same request since 6097d. Not
+ * yet native here: the answer's way into the manual (6097g).
  */
 
 /** How many requests the menu lists before „Alle Anliegen (n)". */
@@ -191,6 +192,7 @@ internal fun ThreadScreen(
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onNewRequest: () -> Unit,
+    justSent: Boolean = false,
 ) {
     val tickets = rememberTickets(model)
     val t = tickets.firstOrNull { it.id == id }
@@ -204,6 +206,8 @@ internal fun ThreadScreen(
     val scope = rememberCoroutineScope()
     var askRemove by rememberSaveable { mutableStateOf(0) }
     var askClose by rememberSaveable { mutableStateOf(false) }
+    // 3295n — „Nein, nachfragen": the field under the answer.
+    var askFollowup by rememberSaveable(id) { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     var closeFailure by remember { mutableStateOf<String?>(null) }
     val status = model.status(t)
@@ -223,6 +227,8 @@ internal fun ThreadScreen(
     }
 
     HelpPageFrame(model.title(t) ?: label(R.string.help__supportWindowAskedElsewhere), onBack, onMenu) {
+        // Right after its own send: the arrival sentence in place (a toast is never the answer to one's own action, 0.1.20).
+        if (justSent) Notice(c.accent, c.accentSoft, R.drawable.ic_check, label(R.string.help__requestArrived))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val (ink, ground, word) = when (status) {
                 Status.WAITING -> Triple(c.warning, c.warningSoft, R.string.help__requestBadgeWaiting)
@@ -256,7 +262,10 @@ internal fun ThreadScreen(
         }
 
         when (status) {
-            Status.ANSWERED -> MenuCard {
+            Status.ANSWERED -> if (askFollowup) {
+                FollowupField(model, t, onClose = { askFollowup = false })
+            } else {
+                MenuCard {
                 Column(Modifier.padding(16.dp)) {
                     Text(label(R.string.help__requestHelpedQuestion), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,12 +274,19 @@ internal fun ThreadScreen(
                             Spacer(Modifier.size(8.dp))
                             Text(label(R.string.help__requestHelpedYes))
                         }
-                        // The follow-up field comes with 6097d; until then a new request, as the web's for a request without an issue.
-                        OutlinedButton(onClick = onNewRequest, modifier = Modifier.heightIn(min = 48.dp)) {
+                        // A request from before 3295n (or an older server) knows no issue: its follow-up is a new request.
+                        OutlinedButton(onClick = {
+                            if (t.issue != null) {
+                                askFollowup = true
+                            } else {
+                                onNewRequest()
+                            }
+                        }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(label(R.string.help__requestHelpedNo))
                         }
                     }
                     if (!askClose) closeFailure?.let { Refusal(it) }
+                }
                 }
             }
             Status.DONE -> Card(colors = CardDefaults.cardColors(containerColor = c.accentSoft), modifier = Modifier.fillMaxWidth()) {
@@ -457,5 +473,191 @@ private fun RemoveConfirm(stage: Int, onNext: () -> Unit, onConfirm: () -> Unit,
                 Text(label(R.string.common__cancel))
             }
         },
+    )
+}
+
+/** The text of a send refusal (0.1.56); null where the field itself says it (`too-long`). */
+@Composable
+private fun refusalText(reason: String): String? = when (reason) {
+    "too-long" -> null
+    "rate-limited" -> label(R.string.help__supportWindowRateLimited)
+    "no-session" -> label(R.string.help__supportWindowNoSession)
+    "offline" -> label(R.string.help__supportWindowOffline)
+    "followup-gone" -> label(R.string.help__followupGone)
+    "followup-waiting" -> label(R.string.help__followupWaiting)
+    else -> label(R.string.help__supportWindowUnavailable)
+}
+
+/** A 16-byte random id as 32 hex digits, kept while the same thing is sent again (2786d). */
+private class Attempt {
+    private var what: String? = null
+    private var id: String? = null
+
+    fun idFor(thing: String): String {
+        if (what != thing || id == null) {
+            what = thing
+            id = OwnSession.newRequestId()
+        }
+        return id!!
+    }
+
+    fun clear() {
+        what = null
+        id = null
+    }
+}
+
+/**
+ * „Neues Anliegen" (SupportNewRequestTab, 6097d): always empty when it opens;
+ * the field „Dein Anliegen" (its first line becomes the title), what always
+ * goes with it, „Senden". A refusal stands under „Senden" and the text stays
+ * in the field. After a send the new request's thread opens. Not yet here:
+ * files and „Diagnose mitsenden" (6097g), „Vielleicht hilft das schon" (6097g).
+ */
+@Composable
+internal fun NewRequestScreen(model: SupportTickets, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onSent: (String) -> Unit) {
+    val c = Aregoland.colors
+    val scope = rememberCoroutineScope()
+    val locale = LocalConfiguration.current.locales[0].toLanguageTag()
+    var text by rememberSaveable { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val attempt = remember { Attempt() }
+    val max = remember(model) { runCatching { model.textMax() }.getOrDefault(0) }
+    val tooLong = remember(text) { runCatching { model.tooLong(text) }.getOrDefault(false) }
+    val trimmed = text.trim()
+
+    HelpPageFrame(label(R.string.help__newRequest), onBack, onMenu) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = {
+                text = it
+                if (failure == "too-long") failure = null
+            },
+            label = { Text(label(R.string.help__newRequestField)) },
+            placeholder = { Text(label(R.string.help__newRequestPlaceholder)) },
+            supportingText = {
+                if (tooLong || failure == "too-long") {
+                    Text(label(R.string.help__supportWindowTooLong, max), Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+                } else {
+                    Text(label(R.string.help__newRequestHint, trimmed.length, max))
+                }
+            },
+            isError = tooLong || failure == "too-long",
+            enabled = !sending,
+            minLines = 4,
+            maxLines = 10,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        MenuCard {
+            Text(label(R.string.help__newRequestAlwaysIncluded), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        }
+        Button(
+            onClick = {
+                if (trimmed.isNotEmpty() && !tooLong && !sending) {
+                    sending = true
+                    failure = null
+                    val id = attempt.idFor(trimmed)
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) {
+                            runCatching { model.send(trimmed, locale, id) }.getOrDefault(SupportTickets.Sent.Refused("unavailable"))
+                        }
+                        sending = false
+                        when (r) {
+                            is SupportTickets.Sent.Ok -> {
+                                attempt.clear()
+                                onSent(r.ticket)
+                            }
+                            is SupportTickets.Sent.Refused -> failure = r.reason
+                        }
+                    }
+                }
+            },
+            enabled = !sending && trimmed.isNotEmpty() && !tooLong,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Glyph(R.drawable.ic_send, contentDescription = null, size = 16.dp)
+            Spacer(Modifier.size(8.dp))
+            Text(label(if (sending) R.string.help__supportWindowSending else R.string.help__supportWindowSend))
+        }
+        if (trimmed.isEmpty()) {
+            Text(label(R.string.help__newRequestWriteFirst), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = c.textMuted, textAlign = TextAlign.Center)
+        }
+        failure?.let { reason -> refusalText(reason)?.let { RefusalLine(it) } }
+    }
+}
+
+/** „Nein, nachfragen" (3295n): the field „Nachfrage" under the answer, „Senden" and „Abbrechen". */
+@Composable
+private fun FollowupField(model: SupportTickets, t: Ticket, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var text by rememberSaveable(t.id) { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val attempt = remember { Attempt() }
+    val max = remember(model) { runCatching { model.textMax() }.getOrDefault(0) }
+    val tooLong = remember(text) { runCatching { model.tooLong(text) }.getOrDefault(false) }
+    val trimmed = text.trim()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = {
+                text = it
+                failure = null
+            },
+            label = { Text(label(R.string.help__followupField)) },
+            supportingText = if (tooLong) {
+                { Text(label(R.string.help__supportWindowTooLong, max), Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
+            } else {
+                null
+            },
+            isError = tooLong,
+            enabled = !sending,
+            minLines = 3,
+            maxLines = 8,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    if (trimmed.isNotEmpty() && !tooLong && !sending) {
+                        sending = true
+                        failure = null
+                        val id = attempt.idFor(trimmed)
+                        scope.launch {
+                            val r = withContext(Dispatchers.IO) {
+                                runCatching { model.followup(t, trimmed, id) }.getOrDefault(SupportTickets.Sent.Refused("unavailable"))
+                            }
+                            sending = false
+                            when (r) {
+                                is SupportTickets.Sent.Ok -> {
+                                    attempt.clear()
+                                    onClose()
+                                }
+                                is SupportTickets.Sent.Refused -> failure = r.reason
+                            }
+                        }
+                    }
+                },
+                enabled = !sending && trimmed.isNotEmpty() && !tooLong,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Glyph(R.drawable.ic_send, contentDescription = null, size = 16.dp)
+                Spacer(Modifier.size(8.dp))
+                Text(label(if (sending) R.string.help__supportWindowSending else R.string.help__supportWindowSend))
+            }
+            OutlinedButton(onClick = onClose, enabled = !sending, modifier = Modifier.heightIn(min = 48.dp)) { Text(label(R.string.common__cancel)) }
+        }
+        failure?.let { reason -> refusalText(reason)?.let { RefusalLine(it) } }
+    }
+}
+
+@Composable
+private fun RefusalLine(text: String) {
+    Text(
+        text,
+        Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+        style = MaterialTheme.typography.bodySmall,
+        color = Aregoland.colors.danger,
     )
 }

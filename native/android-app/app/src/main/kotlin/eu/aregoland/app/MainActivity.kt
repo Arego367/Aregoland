@@ -94,8 +94,8 @@ class MainActivity : ComponentActivity() {
             val pairing = remember(core) { PairingSend(core, keys, line) }
             // The server session (6085), started on its first call; a report goes over it (4477bv).
             val session = remember(core) { OwnSession(keys, world.server) }
+            val version = remember(core) { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
             val reports = remember(core) {
-                val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
                 ReportSend(core, { route, body, requestId -> session.call(route, emptyList(), "[]", body, requestId = requestId) }, version)
             }
             LaunchedEffect(bans) {
@@ -115,8 +115,10 @@ class MainActivity : ComponentActivity() {
                 val watching = runCatching { net?.registerDefaultNetworkCallback(back) }.isSuccess && net != null
                 onDispose { if (watching) runCatching { net?.unregisterNetworkCallback(back) } }
             }
-            // The support requests of this device (6097c): answers fetched and requests closed over the same session.
-            val tickets = remember(core) { SupportTickets(core) { route, body -> session.call(route, emptyList(), "[]", body) } }
+            // The support requests of this device (6097c/d): sent, answers fetched, requests closed over the same session.
+            val tickets = remember(core) {
+                SupportTickets(core, { route, body, requestId -> session.call(route, emptyList(), "[]", body, requestId = requestId) }, version)
+            }
             AppHome(
                 remember(core) { DashboardTiles(core) },
                 remember(core) { PeopleList(core, PeopleList.Texts.of(context), bans, pairing, reports) },

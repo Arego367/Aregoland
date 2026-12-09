@@ -80,7 +80,7 @@ import kotlinx.coroutines.withContext
  * Native so far: Datenschutz and Nutzungsbedingungen (the legal pages of
  * 4476ao) and Notfall (the emergency contacts of the start screen). Every
  * other row opens the placeholder page (designer order 4477i) until its own
- * step of 6097 swaps it in: Neues Anliegen (6097d), Bedienung, Sicherheit,
+ * step of 6097 swaps it in — Neues Anliegen since 6097d; Bedienung, Sicherheit,
  * Diagnose and Lizenzen (6097g). „Meine Anliegen" (6097c, SupportScreens.kt)
  * stands only when this device holds a request; the manual search in the help
  * card comes with 6097g.
@@ -122,6 +122,8 @@ fun HelpHost(
     var thread by rememberSaveable { mutableStateOf(startThread) }
     var threadFrom by rememberSaveable { mutableStateOf(HelpPage.MENU) }
     var requestFrom by rememberSaveable { mutableStateOf(HelpPage.MENU) }
+    // The thread opened by its own send shows the arrival sentence.
+    var justSent by rememberSaveable { mutableStateOf(false) }
     val pageBack: () -> Unit = {
         if (enteredDirect) {
             onBack()
@@ -135,6 +137,7 @@ fun HelpHost(
         page = next
     }
     val openThread: (String) -> Unit = { id ->
+        justSent = false
         threadFrom = page
         thread = id
         page = HelpPage.THREAD
@@ -173,7 +176,7 @@ fun HelpHost(
             if (tickets != null && id != null) {
                 val back = { backTo(threadFrom) }
                 BackHandler(onBack = back)
-                ThreadScreen(tickets, id, back, menu, onNewRequest = { open(HelpPage.NEW_REQUEST) })
+                ThreadScreen(tickets, id, back, menu, onNewRequest = { open(HelpPage.NEW_REQUEST) }, justSent = justSent)
             } else {
                 LaunchedEffect(Unit) { page = HelpPage.MENU }
             }
@@ -181,7 +184,17 @@ fun HelpHost(
         HelpPage.NEW_REQUEST -> {
             val back = { backTo(requestFrom) }
             BackHandler(onBack = back)
-            ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), back, menu)
+            if (tickets != null) {
+                // After a send the new request's thread opens; its back leads to the menu (the field is gone).
+                NewRequestScreen(tickets, back, menu, onSent = { ticket ->
+                    threadFrom = HelpPage.MENU
+                    thread = ticket
+                    justSent = true
+                    page = HelpPage.THREAD
+                })
+            } else {
+                ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), back, menu)
+            }
         }
         else -> {
             BackHandler(onBack = pageBack)
