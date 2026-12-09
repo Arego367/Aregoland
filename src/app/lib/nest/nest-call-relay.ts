@@ -7,7 +7,8 @@
  * Nest list changes, on `online` and at half the credentials' life — this
  * device asks its own Nest for credentials and probes them: a connection
  * with relay candidates only gathers against the Nest's TURN for at most
- * NEST_PROBE_MS. A relay candidate = green: calls start over the Nest's
+ * NEST_PROBE_MS (a try that hears nothing at all gets one more at once,
+ * 6149). A relay candidate = green: calls start over the Nest's
  * relay ONLY. No Nest, an old Nest, a Nest whose relay is off or closed, a
  * Nest at home behind NAT, a probe without a relay candidate = red: calls
  * start over our relay as before, nobody sees an error.
@@ -94,18 +95,21 @@ export interface RelayProbe {
   seen: string[];
   /** The error text, for `error`. */
   detail?: string;
+  /** 6149: what the first try saw when this answer is the second try after a timeout. */
+  first?: string;
 }
 
 /** One line for a trail or a scenario error. */
 export function relayProbeText(p: RelayProbe): string {
-  return `${p.how} after ${p.ms} ms, candidates: ${p.seen.length ? p.seen.join(',') : 'none'}${p.detail ? `, ${p.detail}` : ''}`;
+  const line = `${p.how} after ${p.ms} ms, candidates: ${p.seen.length ? p.seen.join(',') : 'none'}${p.detail ? `, ${p.detail}` : ''}`;
+  return p.first ? `${line}; first try: ${p.first}` : line;
 }
 
 /**
- * Relay-only gathering against the given TURN: ok when a relay candidate
+ * One relay-only gathering against the given TURN: ok when a relay candidate
  * comes within `ms`. Every path closes the probe connection.
  */
-export async function probeRelayDetail(server: RTCIceServer, ms = NEST_PROBE_MS): Promise<RelayProbe> {
+async function probeRelayOnce(server: RTCIceServer, ms = NEST_PROBE_MS): Promise<RelayProbe> {
   const t0 = Date.now();
   const seen: string[] = [];
   const out = (how: RelayProbe['how'], detail?: string): RelayProbe =>
@@ -137,9 +141,24 @@ export async function probeRelayDetail(server: RTCIceServer, ms = NEST_PROBE_MS)
   }
 }
 
-/** probeRelayDetail as a yes/no. */
+/**
+ * The probe as the app and the scenario calls.nest-relay use it (6149). A
+ * try that heard nothing at all (timeout: not one candidate, not the end of
+ * gathering) is one lost TURN
+ * allocation on the line, not a red relay — it gets one more try at once.
+ * A relay that answered without a relay candidate (`ended`) or an error is
+ * red on the first try.
+ */
+export async function probeRelayDetail(server: RTCIceServer, ms = NEST_PROBE_MS): Promise<RelayProbe> {
+  const first = await probeRelayOnce(server, ms);
+  if (first.how !== 'timeout') return first;
+  const second = await probeRelayOnce(server, ms);
+  return { ...second, first: relayProbeText(first) };
+}
+
+/** One try as a yes/no (a TURN nobody answers stays red after `ms`). */
 export async function probeRelay(server: RTCIceServer, ms = NEST_PROBE_MS): Promise<boolean> {
-  return (await probeRelayDetail(server, ms)).ok;
+  return (await probeRelayOnce(server, ms)).ok;
 }
 
 /** Ask the own Nests in order and probe the first that gives credentials. */
