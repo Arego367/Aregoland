@@ -26099,6 +26099,12 @@
             "t": 900
           },
           {
+            "id": "connection.about-card",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.own-code",
             "s": "4.*",
             "st": "vorn",
@@ -27258,6 +27264,12 @@
           },
           {
             "id": "connection.contact-tabs",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.about-card",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28416,6 +28428,12 @@
             "t": 900
           },
           {
+            "id": "connection.about-card",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.own-code",
             "s": "4.*",
             "st": "vorn",
@@ -29544,6 +29562,12 @@
           },
           {
             "id": "connection.contact-tabs",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.about-card",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30681,6 +30705,12 @@
           },
           {
             "id": "connection.contact-tabs",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.about-card",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31757,6 +31787,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.contact-tabs",
+          "connection.about-card",
           "connection.own-code",
           "connection.al-id",
           "connection.anchor-start",
@@ -31986,6 +32017,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.contact-tabs",
+          "connection.about-card",
           "connection.own-code",
           "connection.al-id",
           "connection.anchor-start",
@@ -32217,6 +32249,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.contact-tabs",
+          "connection.about-card",
           "connection.own-code",
           "connection.al-id",
           "connection.anchor-start",
@@ -32461,6 +32494,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.contact-tabs",
+          "connection.about-card",
           "connection.own-code",
           "connection.al-id",
           "connection.anchor-start",
@@ -32718,6 +32752,7 @@
           "connection.sw-call-gate",
           "connection.people-list",
           "connection.contact-tabs",
+          "connection.about-card",
           "connection.own-code",
           "connection.al-id",
           "connection.anchor-start",
@@ -35864,6 +35899,23 @@
         "filter",
         "label",
         "page"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.about-card",
+      "needs": [],
+      "sections": [
+        "4.21",
+        "4.22",
+        "4.23",
+        "2.4.7"
+      ],
+      "steps": [
+        "build",
+        "receive",
+        "rows",
+        "card"
       ]
     },
     {
