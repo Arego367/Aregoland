@@ -26539,6 +26539,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.data-deletion-profile",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-carry",
             "st": "reihe"
           },
@@ -27692,6 +27696,10 @@
           },
           {
             "id": "connection.house-mirror",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.data-deletion-profile",
             "st": "reihe"
           },
           {
@@ -28900,6 +28908,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.data-deletion-profile",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-carry",
             "st": "reihe"
           },
@@ -30055,6 +30067,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.data-deletion-profile",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-carry",
             "st": "reihe"
           },
@@ -31193,6 +31209,10 @@
           },
           {
             "id": "connection.house-mirror",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.data-deletion-profile",
             "st": "reihe"
           },
           {
@@ -31730,6 +31750,7 @@
           "connection.house-mirror",
           "connection.founder-devices",
           "connection.menschen-pages",
+          "connection.data-deletion-profile",
           "connection.share-link",
           "connection.nest-carry",
           "connection.world",
@@ -31957,6 +31978,7 @@
           "connection.house-mirror",
           "connection.founder-devices",
           "connection.menschen-pages",
+          "connection.data-deletion-profile",
           "connection.share-link",
           "connection.nest-carry",
           "connection.world",
@@ -32189,6 +32211,7 @@
           "connection.house-mirror",
           "connection.founder-devices",
           "connection.menschen-pages",
+          "connection.data-deletion-profile",
           "connection.share-link",
           "connection.nest-carry",
           "connection.world",
@@ -32431,6 +32454,7 @@
           "connection.house-mirror",
           "connection.founder-devices",
           "connection.menschen-pages",
+          "connection.data-deletion-profile",
           "connection.share-link",
           "connection.nest-carry",
           "connection.world",
@@ -32686,6 +32710,7 @@
           "connection.house-mirror",
           "connection.founder-devices",
           "connection.menschen-pages",
+          "connection.data-deletion-profile",
           "connection.share-link",
           "connection.nest-carry",
           "connection.world",
@@ -36446,6 +36471,22 @@
         "gear",
         "delete",
         "relic"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.data-deletion-profile",
+      "needs": [],
+      "sections": [
+        "2.1",
+        "2.1.20",
+        "2.4.27",
+        "2.4.28"
+      ],
+      "steps": [
+        "place",
+        "wolke",
+        "ask"
       ]
     },
     {

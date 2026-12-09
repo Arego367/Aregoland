@@ -262,6 +262,8 @@ pub const SCENARIOS: &[Row] = &[
     // 6088: the contact detail's name rule and „Teilen" sealed for the target, taken by the server, refused in a foreign name.
     row("connection.contact-detail-share", "connection", &[], &["4.23", "4.29"], &["world", "name", "seal", "share", "forged"], None),
     row("connection.menschen-pages", "connection", &[], &["0.1.124", "0.1.61", "4.3", "4.55"], &["list", "pages", "back", "gear", "delete", "relic"], None),
+    // 6051k: „Daten löschen" at the bottom of the profile, gone from the Wolke; each row asks, „Abbrechen" deletes nothing.
+    row("connection.data-deletion-profile", "connection", &[], &["2.1", "2.1.20", "2.4.27", "2.4.28"], &["place", "wolke", "ask"], None),
     row("connection.house-heartbeat", "connection", &[], &["6.22"], &["world", "heartbeat", "stranger", "fsk"], None),
     // 6007: the public search as another adult sees it, and the founder key the pre-join read hands.
     row("connection.house-discover", "connection", &[], &["6.15"], &["world", "listed", "founder-key"], None),

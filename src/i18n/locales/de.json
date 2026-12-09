@@ -10495,6 +10495,14 @@
             "delete": "Kontakt: „Löschen“ fragt in der Leiste, Abbrechen behält, „Ja, löschen“ löscht einmal",
             "relic": "Ein Anruf mit Geräte-Kennung als Name steht unter dem aufgelösten Namen"
           }
+        },
+        "data-deletion-profile": {
+          "title": "„Daten löschen“ steht unten im Profil, nicht mehr in der Wolke",
+          "steps": {
+            "place": "Profil: „Daten löschen“ unter „Speichern“, ganz unten, mit Profildaten löschen, Konto löschen, Lokal löschen",
+            "wolke": "Wolke: kein „Daten löschen“, „Datenexport (DSGVO)“ ist die letzte Gruppe",
+            "ask": "Jede Zeile fragt erst, „Abbrechen“ löscht nichts"
+          }
         }
       },
       "chat": {
