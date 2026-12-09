@@ -266,6 +266,10 @@ fun HelpHost(
                 ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), back, menu)
             }
         }
+        HelpPage.SECURITY_FAQ -> {
+            BackHandler(onBack = pageBack)
+            SecurityFaqScreen(pageBack, menu)
+        }
         HelpPage.USAGE -> {
             BackHandler(onBack = pageBack)
             if (manual != null) {
