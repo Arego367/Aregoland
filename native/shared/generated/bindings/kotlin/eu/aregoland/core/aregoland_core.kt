@@ -696,6 +696,26 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serverline_call(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_pairline_device_id(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_pairline_is_closed(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_pairline_is_joined(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_pairline_is_open(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_pairline_join(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_pairline_leave(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_pairline_next_notes(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_pairline_send(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_pairline_shut(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_pairline_wake(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_call(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_device_id(
@@ -715,6 +735,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aregoland_core_checksum_constructor_appcore_open(
     ): Short
     external fun uniffi_aregoland_core_checksum_constructor_serverline_open(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_constructor_pairline_open(
     ): Short
     external fun uniffi_aregoland_core_checksum_constructor_serversession_start(
     ): Short
@@ -743,165 +765,191 @@ internal object UniffiLib {
         
     }
     external fun uniffi_aregoland_core_fn_clone_appcore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_aregoland_core_fn_free_appcore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_aregoland_core_fn_constructor_appcore_open(`path`: RustBuffer.ByValue,`sealKey`: RustBuffer.ByValue,`world`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_aregoland_core_fn_method_appcore_act(`ptr`: Long,`card`: Byte,`action`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aregoland_core_fn_method_appcore_cards(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aregoland_core_fn_method_appcore_query(`ptr`: Long,`card`: Byte,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aregoland_core_fn_method_appcore_read(`ptr`: Long,`card`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aregoland_core_fn_method_appcore_subscribe(`ptr`: Long,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_aregoland_core_fn_method_appcore_unsubscribe(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_aregoland_core_fn_clone_serverline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_aregoland_core_fn_free_serverline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_aregoland_core_fn_constructor_serverline_open(`baseUrl`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_aregoland_core_fn_method_serverline_call(`ptr`: Long,`route`: RustBuffer.ByValue,`signerId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`signer`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aregoland_core_fn_clone_serversession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_aregoland_core_fn_free_serversession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_aregoland_core_fn_constructor_serversession_start(`baseUrl`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`signer`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_aregoland_core_fn_method_serversession_call(`ptr`: Long,`route`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`requestId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aregoland_core_fn_method_serversession_device_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aregoland_core_fn_method_serversession_relogin(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_aregoland_core_fn_method_serversession_sign_out(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_aregoland_core_fn_method_serversession_state(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aregoland_core_fn_method_serversession_token(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aregoland_core_fn_method_serversession_wait_token(`ptr`: Long,`timeoutMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aregoland_core_fn_method_serversession_wake(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_aregoland_core_fn_init_callback_vtable_changelistener(`vtable`: UniffiVTableCallbackInterfaceChangeListener,
-    ): Unit
-    external fun uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(`vtable`: UniffiVTableCallbackInterfaceRequestSigner,
-    ): Unit
-    external fun uniffi_aregoland_core_fn_func_seal_for_recipient(`recipientDeviceId`: RustBuffer.ByValue,`recipientJwk`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun ffi_aregoland_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun ffi_aregoland_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun ffi_aregoland_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun ffi_aregoland_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun ffi_aregoland_core_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_u8(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_u8(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun ffi_aregoland_core_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_i8(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_i8(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun ffi_aregoland_core_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_u16(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_u16(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    external fun ffi_aregoland_core_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_i16(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_i16(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    external fun ffi_aregoland_core_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_u32(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_u32(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
-    external fun ffi_aregoland_core_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_i32(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_i32(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
-    external fun ffi_aregoland_core_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_u64(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_u64(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun ffi_aregoland_core_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_i64(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_i64(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun ffi_aregoland_core_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_f32(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_f32(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Float
-    external fun ffi_aregoland_core_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_f64(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_f64(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Double
-    external fun ffi_aregoland_core_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_rust_buffer(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_rust_buffer(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun ffi_aregoland_core_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_cancel_void(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_free_void(`handle`: Long,
-    ): Unit
-    external fun ffi_aregoland_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
+): Long
+external fun uniffi_aregoland_core_fn_free_appcore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_constructor_appcore_open(`path`: RustBuffer.ByValue,`sealKey`: RustBuffer.ByValue,`world`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_method_appcore_act(`ptr`: Long,`card`: Byte,`action`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_cards(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_query(`ptr`: Long,`card`: Byte,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_read(`ptr`: Long,`card`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_subscribe(`ptr`: Long,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_method_appcore_unsubscribe(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_clone_serverline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_free_serverline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_constructor_serverline_open(`baseUrl`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_method_serverline_call(`ptr`: Long,`route`: RustBuffer.ByValue,`signerId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`signer`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_clone_pairline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_free_pairline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_constructor_pairline_open(`baseUrl`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`signer`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_method_pairline_device_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_pairline_is_closed(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_pairline_is_joined(`ptr`: Long,`room`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_pairline_is_open(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_pairline_join(`ptr`: Long,`room`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_pairline_leave(`ptr`: Long,`room`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_pairline_next_notes(`ptr`: Long,`timeoutMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_pairline_send(`ptr`: Long,`room`: RustBuffer.ByValue,`frame`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_pairline_shut(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_pairline_wake(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_clone_serversession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_free_serversession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_constructor_serversession_start(`baseUrl`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`signer`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_method_serversession_call(`ptr`: Long,`route`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`requestId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_serversession_device_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_serversession_relogin(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_serversession_sign_out(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_serversession_state(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_serversession_token(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_serversession_wait_token(`ptr`: Long,`timeoutMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_serversession_wake(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_init_callback_vtable_changelistener(`vtable`: UniffiVTableCallbackInterfaceChangeListener,
+): Unit
+external fun uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(`vtable`: UniffiVTableCallbackInterfaceRequestSigner,
+): Unit
+external fun uniffi_aregoland_core_fn_func_seal_for_recipient(`recipientDeviceId`: RustBuffer.ByValue,`recipientJwk`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun ffi_aregoland_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun ffi_aregoland_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun ffi_aregoland_core_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun ffi_aregoland_core_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun ffi_aregoland_core_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_u8(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_u8(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun ffi_aregoland_core_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_i8(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_i8(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun ffi_aregoland_core_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_u16(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_u16(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Short
+external fun ffi_aregoland_core_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_i16(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_i16(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Short
+external fun ffi_aregoland_core_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_u32(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_u32(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Int
+external fun ffi_aregoland_core_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_i32(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_i32(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Int
+external fun ffi_aregoland_core_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_u64(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_u64(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun ffi_aregoland_core_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_i64(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_i64(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun ffi_aregoland_core_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_f32(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_f32(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Float
+external fun ffi_aregoland_core_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_f64(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_f64(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Double
+external fun ffi_aregoland_core_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_rust_buffer(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_rust_buffer(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun ffi_aregoland_core_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_cancel_void(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_free_void(`handle`: Long,
+): Unit
+external fun ffi_aregoland_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 
-        
+    
 }
 
 private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
@@ -939,6 +987,36 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_serverline_call() != 10956.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_method_pairline_device_id() != 21172.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_pairline_is_closed() != 16478.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_pairline_is_joined() != 57227.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_pairline_is_open() != 47229.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_pairline_join() != 5649.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_pairline_leave() != 33548.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_pairline_next_notes() != 13626.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_pairline_send() != 57917.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_pairline_shut() != 58243.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_pairline_wake() != 41515.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_serversession_call() != 46955.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -967,6 +1045,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_constructor_serverline_open() != 34134.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_constructor_pairline_open() != 51074.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_constructor_serversession_start() != 60887.toShort()) {
@@ -1232,6 +1313,52 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 
     override fun write(value: ULong, buf: ByteBuffer) {
         buf.putLong(value.toLong())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterDouble: FfiConverter<Double, Double> {
+    override fun lift(value: Double): Double {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Double {
+        return buf.getDouble()
+    }
+
+    override fun lower(value: Double): Double {
+        return value
+    }
+
+    override fun allocationSize(value: Double) = 8UL
+
+    override fun write(value: Double, buf: ByteBuffer) {
+        buf.putDouble(value)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
     }
 }
 
@@ -1691,6 +1818,496 @@ public object FfiConverterTypeAppCore: FfiConverter<AppCore, Long> {
     override fun allocationSize(value: AppCore) = 8UL
 
     override fun write(value: AppCore, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The shared signaling line of a native app's pair rooms (card 0.135,
+ * 6147d). Open from [`PairLine::open`] until [`PairLine::shut`] or until
+ * the object is dropped; the socket itself stands only while a room is
+ * registered.
+ */
+public interface PairLineInterface {
+    
+    /**
+     * The device whose key proves the joins (normalized hex).
+     */
+    fun `deviceId`(): kotlin.String
+    
+    /**
+     * Whether the line ended for good ([`PairLine::shut`], or its thread stopped).
+     */
+    fun `isClosed`(): kotlin.Boolean
+    
+    /**
+     * Whether the server confirmed `room` on this line (`isRoomJoined`).
+     * Blocking like [`PairLine::send`].
+     */
+    fun `isJoined`(`room`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Whether the socket is open now. Blocking like [`PairLine::send`].
+     */
+    fun `isOpen`(): kotlin.Boolean
+    
+    /**
+     * Registers `room` and joins it (opening the socket if it is the first).
+     * The answer comes as a note (`Joined`, `Rejected`, `Refused`).
+     */
+    fun `join`(`room`: kotlin.String)
+    
+    /**
+     * Leaves `room`; the last room gone closes the socket.
+     */
+    fun `leave`(`room`: kotlin.String)
+    
+    /**
+     * The notes since the last call, in order; waits up to `timeout_ms` for
+     * the first when there are none. Empty when the time ran out or the
+     * line is closed ([`PairLine::is_closed`]). Blocking: the app's reader
+     * calls it in a loop off the main thread.
+     */
+    fun `nextNotes`(`timeoutMs`: kotlin.ULong): List<PairNote>
+    
+    /**
+     * Sends one frame (a JSON object as text) into `room`; the line adds the
+     * room. Only into a room the server confirmed. Blocking for at most
+     * [`ASK_WAIT_MS`]: call it off the main thread.
+     */
+    fun `send`(`room`: kotlin.String, `frame`: kotlin.String): PairSend
+    
+    /**
+     * Ends the line for good: every room left, the socket closed, the
+     * reader released. (Not `close`: the generated Kotlin class already has
+     * `AutoCloseable.close`, which frees the object.)
+     */
+    fun `shut`()
+    
+    /**
+     * The network came back or the app came to the front: an open line is
+     * probed, a closed one with rooms rebuilt at once.
+     */
+    fun `wake`()
+    
+    companion object
+}
+
+/**
+ * The shared signaling line of a native app's pair rooms (card 0.135,
+ * 6147d). Open from [`PairLine::open`] until [`PairLine::shut`] or until
+ * the object is dropped; the socket itself stands only while a room is
+ * registered.
+ */
+open class PairLine: Disposable, AutoCloseable, PairLineInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aregoland_core_fn_free_pairline(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aregoland_core_fn_clone_pairline(handle, status)
+        }
+    }
+
+    
+    /**
+     * The device whose key proves the joins (normalized hex).
+     */override fun `deviceId`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_pairline_device_id(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Whether the line ended for good ([`PairLine::shut`], or its thread stopped).
+     */override fun `isClosed`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_pairline_is_closed(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Whether the server confirmed `room` on this line (`isRoomJoined`).
+     * Blocking like [`PairLine::send`].
+     */override fun `isJoined`(`room`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_pairline_is_joined(
+        it,
+        FfiConverterString.lower(`room`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Whether the socket is open now. Blocking like [`PairLine::send`].
+     */override fun `isOpen`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_pairline_is_open(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Registers `room` and joins it (opening the socket if it is the first).
+     * The answer comes as a note (`Joined`, `Rejected`, `Refused`).
+     */override fun `join`(`room`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_pairline_join(
+        it,
+        FfiConverterString.lower(`room`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Leaves `room`; the last room gone closes the socket.
+     */override fun `leave`(`room`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_pairline_leave(
+        it,
+        FfiConverterString.lower(`room`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The notes since the last call, in order; waits up to `timeout_ms` for
+     * the first when there are none. Empty when the time ran out or the
+     * line is closed ([`PairLine::is_closed`]). Blocking: the app's reader
+     * calls it in a loop off the main thread.
+     */override fun `nextNotes`(`timeoutMs`: kotlin.ULong): List<PairNote> {
+            return FfiConverterSequenceTypePairNote.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_pairline_next_notes(
+        it,
+        FfiConverterULong.lower(`timeoutMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Sends one frame (a JSON object as text) into `room`; the line adds the
+     * room. Only into a room the server confirmed. Blocking for at most
+     * [`ASK_WAIT_MS`]: call it off the main thread.
+     */override fun `send`(`room`: kotlin.String, `frame`: kotlin.String): PairSend {
+            return FfiConverterTypePairSend.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_pairline_send(
+        it,
+        FfiConverterString.lower(`room`),FfiConverterString.lower(`frame`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Ends the line for good: every room left, the socket closed, the
+     * reader released. (Not `close`: the generated Kotlin class already has
+     * `AutoCloseable.close`, which frees the object.)
+     */override fun `shut`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_pairline_shut(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The network came back or the app came to the front: an open line is
+     * probed, a closed one with rooms rebuilt at once.
+     */override fun `wake`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_pairline_wake(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * The pair line of `device_id` at `base_url` (`https://app.aregoland.eu`)
+     * on a thread of its own. `public_jwk`: the device key's public JWK
+     * (JSON text); `signer`: that key (base64 `r‖s`) — every join proves
+     * itself with it. Returns at once; nothing is opened before the first
+     * [`PairLine::join`].
+     */
+    @Throws(CoreFault::class) fun `open`(`baseUrl`: kotlin.String, `deviceId`: kotlin.String, `publicJwk`: kotlin.String, `signer`: RequestSigner): PairLine {
+            return FfiConverterTypePairLine.lift(
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_constructor_pairline_open(
+    
+        FfiConverterString.lower(`baseUrl`),FfiConverterString.lower(`deviceId`),FfiConverterString.lower(`publicJwk`),FfiConverterTypeRequestSigner.lower(`signer`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePairLine: FfiConverter<PairLine, Long> {
+    override fun lower(value: PairLine): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): PairLine {
+        return PairLine(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): PairLine {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: PairLine) = 8UL
+
+    override fun write(value: PairLine, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -2650,6 +3267,321 @@ public object FfiConverterTypeCoreFault : FfiConverterRustBuffer<CoreFault> {
 
 
 /**
+ * What happened on the pair line, in order ([`LineNote`] without the login
+ * line's notes). `other_side` is the server's `gegenseite`.
+ */
+sealed class PairNote {
+    
+    /**
+     * The line is (again) open; the registered rooms are being (re)joined.
+     */
+    object LineOpen : PairNote()
+    
+    
+    /**
+     * The line is gone, a reconnect is planned. Says nothing about a live
+     * data channel (2943 G LOW 9).
+     */
+    object LineDown : PairNote()
+    
+    
+    data class Joined(
+        val `room`: kotlin.String, 
+        val `peers`: kotlin.Double?, 
+        val `otherSide`: kotlin.Boolean?) : PairNote()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The pair room is cut by a block (1831), after `Joined`.
+     */
+    data class Refused(
+        val `room`: kotlin.String) : PairNote()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class PeerJoined(
+        val `room`: kotlin.String, 
+        val `peers`: kotlin.Double?, 
+        val `otherSide`: kotlin.Boolean?) : PairNote()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class PeerLeft(
+        val `room`: kotlin.String, 
+        val `peers`: kotlin.Double?) : PairNote()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The server's no, after the one fresh proof (1378).
+     */
+    data class Rejected(
+        val `room`: kotlin.String, 
+        val `reason`: kotlin.String) : PairNote()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A room frame (offer/answer/ice/reoffer/id_relay/call_relay/…).
+     * `attested`: it ends in a `srv` MAC under this line's key.
+     */
+    data class Signal(
+        val `room`: kotlin.String, 
+        val `text`: kotlin.String, 
+        val `attested`: kotlin.Boolean) : PairNote()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePairNote : FfiConverterRustBuffer<PairNote>{
+    override fun read(buf: ByteBuffer): PairNote {
+        return when(buf.getInt()) {
+            1 -> PairNote.LineOpen
+            2 -> PairNote.LineDown
+            3 -> PairNote.Joined(
+                FfiConverterString.read(buf),
+                FfiConverterOptionalDouble.read(buf),
+                FfiConverterOptionalBoolean.read(buf),
+                )
+            4 -> PairNote.Refused(
+                FfiConverterString.read(buf),
+                )
+            5 -> PairNote.PeerJoined(
+                FfiConverterString.read(buf),
+                FfiConverterOptionalDouble.read(buf),
+                FfiConverterOptionalBoolean.read(buf),
+                )
+            6 -> PairNote.PeerLeft(
+                FfiConverterString.read(buf),
+                FfiConverterOptionalDouble.read(buf),
+                )
+            7 -> PairNote.Rejected(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            8 -> PairNote.Signal(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: PairNote) = when(value) {
+        is PairNote.LineOpen -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PairNote.LineDown -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PairNote.Joined -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+                + FfiConverterOptionalDouble.allocationSize(value.`peers`)
+                + FfiConverterOptionalBoolean.allocationSize(value.`otherSide`)
+            )
+        }
+        is PairNote.Refused -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+            )
+        }
+        is PairNote.PeerJoined -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+                + FfiConverterOptionalDouble.allocationSize(value.`peers`)
+                + FfiConverterOptionalBoolean.allocationSize(value.`otherSide`)
+            )
+        }
+        is PairNote.PeerLeft -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+                + FfiConverterOptionalDouble.allocationSize(value.`peers`)
+            )
+        }
+        is PairNote.Rejected -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+        is PairNote.Signal -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+                + FfiConverterString.allocationSize(value.`text`)
+                + FfiConverterBoolean.allocationSize(value.`attested`)
+            )
+        }
+    }
+
+    override fun write(value: PairNote, buf: ByteBuffer) {
+        when(value) {
+            is PairNote.LineOpen -> {
+                buf.putInt(1)
+                Unit
+            }
+            is PairNote.LineDown -> {
+                buf.putInt(2)
+                Unit
+            }
+            is PairNote.Joined -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`room`, buf)
+                FfiConverterOptionalDouble.write(value.`peers`, buf)
+                FfiConverterOptionalBoolean.write(value.`otherSide`, buf)
+                Unit
+            }
+            is PairNote.Refused -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`room`, buf)
+                Unit
+            }
+            is PairNote.PeerJoined -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`room`, buf)
+                FfiConverterOptionalDouble.write(value.`peers`, buf)
+                FfiConverterOptionalBoolean.write(value.`otherSide`, buf)
+                Unit
+            }
+            is PairNote.PeerLeft -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`room`, buf)
+                FfiConverterOptionalDouble.write(value.`peers`, buf)
+                Unit
+            }
+            is PairNote.Rejected -> {
+                buf.putInt(7)
+                FfiConverterString.write(value.`room`, buf)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is PairNote.Signal -> {
+                buf.putInt(8)
+                FfiConverterString.write(value.`room`, buf)
+                FfiConverterString.write(value.`text`, buf)
+                FfiConverterBoolean.write(value.`attested`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * How [`PairLine::send`] ended.
+ */
+
+enum class PairSend {
+    
+    /**
+     * Handed to the socket.
+     */
+    SENT,
+    /**
+     * The line is not open; the caller keeps the frame.
+     */
+    LINE_DOWN,
+    /**
+     * The room is not registered or not confirmed by the server (1847).
+     */
+    NOT_JOINED,
+    /**
+     * The frame text is not a JSON object.
+     */
+    NOT_AN_OBJECT,
+    /**
+     * The line is closed for good, or its thread did not answer in time.
+     */
+    CLOSED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePairSend: FfiConverterRustBuffer<PairSend> {
+    override fun read(buf: ByteBuffer) = try {
+        PairSend.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PairSend) = 4UL
+
+    override fun write(value: PairSend, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Where the session stands.
  */
 sealed class SessionState {
@@ -2935,6 +3867,70 @@ public object FfiConverterTypeRequestSigner: FfiConverterCallbackInterface<Reque
 /**
  * @suppress
  */
+public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?> {
+    override fun read(buf: ByteBuffer): kotlin.Double? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterDouble.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Double?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterDouble.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Double?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterDouble.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -2985,6 +3981,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePairNote: FfiConverterRustBuffer<List<PairNote>> {
+    override fun read(buf: ByteBuffer): List<PairNote> {
+        val len = buf.getInt()
+        return List<PairNote>(len) {
+            FfiConverterTypePairNote.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PairNote>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePairNote.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PairNote>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePairNote.write(it, buf)
         }
     }
 }

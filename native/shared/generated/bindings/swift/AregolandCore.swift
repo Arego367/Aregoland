@@ -473,6 +473,46 @@ fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
+    typealias FfiType = Double
+    typealias SwiftType = Double
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Double {
+        return try lift(readDouble(&buf))
+    }
+
+    public static func write(_ value: Double, into buf: inout [UInt8]) {
+        writeDouble(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterBool : FfiConverter {
+    typealias FfiType = Int8
+    typealias SwiftType = Bool
+
+    public static func lift(_ value: Int8) throws -> Bool {
+        return value != 0
+    }
+
+    public static func lower(_ value: Bool) -> Int8 {
+        return value ? 1 : 0
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Bool {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Bool, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterString: FfiConverter {
     typealias SwiftType = String
     typealias FfiType = RustBuffer
@@ -754,6 +794,324 @@ public func FfiConverterTypeAppCore_lift(_ handle: UInt64) throws -> AppCore {
 #endif
 public func FfiConverterTypeAppCore_lower(_ value: AppCore) -> UInt64 {
     return FfiConverterTypeAppCore.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The shared signaling line of a native app's pair rooms (card 0.135,
+ * 6147d). Open from [`PairLine::open`] until [`PairLine::shut`] or until
+ * the object is dropped; the socket itself stands only while a room is
+ * registered.
+ */
+public protocol PairLineProtocol: AnyObject, Sendable {
+    
+    /**
+     * The device whose key proves the joins (normalized hex).
+     */
+    func deviceId()  -> String
+    
+    /**
+     * Whether the line ended for good ([`PairLine::shut`], or its thread stopped).
+     */
+    func isClosed()  -> Bool
+    
+    /**
+     * Whether the server confirmed `room` on this line (`isRoomJoined`).
+     * Blocking like [`PairLine::send`].
+     */
+    func isJoined(room: String)  -> Bool
+    
+    /**
+     * Whether the socket is open now. Blocking like [`PairLine::send`].
+     */
+    func isOpen()  -> Bool
+    
+    /**
+     * Registers `room` and joins it (opening the socket if it is the first).
+     * The answer comes as a note (`Joined`, `Rejected`, `Refused`).
+     */
+    func join(room: String) 
+    
+    /**
+     * Leaves `room`; the last room gone closes the socket.
+     */
+    func leave(room: String) 
+    
+    /**
+     * The notes since the last call, in order; waits up to `timeout_ms` for
+     * the first when there are none. Empty when the time ran out or the
+     * line is closed ([`PairLine::is_closed`]). Blocking: the app's reader
+     * calls it in a loop off the main thread.
+     */
+    func nextNotes(timeoutMs: UInt64)  -> [PairNote]
+    
+    /**
+     * Sends one frame (a JSON object as text) into `room`; the line adds the
+     * room. Only into a room the server confirmed. Blocking for at most
+     * [`ASK_WAIT_MS`]: call it off the main thread.
+     */
+    func send(room: String, frame: String)  -> PairSend
+    
+    /**
+     * Ends the line for good: every room left, the socket closed, the
+     * reader released. (Not `close`: the generated Kotlin class already has
+     * `AutoCloseable.close`, which frees the object.)
+     */
+    func shut() 
+    
+    /**
+     * The network came back or the app came to the front: an open line is
+     * probed, a closed one with rooms rebuilt at once.
+     */
+    func wake() 
+    
+}
+/**
+ * The shared signaling line of a native app's pair rooms (card 0.135,
+ * 6147d). Open from [`PairLine::open`] until [`PairLine::shut`] or until
+ * the object is dropped; the socket itself stands only while a room is
+ * registered.
+ */
+open class PairLine: PairLineProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aregoland_core_fn_clone_pairline(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aregoland_core_fn_free_pairline(handle, $0) }
+    }
+
+    
+    /**
+     * The pair line of `device_id` at `base_url` (`https://app.aregoland.eu`)
+     * on a thread of its own. `public_jwk`: the device key's public JWK
+     * (JSON text); `signer`: that key (base64 `r‖s`) — every join proves
+     * itself with it. Returns at once; nothing is opened before the first
+     * [`PairLine::join`].
+     */
+public static func `open`(baseUrl: String, deviceId: String, publicJwk: String, signer: RequestSigner)throws  -> PairLine  {
+    return try  FfiConverterTypePairLine_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_constructor_pairline_open(
+        FfiConverterString.lower(baseUrl),
+        FfiConverterString.lower(deviceId),
+        FfiConverterString.lower(publicJwk),
+        FfiConverterCallbackInterfaceRequestSigner_lower(signer),$0
+    )
+})
+}
+    
+
+    
+    /**
+     * The device whose key proves the joins (normalized hex).
+     */
+open func deviceId() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_pairline_device_id(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Whether the line ended for good ([`PairLine::shut`], or its thread stopped).
+     */
+open func isClosed() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_pairline_is_closed(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Whether the server confirmed `room` on this line (`isRoomJoined`).
+     * Blocking like [`PairLine::send`].
+     */
+open func isJoined(room: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_pairline_is_joined(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(room),$0
+    )
+})
+}
+    
+    /**
+     * Whether the socket is open now. Blocking like [`PairLine::send`].
+     */
+open func isOpen() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_pairline_is_open(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Registers `room` and joins it (opening the socket if it is the first).
+     * The answer comes as a note (`Joined`, `Rejected`, `Refused`).
+     */
+open func join(room: String)  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_pairline_join(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(room),$0
+    )
+}
+}
+    
+    /**
+     * Leaves `room`; the last room gone closes the socket.
+     */
+open func leave(room: String)  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_pairline_leave(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(room),$0
+    )
+}
+}
+    
+    /**
+     * The notes since the last call, in order; waits up to `timeout_ms` for
+     * the first when there are none. Empty when the time ran out or the
+     * line is closed ([`PairLine::is_closed`]). Blocking: the app's reader
+     * calls it in a loop off the main thread.
+     */
+open func nextNotes(timeoutMs: UInt64) -> [PairNote]  {
+    return try!  FfiConverterSequenceTypePairNote.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_pairline_next_notes(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(timeoutMs),$0
+    )
+})
+}
+    
+    /**
+     * Sends one frame (a JSON object as text) into `room`; the line adds the
+     * room. Only into a room the server confirmed. Blocking for at most
+     * [`ASK_WAIT_MS`]: call it off the main thread.
+     */
+open func send(room: String, frame: String) -> PairSend  {
+    return try!  FfiConverterTypePairSend_lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_pairline_send(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(room),
+        FfiConverterString.lower(frame),$0
+    )
+})
+}
+    
+    /**
+     * Ends the line for good: every room left, the socket closed, the
+     * reader released. (Not `close`: the generated Kotlin class already has
+     * `AutoCloseable.close`, which frees the object.)
+     */
+open func shut()  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_pairline_shut(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+    /**
+     * The network came back or the app came to the front: an open line is
+     * probed, a closed one with rooms rebuilt at once.
+     */
+open func wake()  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_pairline_wake(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairLine: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PairLine
+
+    public static func lift(_ handle: UInt64) throws -> PairLine {
+        return PairLine(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PairLine) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairLine {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PairLine, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairLine_lift(_ handle: UInt64) throws -> PairLine {
+    return try FfiConverterTypePairLine.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairLine_lower(_ value: PairLine) -> UInt64 {
+    return FfiConverterTypePairLine.lower(value)
 }
 
 
@@ -1421,6 +1779,268 @@ public func FfiConverterTypeCoreFault_lower(_ value: CoreFault) -> RustBuffer {
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * What happened on the pair line, in order ([`LineNote`] without the login
+ * line's notes). `other_side` is the server's `gegenseite`.
+ */
+
+public enum PairNote: Equatable, Hashable {
+    
+    /**
+     * The line is (again) open; the registered rooms are being (re)joined.
+     */
+    case lineOpen
+    /**
+     * The line is gone, a reconnect is planned. Says nothing about a live
+     * data channel (2943 G LOW 9).
+     */
+    case lineDown
+    case joined(room: String, peers: Double?, otherSide: Bool?
+    )
+    /**
+     * The pair room is cut by a block (1831), after `Joined`.
+     */
+    case refused(room: String
+    )
+    case peerJoined(room: String, peers: Double?, otherSide: Bool?
+    )
+    case peerLeft(room: String, peers: Double?
+    )
+    /**
+     * The server's no, after the one fresh proof (1378).
+     */
+    case rejected(room: String, reason: String
+    )
+    /**
+     * A room frame (offer/answer/ice/reoffer/id_relay/call_relay/…).
+     * `attested`: it ends in a `srv` MAC under this line's key.
+     */
+    case signal(room: String, text: String, attested: Bool
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PairNote: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairNote: FfiConverterRustBuffer {
+    typealias SwiftType = PairNote
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairNote {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .lineOpen
+        
+        case 2: return .lineDown
+        
+        case 3: return .joined(room: try FfiConverterString.read(from: &buf), peers: try FfiConverterOptionDouble.read(from: &buf), otherSide: try FfiConverterOptionBool.read(from: &buf)
+        )
+        
+        case 4: return .refused(room: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .peerJoined(room: try FfiConverterString.read(from: &buf), peers: try FfiConverterOptionDouble.read(from: &buf), otherSide: try FfiConverterOptionBool.read(from: &buf)
+        )
+        
+        case 6: return .peerLeft(room: try FfiConverterString.read(from: &buf), peers: try FfiConverterOptionDouble.read(from: &buf)
+        )
+        
+        case 7: return .rejected(room: try FfiConverterString.read(from: &buf), reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 8: return .signal(room: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), attested: try FfiConverterBool.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PairNote, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .lineOpen:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .lineDown:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .joined(room,peers,otherSide):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(room, into: &buf)
+            FfiConverterOptionDouble.write(peers, into: &buf)
+            FfiConverterOptionBool.write(otherSide, into: &buf)
+            
+        
+        case let .refused(room):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(room, into: &buf)
+            
+        
+        case let .peerJoined(room,peers,otherSide):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(room, into: &buf)
+            FfiConverterOptionDouble.write(peers, into: &buf)
+            FfiConverterOptionBool.write(otherSide, into: &buf)
+            
+        
+        case let .peerLeft(room,peers):
+            writeInt(&buf, Int32(6))
+            FfiConverterString.write(room, into: &buf)
+            FfiConverterOptionDouble.write(peers, into: &buf)
+            
+        
+        case let .rejected(room,reason):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(room, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
+            
+        
+        case let .signal(room,text,attested):
+            writeInt(&buf, Int32(8))
+            FfiConverterString.write(room, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            FfiConverterBool.write(attested, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairNote_lift(_ buf: RustBuffer) throws -> PairNote {
+    return try FfiConverterTypePairNote.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairNote_lower(_ value: PairNote) -> RustBuffer {
+    return FfiConverterTypePairNote.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * How [`PairLine::send`] ended.
+ */
+
+public enum PairSend: Equatable, Hashable {
+    
+    /**
+     * Handed to the socket.
+     */
+    case sent
+    /**
+     * The line is not open; the caller keeps the frame.
+     */
+    case lineDown
+    /**
+     * The room is not registered or not confirmed by the server (1847).
+     */
+    case notJoined
+    /**
+     * The frame text is not a JSON object.
+     */
+    case notAnObject
+    /**
+     * The line is closed for good, or its thread did not answer in time.
+     */
+    case closed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PairSend: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairSend: FfiConverterRustBuffer {
+    typealias SwiftType = PairSend
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairSend {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .sent
+        
+        case 2: return .lineDown
+        
+        case 3: return .notJoined
+        
+        case 4: return .notAnObject
+        
+        case 5: return .closed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PairSend, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .sent:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .lineDown:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .notJoined:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .notAnObject:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .closed:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairSend_lift(_ buf: RustBuffer) throws -> PairSend {
+    return try FfiConverterTypePairSend.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairSend_lower(_ value: PairSend) -> RustBuffer {
+    return FfiConverterTypePairSend.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * Where the session stands.
  */
 
@@ -1800,6 +2420,54 @@ public func FfiConverterCallbackInterfaceRequestSigner_lower(_ v: RequestSigner)
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
+    typealias SwiftType = Double?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDouble.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDouble.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionBool: FfiConverterRustBuffer {
+    typealias SwiftType = Bool?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterBool.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterBool.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -1841,6 +2509,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePairNote: FfiConverterRustBuffer {
+    typealias SwiftType = [PairNote]
+
+    public static func write(_ value: [PairNote], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePairNote.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PairNote] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PairNote]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePairNote.read(from: &buf))
         }
         return seq
     }
@@ -1900,6 +2593,36 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_serverline_call() != 10956) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_pairline_device_id() != 21172) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_pairline_is_closed() != 16478) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_pairline_is_joined() != 57227) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_pairline_is_open() != 47229) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_pairline_join() != 5649) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_pairline_leave() != 33548) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_pairline_next_notes() != 13626) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_pairline_send() != 57917) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_pairline_shut() != 58243) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_pairline_wake() != 41515) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_serversession_call() != 46955) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -1928,6 +2651,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_serverline_open() != 34134) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_constructor_pairline_open() != 51074) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_serversession_start() != 60887) {

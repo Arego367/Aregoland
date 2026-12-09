@@ -867,6 +867,30 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1017,6 +1041,149 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_aregoland_core_fn_method_serverline_call(ulong @ptr,RustBuffer @route,RustBuffer @signerId,RustBuffer @path,RustBuffer @query,RustBuffer @body,RustBuffer @publicJwk,RustBuffer @token,ulong @signer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_clone_pairline(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_free_pairline(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_constructor_pairline_open(RustBuffer @baseUrl,RustBuffer @deviceId,RustBuffer @publicJwk,ulong @signer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_pairline_device_id(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_pairline_is_closed(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_pairline_is_joined(ulong @ptr,RustBuffer @room,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_pairline_is_open(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_pairline_join(ulong @ptr,RustBuffer @room,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_pairline_leave(ulong @ptr,RustBuffer @room,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_pairline_next_notes(ulong @ptr,ulong @timeoutMs,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_pairline_send(ulong @ptr,RustBuffer @room,RustBuffer @frame,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_pairline_shut(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_pairline_wake(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1841,6 +2008,116 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_pairline_device_id(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_pairline_is_closed(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_pairline_is_joined(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_pairline_is_open(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_pairline_join(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_pairline_leave(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_pairline_next_notes(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_pairline_send(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_pairline_shut(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_pairline_wake(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_serversession_call(
     );
 
@@ -1951,6 +2228,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_constructor_pairline_open(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_constructor_serversession_start(
     );
 
@@ -2045,6 +2333,66 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_pairline_device_id();
+            if (checksum != 21172) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_pairline_device_id` checksum `21172`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_pairline_is_closed();
+            if (checksum != 16478) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_pairline_is_closed` checksum `16478`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_pairline_is_joined();
+            if (checksum != 57227) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_pairline_is_joined` checksum `57227`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_pairline_is_open();
+            if (checksum != 47229) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_pairline_is_open` checksum `47229`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_pairline_join();
+            if (checksum != 5649) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_pairline_join` checksum `5649`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_pairline_leave();
+            if (checksum != 33548) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_pairline_leave` checksum `33548`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_pairline_next_notes();
+            if (checksum != 13626) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_pairline_next_notes` checksum `13626`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_pairline_send();
+            if (checksum != 57917) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_pairline_send` checksum `57917`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_pairline_shut();
+            if (checksum != 58243) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_pairline_shut` checksum `58243`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_pairline_wake();
+            if (checksum != 41515) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_pairline_wake` checksum `41515`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_call();
             if (checksum != 46955) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_call` checksum `46955`, library returned `{checksum}`");
@@ -2102,6 +2450,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_serverline_open();
             if (checksum != 34134) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_serverline_open` checksum `34134`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_pairline_open();
+            if (checksum != 51074) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_pairline_open` checksum `51074`, library returned `{checksum}`");
             }
         }
         {
@@ -2205,6 +2559,58 @@ class FfiConverterUInt64: FfiConverter<ulong, ulong> {
 
     public override void Write(ulong value, BigEndianStream stream) {
         stream.WriteULong(value);
+    }
+}
+
+
+
+class FfiConverterDouble: FfiConverter<double, double> {
+    public static FfiConverterDouble INSTANCE = new FfiConverterDouble();
+
+    public override double Lift(double value) {
+        return value;
+    }
+
+    public override double Read(BigEndianStream stream) {
+        return stream.ReadDouble();
+    }
+
+    public override double Lower(double value) {
+        return value;
+    }
+
+    public override int AllocationSize(double value) {
+        return 8;
+    }
+
+    public override void Write(double value, BigEndianStream stream) {
+        stream.WriteDouble(value);
+    }
+}
+
+
+
+class FfiConverterBoolean: FfiConverter<bool, sbyte> {
+    public static FfiConverterBoolean INSTANCE = new FfiConverterBoolean();
+
+    public override bool Lift(sbyte value) {
+        return value != 0;
+    }
+
+    public override bool Read(BigEndianStream stream) {
+        return Lift(stream.ReadSByte());
+    }
+
+    public override sbyte Lower(bool value) {
+        return value ? (sbyte)1 : (sbyte)0;
+    }
+
+    public override int AllocationSize(bool value) {
+        return (sbyte)1;
+    }
+
+    public override void Write(bool value, BigEndianStream stream) {
+        stream.WriteSByte(Lower(value));
     }
 }
 
@@ -2518,6 +2924,329 @@ class FfiConverterTypeAppCore: FfiConverter<AppCore, ulong> {
     }
 
     public override void Write(AppCore value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// The shared signaling line of a native app's pair rooms (card 0.135,
+/// 6147d). Open from [`PairLine::open`] until [`PairLine::shut`] or until
+/// the object is dropped; the socket itself stands only while a room is
+/// registered.
+/// </summary>
+internal interface IPairLine {
+    /// <summary>
+    /// The device whose key proves the joins (normalized hex).
+    /// </summary>
+    string DeviceId();
+    /// <summary>
+    /// Whether the line ended for good ([`PairLine::shut`], or its thread stopped).
+    /// </summary>
+    bool IsClosed();
+    /// <summary>
+    /// Whether the server confirmed `room` on this line (`isRoomJoined`).
+    /// Blocking like [`PairLine::send`].
+    /// </summary>
+    bool IsJoined(string @room);
+    /// <summary>
+    /// Whether the socket is open now. Blocking like [`PairLine::send`].
+    /// </summary>
+    bool IsOpen();
+    /// <summary>
+    /// Registers `room` and joins it (opening the socket if it is the first).
+    /// The answer comes as a note (`Joined`, `Rejected`, `Refused`).
+    /// </summary>
+    void Join(string @room);
+    /// <summary>
+    /// Leaves `room`; the last room gone closes the socket.
+    /// </summary>
+    void Leave(string @room);
+    /// <summary>
+    /// The notes since the last call, in order; waits up to `timeout_ms` for
+    /// the first when there are none. Empty when the time ran out or the
+    /// line is closed ([`PairLine::is_closed`]). Blocking: the app's reader
+    /// calls it in a loop off the main thread.
+    /// </summary>
+    PairNote[] NextNotes(ulong @timeoutMs);
+    /// <summary>
+    /// Sends one frame (a JSON object as text) into `room`; the line adds the
+    /// room. Only into a room the server confirmed. Blocking for at most
+    /// [`ASK_WAIT_MS`]: call it off the main thread.
+    /// </summary>
+    PairSend Send(string @room, string @frame);
+    /// <summary>
+    /// Ends the line for good: every room left, the socket closed, the
+    /// reader released. (Not `close`: the generated Kotlin class already has
+    /// `AutoCloseable.close`, which frees the object.)
+    /// </summary>
+    void Shut();
+    /// <summary>
+    /// The network came back or the app came to the front: an open line is
+    /// probed, a closed one with rooms rebuilt at once.
+    /// </summary>
+    void Wake();
+}
+/// <summary>
+/// The shared signaling line of a native app's pair rooms (card 0.135,
+/// 6147d). Open from [`PairLine::open`] until [`PairLine::shut`] or until
+/// the object is dropped; the socket itself stands only while a room is
+/// registered.
+/// </summary>
+internal class PairLine : IPairLine, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public PairLine(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~PairLine() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_aregoland_core_fn_free_pairline(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_aregoland_core_fn_clone_pairline(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <summary>
+    /// The device whose key proves the joins (normalized hex).
+    /// </summary>
+    public string DeviceId() {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_pairline_device_id(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Whether the line ended for good ([`PairLine::shut`], or its thread stopped).
+    /// </summary>
+    public bool IsClosed() {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_pairline_is_closed(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Whether the server confirmed `room` on this line (`isRoomJoined`).
+    /// Blocking like [`PairLine::send`].
+    /// </summary>
+    public bool IsJoined(string @room) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_pairline_is_joined(thisPtr, FfiConverterString.INSTANCE.Lower(@room), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Whether the socket is open now. Blocking like [`PairLine::send`].
+    /// </summary>
+    public bool IsOpen() {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_pairline_is_open(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Registers `room` and joins it (opening the socket if it is the first).
+    /// The answer comes as a note (`Joined`, `Rejected`, `Refused`).
+    /// </summary>
+    public void Join(string @room) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_pairline_join(thisPtr, FfiConverterString.INSTANCE.Lower(@room), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Leaves `room`; the last room gone closes the socket.
+    /// </summary>
+    public void Leave(string @room) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_pairline_leave(thisPtr, FfiConverterString.INSTANCE.Lower(@room), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// The notes since the last call, in order; waits up to `timeout_ms` for
+    /// the first when there are none. Empty when the time ran out or the
+    /// line is closed ([`PairLine::is_closed`]). Blocking: the app's reader
+    /// calls it in a loop off the main thread.
+    /// </summary>
+    public PairNote[] NextNotes(ulong @timeoutMs) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypePairNote.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_pairline_next_notes(thisPtr, FfiConverterUInt64.INSTANCE.Lower(@timeoutMs), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Sends one frame (a JSON object as text) into `room`; the line adds the
+    /// room. Only into a room the server confirmed. Blocking for at most
+    /// [`ASK_WAIT_MS`]: call it off the main thread.
+    /// </summary>
+    public PairSend Send(string @room, string @frame) {
+        return CallWithPointer(thisPtr => FfiConverterTypePairSend.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_pairline_send(thisPtr, FfiConverterString.INSTANCE.Lower(@room), FfiConverterString.INSTANCE.Lower(@frame), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Ends the line for good: every room left, the socket closed, the
+    /// reader released. (Not `close`: the generated Kotlin class already has
+    /// `AutoCloseable.close`, which frees the object.)
+    /// </summary>
+    public void Shut() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_pairline_shut(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// The network came back or the app came to the front: an open line is
+    /// probed, a closed one with rooms rebuilt at once.
+    /// </summary>
+    public void Wake() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_pairline_wake(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+
+    
+    /// <summary>
+    /// The pair line of `device_id` at `base_url` (`https://app.aregoland.eu`)
+    /// on a thread of its own. `public_jwk`: the device key's public JWK
+    /// (JSON text); `signer`: that key (base64 `r‖s`) — every join proves
+    /// itself with it. Returns at once; nothing is opened before the first
+    /// [`PairLine::join`].
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public static PairLine Open(string @baseUrl, string @deviceId, string @publicJwk, RequestSigner @signer) {
+        return new PairLine(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_constructor_pairline_open(FfiConverterString.INSTANCE.Lower(@baseUrl), FfiConverterString.INSTANCE.Lower(@deviceId), FfiConverterString.INSTANCE.Lower(@publicJwk), FfiConverterTypeRequestSigner.INSTANCE.Lower(@signer), ref _status)
+));
+    }
+    
+    
+}
+class FfiConverterTypePairLine: FfiConverter<PairLine, ulong> {
+    public static FfiConverterTypePairLine INSTANCE = new FfiConverterTypePairLine();
+
+
+    public override ulong Lower(PairLine value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override PairLine Lift(ulong value) {
+        return new PairLine(value);
+    }
+
+    public override PairLine Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(PairLine value) {
+        return 8;
+    }
+
+    public override void Write(PairLine value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
     }
 }
@@ -3214,6 +3943,272 @@ class FfiConverterTypeCoreFault : FfiConverterRustBuffer<CoreFault>, CallStatusE
 
 
 /// <summary>
+/// What happened on the pair line, in order ([`LineNote`] without the login
+/// line's notes). `other_side` is the server's `gegenseite`.
+/// </summary>
+internal record PairNote {
+    
+    /// <summary>
+    /// The line is (again) open; the registered rooms are being (re)joined.
+    /// </summary>
+    public record LineOpen: PairNote {}
+    
+    
+    /// <summary>
+    /// The line is gone, a reconnect is planned. Says nothing about a live
+    /// data channel (2943 G LOW 9).
+    /// </summary>
+    public record LineDown: PairNote {}
+    
+    
+    public record Joined (
+        string Room,
+        double? Peers,
+        bool? OtherSide
+    ) : PairNote {}
+    
+    /// <summary>
+    /// The pair room is cut by a block (1831), after `Joined`.
+    /// </summary>
+    public record Refused (
+        string Room
+    ) : PairNote {}
+    
+    public record PeerJoined (
+        string Room,
+        double? Peers,
+        bool? OtherSide
+    ) : PairNote {}
+    
+    public record PeerLeft (
+        string Room,
+        double? Peers
+    ) : PairNote {}
+    
+    /// <summary>
+    /// The server's no, after the one fresh proof (1378).
+    /// </summary>
+    public record Rejected (
+        string Room,
+        string Reason
+    ) : PairNote {}
+    
+    /// <summary>
+    /// A room frame (offer/answer/ice/reoffer/id_relay/call_relay/…).
+    /// `attested`: it ends in a `srv` MAC under this line's key.
+    /// </summary>
+    public record Signal (
+        string Room,
+        string Text,
+        bool Attested
+    ) : PairNote {}
+    
+
+    
+}
+
+class FfiConverterTypePairNote : FfiConverterRustBuffer<PairNote>{
+    public static FfiConverterRustBuffer<PairNote> INSTANCE = new FfiConverterTypePairNote();
+
+    public override PairNote Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new PairNote.LineOpen(
+                );
+            case 2:
+                return new PairNote.LineDown(
+                );
+            case 3:
+                return new PairNote.Joined(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterOptionalDouble.INSTANCE.Read(stream),
+                    FfiConverterOptionalBoolean.INSTANCE.Read(stream)
+                );
+            case 4:
+                return new PairNote.Refused(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 5:
+                return new PairNote.PeerJoined(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterOptionalDouble.INSTANCE.Read(stream),
+                    FfiConverterOptionalBoolean.INSTANCE.Read(stream)
+                );
+            case 6:
+                return new PairNote.PeerLeft(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterOptionalDouble.INSTANCE.Read(stream)
+                );
+            case 7:
+                return new PairNote.Rejected(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 8:
+                return new PairNote.Signal(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterBoolean.INSTANCE.Read(stream)
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePairNote.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(PairNote value) {
+        switch (value) {
+            case PairNote.LineOpen variant_value:
+                return 4;
+            case PairNote.LineDown variant_value:
+                return 4;
+            case PairNote.Joined variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room)
+                    + FfiConverterOptionalDouble.INSTANCE.AllocationSize(variant_value.Peers)
+                    + FfiConverterOptionalBoolean.INSTANCE.AllocationSize(variant_value.OtherSide);
+            case PairNote.Refused variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room);
+            case PairNote.PeerJoined variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room)
+                    + FfiConverterOptionalDouble.INSTANCE.AllocationSize(variant_value.Peers)
+                    + FfiConverterOptionalBoolean.INSTANCE.AllocationSize(variant_value.OtherSide);
+            case PairNote.PeerLeft variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room)
+                    + FfiConverterOptionalDouble.INSTANCE.AllocationSize(variant_value.Peers);
+            case PairNote.Rejected variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Reason);
+            case PairNote.Signal variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Text)
+                    + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.Attested);
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePairNote.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(PairNote value, BigEndianStream stream) {
+        switch (value) {
+            case PairNote.LineOpen variant_value:
+                stream.WriteInt(1);
+                break;
+            case PairNote.LineDown variant_value:
+                stream.WriteInt(2);
+                break;
+            case PairNote.Joined variant_value:
+                stream.WriteInt(3);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                FfiConverterOptionalDouble.INSTANCE.Write(variant_value.Peers, stream);
+                FfiConverterOptionalBoolean.INSTANCE.Write(variant_value.OtherSide, stream);
+                break;
+            case PairNote.Refused variant_value:
+                stream.WriteInt(4);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                break;
+            case PairNote.PeerJoined variant_value:
+                stream.WriteInt(5);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                FfiConverterOptionalDouble.INSTANCE.Write(variant_value.Peers, stream);
+                FfiConverterOptionalBoolean.INSTANCE.Write(variant_value.OtherSide, stream);
+                break;
+            case PairNote.PeerLeft variant_value:
+                stream.WriteInt(6);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                FfiConverterOptionalDouble.INSTANCE.Write(variant_value.Peers, stream);
+                break;
+            case PairNote.Rejected variant_value:
+                stream.WriteInt(7);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.Reason, stream);
+                break;
+            case PairNote.Signal variant_value:
+                stream.WriteInt(8);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.Text, stream);
+                FfiConverterBoolean.INSTANCE.Write(variant_value.Attested, stream);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePairNote.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
+/// How [`PairLine::send`] ended.
+/// </summary>
+internal enum PairSend: int {
+    /// <summary>
+    /// Handed to the socket.
+    /// </summary>
+    Sent,
+    /// <summary>
+    /// The line is not open; the caller keeps the frame.
+    /// </summary>
+    LineDown,
+    /// <summary>
+    /// The room is not registered or not confirmed by the server (1847).
+    /// </summary>
+    NotJoined,
+    /// <summary>
+    /// The frame text is not a JSON object.
+    /// </summary>
+    NotAnObject,
+    /// <summary>
+    /// The line is closed for good, or its thread did not answer in time.
+    /// </summary>
+    Closed
+}
+
+class FfiConverterTypePairSend: FfiConverterRustBuffer<PairSend> {
+    public static FfiConverterTypePairSend INSTANCE = new FfiConverterTypePairSend();
+
+    public override PairSend Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1: return PairSend.Sent;
+            case 2: return PairSend.LineDown;
+            case 3: return PairSend.NotJoined;
+            case 4: return PairSend.NotAnObject;
+            case 5: return PairSend.Closed;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePairSend.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(PairSend value) {
+        return 4;
+    }
+
+    public override void Write(PairSend value, BigEndianStream stream) {
+        switch (value) {
+            case PairSend.Sent: stream.WriteInt(1); break;
+            case PairSend.LineDown: stream.WriteInt(2); break;
+            case PairSend.NotJoined: stream.WriteInt(3); break;
+            case PairSend.NotAnObject: stream.WriteInt(4); break;
+            case PairSend.Closed: stream.WriteInt(5); break;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePairSend.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
 /// Where the session stands.
 /// </summary>
 internal record SessionState {
@@ -3594,6 +4589,68 @@ class FfiConverterTypeRequestSigner: FfiConverter<RequestSigner, ulong> {
 
 
 
+class FfiConverterOptionalDouble: FfiConverterRustBuffer<double?> {
+    public static FfiConverterOptionalDouble INSTANCE = new FfiConverterOptionalDouble();
+
+    public override double? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterDouble.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(double? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterDouble.INSTANCE.AllocationSize((double)value);
+        }
+    }
+
+    public override void Write(double? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterDouble.INSTANCE.Write((double)value, stream);
+        }
+    }
+}
+
+
+
+
+class FfiConverterOptionalBoolean: FfiConverterRustBuffer<bool?> {
+    public static FfiConverterOptionalBoolean INSTANCE = new FfiConverterOptionalBoolean();
+
+    public override bool? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterBoolean.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(bool? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterBoolean.INSTANCE.AllocationSize((bool)value);
+        }
+    }
+
+    public override void Write(bool? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterBoolean.INSTANCE.Write((bool)value, stream);
+        }
+    }
+}
+
+
+
+
 class FfiConverterOptionalString: FfiConverterRustBuffer<string?> {
     public static FfiConverterOptionalString INSTANCE = new FfiConverterOptionalString();
 
@@ -3664,6 +4721,52 @@ class FfiConverterSequenceString: FfiConverterRustBuffer<string[]> {
 
         stream.WriteInt(value.Length);
         var writerFn = FfiConverterString.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypePairNote: FfiConverterRustBuffer<PairNote[]> {
+    public static FfiConverterSequenceTypePairNote INSTANCE = new FfiConverterSequenceTypePairNote();
+
+    public override PairNote[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new PairNote[length];
+        var readFn = FfiConverterTypePairNote.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(PairNote[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypePairNote.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(PairNote[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypePairNote.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

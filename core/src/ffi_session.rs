@@ -87,9 +87,9 @@ fn lock(w: &Watch) -> MutexGuard<'_, Shared> {
 
 /// The platform key as the line's identity: the app's [`RequestSigner`]
 /// with the public key it belongs to.
-struct KeyIdentity {
+pub(crate) struct KeyIdentity {
     signer: Arc<dyn RequestSigner>,
-    device_id: String,
+    pub(crate) device_id: String,
     public: P256Public,
     jwk_text: String,
 }
@@ -126,7 +126,7 @@ fn format(detail: String) -> CoreFault {
 /// The public JWK text as the frames carry it, and its point. The device id
 /// must be the key's own (self-certifying, 454r): the server would refuse
 /// the proof otherwise, and every token would be someone else's.
-fn identity_of(device_id: &str, public_jwk: &str, signer: Arc<dyn RequestSigner>) -> Result<KeyIdentity, CoreFault> {
+pub(crate) fn identity_of(device_id: &str, public_jwk: &str, signer: Arc<dyn RequestSigner>) -> Result<KeyIdentity, CoreFault> {
     let jwk: Value = serde_json::from_str(public_jwk).map_err(|e| format(format!("the public key is no JSON: {e}")))?;
     let (Some(x), Some(y)) = (jwk.get("x").and_then(Value::as_str), jwk.get("y").and_then(Value::as_str)) else {
         return Err(format("the public key has no x and y".into()));

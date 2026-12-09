@@ -49,6 +49,10 @@ pub mod ffi;
 // its session token, beside `ffi`'s ServerLine.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_session;
+// The native apps' pair line (6147d, card 0.135): the shared signaling line
+// of the pair rooms, beside the session's login line.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_line;
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!("aregoland_core");
 // MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).
