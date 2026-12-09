@@ -436,6 +436,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 roomId={(() => { const me = loadIdentity()?.deviceId; return me ? deriveRoomId(me, contact.id) : null; })()}
                 canBlock={!isBlocked(contact.id)}
                 onBlocked={() => { onBlockContact?.(contact.id); onClose(); }}
+                // 5812bt: the report is a page over the contact's (0.1.124).
+                onOpenHelp={onOpenHelp}
+                onOpenProfile={onOpenProfile}
+                onOpenQRCode={onOpenQRCode}
+                onOpenSettings={onOpenSettings}
               />
             )}
       {/* 454i: Anruf-Freigabe-Widerruf bestätigen — zweistufig (0.1.8, 3276). */}

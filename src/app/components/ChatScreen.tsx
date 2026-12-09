@@ -3778,6 +3778,10 @@ export default function ChatScreen({
             onBlocked={() => { if (!isGroup) onBack(); }}
             onOpenHelp={onOpenHelp}
             roomId={roomId}
+            // 5812bt: the report is a page (0.1.124); its account menu leaves it.
+            onOpenProfile={() => { setReportOpen(null); onOpenProfile(); }}
+            onOpenQRCode={() => { setReportOpen(null); onOpenQRCode(); }}
+            onOpenSettings={() => { setReportOpen(null); onOpenSettings(); }}
           />
         );
       })()}

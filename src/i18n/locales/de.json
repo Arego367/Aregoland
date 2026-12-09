@@ -2227,6 +2227,8 @@
       "failed": "Kein Gerät hat die Datei geschickt."
     },
     "report": {
+      "cardTitle": "Meldung",
+      "editShort": "Bearbeiten",
       "titleMessage": "Nachricht melden",
       "titlePerson": "{{name}} melden",
       "titleGroup": "Gruppe melden",

@@ -27,9 +27,11 @@
  * „Abbrechen" goes back to the quick view.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Ban, CheckCircle2, Flag, Lock, Pencil, Send, Settings, TriangleAlert, X } from "lucide-react";
+import { Ban, CheckCircle2, Lock, Pencil, Send, Settings, TriangleAlert } from "lucide-react";
+import { createPortal } from "react-dom";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
+import { PageBar, PageBarRow } from "@/app/components/PageBar";
 import { useTranslation } from "@/i18n/react";
-import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "@/app/components/Button";
 import NoticeBox from "@/app/components/NoticeBox";
 import LiveRegion from "@/app/components/LiveRegion";
@@ -80,6 +82,10 @@ export interface ReportSheetProps {
   onOpenHelp?: () => void;
   /** The chat's room — its marked messages are offered as „Markierte (n)" (message-marks.ts). */
   roomId?: string | null;
+  /** The one app header's account menu (0.1.1) — the report is a page of its own (5812bt, 0.1.124). */
+  onOpenProfile?: () => void;
+  onOpenQRCode?: () => void;
+  onOpenSettings?: () => void;
 }
 
 /** What the window shows while it is a form: the quick view, the whole window, its settings, or the chat to choose from. */
@@ -116,7 +122,7 @@ function QuoteBox({ label, who, text }: { label: string; who: string | null; tex
 }
 
 export default function ReportSheet(props: ReportSheetProps) {
-  const { open, onClose, target, firstName, history, reported, senderOf, canBlock, onBlocked, onOpenHelp, roomId } = props;
+  const { open, onClose, target, firstName, history, reported, senderOf, canBlock, onBlocked, onOpenHelp, roomId, onOpenProfile, onOpenQRCode, onOpenSettings } = props;
   const { t, i18n } = useTranslation();
   const line = useMessageLine();
 
@@ -335,88 +341,75 @@ export default function ReportSheet(props: ReportSheetProps) {
     );
   }
 
-  return (
-    <AdaptiveSheet
-      open={open}
-      onClose={phase.kind === "sent" || phase.kind === "saved" ? finish : onClose}
-      dismissable={phase.kind !== "sending"}
-      size="md"
-      padding="none"
-      className="flex flex-col overflow-hidden"
-      ariaLabel={title}
-    >
-      {phase.kind === "sent" ? (
-        <div className="flex flex-col items-center text-center gap-3 px-6 py-8">
-          <span className="w-14 h-14 rounded-full bg-safe-soft text-safe flex items-center justify-center" aria-hidden="true">
-            <CheckCircle2 size={30} />
-          </span>
-          <DialogTitle className="text-lg font-bold text-fg">{t("chat.report.sentTitle")}</DialogTitle>
-          <p className="text-sm text-fg-muted">
-            {target.kind === "group" ? t("chat.report.sentBodyGroup") : t("chat.report.sentBody", { name: firstName })}
-          </p>
-          <p className="text-sm text-fg-muted">{t("chat.report.sentWhere")}</p>
-          {phase.saved && <p className="text-sm text-fg-muted">{t("chat.report.sentCopy")}</p>}
-          {phase.saved && <p className="text-sm text-fg-muted">{t("chat.report.sentAmendable")}</p>}
-          {phase.blocked && <p className="text-sm text-fg">{t("chat.report.sentBlocked", { name: target.name })}</p>}
-          <Button block className="mt-2" onClick={finish}>{t("chat.report.done")}</Button>
-        </div>
-      ) : phase.kind === "saved" ? (
-        <div className="flex flex-col items-center text-center gap-3 px-6 py-8">
-          <span className="w-14 h-14 rounded-full bg-warning-soft text-warning flex items-center justify-center" aria-hidden="true">
-            <Lock size={28} />
-          </span>
-          <DialogTitle className="text-lg font-bold text-fg">{t("chat.report.savedTitle")}</DialogTitle>
-          <p className="text-sm text-fg-muted">{t("chat.report.savedWhereAmend")}</p>
-          {(isAppLockActive() || hasReportsPin()) && <p className="text-sm text-fg-muted">{t("chat.report.savedLock")}</p>}
-          {phase.blocked && <p className="text-sm text-fg">{t("chat.report.sentBlocked", { name: target.name })}</p>}
-          <Button block className="mt-2" onClick={finish}>{t("chat.report.done")}</Button>
-        </div>
-      ) : view === "settings" ? (
-        <>
-          <header className="shrink-0 px-3 pt-3 pb-3 border-b border-line flex items-center gap-2">
-            <Button data-device-back variant="ghost" size="icon" onClick={closeSettings} className="text-fg-muted" aria-label={t("common.back")}>
-              <ArrowLeft size={20} aria-hidden="true" className="rtl-mirror" />
-            </Button>
-            <DialogTitle className="text-base font-bold text-fg">{t("chat.report.settings")}</DialogTitle>
-          </header>
-          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
-            <ReportSettingsPanel onOpenHelp={onOpenHelp ? () => { onClose(); onOpenHelp(); } : undefined} />
-          </div>
-        </>
-      ) : (
-        <>
-          <header className="shrink-0 px-5 pt-4 pb-3 border-b border-line flex items-start gap-3">
-            <span className="shrink-0 w-9 h-9 rounded-lg bg-danger-soft text-danger flex items-center justify-center" aria-hidden="true">
-              <Flag size={18} />
-            </span>
-            <div className="flex-1 min-w-0">
-              <DialogTitle className="text-base font-bold text-fg">{title}</DialogTitle>
-              <p className="text-xs text-fg-muted mt-0.5">
-                {view === "quick"
-                  ? target.kind === "group" ? t("chat.report.introQuickGroup") : t("chat.report.introQuick", { name: firstName })
-                  : target.kind === "group" ? t("chat.report.introGroup") : t("chat.report.intro", { name: firstName })}
-              </p>
-            </div>
-            {view === "full" && (
-              <Button variant="ghost" size="icon" onClick={openSettings} className="text-fg-muted" aria-label={t("chat.report.settings")}
-                disabled={phase.kind === "sending"}>
-                <Settings size={20} aria-hidden="true" />
-              </Button>
-            )}
-            <Button variant="ghost" size="icon" onClick={onClose} className="text-fg-muted -me-2" aria-label={t("common.cancel")}
-              disabled={phase.kind === "sending"}>
-              <X size={20} aria-hidden="true" />
-            </Button>
-          </header>
+  // 5812bt (0.1.124 „The page pattern"): the report is a page of its own —
+  // the one app header (back, the title, the account menu), its content in the
+  // card „Meldung", the actions fixed in the bar: „Meldung speichern" ·
+  // „Bearbeiten" (the quick view's pencil, now with its word) above the main
+  // action „Meldung senden". „Abbrechen" went: back does it — from the whole
+  // form back to the quick view, from the quick view out (as the button did);
+  // while sending, back waits. The settings are a page of their own too.
+  const busy = phase.kind === "sending";
+  const done = phase.kind === "sent" || phase.kind === "saved";
+  const back = done ? finish : view === "settings" ? closeSettings : view === "full" ? () => setView("quick") : onClose;
+  const head = done
+    ? (phase.kind === "sent" ? t("chat.report.sentTitle") : t("chat.report.savedTitle"))
+    : view === "settings" ? t("chat.report.settings") : title;
+  const card = (heading: string, children: React.ReactNode) => (
+    <section className="mb-6">
+      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{heading}</h3>
+      <div className="bg-surface rounded-2xl border border-line p-4">{children}</div>
+    </section>
+  );
+  const intro = view === "quick"
+    ? target.kind === "group" ? t("chat.report.introQuickGroup") : t("chat.report.introQuick", { name: firstName })
+    : target.kind === "group" ? t("chat.report.introGroup") : t("chat.report.intro", { name: firstName });
 
-          {view === "quick" ? (
-            reported && (
-              <div className="shrink-0 px-5 py-4">
-                <QuoteBox label={t("chat.report.reportedLabel")} who={reported.sender !== "me" ? senderOf(reported).name : null} text={line(reported)} />
-              </div>
-            )
-          ) : (
-          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-5">
+  if (!open) return null;
+  const page = (
+    <div className="inset-visible z-[41] flex flex-col bg-background text-fg font-sans safe-edges" data-report-page="" aria-busy={busy || undefined}>
+      <AppHeader
+        title={head}
+        onBack={busy ? () => {} : back}
+        onOpenProfile={onOpenProfile ?? (() => {})}
+        onOpenQRCode={onOpenQRCode ?? (() => {})}
+        onOpenSettings={onOpenSettings ?? (() => {})}
+        onOpenHelp={onOpenHelp}
+      />
+      <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-lg mx-auto">
+          {phase.kind === "sent" ? card(t("chat.report.cardTitle"), (
+            <div className="flex flex-col items-center text-center gap-3">
+              <span className="w-14 h-14 rounded-full bg-safe-soft text-safe flex items-center justify-center" aria-hidden="true">
+                <CheckCircle2 size={30} />
+              </span>
+              <p className="text-sm text-fg-muted">
+                {target.kind === "group" ? t("chat.report.sentBodyGroup") : t("chat.report.sentBody", { name: firstName })}
+              </p>
+              <p className="text-sm text-fg-muted">{t("chat.report.sentWhere")}</p>
+              {phase.saved && <p className="text-sm text-fg-muted">{t("chat.report.sentCopy")}</p>}
+              {phase.saved && <p className="text-sm text-fg-muted">{t("chat.report.sentAmendable")}</p>}
+              {phase.blocked && <p className="text-sm text-fg">{t("chat.report.sentBlocked", { name: target.name })}</p>}
+            </div>
+          )) : phase.kind === "saved" ? card(t("chat.report.cardTitle"), (
+            <div className="flex flex-col items-center text-center gap-3">
+              <span className="w-14 h-14 rounded-full bg-warning-soft text-warning flex items-center justify-center" aria-hidden="true">
+                <Lock size={28} />
+              </span>
+              <p className="text-sm text-fg-muted">{t("chat.report.savedWhereAmend")}</p>
+              {(isAppLockActive() || hasReportsPin()) && <p className="text-sm text-fg-muted">{t("chat.report.savedLock")}</p>}
+              {phase.blocked && <p className="text-sm text-fg">{t("chat.report.sentBlocked", { name: target.name })}</p>}
+            </div>
+          )) : view === "settings" ? card(t("chat.report.settings"), (
+            <ReportSettingsPanel onOpenHelp={onOpenHelp ? () => { onClose(); onOpenHelp(); } : undefined} />
+          )) : card(t("chat.report.cardTitle"), (
+            <div className="flex flex-col gap-5">
+              <p className="text-sm text-fg-muted">{intro}</p>
+              {view === "quick" ? (
+                reported && (
+                  <QuoteBox label={t("chat.report.reportedLabel")} who={reported.sender !== "me" ? senderOf(reported).name : null} text={line(reported)} />
+                )
+              ) : (
+                <>
             {reported && (
               <QuoteBox label={t("chat.report.reportedLabel")} who={reported.sender !== "me" ? senderOf(reported).name : null} text={line(reported)} />
             )}
@@ -487,34 +480,42 @@ export default function ReportSheet(props: ReportSheetProps) {
             {blockOffered && (
               <ReportSwitchRow on={block} onToggle={() => setBlock((b) => !b)} icon={<Ban size={18} />} tone="danger" label={t("chat.report.alsoBlock", { name: firstName })} />
             )}
-          </div>
-          )}
-
-          <footer className="shrink-0 border-t border-line px-5 pt-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))] flex flex-col gap-2">
-            <div className="flex gap-2">
-              <Button className="flex-1" onClick={() => void send()} disabled={phase.kind === "sending"}>
-                <Send size={18} aria-hidden="true" />
-                {phase.kind === "sending" ? t("chat.report.sending") : t("chat.report.send")}
-              </Button>
-              {view === "quick" && (
-                <Button variant="secondary" size="icon" onClick={() => setView("full")} aria-label={t("chat.report.edit")} disabled={phase.kind === "sending"}>
-                  <Pencil size={18} aria-hidden="true" />
-                </Button>
+                  <Button variant="ghost" size="sm" className="self-start text-accent" onClick={openSettings} disabled={busy}>
+                    <Settings size={16} aria-hidden="true" />
+                    {t("chat.report.settings")}
+                  </Button>
+                </>
               )}
             </div>
-            <InlineError>{refusal}</InlineError>
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="soft" tone="warning" onClick={() => void saveOnly()} disabled={phase.kind === "sending"}>
-                <Lock size={18} aria-hidden="true" />
-                {t("chat.report.save")}
+          ))}
+        </div>
+      </div>
+      {done ? (
+        <PageBar>
+          <Button block onClick={finish}>{t("chat.report.done")}</Button>
+        </PageBar>
+      ) : view === "settings" ? null : (
+        <PageBar>
+          <InlineError>{refusal}</InlineError>
+          <PageBarRow>
+            <Button variant="soft" tone="warning" className="px-2" onClick={() => void saveOnly()} disabled={busy}>
+              <Lock size={16} aria-hidden="true" />
+              {t("chat.report.save")}
+            </Button>
+            {view === "quick" && (
+              <Button variant="secondary" className="px-2" onClick={() => setView("full")} aria-label={t("chat.report.edit")} disabled={busy}>
+                <Pencil size={16} aria-hidden="true" />
+                {t("chat.report.editShort")}
               </Button>
-              <Button variant="secondary" onClick={view === "full" ? () => setView("quick") : onClose} disabled={phase.kind === "sending"}>
-                {t("common.cancel")}
-              </Button>
-            </div>
-          </footer>
-        </>
+            )}
+          </PageBarRow>
+          <Button block onClick={() => void send()} disabled={busy}>
+            <Send size={18} aria-hidden="true" />
+            {busy ? t("chat.report.sending") : t("chat.report.send")}
+          </Button>
+        </PageBar>
       )}
-    </AdaptiveSheet>
+    </div>
   );
+  return createPortal(page, document.body);
 }
