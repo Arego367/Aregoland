@@ -297,7 +297,8 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
   };
 
   // 4988 (Aras Q867 „Zeilen verschwinden", Q868): a row stands only while its
-  // field leaves the device — today „Name, Spitzname, Status" alone. Same
+  // field leaves the device — „Name, Spitzname, Status", and since 6053 the
+  // address and the contact details (first phone, first e-mail). Same
   // pattern as the calls switch (Q836); the stored choices stay.
   type VisRow = { key: "personal" | "address" | "contact" | "social"; label: string };
   const visRows = ([

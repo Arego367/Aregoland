@@ -7,7 +7,7 @@ import {
 } from "@/app/components/ui/AppDialog";
 import {
   X, MessageCircle, Phone, Video, Calendar, Mail, MapPin,
-  Users, User, Shield, Crown, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2, Unlink, Flag, CalendarOff
+  Users, User, Shield, Crown, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2, Unlink, Flag, CalendarOff, RotateCcw
 } from "lucide-react";
 import { useContactAbsence } from "@/app/hooks/use-contact-absence";
 import { formatAbsenceDay } from "@/app/lib/contact-absence";
@@ -81,6 +81,25 @@ function childLabel(child: Pick<CachedLinkedChild, 'childId' | 'displayName' | '
   return own || alId || i18n.t('menschen.unknownLabel');
 }
 
+/** 6053: the fields of the „Über …" card that fill from the contact's shared profile. */
+type AboutField = "nickname" | "phone" | "email" | "address" | "birthday";
+
+/**
+ * 6053: the contact's own value of a field, as the card shows it — from his
+ * shared profile (`profile_share`). The birthday only as a whole date
+ * („TT.MM.JJJJ", the card's form); a date without its year fills nothing.
+ */
+function sharedAboutValue(shared: StoredSharedProfile | null, field: AboutField): string {
+  if (!shared) return "";
+  if (field === "birthday") {
+    const b = shared.birthday;
+    if (!b?.year || !b.month || !b.day) return "";
+    return `${String(b.day).padStart(2, "0")}.${String(b.month).padStart(2, "0")}.${String(b.year).padStart(4, "0")}`;
+  }
+  const v = shared[field];
+  return typeof v === "string" ? v.trim() : "";
+}
+
 export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartChat, onStartCall, onRemoveContact, onBlockContact, inFrame, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: ContactDetailModalProps) {
   const { t } = useTranslation();
   // 3375bi — the report window for this contact (0.1.104).
@@ -101,6 +120,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
   const [groupHideCalls, setGroupHideCalls] = useState(false);
   // 63c: Vom-Kontakt-geteiltes Profil (Name/Bild/Status) — read-only Quelle für den oberen Bereich.
   const [sharedProfile, setSharedProfile] = useState<StoredSharedProfile | null>(null);
+  // 6053: what is being typed in a field of the „Über …" card, while it has the
+  // focus — so emptying a field to type anew does not snap back to the
+  // contact's value under the finger. Gone on blur and with another contact.
+  const [aboutDrafts, setAboutDrafts] = useState<Partial<Record<AboutField, string>>>({});
+  const aboutContactId = contact?.id;
+  useEffect(() => { setAboutDrafts({}); }, [aboutContactId]);
   // 1827: the contact's absence, as a line under his status.
   const { shown: contactAbsence } = useContactAbsence(contact && contact.type !== "group" ? contact.id : null);
   // 81: „Beim Kind einfügen" — vom Verwalter betreute Kinder (lokaler Cache, kein Extra-Signieren).
@@ -749,6 +774,60 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
   );
 
   const passOn = canInsertAtChild || revocableChildren.length > 0 || canShareContact;
+  // 6053: the „Über …" card. The name is the contact's first name as he
+  // shares it, else the name the page shows.
+  const aboutName = (!isGroup && sharedProfile?.firstName?.trim()) || sharedName;
+  /**
+   * One field of the card: my own entry wins (kept even when the contact later
+   * changes his), an empty own entry shows the contact's value, a field he does
+   * not share stays empty with its placeholder. Only under a field where my
+   * entry differs from his value: „von dir geändert · Zurücksetzen".
+   */
+  const aboutRow = (
+    field: AboutField,
+    Icon: typeof User,
+    render: (value: string, onChange: (v: string) => void, onFocus: () => void, onBlur: () => void) => React.ReactNode,
+  ) => {
+    const own = (contact[field] ?? "").trim();
+    const theirs = sharedAboutValue(sharedProfile, field);
+    const draft = aboutDrafts[field];
+    const value = draft ?? (own || theirs);
+    const changed = !!own && !!theirs && own !== theirs;
+    const setOwn = (v: string) => onUpdateContact({ ...contact, [field]: v });
+    const onChange = (v: string) => {
+      setAboutDrafts((d) => ({ ...d, [field]: v }));
+      setOwn(v);
+    };
+    const onFocus = () => setAboutDrafts((d) => ({ ...d, [field]: value }));
+    const onBlur = () => setAboutDrafts((d) => { const n = { ...d }; delete n[field]; return n; });
+    const reset = () => {
+      setAboutDrafts((d) => { const n = { ...d }; delete n[field]; return n; });
+      setOwn("");
+    };
+    return (
+      <div>
+        <div className="flex items-center gap-3">
+          <Icon size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+          <div className="flex-1 min-w-0">{render(value, onChange, onFocus, onBlur)}</div>
+        </div>
+          {changed && (
+            <p className="flex items-center gap-1 flex-wrap text-[11px] ml-[30px] text-icon-pink">
+              <Pencil size={12} className="shrink-0" aria-hidden="true" />
+              <span>{t('contactDetail.changedByYou')} ·</span>
+              <button
+                type="button"
+                onClick={reset}
+                className="inline-flex items-center gap-1 min-h-[44px] text-xs font-semibold text-accent"
+              >
+                <RotateCcw size={12} className="shrink-0" aria-hidden="true" />
+                {t('contactDetail.resetField')}
+              </button>
+            </p>
+          )}
+      </div>
+    );
+  };
+
   const section = (title: React.ReactNode, children: React.ReactNode, extra?: string) => (
     <section className="mb-6">
       <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{title}</h3>
@@ -1004,87 +1083,90 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
             </div>
           ))}
 
-          {/* 63c/63b: „Deine Notizen" — rein lokal, nur für den Betrachter, in der
-              Karten-Form des Musters (5812bq; vorher ein rosa getöntes Feld). */}
-          <section className="mb-6" aria-label={t('contactDetail.notesSectionLabel')}>
+          {/* 6053 (Aras Q1472): „Über <Vorname>" — Spitzname, Telefon, E-Mail,
+              Adresse und Geburtstag füllen sich von selbst aus dem, was der
+              Kontakt in seinem Profil teilt (`sharedAboutValue`). Was ich
+              eintippe, ist meine eigene Angabe (rein lokal, `contact-notes.ts`)
+              und bleibt, auch wenn er seinen Wert später ändert; „Zurücksetzen"
+              lässt sie fallen. Die Eigene Notiz bleibt rein lokal. */}
+          <section className="mb-6" aria-label={t('contactDetail.aboutTitle', { name: aboutName })}>
             <div className="flex items-center justify-between gap-2 px-2 mb-2">
-              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('contactDetail.yourNotes')}</h3>
-              <Badge tone="pink" icon={Lock}>{t('contactDetail.onlyForYou')}</Badge>
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('contactDetail.aboutTitle', { name: aboutName })}</h3>
             </div>
             <div className="bg-surface rounded-2xl border border-line p-4 space-y-3">
-                  {/* 63b: Spitzname, Kontaktdaten und Notiz — rein lokal, nur für
-                      den Betrachter. Die Zeilen-Symbole sind Schmuck; die
-                      Beschriftung trägt das Feld selbst (0.1.37). */}
-                  <div className="flex items-center gap-3">
-                    <User size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                  <p className="text-xs text-fg-muted px-1">{t('contactDetail.aboutIntro', { name: aboutName })}</p>
+                  {/* Die Zeilen-Symbole sind Schmuck; die Beschriftung trägt das
+                      Feld selbst (0.1.37). */}
+                  {aboutRow("nickname", User, (value, onChange, onFocus, onBlur) => (
                     <TextField
-                      value={contact.nickname || ""}
-                      onChange={(v) => onUpdateContact({...contact, nickname: v})}
+                      value={value}
+                      onChange={onChange}
+                      onFocus={onFocus}
+                      onBlur={onBlur}
                       label={t('contactDetail.nickname')}
                       placeholder={t('contactDetail.addNickname')}
                       size="sm"
-                      className="flex-1 min-w-0"
+                      className="w-full"
                     />
-                  </div>
+                  ))}
 
-                  <div className="flex items-center gap-3">
-                    <Phone size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                  {aboutRow("phone", Phone, (value, onChange, onFocus, onBlur) => (
                     <TextField
-                      value={contact.phone || ""}
-                      onChange={(v) => onUpdateContact({...contact, phone: v})}
+                      value={value}
+                      onChange={onChange}
+                      onFocus={onFocus}
+                      onBlur={onBlur}
                       label={t('contactDetail.phone')}
                       placeholder={t('contactDetail.addPhone')}
                       inputMode="tel"
                       size="sm"
-                      className="flex-1 min-w-0"
+                      className="w-full"
                     />
-                  </div>
+                  ))}
 
-                  <div className="flex items-center gap-3">
-                    <Mail size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                  {aboutRow("email", Mail, (value, onChange, onFocus, onBlur) => (
                     <TextField
-                      value={contact.email || ""}
-                      onChange={(v) => onUpdateContact({...contact, email: v})}
+                      value={value}
+                      onChange={onChange}
+                      onFocus={onFocus}
+                      onBlur={onBlur}
                       label={t('contactDetail.email')}
                       placeholder={t('contactDetail.addEmail')}
                       inputMode="email"
                       size="sm"
-                      className="flex-1 min-w-0"
+                      className="w-full"
                     />
-                  </div>
+                  ))}
 
-                  <div className="flex items-center gap-3">
-                    <MapPin size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                  {aboutRow("address", MapPin, (value, onChange, onFocus, onBlur) => (
                     <TextField
-                      value={contact.address || ""}
-                      onChange={(v) => onUpdateContact({...contact, address: v})}
+                      value={value}
+                      onChange={onChange}
+                      onFocus={onFocus}
+                      onBlur={onBlur}
                       label={t('contactDetail.address')}
                       placeholder={t('contactDetail.addAddress')}
                       size="sm"
-                      className="flex-1 min-w-0"
+                      className="w-full"
                     />
-                  </div>
+                  ))}
 
                   {/* Gespeichert bleibt „TT.MM.JJJJ"; das Feld spricht ISO
                       (0.1.37), darum hier hin und zurück gedreht. */}
-                  <div className="flex items-center gap-3">
-                    <Calendar size={18} className="text-icon-pink shrink-0" aria-hidden="true" />
+                  {aboutRow("birthday", Calendar, (value, onChange) => (
                     <TextField
                       form="date"
-                      value={contact.birthday ? contact.birthday.split('.').reverse().join('-') : ""}
+                      value={value ? value.split('.').reverse().join('-') : ""}
                       onChange={(v) => {
-                        if (!v) {
-                          onUpdateContact({...contact, birthday: ""});
-                        } else {
-                          const [y, m, d] = v.split('-');
-                          onUpdateContact({...contact, birthday: `${d}.${m}.${y}`});
-                        }
+                        if (!v) { onChange(""); return; }
+                        const [y, m, d] = v.split('-');
+                        onChange(`${d}.${m}.${y}`);
                       }}
                       label={t('contactDetail.birthday')}
                       size="sm"
-                      className="flex-1 min-w-0"
+                      className="w-full"
                     />
-                  </div>
+                  ))}
 
                   <div className="flex items-center gap-3">
                     <Pencil size={18} className="text-icon-pink shrink-0" aria-hidden="true" />

@@ -41,17 +41,18 @@ type Field = (typeof FIELDS)[number];
 
 // 4936q (Aras 4936e „Profil Sichtbarkeit mach es als Standard eingeschaltet
 // alle auf Kontakte"): every field defaults to „Alle Kontakte" — in the core.
-// Only the „personal" group leaves the device (`buildMyProfileShare`).
+// „personal", „contact" and „address" leave the device (`buildMyProfileShare`).
 
 /**
  * 4988 (Aras Q867 „Zeilen verschwinden"): the fields whose choice can act —
- * the ones that ever leave the device to a contact. Only „personal" travels
- * (`buildMyProfileShare`); the settings page renders a visibility row only for
- * these. The moment address, contact details or social links start being
- * sent, the field goes in here and its row comes back. Stored choices of the
- * others stay untouched.
+ * the ones that ever leave the device to a contact. „personal" travels, and
+ * since 6053 (Aras Q1472) „contact" (first phone, first e-mail) and „address"
+ * (first address) too (`buildMyProfileShare`); the settings page renders a
+ * visibility row only for these. The moment social links start being sent,
+ * the field goes in here and its row comes back. Stored choices of the others
+ * stay untouched.
  */
-export const VISIBILITY_FIELDS_SENT: readonly Field[] = ["personal"];
+export const VISIBILITY_FIELDS_SENT: readonly Field[] = ["personal", "address", "contact"];
 
 function loaded(): { vis: PrivacyVisibility; setting: PrivacyVisibility | null } {
   return JSON.parse(peopleAsk<string>("visibility", { q: "load" })) as { vis: PrivacyVisibility; setting: PrivacyVisibility | null };

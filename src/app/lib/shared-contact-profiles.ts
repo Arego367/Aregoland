@@ -129,6 +129,27 @@ export interface SharedProfileData {
    * the snapshot replacement clears what he had (`saveSharedContactProfile`).
    */
   absences?: SharedAbsence[];
+  /**
+   * 6053: the sender's first phone number (type phone or mobile, profile
+   * order) and first e-mail address — group „contact" of Profil-Sichtbarkeit,
+   * only to whom may see it. Missing = not shared (or withdrawn); the snapshot
+   * replacement clears what the recipient had.
+   */
+  phone?: string;
+  email?: string;
+  /** 6053: the sender's first address as one line — group „address". */
+  address?: string;
+}
+
+/** 6053: the plain text fields of a shared profile that the „Über …" card fills from. */
+const SHARED_TEXT_FIELDS = ['phone', 'email', 'address'] as const;
+/** Longest phone, e-mail or address line taken from a contact (a line, not a letter). */
+const SHARED_TEXT_MAX = 200;
+
+function sanitizeSharedText(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.trim().slice(0, SHARED_TEXT_MAX);
+  return t || null;
 }
 
 export interface StoredSharedProfile extends SharedProfileData {
@@ -177,6 +198,14 @@ export function saveSharedContactProfile(
     const clean = sanitizeSharedAbsences(core.absences);
     if (clean) core.absences = clean;
     else delete core.absences;
+  }
+  // 6053: phone, e-mail and address come raw from the other device too —
+  // text only, trimmed, bounded; anything else is dropped.
+  for (const k of SHARED_TEXT_FIELDS) {
+    if (core[k] === undefined) continue;
+    const clean = sanitizeSharedText(core[k]);
+    if (clean) core[k] = clean;
+    else delete core[k];
   }
   all[deviceId] = { ...core, updatedAt };
   // 1445: Der ehrliche Schreibweg meldet die Ablehnung selbst — der frühere
@@ -368,17 +397,23 @@ function absencesFor(
  * AL-ID und Geburtstag gehören zur Gruppe „Persönliche Daten"; sieht der
  * Empfänger sie nicht (oder ist er blockiert), verlässt keines dieser Felder das
  * Gerät, und `withheld` + `avatarBase64: null` räumen den alten Stand bei ihm.
- * Adresse, Kontaktdaten und Social Media trägt das geteilte Profil gar nicht.
+ * 6053: Telefon und E-Mail (Gruppe „contact") und die Adresse (Gruppe
+ * „address") reisen je nach ihrer eigenen Gruppe mit ({@link ownReachFields});
+ * Social Media trägt das geteilte Profil nicht.
  */
 export function buildMyProfileShare(recipient: ProfileShareRecipient): SharedProfileData {
   // 1827: the absences ride along in both forms — whoever may see one gets it
   // whether or not he sees the name.
   const absences = absencesFor(recipient, loadOwnAbsencesRaw(), todayLocal());
-  if (!profileFieldsVisibleTo(recipient).has('personal')) {
-    return { withheld: ['personal'], avatarBase64: null, ...(absences.length ? { absences } : {}) };
-  }
+  const visible = profileFieldsVisibleTo(recipient);
   let p: Record<string, unknown> = {};
   try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}'); } catch { p = {}; }
+  // 6053: phone, e-mail („contact") and address („address") each by their own
+  // group, independent of „personal" — a group not visible sends nothing.
+  const reach = ownReachFields(p, visible);
+  if (!visible.has('personal')) {
+    return { withheld: ['personal'], avatarBase64: null, ...reach, ...(absences.length ? { absences } : {}) };
+  }
 
   let displayName = ownShareDisplayName();
   if (!displayName) {
@@ -417,7 +452,48 @@ export function buildMyProfileShare(recipient: ProfileShareRecipient): SharedPro
   const myAlId = normalizeAlId(localStorage.getItem(AL_ID_KEY));
   if (myAlId) out.alId = myAlId;
   if (absences.length) out.absences = absences;
+  Object.assign(out, reach);
   return out;
+}
+
+/**
+ * 6053 (Aras Q1472): what of my reach a contact's „Über …" card fills from —
+ * the first phone (type phone or mobile) and the first e-mail of my contact
+ * entries in profile order (group „contact"), the first address as one line
+ * (group „address"). Fax, „other" and social links stay unsent.
+ */
+function ownReachFields(p: Record<string, unknown>, visible: Set<ProfileVisField>): Pick<SharedProfileData, 'phone' | 'email' | 'address'> {
+  const out: Pick<SharedProfileData, 'phone' | 'email' | 'address'> = {};
+  if (visible.has('contact') && Array.isArray(p.contactEntries)) {
+    const entries = p.contactEntries.filter(
+      (e): e is { type: string; value: string } =>
+        !!e && typeof e === 'object' && typeof (e as { type?: unknown }).type === 'string'
+        && typeof (e as { value?: unknown }).value === 'string' && !!(e as { value: string }).value.trim(),
+    );
+    const phone = entries.find((e) => e.type === 'phone' || e.type === 'mobile');
+    const email = entries.find((e) => e.type === 'email');
+    if (phone) out.phone = phone.value.trim();
+    if (email) out.email = email.value.trim();
+  }
+  if (visible.has('address') && Array.isArray(p.addresses)) {
+    for (const a of p.addresses) {
+      const line = addressLine(a);
+      if (line) { out.address = line; break; }
+    }
+  }
+  return out;
+}
+
+/** One address as one line: „Straße 12, 12345 Stadt, Land" — empty parts left out. */
+function addressLine(a: unknown): string {
+  if (!a || typeof a !== 'object') return '';
+  const r = a as Record<string, unknown>;
+  const s = (k: string) => (typeof r[k] === 'string' ? (r[k] as string).trim() : '');
+  return [
+    [s('street'), s('houseNumber')].filter(Boolean).join(' '),
+    [s('zipCode'), s('city')].filter(Boolean).join(' '),
+    s('country'),
+  ].filter(Boolean).join(', ');
 }
 
 /**
