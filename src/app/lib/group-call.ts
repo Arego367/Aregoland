@@ -41,8 +41,14 @@ function ask<T>(op: string, args: Record<string, unknown>, rules?: Record<string
   return houseRoles<T>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])), rules as never);
 }
 
-/** Personen-Deckel je Gruppen-Anruf (Mesh-Grenze, deckt sich mit dem Server-Cap). */
-export const MAX_GROUP_CALL_MEMBERS = 8;
+/**
+ * People per group call at most (the mesh limit, the same as the server's
+ * cap) — 5984k: the core's number (`groupCallLiveTimes().max`, `call_ring.rs`).
+ */
+let maxMembers: number | null = null;
+export function maxGroupCallMembers(): number {
+  return (maxMembers ??= ask<{ max: number }>("groupCallLiveTimes", {}).max);
+}
 
 /** Virtuelle Space-Id eines Gruppen-Calls: `group:<24hex>`, je Call frisch. */
 export function generateGroupCallSpaceId(): string {

@@ -207,7 +207,7 @@ import {
 import { computeOwnFamilyRound } from "@/app/lib/family-round";
 import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrate";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
-import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, MAX_GROUP_CALL_MEMBERS } from "@/app/lib/group-call";
+import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, maxGroupCallMembers } from "@/app/lib/group-call";
 import { groupCallLiveMessage, groupCallLiveTeller, groupCallLiveSendTo, groupCallLiveTimes, groupCallLiveOf, groupCallLiveFull, setOwnGroupCallSpace } from "@/app/lib/group-call-live";
 import { ownDeviceIds } from "@/app/lib/tasks";
 import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-manager";
@@ -302,7 +302,7 @@ import { requestHelpSubpage, OPEN_SUPPORT_DRAFT_EVENT } from "@/app/lib/help-tar
 // vorgemerkt und wird auf das eintreffende Offer angewandt; solange wiederholt
 // die App auch „ich komme"-Meldung + Leitungs-Nudge an den Anrufer. Deckt die
 // volle Aufwach-Kette (App-Kaltstart + Reconnect + Signal-Konvergenz) und passt
-// zum Warte-Deckel des Anrufers (RING_ACCEPT_MAX_TOTAL_MS im CallManager).
+// zum Warte-Deckel des Anrufers (ringAcceptMaxMs() in call-care.ts).
 const NATIVE_ACCEPT_TTL_MS = 120_000;
 // 666k: Abstand der wiederholten „ich komme"-Meldungen (Annahme-Push + Nudge),
 // solange das Offer noch fehlt. Muss unter dem 30-s-Klingelfenster liegen, damit
@@ -3376,8 +3376,9 @@ export default function App() {
     if (args.groupId && !self) return i18n.t("groupCall.busy");
     const me = self ?? identity ?? loadIdentity();
     if (!me) return i18n.t("groupCall.busy");
-    if (args.memberDeviceIds.length > MAX_GROUP_CALL_MEMBERS) {
-      return i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS });
+    const maxMembers = maxGroupCallMembers();
+    if (args.memberDeviceIds.length > maxMembers) {
+      return i18n.t("groupCall.tooMany", { max: maxMembers });
     }
     // Früh raus, bevor Ziele aufgelöst und ein Call-Raum erzeugt wird. Die harte
     // Prüfung sitzt in beginGroupCall (deckt auch das Annehmen ab) — dieselbe

@@ -129,7 +129,9 @@ export async function build() {
       const facts = { what, state, restart: flag, pc: !flag, reconnecting: flag };
       care.note.push({ ...facts, ret: J(cc.callNote(facts)) });
     }
-    return { note: 'the line states and incoming tracks (4932t): each step one scenario, after each operation the calls made and the streams; and the call\'s own gates (5984h).', steps, care };
+    // 5984k: the caller's cap on waiting for a callee that accepted but is still coming.
+    const numbers = { ringAcceptMaxMs: J(cc.ringAcceptMaxMs()) };
+    return { note: 'the line states and incoming tracks (4932t): each step one scenario, after each operation the calls made and the streams; and the call\'s own gates (5984h).', steps, care, numbers };
   } finally {
     env.restore();
   }

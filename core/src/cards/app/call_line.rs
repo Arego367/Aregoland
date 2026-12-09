@@ -134,6 +134,8 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
         "acceptWait" => json!(is(a.get("state"), "incoming") && !flag(&a, "pc") && flag(&a, "ready")),
         "acceptGo" => json!(is(a.get("state"), "incoming") && flag(&a, "pc")),
         "note" => json!(note(&a)),
+        // 5984k: the caller's cap on waiting for a callee that accepted but is still coming (666).
+        "ringAcceptMaxMs" => json!(crate::calls::one_to_one::RING_ACCEPT_MAX_TOTAL_MS),
         other => return Err(bad(format!("no question `{other}`"))),
     })
 }

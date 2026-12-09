@@ -14,6 +14,15 @@ import { CoreCard, queryCard } from '@/app/lib/core/app-core';
 
 const ask = <T>(q: string, a: Record<string, unknown>): T => queryCard<T>(CoreCard.App, { callline: { q, a: JSON.stringify(a) } });
 
+/**
+ * 5984k: how long the caller waits at most for a callee that accepted but is
+ * still coming (666, from its first such signal) — the call machine's cap.
+ */
+let acceptMax: number | null = null;
+export function ringAcceptMaxMs(): number {
+  return (acceptMax ??= ask<number>('ringAcceptMaxMs', {}));
+}
+
 /** The call states the gates read. */
 type State = string;
 

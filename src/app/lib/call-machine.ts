@@ -30,8 +30,8 @@ export type CallType = 'audio' | 'video';
 export type CallTimer = 'ring' | 'connect' | 'reconnect' | 'resend' | 'ringConfirm';
 
 export const RING_TIMEOUT_MS = 30_000;
-/** 666 — the caller's cap on waiting for a callee that accepted but is still coming. */
-export const RING_ACCEPT_MAX_TOTAL_MS = 120_000;
+/* 666 — the caller's cap on waiting for a callee that accepted but is still
+   coming is the core's (5984k: `ringAcceptMaxMs` in `call-care.ts`). */
 /** 454d — from the answer to a real 'connected'. */
 export const CONNECT_TIMEOUT_MS = 30_000;
 /** 454d — a dropped media path may come back within this. */

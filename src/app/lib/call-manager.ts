@@ -114,7 +114,8 @@ function directAsk<T>(q: string, a: Record<string, unknown>): T {
 // N2 (3851j): the state machine is the core's (`call-machine.ts`); its states,
 // types and deadlines are its own.
 export type { CallState, CallType } from '@/app/lib/call-machine';
-export { RING_TIMEOUT_MS, RING_ACCEPT_MAX_TOTAL_MS } from '@/app/lib/call-machine';
+export { RING_TIMEOUT_MS } from '@/app/lib/call-machine';
+export { ringAcceptMaxMs } from '@/app/lib/call-care';
 
 type SendSignalFn = (signal: CallSignal) => Promise<boolean>;
 type StateChangeCb = (state: CallState, callType: CallType) => void;
@@ -1286,7 +1287,7 @@ export class CallManager {
   /**
    * 666 — Der Angerufene meldet per Server-Signal (callaccept, P2P-unabhängig):
    * „Ich habe ANGENOMMEN, meine Leitung steht gleich." Jedes Signal startet das
-   * Klingelfenster neu, gedeckelt auf RING_ACCEPT_MAX_TOTAL_MS ab dem ersten
+   * Klingelfenster neu, gedeckelt auf ringAcceptMaxMs() ab dem ersten
    * (die Maschine rechnet), und schickt das Offer sofort erneut (739ad).
    */
   noteRemoteAcceptPending(): void {

@@ -244,7 +244,8 @@ import { alltagTasksAtOnce, comingFilterOf, eventShownInAlltag, filterComing, gr
 import { MAX_RAW_CHARS, isVaultOpen, isVaultPartKey, isVaultRawKey, localStoreCost, rawStoreSize, rawStoreView } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { actCard, appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
-import { CallMachine, RING_ACCEPT_MAX_TOTAL_MS, RING_TIMEOUT_MS, type CallCommand } from '@/app/lib/call-machine';
+import { CallMachine, RING_TIMEOUT_MS, type CallCommand } from '@/app/lib/call-machine';
+import { ringAcceptMaxMs } from '@/app/lib/call-care';
 import { reportAbsence } from '@/app/lib/absence-sync';
 import { findAbsenceStatus, getAbsencesBySpace, placeAbsencesForSpace, shownAbsenceType } from '@/app/lib/member-absence';
 import { devicesAwaitingResend } from '@/app/lib/child-settings-resend';
@@ -5286,7 +5287,7 @@ const acceptWindow = scenarioOf({
       if (!armsRing(m.act({ e: 'acceptPending', now: 60_000 }))) throw new Error('die zweite Meldung nach 59 s verlängert nicht mehr');
     });
     await ctx.step('capped', async () => {
-      const cmds = m.act({ e: 'acceptPending', now: 1_000 + RING_ACCEPT_MAX_TOTAL_MS + 1 });
+      const cmds = m.act({ e: 'acceptPending', now: 1_000 + ringAcceptMaxMs() + 1 });
       if (armsRing(cmds)) throw new Error('nach 120 s verlängert die Meldung das Klingeln immer noch');
       if (!cmds.some((c) => c.c === 'acceptPendingCapped')) throw new Error('der Deckel nach 120 s sagt nichts');
       if (m.read().state !== 'ringing') throw new Error('der Deckel beendet den Anruf, statt ihn klingeln zu lassen');

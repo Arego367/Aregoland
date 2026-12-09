@@ -326,6 +326,9 @@ export async function build() {
     add('groupCallLiveShown', { s: { ended, stale, own, mine } }, (a) => Live.groupCallLiveShown(a.s as never));
   }
 
+  // 5984k: people per group call at most.
+  add('maxGroupCallMembers', {}, () => Call.maxGroupCallMembers());
+
   return {
     note: 'Card 6 house chat and calls, slice a (4014a): every case is one web function (fn) with its arguments as JSON text (absent = undefined), its answer ret (JSON text, null = undefined, or throws <name>) and the other cards\' answers as tables (facts; a pair not listed is false; `known` = not an unknown sender).',
     sources: ['src/app/lib/group-call-ring-gate.ts', 'src/app/lib/group-ring-give-up.ts', 'src/app/lib/group-call.ts', 'src/app/lib/house-call-guest.ts', 'src/app/lib/group-call-live.ts'],

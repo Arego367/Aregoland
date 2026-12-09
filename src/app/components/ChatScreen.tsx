@@ -75,7 +75,7 @@ import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
-import { type CallState, type CallType, RING_ACCEPT_MAX_TOTAL_MS } from '@/app/lib/call-manager';
+import { type CallState, type CallType, ringAcceptMaxMs } from '@/app/lib/call-manager';
 import { CallOrchestrator } from '@/app/lib/call-orchestrator';
 import { isDeclineOfRinging } from '@/app/lib/call-decline';
 import { dialOverlayState } from '@/app/lib/call-ring-confirm';
@@ -1334,7 +1334,7 @@ export default function ChatScreen({
   useEffect(() => {
     const armed = autoAcceptRef.current;
     if (callState !== 'incoming' || !armed) return;
-    if (Date.now() - armed.at > RING_ACCEPT_MAX_TOTAL_MS) { autoAcceptRef.current = null; return; }
+    if (Date.now() - armed.at > ringAcceptMaxMs()) { autoAcceptRef.current = null; return; }
     // Vormerkung für einen anderen Raum: stehen lassen — sie wartet auf ihren.
     if (armed.room && cm.getPrimaryRoom() !== armed.room) return;
     autoAcceptRef.current = null;
@@ -1603,7 +1603,7 @@ export default function ChatScreen({
 
   // 666k: Zeitpunkt des ERSTEN callaccept-Signals des Angerufenen. Jedes weitere
   // Signal verlängert den Wähl-Timer erneut (der Angerufene wiederholt es,
-  // solange seine Leitung noch aufbaut), gedeckelt auf RING_ACCEPT_MAX_TOTAL_MS
+  // solange seine Leitung noch aufbaut), gedeckelt auf ringAcceptMaxMs()
   // ab dem ersten Signal (Pendant zum Warte-Deckel im CallManager) — fremde/
   // wiederholte Signale strecken die Wähl-Phase also nicht endlos.
   const acceptFirstSignalAtRef = useRef<number | null>(null);
@@ -1916,7 +1916,7 @@ export default function ChatScreen({
       if (pendingCallTypeRef.current && pendingCallTimerRef.current) {
         const now = Date.now();
         if (acceptFirstSignalAtRef.current === null) acceptFirstSignalAtRef.current = now;
-        if (now - acceptFirstSignalAtRef.current <= RING_ACCEPT_MAX_TOTAL_MS) {
+        if (now - acceptFirstSignalAtRef.current <= ringAcceptMaxMs()) {
           clearTimeout(pendingCallTimerRef.current);
           pendingCallTimerRef.current = setTimeout(() => {
             if (pendingCallTypeRef.current) {
