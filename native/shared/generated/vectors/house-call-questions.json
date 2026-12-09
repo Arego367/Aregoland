@@ -5368,6 +5368,256 @@
       },
       "fn": "callQaOut",
       "ret": "{\"type\":\"space_call_qa_sync\",\"spaceId\":\"space-0123456789abcdef\"}"
+    },
+    {
+      "args": {},
+      "fn": "callQaNumbers",
+      "ret": "{\"maxChars\":500,\"keyRequestSpacingMs\":4000}"
+    },
+    {
+      "args": {
+        "s": "{\"text\":false,\"key\":false,\"line\":false,\"keyId\":false}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"none\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":false,\"key\":false,\"line\":false,\"keyId\":true}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"none\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":false,\"key\":false,\"line\":true,\"keyId\":false}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"none\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":false,\"key\":false,\"line\":true,\"keyId\":true}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"none\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":false,\"key\":true,\"line\":false,\"keyId\":false}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"none\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":false,\"key\":true,\"line\":false,\"keyId\":true}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"none\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":false,\"key\":true,\"line\":true,\"keyId\":false}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"none\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":false,\"key\":true,\"line\":true,\"keyId\":true}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"none\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":true,\"key\":false,\"line\":false,\"keyId\":false}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"noLine\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":true,\"key\":false,\"line\":false,\"keyId\":true}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"noLine\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":true,\"key\":false,\"line\":true,\"keyId\":false}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"claim\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":true,\"key\":false,\"line\":true,\"keyId\":true}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"request\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":true,\"key\":true,\"line\":false,\"keyId\":false}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"send\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":true,\"key\":true,\"line\":false,\"keyId\":true}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"send\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":true,\"key\":true,\"line\":true,\"keyId\":false}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"send\""
+    },
+    {
+      "args": {
+        "s": "{\"text\":true,\"key\":true,\"line\":true,\"keyId\":true}"
+      },
+      "fn": "callQaAskPlan",
+      "ret": "\"send\""
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"request\",\"timer\":false,\"key\":false}"
+      },
+      "fn": "callQaGate",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"request\",\"timer\":false,\"key\":true}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"request\",\"timer\":true,\"key\":false}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"request\",\"timer\":true,\"key\":true}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"claim\",\"claimed\":false}"
+      },
+      "fn": "callQaGate",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"claim\",\"claimed\":true}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"share\",\"key\":false,\"keyId\":false}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"share\",\"key\":false,\"keyId\":true}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"share\",\"key\":true,\"keyId\":false}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"share\",\"key\":true,\"keyId\":true}"
+      },
+      "fn": "callQaGate",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"send\",\"key\":false,\"keyId\":false}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"send\",\"key\":false,\"keyId\":true}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"send\",\"key\":true,\"keyId\":false}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"send\",\"key\":true,\"keyId\":true}"
+      },
+      "fn": "callQaGate",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"shares\",\"pending\":0}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"shares\",\"pending\":1}"
+      },
+      "fn": "callQaGate",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"shares\",\"pending\":3}"
+      },
+      "fn": "callQaGate",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"shares\"}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"what\":\"other\",\"key\":true,\"keyId\":true}"
+      },
+      "fn": "callQaGate",
+      "ret": "false"
     }
   ],
   "note": "Card 6 house call questions and votes (4014g): every case is one web function (fn), its arguments as JSON text (absent = undefined), its answer ret (JSON text, null = undefined, or throws <name>).",

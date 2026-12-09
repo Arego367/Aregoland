@@ -81,6 +81,30 @@ export function groupCallLiveWho(names: string[]): GroupCallWho {
   return ask<GroupCallWho>("groupCallLiveWho", { names });
 }
 
+// ── 5984i: the records' own rules ──────────────────────────────────────────
+
+/** When the sweep looks next: just after the oldest record goes stale, never sooner than a second. */
+export function groupCallLiveSweepMs(ats: number[], now: number): number {
+  return ask<number>("groupCallLiveSweepMs", { ats, now });
+}
+
+/**
+ * What a filed notice does: an `ended` one takes away the group's record only
+ * when it is of that call (else it is ignored); a running one stands in for
+ * the group's earlier record.
+ */
+export function groupCallLiveFile(s: { ended: boolean; current: string | null; call: string }): "drop" | "ignore" | "set" {
+  return ask("groupCallLiveFile", { s });
+}
+
+/**
+ * Whether the group's record stands as a card: not ended, not stale, not the
+ * call this device is in, and none of my own devices in it.
+ */
+export function groupCallLiveShown(s: { ended: boolean; stale: boolean; own: boolean; mine: boolean }): boolean {
+  return ask<boolean>("groupCallLiveShown", { s });
+}
+
 // ── the records ───────────────────────────────────────────────────────────
 
 const live = new Map<string, GroupCallLive>();
@@ -100,8 +124,7 @@ function armSweep(): void {
   if (sweep) clearTimeout(sweep);
   sweep = null;
   if (live.size === 0) return;
-  const { staleMs } = groupCallLiveTimes();
-  const next = Math.min(...[...live.values()].map((r) => r.at + staleMs + 1));
+  const delay = groupCallLiveSweepMs([...live.values()].map((r) => r.at), Date.now());
   sweep = setTimeout(() => {
     sweep = null;
     const now = Date.now();
@@ -109,7 +132,7 @@ function armSweep(): void {
     for (const [g, rec] of live) if (stale(rec, now)) { live.delete(g); gone = true; }
     if (gone) changed();
     armSweep();
-  }, Math.max(1000, next - Date.now()));
+  }, delay);
 }
 
 /**
@@ -118,13 +141,10 @@ function armSweep(): void {
  * in for the group's earlier record.
  */
 export function fileGroupCallLive(rec: GroupCallLive): void {
-  const cur = live.get(rec.groupId);
-  if (rec.ended) {
-    if (cur?.callSpaceId !== rec.callSpaceId) return;
-    live.delete(rec.groupId);
-  } else {
-    live.set(rec.groupId, rec);
-  }
+  const step = groupCallLiveFile({ ended: !!rec.ended, current: live.get(rec.groupId)?.callSpaceId ?? null, call: rec.callSpaceId });
+  if (step === "ignore") return;
+  if (step === "drop") live.delete(rec.groupId);
+  else live.set(rec.groupId, rec);
   armSweep();
   changed();
 }
@@ -154,10 +174,12 @@ export function ownGroupCallSpace(): string | null {
 /** The group's running call as the card shows it — `null` when none, stale, or I am in it. */
 export function groupCallLiveOf(groupId: string, ownDevices: ReadonlySet<string> = new Set(), now = Date.now()): GroupCallLive | null {
   const rec = live.get(groupId);
-  if (!rec || rec.ended || stale(rec, now)) return null;
-  if (ownCallSpaceId === rec.callSpaceId) return null;
-  if (rec.participantDeviceIds.some((id) => ownDevices.has(id))) return null;
-  return rec;
+  if (!rec) return null;
+  const shown = groupCallLiveShown({
+    ended: !!rec.ended, stale: stale(rec, now), own: ownCallSpaceId === rec.callSpaceId,
+    mine: rec.participantDeviceIds.some((id) => ownDevices.has(id)),
+  });
+  return shown ? rec : null;
 }
 
 /** Test seam: forget every record. */

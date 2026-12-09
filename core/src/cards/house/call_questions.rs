@@ -40,13 +40,16 @@ use crate::jsv::jv::{lossy, u16s, Jv};
 use crate::jsv::text::trim;
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 19] = [
+pub const OPS: [&str; 22] = [
     "callQaAskText", "callQaAad", "callQaKeyAad", "callQaBody", "callQaOpened", "callQaIsWire", "callQaFrame", "callQaSnapshot", "callQaMeta", "callQaShareGate",
     "callQaSharePark", "callQaKeyId", "callQaKeyTake", "callQaRequestTick", "callQaOpenPlan", "callQaView", "sortCallQuestions", "callQuestionsBadgeCount", "callQaOut",
+    "callQaNumbers", "callQaAskPlan", "callQaGate",
 ];
 
 /// Longest question (`CALL_QUESTION_MAX_CHARS`, UTF-16 units).
 pub const CALL_QUESTION_MAX_CHARS: usize = 500;
+/// How far apart a device without the key asks again (ms, 5984i).
+pub const KEY_REQUEST_SPACING_MS: f64 = 4000.0;
 /// Key requests a device sends at most.
 pub const KEY_REQUEST_TRIES: f64 = 5.0;
 /// Key shares that may wait for their sender key.
@@ -385,6 +388,47 @@ pub(super) fn run(_r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "callQaOut" => {
             let (k, sp, f) = (a("kind")?, a("spaceId")?, a("f")?);
             out(k.as_ref(), sp, f.as_ref())?
+        }
+        // 5984i: the class's own gates and numbers.
+        "callQaNumbers" => {
+            let mut o = Lit::new();
+            o.set("maxChars", Some(Jv::Num(CALL_QUESTION_MAX_CHARS as f64)))
+                .set("keyRequestSpacingMs", Some(Jv::Num(KEY_REQUEST_SPACING_MS)));
+            o.done()
+        }
+        "callQaAskPlan" => {
+            let st = a("s")?;
+            let f = |k: &str| -> S<bool> { Ok(truthy(dot(st.as_ref(), k)?.as_ref())) };
+            s(if !f("text")? {
+                "none"
+            } else if f("key")? {
+                "send"
+            } else if !f("line")? {
+                "noLine"
+            } else if f("keyId")? {
+                "request"
+            } else {
+                "claim"
+            })
+        }
+        "callQaGate" => {
+            let st = a("s")?;
+            let f = |k: &str| -> S<bool> { Ok(truthy(dot(st.as_ref(), k)?.as_ref())) };
+            let what = dot(st.as_ref(), "what")?;
+            Jv::Bool(if is(what.as_ref(), "request") {
+                !f("timer")? && !f("key")?
+            } else if is(what.as_ref(), "claim") {
+                !f("claimed")?
+            } else if is(what.as_ref(), "share") || is(what.as_ref(), "send") {
+                f("key")? && f("keyId")?
+            } else if is(what.as_ref(), "shares") {
+                match dot(st.as_ref(), "pending")? {
+                    None | Some(Jv::Null) => false,
+                    p => number(p.as_ref()) > 0.0,
+                }
+            } else {
+                false
+            })
         }
         _ => return Err(super::unknown("roles", op).into()),
     }))

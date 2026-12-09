@@ -129,6 +129,16 @@ export async function build() {
     ['ask', { keyId: K1, sealed, anon: true }], ['ask', { keyId: K1, sealed, anon: false }], ['vote', {}], ['sync', { extra: 'weg' }],
   ];
   for (const [kind, f] of OUT) await add('callQaOut', { kind, spaceId: SP, f }, (a) => Q.callQaOut(a.kind as never, a.spaceId as string, a.f as never));
+  // 5984i: the class's own gates and numbers.
+  await add('callQaNumbers', {}, () => Q.callQaNumbers());
+  for (const text of [false, true]) for (const key of [false, true]) for (const line of [false, true]) for (const keyId of [false, true]) {
+    await add('callQaAskPlan', { s: { text, key, line, keyId } }, (a) => Q.callQaAskPlan(a.s as never));
+  }
+  for (const timer of [false, true]) for (const key of [false, true]) await add('callQaGate', { s: { what: 'request', timer, key } }, (a) => Q.callQaGate(a.s as never));
+  for (const claimed of [false, true]) await add('callQaGate', { s: { what: 'claim', claimed } }, (a) => Q.callQaGate(a.s as never));
+  for (const what of ['share', 'send']) for (const key of [false, true]) for (const keyId of [false, true]) await add('callQaGate', { s: { what, key, keyId } }, (a) => Q.callQaGate(a.s as never));
+  for (const pending of [0, 1, 3, undefined]) await add('callQaGate', { s: { what: 'shares', pending } }, (a) => Q.callQaGate(a.s as never));
+  await add('callQaGate', { s: { what: 'other', key: true, keyId: true } }, (a) => Q.callQaGate(a.s as never));
   return {
     note: 'Card 6 house call questions and votes (4014g): every case is one web function (fn), its arguments as JSON text (absent = undefined), its answer ret (JSON text, null = undefined, or throws <name>).',
     sources: ['src/app/lib/call-questions.ts'],

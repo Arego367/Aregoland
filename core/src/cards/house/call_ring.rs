@@ -66,11 +66,11 @@ use serde_json::Value;
 /// 6.25: „Nur ab FSK ≥ 16").
 pub const SCREEN_SHARE_MIN_LEVEL: f64 = 16.0;
 
-pub const OPS: [&str; 21] = [
+pub const OPS: [&str; 24] = [
     "houseCallScreenShareAllowed", "groupNotMineReason", "groupRingRefusal", "ringGiveUpStep", "groupCallSpaceIdOf", "isGroupCallSpaceId", "groupCallChannelId", "groupCallKeyPlan",
     "groupCallKeyRoute", "receivedGroupCallKey", "houseCallChannelId", "mayFileHouseCallKeyIn", "houseCallKeyRouteIn", "parkedKeyFates",
     "groupCallLiveOf", "groupCallLiveTeller", "groupCallLiveSendTo", "groupCallLiveFull", "groupCallLiveStale", "groupCallLiveWho",
-    "groupCallLiveTimes",
+    "groupCallLiveTimes", "groupCallLiveSweepMs", "groupCallLiveFile", "groupCallLiveShown",
 ];
 
 /// How long a house call key waits for the roster to name its sender a guest.
@@ -560,6 +560,38 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         }
         "groupCallLiveWho" => live_who(a("names")?.as_ref()),
         "groupCallLiveTimes" => live_times(),
+        // 5984i: the records' own rules — when the sweep looks next (just
+        // after the oldest record goes stale, never sooner than a second),
+        // what a filed notice does, whether a record stands as a card.
+        "groupCallLiveSweepMs" => {
+            let (ats, now) = (a("ats")?, a("now")?);
+            let mut next = f64::INFINITY;
+            for at in elements(ats.as_ref())? {
+                let v = number(Some(at)) + LIVE_STALE_MS + 1.0;
+                next = if v.is_nan() || next.is_nan() { f64::NAN } else { next.min(v) };
+            }
+            let d = next - number(now.as_ref());
+            Jv::Num(if d.is_nan() { f64::NAN } else { d.max(1000.0) })
+        }
+        "groupCallLiveFile" => {
+            let st = a("s")?;
+            let (cur, call) = (dot(st.as_ref(), "current")?, dot(st.as_ref(), "call")?);
+            s(if !truthy(dot(st.as_ref(), "ended")?.as_ref()) {
+                "set"
+            } else if cur == call {
+                "drop"
+            } else {
+                "ignore"
+            })
+        }
+        "groupCallLiveShown" => {
+            let st = a("s")?;
+            let mut shown = true;
+            for k in ["ended", "stale", "own", "mine"] {
+                shown &= !truthy(dot(st.as_ref(), k)?.as_ref());
+            }
+            Jv::Bool(shown)
+        }
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }

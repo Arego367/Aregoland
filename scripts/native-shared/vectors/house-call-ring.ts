@@ -96,6 +96,7 @@ export async function build() {
   const GiveUp = await import('../../../src/app/lib/group-ring-give-up');
   const Call = await import('../../../src/app/lib/group-call');
   const Guest = await import('../../../src/app/lib/house-call-guest');
+  const Live = await import('../../../src/app/lib/group-call-live');
 
   const cases: Case[] = [];
   const add = (fn: string, args: Record<string, unknown>, run: (a: Record<string, unknown>) => unknown, facts?: Facts) => {
@@ -314,9 +315,20 @@ export async function build() {
     }
   });
 
+  // 5984i: the group-call-live records' own rules.
+  for (const [ats, now] of [[[1000], 1000], [[1000, 30_000], 50_000], [[1000], 70_000], [[100_000, 5000], 64_000], [[0], 59_500]] as const) {
+    add('groupCallLiveSweepMs', { ats, now }, (a) => Live.groupCallLiveSweepMs(a.ats as number[], a.now as number));
+  }
+  for (const ended of [false, true]) for (const current of [null, 'call-1', 'call-2']) {
+    add('groupCallLiveFile', { s: { ended, current, call: 'call-1' } }, (a) => Live.groupCallLiveFile(a.s as never));
+  }
+  for (const ended of [false, true]) for (const stale of [false, true]) for (const own of [false, true]) for (const mine of [false, true]) {
+    add('groupCallLiveShown', { s: { ended, stale, own, mine } }, (a) => Live.groupCallLiveShown(a.s as never));
+  }
+
   return {
     note: 'Card 6 house chat and calls, slice a (4014a): every case is one web function (fn) with its arguments as JSON text (absent = undefined), its answer ret (JSON text, null = undefined, or throws <name>) and the other cards\' answers as tables (facts; a pair not listed is false; `known` = not an unknown sender).',
-    sources: ['src/app/lib/group-call-ring-gate.ts', 'src/app/lib/group-ring-give-up.ts', 'src/app/lib/group-call.ts', 'src/app/lib/house-call-guest.ts'],
+    sources: ['src/app/lib/group-call-ring-gate.ts', 'src/app/lib/group-ring-give-up.ts', 'src/app/lib/group-call.ts', 'src/app/lib/house-call-guest.ts', 'src/app/lib/group-call-live.ts'],
     cases,
   };
 }

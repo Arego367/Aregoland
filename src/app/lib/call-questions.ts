@@ -26,10 +26,14 @@
 import type { SpaceCallE2EE } from "@/app/lib/space-call-manager";
 import { houseRoles, houseText } from "@/app/lib/core/house-core";
 
-/** Longest question the field takes (characters). */
+/** 5984i: the questions' numbers — the longest question the field takes (characters) and how far apart a device without the key asks again (how often: the core, at most five). */
+export interface CallQaNumbers { maxChars: number; keyRequestSpacingMs: number }
+let qaNumbersKnown: CallQaNumbers | null = null;
+export function callQaNumbers(): CallQaNumbers {
+  return (qaNumbersKnown ??= cask<CallQaNumbers>('callQaNumbers', {}));
+}
+/** Longest question the field takes (characters) — the core's number. */
 export const CALL_QUESTION_MAX_CHARS = 500;
-/** How far apart a device without the key asks again (how often: the core, at most five). */
-const KEY_REQUEST_SPACING_MS = 4000;
 
 export type CallQuestionStatus = "pending" | "open" | "answered" | "hidden";
 export type CallQuestionAction = "approve" | "reject" | "now" | "answered" | "hide" | "unhide";
@@ -271,16 +275,18 @@ export class CallQuestions {
    */
   async ask(text: string, anon: boolean): Promise<boolean> {
     const t = callQaAskText(text);
-    if (!t) return false;
+    // 5984i: what an asked question does is the core's (`callQaAskPlan`).
+    const plan = callQaAskPlan({ text: !!t, key: !!(this.key && this.keyId), line: this.deps.lineOpen(), keyId: this.keyId !== null });
+    if (plan === "none") return false;
     this.refused = null;
-    if (this.key && this.keyId) return this.sendQuestion(t, anon);
-    if (!this.deps.lineOpen()) {
+    if (plan === "send") return this.sendQuestion(t, anon);
+    if (plan === "noLine") {
       this.refused = "no_line";
       this.emit();
       return false;
     }
     this.outbox.push({ text: t, anon });
-    if (this.keyId === null) await this.claimNewKey();
+    if (plan === "claim") await this.claimNewKey();
     else this.requestKey();
     return true;
   }
@@ -299,7 +305,7 @@ export class CallQuestions {
 
   /** A call sender key arrived or changed — a waiting key share may open now. */
   onKeysChanged(): void {
-    if (this.pendingShares.length === 0) return;
+    if (!callQaGate({ what: "shares", pending: this.pendingShares.length })) return;
     const shares = this.pendingShares;
     this.pendingShares = [];
     for (const s of shares) void this.openShare(s.fromId, s.keyId, s.sealed);
@@ -386,7 +392,7 @@ export class CallQuestions {
   }
 
   private async claimNewKey(): Promise<void> {
-    if (this.claimed) return;
+    if (!callQaGate({ what: "claim", claimed: !!this.claimed })) return;
     const key = crypto.getRandomValues(new Uint8Array(32));
     const keyId = await questionKeyId(key);
     this.claimed = { key, keyId };
@@ -394,20 +400,20 @@ export class CallQuestions {
   }
 
   private requestKey(): void {
-    if (this.requestTimer || this.key) return;
+    if (!callQaGate({ what: "request", timer: !!this.requestTimer, key: !!this.key })) return;
     this.requestTries = 0;
     const tick = () => {
       this.requestTimer = null;
       if (!callQaRequestTick(this.requestTries, !!this.key, this.keyId, this.destroyed)) return;
       this.requestTries += 1;
       this.deps.send(callQaOut("keyRequest", this.deps.spaceId, {}));
-      this.requestTimer = setTimeout(tick, KEY_REQUEST_SPACING_MS);
+      this.requestTimer = setTimeout(tick, callQaNumbers().keyRequestSpacingMs);
     };
     tick();
   }
 
   private async shareKey(targetId: string): Promise<void> {
-    if (!this.key || !this.keyId) return;
+    if (!this.key || !this.keyId || !callQaGate({ what: "share", key: !!this.key, keyId: !!this.keyId })) return;
     const own = await this.deps.e2ee.loadOwnKey().catch(() => null);
     if (!own) return;
     const sealed = await seal(own, b64(this.key), keyShareAad(this.deps.spaceId, targetId));
@@ -445,7 +451,7 @@ export class CallQuestions {
   }
 
   private async sendQuestion(text: string, anon: boolean): Promise<boolean> {
-    if (!this.key || !this.keyId) return false;
+    if (!this.key || !this.keyId || !callQaGate({ what: "send", key: !!this.key, keyId: !!this.keyId })) return false;
     const sealed = await seal(this.key, callQaBody(text), questionAad(this.deps.spaceId));
     const ok = this.deps.send(callQaOut("ask", this.deps.spaceId, { keyId: this.keyId, sealed, anon }));
     if (!ok) { this.refused = "no_line"; this.emit(); }
@@ -472,6 +478,27 @@ export class CallQuestions {
     if (emit) this.emit();
     return true;
   }
+}
+
+// ── 5984i: the class's own gates ─────────────────────────────────────────
+
+/**
+ * What an asked question does: nothing for an empty text; sent when the key
+ * is here; refused without a line; else it waits in the outbox while a key
+ * is claimed (none in use yet) or asked for.
+ */
+export function callQaAskPlan(s: { text: boolean; key: boolean; line: boolean; keyId: boolean }): "none" | "send" | "noLine" | "claim" | "request" {
+  return cask('callQaAskPlan', { s });
+}
+
+/**
+ * The class's gates: `request` — the key is asked for only when no ask runs
+ * and no key is here; `claim` — a new key only when none is claimed;
+ * `share` and `send` — only with the key and its fingerprint; `shares` —
+ * waiting key shares are tried again only when some wait.
+ */
+export function callQaGate(s: { what: string; timer?: boolean; key?: boolean; keyId?: boolean; claimed?: boolean; pending?: number }): boolean {
+  return cask('callQaGate', { s });
 }
 
 // ── Order and counts — what the sheet shows ─────────────────────────────────

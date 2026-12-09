@@ -127311,6 +127311,200 @@
       "args": {},
       "fn": "guestLine",
       "ret": "{\"filed\":[\"peer-2\",\"stranger-now\"],\"guest\":false}"
+    },
+    {
+      "args": {
+        "ats": "[1000]",
+        "now": "1000"
+      },
+      "fn": "groupCallLiveSweepMs",
+      "ret": "60001"
+    },
+    {
+      "args": {
+        "ats": "[1000,30000]",
+        "now": "50000"
+      },
+      "fn": "groupCallLiveSweepMs",
+      "ret": "11001"
+    },
+    {
+      "args": {
+        "ats": "[1000]",
+        "now": "70000"
+      },
+      "fn": "groupCallLiveSweepMs",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "ats": "[100000,5000]",
+        "now": "64000"
+      },
+      "fn": "groupCallLiveSweepMs",
+      "ret": "1001"
+    },
+    {
+      "args": {
+        "ats": "[0]",
+        "now": "59500"
+      },
+      "fn": "groupCallLiveSweepMs",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":false,\"current\":null,\"call\":\"call-1\"}"
+      },
+      "fn": "groupCallLiveFile",
+      "ret": "\"set\""
+    },
+    {
+      "args": {
+        "s": "{\"ended\":false,\"current\":\"call-1\",\"call\":\"call-1\"}"
+      },
+      "fn": "groupCallLiveFile",
+      "ret": "\"set\""
+    },
+    {
+      "args": {
+        "s": "{\"ended\":false,\"current\":\"call-2\",\"call\":\"call-1\"}"
+      },
+      "fn": "groupCallLiveFile",
+      "ret": "\"set\""
+    },
+    {
+      "args": {
+        "s": "{\"ended\":true,\"current\":null,\"call\":\"call-1\"}"
+      },
+      "fn": "groupCallLiveFile",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": {
+        "s": "{\"ended\":true,\"current\":\"call-1\",\"call\":\"call-1\"}"
+      },
+      "fn": "groupCallLiveFile",
+      "ret": "\"drop\""
+    },
+    {
+      "args": {
+        "s": "{\"ended\":true,\"current\":\"call-2\",\"call\":\"call-1\"}"
+      },
+      "fn": "groupCallLiveFile",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": {
+        "s": "{\"ended\":false,\"stale\":false,\"own\":false,\"mine\":false}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":false,\"stale\":false,\"own\":false,\"mine\":true}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":false,\"stale\":false,\"own\":true,\"mine\":false}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":false,\"stale\":false,\"own\":true,\"mine\":true}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":false,\"stale\":true,\"own\":false,\"mine\":false}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":false,\"stale\":true,\"own\":false,\"mine\":true}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":false,\"stale\":true,\"own\":true,\"mine\":false}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":false,\"stale\":true,\"own\":true,\"mine\":true}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":true,\"stale\":false,\"own\":false,\"mine\":false}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":true,\"stale\":false,\"own\":false,\"mine\":true}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":true,\"stale\":false,\"own\":true,\"mine\":false}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":true,\"stale\":false,\"own\":true,\"mine\":true}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":true,\"stale\":true,\"own\":false,\"mine\":false}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":true,\"stale\":true,\"own\":false,\"mine\":true}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":true,\"stale\":true,\"own\":true,\"mine\":false}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "s": "{\"ended\":true,\"stale\":true,\"own\":true,\"mine\":true}"
+      },
+      "fn": "groupCallLiveShown",
+      "ret": "false"
     }
   ],
   "note": "Card 6 house chat and calls, slice a (4014a): every case is one web function (fn) with its arguments as JSON text (absent = undefined), its answer ret (JSON text, null = undefined, or throws <name>) and the other cards' answers as tables (facts; a pair not listed is false; `known` = not an unknown sender).",
@@ -127318,6 +127512,7 @@
     "src/app/lib/group-call-ring-gate.ts",
     "src/app/lib/group-ring-give-up.ts",
     "src/app/lib/group-call.ts",
-    "src/app/lib/house-call-guest.ts"
+    "src/app/lib/house-call-guest.ts",
+    "src/app/lib/group-call-live.ts"
   ]
 }
