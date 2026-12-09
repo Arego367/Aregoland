@@ -688,6 +688,21 @@ export default function App() {
   // person never saw (a chat used to go to Menschen or Kreis). Cleared as soon
   // as the start page shows.
   const notificationEntryRef = useRef(notificationStart !== null);
+  // 6050as: whether the person has touched the app in this run yet. On a cold
+  // start the native tap arrives AFTER the app already showed its start screen
+  // (the role's „Startseite" setting, e.g. Menschen) or a restored spot — the
+  // trail is not empty then, but the person never saw that screen. A tap that
+  // comes before the first touch or key of the run is an entry all the same.
+  const touchedRef = useRef(false);
+  useEffect(() => {
+    const touched = () => { touchedRef.current = true; };
+    window.addEventListener("pointerdown", touched, { capture: true, once: true });
+    window.addEventListener("keydown", touched, { capture: true, once: true });
+    return () => {
+      window.removeEventListener("pointerdown", touched, { capture: true });
+      window.removeEventListener("keydown", touched, { capture: true });
+    };
+  }, []);
   const [settingsReopen, setSettingsReopen] = useState<(SettingsPageSpot & { nonce: number }) | null>(null);
   useEffect(() => {
     const left = trailScreenRef.current;
@@ -1112,8 +1127,13 @@ export default function App() {
       // angelegt) läuft der Start-Effekt erst NACH diesem Handler und würde
       // sein Ziel sonst mit dem Startbildschirm überschreiben.
       screenClaimedRef.current = true;
-      // 6050j: a tap with nothing on the trail (app just started, or on the start page) is an entry.
-      notificationEntryRef.current = trailRef.current.length === 0 || currentScreenRef.current === "dashboard";
+      // 6050j/6050as: a tap before the first touch of this run (cold start —
+      // whatever start screen or restored spot stands is not the person's way),
+      // or with nothing on the trail / on the start page, is an entry: the trail
+      // starts fresh, so nothing the person never saw stands below the target.
+      const entry = !touchedRef.current || trailRef.current.length === 0 || currentScreenRef.current === "dashboard";
+      notificationEntryRef.current = entry;
+      if (entry) trailRef.current = [];
       switch (target.screen) {
         case "chat":
         case "messages": {
