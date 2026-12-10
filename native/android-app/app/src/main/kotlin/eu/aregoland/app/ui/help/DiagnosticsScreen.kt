@@ -69,8 +69,12 @@ import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
 
+/** The call diagnostics' card id beside the probes (their own recording, CallDiagnosticsSection.tsx). */
+private const val CALL = "call"
+
 /** A probe's card face: its glyph and tile tone, as the web's DiagnosticsTab hands them to ProbeSection. */
 private val PROBE_LOOK: Map<String, Pair<Int, AccentTone>> = mapOf(
+    CALL to (R.drawable.ic_activity to AccentTone.AMBER),
     "connection" to (R.drawable.ic_wifi to AccentTone.BLUE),
     "delivery" to (R.drawable.ic_send to AccentTone.INDIGO),
     "push" to (R.drawable.ic_bell_ring to AccentTone.VIOLET),
@@ -91,8 +95,8 @@ private val PROBE_LOOK: Map<String, Pair<Int, AccentTone>> = mapOf(
  * with its switch, its recording, „Teilen", „Aktualisieren" and „Leeren"; the
  * transparency probes under their own heading. Above the master switch, in
  * the development phase, „Automatisch senden" with its notice, and „Jetzt
- * senden" with its answer under the button (6097aw). The call probe follows
- * as its own step on cover 6097.
+ * senden" with its answer under the button (6097aw). Under the master switch
+ * the call diagnostics' card (CallDiagnosticsSection.tsx, 6097ax), then the probes.
  */
 @Composable
 fun DiagnosticsScreen(diag: Diagnostics, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
@@ -101,8 +105,8 @@ fun DiagnosticsScreen(diag: Diagnostics, onBack: () -> Unit, onMenu: (MenuEntry)
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     // Bumped by the master switch and every single switch: the cards and the summary read the core again.
     var tick by remember { mutableIntStateOf(0) }
-    val on = remember(tick) { Diagnostics.PROBES.count { diag.enabled(it) } }
-    val total = Diagnostics.PROBES.size
+    // The thirteenth category is the call diagnostics (the core's summary with call).
+    val (on, total) = remember(tick) { diag.summary() }
     HelpPageFrame(label(R.string.help__diagnostics), onBack, onMenu) {
         Text(label(R.string.settings__diagnostics__intro), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
         DiagNotice(
@@ -128,6 +132,14 @@ fun DiagnosticsScreen(diag: Diagnostics, onBack: () -> Unit, onMenu: (MenuEntry)
             diag.setAll(on < total)
             tick++
         }
+        ProbeCard(
+            diag = diag,
+            probe = CALL,
+            open = open == CALL,
+            tick = tick,
+            onToggle = { open = if (open == CALL) null else CALL },
+            onEnabledChange = { tick++ },
+        )
         for (probe in Diagnostics.PROBES) {
             if (probe == Diagnostics.TRANSPARENCY_FROM) {
                 Column(Modifier.padding(top = 8.dp)) {
@@ -306,17 +318,20 @@ private fun ProbeCard(
     val context = LocalContext.current
     val c = Aregoland.colors
     val clipboard = LocalClipboardManager.current
-    val title = remember(probe) { LegalPages.resId(context, "settings.diagnostics.$probe.title").let { if (it == 0) probe else context.getString(it) } }
-    val intro = remember(probe) { LegalPages.resId(context, "settings.diagnostics.$probe.intro").let { if (it == 0) "" else context.getString(it) } }
-    var enabled by remember(probe, tick) { mutableStateOf(diag.enabled(probe)) }
+    val call = probe == CALL
+    // The call card reads its own words (settings.callDiagnostics.*), a probe its settings.diagnostics.<probe>.* and common.*.
+    val words = if (call) "settings.callDiagnostics" else "settings.diagnostics.$probe"
+    val title = remember(probe) { LegalPages.resId(context, "$words.title").let { if (it == 0) probe else context.getString(it) } }
+    val intro = remember(probe) { LegalPages.resId(context, "$words.intro").let { if (it == 0) "" else context.getString(it) } }
+    var enabled by remember(probe, tick) { mutableStateOf(if (call) diag.callOn() else diag.enabled(probe)) }
     // The recording read again on opening, on „Aktualisieren" and after every switch or clear.
     var reread by remember { mutableIntStateOf(0) }
     var text by remember { mutableStateOf("") }
     var count by remember { mutableIntStateOf(0) }
     LaunchedEffect(open, reread, tick) {
         if (open) {
-            text = diag.text(probe, title)
-            count = diag.count(probe)
+            text = if (call) diag.callText() else diag.text(probe, title)
+            count = if (call) diag.callCount() else diag.count(probe)
         }
     }
     val (glyph, accent) = PROBE_LOOK[probe] ?: (R.drawable.ic_info to AccentTone.BLUE)
@@ -337,14 +352,18 @@ private fun ProbeCard(
                 if (intro.isNotEmpty()) Text(intro, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 DiagNotice(
                     label(
-                        if (Diagnostics.DEVELOPMENT_PHASE) R.string.settings__diagnostics__common__privacyHintDevPhaseDaily
-                        else R.string.settings__diagnostics__common__privacyHint,
+                        when {
+                            call && Diagnostics.DEVELOPMENT_PHASE -> R.string.settings__callDiagnostics__privacyHintDevPhaseDaily
+                            call -> R.string.settings__callDiagnostics__privacyHint
+                            Diagnostics.DEVELOPMENT_PHASE -> R.string.settings__diagnostics__common__privacyHintDevPhaseDaily
+                            else -> R.string.settings__diagnostics__common__privacyHint
+                        },
                     ),
                 )
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .clickable(role = Role.Switch) {
-                            diag.setEnabled(probe, !enabled)
+                            if (call) diag.setCallOn(!enabled) else diag.setEnabled(probe, !enabled)
                             enabled = !enabled
                             reread++
                             onEnabledChange()
@@ -354,18 +373,25 @@ private fun ProbeCard(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(label(R.string.settings__diagnostics__common__enableTitle), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(label(if (call) R.string.settings__callDiagnostics__enableTitle else R.string.settings__diagnostics__common__enableTitle), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text(
-                            label(if (enabled) R.string.settings__diagnostics__common__enableOn else R.string.settings__diagnostics__common__enableOff),
+                            label(
+                                when {
+                                    call && enabled -> R.string.settings__callDiagnostics__enableOn
+                                    call -> R.string.settings__callDiagnostics__enableOff
+                                    enabled -> R.string.settings__diagnostics__common__enableOn
+                                    else -> R.string.settings__diagnostics__common__enableOff
+                                },
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textMuted,
                         )
                     }
                     Switch(checked = enabled, onCheckedChange = null)
                 }
-                if (!enabled) DiagNotice(label(R.string.settings__diagnostics__common__offNotice))
+                if (!enabled) DiagNotice(label(if (call) R.string.settings__callDiagnostics__offNotice else R.string.settings__diagnostics__common__offNotice))
                 // The readout (0.1.46): selectable, monospace so the columns stay under each other, copy in the corner.
-                val logLabel = label(R.string.settings__diagnostics__common__logLabel)
+                val logLabel = label(if (call) R.string.settings__callDiagnostics__logLabel else R.string.settings__diagnostics__common__logLabel)
                 Surface(color = c.surface2, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().semantics { contentDescription = logLabel }) {
                     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.Top) {
                         SelectionContainer(Modifier.weight(1f).padding(vertical = 12.dp)) {
@@ -381,7 +407,7 @@ private fun ProbeCard(
                         onClick = {
                             val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                                 .putExtra(Intent.EXTRA_SUBJECT, title)
-                                .putExtra(Intent.EXTRA_TEXT, diag.text(probe, title))
+                                .putExtra(Intent.EXTRA_TEXT, if (call) diag.callText() else diag.text(probe, title))
                             runCatching { context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         },
                         enabled = count > 0,
@@ -389,16 +415,16 @@ private fun ProbeCard(
                     ) {
                         Glyph(R.drawable.ic_share_2, contentDescription = null, size = 16.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text(label(R.string.settings__diagnostics__common__share))
+                        Text(label(if (call) R.string.settings__callDiagnostics__share else R.string.settings__diagnostics__common__share))
                     }
                     OutlinedButton(onClick = { reread++ }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Glyph(R.drawable.ic_refresh_cw, contentDescription = null, size = 16.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text(label(R.string.settings__diagnostics__common__refresh))
+                        Text(label(if (call) R.string.settings__callDiagnostics__refresh else R.string.settings__diagnostics__common__refresh))
                     }
                     TextButton(
                         onClick = {
-                            diag.clear(probe)
+                            if (call) diag.callClear() else diag.clear(probe)
                             reread++
                         },
                         enabled = count > 0,
@@ -406,7 +432,7 @@ private fun ProbeCard(
                     ) {
                         Glyph(R.drawable.ic_trash_2, contentDescription = null, size = 16.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text(label(R.string.settings__diagnostics__common__clear))
+                        Text(label(if (call) R.string.settings__callDiagnostics__clear else R.string.settings__diagnostics__common__clear))
                     }
                 }
             }

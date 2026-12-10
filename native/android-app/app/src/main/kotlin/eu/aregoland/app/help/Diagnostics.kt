@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.CoreFault
@@ -48,9 +49,75 @@ class Diagnostics(
         act(JSONObject().put("op", "setEnabled").put("probe", probe).put("on", on))
     }
 
-    /** The master switch: every probe on or off at once (nothing deleted, nothing sent). */
+    /** The master switch: every probe and the call diagnostics on or off at once (nothing deleted, nothing sent). */
     fun setAll(on: Boolean) {
         act(JSONObject().put("op", "setAll").put("phase", DEVELOPMENT_PHASE).put("on", on))
+        setCallOn(on)
+    }
+
+    /** `{on, total}` over the twelve probes and the call diagnostics, the thirteenth (the core's `summary`). */
+    fun summary(): Pair<Int, Int> {
+        val s = ask(JSONObject().put("q", "summary").put("phase", DEVELOPMENT_PHASE).put("call", callOn())) as? JSONObject
+        return Pair(s?.optInt("on") ?: 0, s?.optInt("total") ?: (PROBES.size + 1))
+    }
+
+    // ── The call diagnostics (6097ax; the web's call-diagnostics.ts) ──────────
+    // Their own recording beside the probes: the switch and the cut-off are the
+    // core's (`callOn`/`callSet`/`callClear`), the ring is read through the
+    // store door (`local`), its lines are the core's `lines`. The native app
+    // places no calls yet, so the ring stays empty until its call code writes.
+
+    /** Whether the call diagnostics record (off by default, on in the development phase until switched off). */
+    fun callOn(): Boolean = ask(JSONObject().put("q", "callOn").put("phase", DEVELOPMENT_PHASE)) == true
+
+    fun setCallOn(on: Boolean) {
+        act(JSONObject().put("op", "callSet").put("phase", DEVELOPMENT_PHASE).put("on", on).put("at", System.currentTimeMillis()))
+    }
+
+    /** „Diagnose leeren": the call recording is gone from this device. */
+    fun callClear() {
+        act(JSONObject().put("op", "callClear").put("at", System.currentTimeMillis()))
+    }
+
+    /** The call recording's entries `{t, ev, d?}`, oldest first; with [since] those after it. */
+    private fun callEntries(since: Long = 0): JSONArray {
+        val raw = runCatching { core.local(CALL_KEY) }.getOrNull() ?: return JSONArray()
+        val all = runCatching { JSONTokener(raw).nextValue() as? JSONArray }.getOrNull() ?: return JSONArray()
+        if (since <= 0) return all
+        val out = JSONArray()
+        for (i in 0 until all.length()) {
+            val e = all.optJSONObject(i) ?: continue
+            if (e.optDouble("t", 0.0) > since) out.put(e)
+        }
+        return out
+    }
+
+    fun callCount(since: Long = 0): Int = callEntries(since).length()
+
+    /** The call recording as the shareable text (`getCallDiagnosticsText`): its head, then the core's lines. */
+    fun callText(since: Long = 0): String {
+        val entries = callEntries(since)
+        val now = System.currentTimeMillis()
+        val clock = (ask(JSONObject().put("q", "clock").put("ms", now).put("zone", zone(JSONArray().put(now)))) as? JSONObject)?.optString("clockTime").orEmpty()
+        val lines = mutableListOf(
+            freshness(),
+            "Aregoland — Anruf-Diagnose",
+            "Stand der App: $appState",
+            "Plattform: Android-Hülle ${shell.optString("versionName")} (Build ${shell.opt("versionCode")})",
+        )
+        shell.optString("deviceModel").takeIf { it.isNotEmpty() }?.let { lines += "Gerät: $it" }
+        lines += "Erstellt: $clock  (${iso(now)})"
+        lines += "Einträge: ${entries.length()}"
+        lines += "──────────────────────────────"
+        if (entries.length() == 0) {
+            lines += "(noch keine Anruf-Ereignisse aufgezeichnet)"
+            return lines.joinToString("\n")
+        }
+        val times = JSONArray()
+        for (i in 0 until entries.length()) times.put(entries.optJSONObject(i)?.optDouble("t") ?: 0.0)
+        val body = ask(JSONObject().put("q", "lines").put("entries", entries).put("zone", zone(times))) as? JSONArray ?: JSONArray()
+        for (i in 0 until body.length()) lines += body.optString(i)
+        return lines.joinToString("\n")
     }
 
     /** How many lines the probe holds — with [since] (epoch ms), those after it. */
@@ -78,7 +145,7 @@ class Diagnostics(
 
     /** How many entries all recordings hold together — with [since], those after it (`supportDiagnosticsCount`). */
     fun reportCount(since: Long = 0): Int {
-        var n = 0
+        var n = callCount(since)
         for (p in PROBES) n += count(p, since)
         return n
     }
@@ -87,10 +154,12 @@ class Diagnostics(
      * Every recording with entries, one after the other, under the fixed
      * German headings (3630k), or "" when there is none; over
      * [REPORT_MAX] the oldest part is cut and the first line says so
-     * (`buildSupportDiagnostics`). The call probe joins with 6097ax.
+     * (`buildSupportDiagnostics`) — the call diagnostics first.
      */
     fun reportText(since: Long = 0): String {
-        val parts = PROBES.filter { count(it, since) > 0 }.map { text(it, REPORT_TITLE_DE.getValue(it), since) }
+        val parts = mutableListOf<String>()
+        if (callCount(since) > 0) parts += callText(since)
+        parts += PROBES.filter { count(it, since) > 0 }.map { text(it, REPORT_TITLE_DE.getValue(it), since) }
         val all = parts.joinToString("\n\n")
         if (all.length <= REPORT_MAX) return all
         val mark = "(gekürzt: der älteste Teil passte nicht mehr)\n"
@@ -225,6 +294,13 @@ class Diagnostics(
         const val AUTO_CHECK_EVERY_MS = 60 * 60_000L
         const val AUTO_FIRST_CHECK_MS = 2 * 60_000L
 
+        private const val CALL_KEY = "aregoland_call_diag"
+
+        /** The instant as JS `toISOString` writes it (minSdk 24: no java.time). */
+        private fun iso(ms: Long): String =
+            java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT)
+                .apply { timeZone = TimeZone.getTimeZone("UTC") }
+                .format(java.util.Date(ms))
         private const val ROUTE_AUTO = "support-diagnostics"
         private const val ROUTE_MANUAL = "support-diagnostics-manual"
         private const val PLATFORM = "Android"

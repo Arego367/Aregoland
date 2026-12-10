@@ -158,6 +158,13 @@ pub enum DiagAction {
         ok: bool,
         error: Option<Value>,
     },
+    /// The call diagnostics' switch for the native app (6097ax; the web's
+    /// `setCallDiagnosticsEnabled`): switching ON sets the cut-off „from now"
+    /// (`at`), switching on what is on keeps it (2941i).
+    CallSet { phase: bool, on: bool, at: f64 },
+    /// The call diagnostics' „Diagnose leeren" for the native app (the web's
+    /// `clearCallDiagnostics`): the recording goes, the cut-off is `at`.
+    CallClear { at: f64 },
 }
 
 /// What the text's header carries from the platform (freshness line, app
@@ -189,6 +196,8 @@ pub enum DiagQuery {
     Enabled { phase: bool, probe: String },
     /// 637 — `{on, total}` over the probes plus the call diagnostics (`call`).
     Summary { phase: bool, call: bool },
+    /// The call diagnostics record (the web's `isCallDiagnosticsEnabled`; 6097ax, native).
+    CallOn { phase: bool },
     /// `probeCount`; with `since` only the lines that stood after it.
     Count { probe: String, since: Option<f64> },
     /// The instants a text of the probe shows, for the zone of [`DiagQuery::Text`].
@@ -388,6 +397,8 @@ impl DiagAction {
             "autoSet" => DiagAction::AutoSet { on: m.boolean("on")? },
             "autoSent" => DiagAction::AutoSent { at: m.number("at")?, ok: m.boolean("ok")?, error: m.value("error") },
             "sentNow" => DiagAction::SentNow { at: m.number("at")?, ok: m.boolean("ok")?, error: m.value("error") },
+            "callSet" => DiagAction::CallSet { phase: m.boolean("phase")?, on: m.boolean("on")?, at: m.number("at")? },
+            "callClear" => DiagAction::CallClear { at: m.number("at")? },
             other => return Err(format!("diag: unknown action \"{other}\"")),
         };
         m.done()?;
@@ -420,6 +431,7 @@ impl DiagQuery {
             "autoOn" => DiagQuery::AutoOn { phase: m.boolean("phase")? },
             "autoLast" => DiagQuery::AutoLast,
             "autoDue" => DiagQuery::AutoDue { phase: m.boolean("phase")?, now: m.number("now")? },
+            "callOn" => DiagQuery::CallOn { phase: m.boolean("phase")? },
             other => return Err(format!("diag: unknown question \"{other}\"")),
         };
         m.done()?;
@@ -898,6 +910,14 @@ fn switch_key(probe: &str) -> LocalKey {
     families::AREGOLAND_DIAG_.key(&format!("{probe}_enabled"))
 }
 
+/// The call diagnostics' switch: unset → the phase (2166), else `"true"`.
+fn call_on(cx: &Context, phase: bool) -> bool {
+    match text(cx, &keys::AREGOLAND_CALL_DIAG_ENABLED) {
+        None => phase,
+        Some(s) => s == "true",
+    }
+}
+
 /// „Automatisch senden"'s switch.
 fn auto_switch_key() -> LocalKey {
     families::AREGOLAND_DIAG_.key("auto_send")
@@ -1096,6 +1116,7 @@ impl Diag {
             DiagQuery::Refusal { error } => refusal_code(error.as_ref()).map(Value::String).unwrap_or(Value::Null),
             DiagQuery::AutoOn { phase } => json!(self.auto_on(cx, phase)),
             DiagQuery::AutoLast => self.auto_last(cx).map(num_value).unwrap_or(Value::Null),
+            DiagQuery::CallOn { phase } => json!(call_on(cx, phase)),
             DiagQuery::AutoDue { phase, now } => {
                 if !self.auto_on(cx, phase) {
                     json!({ "outcome": "off" })
@@ -1211,6 +1232,19 @@ impl Diag {
                 let (host, path) = Self::request_place(url.as_ref());
                 let detail = format!("host={host} path={path} {}", utf16_prefix(&error, 60));
                 json!({ "write": self.log(cx, phase, "network", Some(Json::Str(format!("{method} FAILED"))), Some(Json::Str(detail)))? })
+            }
+            DiagAction::CallSet { phase, on, at } => {
+                let was = call_on(cx, phase);
+                let _ = cx.store.put(&keys::AREGOLAND_CALL_DIAG_ENABLED, if on { b"true" } else { b"false" });
+                if on && !was {
+                    let _ = cx.store.put(&keys::AREGOLAND_CALL_DIAG_CLEARED_AT, jsn::number(at).as_bytes());
+                }
+                Value::Null
+            }
+            DiagAction::CallClear { at } => {
+                let _ = cx.store.remove(&keys::AREGOLAND_CALL_DIAG);
+                let _ = cx.store.put(&keys::AREGOLAND_CALL_DIAG_CLEARED_AT, jsn::number(at).as_bytes());
+                Value::Null
             }
             DiagAction::AutoSet { on } => {
                 let _ = cx.store.put(&auto_switch_key(), if on { b"true" } else { b"false" });
