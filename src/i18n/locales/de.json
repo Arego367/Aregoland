@@ -9821,7 +9821,8 @@
             "sealed2": "Umschlag an den eigenen Schlüssel des Nests: geht durch, an einen fremden nicht",
             "plain2": "Im Umschlag v2 mit plain: 1 kommt die Antwort offen, ohne es unter dem Byte-Schlüssel",
             "held3": "Beweis des Haltens v3 passt zum Schlüssel des Nests, zu einem geänderten Hash nicht",
-            "material": "Zustand nennt, ob Byte-Schlüssel und Token noch da sind; ohne sie geht nur v2 mit plain: 1"
+            "material": "Zustand nennt, ob Byte-Schlüssel und Token noch da sind; ohne sie lehnt das Nest nur ab, was den Byte-Schlüssel braucht",
+            "refs2": "Ein Kontakt-Schlüssel zieht auf einen Ref v2 um und bleibt gleich; der alte Ref ist weg"
           }
         },
         "nest-carry": {

@@ -257,6 +257,8 @@ interface OwnLines {
   ended?: boolean;
   /** 5146j: door keys per target device (bare hex) — for house members who hold no card of mine. */
   doors?: Record<string, { ref: string; key: string; at: number }>;
+  /** 6116bp: 2 = the refs are v2 (my ref key, {@link lineRefKeyOf}); absent = v1 (the shared key). */
+  refs?: 2;
 }
 
 // Kept beside my card in its own store (`lines`, never on the card that goes
@@ -297,6 +299,37 @@ export async function lineRefOf(sharedKey: string, anchor: string, kind: "contac
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(sharedKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(`aregoland/nest-line-ref/v1|${kind}|${anchorHex(anchor)}`)));
+  let s = "";
+  for (const b of mac) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 22);
+}
+
+/**
+ * 6116bp: the REF KEY of my Nest place — v2 refs are HMAC(ref key, anchor),
+ * not HMAC(shared key, anchor): the shared key lies on the Nest's disk, so
+ * whoever holds the disk could test an anchor id it can name; the ref key
+ * comes from the place's rest secret R, which only my devices hold (like
+ * {@link lineVaultKey}). Every own device derives the same refs.
+ */
+export async function lineRefKey(rest: { rest: Uint8Array }): Promise<Uint8Array> {
+  const ikm = await crypto.subtle.importKey("raw", rest.rest as BufferSource, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: new TextEncoder().encode("aregoland/nest-line-ref/v2") },
+    ikm, 256,
+  ));
+}
+
+/** 6116bp: the ref key of my Nest place `nestId`, or null while its rest keys cannot be had. */
+export async function lineRefKeyOf(nestId: string): Promise<Uint8Array | null> {
+  const { getNestByteTransport } = await import("@/app/lib/nest/nest-byte-transport");
+  const found = await getNestByteTransport().restKeysOfNest(nestId).catch(() => null);
+  return found ? lineRefKey(found.keys) : null;
+}
+
+/** 6116bp: the v2 ref of a contact (its anchor id) or a door target under my place's ref key. */
+export async function lineRefOfV2(refKey: Uint8Array, anchor: string, kind: "contact" | "door" = "contact"): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", refKey as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`aregoland/nest-line-ref/v2|${kind}|${anchorHex(anchor)}`)));
   let s = "";
   for (const b of mac) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 22);
@@ -381,20 +414,38 @@ export async function keepContactLines(
   now: number = Date.now(),
   houseDevices: readonly string[] | null = null,
   lineBoot: string | null = null,
+  refsV2 = false,
 ): Promise<number> {
   await whenCards();
   if (!getAccountPublicKeyJwk() || !ask<boolean>("lineKey", { key: shared })) return -1;
   const had = readOwnLines();
   const own: OwnLines = had && sameDeviceId(had.nestId, nestId) ? had : { nestId, parts: {} };
   const anchors = Object.keys(contacts).map(anchorHex).filter((a) => a.length >= 8).sort();
+  // 6116bp: a Nest that takes v2 refs gets them under my place's ref key;
+  // without its rest keys this round waits (no v1 ref goes to such a Nest).
+  const refKey = refsV2 ? await lineRefKeyOf(nestId) : null;
+  if (refsV2 && !refKey) { logDiag("sync", "nest line refs", "state=no_rest_keys"); return -1; }
+  const refFor = (a: string, kind: "contact" | "door" = "contact"): Promise<string> => (refKey ? lineRefOfV2(refKey, a, kind) : lineRefOf(shared, a, kind));
   const refOf = new Map<string, string>();
-  for (const a of anchors) refOf.set(a, await lineRefOf(shared, a));
+  for (const a of anchors) refOf.set(a, await refFor(a));
+  // 6116bp: a door kept under its v1 ref moves to its v2 ref (key and all).
+  if (refKey && own.refs !== 2 && own.doors) {
+    const doors: NonNullable<OwnLines["doors"]> = {};
+    for (const [hex, d] of Object.entries(own.doors)) doors[hex] = { ...d, ref: await refFor(hex, "door") };
+    own.doors = doors;
+  }
+  // 6116bp: what moves at my Nest — {v2 ref: v1 ref} of every part and door kept under another ref.
+  const moves: Record<string, string> = {};
+  if (refKey && own.refs !== 2) {
+    for (const [a, p] of Object.entries(own.parts)) { const r = refOf.get(a); if (r && p.ref !== r) moves[r] = p.ref; }
+    for (const [hex, d] of Object.entries(had?.doors ?? {})) { const r = own.doors?.[hex]?.ref; if (r && d.ref !== r && sameDeviceId(had!.nestId, nestId)) moves[r] = d.ref; }
+  }
   const devices: Record<string, string[]> = {};
   for (const [anchor, ids] of Object.entries(contacts)) {
     const ref = refOf.get(anchorHex(anchor));
     if (ref) devices[ref] = [...new Set([anchor, ...ids].map(anchorHex))].sort();
   }
-  const sum = JSON.stringify([nestId, anchors.map((a) => [refOf.get(a), devices[refOf.get(a) as string]])]);
+  const sum = JSON.stringify([nestId, refKey ? 2 : 1, anchors.map((a) => [refOf.get(a), devices[refOf.get(a) as string]])]);
   // 5217: a door of 4896 for a device that is no member device of any house I
   // am in any more (it left, was removed, or I left) goes at my Nest — else
   // that device could still knock my Nest and lay mail in its mailbox.
@@ -402,7 +453,7 @@ export async function keepContactLines(
   const doorsGone = inHouse ? Object.entries(own.doors ?? {}).filter(([hex]) => !inHouse.has(hex)) : [];
   const boot = typeof lineBoot === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(lineBoot) ? lineBoot : undefined;
   const sameBoot = !boot || own.asked?.boot === boot;
-  if (!doorsGone.length && sameBoot && own.asked && own.asked.sum === sum && now - own.asked.at < LINE_KEYS_AGAIN_MS) return -1;
+  if (!doorsGone.length && !Object.keys(moves).length && sameBoot && own.asked && own.asked.sum === sum && now - own.asked.at < LINE_KEYS_AGAIN_MS) return -1;
   const { nestFetch } = await import("@/app/lib/nest/nest-auth");
   // 6116ba: the byte key's seal goes on in `nestFetch` (plain inside v2); only `keys` answers sealed.
   const send = async (path: string, payload: unknown): Promise<Response> => nestFetch(`${base}${path}`, {
@@ -425,6 +476,8 @@ export async function keepContactLines(
   // later, the ref gets a fresh key. Until my Nest took the drop, the part stays
   // here and the next round tries again.
   const gone = Object.entries(own.parts).filter(([a]) => !refOf.has(a));
+  // A gone door's ref at my Nest is the one it was kept under there.
+  const keptRef = (hex: string, d: { ref: string }): string => (moves[d.ref] ?? (had?.doors?.[hex]?.ref ?? d.ref));
   for (let i = 0; i < gone.length; i += LINE_REFS_PER_CALL) {
     const batch = gone.slice(i, i + LINE_REFS_PER_CALL);
     const res = await post("/nest/line/drop", { refs: batch.map(([, p]) => p.ref) });
@@ -434,7 +487,7 @@ export async function keepContactLines(
   }
   for (let i = 0; i < doorsGone.length; i += LINE_REFS_PER_CALL) {
     const batch = doorsGone.slice(i, i + LINE_REFS_PER_CALL);
-    const res = await post("/nest/line/drop", { refs: batch.map(([, d]) => d.ref) });
+    const res = await post("/nest/line/drop", { refs: batch.map(([hex, d]) => keptRef(hex, d)) });
     if (!res.ok) return -1;
     const doors = { ...(own.doors ?? {}) };
     for (const [hex] of batch) delete doors[hex];
@@ -450,7 +503,11 @@ export async function keepContactLines(
   // shared key (CEO 5146c Q1 A); one call even without any contact.
   for (let i = 0; i === 0 || i < refs.length; i += LINE_REFS_PER_CALL) {
     const batch = refs.slice(i, i + LINE_REFS_PER_CALL);
-    const res = await post("/nest/line/keys", { refs: batch, devices: Object.fromEntries(batch.map((r) => [r, devices[r] ?? []])), end: true });
+    const batchMoves = Object.fromEntries(batch.filter((r) => moves[r]).map((r) => [r, moves[r]]));
+    const res = await post("/nest/line/keys", {
+      refs: batch, devices: Object.fromEntries(batch.map((r) => [r, devices[r] ?? []])), end: true,
+      ...(refKey ? { v: 2, ...(Object.keys(batchMoves).length ? { moves: batchMoves } : {}) } : {}),
+    });
     // A Nest from before 5146 knows no such door: the shared key stays on the card, asked again in LINE_KEYS_AGAIN_MS.
     if (res.status === 404) { writeOwnLines({ ...own, asked: { sum, at: now, boot } }); return -1; }
     if (!res.ok) return -1;
@@ -465,7 +522,8 @@ export async function keepContactLines(
     const key = keys[ref];
     if (!key || !ask<boolean>("lineKey", { key })) continue;
     const old = own.parts[a];
-    if (old && old.ref === ref && old.key === key) { parts[a] = old; continue; }
+    // 6116bp: a part that only moved to its v2 ref keeps key, time and signature.
+    if (old && old.key === key) { parts[a] = old.ref === ref ? old : { ...old, ref }; continue; }
     const sig = await signWithAccountKey(nestLineSignedData(nestId, key, at));
     if (!sig) continue;
     parts[a] = { key, at, sig, ref };
@@ -477,7 +535,7 @@ export async function keepContactLines(
     const d = doors[hex];
     if (d && key && key !== d.key && ask<boolean>("lineKey", { key })) doors[hex] = { ref, key, at: now };
   }
-  writeOwnLines({ ...own, nestId, parts, asked: { sum, at: now, boot }, ended: true, ...(Object.keys(doors).length ? { doors } : {}) });
+  writeOwnLines({ ...own, nestId, parts, asked: { sum, at: now, boot }, ended: true, ...(Object.keys(doors).length ? { doors } : {}), ...(refKey ? { refs: 2 as const } : {}) });
   return signed;
 }
 
@@ -502,7 +560,10 @@ export async function doorLineKey(target: string, now: number = Date.now()): Pro
   const own: OwnLines = had && sameDeviceId(had.nestId, stored.nestId) ? had : { nestId: stored.nestId, parts: {} };
   const kept = own.doors?.[hex];
   if (kept && now - kept.at < LINE_KEYS_AGAIN_MS) return kept.key;
-  const ref = await lineRefOf(shared, target, "door");
+  // 6116bp: once my Nest took v2 refs, a new door gets its v2 ref too (the next mail round marks it there).
+  const refKey = own.refs === 2 ? await lineRefKeyOf(stored.nestId) : null;
+  if (own.refs === 2 && !refKey) return kept?.key ?? null;
+  const ref = refKey ? await lineRefOfV2(refKey, target, "door") : await lineRefOf(shared, target, "door");
   const { getNestByteTransport } = await import("@/app/lib/nest/nest-byte-transport");
   const key = await getNestByteTransport().nestLineKey(stored.nestId, ref, [hex]);
   if (!key || !ask<boolean>("lineKey", { key })) return kept?.key ?? null;

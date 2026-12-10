@@ -6828,6 +6828,8 @@ const folderSyncRound = scenarioOf({
  * that never had the byte-key layer (GET /nest/settings) gets 200 either way;
  * to one that has it (GET /nest/objects): gone (0) → 426, there (1) → 200;
  * with `plain: 1` → 200.
+ * `refs2` (6116bp, 10.96): the own Nest (1.87 or newer) moves a key asked
+ * under a v1 ref to a v2 ref (`v: 2`, `moves`) unchanged; the v1 ref is gone.
  * `held3` (6116bg, 10.93): the own Nest (1.82 or newer) proves holding its
  * smallest sealed object with v3 — the proof verifies against its seal2 key
  * over the hash of the sealed bytes, not over a changed hash.
@@ -7124,6 +7126,42 @@ const nestSignIn = scenarioOf({
       const oldWay = await ask(false, '/nest/objects');
       if (health.material === 0 && oldWay !== 426) throw new Error(`Material weg, aber /nest/objects ohne plain: 1 kam ${oldWay}, nicht 426`);
       if (health.material === 1 && oldWay !== 200) throw new Error(`Material da, aber /nest/objects ohne plain: 1 kam ${oldWay}, nicht 200`);
+    });
+    // 6116bp (10.96): v2 refs (Nest 1.87 or newer) — a key asked under a v1
+    // ref moves with `v: 2` + `moves` to a v2 ref unchanged; the v1 ref is gone.
+    if (!atLeast(baseHealth?.version, 87)) return;
+    await ctx.step('refs2', async () => {
+      const nest2 = await noteSeal2(new URL(base).origin, baseHealth);
+      if (!nest2) throw new Error('das Nest nennt keinen passenden Schlüssel');
+      const post = async (path: string, payload: unknown): Promise<{ status: number; body: Record<string, unknown> | null }> => {
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, '0')).join('');
+        const sig2 = await nestSignature2(mat.authToken, 'POST', `${base}${path}`);
+        const head = { v: 2, plain: 1, id, method: 'POST', path, headers: { 'x-nest-sig2': sig2, 'content-type': 'application/octet-stream' } };
+        const v2 = await sealV2(nest2, head, new TextEncoder().encode(JSON.stringify(payload)));
+        const res = await fetch(`${base}/nest/sealed`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: v2.sealed as BlobPart as BodyInit, signal: AbortSignal.timeout(15_000) });
+        if (res.status !== 200) throw new Error(`das Nest öffnete den Umschlag v2 nicht (${res.status})`);
+        const opened = await openV2Answer(v2.answerKey, new Uint8Array(await res.arrayBuffer()));
+        let body: Record<string, unknown> | null = null;
+        try { body = opened ? JSON.parse(new TextDecoder().decode(opened.body)) as Record<string, unknown> : null; } catch { body = null; }
+        return { status: Number(opened?.head.status ?? 0), body };
+      };
+      const ref = (): string => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const v1 = ref();
+      const v2 = ref();
+      const keyOf = (r: { body: Record<string, unknown> | null }, at: string): unknown => (r.body?.keys as Record<string, unknown> | undefined)?.[at];
+      const first = await post('/nest/line/keys', { refs: [v1] });
+      const k1 = keyOf(first, v1);
+      if (first.status !== 200 || typeof k1 !== 'string') throw new Error(`unter dem Test-Ref v1 kam kein Schlüssel (${first.status})`);
+      try {
+        const moved = await post('/nest/line/keys', { v: 2, refs: [v2], moves: { [v2]: v1 } });
+        if (moved.status !== 200) throw new Error(`der Umzug auf den Ref v2 kam mit ${moved.status}`);
+        if (keyOf(moved, v2) !== k1) throw new Error('unter dem Ref v2 steht ein anderer Schlüssel — der Umzug nahm ihn nicht mit');
+        const old = await post('/nest/line/drop', { refs: [v1] });
+        if (old.status !== 200 || old.body?.dropped !== 0) throw new Error(`der Ref v1 steht nach dem Umzug noch da (${JSON.stringify(old.body?.dropped ?? null)})`);
+      } finally {
+        // The test refs go again, whatever happened.
+        await post('/nest/line/drop', { refs: [v1, v2] }).catch(() => null);
+      }
     });
   },
 });

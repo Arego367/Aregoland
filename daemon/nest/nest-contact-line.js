@@ -72,6 +72,25 @@ export function contactLineKey(store) {
 
 export const CONTACT_LINE_REFS = 'contact_line_refs';
 export const CONTACT_LINE_REGISTERED = 'contact_line_registered';
+
+// ── 6116bp: refs the disk cannot test ──────────────────────────────────────
+//
+// A v1 ref is HMAC(shared key, anchor id) — and the shared key lies on this
+// disk (`contact_line_key`), so whoever holds the disk and can name an anchor
+// id could test whether that person is a contact. A v2 ref is HMAC(ref key,
+// anchor id) under a REF KEY my devices derive from the place's rest secret R
+// (`nest-card.ts` `lineRefKey`), which this Nest never holds. The keys stay
+// on the disk under their refs, so a knock is taken after a start as before.
+//   * a keys call with `v: 2` marks every ref it names (`v: 2` in the row) and
+//     may MOVE a contact's row from its v1 ref (`moves` {v2 ref: v1 ref}): the
+//     key goes along, so the card the contact holds stays good;
+//   * the first such call notes `contact_line_refs2_at`; LINE_REFS_V1_KEEP_MS
+//     later every row no v2 call named is dropped (an app before 6116bp, or a
+//     contact no device lists any more) — whichever v2 call comes after that;
+//   * the store gets `secure_delete`, so a moved ref leaves no old page behind.
+export const CONTACT_LINE_REFS2_AT = 'contact_line_refs2_at';
+/** Unmarked (v1) rows are kept this long after the first v2 call, then dropped. */
+export const LINE_REFS_V1_KEEP_MS = 30 * 24 * 60 * 60_000;
 /** 16 bytes in b64url without padding. */
 export const LINE_REF_RE = /^[A-Za-z0-9_-]{22}$/;
 /** At most this many contacts hold a key of this Nest. */
@@ -244,7 +263,7 @@ function plainRegister(store) {
       const devices = Array.isArray(row.devices) ? row.devices.filter((d) => typeof d === 'string' && DEVICE_HEX_RE.test(d)).slice(0, LINE_DEVICES_PER_REF) : [];
       if (mem && devices.length && !mem.has(ref)) mem.set(ref, devices);
     }
-    out[ref] = { key: row.key, at: String(row.at ?? '') };
+    out[ref] = { key: row.key, at: String(row.at ?? ''), ...(row.v === 2 ? { v: 2 } : {}) };
   }
   if (plain && store?.set) store.set(CONTACT_LINE_REFS, JSON.stringify(out));
   return out;
@@ -298,8 +317,10 @@ export function lineRegistered(store) {
  * `{ref: [deviceId]}` = that contact's devices now (replaces the ones before;
  * 5293: kept in memory only).
  * `end` = from now on the shared key opens no line (it stays so).
+ * 6116bp: `v2` = the refs are v2 (marked); `moves` {v2 ref: v1 ref} = a row
+ * the register holds under its v1 ref moves to the v2 ref with its key.
  */
-export function lineKeysFor(store, refs, now = Date.now(), { end = false, devices = null } = {}) {
+export function lineKeysFor(store, refs, now = Date.now(), { end = false, devices = null, v2 = false, moves = null } = {}) {
   const keys = {};
   let made = 0;
   let full = 0;
@@ -310,13 +331,23 @@ export function lineKeysFor(store, refs, now = Date.now(), { end = false, device
   const reg = readRegister(store);
   const mem = held(store);
   const at = isChildLine(store) ? '' : new Date(now).toISOString();
+  let changed = false;
+  if (v2) changed = startRefs2(store, reg, now) || changed;
   for (const ref of refs.slice(0, LINE_REFS_PER_CALL)) {
     if (typeof ref !== 'string' || !LINE_REF_RE.test(ref)) continue;
+    const from = v2 && moves && typeof moves === 'object' ? moves[ref] : undefined;
+    if (!reg[ref] && typeof from === 'string' && from !== ref && LINE_REF_RE.test(from) && reg[from]) {
+      reg[ref] = { key: reg[from].key, at: reg[from].at };
+      delete reg[from];
+      if (mem.has(from)) { mem.set(ref, mem.get(from)); mem.delete(from); }
+      changed = true;
+    }
     if (!reg[ref]) {
       if (Object.keys(reg).length >= max) { full++; continue; }
       reg[ref] = { key: newLineKey(), at };
       made++;
     }
+    if (v2 && reg[ref].v !== 2 && !isChildLine(store)) { reg[ref] = { ...reg[ref], v: 2 }; changed = true; }
     const named = devices && typeof devices === 'object' ? devices[ref] : undefined;
     if (Array.isArray(named)) {
       const next = [...new Set(named.filter((d) => typeof d === 'string').map(idHex).filter((d) => DEVICE_HEX_RE.test(d)))].slice(0, LINE_DEVICES_PER_REF);
@@ -325,10 +356,36 @@ export function lineKeysFor(store, refs, now = Date.now(), { end = false, device
     }
     keys[ref] = reg[ref].key;
   }
-  if (made) writeRegister(store, reg);
+  if (made || changed) writeRegister(store, reg);
   if (end && !lineRegistered(store)) store.set(CONTACT_LINE_REGISTERED, at);
   return { keys, made, full };
 }
+
+/**
+ * 6116bp: the first v2 call notes its time and switches `secure_delete` on;
+ * LINE_REFS_V1_KEEP_MS after it, the rows no v2 call marked go (from `reg`).
+ * Answers whether `reg` changed. A child's place keeps its rows sealed in the
+ * vault: nothing to mark or drop there.
+ */
+function startRefs2(store, reg, now) {
+  if (isChildLine(store)) return false;
+  try { store.db?.pragma?.('secure_delete = ON'); } catch { /* none */ }
+  const first = Number(store.get(CONTACT_LINE_REFS2_AT));
+  if (!Number.isFinite(first) || first <= 0) { store.set(CONTACT_LINE_REFS2_AT, String(now)); return false; }
+  if (now - first < LINE_REFS_V1_KEEP_MS) return false;
+  const mem = held(store);
+  let gone = false;
+  for (const [ref, row] of Object.entries(reg)) {
+    if (row.v === 2) continue;
+    delete reg[ref];
+    mem.delete(ref);
+    gone = true;
+  }
+  return gone;
+}
+
+/** 6116bp: does this Nest take v2 refs? (named in the mail answer as `lineRefs: 2`) */
+export const LINE_REFS_VERSION = 2;
 
 /** Forgets the keys of `refs`. Answers how many were known. */
 export function dropLineRefs(store, refs) {

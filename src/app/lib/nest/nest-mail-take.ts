@@ -99,6 +99,8 @@ interface MailAnswer {
   plainLeft?: number;
   /** 5293: the Nest keeps my contacts' device ids in memory only — a new value (after its start) has them handed again. */
   lineBoot?: string;
+  /** 6116bp: 2 = the Nest takes v2 refs (keyed by my devices' ref key, not its shared key). */
+  lineRefs?: number;
 }
 
 const enc = new TextEncoder();
@@ -158,7 +160,7 @@ export async function nestIsOwnStorageDevice(nestId: string): Promise<boolean> {
  * and (4353b) puts the Nest's contact-line key on it when the card is of THIS
  * Nest and does not carry that key yet.
  */
-async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[], base: string, material: NestByteMaterial, lineBoot: string | null = null): Promise<void> {
+async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[], base: string, material: NestByteMaterial, lineBoot: string | null = null, refsV2 = false): Promise<void> {
   if (!take<boolean>("cardFields", { nest: jt(nest) })) return;
   const id = nest!.id as string;
   const jwk = nest!.jwk as JsonWebKey;
@@ -184,7 +186,7 @@ async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[], bas
       // 5217: and the doors of 4896 only for devices still in a house with me.
       const { loadSpaces, spaceMemberDeviceIds } = await import("@/app/lib/spaces-domain");
       const houseDevices = loadSpaces().flatMap((sp) => spaceMemberDeviceIds(sp.members));
-      const n = await keepContactLines(base, material, id, line, nestLineContacts(), Date.now(), houseDevices, lineBoot);
+      const n = await keepContactLines(base, material, id, line, nestLineContacts(), Date.now(), houseDevices, lineBoot, refsV2);
       if (n > 0) logDiag("sync", "nest contact lines signed", `n=${n}`);
     } catch (err) {
       logDiag("sync", "nest contact lines failed", diagErrorText(err, 80));
@@ -437,7 +439,7 @@ export async function takeNestMail(
       try { answer = JSON.parse(new TextDecoder().decode(plain)) as MailAnswer; } catch { break; }
       if (page === 0) {
         first = answer;
-        if (!sealed) await keepOwnCard(answer.nest, known, base, material, typeof answer.lineBoot === "string" ? answer.lineBoot : null);
+        if (!sealed) await keepOwnCard(answer.nest, known, base, material, typeof answer.lineBoot === "string" ? answer.lineBoot : null, answer.lineRefs === 2);
         nestId = take<string>("nestIdOf", { answer: jt({ nest: answer.nest ? { id: answer.nest.id } : answer.nest }), epId: jt(ep.deviceId) });
       }
       // An older Nest that does not name itself, at an address without a known id: nothing can be checked.

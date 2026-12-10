@@ -152,7 +152,7 @@ import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
 import { emergencyRecord, writeEmergencyRecord } from './nest-emergency.js';
 import { deriveNestByteMaterial, tokenMatches, signatureMatches, signatureV2Matches, nestVerifierFromToken, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope, isSealV2, openEnvelopeV2, signHeldV3 } from './nest-byte-crypto.js';
 import { runHandler } from './nest-line-http.js';
-import { contactLineKey, lineBoot, lineKeysFor, dropLineRefs, lineRegistered, lineVaultState, unlockLineVault, LINE_REFS_PER_CALL } from './nest-contact-line.js';
+import { contactLineKey, lineBoot, lineKeysFor, dropLineRefs, lineRegistered, lineVaultState, unlockLineVault, LINE_REFS_PER_CALL, LINE_REFS_VERSION } from './nest-contact-line.js';
 import { checkMailKey } from './nest-mail-seal.js';
 import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
@@ -1680,7 +1680,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           nest: own ? { id: account?.deviceId ?? '', jwk: { kty: own.kty, crv: own.crv, x: own.x, y: own.y }, ...(line ? { line } : {}) } : null,
           // 5293: this Nest keeps the contacts' device ids in memory only — a new
           // `lineBoot` (after a start) has my device hand them again this round.
-          ...(line ? { lineBoot: lineBoot(store) } : {}),
+          ...(line ? { lineBoot: lineBoot(store), lineRefs: LINE_REFS_VERSION } : {}),
           // 5673: a child's place — 'locked' = hand the vault key with the next keys call.
           ...(line && lineVaultState(store) ? { lineVault: lineVaultState(store) } : {}),
           items,
@@ -1802,7 +1802,10 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           return;
         }
         const first = !lineRegistered(store);
-        const r = lineKeysFor(store, payload.refs, Date.now(), { end: payload.end === true, devices: payload.devices ?? null });
+        // 6116bp: `v: 2` refs (keyed by the devices' ref key, not the shared key on this disk), `moves` {v2: v1}.
+        const v2 = payload.v === 2;
+        const moves = v2 && payload.moves && typeof payload.moves === 'object' && !Array.isArray(payload.moves) ? payload.moves : null;
+        const r = lineKeysFor(store, payload.refs, Date.now(), { end: payload.end === true, devices: payload.devices ?? null, v2, moves });
         if (r.made && !quiet) log(`[nest-line] ${r.made} Kontakt-Schlüssel neu.`);
         if ((first && lineRegistered(store)) || quiet) onLineChange?.();
         const encrypted = bodyOut(req, Buffer.from(JSON.stringify({ ok: true, keys: r.keys, full: r.full }), 'utf8'));
