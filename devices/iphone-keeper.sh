@@ -107,6 +107,18 @@ net_renew() {
 		say "started the test app anew, network process was $2 ($3)"
 	else
 		say "starting the test app anew failed (network process $2): $(printf '%s' "$out" | grep -v '^ *$' | tail -1)"
+		# 6193: the failed launch (CoreDevice 10004) had still ended the old
+		# app, and a new one came up behind — in the background. On 10.12 from
+		# 09:44 UTC its page ran on hidden: no partner got an answer for half an
+		# hour, and the rounds below saw a running app and did nothing. A plain
+		# launch brings a running app to the front and starts a missing one.
+		sleep 5
+		if out=$(xcrun devicectl device process launch --device "$1" eu.aregoland.app.test 2>&1); then
+			touch "$NET_RENEW" "$STARTED"
+			say "brought the test app to the front after the failed start"
+		else
+			say "bringing the test app to the front failed too: $(printf '%s' "$out" | grep -v '^ *$' | tail -1)"
+		fi
 	fi
 }
 # 5487: minutes since the role's last result on the test server; nothing when
