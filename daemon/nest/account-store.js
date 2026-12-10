@@ -141,9 +141,12 @@ export function openNestStore(dataDir) {
     },
     // 4307g: `material` (`{ key, authToken }`); an `accountSecret` (an app from
     // before 4307g, tests) is turned into it at once and not kept.
-    saveAccount({ eudiHash, material, accountSecret, deviceId, deviceName, cloudDeviceMode, linkedAt }) {
+    saveAccount({ eudiHash, material, accountSecret, verifier = null, deviceId, deviceName, cloudDeviceMode, linkedAt }) {
       this.set('eudi_hash', eudiHash);
-      this.saveMaterial(material ?? (accountSecret ? deriveNestByteMaterial(accountSecret) : null));
+      const m = material ?? (accountSecret ? deriveNestByteMaterial(accountSecret) : null);
+      this.saveMaterial(m);
+      // 6116bm: an anchor with only the verifier — no material lies here at all.
+      if (!m && verifierOk(verifier)) this.saveVerifier(verifier);
       this.set('account_secret_rotated_at', '');
       this.set('device_id', deviceId);
       this.set('device_name', deviceName ?? '');
@@ -151,10 +154,15 @@ export function openNestStore(dataDir) {
       this.set('linked_at', linkedAt ?? new Date().toISOString());
     },
 
-    /** 2949f/4307g: the material of a newer account secret from a rotation hand-over (nest-rotation.js). */
-    saveRotatedMaterial(material, rotatedAt) {
+    /**
+     * 2949f/4307g: the material of a newer account secret from a rotation
+     * hand-over (nest-rotation.js). 6116bm: a v3 hand-over brings only the new
+     * verifier — the old material goes (the removed device knew it).
+     */
+    saveRotatedMaterial(material, rotatedAt, verifier = null) {
       db.transaction(() => {
         this.saveMaterial(material);
+        if (!material && verifierOk(verifier)) this.saveVerifier(verifier);
         this.set('account_secret_rotated_at', rotatedAt);
       })();
     },

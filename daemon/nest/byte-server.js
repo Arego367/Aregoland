@@ -636,10 +636,18 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       identity,
       account,
       held: () => ({ rotatedAt: secretRotatedAt }),
-      adopt: (next, rotatedAt) => {
-        if (store?.saveRotatedMaterial) store.saveRotatedMaterial(next, rotatedAt);
-        ({ key, authToken } = next);
-        verifier = nestVerifierFromToken(authToken);
+      // 6116bm: a v3 hand-over brings only the new verifier — the old key and
+      // token go (the removed device knew them); only v2 requests pass then.
+      adopt: (next, rotatedAt, nextVerifier = null) => {
+        if (store?.saveRotatedMaterial) store.saveRotatedMaterial(next, rotatedAt, nextVerifier);
+        if (next) {
+          ({ key, authToken } = next);
+          verifier = nestVerifierFromToken(authToken);
+        } else {
+          key = null;
+          authToken = null;
+          verifier = nextVerifier;
+        }
         secretRotatedAt = rotatedAt;
       },
       log,
@@ -793,7 +801,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   const openV2Own = (sealed) => (identity?.privateKeyJwk && account?.deviceId
     ? openEnvelopeV2(identity.privateKeyJwk, account.deviceId, sealed)
     : null);
-  const self = { handle: null, sealedKey: () => sealedKey(authToken), openV2: openV2Own, recoveryVault };
+  const self = { handle: null, sealedKey: () => (authToken ? sealedKey(authToken) : null), openV2: openV2Own, recoveryVault };
   // 5675: ms of the wipe while this (guest) place leaves, else null.
   const leavingNow = () => {
     if (owner || typeof leaving !== 'function') return null;
@@ -951,7 +959,8 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       const given = auth.startsWith('Bearer ') ? auth.slice(7) : '';
       // Zwei Wege hinein: die Unterschrift je Anfrage (2916f, das Token bleibt
       // zu Hause) oder — für Apps von vorher — das feste Bearer-Token.
-      const signed = auth.startsWith('Nest-Sig ')
+      // 6116bm: after a v3 hand-over no token is held — only v2 passes.
+      const signed = authToken && auth.startsWith('Nest-Sig ')
         ? signatureMatches(authToken, auth, req.method || '', req.url || '')
         : false;
       const replayed = signed === true && signatureReused(auth, req.method || '');
@@ -959,7 +968,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       const sig2 = String(req.headers['x-nest-sig2'] || '');
       const signed2 = sig2 ? signatureV2Matches(verifier, sig2, req.method || '', req.url || '') : false;
       const replayed2 = signed2 === true && signatureReused(sig2, req.method || '');
-      const authed = (signed2 === true && !replayed2) || (signed === true && !replayed) || tokenMatches(authToken, given);
+      const authed = (signed2 === true && !replayed2) || (signed === true && !replayed) || (!!authToken && tokenMatches(authToken, given));
       if (authed) throttle.succeed(ip);
       // 5669: „online" in the owner's guest list — the last signed-in request, memory only.
       if (authed && onAuthed) { try { onAuthed(); } catch { /* egal */ } }

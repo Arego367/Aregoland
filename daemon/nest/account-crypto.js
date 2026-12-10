@@ -18,7 +18,12 @@
 // — keine Fremd-Lib. Damit ist die Schicht eigenständig (Node) testbar
 // (tests/nest-account-crypto.smoke.mjs).
 
-import { deriveNestByteMaterial, materialFromWire, materialToWire } from './nest-byte-crypto.js';
+import { deriveNestByteMaterial, materialFromWire, materialToWire, verifierOk } from './nest-byte-crypto.js';
+
+/** 6116bm: the account devices' signing verifier `{ x, y }` as it came, or null. */
+export function verifierFromWire(v) {
+  return verifierOk(v) ? { x: v.x, y: v.y } : null;
+}
 
 const subtle = globalThis.crypto.subtle;
 
@@ -358,6 +363,10 @@ export async function decryptNestPairAnchor(myPrivateKeyJwk, myDeviceId, sealed)
     // 4307g sends the account secret instead — turned into the same two values
     // here and dropped; this Nest never keeps it.
     material: anchorMaterial(obj),
+    // 6116bm: the verifier of the devices' request signature v2 (10.90). An
+    // anchor that carries it and no material links the Nest without any key
+    // of the account (rule draft 831); the app sends that from the drop on.
+    verifier: verifierFromWire(obj.verifier),
     // 5670b: the scanning device's voucher for this Nest's storage link
     // (`<its id>identity_link_storage<nest id><hash><ts>`) — passed on to the
     // server as it came; an app from before sends none (the server refuses).
@@ -438,13 +447,19 @@ export async function decryptNestHandover(myPrivateKeyJwk, myDeviceId, sealed) {
   // 4307g: v2 carries the byte key + token; v1 (an app from before 4307g) the
   // account secret, turned into them here and dropped.
   let material = null;
+  // 6116bm: v3 carries only the new verifier — no key of the account.
+  if (obj.v === 3) {
+    const verifier = verifierFromWire(obj.verifier);
+    if (!verifier) throw new Error('account_crypto_bad_handover');
+    return { nest: obj.nest, material: null, verifier, rotatedAt: obj.rotated_at };
+  }
   if (obj.v === 2) {
     material = materialFromWire(obj.nest_key, obj.nest_auth);
   } else if (obj.v === 1 && typeof obj.account_secret === 'string' && obj.account_secret.trim() && obj.account_secret.length <= 256) {
     material = deriveNestByteMaterial(obj.account_secret);
   }
   if (!material) throw new Error('account_crypto_bad_handover');
-  return { nest: obj.nest, material, rotatedAt: obj.rotated_at };
+  return { nest: obj.nest, material, verifier: null, rotatedAt: obj.rotated_at };
 }
 
 /** Test helper: the app's sealing side of {@link decryptNestHandover} (Node round trip only). */

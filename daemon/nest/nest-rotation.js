@@ -180,7 +180,8 @@ export function sameDeviceId(a, b) {
 
 /**
  * The hand-over door. `held()` → `{ rotatedAt }` of the secret held now;
- * `adopt(material, rotatedAt)` stores the new byte key + token (4307g). Returns
+ * `adopt(material, rotatedAt, verifier)` stores the new byte key + token (4307g)
+ * — 6116bm: or, from a v3 hand-over, only the new verifier (material null). Returns
  * `{ status, body }` for the HTTP answer — 200 taken (or the same secret again),
  * 409 `stale` (this Nest already holds this or a newer one), 403 refused,
  * 503 registry not reachable (the app tries again), 400 malformed.
@@ -230,7 +231,7 @@ export function createRotationDoor({ cfg, identity, account, held, adopt, log = 
     // kept as sent, that stamp outranked the owner's real rotation minutes
     // later (409 `stale`), and the Nest kept the removed device's secret. A
     // rotation cannot have happened after it arrived here.
-    adopt(inner.material, new Date(Math.min(at, now())).toISOString());
+    adopt(inner.material, new Date(Math.min(at, now())).toISOString(), inner.verifier ?? null);
     log(`[nest-rotate] Neues Konto-Geheimnis übernommen (Stand ${rotatedAt}, von ${issuer}). Das alte gilt hier nicht mehr.`);
     return { status: 200, body: { ok: true } };
   };

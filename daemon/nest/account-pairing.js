@@ -653,7 +653,7 @@ export async function runNestPairing({
     kept.stop();
     collector.close();
   }
-  const { eudiHash, material, ackNonce, from } = chosen;
+  const { eudiHash, material, verifier, ackNonce, from } = chosen;
 
   // Der App bestätigen, dass die Kopplung vollzogen ist (sonst „noch nicht
   // bestätigt"). Reiner Live-Relay an deren Inbox (Server speichert nichts).
@@ -664,6 +664,7 @@ export async function runNestPairing({
   const account = {
     eudiHash,
     material,
+    verifier,
     deviceId,
     deviceName: cfg.deviceName,
     cloudDeviceMode: 'storage',
@@ -678,7 +679,7 @@ export async function runNestPairing({
   log('[nest-pairing] Kopplung abgeschlossen — dieses Nest ist jetzt ein Speicher-Gerät des Kontos.');
   say('');
   say(linkedLine(chosen.scannerName, chosen.alId));
-  if (!material) {
+  if (!material && !verifier) {
     // Ältere App ohne Konto-Geheimnis im Anker (662): Kopplung steht, aber der
     // Byte-Empfang bleibt aus, bis mit einer aktuellen App neu gekoppelt wurde.
     log('[nest-pairing] HINWEIS: Die App hat kein Konto-Geheimnis mitgeschickt (alte App-Version). Byte-Empfang bleibt aus — App aktualisieren und erneut koppeln.');
