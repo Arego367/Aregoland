@@ -2566,6 +2566,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      * verlängert hat ([thawUntilElapsed]). Mehr Budget nimmt sich die Hülle
      * nicht — der Server drosselt Weckrufe ohnehin (60 s je Ziel).
      */
+    @Volatile private var webViewVersionLogged = false
+
     private fun thawWebViewForWakeup() {
         val wv = callWebView ?: run {
             Log.i("AregoFcmService", "push:thaw skipped: no webview")
@@ -2585,6 +2587,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         try { wv.onResume() } catch (_: Throwable) {}
         try { wv.resumeTimers() } catch (_: Throwable) {}
         CallDiagStore.log(activity.applicationContext, "push:thaw", "windowMs=$WAKEUP_THAW_MS")
+        probePageAlive(wv)
         mainHandler.postDelayed(Runnable {
             if (SystemClock.elapsedRealtime() < thawUntilElapsed) return@Runnable // verlängert
             if (isAppVisible.get() || CallForegroundService.isActive()) return@Runnable
@@ -2597,6 +2600,34 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             frozenByThaw = true
             CallDiagStore.log(activity.applicationContext, "push:thaw-end", "wieder eingefroren")
         }, WAKEUP_THAW_MS)
+    }
+
+    /**
+     * 6145af: does the page's JS answer during the thaw? The service holds the
+     * process at foreground level (probe 125) and still no wake-delivery came —
+     * this tells a frozen renderer (no answer) from a page that runs but does
+     * not deliver (answer with its visibility). Logcat only, content-free.
+     */
+    private fun probePageAlive(wv: android.webkit.WebView) {
+        val asked = SystemClock.elapsedRealtime()
+        var answered = false
+        if (!webViewVersionLogged) {
+            webViewVersionLogged = true
+            val pkg = try { android.webkit.WebView.getCurrentWebViewPackage() } catch (_: Throwable) { null }
+            Log.i("AregoFcmService", "push:thaw webview=${pkg?.packageName ?: "?"} ${pkg?.versionName ?: "?"}")
+        }
+        try {
+            wv.evaluateJavascript("document.visibilityState") { v ->
+                answered = true
+                Log.i("AregoFcmService", "push:thaw js-alive afterMs=${SystemClock.elapsedRealtime() - asked} vis=$v")
+            }
+        } catch (t: Throwable) {
+            Log.i("AregoFcmService", "push:thaw js-probe failed ${t.javaClass.simpleName}")
+            return
+        }
+        mainHandler.postDelayed(Runnable {
+            if (!answered) Log.i("AregoFcmService", "push:thaw js-silent afterMs=${SystemClock.elapsedRealtime() - asked}")
+        }, 5_000L)
     }
 
     /**
