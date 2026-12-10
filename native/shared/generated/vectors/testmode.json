@@ -26577,6 +26577,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-home",
+            "st": "reihe"
+          },
+          {
             "id": "connection.argon2",
             "st": "reihe"
           },
@@ -27744,6 +27748,10 @@
           },
           {
             "id": "connection.nest-one-code",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-home",
             "st": "reihe"
           },
           {
@@ -28966,6 +28974,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-home",
+            "st": "reihe"
+          },
+          {
             "id": "connection.argon2",
             "st": "reihe"
           },
@@ -30135,6 +30147,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-home",
+            "st": "reihe"
+          },
+          {
             "id": "connection.argon2",
             "st": "reihe"
           },
@@ -31287,6 +31303,10 @@
           },
           {
             "id": "connection.nest-one-code",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-home",
             "st": "reihe"
           },
           {
@@ -31810,6 +31830,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.nest-one-code",
+          "connection.nest-home",
           "connection.argon2",
           "connection.wrap-rows",
           "connection.recovery-key",
@@ -32040,6 +32061,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.nest-one-code",
+          "connection.nest-home",
           "connection.argon2",
           "connection.wrap-rows",
           "connection.recovery-key",
@@ -32275,6 +32297,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.nest-one-code",
+          "connection.nest-home",
           "connection.argon2",
           "connection.wrap-rows",
           "connection.recovery-key",
@@ -32520,6 +32543,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.nest-one-code",
+          "connection.nest-home",
           "connection.argon2",
           "connection.wrap-rows",
           "connection.recovery-key",
@@ -32778,6 +32802,7 @@
           "connection.nest-view",
           "connection.nest-diag",
           "connection.nest-one-code",
+          "connection.nest-home",
           "connection.argon2",
           "connection.wrap-rows",
           "connection.recovery-key",
@@ -37951,6 +37976,22 @@
         "code",
         "name",
         "mode",
+        "words"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-home",
+      "needs": [],
+      "sections": [
+        "10.92",
+        "10.91"
+      ],
+      "steps": [
+        "link",
+        "name",
+        "offered",
+        "search",
         "words"
       ]
     },
