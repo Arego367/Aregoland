@@ -1,5 +1,6 @@
 package eu.aregoland.plugin.nativebridge
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -54,15 +56,27 @@ class WakeFetchService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val selfStop = Runnable {
         CallDiagStore.log(applicationContext, "wake-fgs:stop", "window over")
+        Log.i(LOG_TAG, "wake-fgs stop window over")
         try { stopSelf() } catch (_: Throwable) {}
+    }
+
+    private val importanceProbe = Runnable {
+        try {
+            val info = ActivityManager.RunningAppProcessInfo()
+            ActivityManager.getMyMemoryState(info)
+            Log.i(LOG_TAG, "wake-fgs probe importance=${info.importance} afterMs=$PROBE_DELAY_MS")
+            CallDiagStore.log(applicationContext, "wake-fgs:probe", "importance=${info.importance}")
+        } catch (_: Throwable) {}
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // 6145: already in the foreground — only the timer moves; a second
-        // startForeground would post the notice again.
-        if (running) {
+        // startForeground would post the notice again. 6145aa: only while the
+        // window has not run out — a frozen looper can leave `running` set past
+        // its end (selfStop never ran); then it is a fresh start.
+        if (inWindow()) {
             extendWindow()
             return START_NOT_STICKY
         }
@@ -70,11 +84,15 @@ class WakeFetchService : Service() {
         extendWindow()
         instance = this
         running = true
+        // 6145aa: does the process really stand at foreground-service level, and
+        // does its looper run? A late or missing line says the freezer still holds it.
+        handler.postDelayed(importanceProbe, PROBE_DELAY_MS)
         return START_NOT_STICKY
     }
 
     /** Thread-safe: the FCM service calls it from its worker thread. */
     private fun extendWindow() {
+        untilElapsed = SystemClock.elapsedRealtime() + WINDOW_MS
         handler.removeCallbacks(selfStop)
         handler.postDelayed(selfStop, WINDOW_MS)
     }
@@ -82,14 +100,24 @@ class WakeFetchService : Service() {
     /** Android 14+: a `shortService` past its time is ended here — never left to the system's ANR. */
     override fun onTimeout(startId: Int) {
         CallDiagStore.log(applicationContext, "wake-fgs:timeout", null)
+        Log.i(LOG_TAG, "wake-fgs timeout")
+        clearState()
         try { stopSelf() } catch (_: Throwable) {}
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(selfStop)
-        running = false
-        if (instance === this) instance = null
+        handler.removeCallbacks(importanceProbe)
+        clearState()
         super.onDestroy()
+    }
+
+    private fun clearState() {
+        if (instance === this || instance == null) {
+            running = false
+            instance = null
+            untilElapsed = 0L
+        }
     }
 
     private fun startInForeground(): Boolean {
@@ -139,6 +167,20 @@ class WakeFetchService : Service() {
         @Volatile
         private var instance: WakeFetchService? = null
 
+        /** 6145aa: end of the current window (elapsedRealtime); the flag alone can outlive a frozen looper. */
+        @Volatile
+        private var untilElapsed = 0L
+
+        /** Running AND its window not yet over (a margin so a wake near the end starts fresh). */
+        private fun inWindow(): Boolean =
+            running && SystemClock.elapsedRealtime() < untilElapsed - EXTEND_MARGIN_MS
+
+        /** A wake this close to the window's end gets a fresh start, not an extension. */
+        private const val EXTEND_MARGIN_MS = 3_000L
+
+        /** When the importance probe looks after a fresh start. */
+        private const val PROBE_DELAY_MS = 5_000L
+
         /**
          * 6145: does this wake need the thaw window? Only when the page has
          * something to fetch or to send. The silent own-device kinds `sync`
@@ -158,7 +200,7 @@ class WakeFetchService : Service() {
         }
 
         /** Is the service holding the process right now? */
-        fun isActive(): Boolean = running
+        fun isActive(): Boolean = inWindow()
 
         /**
          * Start (or extend) — from the FCM service while it handles a high-priority
@@ -166,10 +208,20 @@ class WakeFetchService : Service() {
          */
         fun start(ctx: Context) {
             // 6145: running — extend the timer in place, no new start, no new notice.
+            // 6145aa: only inside a live window; past it (stale flag after a frozen
+            // looper or a system stop) the service is started anew.
             val live = instance
-            if (running && live != null) {
+            if (inWindow() && live != null) {
                 live.extendWindow()
+                CallDiagStore.log(ctx.applicationContext, "wake-fgs:extend", null)
+                Log.i(LOG_TAG, "wake-fgs extend windowMs=$WINDOW_MS")
                 return
+            }
+            if (running) {
+                CallDiagStore.log(ctx.applicationContext, "wake-fgs:stale", "window over, starting anew")
+                Log.i(LOG_TAG, "wake-fgs stale window over, starting anew")
+                running = false
+                instance = null
             }
             val i = Intent(ctx, WakeFetchService::class.java)
             try {
