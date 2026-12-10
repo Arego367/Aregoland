@@ -1,5 +1,6 @@
 package eu.aregoland.app.account
 
+import eu.aregoland.app.help.NetProbe
 import eu.aregoland.core.CoreFault
 import eu.aregoland.core.RequestSigner
 import eu.aregoland.core.ServerAnswer
@@ -53,7 +54,7 @@ class OwnSession(
     fun call(route: String, path: List<String>, query: String, body: String, publicJwk: String? = null, waitMs: Long = LOGIN_WAIT_MS, requestId: String? = null): ServerAnswer {
         val s = ensure() ?: throw CoreFault.Refused("sign")
         if (s.token() == null && waitMs > 0) s.waitToken(waitMs.toULong())
-        return s.call(route, path, query, body, publicJwk, requestId)
+        return NetProbe.timed(route, body) { s.call(route, path, query, body, publicJwk, requestId) }
     }
 
     /** The network came back or the app came to the front. */

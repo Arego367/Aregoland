@@ -7,6 +7,7 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.help.NetProbe
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.CoreFault
 import eu.aregoland.core.ServerLine
@@ -234,7 +235,7 @@ class PairingSend(
             var delivered: Any = JSONObject.NULL
             var error: Any = JSONObject.NULL
             try {
-                val answer = line.call(route, identity.deviceId, listOf(target), "[]", body, identity.publicKeyJwk, null, keys.signer(identity))
+                val answer = NetProbe.timed(route, body) { line.call(route, identity.deviceId, listOf(target), "[]", body, identity.publicKeyJwk, null, keys.signer(identity)) }
                 status = answer.status.toInt()
                 if (status in 200..299 || status in 400..499) {
                     (runCatching { JSONTokener(answer.body).nextValue() }.getOrNull() as? JSONObject)?.let {

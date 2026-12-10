@@ -10,8 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import eu.aregoland.app.dashboard.DashboardTiles
 import eu.aregoland.app.help.KeptReports
+import eu.aregoland.app.help.LoadTimes
 import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportSettings
@@ -115,11 +117,25 @@ fun AppHome(
         if (stack.dropUnreachable { model.tileShown(it, inputs) }) keep()
     }
 
+    // The speed probe (6097ay): the start line once the first screen stands,
+    // then each place from its tap to its first frame.
+    LaunchedEffect(Unit) {
+        withFrameMillis { }
+        diagnostics?.let(LoadTimes::finishBoot)
+    }
+    val topKey = saved.lastOrNull()
+    LaunchedEffect(topKey) {
+        withFrameMillis { }
+        LoadTimes.standing(topKey ?: "dashboard")
+    }
+
     BackHandler(enabled = saved.isNotEmpty()) {
+        LoadTimes.asked()
         stack.back()
         keep()
     }
     val open = { place: Place ->
+        LoadTimes.asked()
         stack.open(place)
         keep()
     }
@@ -132,7 +148,7 @@ fun AppHome(
             onMenu = onMenu,
             onWeather = { open(Place.Weather) },
         )
-        else -> PlaceView(top, people, tickets, reportsLock, reportSettings, kept, reportSend, manual, diagnostics, security, onBack = { stack.back(); keep() }, onMenu = onMenu)
+        else -> PlaceView(top, people, tickets, reportsLock, reportSettings, kept, reportSend, manual, diagnostics, security, onBack = { LoadTimes.asked(); stack.back(); keep() }, onMenu = onMenu)
     }
 }
 

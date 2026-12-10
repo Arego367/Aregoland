@@ -30,6 +30,7 @@ import eu.aregoland.app.core.CoreSession
 import eu.aregoland.app.dashboard.DashboardTiles
 import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.Diagnostics
+import eu.aregoland.app.help.NetProbe
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportKeep
 import eu.aregoland.app.help.ReportSettings
@@ -161,6 +162,8 @@ class MainActivity : ComponentActivity() {
             // The diagnostics (6097am/aw): „Jetzt senden" and the daily send go over the same session.
             val diagnostics = remember(core) {
                 Diagnostics.of(context, core) { route, body -> session.call(route, emptyList(), "[]", body, requestId = null) }
+                    // The network probe (6097ay): every native call of the route table from here on.
+                    .also { NetProbe.start(it, world.server) }
             }
             // „Automatisch senden" (development phase only, 2166): the first look after the start settles, then once an hour.
             LaunchedEffect(diagnostics) {

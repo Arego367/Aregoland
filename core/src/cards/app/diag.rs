@@ -162,6 +162,20 @@ pub enum DiagAction {
     /// `setCallDiagnosticsEnabled`): switching ON sets the cut-off „from now"
     /// (`at`), switching on what is on keeps it (2941i).
     CallSet { phase: bool, on: bool, at: f64 },
+    /// A native call of the route table came back (6097ay): the network
+    /// probe's line as [`DiagAction::Request`] writes it, the path and the
+    /// method from the route table, the host the app's own server.
+    RouteRequest {
+        phase: bool,
+        route: String,
+        host: String,
+        status: f64,
+        sent: f64,
+        ms: f64,
+        refusal: Option<Value>,
+    },
+    /// A native call of the route table failed on the way (6097ay).
+    RouteFailed { phase: bool, route: String, host: String, error: String },
     /// The call diagnostics' „Diagnose leeren" for the native app (the web's
     /// `clearCallDiagnostics`): the recording goes, the cut-off is `at`.
     CallClear { at: f64 },
@@ -399,6 +413,16 @@ impl DiagAction {
             "sentNow" => DiagAction::SentNow { at: m.number("at")?, ok: m.boolean("ok")?, error: m.value("error") },
             "callSet" => DiagAction::CallSet { phase: m.boolean("phase")?, on: m.boolean("on")?, at: m.number("at")? },
             "callClear" => DiagAction::CallClear { at: m.number("at")? },
+            "routeRequest" => DiagAction::RouteRequest {
+                phase: m.boolean("phase")?,
+                route: m.string("route")?,
+                host: m.string("host")?,
+                status: m.number("status")?,
+                sent: m.number("sent")?,
+                ms: m.number("ms")?,
+                refusal: m.value("refusal"),
+            },
+            "routeFailed" => DiagAction::RouteFailed { phase: m.boolean("phase")?, route: m.string("route")?, host: m.string("host")?, error: m.string("error")? },
             other => return Err(format!("diag: unknown action \"{other}\"")),
         };
         m.done()?;
@@ -910,6 +934,14 @@ fn switch_key(probe: &str) -> LocalKey {
     families::AREGOLAND_DIAG_.key(&format!("{probe}_enabled"))
 }
 
+/// A route of the table as the URL parts the network probe reads: the app's
+/// own server (`host` with its port), the route's path and method (6097ay).
+fn route_url(route: &str, host: &str) -> Result<(UrlParts, String), CoreError> {
+    let r = crate::transport::api::route(route).ok_or(CoreError::Refused("diag: no such route"))?;
+    let hostname = host.rsplit_once(':').map(|(h, _)| h).unwrap_or(host).to_string();
+    Ok((UrlParts { hostname: hostname.clone(), host: host.to_string(), path: r.path.to_string(), app: hostname }, r.method.as_str().to_string()))
+}
+
 /// The call diagnostics' switch: unset → the phase (2166), else `"true"`.
 fn call_on(cx: &Context, phase: bool) -> bool {
     match text(cx, &keys::AREGOLAND_CALL_DIAG_ENABLED) {
@@ -1240,6 +1272,14 @@ impl Diag {
                     let _ = cx.store.put(&keys::AREGOLAND_CALL_DIAG_CLEARED_AT, jsn::number(at).as_bytes());
                 }
                 Value::Null
+            }
+            DiagAction::RouteRequest { phase, route, host, status, sent, ms, refusal } => {
+                let (url, method) = route_url(&route, &host)?;
+                return self.act(cx, DiagAction::Request { phase, url: Some(url), method, status, sent, ms, refusal });
+            }
+            DiagAction::RouteFailed { phase, route, host, error } => {
+                let (url, method) = route_url(&route, &host)?;
+                return self.act(cx, DiagAction::RequestFailed { phase, url: Some(url), method, error });
             }
             DiagAction::CallClear { at } => {
                 let _ = cx.store.remove(&keys::AREGOLAND_CALL_DIAG);

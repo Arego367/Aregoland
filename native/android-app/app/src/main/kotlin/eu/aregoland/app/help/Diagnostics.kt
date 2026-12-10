@@ -253,6 +253,31 @@ class Diagnostics(
         ) as? String
     }.getOrNull() ?: ""
 
+    // ── What the native app writes into the probes (6097ay) ─────────────────
+    // The line's form is the core's (`log`, `routeRequest`, `routeFailed`); an
+    // action that recorded a line answers `write`, and the ring is stored at
+    // once (`flush`) — native lines are few, the web batches them by 250 ms.
+
+    /** One line in [probe]: event [ev] and its [detail] (nothing when the probe is off). */
+    fun log(probe: String, ev: String, detail: String? = null) {
+        written(probe, act(JSONObject().put("op", "log").put("phase", DEVELOPMENT_PHASE).put("probe", probe).put("ev", ev).put("detail", detail ?: JSONObject.NULL)))
+    }
+
+    /** The network probe: route [route] of the table answered [status] from [host] after [ms]. */
+    fun request(route: String, host: String, status: Int, sent: Int, ms: Long, refusal: Any?) {
+        written("network", act(JSONObject().put("op", "routeRequest").put("phase", DEVELOPMENT_PHASE).put("route", route).put("host", host)
+            .put("status", status).put("sent", sent).put("ms", ms).put("refusal", refusal ?: JSONObject.NULL)))
+    }
+
+    /** The network probe: route [route] failed on the way with [error]. */
+    fun requestFailed(route: String, host: String, error: String) {
+        written("network", act(JSONObject().put("op", "routeFailed").put("phase", DEVELOPMENT_PHASE).put("route", route).put("host", host).put("error", error)))
+    }
+
+    private fun written(probe: String, done: Any?) {
+        if ((done as? JSONObject)?.optBoolean("write") == true) act(JSONObject().put("op", "flush").put("probe", probe))
+    }
+
     private fun ask(q: JSONObject): Any? = runCatching { core.ask(CARD_APP, "diag", q).orNull() }.getOrNull()
 
     private fun act(a: JSONObject): Any? = runCatching {

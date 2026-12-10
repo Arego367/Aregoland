@@ -1,0 +1,52 @@
+package eu.aregoland.app.help
+
+import eu.aregoland.core.CoreFault
+import eu.aregoland.core.ServerAnswer
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.net.URI
+
+/**
+ * The network probe's writer for the native app (card 2 2.3.6; 6097ay): every
+ * call of the core's route table the app places goes through [timed], which
+ * notes the route, its answer and the time it took — the web's `fetch` wrapper
+ * in `diagnostics.ts` (`request`/`requestFailed`). The line itself is the
+ * core's (`routeRequest`, path and method from the route table, a foreign
+ * host never in clear). A call the core refuses before sending (no identity,
+ * no session) sent nothing and writes nothing.
+ *
+ * [start] hands it the diagnostics and the world's server once the app runs;
+ * before that, and in previews, nothing is written.
+ */
+object NetProbe {
+    @Volatile private var diag: Diagnostics? = null
+    @Volatile private var host: String = ""
+
+    fun start(diagnostics: Diagnostics, server: String) {
+        host = runCatching { URI(server).let { u -> if (u.port > 0) "${u.host}:${u.port}" else u.host } }.getOrNull() ?: ""
+        diag = diagnostics
+    }
+
+    /** Places one call of route [route] with [body] through [call] and notes it. */
+    fun timed(route: String, body: String, call: () -> ServerAnswer): ServerAnswer {
+        val d = diag
+        val begin = System.currentTimeMillis()
+        val answer = try {
+            call()
+        } catch (fault: CoreFault.Refused) {
+            throw fault
+        } catch (e: Exception) {
+            d?.let { runCatching { it.requestFailed(route, host, e.message ?: e.javaClass.simpleName) } }
+            throw e
+        }
+        d?.let {
+            val status = answer.status.toInt()
+            val refusal = if (status in 400..499) refusal(answer.body) else null
+            runCatching { it.request(route, host, status, if (body == "[]") 0 else body.toByteArray().size, System.currentTimeMillis() - begin, refusal) }
+        }
+        return answer
+    }
+
+    /** The refusal body's raw `error` (the core checks its form). */
+    private fun refusal(body: String): Any? = runCatching { (JSONTokener(body).nextValue() as? JSONObject)?.opt("error") }.getOrNull()
+}

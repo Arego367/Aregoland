@@ -1,5 +1,6 @@
 package eu.aregoland.app.account
 
+import eu.aregoland.app.help.NetProbe
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.CoreFault
 import eu.aregoland.core.ServerLine
@@ -57,7 +58,7 @@ class OwnLevel(private val core: AppCore, private val keys: DeviceKeys, private 
         if (plan.optBoolean("invalid")) return Result.Refused("fsk_level_invalid")
         val body = JSONArray().put(JSONArray().put("fsk_level").put(level))
         val answer = try {
-            line.call("fsk-self-set", identity.deviceId, emptyList(), "[]", body.toString(), identity.publicKeyJwk, null, keys.signer(identity))
+            NetProbe.timed("fsk-self-set", body.toString()) { line.call("fsk-self-set", identity.deviceId, emptyList(), "[]", body.toString(), identity.publicKeyJwk, null, keys.signer(identity)) }
         } catch (e: CoreFault.Refused) {
             return Result.Refused(if (e.rule == "sign") "sign" else "fsk_level_invalid")
         } catch (_: CoreFault) {

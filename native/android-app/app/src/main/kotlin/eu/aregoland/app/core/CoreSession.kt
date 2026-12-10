@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.R
+import eu.aregoland.app.help.LoadTimes
 import java.io.File
 
 /**
@@ -46,6 +47,8 @@ object CoreSession {
         val world = world(app)
         Thread({
             val result = CoreHost.open(root(app), world, FIRST_PROFILE, SealKeyVault.androidKeyStore())
+            // The speed probe's start point `core` (6097ay): the core stands open.
+            if (result is CoreHost.CoreStart.Open) LoadTimes.mark("core")
             when (result) {
                 is CoreHost.CoreStart.Open -> Log.i(TAG, "open world=${world.wire} created=${result.created} cards=${result.core.cards().joinToString(",")}")
                 is CoreHost.CoreStart.KeyGone -> Log.w(TAG, "key gone, store left untouched: ${result.detail}")

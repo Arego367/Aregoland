@@ -1,5 +1,6 @@
 package eu.aregoland.app.account
 
+import eu.aregoland.app.help.NetProbe
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.CoreFault
 import eu.aregoland.core.ServerLine
@@ -79,7 +80,7 @@ class OwnAccount(
         val pool = Executors.newSingleThreadExecutor { r -> Thread(r, "attestation-challenge").apply { isDaemon = true } }
         return try {
             val answer = pool.submit(Callable {
-                line.call("attestation-challenge", "", emptyList(), "[]", "[]", null, null, keys.signer(NO_KEY))
+                NetProbe.timed("attestation-challenge", "[]") { line.call("attestation-challenge", "", emptyList(), "[]", "[]", null, null, keys.signer(NO_KEY)) }
             }).get(challengeWaitMs, TimeUnit.MILLISECONDS)
             val nonce = if (answer.status.toInt() in 200..299) {
                 (JSONTokener(answer.body).nextValue() as? JSONObject)?.optString("challenge").orEmpty()
@@ -115,7 +116,7 @@ class OwnAccount(
         identity.hardwareSecurityLevel?.let { body.put(JSONArray().put("hardware_security_level").put(it)) }
         chain?.let { body.put(JSONArray().put("attestation_chain").put(it)) }
         return try {
-            line.call("eudi-register", identity.deviceId, emptyList(), "[]", body.toString(), identity.publicKeyJwk, null, keys.signer(identity))
+            NetProbe.timed("eudi-register", body.toString()) { line.call("eudi-register", identity.deviceId, emptyList(), "[]", body.toString(), identity.publicKeyJwk, null, keys.signer(identity)) }
                 .status.toInt()
         } catch (_: CoreFault) {
             null

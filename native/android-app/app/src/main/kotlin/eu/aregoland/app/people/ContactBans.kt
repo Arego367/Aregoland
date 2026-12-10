@@ -3,6 +3,7 @@ package eu.aregoland.app.people
 import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
+import eu.aregoland.app.help.NetProbe
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.CoreFault
 import eu.aregoland.core.ServerLine
@@ -87,7 +88,7 @@ class ContactBans(
         val route = if (op == "revoke") "contact-ban-revoke" else "contact-ban-set"
         val body = JSONArray().put(JSONArray().put("target_id").put(target))
         return try {
-            line.call(route, identity.deviceId, emptyList(), "[]", body.toString(), identity.publicKeyJwk, null, keys.signer(identity)).status.toInt()
+            NetProbe.timed(route, body.toString()) { line.call(route, identity.deviceId, emptyList(), "[]", body.toString(), identity.publicKeyJwk, null, keys.signer(identity)) }.status.toInt()
         } catch (_: CoreFault) {
             null
         }
