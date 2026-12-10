@@ -26213,6 +26213,12 @@
             "t": 900
           },
           {
+            "id": "calls.lost-candidates",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.screen-share",
             "s": "4.*",
             "st": "vorn",
@@ -27390,6 +27396,12 @@
           },
           {
             "id": "calls.camera-switch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.lost-candidates",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28608,6 +28620,12 @@
             "t": 900
           },
           {
+            "id": "calls.lost-candidates",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.screen-share",
             "s": "4.*",
             "st": "vorn",
@@ -29760,6 +29778,12 @@
           },
           {
             "id": "calls.camera-switch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.lost-candidates",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30927,6 +30951,12 @@
           },
           {
             "id": "calls.camera-switch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.lost-candidates",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31961,6 +31991,7 @@
           "calls.callback-request",
           "calls.native-trail",
           "calls.camera-switch",
+          "calls.lost-candidates",
           "calls.screen-share",
           "calls.group-live",
           "calls.group-split",
@@ -32195,6 +32226,7 @@
           "calls.callback-request",
           "calls.native-trail",
           "calls.camera-switch",
+          "calls.lost-candidates",
           "calls.screen-share",
           "calls.group-live",
           "calls.group-split",
@@ -32439,6 +32471,7 @@
           "calls.callback-request",
           "calls.native-trail",
           "calls.camera-switch",
+          "calls.lost-candidates",
           "calls.screen-share",
           "calls.group-live",
           "calls.group-split",
@@ -32690,6 +32723,7 @@
           "calls.callback-request",
           "calls.native-trail",
           "calls.camera-switch",
+          "calls.lost-candidates",
           "calls.screen-share",
           "calls.group-live",
           "calls.group-split",
@@ -32954,6 +32988,7 @@
           "calls.callback-request",
           "calls.native-trail",
           "calls.camera-switch",
+          "calls.lost-candidates",
           "calls.screen-share",
           "calls.group-live",
           "calls.group-split",
@@ -35742,6 +35777,19 @@
         "camera",
         "on",
         "off"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.lost-candidates",
+      "needs": [],
+      "sections": [
+        "4.136"
+      ],
+      "steps": [
+        "free",
+        "lost",
+        "connected"
       ]
     },
     {
