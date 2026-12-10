@@ -240,7 +240,7 @@ import { enqueueOrder, loadOrders, removeOrders, type DeliveryOrder } from '@/ap
 import { endedOrderKeepMs } from '@/app/lib/ended-orders';
 import { deliveryAsk } from '@/app/lib/core/delivery-core';
 import { nestCarrySignedData } from '@/app/lib/nest/nest-carry-receive';
-import { getOwnNestCard, sameDeviceId } from '@/app/lib/nest/nest-card';
+import { getOwnNestCard, sameDeviceId, doorLineKey } from '@/app/lib/nest/nest-card';
 import { heldV3Matches } from '@/app/lib/nest/nest-piece-client';
 import { emergencyHashBody, newEmergencyCode } from '@/app/lib/nest/nest-emergency-code';
 import { nestMailAnswerKind, nestMailAnswerSignedData, nestMailAskFrame, nestMailSignedData } from '@/app/lib/nest/nest-mail-send';
@@ -1392,7 +1392,8 @@ const groupAttachment = scenarioOf({
  * shares no house with this one is refused and leaves nothing behind; `door`
  * (an own Nest with its line key entered, an identity that signs without a
  * touch) — the door for a member who holds no card of my Nest opens only with
- * that member's key, names exactly my Nest and its line key, and its signature
+ * that member's key, names exactly my Nest and the door key my Nest keeps for
+ * that member (5146j, never the shared card key), and its signature
  * is this device's and holds for nothing changed.
  */
 const memberCopy = scenarioOf({
@@ -1440,7 +1441,10 @@ const memberCopy = scenarioOf({
       try { const own = getOpeningKey(me); if (!own) throw new Error('none'); await decryptFromSender(own, me.deviceId, new Blob([unb64(door)])); } catch { mine = false; }
       if (mine) throw new Error('die Tür ließ sich mit dem Schlüssel dieses Geräts öffnen');
       const f = JSON.parse(new TextDecoder().decode(await decryptFromSender(memberKey, member, new Blob([unb64(door)])))) as Record<string, string>;
-      if (f.to !== member || f.nest !== card!.nestId || f.line !== card!.line!.key || f.space !== 'testlauf-haus') throw new Error('die Tür nennt nicht genau mein Nest, seinen Schlüssel und das Mitglied');
+      // 5146j/5146g: the door carries the key my Nest keeps for this one target, never the shared card key.
+      const kept = await doorLineKey(member);
+      const wrong = [f.to !== member && 'to', f.nest !== card!.nestId && 'nest', (!kept || f.line !== kept) && 'line', f.line === card!.line!.key && 'line=shared', f.space !== 'testlauf-haus' && 'space'].filter(Boolean);
+      if (wrong.length) throw new Error(`die Tür nennt nicht genau mein Nest, seinen Schlüssel und das Mitglied (${wrong.join(', ')})`);
       const data = { to: f.to, from: me.deviceId, nest: f.nest, x: f.x, y: f.y, line: f.line, space: f.space, at: f.at };
       if (!(await verifyData(me.publicKeyJwk, f.sig, nestDoorSignedData(data)))) throw new Error('die Unterschrift über die Tür hält nicht');
       if (await verifyData(me.publicKeyJwk, f.sig, nestDoorSignedData({ ...data, space: 'testlauf-anderes-haus' }))) throw new Error('die Unterschrift hielt für ein anderes Haus');
