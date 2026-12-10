@@ -31,7 +31,7 @@ import org.json.JSONTokener
  * A text is acknowledged only once it STANDS in the history (1844/2013); a
  * twin is acknowledged from the history. A stranger's message to a child
  * account goes nowhere on this device and is acknowledged all the same (P9);
- * its relay to the guardians is part 6147bl. Every other envelope type waits
+ * its relay to the guardians is 4477cq. Every other envelope type waits
  * for its part (6147bk packets, 6147bm files and groups) and is only named in
  * the trail.
  */
@@ -39,6 +39,8 @@ class LineInbox(
     private val core: AppCore,
     private val self: LineSelf,
     private val links: PeerLinks,
+    /** The queue a receipt clears (6147bg). */
+    private val outbox: LineOutbox? = null,
 ) {
     private val own = OwnFacts(core)
     private val names = NameFacts(core)
@@ -82,6 +84,7 @@ class LineInbox(
                 val r = rxin("msgAck", text) as? JSONObject ?: return
                 val ids = strings(JSONArray(r.getString("ids")))
                 links.acked(room, ids)
+                outbox?.acked(room, ids)
                 status(room, ids, "delivered")
             }
             else -> log(room, "frame `$appType` waits for its part (6147bk/6147bm)")
@@ -113,7 +116,7 @@ class LineInbox(
             // 4.9: a stranger's message to a child account never reaches this device's history.
             val route = names.names("childLock", JSONObject().put("id", peer).put("senderName", JSONObject.NULL).put("unknown", ""), peer)
             if (route != null && route != false) {
-                log(room, "stranger to a child account: not filed (guardians' relay 6147bl)")
+                log(room, "stranger to a child account: not filed (guardians' relay 4477cq)")
                 if (id != null) receipt(room, listOf(id), "never", null)
                 return
             }

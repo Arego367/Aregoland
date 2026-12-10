@@ -1,0 +1,326 @@
+package eu.aregoland.app.live
+
+import android.util.Log
+import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.orNull
+import eu.aregoland.core.AppCore
+import eu.aregoland.core.PeerPacket
+import eu.aregoland.core.PeerSent
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
+/**
+ * The 1:1 text through the core's delivery door and its travelling queue
+ * (card 0 App Module.md 0.135, „The delivery queue on the line"; cover 6147,
+ * part 6147bg) — the web's `fanOutText` (`message-fanout.ts`) over
+ * `deliver` (`delivery-pipeline.ts`), the text orders of `chats.ts`
+ * (`savePendingMessage`, `removePendingMessages`), the reconnect flush of
+ * `use-p2p-handlers.ts` (`flushPending`, the 1:1 branch) and `onDeliveryAck`.
+ *
+ * Every rule is card 0 part `delivery`'s: the targets (`targetsFor` with
+ * card 0 `calltargets` `collect`), the door's steps (`doorStart`/`doorNext`:
+ * `mint`, `park`, `note`, `send`, `unpark`), the queue (`qEnqueue`,
+ * `qLoadOf`, `qRemove`, `qDeadlines`, `qMayDeliver`, `qBrakeTurn`,
+ * `qAttempt`, `qFlush`), the ledger (`parked`, `reached`, `flush`), the
+ * contact line's memory (`cRecord`, `cMark`, `cRecent`, `cDueIn`, `cUnmark`,
+ * `cForget`), the resend spacing (`resendOpen`, `noteSend`) and the ends
+ * (`tryingEndedFor`, `quietAfterFor`). The bytes go through
+ * [PeerLinks.sendPacket] (`send`, the same row as the web).
+ *
+ * Not here yet: the wake (6147bq), the mirror to own devices and the pots'
+ * sync (4476bq), the ask before a resend (`delivery_have`, 6147bk), group
+ * texts (6147bm).
+ */
+class LineOutbox(
+    private val core: AppCore,
+    private val self: LineSelf,
+    private val links: PeerLinks,
+) {
+    private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "aregoland-outbox").apply { isDaemon = true } }
+    private var queueSave: ScheduledFuture<*>? = null
+    private var ledgerSave: ScheduledFuture<*>? = null
+    private val recheck = HashMap<String, ScheduledFuture<*>>()
+    private var stopHearing: (() -> Unit)? = null
+
+    /** Hears the links: an open channel or a converged line flushes the room's waiting texts. */
+    fun start() {
+        if (stopHearing != null) return
+        stopHearing = links.listen { note ->
+            when (note) {
+                is PeerLinks.Note.Open, is PeerLinks.Note.Flush -> timer.execute { runCatching { flush(note.room) }.onFailure { log(note.room, "flush failed: ${it::class.simpleName}") } }
+                else -> Unit
+            }
+        }
+    }
+
+    fun stop() {
+        stopHearing?.invoke()
+        stopHearing = null
+        timer.execute { saveNow() }
+    }
+
+    /**
+     * `fanOutText`: one text to [contact] (its device id) — parked in the
+     * queue, sent on the line where it stands. Returns the door's outcome
+     * (`delivered`, `pendingDeviceIds`, `parkedDeviceIds`, …) or null.
+     */
+    fun sendText(contact: String, text: String, msgId: String, sentAt: Long = System.currentTimeMillis(), reply: JSONObject? = null, callback: Boolean = false): JSONObject? =
+        runCatching { timer.submit<JSONObject?> { deliver(contact, Text(msgId, text, sentAt, reply, callback)) }.get(DOOR_WAIT_S, TimeUnit.SECONDS) }
+            .onFailure { Log.w(TAG, "text not delivered: ${it::class.simpleName}") }
+            .getOrNull()
+
+    /** `onDeliveryAck` (the queue's half): what the receipt clears on [room]. */
+    fun acked(room: String, ids: List<String>) = timer.execute {
+        runCatching { cleared(room, ids) }.onFailure { log(room, "receipt not taken: ${it::class.simpleName}") }
+    }
+
+    // ── the door ───────────────────────────────────────────────────────────
+
+    private data class Text(val msgId: String, val text: String, val sentAt: Long, val reply: JSONObject?, val callback: Boolean)
+
+    private fun deliver(contact: String, t: Text): JSONObject? {
+        val me = self.me() ?: return null
+        val targets = targets(me, contact)
+        if (targets.length() == 0) return null
+        val door = JSONArray()
+        for (i in 0 until targets.length()) {
+            val x = targets.getJSONObject(i)
+            door.put(JSONObject().put("deviceId", x.get("deviceId")).put("roomId", x.get("roomId")).put("isMain", x.optBoolean("isMain")).put("isAnchor", x.optBoolean("isAnchor")))
+        }
+        val has = JSONObject().put("ensure", false).put("park", true).put("unpark", true).put("awaitSpread", false)
+            .put("note", true).put("wake", false).put("mirror", false).put("parkMany", false)
+        var r = delivery(JSONObject().put("op", "doorStart").put("kind", KIND).put("targets", door).put("same", JSONArray())
+            .put("acknowledges", JSONArray()).put("receiptId", t.msgId).put("revoke", false).put("has", has).put("now", now())) as JSONObject
+        val id = r.get("door")
+        var finished = false
+        try {
+            while (true) {
+                val s = r.getJSONObject("step")
+                val target = s.optJSONObject("target")
+                val room = target?.optString("roomId").orEmpty()
+                var answer: Any = JSONObject.NULL
+                when (s.getString("do")) {
+                    "mint" -> answer = "ob-${now().toString(36)}-${(Math.random() * 2_176_782_336.0).toLong().toString(36)}"
+                    "park" -> answer = park(room, t)
+                    "unpark" -> {
+                        unpark(room, t.msgId)
+                        answer = true
+                    }
+                    "note" -> note(room, t.msgId, s.getString("phase"))
+                    "send" -> answer = send(room, t, null)
+                    "sent" -> log(room, "text ${if (s.optBoolean("ok")) "sent" else "parked"}")
+                    "finished" -> {
+                        finished = true
+                        return r.optJSONObject("outcome")
+                    }
+                    else -> throw IllegalStateException("the door cannot ${s.getString("do")} here")
+                }
+                r = delivery(JSONObject().put("op", "doorNext").put("door", id).put("answer", answer).put("now", now())) as JSONObject
+            }
+        } finally {
+            if (!finished) delivery(JSONObject().put("op", "doorDrop").put("door", id))
+        }
+    }
+
+    /** `deliveryTargetsFor("message")`: the contact's devices as card 0 `calltargets` names them. */
+    private fun targets(me: String, contact: String): JSONArray {
+        // No attested lists, person index or guardian targets on native yet (4476bq): the contact's own device.
+        val a = JSONObject().put("me", me).put("contact", contact).put("wide", false)
+            .put("listed", JSONArray()).put("person", JSONArray()).put("guardians", JSONArray())
+        val calls = JSONArray(core.ask(CARD_APP, "calltargets", JSONObject().put("q", "collect").put("a", a.toString())) as String)
+        val book = JSONObject().put(contact, JSONObject().put("calls", calls))
+        return ask(JSONObject().put("q", "targetsFor").put("kind", KIND).put("from", me).put("anchors", JSONArray().put(contact)).put("book", book)) as? JSONArray ?: JSONArray()
+    }
+
+    /** `savePendingMessage`: the text order and the ledger's „parked". */
+    private fun park(room: String, t: Text): Boolean {
+        val target = targetOf(room) ?: return false
+        val entry = JSONObject().put("msgId", t.msgId).put("text", t.text).put("sentAt", t.sentAt)
+        t.reply?.let { entry.put("reply", it) }
+        if (t.callback) entry.put("callback", true)
+        ledger(JSONObject().put("op", "parked").put("id", "chat:${t.msgId}").put("target", target).put("receipt", t.msgId).put("now", now()))
+        return queue(JSONObject().put("op", "qEnqueue").put("now", now()).put("family", "text").put("kind", KIND)
+            .put("target", target).put("receipt", t.msgId).put("order", entry.toString()).put("tried", 0)) == true
+    }
+
+    private fun unpark(room: String, msgId: String) {
+        targetOf(room)?.let { queue(JSONObject().put("op", "qRemove").put("target", it).put("receipts", JSONArray().put(msgId))) }
+        delivery(JSONObject().put("op", "cForget").put("room", room).put("kind", "msg").put("key", msgId))
+    }
+
+    private fun note(room: String, msgId: String, phase: String) {
+        if (phase == "queued") delivery(JSONObject().put("op", "cRecord").put("room", room).put("kind", "msg").put("key", msgId).put("now", now()))
+        else delivery(JSONObject().put("op", "cMark").put("key", packetKey(room, msgId)).put("unacked", 0).put("now", now()))
+    }
+
+    /** The text on the line (`P2PManager.send`): `{_t:"msg", id, text, at, re?, cb?}` through the send box's `send` row. */
+    private fun send(room: String, t: Text, attempts: Int?): Boolean {
+        val payload = JSONObject().put("_t", "msg").put("id", t.msgId).put("text", t.text).put("at", t.sentAt)
+        t.reply?.let { payload.put("re", it) }
+        if (t.callback) payload.put("cb", 1)
+        val sent = links.sendPacket(room, PeerPacket("send", t.msgId, payload.toString(), null))
+        if (sent !is PeerSent.Went) log(room, "text ${t.msgId.takeLast(6)} waits${attempts?.let { " (attempt $it)" }.orEmpty()}")
+        return sent is PeerSent.Went
+    }
+
+    // ── the flush (flushPending, 1:1) ──────────────────────────────────────
+
+    private fun flush(room: String) {
+        val target = targetOf(room) ?: return
+        queue(JSONObject().put("op", "qDeadlines").put("now", now()).put("target", target).put("until", JSONObject.NULL).put("receipt", JSONObject.NULL))
+        val orders = queue(JSONObject().put("op", "qLoadOf").put("target", target).put("family", "text")) as? JSONArray ?: return
+        var sent = 0
+        for (i in 0 until orders.length()) {
+            val o = orders.getJSONObject(i)
+            if (o.optString("kind") != KIND) continue
+            val msgId = o.getString("receipt")
+            val attempts = attemptsOf(o)
+            val triesUntil = o.opt("triesUntil").takeIf { it is Number }
+            val ended = ask(JSONObject().put("q", "tryingEndedFor").put("kind", KIND).put("target", target)
+                .put("triesUntil", triesUntil ?: JSONObject.NULL).put("attempts", attempts).put("now", now()).put("hold", JSONObject.NULL))
+            if (ended == true) {
+                delivery(JSONObject().put("op", "cForget").put("room", room).put("kind", "msg").put("key", msgId))
+                continue
+            }
+            if (queue(JSONObject().put("op", "qMayDeliver").put("order", o.toString()).put("acknowledges", false).put("senderIsMine", false)) != true) continue
+            if (queue(JSONObject().put("op", "qBrakeTurn").put("now", now()).put("order", o.toString())) != true) continue
+            val key = packetKey(room, msgId)
+            if (delivery(JSONObject().put("op", "cRecent").put("key", key).put("unacked", attempts).put("now", now())) == true) {
+                later(room, (delivery(JSONObject().put("op", "cDueIn").put("key", key).put("unacked", attempts).put("now", now())) as? Number)?.toLong())
+                continue
+            }
+            delivery(JSONObject().put("op", "cMark").put("key", key).put("unacked", attempts).put("now", now()))
+            val plan = delivery(JSONObject().put("op", "resendOpen").put("kind", KIND).put("room", room).put("receipt", msgId)
+                .put("unacked", attempts).put("via", "queue").put("now", now())) as JSONObject
+            if (plan.optBoolean("notDue")) {
+                delivery(JSONObject().put("op", "cUnmark").put("key", key))
+                later(room, RECHECK_MS)
+                continue
+            }
+            val startedAt = now()
+            val order = o.optJSONObject("order") ?: JSONObject()
+            val sentAt = (order.opt("sentAt") as? Number)?.toLong() ?: startedAt
+            val text = Text(msgId, order.optString("text"), sentAt, order.optJSONObject("reply"), order.optBoolean("callback"))
+            if (!send(room, text, attempts)) {
+                delivery(JSONObject().put("op", "cUnmark").put("key", key))
+                break
+            }
+            sent++
+            if (plan.optBoolean("spaced")) {
+                delivery(JSONObject().put("op", "noteSend").put("kind", KIND).put("room", room).put("receipt", msgId)
+                    .put("startedAt", startedAt).put("unacked", plan.opt("noteUnacked") ?: 0).put("now", now()))
+            }
+            val n = (queue(JSONObject().put("op", "qAttempt").put("now", now()).put("target", target).put("receipt", msgId)) as? Number)?.toInt() ?: 0
+            val cap = (ask(JSONObject().put("q", "quietAfterFor").put("kind", KIND)) as? Number)?.toInt()
+            if (cap != null && n >= cap) {
+                queue(JSONObject().put("op", "qDeadlines").put("now", now()).put("target", target).put("until", now()).put("receipt", msgId))
+                delivery(JSONObject().put("op", "cForget").put("room", room).put("kind", "msg").put("key", msgId))
+            }
+        }
+        if (sent > 0) log(room, "pending resent (text) n=$sent")
+    }
+
+    /** 4126: a skipped text comes back when its spacing lets it go. */
+    private fun later(room: String, inMs: Long?) {
+        val wait = (inMs ?: RECHECK_MS).coerceIn(1_000L, MAX_RECHECK_MS)
+        recheck.remove(room)?.cancel(false)
+        recheck[room] = timer.schedule({
+            recheck.remove(room)
+            if (links.isOpen(room)) runCatching { flush(room) }
+        }, wait, TimeUnit.MILLISECONDS)
+    }
+
+    /** `removePendingMessages` + the ledger's „reached" + the contact line forgets them. */
+    private fun cleared(room: String, ids: List<String>) {
+        val target = targetOf(room) ?: return
+        val all = queue(JSONObject().put("op", "qLoad").put("target", target)) as? JSONArray ?: JSONArray()
+        val mine = JSONArray()
+        for (i in 0 until all.length()) {
+            val o = all.getJSONObject(i)
+            if (o.optString("receipt") in ids && o.optString("family") != "file") mine.put(o.getString("receipt"))
+        }
+        if (mine.length() > 0) {
+            val gone = queue(JSONObject().put("op", "qRemove").put("target", target).put("receipts", mine)) as? JSONArray ?: JSONArray()
+            for (i in 0 until gone.length()) {
+                val o = gone.getJSONObject(i)
+                if (o.optString("kind") != KIND) continue
+                val r = o.getString("receipt")
+                ledger(JSONObject().put("op", "reached").put("id", "chat:$r").put("target", target).put("receipt", r).put("now", now()))
+            }
+        }
+        for (id in ids) {
+            delivery(JSONObject().put("op", "cForget").put("room", room).put("kind", "msg").put("key", id))
+            delivery(JSONObject().put("op", "cForget").put("room", room).put("kind", "file").put("key", id))
+        }
+    }
+
+    // ── card 0 part `delivery` ─────────────────────────────────────────────
+
+    private fun targetOf(room: String): String? =
+        ask(JSONObject().put("q", "targetOfRoom").put("me", self.me()).put("room", room).put("identity", JSONObject.NULL)) as? String
+
+    private fun attemptsOf(o: JSONObject): Int {
+        val by = o.optJSONObject("attemptsBy") ?: return 0
+        return by.keys().asSequence().sumOf { (by.opt(it) as? Number)?.toInt() ?: 0 }
+    }
+
+    private fun packetKey(room: String, msgId: String) = "$room|msg|$msgId"
+
+    /** A question; the part answers JSON text. */
+    private fun ask(q: JSONObject): Any? = text(core.ask(CARD_APP, "delivery", q))
+
+    /** An action; the part answers JSON text. */
+    private fun delivery(a: JSONObject): Any? = text(JSONTokener(core.act(CARD_APP, JSONObject().put("delivery", a).toString())).nextValue())
+
+    /** A queue action (`queueAct`): with the device, its write-behind armed when the core asks for it. */
+    private fun queue(a: JSONObject): Any? {
+        val done = delivery(a.put("me", self.me())) as? JSONObject ?: return null
+        if (done.optBoolean("schedule") && queueSave == null) {
+            queueSave = timer.schedule({ queueSave = null; runCatching { delivery(JSONObject().put("op", "qFlush").put("me", self.me())) } }, SAVE_DELAY_MS, TimeUnit.MILLISECONDS)
+        }
+        return done.opt("ret").orNull()
+    }
+
+    /** A ledger action (`ledgerAct`): its write-behind likewise. */
+    private fun ledger(a: JSONObject): Any? {
+        val done = delivery(a) as? JSONObject ?: return null
+        if (done.optBoolean("dropped")) {
+            ledgerSave?.cancel(false)
+            ledgerSave = null
+        }
+        if (done.optBoolean("schedule") && ledgerSave == null) {
+            ledgerSave = timer.schedule({ ledgerSave = null; runCatching { delivery(JSONObject().put("op", "flush")) } }, SAVE_DELAY_MS, TimeUnit.MILLISECONDS)
+        }
+        return done.opt("ret").orNull()
+    }
+
+    /** The app is going: what waits to be written is written now (`pagehide`). */
+    private fun saveNow() {
+        queueSave?.cancel(false)
+        queueSave = null
+        ledgerSave?.cancel(false)
+        ledgerSave = null
+        runCatching { delivery(JSONObject().put("op", "qFlush").put("me", self.me())) }
+        runCatching { delivery(JSONObject().put("op", "flush")) }
+    }
+
+    private fun text(v: Any?): Any? = if (v is String) runCatching { JSONTokener(v).nextValue().orNull() }.getOrNull() else v.orNull()
+
+    private fun now(): Long = System.currentTimeMillis()
+
+    private fun log(room: String, text: String) = Log.i(TAG, "${room.takeLast(8)} $text")
+
+    private companion object {
+        const val TAG = "LineOutbox"
+        const val KIND = "message"
+        const val DOOR_WAIT_S = 10L
+        const val SAVE_DELAY_MS = 2_000L
+        const val RECHECK_MS = 15_000L
+        const val MAX_RECHECK_MS = 5 * 60_000L
+    }
+}

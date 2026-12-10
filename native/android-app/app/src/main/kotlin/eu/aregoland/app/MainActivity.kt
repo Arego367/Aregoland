@@ -39,6 +39,7 @@ import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.LineInbox
+import eu.aregoland.app.live.LineOutbox
 import eu.aregoland.app.live.LineSelf
 import eu.aregoland.app.live.PairLineHost
 import eu.aregoland.app.live.PairRooms
@@ -140,19 +141,23 @@ class MainActivity : ComponentActivity() {
             // 6147h/6147az: with the introduction and the profile's Olm sessions.
             val lineSelf = remember(core) { LineSelf(core, keys, runCatching { PeerOlm(core) }.getOrNull()) }
             val peerLinks = remember(core) { PeerLinks(context, core, pairLine, pairRooms, IceServers(session), lineSelf) }
+            // 6147bg: the 1:1 text through the core's delivery door and queue.
+            val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks) }
             // 6147k: what comes in on the line — the 1:1 text and the receipts.
-            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks) }
+            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox) }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_START -> {
                             lineInbox.start()
+                            lineOutbox.start()
                             peerLinks.start()
                             pairRooms.start()
                         }
                         Lifecycle.Event.ON_STOP -> {
                             lineInbox.stop()
+                            lineOutbox.stop()
                             peerLinks.stop()
                             pairRooms.stop()
                         }
@@ -171,6 +176,7 @@ class MainActivity : ComponentActivity() {
                     owner.removeObserver(watch)
                     if (watching) runCatching { net?.unregisterNetworkCallback(back) }
                     lineInbox.stop()
+                    lineOutbox.stop()
                     peerLinks.stop()
                     pairRooms.stop()
                 }
