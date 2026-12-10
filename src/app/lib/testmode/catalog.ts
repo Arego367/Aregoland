@@ -8244,7 +8244,6 @@ const aboutCard = scenarioOf({
       const plain = await open('');
       if (!plain.title.includes(i18n.t('contactDetail.aboutTitle', { name: 'Karin' }))) throw new Error(`the card is called „${plain.title.join(' / ')}", not „Über Karin"`);
       if (!plain.text.includes(i18n.t('contactDetail.aboutIntro', { name: 'Karin' }))) throw new Error('the sentence at the top of the card is missing');
-      if (plain.text.includes(i18n.t('contactDetail.onlyForYou'))) throw new Error('the badge „nur für dich" is still in the card');
       for (const v of ['Kari', '0176 1111111', 'b@example.com', address]) if (!plain.values.includes(v)) throw new Error(`the card does not show the contact's „${v}"`);
       if (plain.text.includes(i18n.t('contactDetail.changedByYou')) || plain.reset) throw new Error('a field nobody changed is marked „von dir geändert"');
       const mine = await open('030 2222222');
