@@ -256,6 +256,59 @@ impl From<intro::Taken> for PeerTaken {
     }
 }
 
+/// One plain packet for the line's send box (6147j): its send way (a row of
+/// card 0 part `sendtable`), the message id that arms the receipt, the text,
+/// and for the `items` check how many things it says.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerPacket {
+    pub way: String,
+    pub msg_id: Option<String>,
+    pub body: String,
+    pub items: Option<u32>,
+}
+
+/// What goes on the channel: the compact frame (binary) or the old text.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum PeerWire {
+    Binary { bytes: Vec<u8> },
+    Text { text: String },
+}
+
+/// What became of a send.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum PeerSent {
+    /// Sealed: put [wire] on the channel; [arm_ms] — how long its receipt is waited for.
+    Went { wire: PeerWire, arm_ms: Option<u64> },
+    /// Waits in the box for the line.
+    Held { why: String },
+    /// Goes nowhere.
+    Dropped { why: String },
+}
+
+/// A held packet's end at a flush.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerFlushed {
+    pub msg_id: Option<String>,
+    pub way: String,
+    pub sent: PeerSent,
+}
+
+impl From<intro::send::Sent> for PeerSent {
+    fn from(s: intro::send::Sent) -> PeerSent {
+        match s {
+            intro::send::Sent::Went { wire, arm_ms } => PeerSent::Went {
+                wire: match wire {
+                    intro::send::Wire::Binary(bytes) => PeerWire::Binary { bytes },
+                    intro::send::Wire::Text(text) => PeerWire::Text { text },
+                },
+                arm_ms,
+            },
+            intro::send::Sent::Held { why } => PeerSent::Held { why },
+            intro::send::Sent::Dropped { why } => PeerSent::Dropped { why },
+        }
+    }
+}
+
 /// One link's line key, introduction and Olm state (`transport::peer::IntroLine`).
 #[derive(uniffi::Object)]
 pub struct PeerIntro {
@@ -312,6 +365,40 @@ impl PeerIntro {
     /// The build is gone: the key, the channel's proof and what waited for the key go.
     pub fn reset(&self) {
         self.with(IntroLine::reset)
+    }
+
+    /// One plain packet out (6147j): the row's checks, then sealed — or held
+    /// until the line stands, or refused. [channel_open] and [blocked] are
+    /// the platform's (the channel, card 4 `blocked` `has`).
+    pub fn send(&self, packet: PeerPacket, channel_open: bool, blocked: bool, now: f64) -> PeerSent {
+        let p = intro::send::Packet { way: packet.way, msg_id: packet.msg_id, body: packet.body, items: packet.items };
+        self.with(|l| l.send(p, intro::send::Facts { channel_open, blocked }, now)).into()
+    }
+
+    /// The line stands (anew): the held packets, each with its end; what still cannot go stays held.
+    pub fn flush(&self, channel_open: bool, blocked: bool, now: f64) -> Vec<PeerFlushed> {
+        let out = self.with(|l| l.flush(intro::send::Facts { channel_open, blocked }, now));
+        out.into_iter().map(|(p, s)| PeerFlushed { msg_id: p.msg_id, way: p.way, sent: s.into() }).collect()
+    }
+
+    /// The peer's receipt (`msg_ack`) for these ids; returns how many waited.
+    pub fn acked(&self, ids: Vec<String>) -> u32 {
+        self.with(|l| l.acked(&ids)) as u32
+    }
+
+    /// The ids whose receipt is late at [now]; they go back into the box for the next line.
+    pub fn late(&self, now: f64) -> Vec<String> {
+        self.with(|l| l.late(now))
+    }
+
+    /// When the next receipt is due (ms epoch), if one waits.
+    pub fn next_late(&self) -> Option<f64> {
+        self.with(|l| l.next_late())
+    }
+
+    /// How many packets wait for the line.
+    pub fn held_out(&self) -> u32 {
+        self.with(|l| l.held_out()) as u32
     }
 
     /// The own introduction, sealed, with its way; none when it cannot go yet.

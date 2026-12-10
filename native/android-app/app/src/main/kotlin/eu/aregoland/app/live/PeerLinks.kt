@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PairNote
@@ -13,6 +14,9 @@ import eu.aregoland.core.PeerIntro
 import eu.aregoland.core.PeerIntroAsk
 import eu.aregoland.core.PeerTaken
 import eu.aregoland.core.PeerKey
+import eu.aregoland.core.PeerPacket
+import eu.aregoland.core.PeerSent
+import eu.aregoland.core.PeerWire
 import eu.aregoland.core.PeerSdpKind
 import eu.aregoland.core.PeerSignal
 import eu.aregoland.core.peerIceFrame
@@ -68,6 +72,15 @@ import java.util.concurrent.TimeUnit
  * introduction goes again (on Olm, with the name as `nameVisible` allows, or
  * over ECDH to a peer stuck outside Olm).
  *
+ * Sending (6147j; core `transport::peer::send` through [PeerIntro.send]):
+ * [sendPacket] runs the send way's row of card 0 part `sendtable` — the
+ * same table as the web (Vision rule 146) — seals it (the compact Olm frame
+ * or the old text) and puts it on the channel; without the line a content
+ * row waits in the link's box and goes when the channel opens or the line
+ * converges on Olm ([flushOut]). A text that arms its receipt and hears none
+ * in time goes back into the box, and the listeners hear [Note.Late];
+ * [acked] takes the receipt (part 6147k reads it).
+ *
  * Frames: every other opened frame goes to the listeners ([listen]) as
  * [Note.Frame]; [send] puts bytes on an open channel. Everything runs on one thread
  * of its own; WebRTC's callbacks hand over to it.
@@ -96,6 +109,9 @@ class PeerLinks(
 
         /** [room]'s line converged on Olm or the peer started over: what is unacknowledged goes again. */
         data class Flush(override val room: String) : Note
+
+        /** No receipt in time for these ids on [room]: they wait in the box again (set their sign back, wake the peer). */
+        data class Late(override val room: String, val ids: List<String>) : Note
     }
 
     private class Link(val room: String) {
@@ -116,6 +132,8 @@ class PeerLinks(
         var attempts = 0.0
         var slow = false
         var refused = false
+        /** The timer of the next late receipt (6147j). */
+        var lateTimer: ScheduledFuture<*>? = null
     }
 
     private val appContext = context.applicationContext
@@ -143,6 +161,7 @@ class PeerLinks(
         stopHearing = null
         for (l in links.values) {
             cancelRenegotiate(l, true)
+            l.lateTimer?.cancel(false)
             teardown(l)
         }
         links.clear()
@@ -155,6 +174,27 @@ class PeerLinks(
             ch.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), true))
         }.get(SEND_WAIT_MS, TimeUnit.MILLISECONDS)
     }.getOrDefault(false)
+
+    /**
+     * One plain packet on [room]'s line (6147j): the send way's row decides —
+     * sealed and on the channel, held for the line, or nothing.
+     */
+    fun sendPacket(room: String, packet: PeerPacket): PeerSent = runCatching {
+        thread.submit<PeerSent> {
+            val l = link(room)
+            val sent = introOf(l).send(packet, isOpen(l), blocked(l), now())
+            put(l, packet.way, sent)
+            armLate(l)
+            sent
+        }.get(SEND_WAIT_MS, TimeUnit.MILLISECONDS)
+    }.getOrElse { PeerSent.Dropped("links busy") }
+
+    /** The peer's receipt (`msg_ack`) for [ids] on [room]: they no longer wait. */
+    fun acked(room: String, ids: List<String>) = thread.execute {
+        val l = links[room] ?: return@execute
+        l.intro?.acked(ids)
+        armLate(l)
+    }
 
     /** Whether [room]'s data channel is open. */
     fun isOpen(room: String): Boolean = runCatching {
@@ -379,6 +419,7 @@ class PeerLinks(
                         l.status = "connected"
                         // `idAgain` „open": the introduction goes again on the open channel.
                         if (idFrame("idAgain", JSONObject().put("why", "open").put("channelOpen", true).put("session", introOf(l).onOlm())) == true) sendIntro(l)
+                        flushOut(l)
                         tell(Note.Open(l.room))
                     } else if (state == DataChannel.State.CLOSED) channelClosed(l, ch)
                 }
@@ -440,7 +481,61 @@ class PeerLinks(
         }
         // 3207: the name the line still owes, once Olm stands.
         if (t.again != PeerAgain.LINE && introOf(l).nameDue()) sendIntro(l)
-        if (t.flush) tell(Note.Flush(l.room))
+        if (t.flush) {
+            flushOut(l)
+            tell(Note.Flush(l.room))
+        }
+    }
+
+    // ── sending (6147j) ────────────────────────────────────────────────────
+
+    /** A sealed packet onto the channel; a held or refused one only into the trail. */
+    private fun put(l: Link, way: String, sent: PeerSent) {
+        when (sent) {
+            is PeerSent.Went -> {
+                val ch = l.channel
+                val ok = when (val w = sent.wire) {
+                    is PeerWire.Binary -> ch?.send(DataChannel.Buffer(ByteBuffer.wrap(w.bytes), true))
+                    is PeerWire.Text -> ch?.send(DataChannel.Buffer(ByteBuffer.wrap(w.text.toByteArray(Charsets.UTF_8)), false))
+                } == true
+                if (!ok) log(l, "$way: channel refused the frame")
+            }
+            is PeerSent.Held -> log(l, "$way held (${sent.why})")
+            is PeerSent.Dropped -> log(l, "$way not sent (${sent.why})")
+        }
+    }
+
+    /** The line stands (anew): what waited in the box goes now. */
+    private fun flushOut(l: Link) {
+        val intro = l.intro ?: return
+        if (intro.heldOut() == 0u) return
+        val out = intro.flush(isOpen(l), blocked(l), now())
+        for (f in out) put(l, f.way, f.sent)
+        if (out.isNotEmpty()) log(l, "flushed ${out.size}, still held ${intro.heldOut()}")
+        armLate(l)
+    }
+
+    /** The timer of the next receipt due (448ag). */
+    private fun armLate(l: Link) {
+        l.lateTimer?.cancel(false)
+        l.lateTimer = null
+        val at = l.intro?.nextLate() ?: return
+        val delay = (at - now()).toLong().coerceAtLeast(0L)
+        l.lateTimer = thread.schedule({
+            l.lateTimer = null
+            val ids = l.intro?.late(now()).orEmpty()
+            if (ids.isNotEmpty()) {
+                log(l, "receipt late for ${ids.size}, held again")
+                tell(Note.Late(l.room, ids))
+            }
+            armLate(l)
+        }, delay, TimeUnit.MILLISECONDS)
+    }
+
+    /** I blocked the peer (card 4 `blocked` `has`). */
+    private fun blocked(l: Link): Boolean {
+        val peer = peerOf(l) ?: return false
+        return runCatching { core.ask(CARD_PEOPLE, "blocked", JSONObject().put("q", "has").put("id", peer)) == true }.getOrDefault(false)
     }
 
     private fun peerOf(l: Link): String? {

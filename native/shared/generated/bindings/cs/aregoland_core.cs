@@ -957,6 +957,18 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1293,6 +1305,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     uint uniffi_aregoland_core_fn_method_peerintro_acked(ulong @ptr,RustBuffer @ids,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      sbyte uniffi_aregoland_core_fn_method_peerintro_asks_name(ulong @ptr,sbyte @viaEcdh,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1326,7 +1349,29 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     RustBuffer uniffi_aregoland_core_fn_method_peerintro_flush(ulong @ptr,sbyte @channelOpen,sbyte @blocked,double @now,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      sbyte uniffi_aregoland_core_fn_method_peerintro_has_key(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     uint uniffi_aregoland_core_fn_method_peerintro_held_out(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1359,6 +1404,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     RustBuffer uniffi_aregoland_core_fn_method_peerintro_late(ulong @ptr,double @now,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      sbyte uniffi_aregoland_core_fn_method_peerintro_name_due(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1371,6 +1427,17 @@ static class _UniFFILib {
     public static extern
 #endif
      sbyte uniffi_aregoland_core_fn_method_peerintro_name_owed(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_peerintro_next_late(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1404,6 +1471,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_aregoland_core_fn_method_peerintro_reset(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_peerintro_send(ulong @ptr,RustBuffer @packet,sbyte @channelOpen,sbyte @blocked,double @now,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2624,6 +2702,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_peerintro_acked(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_peerintro_asks_name(
     );
 
@@ -2657,7 +2746,29 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_peerintro_flush(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_peerintro_has_key(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerintro_held_out(
     );
 
     #if NET8_0_OR_GREATER
@@ -2690,6 +2801,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_peerintro_late(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_peerintro_name_due(
     );
 
@@ -2702,6 +2824,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_aregoland_core_checksum_method_peerintro_name_owed(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerintro_next_late(
     );
 
     #if NET8_0_OR_GREATER
@@ -2735,6 +2868,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_aregoland_core_checksum_method_peerintro_reset(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerintro_send(
     );
 
     #if NET8_0_OR_GREATER
@@ -3209,6 +3353,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_acked();
+            if (checksum != 63134) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_acked` checksum `63134`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_asks_name();
             if (checksum != 15691) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_asks_name` checksum `15691`, library returned `{checksum}`");
@@ -3227,9 +3377,21 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_flush();
+            if (checksum != 19659) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_flush` checksum `19659`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_has_key();
             if (checksum != 43707) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_has_key` checksum `43707`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_held_out();
+            if (checksum != 49241) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_held_out` checksum `49241`, library returned `{checksum}`");
             }
         }
         {
@@ -3245,6 +3407,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_late();
+            if (checksum != 62021) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_late` checksum `62021`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_name_due();
             if (checksum != 43134) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_name_due` checksum `43134`, library returned `{checksum}`");
@@ -3254,6 +3422,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_name_owed();
             if (checksum != 58826) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_name_owed` checksum `58826`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_next_late();
+            if (checksum != 63633) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_next_late` checksum `63633`, library returned `{checksum}`");
             }
         }
         {
@@ -3272,6 +3446,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_reset();
             if (checksum != 42656) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_reset` checksum `42656`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_send();
+            if (checksum != 56649) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_send` checksum `56649`, library returned `{checksum}`");
             }
         }
         {
@@ -4256,6 +4436,10 @@ class FfiConverterTypePairLine: FfiConverter<PairLine, ulong> {
 /// </summary>
 internal interface IPeerIntro {
     /// <summary>
+    /// The peer's receipt (`msg_ack`) for these ids; returns how many waited.
+    /// </summary>
+    uint Acked(string[] @ids);
+    /// <summary>
     /// Whether the next introduction carries the name (then say whether the peer may see it).
     /// </summary>
     bool AsksName(bool @viaEcdh);
@@ -4267,7 +4451,15 @@ internal interface IPeerIntro {
     /// A text frame the data channel carried.
     /// </summary>
     PeerTaken ChannelText(string @text, double @now);
+    /// <summary>
+    /// The line stands (anew): the held packets, each with its end; what still cannot go stays held.
+    /// </summary>
+    PeerFlushed[] Flush(bool @channelOpen, bool @blocked, double @now);
     bool HasKey();
+    /// <summary>
+    /// How many packets wait for the line.
+    /// </summary>
+    uint HeldOut();
     /// <summary>
     /// The own introduction, sealed, with its way; none when it cannot go yet.
     /// </summary>
@@ -4280,6 +4472,10 @@ internal interface IPeerIntro {
     /// <exception cref="CoreFault"></exception>
     PeerTaken[] Keyed(PeerKey @own, string @peerEk, double @now);
     /// <summary>
+    /// The ids whose receipt is late at [now]; they go back into the box for the next line.
+    /// </summary>
+    string[] Late(double @now);
+    /// <summary>
     /// The owed name may go now (`idAgain` „name").
     /// </summary>
     bool NameDue();
@@ -4287,6 +4483,10 @@ internal interface IPeerIntro {
     /// 3207: the line's own introduction went without the name.
     /// </summary>
     bool NameOwed();
+    /// <summary>
+    /// When the next receipt is due (ms epoch), if one waits.
+    /// </summary>
+    double? NextLate();
     /// <summary>
     /// The line is on Olm.
     /// </summary>
@@ -4299,6 +4499,12 @@ internal interface IPeerIntro {
     /// The build is gone: the key, the channel's proof and what waited for the key go.
     /// </summary>
     void Reset();
+    /// <summary>
+    /// One plain packet out (6147j): the row's checks, then sealed — or held
+    /// until the line stands, or refused. [channel_open] and [blocked] are
+    /// the platform's (the channel, card 4 `blocked` `has`).
+    /// </summary>
+    PeerSent Send(PeerPacket @packet, bool @channelOpen, bool @blocked, double @now);
 }
 /// <summary>
 /// One link's line key, introduction and Olm state (`transport::peer::IntroLine`).
@@ -4402,6 +4608,17 @@ internal class PeerIntro : IPeerIntro, IDisposable {
 
     
     /// <summary>
+    /// The peer's receipt (`msg_ack`) for these ids; returns how many waited.
+    /// </summary>
+    public uint Acked(string[] @ids) {
+        return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_acked(thisPtr, FfiConverterSequenceString.INSTANCE.Lower(@ids), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Whether the next introduction carries the name (then say whether the peer may see it).
     /// </summary>
     public bool AsksName(bool @viaEcdh) {
@@ -4434,10 +4651,32 @@ internal class PeerIntro : IPeerIntro, IDisposable {
     }
     
     
+    /// <summary>
+    /// The line stands (anew): the held packets, each with its end; what still cannot go stays held.
+    /// </summary>
+    public PeerFlushed[] Flush(bool @channelOpen, bool @blocked, double @now) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypePeerFlushed.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_flush(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@channelOpen), FfiConverterBoolean.INSTANCE.Lower(@blocked), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+)));
+    }
+    
+    
     public bool HasKey() {
         return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_has_key(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// How many packets wait for the line.
+    /// </summary>
+    public uint HeldOut() {
+        return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_held_out(thisPtr,  ref _status)
 )));
     }
     
@@ -4468,6 +4707,17 @@ internal class PeerIntro : IPeerIntro, IDisposable {
     
     
     /// <summary>
+    /// The ids whose receipt is late at [now]; they go back into the box for the next line.
+    /// </summary>
+    public string[] Late(double @now) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_late(thisPtr, FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// The owed name may go now (`idAgain` „name").
     /// </summary>
     public bool NameDue() {
@@ -4485,6 +4735,17 @@ internal class PeerIntro : IPeerIntro, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_name_owed(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// When the next receipt is due (ms epoch), if one waits.
+    /// </summary>
+    public double? NextLate() {
+        return CallWithPointer(thisPtr => FfiConverterOptionalDouble.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_next_late(thisPtr,  ref _status)
 )));
     }
     
@@ -4521,6 +4782,19 @@ internal class PeerIntro : IPeerIntro, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// One plain packet out (6147j): the row's checks, then sealed — or held
+    /// until the line stands, or refused. [channel_open] and [blocked] are
+    /// the platform's (the channel, card 4 `blocked` `has`).
+    /// </summary>
+    public PeerSent Send(PeerPacket @packet, bool @channelOpen, bool @blocked, double @now) {
+        return CallWithPointer(thisPtr => FfiConverterTypePeerSent.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_send(thisPtr, FfiConverterTypePeerPacket.INSTANCE.Lower(@packet), FfiConverterBoolean.INSTANCE.Lower(@channelOpen), FfiConverterBoolean.INSTANCE.Lower(@blocked), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+)));
+    }
     
     
 
@@ -5499,6 +5773,43 @@ class FfiConverterTypeServerSession: FfiConverter<ServerSession, ulong> {
 
 
 /// <summary>
+/// A held packet's end at a flush.
+/// </summary>
+internal record PeerFlushed (
+    string? MsgId, 
+    string Way, 
+    PeerSent Sent
+) {
+}
+
+class FfiConverterTypePeerFlushed: FfiConverterRustBuffer<PeerFlushed> {
+    public static FfiConverterTypePeerFlushed INSTANCE = new FfiConverterTypePeerFlushed();
+
+    public override PeerFlushed Read(BigEndianStream stream) {
+        return new PeerFlushed(
+            MsgId: FfiConverterOptionalString.INSTANCE.Read(stream),
+            Way: FfiConverterString.INSTANCE.Read(stream),
+            Sent: FfiConverterTypePeerSent.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(PeerFlushed value) {
+        return 0
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.MsgId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Way)
+            + FfiConverterTypePeerSent.INSTANCE.AllocationSize(value.Sent);
+    }
+
+    public override void Write(PeerFlushed value, BigEndianStream stream) {
+            FfiConverterOptionalString.INSTANCE.Write(value.MsgId, stream);
+            FfiConverterString.INSTANCE.Write(value.Way, stream);
+            FfiConverterTypePeerSent.INSTANCE.Write(value.Sent, stream);
+    }
+}
+
+
+
+/// <summary>
 /// What the own introduction is made of.
 /// </summary>
 /// <param name="Identity">
@@ -5809,6 +6120,49 @@ class FfiConverterTypePeerOlmState: FfiConverterRustBuffer<PeerOlmState> {
             FfiConverterUInt32.INSTANCE.Write(value.Sessions, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Bundle, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Bound, stream);
+    }
+}
+
+
+
+/// <summary>
+/// One plain packet for the line's send box (6147j): its send way (a row of
+/// card 0 part `sendtable`), the message id that arms the receipt, the text,
+/// and for the `items` check how many things it says.
+/// </summary>
+internal record PeerPacket (
+    string Way, 
+    string? MsgId, 
+    string Body, 
+    uint? Items
+) {
+}
+
+class FfiConverterTypePeerPacket: FfiConverterRustBuffer<PeerPacket> {
+    public static FfiConverterTypePeerPacket INSTANCE = new FfiConverterTypePeerPacket();
+
+    public override PeerPacket Read(BigEndianStream stream) {
+        return new PeerPacket(
+            Way: FfiConverterString.INSTANCE.Read(stream),
+            MsgId: FfiConverterOptionalString.INSTANCE.Read(stream),
+            Body: FfiConverterString.INSTANCE.Read(stream),
+            Items: FfiConverterOptionalUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(PeerPacket value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Way)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.MsgId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Body)
+            + FfiConverterOptionalUInt32.INSTANCE.AllocationSize(value.Items);
+    }
+
+    public override void Write(PeerPacket value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Way, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.MsgId, stream);
+            FfiConverterString.INSTANCE.Write(value.Body, stream);
+            FfiConverterOptionalUInt32.INSTANCE.Write(value.Items, stream);
     }
 }
 
@@ -6691,6 +7045,105 @@ class FfiConverterTypePeerSdpKind: FfiConverterRustBuffer<PeerSdpKind> {
 
 
 /// <summary>
+/// What became of a send.
+/// </summary>
+internal record PeerSent {
+    
+    /// <summary>
+    /// Sealed: put [wire] on the channel; [arm_ms] — how long its receipt is waited for.
+    /// </summary>
+    public record Went (
+        PeerWire Wire,
+        ulong? ArmMs
+    ) : PeerSent {}
+    
+    /// <summary>
+    /// Waits in the box for the line.
+    /// </summary>
+    public record Held (
+        string Why
+    ) : PeerSent {}
+    
+    /// <summary>
+    /// Goes nowhere.
+    /// </summary>
+    public record Dropped (
+        string Why
+    ) : PeerSent {}
+    
+
+    
+}
+
+class FfiConverterTypePeerSent : FfiConverterRustBuffer<PeerSent>{
+    public static FfiConverterRustBuffer<PeerSent> INSTANCE = new FfiConverterTypePeerSent();
+
+    public override PeerSent Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new PeerSent.Went(
+                    FfiConverterTypePeerWire.INSTANCE.Read(stream),
+                    FfiConverterOptionalUInt64.INSTANCE.Read(stream)
+                );
+            case 2:
+                return new PeerSent.Held(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 3:
+                return new PeerSent.Dropped(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePeerSent.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(PeerSent value) {
+        switch (value) {
+            case PeerSent.Went variant_value:
+                return 4
+                    + FfiConverterTypePeerWire.INSTANCE.AllocationSize(variant_value.Wire)
+                    + FfiConverterOptionalUInt64.INSTANCE.AllocationSize(variant_value.ArmMs);
+            case PeerSent.Held variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Why);
+            case PeerSent.Dropped variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Why);
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePeerSent.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(PeerSent value, BigEndianStream stream) {
+        switch (value) {
+            case PeerSent.Went variant_value:
+                stream.WriteInt(1);
+                FfiConverterTypePeerWire.INSTANCE.Write(variant_value.Wire, stream);
+                FfiConverterOptionalUInt64.INSTANCE.Write(variant_value.ArmMs, stream);
+                break;
+            case PeerSent.Held variant_value:
+                stream.WriteInt(2);
+                FfiConverterString.INSTANCE.Write(variant_value.Why, stream);
+                break;
+            case PeerSent.Dropped variant_value:
+                stream.WriteInt(3);
+                FfiConverterString.INSTANCE.Write(variant_value.Why, stream);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePeerSent.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
 /// A pair-room frame as the link reads it (`readRoomSignal`).
 /// </summary>
 internal record PeerSignal {
@@ -6840,6 +7293,77 @@ class FfiConverterTypePeerSignal : FfiConverterRustBuffer<PeerSignal>{
                 break;
             default:
                 throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePeerSignal.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
+/// What goes on the channel: the compact frame (binary) or the old text.
+/// </summary>
+internal record PeerWire {
+    
+    public record Binary (
+        byte[] Bytes
+    ) : PeerWire {}
+    
+    public record Text (
+        string TextValue
+    ) : PeerWire {}
+    
+
+    
+}
+
+class FfiConverterTypePeerWire : FfiConverterRustBuffer<PeerWire>{
+    public static FfiConverterRustBuffer<PeerWire> INSTANCE = new FfiConverterTypePeerWire();
+
+    public override PeerWire Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new PeerWire.Binary(
+                    FfiConverterByteArray.INSTANCE.Read(stream)
+                );
+            case 2:
+                return new PeerWire.Text(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePeerWire.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(PeerWire value) {
+        switch (value) {
+            case PeerWire.Binary variant_value:
+                return 4
+                    + FfiConverterByteArray.INSTANCE.AllocationSize(variant_value.Bytes);
+            case PeerWire.Text variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.TextValue);
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePeerWire.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(PeerWire value, BigEndianStream stream) {
+        switch (value) {
+            case PeerWire.Binary variant_value:
+                stream.WriteInt(1);
+                FfiConverterByteArray.INSTANCE.Write(variant_value.Bytes, stream);
+                break;
+            case PeerWire.Text variant_value:
+                stream.WriteInt(2);
+                FfiConverterString.INSTANCE.Write(variant_value.TextValue, stream);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypePeerWire.Write()", value));
         }
     }
 }
@@ -7231,6 +7755,68 @@ class FfiConverterTypeRequestSigner: FfiConverter<RequestSigner, ulong> {
 
 
 
+class FfiConverterOptionalUInt32: FfiConverterRustBuffer<uint?> {
+    public static FfiConverterOptionalUInt32 INSTANCE = new FfiConverterOptionalUInt32();
+
+    public override uint? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterUInt32.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(uint? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterUInt32.INSTANCE.AllocationSize((uint)value);
+        }
+    }
+
+    public override void Write(uint? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterUInt32.INSTANCE.Write((uint)value, stream);
+        }
+    }
+}
+
+
+
+
+class FfiConverterOptionalUInt64: FfiConverterRustBuffer<ulong?> {
+    public static FfiConverterOptionalUInt64 INSTANCE = new FfiConverterOptionalUInt64();
+
+    public override ulong? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterUInt64.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(ulong? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterUInt64.INSTANCE.AllocationSize((ulong)value);
+        }
+    }
+
+    public override void Write(ulong? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterUInt64.INSTANCE.Write((ulong)value, stream);
+        }
+    }
+}
+
+
+
+
 class FfiConverterOptionalDouble: FfiConverterRustBuffer<double?> {
     public static FfiConverterOptionalDouble INSTANCE = new FfiConverterOptionalDouble();
 
@@ -7425,6 +8011,52 @@ class FfiConverterSequenceString: FfiConverterRustBuffer<string[]> {
 
         stream.WriteInt(value.Length);
         var writerFn = FfiConverterString.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypePeerFlushed: FfiConverterRustBuffer<PeerFlushed[]> {
+    public static FfiConverterSequenceTypePeerFlushed INSTANCE = new FfiConverterSequenceTypePeerFlushed();
+
+    public override PeerFlushed[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new PeerFlushed[length];
+        var readFn = FfiConverterTypePeerFlushed.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(PeerFlushed[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypePeerFlushed.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(PeerFlushed[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypePeerFlushed.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

@@ -1141,6 +1141,11 @@ public func FfiConverterTypePairLine_lower(_ value: PairLine) -> UInt64 {
 public protocol PeerIntroProtocol: AnyObject, Sendable {
     
     /**
+     * The peer's receipt (`msg_ack`) for these ids; returns how many waited.
+     */
+    func acked(ids: [String])  -> UInt32
+    
+    /**
      * Whether the next introduction carries the name (then say whether the peer may see it).
      */
     func asksName(viaEcdh: Bool)  -> Bool
@@ -1155,7 +1160,17 @@ public protocol PeerIntroProtocol: AnyObject, Sendable {
      */
     func channelText(text: String, now: Double)  -> PeerTaken
     
+    /**
+     * The line stands (anew): the held packets, each with its end; what still cannot go stays held.
+     */
+    func flush(channelOpen: Bool, blocked: Bool, now: Double)  -> [PeerFlushed]
+    
     func hasKey()  -> Bool
+    
+    /**
+     * How many packets wait for the line.
+     */
+    func heldOut()  -> UInt32
     
     /**
      * The own introduction, sealed, with its way; none when it cannot go yet.
@@ -1170,6 +1185,11 @@ public protocol PeerIntroProtocol: AnyObject, Sendable {
     func keyed(own: PeerKey, peerEk: String, now: Double) throws  -> [PeerTaken]
     
     /**
+     * The ids whose receipt is late at [now]; they go back into the box for the next line.
+     */
+    func late(now: Double)  -> [String]
+    
+    /**
      * The owed name may go now (`idAgain` „name").
      */
     func nameDue()  -> Bool
@@ -1178,6 +1198,11 @@ public protocol PeerIntroProtocol: AnyObject, Sendable {
      * 3207: the line's own introduction went without the name.
      */
     func nameOwed()  -> Bool
+    
+    /**
+     * When the next receipt is due (ms epoch), if one waits.
+     */
+    func nextLate()  -> Double?
     
     /**
      * The line is on Olm.
@@ -1193,6 +1218,13 @@ public protocol PeerIntroProtocol: AnyObject, Sendable {
      * The build is gone: the key, the channel's proof and what waited for the key go.
      */
     func reset() 
+    
+    /**
+     * One plain packet out (6147j): the row's checks, then sealed — or held
+     * until the line stands, or refused. [channel_open] and [blocked] are
+     * the platform's (the channel, card 4 `blocked` `has`).
+     */
+    func send(packet: PeerPacket, channelOpen: Bool, blocked: Bool, now: Double)  -> PeerSent
     
 }
 /**
@@ -1266,6 +1298,18 @@ public convenience init(room: String, me: String?, olm: PeerOlm?) {
 
     
     /**
+     * The peer's receipt (`msg_ack`) for these ids; returns how many waited.
+     */
+open func acked(ids: [String]) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_acked(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),$0
+    )
+})
+}
+    
+    /**
      * Whether the next introduction carries the name (then say whether the peer may see it).
      */
 open func asksName(viaEcdh: Bool) -> Bool  {
@@ -1303,9 +1347,34 @@ open func channelText(text: String, now: Double) -> PeerTaken  {
 })
 }
     
+    /**
+     * The line stands (anew): the held packets, each with its end; what still cannot go stays held.
+     */
+open func flush(channelOpen: Bool, blocked: Bool, now: Double) -> [PeerFlushed]  {
+    return try!  FfiConverterSequenceTypePeerFlushed.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_flush(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(channelOpen),
+        FfiConverterBool.lower(blocked),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
 open func hasKey() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_aregoland_core_fn_method_peerintro_has_key(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * How many packets wait for the line.
+     */
+open func heldOut() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_held_out(
             self.uniffiCloneHandle(),$0
     )
 })
@@ -1341,6 +1410,18 @@ open func keyed(own: PeerKey, peerEk: String, now: Double)throws  -> [PeerTaken]
 }
     
     /**
+     * The ids whose receipt is late at [now]; they go back into the box for the next line.
+     */
+open func late(now: Double) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_late(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+    /**
      * The owed name may go now (`idAgain` „name").
      */
 open func nameDue() -> Bool  {
@@ -1357,6 +1438,17 @@ open func nameDue() -> Bool  {
 open func nameOwed() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_aregoland_core_fn_method_peerintro_name_owed(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * When the next receipt is due (ms epoch), if one waits.
+     */
+open func nextLate() -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_next_late(
             self.uniffiCloneHandle(),$0
     )
 })
@@ -1394,6 +1486,23 @@ open func reset()  {try! rustCall() {
             self.uniffiCloneHandle(),$0
     )
 }
+}
+    
+    /**
+     * One plain packet out (6147j): the row's checks, then sealed — or held
+     * until the line stands, or refused. [channel_open] and [blocked] are
+     * the platform's (the channel, card 4 `blocked` `has`).
+     */
+open func send(packet: PeerPacket, channelOpen: Bool, blocked: Bool, now: Double) -> PeerSent  {
+    return try!  FfiConverterTypePeerSent_lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_send(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePeerPacket_lower(packet),
+        FfiConverterBool.lower(channelOpen),
+        FfiConverterBool.lower(blocked),
+        FfiConverterDouble.lower(now),$0
+    )
+})
 }
     
 
@@ -2361,6 +2470,67 @@ public func FfiConverterTypeServerSession_lower(_ value: ServerSession) -> UInt6
 
 
 /**
+ * A held packet's end at a flush.
+ */
+public struct PeerFlushed: Equatable, Hashable {
+    public var msgId: String?
+    public var way: String
+    public var sent: PeerSent
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(msgId: String?, way: String, sent: PeerSent) {
+        self.msgId = msgId
+        self.way = way
+        self.sent = sent
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerFlushed: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerFlushed: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerFlushed {
+        return
+            try PeerFlushed(
+                msgId: FfiConverterOptionString.read(from: &buf), 
+                way: FfiConverterString.read(from: &buf), 
+                sent: FfiConverterTypePeerSent.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerFlushed, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.msgId, into: &buf)
+        FfiConverterString.write(value.way, into: &buf)
+        FfiConverterTypePeerSent.write(value.sent, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerFlushed_lift(_ buf: RustBuffer) throws -> PeerFlushed {
+    return try FfiConverterTypePeerFlushed.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerFlushed_lower(_ value: PeerFlushed) -> RustBuffer {
+    return FfiConverterTypePeerFlushed.lower(value)
+}
+
+
+/**
  * What the own introduction is made of.
  */
 public struct PeerIntroAsk: Equatable, Hashable {
@@ -2817,6 +2987,73 @@ public func FfiConverterTypePeerOlmState_lift(_ buf: RustBuffer) throws -> PeerO
 #endif
 public func FfiConverterTypePeerOlmState_lower(_ value: PeerOlmState) -> RustBuffer {
     return FfiConverterTypePeerOlmState.lower(value)
+}
+
+
+/**
+ * One plain packet for the line's send box (6147j): its send way (a row of
+ * card 0 part `sendtable`), the message id that arms the receipt, the text,
+ * and for the `items` check how many things it says.
+ */
+public struct PeerPacket: Equatable, Hashable {
+    public var way: String
+    public var msgId: String?
+    public var body: String
+    public var items: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(way: String, msgId: String?, body: String, items: UInt32?) {
+        self.way = way
+        self.msgId = msgId
+        self.body = body
+        self.items = items
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerPacket: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerPacket: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerPacket {
+        return
+            try PeerPacket(
+                way: FfiConverterString.read(from: &buf), 
+                msgId: FfiConverterOptionString.read(from: &buf), 
+                body: FfiConverterString.read(from: &buf), 
+                items: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerPacket, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.way, into: &buf)
+        FfiConverterOptionString.write(value.msgId, into: &buf)
+        FfiConverterString.write(value.body, into: &buf)
+        FfiConverterOptionUInt32.write(value.items, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerPacket_lift(_ buf: RustBuffer) throws -> PeerPacket {
+    return try FfiConverterTypePeerPacket.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerPacket_lower(_ value: PeerPacket) -> RustBuffer {
+    return FfiConverterTypePeerPacket.lower(value)
 }
 
 
@@ -3735,6 +3972,102 @@ public func FfiConverterTypePeerSdpKind_lower(_ value: PeerSdpKind) -> RustBuffe
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * What became of a send.
+ */
+
+public enum PeerSent: Equatable, Hashable {
+    
+    /**
+     * Sealed: put [wire] on the channel; [arm_ms] — how long its receipt is waited for.
+     */
+    case went(wire: PeerWire, armMs: UInt64?
+    )
+    /**
+     * Waits in the box for the line.
+     */
+    case held(why: String
+    )
+    /**
+     * Goes nowhere.
+     */
+    case dropped(why: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PeerSent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerSent: FfiConverterRustBuffer {
+    typealias SwiftType = PeerSent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerSent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .went(wire: try FfiConverterTypePeerWire.read(from: &buf), armMs: try FfiConverterOptionUInt64.read(from: &buf)
+        )
+        
+        case 2: return .held(why: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .dropped(why: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PeerSent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .went(wire,armMs):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypePeerWire.write(wire, into: &buf)
+            FfiConverterOptionUInt64.write(armMs, into: &buf)
+            
+        
+        case let .held(why):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(why, into: &buf)
+            
+        
+        case let .dropped(why):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(why, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerSent_lift(_ buf: RustBuffer) throws -> PeerSent {
+    return try FfiConverterTypePeerSent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerSent_lower(_ value: PeerSent) -> RustBuffer {
+    return FfiConverterTypePeerSent.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * A pair-room frame as the link reads it (`readRoomSignal`).
  */
 
@@ -3864,6 +4197,82 @@ public func FfiConverterTypePeerSignal_lift(_ buf: RustBuffer) throws -> PeerSig
 #endif
 public func FfiConverterTypePeerSignal_lower(_ value: PeerSignal) -> RustBuffer {
     return FfiConverterTypePeerSignal.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What goes on the channel: the compact frame (binary) or the old text.
+ */
+
+public enum PeerWire: Equatable, Hashable {
+    
+    case binary(bytes: Data
+    )
+    case text(text: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PeerWire: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerWire: FfiConverterRustBuffer {
+    typealias SwiftType = PeerWire
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerWire {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .binary(bytes: try FfiConverterData.read(from: &buf)
+        )
+        
+        case 2: return .text(text: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PeerWire, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .binary(bytes):
+            writeInt(&buf, Int32(1))
+            FfiConverterData.write(bytes, into: &buf)
+            
+        
+        case let .text(text):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(text, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerWire_lift(_ buf: RustBuffer) throws -> PeerWire {
+    return try FfiConverterTypePeerWire.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerWire_lower(_ value: PeerWire) -> RustBuffer {
+    return FfiConverterTypePeerWire.lower(value)
 }
 
 
@@ -4249,6 +4658,54 @@ public func FfiConverterCallbackInterfaceRequestSigner_lower(_ v: RequestSigner)
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = UInt64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
     typealias SwiftType = Double?
 
@@ -4386,6 +4843,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePeerFlushed: FfiConverterRustBuffer {
+    typealias SwiftType = [PeerFlushed]
+
+    public static func write(_ value: [PeerFlushed], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePeerFlushed.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PeerFlushed] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PeerFlushed]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePeerFlushed.read(from: &buf))
         }
         return seq
     }
@@ -4581,6 +5063,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_pairline_wake() != 41515) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_peerintro_acked() != 63134) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_peerintro_asks_name() != 15691) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4590,7 +5075,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_peerintro_channel_text() != 60975) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_peerintro_flush() != 19659) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_peerintro_has_key() != 43707) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerintro_held_out() != 49241) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerintro_intro() != 47896) {
@@ -4599,10 +5090,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_peerintro_keyed() != 27330) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_peerintro_late() != 62021) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_peerintro_name_due() != 43134) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerintro_name_owed() != 58826) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerintro_next_late() != 63633) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerintro_on_olm() != 15572) {
@@ -4612,6 +5109,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerintro_reset() != 42656) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerintro_send() != 56649) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerkey_public_jwk() != 15738) {

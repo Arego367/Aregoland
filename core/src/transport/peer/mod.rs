@@ -36,6 +36,7 @@
 //! the relay before the key is held (at most four, `relayHold`).
 
 pub mod olm;
+pub mod send;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -51,6 +52,7 @@ use crate::formats::p2p_signal::{self, IdPayloadParts, RelayKind};
 use crate::jsv::jv::{lossy, Jv};
 
 use olm::{OlmBook, OlmFault};
+use send::{Facts, Packet, SendBox, Sealer, Sent, Wire};
 
 /// 4887c: after the first three, one „olm frame unreadable" line per 30 s.
 pub const UNREADABLE_LOG_EVERY_MS: f64 = 30_000.0;
@@ -164,6 +166,12 @@ pub struct IntroLine {
     reintro_at: Option<f64>,
     unreadable: u32,
     unreadable_at: Option<f64>,
+    /// The compact wire version the peer announced (`compactWire`); a teardown forgets it.
+    peer_wire: f64,
+    /// The peer announced the have-ask (`haveCapable`); a teardown forgets it.
+    have_capable: bool,
+    /// What goes out on this line (6147j).
+    outbox: SendBox,
 }
 
 /// `peerForRoom`: a pair room is `<id>:<id>`; the peer is the id that is not
@@ -215,6 +223,9 @@ impl IntroLine {
             reintro_at: None,
             unreadable: 0,
             unreadable_at: None,
+            peer_wire: 0.0,
+            have_capable: false,
+            outbox: SendBox::new(room),
         }
     }
 
@@ -252,6 +263,45 @@ impl IntroLine {
         self.key = None;
         self.held.clear();
         self.proven = false;
+        // 5984c: the capabilities a teardown forgets; the next introduction sets them anew.
+        self.peer_wire = 0.0;
+        self.have_capable = false;
+    }
+
+    /// One plain packet out (6147j, [`send`]): the row's checks, sealed, or held for the line.
+    pub fn send(&mut self, p: Packet, facts: Facts, now: f64) -> Sent {
+        let mut outbox = std::mem::take(&mut self.outbox);
+        let out = outbox.send(self, p, facts, now);
+        self.outbox = outbox;
+        out
+    }
+
+    /// The line stands (anew): what was held goes now, in its order.
+    pub fn flush(&mut self, facts: Facts, now: f64) -> Vec<(Packet, Sent)> {
+        let mut outbox = std::mem::take(&mut self.outbox);
+        let out = outbox.flush(self, facts, now);
+        self.outbox = outbox;
+        out
+    }
+
+    /// The peer's receipt (`msg_ack`) for these ids.
+    pub fn acked(&mut self, ids: &[String]) -> usize {
+        self.outbox.acked(ids)
+    }
+
+    /// The ids whose receipt is late: back into the box for the next line.
+    pub fn late(&mut self, now: f64) -> Vec<String> {
+        self.outbox.late(now)
+    }
+
+    /// When the next receipt is due, if one waits.
+    pub fn next_late(&self) -> Option<f64> {
+        self.outbox.next_late()
+    }
+
+    /// How many packets wait for the line.
+    pub fn held_out(&self) -> usize {
+        self.outbox.held()
     }
 
     /// Whether the next introduction carries the name, so the app must say
@@ -514,6 +564,10 @@ impl IntroLine {
             "peer": self.peer, "hasBundle": bundle.is_some(),
             "hasStore": self.book.is_some(), "keyPackages": packages, "f": { "selfCert": self_cert },
         }));
+        if yes(&take, "caps") {
+            self.peer_wire = caps.get("compactWire").and_then(Value::as_f64).unwrap_or(0.0);
+            self.have_capable = caps.get("haveCapable") == Some(&Value::Bool(true));
+        }
         let jwk_text = jwk.map(Value::to_string).unwrap_or_default();
         let mut bundle_kept = false;
         if yes(&take, "bundle") {
@@ -538,5 +592,42 @@ impl IntroLine {
             bundle_kept,
             key_packages: yes(&take, "keyPackages").then(|| caps.get("keyPackages").map(Value::to_string)).flatten(),
         })
+    }
+}
+
+impl Sealer for IntroLine {
+    fn keyed(&self) -> bool {
+        self.key.is_some()
+    }
+
+    fn proven(&self) -> bool {
+        self.olm
+    }
+
+    fn have_capable(&self) -> bool {
+        self.have_capable
+    }
+
+    /// `encryptForConn`: the compact Olm frame towards a peer that announced
+    /// it (when the packed text proves itself), else `encryptForRelay`'s text.
+    fn seal(&mut self, app_type: Option<&str>, text: &str, now: f64) -> Option<Wire> {
+        if self.olm {
+            let peer = self.peer.clone()?;
+            if self.peer_wire >= crate::wire::COMPACT_WIRE_VERSION as f64 {
+                let units: Vec<u16> = text.encode_utf16().collect();
+                let ty: Vec<u16> = app_type.unwrap_or("").encode_utf16().collect();
+                if let Some(packed) = crate::wire::pack_plaintext_checked(&units, &ty) {
+                    let (t, body) = self.with_book(|b| b.encrypt(&peer, &packed, now))?.ok()?;
+                    return Some(Wire::Binary(crate::wire::encode_frame(crate::wire::olm_frame_type(t).ok()?, &body)));
+                }
+            }
+            let inner = match app_type {
+                Some(t) => json!({ "_st": t, "_sp": text }).to_string(),
+                None => text.to_string(),
+            };
+            let (t, body) = self.with_book(|b| b.encrypt(&peer, inner.as_bytes(), now))?.ok()?;
+            return Some(Wire::Text(json!({ "t": "olm", "type": t, "body": crypto::b64(&body) }).to_string()));
+        }
+        p2p::seal_frame(self.key.as_ref()?, app_type, text).ok().map(Wire::Text)
     }
 }
