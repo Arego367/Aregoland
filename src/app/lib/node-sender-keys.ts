@@ -85,7 +85,16 @@ export function nodeListCacheHolds(at: number | undefined, now: number, fresh: b
 
 export async function nodeListFor(spaceId: string, myDeviceId: string, fresh: boolean): Promise<SpaceNode[] | null> {
   const cached = lists.get(spaceId);
-  if (cached && nodeListCacheHolds(cached.at, Date.now(), fresh)) return cached.nodes;
+  if (cached && nodeListCacheHolds(cached.at, Date.now(), fresh)) {
+    // 6210: a joiner reads the list before it holds the house (its request is
+    // sealed for the node, node-join.ts) — no address could be kept then. Once
+    // the house is here, the cached list keeps them; else the new member's
+    // house line waited for the list to run out (ten minutes).
+    if (!houseLinesOf(spaceId).length) {
+      try { keepHouseLines(spaceId, cached.nodes); } catch { /* the list still answers */ }
+    }
+    return cached.nodes;
+  }
   const identity = ownIdentityForDevice(myDeviceId);
   // A key that asks for a touch never signs in the background (no dialog per house).
   if (!identity || requiresTouchToSign(identity)) return null;
