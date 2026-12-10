@@ -273,6 +273,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.contact-detail-share", "connection", &[], &["4.23", "4.29"], &["world", "name", "seal", "share", "forged"], None),
     row("connection.menschen-pages", "connection", &[], &["0.1.124", "0.1.61", "4.3", "4.55"], &["list", "pages", "back", "gear", "delete", "relic"], None),
     // 6051k: „Daten löschen" at the bottom of the profile, gone from the Wolke; each row asks, „Abbrechen" deletes nothing.
+    // 6137: a chat report stays on the device (saved, nothing to /support/report); the server refuses chat reports and still takes house reports.
+    row("connection.report-stays", "connection", &[], &["0.1.104", "0.134.4", "0.134.11"], &["window", "save", "door"], None),
     row("connection.data-deletion-profile", "connection", &[], &["2.1", "2.1.20", "2.4.27", "2.4.28"], &["place", "wolke", "ask"], None),
     row("connection.house-heartbeat", "connection", &[], &["6.22"], &["world", "heartbeat", "stranger", "fsk"], None),
     // 6007: the public search as another adult sees it, and the founder key the pre-join read hands.

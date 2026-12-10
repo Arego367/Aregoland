@@ -10536,6 +10536,14 @@
             "wolke": "Wolke: kein „Daten löschen“, „Datenexport (DSGVO)“ ist die letzte Gruppe",
             "ask": "Jede Zeile fragt erst, „Abbrechen“ löscht nichts"
           }
+        },
+        "report-stays": {
+          "title": "Melden bleibt auf dem Gerät",
+          "steps": {
+            "window": "Melde-Seite zeigt „Bearbeiten“ und „Meldung speichern“, kein „Meldung senden“",
+            "save": "„Meldung speichern“ legt sie nur auf diesem Gerät ab, nichts geht an Aregoland",
+            "door": "Server lehnt Chat-Meldungen ab und nimmt Haus-Meldungen weiter an"
+          }
         }
       },
       "chat": {

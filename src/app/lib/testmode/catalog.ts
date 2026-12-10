@@ -11672,6 +11672,118 @@ const nativeTrailLive = scenarioOf({
 });
 
 /**
+ * 6137 (card 0 0.1.104, 0.134.4, 0.134.11; Vision 1B.2B.3G „Melden bleibt bei
+ * dir"): a chat report stays on this device, and only a house report still
+ * reaches us.
+ * `window`: the report page for a made-up message opens in its quick view with
+ * „Für dich gespeichert …", „Bearbeiten" and „Meldung speichern" — and no
+ * „Meldung senden".
+ * `save`: „Meldung speichern" keeps it on the device („Gespeichert, nur bei
+ * dir", the report in „Meine Meldungen") and nothing goes to /support/report;
+ * the fingerprint's confirmation is answered here with a stand-in, so nothing
+ * reaches the server at all. The saved report is deleted again.
+ * `door`: signaling refuses a chat report (410 report_stays_on_device) and any
+ * change to one, and still takes a house report — sent with a reason that does
+ * not exist, so it is refused for that (400) and no ticket is made.
+ * The page is portalled to the body; it is moved off-screen in the same
+ * synchronous move, before the browser draws.
+ */
+const reportStaysOnDevice = scenarioOf({
+  id: 'connection.report-stays',
+  timeoutMs: 45_000,
+  async run(ctx) {
+    await whenCards();
+    await Promise.race([reportsReady(), new Promise((r) => setTimeout(r, 30_000))]);
+    const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o) as string;
+    const settle = () => new Promise<void>((r) => setTimeout(r, 80));
+    const name = 'Testlauf';
+    const now = Date.now();
+    const history: StoredMessage[] = [1, 2, 3].map((n) => ({
+      id: `testlauf-melden-${n}`, text: `Testnachricht ${n}`, sender: n === 2 ? 'me' : 'them',
+      timestamp: '', at: now - (4 - n) * 60_000, status: 'read', type: 'text',
+    }) as StoredMessage);
+    const reported = history[2];
+    const { default: ReportSheet } = await import('@/app/components/ReportSheet');
+    const { listSavedReports, deleteSavedReport } = await import('@/app/lib/saved-reports');
+    const { host, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:390px;height:844px;visibility:hidden');
+    void host;
+    const hide = () => {
+      for (const el of document.querySelectorAll<HTMLElement>('[data-report-page]')) el.style.cssText += ';left:-10000px;visibility:hidden';
+    };
+    const page = () => document.querySelector<HTMLElement>('[data-report-page]');
+    const button = (label: string) => [...(page()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => (b.textContent ?? '').trim() === label);
+    const sent: string[] = [];
+    const realFetch = window.fetch;
+    const before = new Set((await listSavedReports()).map((r) => r.id));
+    try {
+      window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (/\/support\/report/.test(url)) {
+          sent.push(url);
+          // The fingerprint's confirmation gets a stand-in answer: nothing of this run reaches the server.
+          return Promise.resolve(new Response(JSON.stringify({ error: 'testlauf' }), { status: 503, headers: { 'Content-Type': 'application/json' } }));
+        }
+        return realFetch(input, init);
+      };
+      await ctx.step('window', async () => {
+        flushSync(() => root.render(createElement(ReportSheet, {
+          open: true, onClose: () => {}, target: { kind: 'message', name, deviceId: null }, firstName: name,
+          history, reported, senderOf: () => ({ name, deviceId: null }), canBlock: false,
+        })));
+        hide();
+        await settle();
+        const text = page()?.textContent ?? '';
+        if (!text) throw new Error('die Melde-Seite steht nicht');
+        if (!text.includes(t('chat.report.introQuick', { name }))) throw new Error(`es fehlt „${t('chat.report.introQuick', { name })}“`);
+        if (!button(t('chat.report.editShort'))) throw new Error(`kein „${t('chat.report.editShort')}“`);
+        if (!button(t('chat.report.save'))) throw new Error(`kein „${t('chat.report.save')}“`);
+        if (text.includes(t('chat.report.send'))) throw new Error(`„${t('chat.report.send')}“ steht noch auf der Seite`);
+      });
+      await ctx.step('save', async () => {
+        const save = button(t('chat.report.save'));
+        if (!save) throw new Error(`kein „${t('chat.report.save')}“`);
+        flushSync(() => save.click());
+        const until = Date.now() + 15_000;
+        while (!(page()?.textContent ?? '').includes(t('chat.report.savedTitle')) && Date.now() < until) { hide(); await settle(); }
+        hide();
+        const text = page()?.textContent ?? '';
+        if (!text.includes(t('chat.report.savedTitle'))) throw new Error(`nach „Meldung speichern“ kein „${t('chat.report.savedTitle')}“: ${text.slice(0, 160)}`);
+        if (!text.includes(t('chat.report.savedWhereAmend'))) throw new Error('der Satz, wo die Meldung liegt, fehlt');
+        const out = sent.filter((u) => !/\/support\/report-proof/.test(u));
+        if (out.length) throw new Error(`die Meldung ging hinaus: ${out.join(', ')}`);
+        const mine = (await listSavedReports()).filter((r) => !before.has(r.id));
+        if (mine.length !== 1 || mine[0].target.name !== name) throw new Error(`gespeichert: ${mine.length} neue Meldungen statt einer für „${name}“`);
+        if (mine[0].messages.length < 1) throw new Error('die gespeicherte Meldung trägt keine Nachricht');
+      });
+    } finally {
+      window.fetch = realFetch;
+      done();
+      for (const r of await listSavedReports().catch(() => [])) if (!before.has(r.id)) await deleteSavedReport(r.id).catch(() => {});
+    }
+    await ctx.step('door', async () => {
+      const token = getSessionToken();
+      if (!token) throw new Error('keine Sitzung auf diesem Gerät');
+      const post = async (path: string, body: unknown) => {
+        const res = await fetch(apiUrl(path), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-session-token': token },
+          body: JSON.stringify(body),
+          signal: ctx.signal,
+        });
+        const j = (await res.json().catch(() => null)) as { error?: unknown } | null;
+        return `${res.status} ${String(j?.error ?? '')}`.trim();
+      };
+      const chat = await post('/support/report', { target: { kind: 'message', name }, reasons: [], note: '', messages: [] });
+      if (chat !== '410 report_stays_on_device') throw new Error(`eine Chat-Meldung bekam „${chat}“ statt „410 report_stays_on_device“`);
+      const amend = await post('/support/report-amend', { ticket: 'testlauf' });
+      if (!amend.startsWith('410')) throw new Error(`eine Ergänzung bekam „${amend}“ statt 410`);
+      const house = await post('/support/report', { target: { kind: 'space', name }, reasons: ['testlauf'], note: '' });
+      if (house !== '400 invalid_reasons') throw new Error(`eine Haus-Meldung bekam „${house}“ statt „400 invalid_reasons“ — die Tür für Häuser ist zu`);
+    });
+  },
+});
+
+/**
  * 3723e (card 2.3): Hilfe's requests on this device's engine — the support
  * rules moved into the core's cards module (0.134.4). The module loads; the
  * device's own list reads; an answer is sorted in (new and unread, both rows of
@@ -16950,6 +17062,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseDeleteStages,
   menschenPages,
   dataDeletionProfile,
+  reportStaysOnDevice,
   houseFounderSide,
   connectionShareLink,
   familyRevokeCall,
