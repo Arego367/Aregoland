@@ -180,7 +180,11 @@ def target(command, touch):
     app = command.get("app")
     if not app:
         return front, app_of(front)
-    win = app_window(app)
+    # 6179e: the test app has more than one window titled „Aregoland Test“; the
+    # biggest is not always the one in front, and a window-id compare then said
+    # „aregoland-test is not in front (aregoland-test is)“. The app's window in
+    # front is the one a touch goes to.
+    win = front if front and app_of(front) == app else app_window(app)
     if not win:
         raise HandError(f"{app} shows no window — kz-hand linux launch {app}")
     if touch and win != front:

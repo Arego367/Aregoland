@@ -153,6 +153,12 @@ third)
 		sleep 4
 		echo "laid: $unit on port $port, data $data, world $world ($($S grep '^AREGOLAND_SERVER_URL=' "$envf" | cut -d= -f2-)), daemon $code — $(cat "$code/nest/version.json")"
 		echo "health: $(health $port)"
+		# 6179e: an unpaired Nest keeps its byte port shut until it is paired
+		# (index.js, 2098bo) — silence on 8767 here is no fault.
+		echo "unit: $($S systemctl is-active "$unit" || true)"
+		$S journalctl -u "$unit" -n 4 --no-pager -o cat 2>/dev/null | sed 's/^/   /' || true
+		$S journalctl -u "$unit" -n 20 --no-pager -o cat 2>/dev/null | grep -q "Noch nicht verbunden" \
+			&& echo "(unpaired: port $port opens only after the pairing — by design, not a fault)"
 		;;
 	code)
 		code=$($S systemctl show -p WorkingDirectory --value "$unit")
@@ -174,6 +180,10 @@ third)
 		for _ in $(seq 1 90); do sleep 2; $S grep -q "Verbunden mit\|Abgebrochen\|Kopplung abgebrochen" "$pairlog" 2>/dev/null && break; done
 		$S tail -12 "$pairlog" 2>/dev/null || echo "(no terminal — run \`third code\` first)"; sleep 5
 		echo "unit: $($S systemctl is-active "$unit" || true) — health: $(health $port)"
+		# 6179e: while the code's terminal still waits, the unit stays stopped and
+		# the port shut — by design; it starts once the pairing ended.
+		pgrep -f "NEST_PAIR_INTERACTIVE=1 NEST_PAIR_CODE_A_FILE=$codeA" >/dev/null 2>&1 \
+			&& echo "(the pairing from \`third code\` still waits for the app — unit stopped and port shut until then, by design)"
 		;;
 	remove)
 		$S systemctl disable --now "$unit" 2>/dev/null || true

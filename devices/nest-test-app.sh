@@ -83,7 +83,7 @@ pair)
 	[[ "$code" =~ ^[A-Z2-9]{12}$ ]] || { echo "nest-test-app: pair <the 12 characters of \`nest-lab third code\`>"; exit 2; }
 	address=${3:-http://nest-test.mshome.net:8767}
 	[[ "$address" =~ ^https?://[A-Za-z0-9.:-]+$ ]] || { echo "nest-test-app: address like http://nest-test.mshome.net:8767"; exit 2; }
-	echo "— the Nest from here: $(curl -s -m 5 "$address/nest/health" || echo "(no answer at $address — the page will take the line)")"
+	echo "— the Nest from here: $(curl -s -m 5 "$address/nest/health" || echo "(no answer at $address — an unpaired Nest keeps its port shut until the pairing, by design)")"
 	pause_loop || { echo "nest-test-app: the test app did not come to the front"; exit 1; }
 	failed=""
 	{
