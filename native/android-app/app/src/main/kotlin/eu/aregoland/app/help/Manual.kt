@@ -71,5 +71,75 @@ class Manual(private val core: AppCore, private val text: () -> String) {
             if (q.isEmpty()) return chapters
             return chapters.filter { c -> c.title.lowercase().contains(q) || c.segments.any { it.text.lowercase().contains(q) } }
         }
+
+        /**
+         * The Help card's search (the web's `bedienungTreffer(…, ranked)`):
+         * the hits of [search], a title hit first, then by how often the query
+         * stands in the readable text.
+         */
+        fun ranked(chapters: List<Chapter>, query: String): List<Chapter> {
+            val q = query.trim().lowercase()
+            if (q.isEmpty()) return chapters
+            fun rank(c: Chapter): Int = (if (c.title.lowercase().contains(q)) 1_000_000 else 0) + occurrences(body(c), q)
+            return search(chapters, query).map { c: Chapter -> Pair(c, rank(c)) }.sortedByDescending { it.second }.map { it.first }
+        }
+
+        /** The manual's table of contents — it names every subject, so it is no hint for one. */
+        private val OVERVIEW = Regex("^0 ")
+
+        /** Words of four letters or more. */
+        private val WORD = Regex("[\\p{L}\\p{N}]{4,}")
+
+        /** Words that say nothing about a subject — left out of the hints (the web's FUELLWOERTER). */
+        private val FILLER = setOf(
+            "aber", "alle", "auch", "dann", "dass", "denn", "dein", "deine", "dich", "diese", "dieser", "doch", "eine", "einem",
+            "einen", "einer", "etwas", "geht", "habe", "haben", "hier", "immer", "kann", "keine", "mein", "meine", "meinem",
+            "meinen", "meiner", "mich", "mehr", "nicht", "noch", "nur", "oder", "schon", "sein", "seit", "sich", "sind", "soll",
+            "und", "unter", "warum", "weil", "wenn", "werden", "wieder", "wird", "wurde", "über", "zwei",
+        )
+
+        /**
+         * „Vielleicht hilft das schon" (the web's `bedienungVorschlaege`): the
+         * chapters a request in the making speaks of — each word of four
+         * letters or more that is not filler, found in a chapter's title
+         * (three points) or text (one). At least two points, the best [max]
+         * first; the table of contents never; nothing before seven characters.
+         */
+        fun suggestions(chapters: List<Chapter>, text: String, max: Int = 2): List<Chapter> {
+            if (text.trim().length < 7) return emptyList()
+            val words = WORD.findAll(text.lowercase()).map { it.value }.distinct().filter { it !in FILLER }.toList()
+            if (words.isEmpty()) return emptyList()
+            return chapters.filter { !OVERVIEW.containsMatchIn(it.file) }
+                .map { c: Chapter ->
+                    val title = c.title.lowercase()
+                    val body = body(c).lowercase()
+                    var points = 0
+                    for (w in words) {
+                        if (title.contains(w)) {
+                            points += 3
+                        } else if (body.contains(w)) {
+                            points += 1
+                        }
+                    }
+                    Pair(c, points)
+                }
+                .filter { it.second >= 2 }
+                .sortedByDescending { it.second }
+                .take(max)
+                .map { it.first }
+        }
+
+        private fun body(c: Chapter): String = c.segments.joinToString("\n") { it.text }
+
+        private fun occurrences(text: String, q: String): Int {
+            val t = text.lowercase()
+            var n = 0
+            var at = t.indexOf(q)
+            while (at >= 0) {
+                n++
+                at = t.indexOf(q, at + q.length)
+            }
+            return n
+        }
     }
 }

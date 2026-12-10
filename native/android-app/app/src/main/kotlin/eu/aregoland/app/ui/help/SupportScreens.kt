@@ -3,6 +3,7 @@ package eu.aregoland.app.ui.help
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,10 +56,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.help.KeptReports
+import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.help.SupportTickets.Status
 import eu.aregoland.app.help.SupportTickets.Ticket
@@ -66,6 +70,7 @@ import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.tokens.AregolandShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -528,7 +533,15 @@ private class Attempt {
  * files and „Diagnose mitsenden" (6097g), „Vielleicht hilft das schon" (6097g).
  */
 @Composable
-internal fun NewRequestScreen(model: SupportTickets, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onSent: (String) -> Unit) {
+internal fun NewRequestScreen(
+    model: SupportTickets,
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+    onSent: (String) -> Unit,
+    /** The manual for „Vielleicht hilft das schon" (6097ap); null in the gallery. */
+    manual: Manual? = null,
+    onOpenChapter: (String) -> Unit = {},
+) {
     val c = Aregoland.colors
     val scope = rememberCoroutineScope()
     val locale = LocalConfiguration.current.locales[0].toLanguageTag()
@@ -539,6 +552,13 @@ internal fun NewRequestScreen(model: SupportTickets, onBack: () -> Unit, onMenu:
     val max = remember(model) { runCatching { model.textMax() }.getOrDefault(0) }
     val tooLong = remember(text) { runCatching { model.tooLong(text) }.getOrDefault(false) }
     val trimmed = text.trim()
+    var chapters by remember(manual) { mutableStateOf<List<Manual.Chapter>?>(null) }
+    if (manual != null) {
+        LaunchedEffect(manual) {
+            chapters = withContext(Dispatchers.Default) { runCatching { manual.chapters().map(manual::readable) }.getOrDefault(emptyList()) }
+        }
+    }
+    val hints = remember(chapters, text) { chapters?.let { Manual.suggestions(it, text) } ?: emptyList() }
 
     HelpPageFrame(label(R.string.help__newRequest), onBack, onMenu) {
         OutlinedTextField(
@@ -562,6 +582,9 @@ internal fun NewRequestScreen(model: SupportTickets, onBack: () -> Unit, onMenu:
             maxLines = 10,
             modifier = Modifier.fillMaxWidth(),
         )
+        Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+            if (hints.isNotEmpty()) ManualHints(hints, onOpenChapter)
+        }
         MenuCard {
             Text(label(R.string.help__newRequestAlwaysIncluded), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         }
@@ -597,6 +620,44 @@ internal fun NewRequestScreen(model: SupportTickets, onBack: () -> Unit, onMenu:
             Text(label(R.string.help__newRequestWriteFirst), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = c.textMuted, textAlign = TextAlign.Center)
         }
         failure?.let { reason -> refusalText(reason)?.let { RefusalLine(it) } }
+    }
+}
+
+/**
+ * „Vielleicht hilft das schon" (the web's hints, 3295m): a 0.1.12 notice in
+ * tone info, the chapters the request in the making speaks of
+ * ([Manual.suggestions]) as links that open them.
+ */
+@Composable
+private fun ManualHints(hints: List<Manual.Chapter>, onOpen: (String) -> Unit) {
+    val c = Aregoland.colors
+    Surface(
+        color = c.surface2,
+        contentColor = c.textMuted,
+        shape = RoundedCornerShape(AregolandShape.radiusLg),
+        border = BorderStroke(1.dp, c.line),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Glyph(R.drawable.ic_info, contentDescription = null, size = 16.dp)
+            Column {
+                Text(label(R.string.help__newRequestHints), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                for (h in hints) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onOpen(h.file) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Glyph(R.drawable.ic_book_open, contentDescription = null, tint = c.accent, size = 14.dp)
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            h.title,
+                            color = c.accent,
+                            style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

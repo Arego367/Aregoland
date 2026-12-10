@@ -59,8 +59,9 @@ import kotlinx.coroutines.withContext
  * longer gives (a level lowered while it is open) closes by itself.
  * At a chapter's end „Hast du gefunden, was du suchst?" (FoundFeedback,
  * 6097ao), the search word going along when the chapter was opened from a
- * search. The menu card's search joins with 6097ap; the jump into a chapter's section (help links, 0.1.34)
- * waits for the native help links.
+ * search. The Help card's search and the hints of „Neues Anliegen" open a
+ * chapter here straight ([startChapter], 6097ap); the jump into a chapter's
+ * section (help links, 0.1.34) waits for the native help links.
  */
 
 @Composable
@@ -71,9 +72,13 @@ internal fun ManualScreen(
     /** Sends „Hast du gefunden …?"; null where the app has no core (the gallery). */
     tickets: SupportTickets? = null,
     onNewRequest: (() -> Unit)? = null,
+    /** The chapter to open at once (from the Help card or the hints of „Neues Anliegen", 6097ap); back leads to the list. */
+    startChapter: String? = null,
+    /** The search word that chapter was found by — it fills the search and goes with „Hast du gefunden". */
+    startQuery: String? = null,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf(startQuery ?: "") }
+    var open by rememberSaveable { mutableStateOf(startChapter) }
     var chapters by remember(manual) { mutableStateOf<List<Manual.Chapter>?>(null) }
     LaunchedEffect(manual) {
         chapters = withContext(Dispatchers.Default) { runCatching { manual.chapters().map(manual::readable) }.getOrDefault(emptyList()) }
@@ -82,6 +87,11 @@ internal fun ManualScreen(
     val active = open?.let { f -> list?.firstOrNull { it.file == f } }
     // A chapter the level no longer gives closes by itself.
     LaunchedEffect(list, open) { if (open != null && list != null && active == null) open = null }
+    // A chapter asked for at once waits for the list instead of showing it first.
+    if (open != null && list == null) {
+        HelpPageFrame(label(R.string.help__usage), onBack, onMenu) {}
+        return
+    }
     if (active != null) {
         val back = { open = null }
         BackHandler(onBack = back)
@@ -115,7 +125,7 @@ internal fun ManualScreen(
 
 /** The search field (0.1.37 search form): the magnifier at the start, the clearing cross at the end. */
 @Composable
-private fun ManualSearchField(query: String, onQuery: (String) -> Unit) {
+internal fun ManualSearchField(query: String, onQuery: (String) -> Unit) {
     val c = Aregoland.colors
     val hint = label(R.string.help__bedienung__searchPlaceholder)
     OutlinedTextField(

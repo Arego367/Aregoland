@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,10 +45,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.help.KeptReports
@@ -147,6 +151,9 @@ fun HelpHost(
     // The thread opened by its own send shows the arrival sentence.
     var justSent by rememberSaveable { mutableStateOf(false) }
     var report by rememberSaveable { mutableStateOf<String?>(null) }
+    // A chapter opened from the Help card or the hints of „Neues Anliegen", with the search word it was found by.
+    var chapter by rememberSaveable { mutableStateOf<String?>(null) }
+    var chapterQuery by rememberSaveable { mutableStateOf<String?>(null) }
     val pageBack: () -> Unit = {
         if (enteredDirect) {
             onBack()
@@ -157,7 +164,17 @@ fun HelpHost(
     val open: (HelpPage) -> Unit = { next ->
         enteredDirect = false
         if (next == HelpPage.NEW_REQUEST) requestFrom = page
+        if (next == HelpPage.USAGE) {
+            chapter = null
+            chapterQuery = null
+        }
         page = next
+    }
+    val openChapter: (String, String?) -> Unit = { file, query ->
+        enteredDirect = false
+        chapter = file
+        chapterQuery = query
+        page = HelpPage.USAGE
     }
     val openThread: (String) -> Unit = { id ->
         justSent = false
@@ -181,7 +198,7 @@ fun HelpHost(
     }
 
     when (page) {
-        HelpPage.MENU -> HelpMenuScreen(onBack, menu, open, tickets, openThread, kept)
+        HelpPage.MENU -> HelpMenuScreen(onBack, menu, open, tickets, openThread, kept, manual, openChapter)
         HelpPage.MORE_GATE -> if (tickets != null && lock != null) {
             BackHandler(onBack = pageBack)
             MoreRequestsGate(lock, onOpen = { page = HelpPage.MORE }, onCancel = pageBack)
@@ -264,7 +281,7 @@ fun HelpHost(
                     thread = ticket
                     justSent = true
                     page = HelpPage.THREAD
-                })
+                }, manual = manual, onOpenChapter = { file -> openChapter(file, null) })
             } else {
                 ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), back, menu)
             }
@@ -284,7 +301,15 @@ fun HelpHost(
         HelpPage.USAGE -> {
             BackHandler(onBack = pageBack)
             if (manual != null) {
-                ManualScreen(manual, pageBack, menu, tickets, onNewRequest = { open(HelpPage.NEW_REQUEST) })
+                ManualScreen(
+                    manual,
+                    pageBack,
+                    menu,
+                    tickets,
+                    onNewRequest = { open(HelpPage.NEW_REQUEST) },
+                    startChapter = chapter,
+                    startQuery = chapterQuery,
+                )
             } else {
                 ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), pageBack, menu)
             }
@@ -305,10 +330,12 @@ fun HelpMenuScreen(
     tickets: SupportTickets? = null,
     openThread: (String) -> Unit = {},
     kept: KeptReports? = null,
+    manual: Manual? = null,
+    openChapter: (String, String?) -> Unit = { _, _ -> },
 ) {
     val c = Aregoland.colors
     HelpPageFrame(label(R.string.help__title), onBack, onMenu) {
-        HelpCard(onNewRequest = { open(HelpPage.NEW_REQUEST) })
+        HelpCard(manual, tickets, openChapter, onNewRequest = { open(HelpPage.NEW_REQUEST) })
         tickets?.let { MyRequestsGroup(it, openThread, onAll = { open(HelpPage.REQUESTS) }, onMore = { open(HelpPage.MORE_GATE) }, kept = kept) }
 
         MenuGroup(R.string.help__groupSelf) {
@@ -363,10 +390,33 @@ internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry
     }
 }
 
-/** „Wie können wir helfen?" — the line and „Neues Anliegen" (the manual search joins with 6097g). */
+/**
+ * „Wie können wir helfen?" (6097ap, the web's HelpCard): the line, the
+ * manual's search — from two characters the three best chapters (title first,
+ * [Manual.ranked]), a tap opens the chapter with the word, „Hast du gefunden"
+ * under the hits, „Nichts gefunden" without one — and „Neues Anliegen".
+ * Without a [manual] (the gallery) the search stays out.
+ */
 @Composable
-private fun HelpCard(onNewRequest: () -> Unit) {
+private fun HelpCard(
+    manual: Manual?,
+    tickets: SupportTickets?,
+    openChapter: (String, String?) -> Unit,
+    onNewRequest: () -> Unit,
+) {
     val c = Aregoland.colors
+    var query by rememberSaveable { mutableStateOf("") }
+    val searching = query.trim().length > 1
+    var chapters by remember(manual) { mutableStateOf<List<Manual.Chapter>?>(null) }
+    if (manual != null && searching) {
+        LaunchedEffect(manual) {
+            if (chapters == null) {
+                chapters = withContext(Dispatchers.Default) { runCatching { manual.chapters().map(manual::readable) }.getOrDefault(emptyList()) }
+            }
+        }
+    }
+    val list = chapters
+    val hits = remember(list, query) { if (list != null && searching) Manual.ranked(list, query).take(MENU_HITS) else emptyList() }
     MenuCard {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -381,7 +431,37 @@ private fun HelpCard(onNewRequest: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.textMuted,
             )
-            Button(onClick = onNewRequest, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            if (manual != null) {
+                ManualSearchField(query) { query = it }
+                Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+                    if (searching && hits.isNotEmpty()) {
+                        Column(Modifier.padding(top = 8.dp)) {
+                            for (h in hits) {
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .clickable(role = Role.Button) { openChapter(h.file, query.trim()) },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Glyph(R.drawable.ic_book_open, contentDescription = null, tint = c.accent, size = 16.dp)
+                                    Spacer(Modifier.size(8.dp))
+                                    Text(h.title, color = c.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                        // Did the hits help? Asked anew for every search word (FoundFeedback keys on it).
+                        if (tickets != null) FoundFeedback(tickets, null, query.trim(), onNewRequest)
+                    }
+                    if (searching && hits.isEmpty() && list != null) {
+                        Text(
+                            label(R.string.help__helpCardNothing),
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.textMuted,
+                        )
+                    }
+                }
+            }
+            Button(onClick = onNewRequest, Modifier.fillMaxWidth().padding(top = if (manual != null) 12.dp else 0.dp).heightIn(min = 48.dp)) {
                 Glyph(R.drawable.ic_plus, contentDescription = null, size = 18.dp)
                 Spacer(Modifier.size(8.dp))
                 Text(label(R.string.help__newRequest))
@@ -389,6 +469,9 @@ private fun HelpCard(onNewRequest: () -> Unit) {
         }
     }
 }
+
+/** The Help card shows this many hits (the web's MENU_HITS). */
+private const val MENU_HITS = 3
 
 /** A group: its heading above, its rows in one card (the settings screen's look). */
 @Composable
