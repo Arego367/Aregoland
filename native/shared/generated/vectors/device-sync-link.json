@@ -1,0 +1,6171 @@
+{
+  "about": "the own-device mesh's link rules (5985f, card 0 §0.134.8): device-sync-link.ts",
+  "attempts": [
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": null,
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "new",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connecting",
+      "plan": "{\"wait\":true}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "connected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "disconnected",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "failed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "closed",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "New",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": -5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 0
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 19999.5
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 20001
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}",
+      "tries": 0,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":true}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2,\"initiator\":true,\"relay\":false}",
+      "tries": 1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":true}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":3,\"initiator\":true,\"relay\":false}",
+      "tries": 2,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":true}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":4,\"initiator\":true,\"relay\":false}",
+      "tries": 3,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":true}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":2.5,\"initiator\":true,\"relay\":false}",
+      "tries": 1.5,
+      "waited": 1000000000000
+    },
+    {
+      "connected": false,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    },
+    {
+      "connected": true,
+      "cs": "",
+      "plan": "{\"wait\":false,\"attempts\":0,\"initiator\":true,\"relay\":false}",
+      "tries": -1,
+      "waited": 1000000000000
+    }
+  ],
+  "gap": [
+    {
+      "gap": "25",
+      "total": 0
+    },
+    {
+      "gap": "25",
+      "total": 1
+    },
+    {
+      "gap": "25",
+      "total": 2
+    },
+    {
+      "gap": "25",
+      "total": 63
+    },
+    {
+      "gap": "25",
+      "total": 64
+    },
+    {
+      "gap": "60",
+      "total": 64.5
+    },
+    {
+      "gap": "60",
+      "total": 65
+    },
+    {
+      "gap": "60",
+      "total": 4000
+    },
+    {
+      "gap": "25",
+      "total": -1
+    }
+  ],
+  "initiator": [
+    {
+      "own": "aaaaaaaaaaaaaaaaaaaaaaaa",
+      "peer": "bbbbbbbbbbbbbbbbbbbbbbbb",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}"
+    },
+    {
+      "own": "bbbbbbbbbbbbbbbbbbbbbbbb",
+      "peer": "aaaaaaaaaaaaaaaaaaaaaaaa",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":false,\"relay\":false}"
+    },
+    {
+      "own": "aaaaaaaaaaaaaaaaaaaaaaaa",
+      "peer": "aaaaaaaaaaaaaaaaaaaaaaaa",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":false,\"relay\":false}"
+    },
+    {
+      "own": "",
+      "peer": "aaaaaaaaaaaaaaaaaaaaaaaa",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}"
+    },
+    {
+      "own": "aaaa",
+      "peer": "aaaab",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}"
+    },
+    {
+      "own": "B",
+      "peer": "a",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}"
+    },
+    {
+      "own": "",
+      "peer": "😀",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":false,\"relay\":false}"
+    },
+    {
+      "own": "😀",
+      "peer": "",
+      "plan": "{\"wait\":false,\"attempts\":1,\"initiator\":true,\"relay\":false}"
+    }
+  ],
+  "retryMs": "10000",
+  "sources": [
+    "src/app/lib/device-sync-link.ts"
+  ],
+  "whole": [
+    {
+      "len": 0,
+      "whole": "true"
+    },
+    {
+      "len": 1,
+      "whole": "true"
+    },
+    {
+      "len": 47999,
+      "whole": "true"
+    },
+    {
+      "len": 48000,
+      "whole": "true"
+    },
+    {
+      "len": 48000.5,
+      "whole": "false"
+    },
+    {
+      "len": 48001,
+      "whole": "false"
+    },
+    {
+      "len": 10000000,
+      "whole": "false"
+    },
+    {
+      "len": -1,
+      "whole": "true"
+    }
+  ]
+}

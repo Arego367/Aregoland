@@ -44,6 +44,7 @@
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { holdIce } from "@/app/lib/core/ice-hold-core";
+import { meshAttempt, meshGap, meshRetryMs, meshWhole } from "@/app/lib/device-sync-link";
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from "@/app/lib/signaling-mux";
 
 // 740: Signaling-URL, Heartbeat, Backoff-Reconnect, Auftau-Staffelung und Jitter
@@ -51,36 +52,14 @@ import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from "@/app/
 // Geräte-Sync-Rooms). Diese Klasse steuert nur noch die WebRTC-/Mesh-Schicht pro
 // Peer und meldet ihre Paar-Rooms über den Mux an.
 
-// Direkter Verbindungsversuch: solange der Peer im Paar-Raum online ist und kein
-// Kanal steht, wird er regelmäßig (neu) versucht — so kommt die Leitung nach einem
-// transienten ICE-Verlust wieder hoch UND ein Notweg-Link upgradet zurück auf
-// direkt, sobald das Netz (NAT) sich bessert. Kein einmaliger Watchdog.
-const DIRECT_RETRY_INTERVAL_MS = 10_000;
-// Erst nach so vielen erfolglosen direkten Versuchen (≈ Versuche × Intervall) darf
-// der Live-Notweg (Server-Relay) zum SENDEN benutzt werden — vorher wartet die
-// Outbox. Verhindert, dass der Server vor einem echten P2P-Scheitern berührt wird.
-const RELAY_AFTER_ATTEMPTS = 2;
-// So lange darf ein Offer auf seine Antwort warten, bevor der Aufbau als hängend
-// gilt (1667 — die volle Begründung steht in `attemptDirect`). Zwei volle Takte:
-// die Gegenseite holt für ihre Antwort erst noch ICE-Server (bis zu 5 s Wartefrist,
-// `p2p-manager`), dazu zweimal den Weg über den Server. Wer hier kürzer misst,
-// verwirft gesunde Aufbauten und zahlt jedes Mal eine neue ICE-Sammlung.
-const HANDSHAKE_STALL_MS = 2 * DIRECT_RETRY_INTERVAL_MS;
-// Ein WebRTC-DataChannel hat ein Nachrichten-Größenlimit (SCTP, plattformabhängig
-// ~64–256 KB). Snapshots (Kalender/Wolke-Index/Chat-Backfill/Profil mit Avatar)
-// können größer werden — darum große Frames stückeln und beim Empfänger wieder
-// zusammensetzen (transparent für device-sync). Sicher unter dem kleinsten Limit.
+// 5985f: the link rules — the direct retry (10 s) and its stall (20 s, 1667),
+// the relay after 2 failed tries, who offers (the smaller id), which frame
+// goes whole (48,000 UTF-16 units; a DataChannel has a message limit) and the
+// relay's pause between pieces (2943) — are the core's (card 2, part `sync`,
+// over `transport::sync::mesh`), asked through `device-sync-link.ts`.
 // 3996k: the split into pieces `{__dsc, i, n, d}` and the reassembly with its
 // guards (1..4,000 pieces, whole numbers, another total refused, 32 unfinished
-// frames per link, 60 s without a piece) are the core's (card 2, part `sync`,
-// over `transport::sync::mesh`); the size decides here which frame goes whole.
-const CHUNK_SIZE = 48_000;
-// 2943: pause between two pieces of a split frame on the relay path (no
-// DataChannel buffer to wait on there).
-const RELAY_CHUNK_GAP_MS = 25;
-// 2943: a frame of more pieces than this (≈ 3 MB) is paced slower on the relay.
-const RELAY_LONG_FRAME_CHUNKS = 64;
-const RELAY_CHUNK_GAP_LONG_MS = 60;
+// frames per link, 60 s without a piece) are the core's too.
 
 /** 3996k: the core's account card, part `sync` (the pieces of a link). */
 function syncAsk<T>(question: Record<string, unknown>): T {
@@ -139,7 +118,7 @@ interface PeerLink {
    * danach an, und sie blieb als Waise stehen. Genau das war der Befund aus 1667.
    */
   gen?: number;
-  /** Beginn des laufenden Aufbaus (für {@link HANDSHAKE_STALL_MS}). */
+  /** Beginn des laufenden Aufbaus (für die Frist in `meshAttempt`). */
   handshakeAt?: number;
   /** Trickle-ICE-Puffer (vor setRemoteDescription eingetroffene Kandidaten). */
   pendingIce?: RTCIceCandidateInit[];
@@ -333,7 +312,7 @@ export class DeviceSyncMesh {
     const link = this.links.get(peerId);
     if (!link) return false;
     if (link.channel && link.channel.readyState === "open") await this.waitForChannelDrain(link);
-    else await new Promise<void>((resolve) => setTimeout(resolve, RELAY_CHUNK_GAP_MS));
+    else await new Promise<void>((resolve) => setTimeout(resolve, meshGap(1)));
     if (link.destroyed) return false;
     return this.sendOnLink(link, raw);
   }
@@ -364,7 +343,7 @@ export class DeviceSyncMesh {
 
   /** Einen (schon verschlüsselten) Frame senden — bei Überlänge gestückelt. */
   private sendOnLink(link: PeerLink, raw: string): boolean {
-    if (raw.length <= CHUNK_SIZE) return this.emitFrame(link, raw);
+    if (meshWhole(raw.length)) return this.emitFrame(link, raw);
     if (!this.hasDirectChannel(link.peerId) && !this.linkReachable(link)) return false;
     // Großer Frame (Snapshot): stückeln und mit Backpressure rausschieben, damit
     // der DataChannel-Sendepuffer nicht überläuft (fire-and-forget wie der Aufrufer).
@@ -390,11 +369,11 @@ export class DeviceSyncMesh {
       if (!this.emitFrame(link, pieces[i])) return;
       // 2943: the relay path has no send-buffer reading of its own (the shared
       // signaling line does not expose its socket's `bufferedAmount`) — pace
-      // the pieces instead of pushing up to MAX_CHUNKS × CHUNK_SIZE into the
+      // the pieces instead of pushing up to 4,000 × 48,000 units into the
       // socket at once. The gap grows with the frame: a big snapshot over the
       // relay must not starve the line's other rooms (calls, chats).
       if (i + 1 < total && !(link.channel && link.channel.readyState === "open")) {
-        const gap = total > RELAY_LONG_FRAME_CHUNKS ? RELAY_CHUNK_GAP_LONG_MS : RELAY_CHUNK_GAP_MS;
+        const gap = meshGap(total);
         await new Promise<void>((resolve) => setTimeout(resolve, gap));
       }
     }
@@ -441,11 +420,11 @@ export class DeviceSyncMesh {
   /**
    * Einen eingetroffenen Frame-String (von DataChannel oder Notweg) verarbeiten:
    * ist es ein Stück, zwischenpuffern und beim letzten Stück zusammensetzen; sonst
-   * direkt an device-sync durchreichen. Alle eingehenden Frames sind ≤ CHUNK_SIZE
+   * direkt an device-sync durchreichen. Alle eingehenden Frames sind ≤ 48,000 units
    * (+ kleiner Overhead), das Parsen zur Erkennung ist damit beschränkt.
    */
   private receiveFrame(link: PeerLink, data: string): void {
-    // 3996k: the core reads it (a piece only when short, see CHUNK_SIZE) and
+    // 3996k: the core reads it (a piece only when short, see `meshWhole`) and
     // holds the pieces per pair room; `null` = no piece, it goes up as it came.
     const got = syncAct<{ frame?: string } | null>({ op: "piece", room: link.roomId, data });
     if (got === null) this.cb.onFrame(data, link.peerId);
@@ -638,7 +617,7 @@ export class DeviceSyncMesh {
       // Leitungen und erzwingt unnötige Neuverhandlung). Erst `failed` ist endgültig
       // (Browser eskaliert `disconnected`→`failed` nach ICE-Timeout) → PC abreißen
       // und den nächsten Versuch im 10-s-Takt einplanen (kein Sofort-Retry → kein
-      // Sturm). attemptDirect schaltet nach RELAY_AFTER_ATTEMPTS auf den Notweg,
+      // Sturm). attemptDirect schaltet nach 2 Versuchen (`meshAttempt`) auf den Notweg,
       // versucht direkt aber WEITER → Upgrade zurück, sobald das Netz es zulässt.
       if (s === "failed") {
         this.teardownPeer(link);
@@ -736,10 +715,6 @@ export class DeviceSyncMesh {
    * Hängt NICHT von der Join-Reihenfolge ab → kein Glare (kein doppelter Offer),
    * und die Re-Negotiation nach einem transienten Verlust ist eindeutig zuständig.
    */
-  private amInitiator(link: PeerLink): boolean {
-    return (this.ownDeviceId ?? "") < link.peerId;
-  }
-
   /** Peer ist (wieder) im Paar-Raum anwesend → direkten Aufbau anstoßen. */
   private onPeerPresent(link: PeerLink): void {
     this.setPresent(link, true);
@@ -751,7 +726,7 @@ export class DeviceSyncMesh {
   /**
    * Einen direkten Verbindungsversuch starten und den nächsten einplanen. Der
    * Initiator baut die PC neu auf (frischer Offer = ICE-Neustart nach Verlust);
-   * der Responder wartet auf den Offer. Nach RELAY_AFTER_ATTEMPTS erfolglosen
+   * der Responder wartet auf den Offer. Nach 2 erfolglosen
    * Versuchen wird der Live-Notweg fürs Senden freigeschaltet — die direkten
    * Versuche laufen aber WEITER, sodass die Leitung zurück auf direkt upgradet,
    * sobald das Netz es zulässt.
@@ -776,14 +751,13 @@ export class DeviceSyncMesh {
     //    Zwei eigene Geräte glichen sich nie wieder ab, und nichts zeigte es an
     //    (**S6**, **P14**). Darum hier eine Frist — danach fällt der Versuch durch,
     //    und der Abbau in `startWebRTC` räumt die hängende PC weg.
-    const cs = link.pc?.connectionState;
-    const wartetZuLang = Date.now() - (link.handshakeAt ?? 0) >= HANDSHAKE_STALL_MS;
-    if (cs === "connecting" || (cs === "new" && !wartetZuLang)) { this.armRetry(link); return; }
-    link.attempts = (link.attempts ?? 0) + 1;
-    if (this.amInitiator(link)) void this.startWebRTC(link, true);
-    if (link.state !== "connected" && (link.attempts ?? 0) >= RELAY_AFTER_ATTEMPTS) {
-      this.markRelay(link);
-    }
+    // 5985f: the core decides (`meshAttempt`): wait, or count the try, offer
+    // when this side has the smaller id, and fall onto the relay after 2.
+    const plan = meshAttempt(link.pc?.connectionState ?? null, Date.now() - (link.handshakeAt ?? 0), link.attempts ?? 0, link.state === "connected", this.ownDeviceId ?? "", link.peerId);
+    if (plan.wait) { this.armRetry(link); return; }
+    link.attempts = plan.attempts;
+    if (plan.initiator) void this.startWebRTC(link, true);
+    if (plan.relay) this.markRelay(link);
     this.armRetry(link);
   }
 
@@ -794,7 +768,7 @@ export class DeviceSyncMesh {
       if (link.peerPresent && (!link.channel || link.channel.readyState !== "open")) {
         this.attemptDirect(link);
       }
-    }, DIRECT_RETRY_INTERVAL_MS);
+    }, meshRetryMs());
   }
 
   private markRelay(link: PeerLink): void {

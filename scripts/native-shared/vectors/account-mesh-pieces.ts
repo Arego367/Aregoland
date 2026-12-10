@@ -24,6 +24,7 @@ import { createHash } from 'node:crypto';
 import { cut, drive } from '../../../tests/harness/source-reader.mjs';
 import { installEnv } from './env';
 import { actCard, queryCard, CoreCard } from '../../../src/app/lib/core/app-core';
+import { meshGap, meshWhole } from '../../../src/app/lib/device-sync-link';
 
 const MESH = 'src/app/lib/device-sync-mesh.ts';
 const T0 = Date.UTC(2026, 9, 29, 22, 0, 0);
@@ -105,6 +106,8 @@ export async function build() {
       CHUNK_SIZE: 48_000, MAX_CHUNKS: 4_000, MAX_INFLIGHT_FRAMES: 32, CHUNK_STALE_MS: 60_000,
       RELAY_CHUNK_GAP_MS: 25, RELAY_LONG_FRAME_CHUNKS: 64, RELAY_CHUNK_GAP_LONG_MS: 60,
       logDiag: () => undefined, diagShortId: (x: string) => x,
+      // 5985f: which frame goes whole and the relay's pause are asked of the core.
+      meshWhole, meshGap,
       // 3996k: the adapter asks the core's account card (part `sync`).
       syncAct: (a: Record<string, unknown>) => actCard(CoreCard.Account, { sync: a }),
       syncAsk: (q: Record<string, unknown>) => queryCard(CoreCard.Account, { sync: q }),

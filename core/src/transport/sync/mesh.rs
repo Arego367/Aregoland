@@ -39,6 +39,46 @@ pub const RELAY_LONG_FRAME_CHUNKS: usize = 64;
 pub const RELAY_CHUNK_GAP_LONG_MS: u32 = 60;
 pub const CHUNK_STALE_MS: Millis = 60_000;
 
+/// 5985f, `meshAttempt` (`device-sync-link.ts`): one direct try, the web's
+/// peer-connection state (`cs`) and the time since its offer (`waited`) in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Attempt {
+    /// ICE is checking, or an offer waits for its answer shorter than the
+    /// stall (1667): no new try, only the next retry.
+    Wait,
+    /// The try counts (`attempts` after it); this side offers when it has
+    /// the smaller id; a link not connected falls onto the relay after
+    /// RELAY_AFTER_ATTEMPTS tries (the direct tries go on).
+    Go { attempts: f64, initiator: bool, relay: bool },
+}
+
+pub fn attempt(cs: Option<&str>, waited: f64, attempts: f64, connected: bool, own: &str, peer: &str) -> Attempt {
+    if cs == Some("connecting") || (cs == Some("new") && !(waited >= HANDSHAKE_STALL_MS as f64)) {
+        return Attempt::Wait;
+    }
+    let n = attempts + 1.0;
+    Attempt::Go { attempts: n, initiator: offers(own, peer), relay: !connected && n >= f64::from(RELAY_AFTER_ATTEMPTS) }
+}
+
+/// Who offers: the smaller device id, compared as JavaScript does (UTF-16 units).
+pub fn offers(own: &str, peer: &str) -> bool {
+    own.encode_utf16().lt(peer.encode_utf16())
+}
+
+/// 5985f, `meshWhole`: a frame of `len` UTF-16 units goes whole.
+pub fn whole(len: f64) -> bool {
+    len <= CHUNK_SIZE as f64
+}
+
+/// 5985f, `meshGap`: the relay's pause between two pieces of a frame of `total`.
+pub fn gap(total: f64) -> u32 {
+    if total > RELAY_LONG_FRAME_CHUNKS as f64 {
+        RELAY_CHUNK_GAP_LONG_MS
+    } else {
+        RELAY_CHUNK_GAP_MS
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkState {
     Offline,
@@ -367,21 +407,23 @@ impl Mesh {
         if self.stopped || !self.links[i].present || self.links[i].direct_open {
             return;
         }
-        let waiting = match self.links[i].hs {
-            Handshake::Checking => true,
-            Handshake::Offered(at) => now - at < HANDSHAKE_STALL_MS,
-            Handshake::None => false,
+        let (cs, waited) = match self.links[i].hs {
+            Handshake::Checking => (Some("connecting"), 0.0),
+            Handshake::Offered(at) => (Some("new"), (now - at) as f64),
+            Handshake::None => (None, 0.0),
         };
-        if waiting {
-            self.arm_retry(i, now);
-            return;
-        }
-        self.links[i].attempts += 1;
-        if self.own < self.links[i].peer {
-            self.start_direct(i, true, None, now);
-        }
-        if self.links[i].state != LinkState::Connected && self.links[i].attempts >= RELAY_AFTER_ATTEMPTS {
-            self.mark_relay(i);
+        let l = &self.links[i];
+        match attempt(cs, waited, f64::from(l.attempts), l.state == LinkState::Connected, &self.own, &l.peer) {
+            Attempt::Wait => {}
+            Attempt::Go { attempts, initiator, relay } => {
+                self.links[i].attempts = attempts as u32;
+                if initiator {
+                    self.start_direct(i, true, None, now);
+                }
+                if relay {
+                    self.mark_relay(i);
+                }
+            }
         }
         self.arm_retry(i, now);
     }
@@ -556,7 +598,7 @@ impl Mesh {
 
     /// `sendOnLink`: whole, or in pieces when longer than CHUNK_SIZE.
     fn send_on_link(&mut self, i: usize, raw: &str) -> bool {
-        if utf16_len(raw) <= CHUNK_SIZE {
+        if whole(utf16_len(raw) as f64) {
             return self.emit(i, raw, 0);
         }
         if !self.links[i].direct_open && !Mesh::reachable(&self.links[i]) {
@@ -566,7 +608,7 @@ impl Mesh {
         let pieces = split(raw, &id).unwrap_or_default();
         let total = pieces.len();
         // The relay has no send buffer to wait on: the pieces are paced.
-        let gap = if total > RELAY_LONG_FRAME_CHUNKS { RELAY_CHUNK_GAP_LONG_MS } else { RELAY_CHUNK_GAP_MS };
+        let gap = gap(total as f64);
         for (k, piece) in pieces.iter().enumerate() {
             let after = if k > 0 && !self.links[i].direct_open { gap } else { 0 };
             // A piece that did not leave ends the transfer.

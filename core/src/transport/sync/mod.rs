@@ -17,7 +17,7 @@
 //! | module | TS |
 //! |---|---|
 //! | [`SyncEngine`] (this file) | `DeviceSyncManager` in `device-sync.ts` |
-//! | [`mesh`] | the frame level of `DeviceSyncMesh` (`device-sync-mesh.ts`) — no WebRTC |
+//! | [`mesh`] | the frame level of `DeviceSyncMesh` (`device-sync-mesh.ts`) — no WebRTC — and its link rules (`device-sync-link.ts`) |
 //! | [`outbox`] | `device-sync-outbox.ts` |
 //! | [`tombstones`] | `device-sync-tombstones.ts` |
 //! | [`clock`] | `device-sync-clock.ts` |

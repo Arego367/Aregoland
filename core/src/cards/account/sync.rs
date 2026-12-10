@@ -53,6 +53,11 @@
 //!   receipt's form (5985e, over `transport::sync::receive`): the rotation
 //!   handshake, the sealed receipt (S17), the clear one with the downgrade
 //!   guard, a repeat and its receipt, an envelope to open;
+//! * a sibling link's direct try and its frames (5985f, over
+//!   `transport::sync::mesh`, the rules the core's `Mesh` follows too): wait
+//!   while ICE checks or an offer is younger than 20 s, the smaller id
+//!   offers, the relay after 2 tries, a frame whole up to 48,000 units, the
+//!   relay's pause between pieces (25 ms, 60 ms past 64), the 10 s retry;
 //! * the proven decrypt failures `aregoland_device_sync_broken` (662p):
 //!   three in a row without a success, then the failure is stored; a stored
 //!   one only touches `lastAt` once a minute; a readable envelope heals it;
@@ -227,6 +232,16 @@ pub enum Query {
     FrameAdmit { raw: String, from: String, own: Option<String>, has_key: bool, inflight: Vec<String> },
     /// 5985e: the receipt's form for `ob`.
     ReceiptPlan { own: Option<String>, line: bool, ob: String, sealed: bool, has_key: bool },
+    /// 5985f (`transport::sync::mesh`): one direct try of a sibling's link —
+    /// the peer connection's state, the time since its offer, the tries so
+    /// far, whether the link is connected and the two device ids.
+    MeshAttempt { cs: Option<String>, waited: f64, attempts: f64, connected: bool, own: String, peer: String },
+    /// 5985f: does a frame of `len` UTF-16 units go whole?
+    MeshWhole { len: f64 },
+    /// 5985f: the relay's pause between two pieces of a frame of `total`.
+    MeshGap { total: f64 },
+    /// 5985f: the direct retry's period.
+    MeshRetryMs,
     /// 4928e, `buildFullState` / the full `exportChangesSince`: per pot (in
     /// the platform's order, `{pot, ids, home}`) which entries go — `keep` (positions),
     /// `changedAt` (`[[id, at]]` in their order), `origins` (one per kept
@@ -483,6 +498,17 @@ impl Query {
                 sealed: m.bool("sealed")?,
                 has_key: m.bool("hasKey")?,
             },
+            "meshAttempt" => Query::MeshAttempt {
+                cs: m.opt_string("cs")?,
+                waited: m.number("waited")?,
+                attempts: m.number("attempts")?,
+                connected: m.bool("connected")?,
+                own: m.string("own")?,
+                peer: m.string("peer")?,
+            },
+            "meshWhole" => Query::MeshWhole { len: m.number("len")? },
+            "meshGap" => Query::MeshGap { total: m.number("total")? },
+            "meshRetryMs" => Query::MeshRetryMs,
             "healDrop" => Query::HealDrop { text: m.string("text")?, peer: m.string("peer")?, now: m.number("now")? },
             other => return Err(format!("sync question: unknown variant `{other}`")),
         };
@@ -794,6 +820,13 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         )
         .to_value(),
         Query::ReceiptPlan { own, line, ob, sealed, has_key } => receive::receipt_plan(own.as_deref(), line, &ob, sealed, has_key),
+        Query::MeshAttempt { cs, waited, attempts, connected, own, peer } => match mesh::attempt(cs.as_deref(), waited, attempts, connected, &own, &peer) {
+            mesh::Attempt::Wait => json!({ "wait": true }),
+            mesh::Attempt::Go { attempts, initiator, relay } => json!({ "wait": false, "attempts": num_value(attempts), "initiator": initiator, "relay": relay }),
+        },
+        Query::MeshWhole { len } => json!(mesh::whole(len)),
+        Query::MeshGap { total } => json!(mesh::gap(total)),
+        Query::MeshRetryMs => json!(mesh::DIRECT_RETRY_INTERVAL_MS),
         Query::HealDrop { text, peer, now } => {
             let (text, save) = wake::heal_drop(&text, &peer, now);
             json!({ "healText": text, "save": save })
