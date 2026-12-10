@@ -31,9 +31,11 @@ import org.json.JSONTokener
  * A text is acknowledged only once it STANDS in the history (1844/2013); a
  * twin is acknowledged from the history. A stranger's message to a child
  * account goes nowhere on this device and is acknowledged all the same (P9);
- * its relay to the guardians is 4477cq. Every other envelope type waits
- * for its part (6147bk packets, 6147bm files and groups) and is only named in
- * the trail.
+ * its relay to the guardians is 4477cq. The typed frames go by the core's
+ * readers (6147bk): the packet table (no handler on native yet: receipt
+ * withheld), the 1:1 edit, delete and clear signals; the rest frames
+ * (6147bz), the have ask (6147ca), profile/roster/welcome (6147cb) and files
+ * and groups (6147bm) wait for their parts and are only named in the trail.
  */
 class LineInbox(
     private val core: AppCore,
@@ -87,9 +89,110 @@ class LineInbox(
                 outbox?.acked(room, ids)
                 status(room, ids, "delivered")
             }
-            else -> log(room, "frame `$appType` waits for its part (6147bk/6147bm)")
+            else -> typed(room, appType, text)
         }
     }
+
+    // ── the typed frames (6147bk) ──────────────────────────────────────────
+
+    /**
+     * `handleFrame`'s readers in the core's order (`rxBranch`): the packet
+     * table (`packetrx`), the rest frames (`restrx`), the chat and house
+     * signals (`signalrx`), then the envelope type itself.
+     */
+    private fun typed(room: String, t: String, text: String) {
+        val a = JSONObject().put("t", t).put("text", text).put("room", room)
+        // A reader that cannot read it says nothing about it (`other`).
+        val read = { part: String, q: String -> runCatching { app(part, JSONObject().put("q", q).put("a", a.toString())) as? JSONObject }.getOrNull() ?: JSONObject().put("v", "other") }
+        val packet = read("packetrx", "packet")
+        val rest = read("restrx", "frame")
+        val signal = read("signalrx", "signal")
+        val other = { o: JSONObject -> o.optString("v") == "other" }
+        val branch = app("idframe", JSONObject().put("q", "rxBranch").put("a", JSONObject()
+            .put("packet", !other(packet)).put("rest", !other(rest)).put("signal", !other(signal)).toString()))
+        when (branch) {
+            "packet" -> if (packet.optString("v") == "take") takePacket(room, packet)
+            "signal" -> takeSignal(room, text, signal)
+            "rest" -> log(room, "rest frame `$t` waits for its part (6147bz)")
+            else -> when (t) {
+                "pkt_ack" -> log(room, "packet receipt: no packets queued on native yet")
+                "delivery_have_request", "delivery_have" -> log(room, "`$t` waits for its part (6147ca)")
+                else -> log(room, "frame `$t` waits for its part (6147bm)")
+            }
+        }
+    }
+
+    /**
+     * `takePacket`: a packet of the table goes to the handler the core named;
+     * its receipt id once that handler filed it (1844). No table handler
+     * lives on native yet (calendar, tasks, house, moments): the receipt is
+     * withheld as „no handler" and the sender keeps it — another device of
+     * mine that has the handler files it.
+     */
+    private fun takePacket(room: String, p: JSONObject) {
+        val handler = p.optString("handler")
+        log(room, "packet for `$handler`: no handler on native yet, receipt withheld")
+        (p.opt("ob") as? String)?.let { ob -> idOf(ob)?.let { receipt(room, listOf(it), "not-yet", null, "door-ack") } }
+    }
+
+    /**
+     * `takeSignal`: a 1:1 correction, „delete for both" of a message or of the
+     * whole chat, and the gone slot packets, with the receipt of each
+     * (`chat-signals-receive.ts`); house welcomes, profile shares and device
+     * rosters wait for their part (6147cb).
+     */
+    private fun takeSignal(room: String, text: String, s: JSONObject) {
+        val ob = (s.opt("ob") as? String)?.let { idOf(it) }
+        val ack = { filed: String -> if (ob != null) receipt(room, listOf(ob), filed, null, "door-ack") }
+        when (s.optString("v")) {
+            "edit", "delete" -> {
+                if (!s.optBoolean("valid")) return ack("never")
+                val p = JSONObject(text)
+                val id = p.getString("msgId")
+                ack(if (s.optString("v") == "edit") edit(room, id, p.getString("text")) else delete(room, id))
+            }
+            "clear" -> {
+                act("history", JSONObject().put("op", "clear").put("room", room))
+                outbox?.forgetRoom(room)
+                log(room, "chat cleared by the peer")
+                ack("yes")
+            }
+            "slotGone" -> ack("never")
+            else -> log(room, "signal `${s.optString("v")}` waits for its part (6147cb)")
+        }
+    }
+
+    /** `applyIncomingEdit`: the newest text of a message the peer wrote. */
+    private fun edit(room: String, msgId: String, text: String): String {
+        val list = strings0(history(room))
+        val i = list.indexOfFirst { (it as? JSONObject)?.optString("id") == msgId }
+        if (i < 0) return "not-yet"
+        val m = list[i] as JSONObject
+        if (m.optString("sender") != "them") return "never"
+        // The same text again (a resend whose receipt was lost) is filed as it stands.
+        if (m.optString("text") == text && m.optBoolean("isEdited")) return "yes"
+        m.put("text", text).put("isEdited", true)
+        val saved = act("history", JSONObject().put("op", "save").put("room", room).put("messages", JSONArray(list).toString()).put("mirror", true)) as? JSONObject
+        val held = saved?.optString("held")?.let { runCatching { strings(JSONArray(it)) }.getOrNull() }.orEmpty()
+        return if (msgId in held) "yes" else "not-yet"
+    }
+
+    /** `applyIncomingDelete`: „delete for both" of one message the peer wrote. */
+    private fun delete(room: String, msgId: String): String {
+        val list = strings0(history(room))
+        val hit = list.firstOrNull { (it as? JSONObject)?.optString("id") == msgId } as? JSONObject ?: return "yes"
+        if (hit.optString("sender") != "them") return "never"
+        list.remove(hit)
+        if (list.isEmpty()) {
+            act("history", JSONObject().put("op", "clear").put("room", room))
+            return "yes"
+        }
+        val saved = act("history", JSONObject().put("op", "save").put("room", room).put("messages", JSONArray(list).toString()).put("mirror", true)) as? JSONObject
+        return if (saved?.optString("outcome") == "unsaved") "not-yet" else "yes"
+    }
+
+    /** A receipt id as the core hands it (JSON text). */
+    private fun idOf(ob: String): String? = parse(ob) as? String
 
     /** `handleFrame`'s last branch: what the core says an untagged frame is. */
     private fun untagged(room: String, me: String, text: String) {
@@ -101,7 +204,7 @@ class LineInbox(
                 val p = JSONObject(text)
                 file(room, me, p, p.optString("id").ifEmpty { null }, kind)
             }
-            else -> log(room, "chat frame `${kind.optString("v")}` waits for its part (6147bk/6147bm)")
+            else -> log(room, "chat frame `${kind.optString("v")}` waits for its part (6147bm)")
         }
     }
 
@@ -194,13 +297,13 @@ class LineInbox(
      * history holds as [vouched], `never`, `not-yet`): card 0 part `delivery`
      * `rvDue` says whether one is due, `rxack` `plan` what goes.
      */
-    private fun receipt(room: String, ids: List<String>, filed: String, vouched: String?) {
+    private fun receipt(room: String, ids: List<String>, filed: String, vouched: String?, via: String = "message-ack") {
         // The delivery part answers JSON text.
         val due = app("delivery", JSONObject().put("q", "rvDue").put("filed", filed)).let { if (it is String) parse(it) else it } == true
         val plan = rxack("plan", JSONObject().put("ids", JSONArray(ids)).put("vouched", vouched ?: JSONObject.NULL)
             .put("due", due).put("filed", filed)) as? JSONObject ?: return
         val issue = plan.opt("issue") as? String ?: return
-        issue(room, strings(JSONArray(issue)), "message-ack")
+        issue(room, strings(JSONArray(issue)), via)
     }
 
     private fun issue(room: String, ids: List<String>, via: String) {

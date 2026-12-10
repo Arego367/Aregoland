@@ -83,6 +83,24 @@ class LineOutbox(
             .onFailure { Log.w(TAG, "text not delivered: ${it::class.simpleName}") }
             .getOrNull()
 
+    /**
+     * `clearPendingMessages` for a chat cleared on both ends (6147bk): its
+     * waiting texts leave the queue and the contact line forgets them.
+     */
+    fun forgetRoom(room: String) = timer.execute {
+        runCatching {
+            val target = targetOf(room) ?: return@runCatching
+            val orders = queue(JSONObject().put("op", "qLoadOf").put("target", target).put("family", "text")) as? JSONArray ?: return@runCatching
+            val ids = JSONArray()
+            for (i in 0 until orders.length()) {
+                val o = orders.getJSONObject(i)
+                if (o.optString("kind") == KIND) ids.put(o.getString("receipt"))
+            }
+            if (ids.length() > 0) queue(JSONObject().put("op", "qRemove").put("target", target).put("receipts", ids))
+            for (i in 0 until ids.length()) delivery(JSONObject().put("op", "cForget").put("room", room).put("kind", "msg").put("key", ids.getString(i)))
+        }.onFailure { log(room, "clear not taken: ${it::class.simpleName}") }
+    }
+
     /** `onDeliveryAck` (the queue's half): what the receipt clears on [room]. */
     fun acked(room: String, ids: List<String>) = timer.execute {
         runCatching { cleared(room, ids) }.onFailure { log(room, "receipt not taken: ${it::class.simpleName}") }
