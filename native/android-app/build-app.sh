@@ -16,6 +16,8 @@
 #                 under ~/.gradle/wrapper/dists is taken, else Gradle 8.14.3 is
 #                 downloaded once into ~/.cache/aregoland-gradle, checked by SHA-256.
 #   ANDROID_HOME  default /opt/android-sdk; needs platforms/android-36, build-tools 35.0.0.
+#   AREGOLAND_WEBRTC_AAR  the self-built libwebrtc (6147); default the build
+#                 server's cache /mnt/HC_Volume_106260231/cache/libwebrtc-android/current.
 set -euo pipefail
 
 OUT=${1:?usage: native/android-app/build-app.sh <out-dir>}
@@ -104,6 +106,14 @@ export AREGOLAND_CORE_LICENCES="${PROJECT}/app/build/generated/aregoland/core-li
   | python3 "${PROJECT}/crate-licences.py" "${AREGOLAND_CORE_LICENCES}" \
   || fail "the core's crate list for the licences does not build"
 export AREGOLAND_COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || true)"
+
+# ── libwebrtc, self-built (6147, Aras Q1538, card 0.135) ─────────────────────
+# The AAR the button webrtc-build left in the build server's cache (`current`,
+# moved only after a complete, checked build); never committed.
+: "${AREGOLAND_WEBRTC_AAR:=/mnt/HC_Volume_106260231/cache/libwebrtc-android/current/libwebrtc.aar}"
+[[ -f "${AREGOLAND_WEBRTC_AAR}" ]] || fail "no libwebrtc.aar at ${AREGOLAND_WEBRTC_AAR} — press webrtc-build (kz-knopf) on the build server"
+export AREGOLAND_WEBRTC_AAR
+log "libwebrtc: $(sed -n 's/^commit: //p' "$(dirname "${AREGOLAND_WEBRTC_AAR}")/BUILD.txt" 2>/dev/null | cut -c1-12)"
 
 # ── Lint and the APK (the JVM tests and the gallery went with 6091) ─────────
 rc=0

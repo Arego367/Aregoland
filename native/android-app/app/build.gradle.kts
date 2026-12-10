@@ -35,6 +35,14 @@ val glyphRes = layout.buildDirectory.dir("generated/aregoland/glyphs")
 // (AREGOLAND_CORE_JNILIBS). It is not committed.
 val coreJniLibs: File = System.getenv("AREGOLAND_CORE_JNILIBS")?.let(::File)
     ?: layout.buildDirectory.dir("generated/aregoland/jniLibs").get().asFile
+// libwebrtc, built by ourselves from a pinned Google revision (6147, Aras
+// Q1538; recipe native/android-app/webrtc/build-libwebrtc.sh, card 0.135): the
+// AAR from the build server's cache, never committed. build-app.sh exports
+// AREGOLAND_WEBRTC_AAR (the cache's `current`); checkWebrtc fails without it.
+val webrtcAar: File = File(
+    System.getenv("AREGOLAND_WEBRTC_AAR")
+        ?: "/mnt/HC_Volume_106260231/cache/libwebrtc-android/current/libwebrtc.aar",
+)
 
 // versionCode: above every Tauri Android release, so this app installs as an
 // update over the Tauri app (same applicationId, Native-Umbau.md §4.2). Tauri
@@ -215,6 +223,18 @@ val checkCoreLibs by tasks.registering {
     }
 }
 
+val checkWebrtc by tasks.registering {
+    description = "Fails when the self-built libwebrtc AAR or its licence notice is missing"
+    doLast {
+        if (!webrtcAar.isFile) {
+            throw GradleException("no libwebrtc.aar at $webrtcAar — the button webrtc-build builds it on the build server (6147); AREGOLAND_WEBRTC_AAR names another")
+        }
+        if (!webrtcAar.resolveSibling("LICENSE.md").isFile) {
+            throw GradleException("no LICENSE.md beside $webrtcAar — the recipe writes it with the AAR")
+        }
+    }
+}
+
 // The third-party list for „Lizenzen" (6097an, card 2.3.11): Aregoland itself,
 // the core's crates (build-app.sh writes them from cargo metadata into
 // AREGOLAND_CORE_LICENCES, crate-licences.py) and every Android library the
@@ -320,6 +340,20 @@ val writeLicences by tasks.registering {
                 "files" to files,
             )
         }
+        // libwebrtc (6147): no Maven module, so no POM — its notice is the
+        // LICENSE.md build_aar.py writes beside the AAR (WebRTC and every
+        // third-party part linked in), its version the pinned commit of BUILD.txt.
+        val webrtcBuild = webrtcAar.resolveSibling("BUILD.txt").takeIf { it.isFile }?.readLines().orEmpty()
+        fun buildLine(key: String) = webrtcBuild.firstOrNull { it.startsWith("$key: ") }?.substringAfter(": ")?.trim().orEmpty()
+        val webrtcNotice = webrtcAar.resolveSibling("LICENSE.md").takeIf { it.isFile }?.readText()
+        if (webrtcNotice == null) problems += "android: libwebrtc has no LICENSE.md beside $webrtcAar"
+        val webrtc: Map<String, Any> = mapOf(
+            "name" to "org.webrtc:libwebrtc",
+            "version" to listOf(buildLine("branch"), buildLine("commit").take(12)).filter { it.isNotEmpty() }.joinToString(" @ "),
+            "license" to "BSD-3-Clause AND others (see text)",
+            "repository" to "https://webrtc.googlesource.com/src",
+            "files" to (webrtcNotice?.let { listOf(mapOf("file" to "LICENSE.md (build_aar.py)", "text" to keep(it))) } ?: emptyList()),
+        )
         if (problems.isNotEmpty()) throw GradleException("the third-party list is incomplete:\n  " + problems.joinToString("\n  "))
 
         val list = mapOf<String, Any>(
@@ -327,17 +361,17 @@ val writeLicences by tasks.registering {
             "commit" to System.getenv("AREGOLAND_COMMIT").orEmpty(),
             "own" to mapOf("name" to "Aregoland", "license" to "Apache-2.0", "text" to apache),
             "core" to core,
-            "android" to android,
+            "android" to android + webrtc,
             "texts" to texts,
         )
         val file = out.get().asFile
         file.parentFile.mkdirs()
         file.writeText(groovy.json.JsonOutput.toJson(list))
-        logger.lifecycle("licences.json: ${core.size} crates, ${android.size} Android libraries, ${texts.size} texts")
+        logger.lifecycle("licences.json: ${core.size} crates, ${android.size + 1} Android libraries, ${texts.size} texts")
     }
 }
 
-tasks.named("preBuild") { dependsOn(copyGlyphs, copyLogo, checkStrings, checkVersionAboveTauri, checkCoreLibs, writeLicences) }
+tasks.named("preBuild") { dependsOn(copyGlyphs, copyLogo, checkStrings, checkVersionAboveTauri, checkCoreLibs, checkWebrtc, writeLicences) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.05.01")
@@ -350,5 +384,8 @@ dependencies {
     // UniFFI's Kotlin calls go through JNA (Aras' yes 3642g, Q424; card 0.133):
     // the aar carries libjnidispatch for the phone ABIs.
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // libwebrtc, self-built (6147, see webrtcAar above): the data channel and,
+    // later, calls. Nothing of Google's prebuilt package (Q1538).
+    implementation(files(webrtcAar))
 
 }
