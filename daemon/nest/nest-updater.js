@@ -102,7 +102,8 @@ export function npmCiCommand(home, user = NEST_USER) {
 }
 
 /** Files of the new bundle that replace the updater's own copies. */
-export const SELF_FILES = ['nest-updater.js', 'nest-update.js', 'nest-relay.js', 'nest-console-lock.js'];
+// 6116i: nest-emergency.js — the console getty runs instead of login, from this folder.
+export const SELF_FILES = ['nest-updater.js', 'nest-update.js', 'nest-relay.js', 'nest-console-lock.js', 'nest-emergency.js'];
 /** Unit files of the new bundle that replace the installed ones. */
 export const UNIT_FILES = ['aregoland-nest-update.service', 'aregoland-nest-update.timer', 'aregoland-nest-update.path'];
 /** 5995o: the Nest's own unit — refreshed too (port 80 for the home page needs
@@ -580,6 +581,18 @@ async function lockConsoleReal({ libDir, appDir, dataDir }) {
   // 5995r: the lines above the login prompt (where the page is / who it belongs to).
   if (dataDir && m.showConsoleLines) {
     try { r.lines = m.showConsoleLines(m.realLineDeps(dataDir)); } catch { /* next run */ }
+  }
+  // 6116i: getty runs the emergency console instead of login (needs the lib folder's nest-emergency.js).
+  // An updater from before 1.85 did not know the file in SELF_FILES: it comes from the app folder here.
+  if (libDir && appDir) {
+    const src = join(appDir, 'nest', 'nest-emergency.js');
+    const dst = join(libDir, 'nest-emergency.js');
+    try {
+      if (existsSync(src) && (!existsSync(dst) || readFileSync(src, 'utf8') !== readFileSync(dst, 'utf8'))) copyFileSync(src, dst);
+    } catch { /* next run */ }
+  }
+  if (dataDir && libDir && m.layEmergencyConsole && existsSync(join(libDir, 'nest-emergency.js'))) {
+    try { r.emergency = m.layEmergencyConsole(m.realConsoleDeps(libDir, dataDir)); } catch { /* next run */ }
   }
   return r;
 }

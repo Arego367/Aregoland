@@ -22,8 +22,8 @@
 // Built-ins only (Node fs + child_process).
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 /** Laid by install-proxmox.sh: this machine is the Nest's alone. */
 export const LOCK_MARKER = '/etc/aregoland-nest-locked';
@@ -153,5 +153,77 @@ export function realLineDeps(dataDir) {
     // A getty already showing its prompt prints the new lines at once; an old
     // agetty without --reload shows them at the next prompt.
     reload: () => { try { execFileSync('agetty', ['--reload'], { stdio: 'ignore' }); } catch { /* next prompt */ } },
+  };
+}
+
+// ── 6116i: the emergency console in place of login ──────────────────────────
+// On a Nest-only machine getty runs the emergency console (nest-emergency.js)
+// instead of `login`: it asks for the one-time code a confirmed device made,
+// and a fitting code opens restart / network check / log — once, no shell.
+// The drop-in carries no --autologin, so lockConsole leaves it alone. The
+// wrapper is a small shell file (agetty's -l takes a path, no arguments).
+
+/** The program getty runs in place of login. */
+export const CONSOLE_WRAPPER = '/usr/local/sbin/aregoland-nest-console';
+/** The getty units that get the emergency console (each reads its tty from stdin, `-`). */
+export const CONSOLE_UNITS = ['container-getty@.service', 'console-getty.service', 'getty@.service'];
+export const CONSOLE_DROPIN_NAME = 'aregoland-nest-console.conf';
+
+/** The wrapper's text: node runs nest-emergency.js from the updater's lib folder with the Nest's data folder. */
+export function consoleWrapperText(libDir, dataDir) {
+  const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  return `#!/bin/sh\n# Aregoland Nest — emergency console (6116i), run by getty instead of login.\nexec /usr/bin/env node ${q(join(libDir, 'nest-emergency.js'))} ${q(dataDir)}\n`;
+}
+
+/** The getty drop-in: agetty without its login prompt (-n) runs the wrapper (-l). */
+export function consoleDropInText() {
+  return [
+    '# Aregoland Nest (6116i): the console asks for the emergency code, never for a login.',
+    '[Service]',
+    'ExecStart=',
+    `ExecStart=-/sbin/agetty --noclear -n -l ${CONSOLE_WRAPPER} --keep-baud - 115200,38400,9600 $TERM`,
+    '',
+  ].join('\n');
+}
+
+/**
+ * One pass, after lockConsole. `deps`: { virt(), marker(), read(path) → text|null,
+ * write(path, text, mode), reload(), libDir, dataDir }. Lays the wrapper and the
+ * drop-ins when they differ. Returns 'skipped' | 'same' | 'laid'.
+ */
+export function layEmergencyConsole(deps) {
+  if (!nestOnly({ virt: deps.virt(), marker: deps.marker() })) return 'skipped';
+  if (!deps.libDir || !deps.dataDir) return 'skipped';
+  const want = [[CONSOLE_WRAPPER, consoleWrapperText(deps.libDir, deps.dataDir), 0o755]];
+  for (const unit of CONSOLE_UNITS) want.push([`/etc/systemd/system/${unit}.d/${CONSOLE_DROPIN_NAME}`, consoleDropInText(), 0o644]);
+  let changed = false;
+  for (const [path, text, mode] of want) {
+    if (deps.read(path) === text) continue;
+    deps.write(path, text, mode);
+    changed = true;
+  }
+  if (!changed) return 'same';
+  deps.reload();
+  return 'laid';
+}
+
+/** The real machine (root). The running gettys restart, so the console asks at once. */
+export function realConsoleDeps(libDir, dataDir) {
+  const base = realLockDeps();
+  return {
+    virt: base.virt,
+    marker: base.marker,
+    libDir,
+    dataDir,
+    read: (p) => { try { return readFileSync(p, 'utf8'); } catch { return null; } },
+    write: (p, text, mode) => {
+      mkdirSync(dirname(p), { recursive: true });
+      writeFileSync(p, text, { mode });
+      chmodSync(p, mode);
+    },
+    reload: () => {
+      try { execFileSync('systemctl', ['daemon-reload'], { stdio: 'ignore' }); } catch { /* next run */ }
+      try { execFileSync('systemctl', ['try-restart', 'container-getty@*.service', 'console-getty.service', 'getty@*.service'], { stdio: 'ignore' }); } catch { /* next boot */ }
+    },
   };
 }

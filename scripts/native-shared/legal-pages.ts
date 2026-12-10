@@ -88,7 +88,7 @@ export const PRIVACY_PAGE: LegalPage = {
       id: 's4', icon: 'Smartphone', tone: 'icon-violet', titleKey: s('officialPrivacyS4Title'),
       blocks: ps(
         'officialPrivacyS4P1', 'officialPrivacyS4P1b', 'officialPrivacyS4P1c', 'officialPrivacyS4P1d', 'officialPrivacyS4P1e',
-        'officialPrivacyS4P1f', 'officialPrivacyS4P2', 'officialPrivacyS4P3', 'officialPrivacyS4P4', 'officialPrivacyS4P5', 'officialPrivacyS4P6',
+        'officialPrivacyS4P1f', 'officialPrivacyS4P2', 'officialPrivacyS4P3', 'officialPrivacyS4P4', 'officialPrivacyS4P4b', 'officialPrivacyS4P5', 'officialPrivacyS4P6',
       ),
     },
     { id: 's5', icon: 'Bell', tone: 'warning', titleKey: s('officialPrivacyS5Title'), blocks: ps('officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3') },

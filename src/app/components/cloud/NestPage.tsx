@@ -29,6 +29,9 @@
  *   6. Collapsible „Diagnose" (5355a, NestDiagCard.tsx): what the Nest writes
  *      down about itself (GET /nest/diag) and „Diagnose jetzt senden" — it
  *      leaves only on that tap, never with the daily send.
+ *   7. Collapsible „Wartung" (6116br, NestMaintenanceCard.tsx): „Neu starten"
+ *      and „Ausschalten" behind a confirm dialog; after a restart the Zustand
+ *      card says „Startet neu …" until the Nest answers again.
  *
  * Every state the old Nest card knew stays: no answer, refused by the browser
  * (4225a), answers but lets this device not in (Schlüssel übergeben, 2949al),
@@ -73,6 +76,7 @@ import ChoicePills from "../ChoicePills";
 import CollapsibleSection from "../CollapsibleSection";
 import NestGuestsCard from "./NestGuestsCard";
 import NestDiagCard from "./NestDiagCard";
+import NestMaintenanceCard from "./NestMaintenanceCard";
 import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
 import NumberField from "../NumberField";
@@ -133,6 +137,9 @@ export type NestDeviceState =
 
 /** How often the Nest page reads its numbers again while folder rounds announce (4239aj). */
 const NEST_LIVE_MS = 15_000;
+/** 6116br: how long „Startet neu …" stands at most, and how often the page reads the Nest meanwhile. */
+const RESTART_SHOWN_MS = 5 * 60_000;
+const RESTART_BEAT_MS = 5_000;
 /** 5902: how often the open Nest page reads its state again on its own. */
 const NEST_OPEN_BEAT_MS = 30_000;
 /** 5585d: how often (every 5 s) the page looks for the relay's outside check after „Ja" — 2 min. */
@@ -467,6 +474,20 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
     window.addEventListener(FOLDER_SYNC_CHANGED_EVENT, onChange);
     return () => { clearTimeout(timer); window.removeEventListener(FOLDER_SYNC_CHANGED_EVENT, onChange); };
   }, [refresh]);
+  // 6116br (10.94): after a confirmed „Neu starten" the Zustand card says
+  // „Startet neu …" until the Nest has been away and answers again (at most
+  // RESTART_SHOWN_MS); meanwhile the page reads it every RESTART_BEAT_MS.
+  const [restarting, setRestarting] = useState<{ since: number; away: boolean } | null>(null);
+  useEffect(() => {
+    if (!restarting) return;
+    if (state.kind !== "ok" && state.kind !== "loading" && !restarting.away) { setRestarting({ ...restarting, away: true }); return; }
+    if (state.kind === "ok" && restarting.away) { setRestarting(null); return; }
+    const left = restarting.since + RESTART_SHOWN_MS - Date.now();
+    if (left <= 0) { setRestarting(null); return; }
+    const id = window.setInterval(refresh, RESTART_BEAT_MS);
+    const end = window.setTimeout(() => setRestarting(null), left);
+    return () => { window.clearInterval(id); window.clearTimeout(end); };
+  }, [restarting, state.kind, refresh]);
   // 5902: the open page reads the Nest again on its own — a self-update by the
   // root timer, the relay's outside check or a version switch otherwise stood
   // still until the page was left (3764ah). Coming back into view reads at once.
@@ -753,7 +774,12 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
             )}
 
             <LiveRegion tone="polite">
-              {state.kind === "loading" ? (
+              {restarting ? (
+                <div className="flex items-center gap-2 text-sm text-fg-muted py-1" data-nest-restarting="">
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                  {t("cloud.nestPage.maintRestarting")}
+                </div>
+              ) : state.kind === "loading" ? (
                 <div className="flex items-center gap-2 text-sm text-fg-muted py-1">
                   <Loader2 size={16} className="animate-spin" aria-hidden="true" />
                   {t("settings.nestSettingsChecking")}
@@ -1136,6 +1162,16 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
           {settings && !endpoint.guest && <NestGuestsCard nestUrl={endpoint.url} formatStorage={formatStorage} />}
           {/* ── 6. Diagnose (5355a, card 10 10.85) — the owner's own Nest only, at the very bottom ── */}
           {settings && !endpoint.guest && <NestDiagCard nestUrl={endpoint.url} route={route} formatStorage={formatStorage} />}
+          {/* ── 7. Wartung (6116br, card 10 10.94) — the owner's own Nest only, after Diagnose ── */}
+          {settings && !endpoint.guest && (
+            <NestMaintenanceCard
+              nestUrl={endpoint.url}
+              onPower={(action) => {
+                if (action === "restart") setRestarting({ since: Date.now(), away: false });
+                else refresh();
+              }}
+            />
+          )}
           {!settings && state.kind !== "loading" && (
             <p className="text-xs text-fg-muted px-1 flex items-center gap-2">
               <HardDrive size={14} aria-hidden="true" />{endpoint.url}

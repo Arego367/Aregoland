@@ -192,7 +192,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5713: a further person device is vouched for — own recovery key at the server, in the vault, an unvouched link refused (2.7.22).
     row("connection.person-voucher", "connection", &[], &["2.7.22"], &["key", "vault", "refused"], None),
     // 5124: the Nest sign-in on the wire against stand-ins — never the token, sealed and remembered.
-    row("connection.nest-sign-in", "connection", &[], &["10.34", "10.63", "10.90", "10.93"], &["sign", "seal", "kept", "sign2", "verified", "sealed2"], None),
+    row("connection.nest-sign-in", "connection", &[], &["10.34", "10.63", "10.90", "10.93", "10.94", "10.95"], &["sign", "seal", "kept", "sign2", "power", "emergency", "verified", "sealed2", "plain2", "held3"], None),
     row("calls.notif-permission", "calls", &[], &["2.4.9"], &["state", "notice", "allowed"], None),
     // 4943m (card 2 2.4.12, 2.4.31): sound, trigger switches and trigger texts as the gate reads them; read only.
     row("connection.notif-switches", "connection", &[], &["2.4.12", "2.4.31"], &["sound", "switches", "texts"], None),

@@ -454,7 +454,7 @@ export async function nestProvesHeld(url: string, mat: NestPieceMaterial, hash: 
  * (a guest place's: the place's) identity key (`signHeldV3`, daemon
  * nest-byte-crypto.js).
  */
-async function heldV3Matches(nest: Seal2Key, addr: string, ctHash: string, nonce: string, proof: string): Promise<boolean> {
+export async function heldV3Matches(nest: Seal2Key, addr: string, ctHash: string, nonce: string, proof: string): Promise<boolean> {
   try {
     const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: nest.x, y: nest.y, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
     const sig = Uint8Array.from(atob(proof.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (proof.length % 4)) % 4)), (c) => c.charCodeAt(0));

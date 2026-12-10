@@ -2867,6 +2867,14 @@
       "declaredIn": "src/app/lib/nest/nest-invite.ts"
     },
     {
+      "name": "aregoland_nest_mail_held",
+      "family": false,
+      "reach": {
+        "stays": "transport"
+      },
+      "declaredIn": "src/app/lib/nest/nest-mail-send.ts"
+    },
+    {
       "name": "aregoland_nest_placements",
       "family": false,
       "reach": {
@@ -2890,6 +2898,14 @@
         "stays": "secret"
       },
       "declaredIn": "src/app/lib/nest/nest-rest-secret.ts"
+    },
+    {
+      "name": "aregoland_nest_seal2",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/nest/nest-seal2.ts"
     },
     {
       "name": "aregoland_nest_sealed_origins",

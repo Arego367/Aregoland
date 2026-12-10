@@ -114,6 +114,10 @@ export default function PrivacyPolicy() {
           <p className="text-sm text-fg-muted leading-relaxed mb-2">
             {t("spaces.officialPrivacyS4P4")}
           </p>
+          {/* 6116i: the Nest's console is shut; the one-time emergency code. */}
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">
+            {t("spaces.officialPrivacyS4P4b")}
+          </p>
           <p className="text-sm text-fg-muted leading-relaxed mb-2">
             {t("spaces.officialPrivacyS4P5")}
           </p>

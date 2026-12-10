@@ -325,7 +325,7 @@ systemctl daemon-reload
 # das Nest nur liest.
 mkdir -p "$UPDATE_LIBDIR" "$UPDATE_STATUS_DIR" "$DATADIR/update"
 chmod 755 "$UPDATE_LIBDIR" "$UPDATE_STATUS_DIR"
-cp "$APPDIR/nest/nest-updater.js" "$APPDIR/nest/nest-update.js" "$APPDIR/nest/nest-relay.js" "$APPDIR/nest/nest-console-lock.js" "$UPDATE_LIBDIR/"
+cp "$APPDIR/nest/nest-updater.js" "$APPDIR/nest/nest-update.js" "$APPDIR/nest/nest-relay.js" "$APPDIR/nest/nest-console-lock.js" "$APPDIR/nest/nest-emergency.js" "$UPDATE_LIBDIR/"
 # Der Updater ist ein ES-Modul: ohne package.json mit "type":"module" läse Node
 # seine import-Zeilen nicht.
 printf '{"type":"module"}\n' > "$UPDATE_LIBDIR/package.json"

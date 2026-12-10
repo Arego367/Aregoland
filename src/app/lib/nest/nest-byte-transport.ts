@@ -2081,6 +2081,56 @@ export class NestByteTransport {
     }
   }
 
+  /**
+   * 6116br (card 10 10.94): restart or shut down the owner's own Nest
+   * (`POST /nest/power/restart|shutdown`, Nest 1.83). The Nest only writes
+   * the request; its root updater carries it out a few seconds later.
+   * `"no_updater"` (409): no updater on that machine; `"old"` (404): a Nest
+   * from before 1.83.
+   */
+  async requestNestPower(url: string, action: "restart" | "shutdown"): Promise<"ok" | "no_updater" | "old" | "unreachable"> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return "unreachable";
+    try {
+      const res = await nestFetch(url.replace(/\/+$/, "") + `/nest/power/${action}`, {
+        method: "POST",
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken, { force: true });
+      if (res.status === 409) return "no_updater";
+      if (res.status === 404) return "old";
+      return res.ok ? "ok" : "unreachable";
+    } catch {
+      return "unreachable";
+    }
+  }
+
+  /**
+   * 6116i (card 10 10.95): hands the hash of a fresh emergency code to the
+   * owner's own Nest (`POST /nest/emergency-code`, Nest 1.85) — the code stays
+   * here. `{ until }` (ISO, the Nest's clock): the code holds until then, once.
+   */
+  async requestNestEmergencyCode(
+    url: string, body: { salt: string; hash: string; iterations: number },
+  ): Promise<{ until: string } | "no_updater" | "old" | "unreachable"> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return "unreachable";
+    try {
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/emergency-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: new TextEncoder().encode(JSON.stringify(body)) as BodyInit,
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken, { force: true, piece: { key: mat.key } });
+      if (res.status === 409) return "no_updater";
+      if (res.status === 404) return "old";
+      if (!res.ok) return "unreachable";
+      const r = await res.json().catch(() => null) as { until?: unknown } | null;
+      return typeof r?.until === "string" ? { until: r.until } : "unreachable";
+    } catch {
+      return "unreachable";
+    }
+  }
+
   // ── Konto-Rettung hinterlegen (867) ─────────────────────────────────────────
   // Der Tresor ist SCHON verschlossen, wenn er hier ankommt (mit dem aus dem
   // EUDI-Nachweis abgeleiteten Schlüssel, `auth/eudi-recovery.ts`). Diese Methode

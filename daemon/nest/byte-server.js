@@ -149,6 +149,7 @@ import { createServer } from 'http';
 import { createHash, createHmac } from 'crypto';
 import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
+import { emergencyRecord, writeEmergencyRecord } from './nest-emergency.js';
 import { deriveNestByteMaterial, tokenMatches, signatureMatches, signatureV2Matches, nestVerifierFromToken, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope, isSealV2, openEnvelopeV2, signHeldV3 } from './nest-byte-crypto.js';
 import { runHandler } from './nest-line-http.js';
 import { contactLineKey, lineBoot, lineKeysFor, dropLineRefs, lineRegistered, lineVaultState, unlockLineVault, LINE_REFS_PER_CALL } from './nest-contact-line.js';
@@ -1381,6 +1382,32 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         writePowerRequest(cfg.dataDir, action);
         log(`[nest-byte] ${action === 'restart' ? 'Neu starten' : 'Ausschalten'} aus der App.`);
         sendJson(res, 202, { ok: true, action });
+        return;
+      }
+
+      // ── 6116i: the emergency code (the owner's door) ───────────────────────
+      //   POST /nest/emergency-code { salt, hash, iterations } → 200 { ok, until }
+      // The app makes the code and sends only its salted PBKDF2 hash; the Nest
+      // keeps it one hour (update/emergency.json, nest-emergency.js), a new one
+      // replaces the old. The console getty runs (root) takes it once.
+      // 409 no_updater: without the root updater there is no such console.
+      if (req.url === '/nest/emergency-code') {
+        if (!authed) { deny(); return; }
+        if (!owner) { sendJson(res, 403, { ok: false, error: 'owner_only' }); return; }
+        if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+        if (!cfg.dataDir || !cfg.updateStatusDir || !readStatusFile(cfg.updateStatusDir)) {
+          sendJson(res, 409, { ok: false, error: 'no_updater' });
+          return;
+        }
+        let record = null;
+        try {
+          const plain = bodyIn(req, await readBody(req, SETTINGS_MAX_BYTES));
+          record = plain ? emergencyRecord(JSON.parse(plain.toString('utf8'))) : null;
+        } catch { record = null; }
+        if (!record) { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
+        writeEmergencyRecord(cfg.dataDir, record);
+        log('[nest-byte] Notfall-Code aus der App (gilt eine Stunde, einmal).');
+        sendJson(res, 200, { ok: true, until: record.until });
         return;
       }
 

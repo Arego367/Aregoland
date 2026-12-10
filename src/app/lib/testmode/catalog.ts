@@ -240,6 +240,8 @@ import { endedOrderKeepMs } from '@/app/lib/ended-orders';
 import { deliveryAsk } from '@/app/lib/core/delivery-core';
 import { nestCarrySignedData } from '@/app/lib/nest/nest-carry-receive';
 import { getOwnNestCard, sameDeviceId } from '@/app/lib/nest/nest-card';
+import { heldV3Matches } from '@/app/lib/nest/nest-piece-client';
+import { emergencyHashBody, newEmergencyCode } from '@/app/lib/nest/nest-emergency-code';
 import { nestMailAnswerKind, nestMailAnswerSignedData, nestMailAskFrame, nestMailSignedData } from '@/app/lib/nest/nest-mail-send';
 import { getNestMailProbeLine, NEST_MAIL_PROBE_TAG } from '@/app/lib/nest/nest-mail-sink';
 import { takeNestMailOnWake } from '@/app/lib/nest/nest-sync-bridge';
@@ -6746,6 +6748,17 @@ const folderSyncRound = scenarioOf({
  * health a key that its device id certifies and this account lists as its
  * Nest; a request sealed to it as envelope v2 (only the v2 line inside)
  * answers 200 under the answer key, one sealed to a stranger's key gets 401.
+ * `plain2` (6116ba, 10.93): the own Nest (1.81 or newer) says `plain: 1`; its
+ * object list asked inside v2 with head `plain: 1` comes as plain JSON, asked
+ * without it under the account's byte key (which opens it).
+ * `power` (6116br, 10.94): „Neu starten" asks the stand-in's power door once,
+ * signed, as POST and is taken (202); „Ausschalten" there finds no updater (409).
+ * `emergency` (6116i, 10.95): a fresh emergency code reaches the stand-in's
+ * door only as a salted PBKDF2 hash (≥ 100 000 rounds) that fits the code;
+ * the code itself is nowhere in what went out.
+ * `held3` (6116bg, 10.93): the own Nest (1.82 or newer) proves holding its
+ * smallest sealed object with v3 — the proof verifies against its seal2 key
+ * over the hash of the sealed bytes, not over a changed hash.
  */
 const nestSignIn = scenarioOf({
   id: 'connection.nest-sign-in',
@@ -6772,6 +6785,11 @@ const nestSignIn = scenarioOf({
       if (url.endsWith('/nest/health')) return new Response(origin === sealNest ? sealHealth : '{"ok":true}', { status: 200 });
       // 401 without a known error: no clock repeat, no hand-over — the answer is enough.
       if (url.endsWith('/nest/sealed')) return new Response('{}', { status: 401 });
+      // 6116br: the power door — a restart is taken, a shutdown finds no updater.
+      if (url.endsWith('/nest/power/restart')) return new Response('{"ok":true,"action":"restart"}', { status: 202 });
+      if (url.endsWith('/nest/power/shutdown')) return new Response('{"ok":false,"error":"no_updater"}', { status: 409 });
+      // 6116i: the emergency-code door keeps the hash an hour.
+      if (url.endsWith('/nest/emergency-code')) return new Response(JSON.stringify({ ok: true, until: new Date(Date.now() + 3_600_000).toISOString() }), { status: 200 });
       return new Response('{}', { status: 200 });
     };
     const leaks = (list: Seen[]) => list.filter((c) => c.auth.includes(token) || c.auth.startsWith('Bearer') || c.url.includes(token) || c.body.includes(token));
@@ -6830,6 +6848,43 @@ const nestSignIn = scenarioOf({
         const b = await sigOf('/nest/places');
         if (b.split('s=')[1] === m[2]) throw new Error('ein anderer Weg trägt dieselbe v2-Unterschrift');
       });
+      // 6116br (10.94): „Neu starten" / „Ausschalten" ask the Nest's power door,
+      // signed, as POST — here a stand-in, nothing reboots. Needs the account's Nest material.
+      if (getAccountSecret() && getEudiHash()) {
+        await ctx.step('power', async () => {
+          seen.length = 0;
+          const restart = await getNestByteTransport().requestNestPower(plainNest, 'restart');
+          if (restart !== 'ok') throw new Error(`Neu starten kam nicht an (${restart})`);
+          const asked = seen.filter((c) => c.url.endsWith('/nest/power/restart'));
+          if (asked.length !== 1 || asked[0].method !== 'POST') throw new Error(`die Tür wurde nicht genau einmal per POST gefragt (${JSON.stringify(seen.map((c) => `${c.method} ${c.url}`))})`);
+          if (!asked[0].auth.startsWith('Nest-Sig ') && !asked[0].sig2) throw new Error('die Anfrage war nicht unterschrieben');
+          if (seen.some((c) => c.auth.startsWith('Bearer'))) throw new Error('ein Bearer ging hinaus');
+          const shutdown = await getNestByteTransport().requestNestPower(plainNest, 'shutdown');
+          if (shutdown !== 'no_updater') throw new Error(`Ausschalten ohne Updater hieß nicht no_updater (${shutdown})`);
+        });
+        // 6116i (10.95): the emergency code — only its salted hash goes to the Nest, never the code.
+        await ctx.step('emergency', async () => {
+          seen.length = 0;
+          const code = newEmergencyCode();
+          if (!/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{8}$/.test(code)) throw new Error(`der Code hat nicht die Form (${code})`);
+          const r = await getNestByteTransport().requestNestEmergencyCode(plainNest, await emergencyHashBody(code));
+          if (typeof r !== 'object') throw new Error(`der Code kam nicht an (${r})`);
+          const asked = seen.filter((c) => c.url.endsWith('/nest/emergency-code'));
+          if (asked.length !== 1 || asked[0].method !== 'POST') throw new Error('die Tür wurde nicht genau einmal per POST gefragt');
+          if (seen.some((c) => c.url.includes(code) || c.body.includes(code))) throw new Error('der Code selbst ging hinaus');
+          const m = await deriveNestByteMaterial(getEudiHash()!, getAccountSecret()!);
+          const opened = asked[0].raw ? await openPiece(m.key, asked[0].raw) : null;
+          const body = (() => { try { return opened ? JSON.parse(new TextDecoder().decode(opened)) as { salt?: string; hash?: string; iterations?: number } : null; } catch { return null; } })();
+          if (!body?.salt || !body.hash || !body.iterations) throw new Error('im Umschlag stand kein Hash mit Salz');
+          if (body.iterations < 100_000) throw new Error(`zu wenige Runden (${body.iterations})`);
+          if (JSON.stringify(body).includes(code)) throw new Error('der Code stand im Umschlag');
+          const salt = Uint8Array.from(atob(body.salt.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (body.salt.length % 4)) % 4)), (ch) => ch.charCodeAt(0));
+          const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(code) as BufferSource, 'PBKDF2', false, ['deriveBits']);
+          const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt as BufferSource, iterations: body.iterations }, key, 256);
+          const want = Array.from(new Uint8Array(bits), (x) => x.toString(16).padStart(2, '0')).join('');
+          if (want !== body.hash) throw new Error('der Hash passt nicht zum Code');
+        });
+      }
     } finally {
       if (globalThis.fetch === standIn) globalThis.fetch = realFetch;
     }
@@ -6890,6 +6945,58 @@ const nestSignIn = scenarioOf({
       const stranger = await crypto.subtle.exportKey('jwk', (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])).publicKey);
       const bad = await send({ deviceId: nest2.deviceId, x: String(stranger.x), y: String(stranger.y) });
       if (bad.res.status !== 401) throw new Error(`ein Umschlag an einen fremden Schlüssel kam durch (${bad.res.status})`);
+    });
+    // 6116ak/ba (10.93): bodies plain inside v2 (Nest 1.81 or newer).
+    if (!atLeast(baseHealth?.version, 81)) return;
+    await ctx.step('plain2', async () => {
+      const nest2 = await noteSeal2(new URL(base).origin, baseHealth);
+      if (!nest2) throw new Error('das Nest nennt keinen passenden Schlüssel');
+      if (nest2.plain !== 1) throw new Error('das Nest sagt in seinem Zustand nicht plain: 1');
+      const ask = async (plain: boolean): Promise<Uint8Array> => {
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, '0')).join('');
+        const sig2 = await nestSignature2(mat.authToken, 'GET', `${base}/nest/objects`);
+        const head = { v: 2, ...(plain ? { plain: 1 } : {}), id, method: 'GET', path: '/nest/objects', headers: { 'x-nest-sig2': sig2 } };
+        const v2 = await sealV2(nest2, head, new Uint8Array(0));
+        const res = await fetch(`${base}/nest/sealed`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: v2.sealed as BlobPart as BodyInit, signal: AbortSignal.timeout(15_000) });
+        if (res.status !== 200) throw new Error(`das Nest öffnete den Umschlag v2 nicht (${res.status})`);
+        const opened = await openV2Answer(v2.answerKey, new Uint8Array(await res.arrayBuffer()));
+        if (!opened || Number(opened.head.status) !== 200) throw new Error(`die Liste kam nicht (${String(opened?.head.status ?? 'öffnet nicht')})`);
+        return opened.body;
+      };
+      const listOf = (bytes: Uint8Array | null): unknown => {
+        try { return bytes ? (JSON.parse(new TextDecoder().decode(bytes)) as { objects?: unknown }).objects : undefined; } catch { return undefined; }
+      };
+      if (!Array.isArray(listOf(await ask(true)))) throw new Error('mit plain: 1 kam die Liste nicht offen im Umschlag');
+      const sealed = await ask(false);
+      if (Array.isArray(listOf(sealed))) throw new Error('ohne plain: 1 kam die Liste ohne die Hülle des Byte-Schlüssels');
+      if (!Array.isArray(listOf(await openPiece(mat.key, sealed)))) throw new Error('ohne plain: 1 öffnet die Hülle des Byte-Schlüssels nicht');
+    });
+    // 6116al/bg (10.93): held proof v3, signed with the Nest's own key (Nest 1.82 or newer).
+    if (!atLeast(baseHealth?.version, 82)) return;
+    await ctx.step('held3', async () => {
+      const nest2 = await noteSeal2(new URL(base).origin, baseHealth);
+      if (!nest2) throw new Error('das Nest nennt keinen passenden Schlüssel');
+      const listRes = await nestFetch(`${base}/nest/objects`, { signal: AbortSignal.timeout(15_000) }, mat.authToken, { piece: { key: mat.key, answer: true } });
+      const objects = listRes.ok ? ((await listRes.json().catch(() => null)) as { objects?: Array<{ addr?: string; sizeBytes?: number; legacy?: number }> } | null)?.objects ?? [] : [];
+      const small = objects.filter((o) => !o.legacy && typeof o.addr === 'string' && /^[0-9a-f]{64}$/.test(o.addr) && Number(o.sizeBytes) > 0 && Number(o.sizeBytes) <= 2_000_000)
+        .sort((a, b) => Number(a.sizeBytes) - Number(b.sizeBytes))[0];
+      const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
+      if (!small) {
+        // No sealed object on this Nest: an unknown address answers „not held“, with no proof.
+        const res = await nestFetch(`${base}/nest/held/${'0'.repeat(64)}?n=${nonce}&v=3`, { signal: AbortSignal.timeout(15_000) }, mat.authToken);
+        const body = res.ok ? ((await res.json().catch(() => null)) as { held?: unknown; proof?: unknown } | null) : null;
+        if (!body || body.held !== false || body.proof !== undefined) throw new Error(`die Frage v3 nach einer unbekannten Adresse kam nicht als „nicht gehalten“ (${res.status})`);
+        return;
+      }
+      const res = await nestFetch(`${base}/nest/held/${small.addr}?n=${nonce}&v=3`, { signal: AbortSignal.timeout(15_000) }, mat.authToken);
+      if (!res.ok) throw new Error(`das Nest kennt die Frage v3 nicht (${res.status})`);
+      const body = (await res.json().catch(() => null)) as { held?: unknown; proof?: unknown } | null;
+      if (body?.held !== true || typeof body.proof !== 'string') throw new Error('das Nest nennt das Objekt aus seiner Liste nicht als gehalten');
+      const bytes = await nestFetch(`${base}/nest/object/${small.addr}?offset=0&length=${Number(small.sizeBytes)}`, { signal: AbortSignal.timeout(30_000) }, mat.authToken, { piece: { key: mat.key, answer: true } });
+      if (!bytes.ok) throw new Error(`die versiegelten Bytes kamen nicht (${bytes.status})`);
+      const ctHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await bytes.arrayBuffer())), (x) => x.toString(16).padStart(2, '0')).join('');
+      if (!(await heldV3Matches(nest2, small.addr!, ctHash, nonce, body.proof))) throw new Error('der Beweis v3 passt nicht zum Schlüssel des Nests');
+      if (await heldV3Matches(nest2, small.addr!, `${ctHash.slice(0, -1)}${ctHash.endsWith('0') ? '1' : '0'}`, nonce, body.proof)) throw new Error('der Beweis v3 passt auch zu einem geänderten Hash');
     });
   },
 });
