@@ -125,9 +125,8 @@ internal fun ManualScreen(
 
 /** The search field (0.1.37 search form): the magnifier at the start, the clearing cross at the end. */
 @Composable
-internal fun ManualSearchField(query: String, onQuery: (String) -> Unit) {
+internal fun ManualSearchField(query: String, hint: String = label(R.string.help__bedienung__searchPlaceholder), onQuery: (String) -> Unit) {
     val c = Aregoland.colors
-    val hint = label(R.string.help__bedienung__searchPlaceholder)
     OutlinedTextField(
         value = query,
         onValueChange = onQuery,

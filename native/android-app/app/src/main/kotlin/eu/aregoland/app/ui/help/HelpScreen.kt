@@ -92,7 +92,7 @@ import kotlinx.coroutines.withContext
  * 4476ao) and Notfall (the emergency contacts of the start screen). Every
  * other row opens the placeholder page (designer order 4477i) until its own
  * step of 6097 swaps it in — Neues Anliegen since 6097d; Bedienung, Sicherheit,
- * Diagnose and Lizenzen (6097g). „Meine Anliegen" (6097c, SupportScreens.kt)
+ * Diagnose and Lizenzen (6097g; the Lizenzen page LicencesScreen.kt, 6097be). „Meine Anliegen" (6097c, SupportScreens.kt)
  * stands only when this device holds a request; the manual search in the help
  * card comes with 6097g.
  */
@@ -296,6 +296,10 @@ fun HelpHost(
             } else {
                 ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), pageBack, menu)
             }
+        }
+        HelpPage.LICENCES -> {
+            BackHandler(onBack = pageBack)
+            LicencesScreen(pageBack, menu)
         }
         HelpPage.SECURITY_FAQ -> {
             BackHandler(onBack = pageBack)
