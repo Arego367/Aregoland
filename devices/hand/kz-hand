@@ -59,7 +59,8 @@ finds them as well. The test app opens on
 „Testlauf“: `tap Anhalten`, then `tap Zurück` — paused, it stays on the app
 (no reload for new dev builds); `tap Testlauf ansehen`, `tap Weiter` after.
 
-A label: exact first, then a label ending with it (a badge before the name);
+A label: exact first, then a label ending with it (a badge before the name),
+on Linux then one starting with it and a space (a row's line below, 6179j);
 `~part` any label holding the part, `a|b` either form (German|English).
 --app names the app the command acts in (default: the one in front);
 --nth N takes the N-th match (0 first). An app is a bundle id / package or one

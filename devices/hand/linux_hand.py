@@ -349,14 +349,17 @@ def inside(frame, rect):
 
 
 def matches(els, label):
-    """Exact first, then ending with it; `~part` holding it; `a|b` either form."""
+    """Exact first, then ending with it, then starting with it and a space
+    (6179j: a list row's accessible name is its label AND its line below,
+    „Nest hinzufügen Dein eigener Server, …“); `~part` holding it; `a|b` either form."""
     forms = label.split("|") if "|" in label else [label]
     for form in forms:
         if form.startswith("~"):
             part = form[1:].lower()
             hit = [e for e in els if part in e["label"].lower()]
         else:
-            hit = [e for e in els if e["label"] == form] or [e for e in els if e["label"].endswith(form)]
+            hit = ([e for e in els if e["label"] == form] or [e for e in els if e["label"].endswith(form)]
+                   or [e for e in els if e["label"].startswith(form + " ")])
         if hit:
             return hit
     return []
