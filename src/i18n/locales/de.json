@@ -9788,6 +9788,7 @@
             "room": "eigenes Nest: kein Test-Platz der letzten 30 Tage, der noch geht",
             "offer": "eigenes Nest öffnet einen Platz zum Annehmen",
             "active": "Kontakt nimmt an, der Platz ist im Nest aktiv",
+            "guest2": "Umschlag an den eigenen Schlüssel des Gast-Platzes erreicht den Platz, an einen fremden nicht",
             "removed": "der Platz geht wieder (30 Tage nur lesbar)",
             "kept": "nochmal entfernt: das Ende bleibt, der Platz steht bis dahin in der Liste"
           }

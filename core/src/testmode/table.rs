@@ -184,7 +184,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5737: a Nest invitation to a partner over the pair line; its decline withdraws the place (10.77).
     row("connection.nest-invite", "connection", &["partner"], &["10.77", "10.76", "10.83"], &["partner", "offer", "listed", "declined", "gone", "cleared"], None),
     // 5739: the partner device accepts a Nest invitation (the guest's „Annehmen", 10.82) — at most once per 30 days per test Nest (ceo 5739d).
-    row("connection.nest-invite-accept", "connection", &["partner"], &["10.82", "10.77", "10.81"], &["partner", "room", "offer", "active", "removed", "kept"], None),
+    row("connection.nest-invite-accept", "connection", &["partner"], &["10.82", "10.77", "10.81", "10.93"], &["partner", "room", "offer", "active", "guest2", "removed", "kept"], None),
     // 5671: the rescue found by its mark alone, without a place tag; a foreign mark refused (10.78, 10.22).
     row("connection.nest-place-recovery", "connection", &[], &["10.78", "10.22"], &["state", "fetch", "foreign"], None),
     // 5673: a child's place — opened on a Nest here, shown to the owner with its share only, withdrawn (10.80, 10.75).

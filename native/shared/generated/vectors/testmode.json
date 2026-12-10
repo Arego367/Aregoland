@@ -35590,13 +35590,15 @@
       "sections": [
         "10.82",
         "10.77",
-        "10.81"
+        "10.81",
+        "10.93"
       ],
       "steps": [
         "partner",
         "room",
         "offer",
         "active",
+        "guest2",
         "removed",
         "kept"
       ]
