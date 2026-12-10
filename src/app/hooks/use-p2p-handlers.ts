@@ -669,7 +669,11 @@ const earlyCallIce = new Map<string, { at: number; ice: CallSignal[] }>();
 function holdEarlyCallIce(roomId: string, signal: CallSignal): void {
   const now = Date.now();
   for (const [room, held] of earlyCallIce) if (now - held.at > EARLY_CALL_ICE_MS) earlyCallIce.delete(room);
-  const held = earlyCallIce.get(roomId) ?? { at: now, ice: [] };
+  const known = earlyCallIce.get(roomId);
+  // 6169: said once a room — a candidate with no offer here is where a call's
+  // candidates go missing (#386: the callee's path stayed „new").
+  if (!known) logCallDiag('ICE ohne Angebot gehalten', `room=${shortId(roomId)} wartet auf das Angebot`);
+  const held = known ?? { at: now, ice: [] };
   held.at = now;
   holdIce(held.ice, signal);
   earlyCallIce.set(roomId, held);

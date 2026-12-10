@@ -11,6 +11,13 @@
 //!   the flush comes again after 400 ms;
 //! * **the resends** (`resend`, 538af/4880/4963): the held offer (or answer)
 //!   and the own candidates once more, each only when it is not queued yet;
+//!   after the ring (`after`: the callee's answer resend, the caller's own
+//!   candidates) a candidate goes again as a new signal (`fresh`, 6169): the
+//!   far end burns a signal's nonce on the way in, so a copy with the same
+//!   nonce never reaches its call again when the first one was lost behind
+//!   the line (diagnosis #385/#386, 08.12: the callee had one of the
+//!   caller's candidates, its path stayed „new"). A candidate twice is
+//!   harmless; a ringing resend keeps its nonce (the offer's doubles);
 //! * **which list keeps an own candidate** (`keepIce`): while ringing the
 //!   ringing list (the offer's resend); afterwards the caller's still there,
 //!   at most 64; the callee's in the answer's list, at most 64.
@@ -77,11 +84,13 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
         "resend" => {
             // `if (!held) return; if (!queued(held)) enqueue(held); for (ice) if (!queued(ice)) enqueue(ice)`
             let ice: Vec<usize> = flags(&a, "iceQueued")?.iter().enumerate().filter(|(_, q)| !**q).map(|(i, _)| i).collect();
+            // 6169: after the ring each candidate goes as a new signal.
+            let fresh = truthy(a.get("after"));
             match a.get("held") {
-                Some(Jv::Bool(false)) => json!({ "held": false, "ice": [] }),
-                Some(Jv::Bool(true)) => json!({ "held": !truthy(a.get("heldQueued")), "ice": ice }),
+                Some(Jv::Bool(false)) => json!({ "held": false, "ice": [], "fresh": false }),
+                Some(Jv::Bool(true)) => json!({ "held": !truthy(a.get("heldQueued")), "ice": ice, "fresh": fresh }),
                 // the own candidates alone (`resendOwnIceNow`)
-                _ => json!({ "held": false, "ice": ice }),
+                _ => json!({ "held": false, "ice": ice, "fresh": fresh }),
             }
         }
         "keepIce" => {

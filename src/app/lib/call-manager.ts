@@ -210,6 +210,8 @@ export class CallManager {
   private timers = new Map<CallTimer, () => void>();
   // 3766 — this call's ICE candidates by type, logged once at cleanup.
   private iceTally = newIceTally();
+  /** 6169: the other side's candidates this call's connection refused. */
+  private iceRefused = 0;
   /** The error a setup run threw, for the machine's `error` command. */
   private setupError: unknown = null;
   private mediaReported = false;
@@ -1078,7 +1080,17 @@ export class CallManager {
       await this.pc.addIceCandidate(signal.candidate);
     } catch (err) {
       console.warn('[CallManager] ICE Candidate Fehler:', err);
+      this.noteIceRefused(err);
     }
+  }
+
+  /**
+   * 6169: a candidate of the other side the connection refused — once a call
+   * in the trail. #385 (08.12) counted the callee's candidates and still had
+   * „keine Paare"; whether the connection took them stood nowhere.
+   */
+  private noteIceRefused(err: unknown): void {
+    if (this.iceRefused++ === 0) logCallDiag('ICE-Kandidat der Gegenseite abgelehnt', `${String(err).slice(0, 100)}${this.peerTag}`);
   }
 
   /** 538: Gepufferte ICE-Kandidaten nachschieben, sobald die Remote-Description
@@ -1090,6 +1102,7 @@ export class CallManager {
     for (const candidate of queued) {
       try { await this.pc.addIceCandidate(candidate); } catch (err) {
         console.warn('[CallManager] ICE Candidate Fehler (flush):', err);
+        this.noteIceRefused(err);
       }
     }
   }
@@ -1268,26 +1281,36 @@ export class CallManager {
     this.resendHeld(this.offerSignal, this.ringingIce);
   }
 
-  /** 538af/4880/4963: a held signal (if any) and own candidates once more, each only when not queued yet. */
-  private resendHeld(held: CallSignal | null | undefined, ice: CallSignal[]): void {
-    const plan = queueAsk<{ held: boolean; ice: number[] }>('resend', {
+  /**
+   * 538af/4880/4963: a held signal (if any) and own candidates once more, each only when not queued yet.
+   * 6169: after the ring (`after`) the core sends each candidate as a new signal (`fresh`) — the far end
+   * burnt the old nonce on the way in, so a copy with it never reached a call that lost the first one.
+   */
+  private resendHeld(held: CallSignal | null | undefined, ice: CallSignal[], after = false): void {
+    const plan = queueAsk<{ held: boolean; ice: number[]; fresh?: boolean }>('resend', {
       held: held === undefined ? undefined : !!held,
       heldQueued: !!held && this.outgoing.includes(held),
       iceQueued: held === null ? [] : ice.map((s) => this.outgoing.includes(s)),
+      after,
     });
     if (plan.held && held) this.enqueueSignal(held);
     const list = [...ice];
-    for (const i of plan.ice) if (!this.outgoing.includes(list[i])) this.enqueueSignal(list[i]);
+    for (const i of plan.ice) {
+      if (this.outgoing.includes(list[i])) continue;
+      // The copy stands in the list, so the next resend finds it queued.
+      if (plan.fresh) ice[i] = { ...list[i], nonce: undefined };
+      this.enqueueSignal(ice[i]);
+    }
   }
 
   /** 4880: the held answer and the callee's own candidates once more (dedup via the queue and the nonces). */
   private resendAnswerNow(): void {
-    this.resendHeld(this.answerSignal, this.answerIce);
+    this.resendHeld(this.answerSignal, this.answerIce, true);
   }
 
   /** 4963: the caller's own candidates once more (dedup via the queue and the nonces). */
   private resendOwnIceNow(): void {
-    this.resendHeld(undefined, this.ringingIce);
+    this.resendHeld(undefined, this.ringingIce, true);
   }
 
   /**
@@ -1688,6 +1711,7 @@ export class CallManager {
     this.media.cleanup();
     if (this.pc) logCallDiag(ICE_TALLY_EVENT, iceTallyText(this.iceTally, this.pc.iceConnectionState, this.pc.iceGatheringState));
     this.iceTally = newIceTally();
+    this.iceRefused = 0;
     this.pc?.close();
     this.pc = null;
     this.remoteStream = null;

@@ -220,6 +220,10 @@ pub const SCENARIOS: &[Row] = &[
     // 4893 (card 4 4.133): the camera on and off in a running voice call —
     // two calls of the page, the call's own renegotiation.
     row("calls.camera-switch", "calls", &[], &["4.133", "4.131"], &["free", "voice", "camera", "on", "off"], None),
+    // 6169 (card 4 4.136): a video call whose caller candidates were lost while
+    // it rang, their nonces already burnt at the far end — the resends after the
+    // answer go as new signals and connect it (diagnosis #385/#386).
+    row("calls.lost-candidates", "calls", &[], &["4.136"], &["free", "lost", "connected"], None),
     // 5043: the own screen shared in a running 1:1 call (a drawn picture stands in for the picker).
     row("calls.screen-share", "calls", &[], &["4.135", "4.61", "4.95"], &["free", "voice", "share", "seen", "stop"], None),
     // 5042: a running group call seen by the members not in it — the notice

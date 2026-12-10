@@ -11108,6 +11108,14 @@
             "fallback": "Der Rückfall nimmt unsere Server dazu"
           }
         },
+        "lost-candidates": {
+          "title": "Anruf: beim Klingeln verlorene Kandidaten kommen nach",
+          "steps": {
+            "free": "Mikrofon frei",
+            "lost": "Kandidaten des Anrufers gehen beim Klingeln verloren",
+            "connected": "Neu gesendete Kandidaten verbinden den Anruf"
+          }
+        },
         "relay-start": {
           "title": "Schalter „Anrufe über den Server starten“",
           "steps": {
