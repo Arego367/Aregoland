@@ -40,7 +40,7 @@ import { sealSyncChange, openSyncChange, isSealedSyncItem, fillerChanges, FILLER
 import type { NestRestKeys } from "@/app/lib/nest/nest-rest-crypto";
 import { getDeviceSync, type DeviceSyncEvent, type SyncStateEvent } from "@/app/lib/device-sync";
 import { exportChangesSince, newerOwnCopies, type NestChangeEntry } from "@/app/lib/sync-engine";
-import { deriveNestByteMaterial, sealPiece, openPiece, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
+import { deriveNestByteMaterial, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
 import { getNestByteTransport, waitForNestInBrowser, type NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { logDiag } from "@/app/lib/diagnostics";
@@ -370,13 +370,13 @@ export class NestSyncBridge {
     const child = this.childPlace.has(markerKey(ep));
     const sealed: NestChangeEntry[] = [];
     for (const c of changes) sealed.push(await sealSyncChange(keys, c, { child }));
-    const body = await this.encryptJson({ changes: sealed });
+    const body = this.jsonBytes({ changes: sealed });
     // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
     return nestFetch(ep.url.replace(/\/+$/, "") + "/nest/sync/push", {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: body as BodyInit,
-    }, authToken);
+    }, authToken, { piece: { key: this.material!.key } });
   }
 
   // ── PULL: Deltas vom Nest in die Merge-Pipeline ──────────────────────────────
@@ -416,6 +416,7 @@ export class NestSyncBridge {
       ep.url.replace(/\/+$/, "") + "/nest/sync/pull?v=2&since=" + encodeURIComponent(String(since)),
       {},
       this.material.authToken,
+      { piece: { key: this.material.key, answer: true } },
     );
     this.noteAnswer(ep, res.status);
     if (!res.ok) {
@@ -423,8 +424,7 @@ export class NestSyncBridge {
       return false;
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
-    const plain = await this.decryptBytes(bytes);
-    if (plain === null) return false;
+    const plain = new TextDecoder().decode(bytes);
     let payload: { maxSeq?: number; full?: boolean; more?: boolean; storeId?: unknown; child?: boolean; fill?: unknown; changes?: NestChangeEntry[] };
     try { payload = JSON.parse(plain); } catch { return false; }
     if (payload.child === true) this.childPlace.add(key);
@@ -532,10 +532,9 @@ export class NestSyncBridge {
     let gone = 0;
     let finished = false;
     for (let page = 0; page < PULL_PAGES_PER_RUN; page++) {
-      const res = await nestFetch(`${base}/nest/sync/pull?since=${since}`, {}, this.material.authToken);
+      const res = await nestFetch(`${base}/nest/sync/pull?since=${since}`, {}, this.material.authToken, { piece: { key: this.material.key, answer: true } });
       if (!res.ok) return null;
-      const plain = await this.decryptBytes(new Uint8Array(await res.arrayBuffer()));
-      if (plain === null) return null;
+      const plain = await res.text();
       let payload: { maxSeq?: number; more?: boolean; changes?: NestChangeEntry[] };
       try { payload = JSON.parse(plain); } catch { return null; }
       const rows = (Array.isArray(payload.changes) ? payload.changes : []).filter((c) => c && !isSealedSyncItem(c.item) && !/^[0-9a-f]{64}$/.test(c.pot));
@@ -544,8 +543,8 @@ export class NestSyncBridge {
         for (const c of rows) sealed.push(await sealSyncChange(keys, c, { child: this.childPlace.has(mk) }));
         const push = await nestFetch(`${base}/nest/sync/push`, {
           method: "POST", headers: { "Content-Type": "application/octet-stream" },
-          body: (await this.encryptJson({ changes: sealed })) as BodyInit,
-        }, this.material.authToken);
+          body: this.jsonBytes({ changes: sealed }) as BodyInit,
+        }, this.material.authToken, { piece: { key: this.material.key } });
         if (!push.ok) return null;
         resealed += rows.length;
       }
@@ -553,8 +552,8 @@ export class NestSyncBridge {
       if (upTo > 0 && (rows.length || page === 0)) {
         const done = await nestFetch(`${base}/nest/sync/plain-done`, {
           method: "POST", headers: { "Content-Type": "application/octet-stream" },
-          body: (await this.encryptJson({ upTo })) as BodyInit,
-        }, this.material.authToken);
+          body: this.jsonBytes({ upTo }) as BodyInit,
+        }, this.material.authToken, { piece: { key: this.material.key } });
         if (!done.ok) return null;
         const d = await done.json().catch(() => null) as { gone?: number } | null;
         gone += Number(d?.gone) || 0;
@@ -593,10 +592,9 @@ export class NestSyncBridge {
     let rebound = 0;
     let finished = false;
     for (let page = 0; page < PULL_PAGES_PER_RUN; page++) {
-      const res = await nestFetch(`${base}/nest/sync/pull?v=2&rebind=1&since=${since}`, {}, this.material.authToken);
+      const res = await nestFetch(`${base}/nest/sync/pull?v=2&rebind=1&since=${since}`, {}, this.material.authToken, { piece: { key: this.material.key, answer: true } });
       if (!res.ok) return null;
-      const plain = await this.decryptBytes(new Uint8Array(await res.arrayBuffer()));
-      if (plain === null) return null;
+      const plain = await res.text();
       let payload: { maxSeq?: number; more?: boolean; changes?: NestChangeEntry[] };
       try { payload = JSON.parse(plain); } catch { return null; }
       const again: NestChangeEntry[] = [];
@@ -612,8 +610,8 @@ export class NestSyncBridge {
       if (again.length) {
         const push = await nestFetch(`${base}/nest/sync/push`, {
           method: "POST", headers: { "Content-Type": "application/octet-stream" },
-          body: (await this.encryptJson({ changes: again })) as BodyInit,
-        }, this.material.authToken);
+          body: this.jsonBytes({ changes: again }) as BodyInit,
+        }, this.material.authToken, { piece: { key: this.material.key } });
         if (!push.ok) return null;
         rebound += again.length;
       }
@@ -647,15 +645,10 @@ export class NestSyncBridge {
     return { type: "sync_state", full, maxSeq, pots, removes, tombstones, ts: new Date().toISOString() };
   }
 
-  // ── Krypto (gleiches Layout wie der Byte-Transport: iv||ct+tag; the core's, 3835k) ──
-
-  private async encryptJson(obj: unknown): Promise<Uint8Array> {
-    return sealPiece(this.material!.key, new TextEncoder().encode(JSON.stringify(obj)));
-  }
-
-  private async decryptBytes(bytes: Uint8Array): Promise<string | null> {
-    const plain = await openPiece(this.material!.key, bytes);
-    return plain === null ? null : new TextDecoder().decode(plain);
+  // 6116ba: the byte key's seal (iv||ct+tag, the core's, 3835k) goes on in
+  // `nestFetch` — plain inside a v2 envelope to a Nest that takes it so.
+  private jsonBytes(obj: unknown): Uint8Array {
+    return new TextEncoder().encode(JSON.stringify(obj));
   }
 }
 

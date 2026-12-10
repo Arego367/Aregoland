@@ -130,6 +130,9 @@ export async function decryptBytes(key: Uint8Array, ivB64: string, ctB64: string
   }
 }
 
+/** 6116ba: what {@link sealPiece} adds to a body — iv (12) and tag (16). */
+export const PIECE_SEAL_BYTES = 28;
+
 /** Ein Stück, ein Kopf oder ein ganzer Körper, wie er zum Nest geht: iv ‖ Chiffrat ‖ Tag. */
 export async function sealPiece(key: Uint8Array, plain: Uint8Array): Promise<Uint8Array> {
   const iv = (await cardsWasm()).nest_iv();

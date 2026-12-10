@@ -30,7 +30,12 @@ import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { deviceIdSelfCertifies } from "@/app/lib/learned-identity-keys";
 import { readOwnClusterDevices } from "@/app/auth/identity";
 
-export type Seal2Key = { deviceId: string; x: string; y: string };
+/**
+ * 6116ba: `plain: 1` — the Nest (1.81+) takes request bodies and gives answer
+ * bodies plain inside a v2 envelope (the envelope alone hides them); without
+ * it the bodies keep their own seal with the account's byte key.
+ */
+export type Seal2Key = { deviceId: string; x: string; y: string; plain?: 1 };
 
 const SEAL2_KEY = localKey("aregoland_nest_seal2", {
   stays: "device",
@@ -72,7 +77,7 @@ export function forgetSeal2(origin: string): void {
 export async function noteSeal2(origin: string, body: unknown): Promise<Seal2Key | null> {
   const s = (body as { seal2?: unknown } | null)?.seal2 as Partial<Seal2Key> | undefined;
   if (!s || typeof s.deviceId !== "string" || typeof s.x !== "string" || typeof s.y !== "string") return null;
-  const k: Seal2Key = { deviceId: s.deviceId, x: s.x, y: s.y };
+  const k: Seal2Key = { deviceId: s.deviceId, x: s.x, y: s.y, ...(s.plain === 1 ? { plain: 1 as const } : {}) };
   try {
     const derived = await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: k.x, y: k.y });
     if (!deviceIdSelfCertifies(derived, k.deviceId)) return null;
@@ -94,20 +99,22 @@ export async function noteSeal2(origin: string, body: unknown): Promise<Seal2Key
  */
 export async function askSeal2(origin: string, health: () => Promise<unknown>, placeHealth?: () => Promise<unknown>): Promise<Seal2Key | null> {
   const known = seal2For(origin);
-  if (known) return known;
+  // 6116ba: a key kept before the Nest said `plain: 1` is asked again (at most
+  // every 10 minutes) — an updated Nest then says so; until then it stands.
+  if (known && known.plain === 1) return known;
   const last = asked.get(origin) ?? 0;
-  if (Date.now() - last < ASK_EVERY_MS) return null;
+  if (Date.now() - last < ASK_EVERY_MS) return known;
   asked.set(origin, Date.now());
   try {
     // 6116as: no extra call while this account has no Nest of its own at all —
     // a stranger's address (or a stand-in) is never asked for a key.
-    if (!(await readOwnClusterDevices()).devices.some((d) => d.isStorageDevice)) return null;
+    if (!(await readOwnClusterDevices()).devices.some((d) => d.isStorageDevice)) return known;
     const open = await health();
     const k = await noteSeal2(origin, open);
-    if (k || !placeHealth || !(open as { seal2?: unknown } | null)?.seal2) return k;
-    return await noteSeal2(origin, await placeHealth());
+    if (k || !placeHealth || !(open as { seal2?: unknown } | null)?.seal2) return k ?? known;
+    return (await noteSeal2(origin, await placeHealth())) ?? known;
   } catch {
-    return null;
+    return known;
   }
 }
 

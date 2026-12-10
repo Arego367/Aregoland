@@ -32,7 +32,6 @@
 
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
-import { sealPiece, openPiece } from "@/app/lib/nest/nest-byte-crypto";
 import { logDiag } from "@/app/lib/diagnostics";
 import { CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
 import {
@@ -78,10 +77,9 @@ const base = (url: string) => url.replace(/\/+$/, "");
 
 async function readWraps(url: string, mat: Mat): Promise<Wrap[] | null> {
   try {
-    const res = await nestFetch(`${base(url)}/nest/rest-wraps`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }, mat.authToken);
+    const res = await nestFetch(`${base(url)}/nest/rest-wraps`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }, mat.authToken, { piece: { key: mat.key, answer: true } });
     if (!res.ok) return null;
-    const plain = await openPiece(mat.key, new Uint8Array(await res.arrayBuffer()));
-    if (!plain) return null;
+    const plain = new Uint8Array(await res.arrayBuffer());
     const list = ask<string | null>("wraps", { body: new TextDecoder().decode(plain) });
     return list === null ? null : (JSON.parse(list) as Wrap[]);
   } catch {
@@ -92,13 +90,13 @@ async function readWraps(url: string, mat: Mat): Promise<Wrap[] | null> {
 /** Lays one wrap: "ok", "exists" (create met a wrap), or null (not reachable / refused). */
 async function postWrap(url: string, mat: Mat, w: Wrap, create: boolean): Promise<"ok" | "exists" | null> {
   try {
-    const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify({ ...w, create })));
+    const body = new TextEncoder().encode(JSON.stringify({ ...w, create }));
     const res = await nestFetch(`${base(url)}/nest/rest-wrap`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: body as BodyInit,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    }, mat.authToken);
+    }, mat.authToken, { piece: { key: mat.key } });
     if (res.ok) return "ok";
     if (res.status === 409) {
       const b = await res.json().catch(() => null) as { error?: unknown } | null;
@@ -113,10 +111,9 @@ async function postWrap(url: string, mat: Mat, w: Wrap, create: boolean): Promis
 /** Does R open the sealed objects the Nest lists (or does it list none)? */
 async function opensThisNest(url: string, mat: Mat, keys: NestRestKeys): Promise<boolean> {
   try {
-    const res = await nestFetch(`${base(url)}/nest/objects`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }, mat.authToken);
+    const res = await nestFetch(`${base(url)}/nest/objects`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }, mat.authToken, { piece: { key: mat.key, answer: true } });
     if (!res.ok) return false;
-    const plain = await openPiece(mat.key, new Uint8Array(await res.arrayBuffer()));
-    if (!plain) return false;
+    const plain = new Uint8Array(await res.arrayBuffer());
     const text = ask<string | null>("sealedMetas", { body: new TextDecoder().decode(plain) });
     if (text === null) return false;
     const metas = JSON.parse(text) as string[];

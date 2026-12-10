@@ -373,21 +373,21 @@ async function realDoors(): Promise<NestPlaceDoors> {
     return nestFetch(url, {
       method,
       headers: body == null ? {} : { "Content-Type": "application/octet-stream" },
-      body: body == null ? undefined : await crypto.sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(body))) as BodyInit,
+      body: body == null ? undefined : new TextEncoder().encode(JSON.stringify(body)) as BodyInit,
       signal: AbortSignal.timeout(15_000),
-    }, mat.authToken);
+      // 6116ba: sealed with the byte key in `nestFetch` (plain inside v2); only opening a place answers sealed.
+    }, mat.authToken, { piece: { key: mat.key, answer: method === "POST" && /\/nest\/places$/.test(url) } });
   };
   return (doors = {
     endpoints: () => getNestByteTransport().getEndpoints().map((ep) => ({ url: ep.url, deviceId: ep.deviceId ?? null })),
     async open(nest, body) {
       const res = await call(`${base(nest)}/nest/places`, "POST", body);
       if (!res.ok) {
+        if (res.headers.get("x-nest-piece") === "unopened") return { ok: false, error: "unreadable" };
         const e = await res.json().catch(() => null) as { error?: string } | null;
         return { ok: false, error: e?.error ?? `http_${res.status}` };
       }
-      const mat = await material();
-      const plain = await crypto.openPiece(mat.key, new Uint8Array(await res.arrayBuffer()));
-      if (!plain) return { ok: false, error: "unreadable" };
+      const plain = new Uint8Array(await res.arrayBuffer());
       const p = (JSON.parse(new TextDecoder().decode(plain)) as { place?: unknown }).place as
         { id: string; tag: string; claim: string; deviceId: string; publicKeyJwk: JsonWebKey; keyHalf: string; share: number | null; until: number } | undefined;
       return p ? { ok: true, place: p } : { ok: false, error: "no_place" };

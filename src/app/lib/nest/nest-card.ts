@@ -370,11 +370,11 @@ export async function keepContactLines(
   const sameBoot = !boot || own.asked?.boot === boot;
   if (!doorsGone.length && sameBoot && own.asked && own.asked.sum === sum && now - own.asked.at < LINE_KEYS_AGAIN_MS) return -1;
   const { nestFetch } = await import("@/app/lib/nest/nest-auth");
-  const { sealPiece, openPiece } = await import("@/app/lib/nest/nest-byte-crypto");
+  // 6116ba: the byte key's seal goes on in `nestFetch` (plain inside v2); only `keys` answers sealed.
   const post = async (path: string, payload: unknown): Promise<Response> => nestFetch(`${base}${path}`, {
     method: "POST", headers: { "Content-Type": "application/octet-stream" },
-    body: (await sealPiece(material.key, new TextEncoder().encode(JSON.stringify(payload)))) as BodyInit,
-  }, material.authToken);
+    body: new TextEncoder().encode(JSON.stringify(payload)) as BodyInit,
+  }, material.authToken, { piece: { key: material.key, answer: path === "/nest/line/keys" } });
   // 5146f: a contact no longer in the list (removed, or blocked — CEO 5146c Q2 A)
   // loses its key at my Nest first; its line closes there at once. Given again
   // later, the ref gets a fresh key. Until my Nest took the drop, the part stays
@@ -409,8 +409,7 @@ export async function keepContactLines(
     // A Nest from before 5146 knows no such door: the shared key stays on the card, asked again in LINE_KEYS_AGAIN_MS.
     if (res.status === 404) { writeOwnLines({ ...own, asked: { sum, at: now, boot } }); return -1; }
     if (!res.ok) return -1;
-    const plain = await openPiece(material.key, new Uint8Array(await res.arrayBuffer()));
-    if (!plain) return -1;
+    const plain = new Uint8Array(await res.arrayBuffer());
     try { Object.assign(keys, (JSON.parse(new TextDecoder().decode(plain)) as { keys?: Record<string, string> }).keys ?? {}); } catch { return -1; }
   }
   let signed = 0;

@@ -37,7 +37,7 @@
 
 import { openSha256Stream } from "@/app/lib/sha256-stream";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
-import { sealPiece, openPiece } from "@/app/lib/nest/nest-byte-crypto";
+import { PIECE_SEAL_BYTES } from "@/app/lib/nest/nest-byte-crypto";
 import { queryCard, CoreCard, cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { nestTakesRest } from "@/app/lib/nest/nest-auth";
 import {
@@ -163,9 +163,6 @@ export interface NestUploadHooks {
 
 const base = (url: string) => url.replace(/\/+$/, "");
 
-// 3835k: the piece seals are the core's (`nest-byte-crypto.ts`).
-const seal = sealPiece;
-const open = openPiece;
 
 /** What the Nest says when it is full (the core reads the answer). */
 function fullInfo(body: Record<string, unknown> | null): NestFullInfo {
@@ -232,6 +229,8 @@ export async function uploadToNest(
 ): Promise<NestUploadOutcome> {
   // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
   const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
+  // 6116ba: a body the byte key seals — in `nestFetch` (plain inside v2); the answers are plain.
+  const sendPiece = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken, { piece: { key: mat.key } });
   let uploadId: string | null = job.uploadId ?? null;
   if (!cardsReady()) await whenCards(); // 5200f: every turn below is the core's
   const L = upJson<UploadLimits>("limits");
@@ -263,10 +262,10 @@ export async function uploadToNest(
       }
     }
     if (!st) {
-      const head = await seal(mat.key, new TextEncoder().encode(JSON.stringify({
+      const head = new TextEncoder().encode(JSON.stringify({
         addr, sealedSize, pieceBytes: NEST_PIECE_BYTES, pin,
-      })));
-      const res = await send(`${base(url)}/nest/upload`, {
+      }));
+      const res = await sendPiece(`${base(url)}/nest/upload`, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
         body: head as BodyInit,
@@ -295,10 +294,10 @@ export async function uploadToNest(
         // the same sealed bytes only).
         if (up<boolean>("reannounce", { ctHash: !!ctHash, pin, held: jt(held), area: job.area, name: job.name })) {
           const meta: NestObjectMeta = { v: 1, area: job.area, name: job.name, mime: job.mime, size: job.blob.size, hash: job.hash, ctHash: ctHash! };
-          const again = await seal(mat.key, new TextEncoder().encode(JSON.stringify({
+          const again = new TextEncoder().encode(JSON.stringify({
             addr, sealedSize, pin, ctHash, meta: await nestRestSealMeta(keys, meta),
-          })));
-          await send(`${base(url)}/nest/upload`, {
+          }));
+          await sendPiece(`${base(url)}/nest/upload`, {
             method: "POST",
             headers: { "Content-Type": "application/octet-stream" },
             body: again as BodyInit,
@@ -339,12 +338,11 @@ export async function uploadToNest(
         const idx = n++;
         if (up<boolean>("pieceHeld", { have, idx })) continue;
         if (hooks.mayContinue && !hooks.mayContinue()) { stop = upJson<NestUploadOutcome>("paused", { uploadId: jt(id) }); return false; }
-        const body = await seal(mat.key, piece);
-        await hooks.beforePiece?.(body.length);
-        const res = await send(`${base(url)}/nest/upload/${id}/${idx}`, {
+        await hooks.beforePiece?.(piece.length + PIECE_SEAL_BYTES);
+        const res = await sendPiece(`${base(url)}/nest/upload/${id}/${idx}`, {
           method: "PUT",
           headers: { "Content-Type": "application/octet-stream" },
-          body: body as BodyInit,
+          body: piece as BodyInit,
           signal: AbortSignal.timeout(L.pieceMs),
         });
         const a = upJson<Step>("pieceAnswer", { status: res.status, ok: res.ok, id: jt(id) });
@@ -364,10 +362,10 @@ export async function uploadToNest(
 
     // 3. Abschließen — das Nest prüft den Fingerabdruck der versiegelten Bytes.
     const meta: NestObjectMeta = { v: 1, area: job.area, name: job.name, mime: job.mime, size: job.blob.size, hash: job.hash, ctHash };
-    const announce = await seal(mat.key, new TextEncoder().encode(JSON.stringify({
+    const announce = new TextEncoder().encode(JSON.stringify({
       ctHash, meta: await nestRestSealMeta(keys, meta),
-    })));
-    let res = await send(`${base(url)}/nest/upload/${id}/finish`, {
+    }));
+    let res = await sendPiece(`${base(url)}/nest/upload/${id}/finish`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: announce as BodyInit,
@@ -442,7 +440,7 @@ async function sealedRange(
 ): Promise<{ bytes: Uint8Array; total: number } | "missing" | null> {
   const res = await nestFetch(`${base(url)}/nest/object/${addr}?offset=${offset}&length=${length}`, {
     signal: AbortSignal.timeout(timeout),
-  }, mat.authToken);
+  }, mat.authToken, { piece: { key: mat.key, answer: true } });
   // 5200q: the answer and the size are the core's (`rangeAnswer`, `sizeHeader`).
   if (!cardsReady()) await whenCards();
   const read = up<"missing" | "fail" | "read">("rangeAnswer", { status: res.status, ok: res.ok });
@@ -450,8 +448,7 @@ async function sealedRange(
   if (read === "fail") return null;
   const total = up<number | null>("sizeHeader", { header: jt(res.headers.get("x-nest-size")) });
   if (total === null) return null;
-  const bytes = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
-  return bytes ? { bytes, total } : null;
+  return { bytes: new Uint8Array(await res.arrayBuffer()), total };
 }
 
 /**
@@ -595,12 +592,11 @@ async function legacyPlainRange(
   for (;;) {
     const res = await nestFetch(`${base(url)}/nest/object/${hash}?offset=${at}&length=${Math.min(NEST_PIECE_BYTES, end - at)}`, {
       signal: AbortSignal.timeout(timeout),
-    }, mat.authToken);
+    }, mat.authToken, { piece: { key: mat.key, answer: true } });
     const step = up<"end" | "fail" | "read">("legacyRangeStep", { status: res.status, ok: res.ok });
     if (step === "end") break;
     if (step === "fail") return null;
-    const piece = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
-    if (!piece) return null;
+    const piece = new Uint8Array(await res.arrayBuffer());
     out.push(piece);
     at += piece.length;
     if (!up<boolean>("legacyRangeMore", { pieceLen: piece.length, at, end, total: jt(res.headers.get("x-nest-size")) })) break;
@@ -620,7 +616,7 @@ async function legacyPlainDownload(
   url: string, mat: NestPieceMaterial, hash: string, mime: string | undefined, timeout: number,
 ): Promise<Blob | null> {
   // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
-  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
+  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken, { piece: { key: mat.key, answer: true } });
   const hasher = await openSha256Stream();
   const parts: Blob[] = [];
   let offset = 0;
@@ -637,8 +633,7 @@ async function legacyPlainDownload(
     const total = up<number | null>("sizeHeader", { header: jt(res.headers.get("x-nest-size")) });
     if (total === null) return null;
     size = total;
-    const piece = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
-    if (!piece) return null;
+    const piece = new Uint8Array(await res.arrayBuffer());
     if (!up<boolean>("legacyPiece", { len: piece.length, offset, size })) return null;
     hasher.update(piece);
     parts.push(new Blob([piece as BlobPart]));
@@ -651,13 +646,12 @@ async function legacyPlainDownload(
 async function legacyDownload(
   url: string, mat: NestPieceMaterial, hash: string, mime: string | undefined, timeout: number,
 ): Promise<Blob | null> {
-  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
+  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken, { piece: { key: mat.key, answer: true } });
   const res = await send(`${base(url)}/nest/object/${hash}`, {
     signal: AbortSignal.timeout(timeout),
   });
   if (!res.ok) return null;
-  const bytes = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
-  if (!bytes) return null;
+  const bytes = new Uint8Array(await res.arrayBuffer());
   if (!up<boolean>("wholeOk", { got: await sha256Hex(bytes), want: hash })) return null;
   return new Blob([bytes as BlobPart], { type: mime || "application/octet-stream" });
 }

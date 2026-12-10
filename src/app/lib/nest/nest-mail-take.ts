@@ -37,7 +37,7 @@ import { loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { deriveRoomId } from "@/app/auth/share";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
-import { sealPiece, openPiece, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
+import { type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
 import { getOwnNestCard, sameDeviceId, signOwnNestCard, signOwnNestLine, keepContactLines } from "@/app/lib/nest/nest-card";
 import { getNestMailSink, getNestBodySink } from "@/app/lib/nest/nest-mail-sink";
@@ -253,12 +253,12 @@ async function mailKeyFor(
   const priv = await crypto.subtle.exportKey("jwk", pair.privateKey);
   if (!priv.d || !priv.x || !priv.y) return null;
   const wrapped = await nestRestSealMeta(keys, { kind: MAIL_KEY_KIND, v: 1, d: priv.d, x: priv.x, y: priv.y });
-  const body = await sealPiece(material.key, enc.encode(JSON.stringify({ jwk: { kty: "EC", crv: "P-256", x: priv.x, y: priv.y }, wrapped })));
+  const body = enc.encode(JSON.stringify({ jwk: { kty: "EC", crv: "P-256", x: priv.x, y: priv.y }, wrapped }));
   const r = await nestFetch(`${base}/nest/mail/key`, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: body as BodyInit,
-  }, material.authToken);
+  }, material.authToken, { piece: { key: material.key } });
   // 409: another device laid one first — this round reads nothing sealed, the next opens that one.
   if (!r.ok) { logDiag("sync", "nest mail key", `state=refused status=${r.status}`); return null; }
   logDiag("sync", "nest mail key", "state=laid");
@@ -309,10 +309,10 @@ export async function fetchNestMailBody(
   for (const { w, from, len } of plan.windows) {
     if (have.has(w)) continue;
     if (budget.left <= 0) return null;
-    const res = await nestFetch(`${base}/nest/mail/body?id=${encodeURIComponent(id)}&from=${from}&len=${len}`, {}, material.authToken);
+    const res = await nestFetch(`${base}/nest/mail/body?id=${encodeURIComponent(id)}&from=${from}&len=${len}`, {}, material.authToken, { piece: { key: material.key, answer: true } });
     if (!res.ok) return null;
-    const plain = await openPiece(material.key, new Uint8Array(await res.arrayBuffer()));
-    if (plain === null || plain.length !== len) return null;
+    const plain = new Uint8Array(await res.arrayBuffer());
+    if (plain.length !== len) return null;
     const blob = new Blob([plain.slice().buffer]);
     await putNestWindow(slot, w, blob);
     have.add(w);
@@ -405,12 +405,12 @@ export async function takeNestMail(
 
   const tell = async (done: string[]): Promise<void> => {
     if (!done.length) return;
-    const body = await sealPiece(material.key, enc.encode(JSON.stringify({ ids: done })));
+    const body = enc.encode(JSON.stringify({ ids: done }));
     const r = await nestFetch(`${base}/nest/mail/taken`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: body as BodyInit,
-    }, material.authToken);
+    }, material.authToken, { piece: { key: material.key } });
     if (r.ok) taken += done.length;
   };
 
@@ -423,7 +423,7 @@ export async function takeNestMail(
     let since = 0;
     let first: MailAnswer | null = null;
     for (let page = 0; page < NEST_MAIL_PAGES_PER_ROUND; page++) {
-      const res = await nestFetch(`${base}/nest/mail?since=${encodeURIComponent(String(since))}${sealed ? "&v=2" : ""}`, {}, material.authToken);
+      const res = await nestFetch(`${base}/nest/mail?since=${encodeURIComponent(String(since))}${sealed ? "&v=2" : ""}`, {}, material.authToken, { piece: { key: material.key, answer: true } });
       if (!res.ok) {
         // An older Nest has no mailbox (404) — nothing to take, nothing to say,
         // and nothing to ask for the next hour (4564c).
@@ -432,8 +432,7 @@ export async function takeNestMail(
         break;
       }
       noMailboxAt.delete(base);
-      const plain = await openPiece(material.key, new Uint8Array(await res.arrayBuffer()));
-      if (plain === null) break;
+      const plain = new Uint8Array(await res.arrayBuffer());
       let answer: MailAnswer;
       try { answer = JSON.parse(new TextDecoder().decode(plain)) as MailAnswer; } catch { break; }
       if (page === 0) {

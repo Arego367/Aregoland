@@ -217,14 +217,44 @@ async function withSig2(init: RequestInit, authToken: string, method: string, ur
 }
 
 /**
+ * 6116ba: a route whose body (and 2xx answer, when `answer`) is sealed with
+ * the account's byte key (`mat.key`). The caller hands the plain body and gets
+ * the plain answer: inside a v2 envelope to a Nest that says `plain: 1`
+ * (1.81+) both go plain — the envelope alone hides them, and the Nest needs no
+ * byte key for them (rule draft 831); every other way seals here as before.
+ */
+export type NestPiece = { key: Uint8Array; answer?: boolean };
+
+/** One call's piece state: the plain body, and whether the way taken went plain. */
+type PieceCall = { raw: Uint8Array | null; plainWay: boolean };
+
+/**
  * `fetch` an das eigene Nest — immer unterschrieben (5124), immer versiegelt (5130).
  *
  * 3361: while the Nest waits out its backoff this throws
  * {@link NestUnreachableError} without a request; `force` asks anyway.
  */
 export async function nestFetch(
-  url: string, init: RequestInit, authToken: string, opts: { force?: boolean } = {},
+  url: string, init: RequestInit, authToken: string, opts: { force?: boolean; piece?: NestPiece } = {},
 ): Promise<Response> {
+  if (!opts.piece) return nestFetchWay(url, init, authToken, opts.force, null);
+  // Sealed first, as each caller did before (the same order of nonces); the
+  // plain way takes the raw bytes instead.
+  const raw = init.body == null ? null : await bodyBytes(init.body);
+  const call: PieceCall = { raw, plainWay: false };
+  const sealedInit = raw ? { ...init, body: (await sealPiece(opts.piece.key, raw)) as BlobPart as BodyInit } : init;
+  const res = await nestFetchWay(url, sealedInit, authToken, opts.force, call);
+  if (!opts.piece.answer || !res.ok || call.plainWay) return res;
+  const plain = await openPiece(opts.piece.key, new Uint8Array(await res.arrayBuffer()));
+  // An answer that does not open counts as a failed one (each caller's „not ok").
+  if (!plain) return new Response(null, { status: 502, headers: { "x-nest-piece": "unopened" } });
+  return new Response(plain as BlobPart, { status: res.status, headers: res.headers });
+}
+
+async function nestFetchWay(
+  url: string, init: RequestInit, authToken: string, force: boolean | undefined, call: PieceCall | null,
+): Promise<Response> {
+  const opts = { force };
   await ready();
   const origin = new URL(url).origin;
   // 4354e: a browser page cannot reach a plain address at home at all — only
@@ -242,7 +272,7 @@ export async function nestFetch(
     throw new NestUnreachableError(origin, retryAt);
   }
   try {
-    const res = await signedFetch(url, init, authToken);
+    const res = await signedFetch(url, init, authToken, call);
     log(act({ op: "reachable", origin, now: Date.now() }));
     // 4220bb: any answer = the Nest runs — 5316: not one from something that is no Nest.
     if (!notNestOrigins.has(origin)) noteNestAnswer(url, Date.now(), "address");
@@ -429,7 +459,7 @@ export function nestAnswersNotNest(url: string): boolean {
  * (a clear 401 when the envelope did not open — the hand-over below runs on
  * it —, 429, 413) and comes back as it is; a 200 carries the sealed answer.
  */
-async function sealedFetch(url: string, init: RequestInit, authToken: string, authorization: string): Promise<Response> {
+async function sealedFetch(url: string, init: RequestInit, authToken: string, authorization: string, call: PieceCall | null = null): Promise<Response> {
   const u = new URL(url);
   const headers: Record<string, string> = {};
   new Headers(init.headers as HeadersInit | undefined).forEach((v, k) => { headers[k] = v; });
@@ -463,11 +493,17 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, au
     const h = await sealedFetch(hu, { method: "GET", signal: AbortSignal.timeout(healthMs()) }, authToken, await nestSignature(authToken, "GET", hu));
     return h.ok ? h.json().catch(() => null) : null;
   });
+  if (call) call.plainWay = false;
   if (nest2) {
-    const v2 = await sealV2(nest2, { v: 2, ...head }, bytes);
+    // 6116ba: a piece route to a Nest that takes bodies plain goes plain inside.
+    const plainWay = !!call && nest2.plain === 1;
+    const v2 = plainWay
+      ? await sealV2(nest2, { v: 2, plain: 1, ...head }, call!.raw ?? new Uint8Array(0))
+      : await sealV2(nest2, { v: 2, ...head }, bytes);
     res = await post(v2.sealed);
     if (res.status === 401) { forgetSeal2(u.origin); res = null; }
     else {
+      if (plainWay) call!.plainWay = true;
       noteSealedDoor(u.origin, res.status);
       if (res.status !== 200) return res;
       opened = await openV2Answer(v2.answerKey, new Uint8Array(await res.arrayBuffer()));
@@ -491,14 +527,14 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, au
   return new Response(a.noBody ? null : (opened.body as BlobPart), { status: a.status, headers: outHeaders });
 }
 
-async function signedFetch(url: string, init: RequestInit, authToken: string): Promise<Response> {
+async function signedFetch(url: string, init: RequestInit, authToken: string, call: PieceCall | null = null): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
   // 5124: every request is signed — the clear token never leaves this device.
   const { healthDown } = await probeSigns(url);
   // 4308/5130: every request goes inside the envelope (the core always says so).
   const sealed = ask<boolean>({ q: "seals", origin: new URL(url).origin, now: Date.now() });
   const once = async () => sealed
-    ? sealedFetch(url, init, authToken, await nestSignature(authToken, method, url))
+    ? sealedFetch(url, init, authToken, await nestSignature(authToken, method, url), call)
     : withSig2(init, authToken, method, url).then(async (i2) => fetch(url, {
       ...i2,
       headers: {

@@ -58,7 +58,7 @@ import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { enterTransferGate, type TransferKind } from "@/app/lib/transfer-gate";
 import {
   deriveNestByteMaterial, sha256Hex, encryptString, decryptString,
-  encryptBytes, decryptBytes, base64ToBytes, bytesToBase64, sealPiece, openPiece,
+  encryptBytes, decryptBytes, base64ToBytes, bytesToBase64,
   type NestByteMaterial,
 } from "@/app/lib/nest/nest-byte-crypto";
 import {
@@ -1774,13 +1774,13 @@ export class NestByteTransport {
     const mat = ep ? await this.ensureMaterial() : null;
     if (!ep || !mat) return null;
     try {
-      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify({ refs: [ref], devices: { [ref]: devices } })));
+      const body = new TextEncoder().encode(JSON.stringify({ refs: [ref], devices: { [ref]: devices } }));
       const res = await nestFetch(ep.url.replace(/\/+$/, "") + "/nest/line/keys", {
         method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, { piece: { key: mat.key, answer: true } });
       if (!res.ok) return null;
-      const plain = await openPiece(mat.key, new Uint8Array(await res.arrayBuffer()));
+      const plain = new Uint8Array(await res.arrayBuffer());
       const key = plain ? (JSON.parse(new TextDecoder().decode(plain)) as { keys?: Record<string, string> }).keys?.[ref] : undefined;
       return typeof key === "string" ? key : null;
     } catch {
@@ -1868,13 +1868,13 @@ export class NestByteTransport {
     if (!mat) return null;
     try {
       // iv ‖ Chiffrat ‖ Tag — the piece seal of the core (3835k).
-      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(patch)));
+      const body = new TextEncoder().encode(JSON.stringify(patch));
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/octet-stream" },
         body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, { piece: { key: mat.key } });
       if (!res.ok) return null;
       const s = await res.json() as NestSettings;
       if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
@@ -1896,13 +1896,13 @@ export class NestByteTransport {
     const mat = await this.ensureMaterial();
     if (!mat) return { kind: "failed" };
     try {
-      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify({ relay })));
+      const body = new TextEncoder().encode(JSON.stringify({ relay }));
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/octet-stream" },
         body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, { piece: { key: mat.key } });
       if (res.status === 400) {
         const e = await res.json().catch(() => null) as { error?: string } | null;
         return e?.error === "bad_relay" ? { kind: "bad" } : { kind: "failed" };
@@ -1962,11 +1962,11 @@ export class NestByteTransport {
     try {
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/turn-credentials", {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, { piece: { key: mat.key, answer: true } });
       if (res.status === 404) return { kind: "no", reason: "old_nest" };
       if (res.status === 403) return { kind: "no", reason: "owner_only" };
       if (!res.ok) return { kind: "unreachable" };
-      const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
+      const plain = new Uint8Array(await res.arrayBuffer());
       if (!plain) return { kind: "unreachable" };
       const a = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
       const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((u) => typeof u === "string");
@@ -2006,13 +2006,13 @@ export class NestByteTransport {
     const mat = await this.ensureMaterial();
     if (!mat) return null;
     try {
-      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify({ guestsMax })));
+      const body = new TextEncoder().encode(JSON.stringify({ guestsMax }));
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/guests", {
         method: "PUT",
         headers: { "Content-Type": "application/octet-stream" },
         body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, { piece: { key: mat.key } });
       if (!res.ok) return null;
       return readNestGuestsView(await res.json());
     } catch {
@@ -2060,13 +2060,13 @@ export class NestByteTransport {
     if (!mat) return "failed";
     try {
       // iv ‖ Chiffrat ‖ Tag — the piece seal of the core (3835k).
-      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(payload)));
+      const body = new TextEncoder().encode(JSON.stringify(payload));
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/recovery", {
         method: "PUT",
         headers: { "Content-Type": "application/octet-stream" },
         body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, { piece: { key: mat.key } });
       if (res.ok) return "ok";
       return res.status === 409 ? "other_proof" : "failed";
     } catch {
@@ -2186,9 +2186,9 @@ export class NestByteTransport {
     try {
       const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(nestId)}`, {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, { piece: { key: mat.key, answer: true } });
       if (!res.ok) return null;
-      const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
+      const plain = new Uint8Array(await res.arrayBuffer());
       if (!plain) return null;
       const body = JSON.parse(new TextDecoder().decode(plain)) as { sealed?: unknown; entries?: unknown };
       return {
@@ -2237,9 +2237,9 @@ export class NestByteTransport {
     try {
       const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folders`, {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, { piece: { key: mat.key, answer: true } });
       if (!res.ok) return null;
-      const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
+      const plain = new Uint8Array(await res.arrayBuffer());
       if (!plain) return null;
       const body = JSON.parse(new TextDecoder().decode(plain)) as { folders?: unknown };
       if (!Array.isArray(body.folders)) return null;
@@ -2263,13 +2263,13 @@ export class NestByteTransport {
   /** One sealed or legacy folder change on the Nest; null = not reachable. */
   private async folderPut(url: string, mat: TransportMaterial, nestId: string, patch: unknown): Promise<{ put?: number; removed?: number; missing?: string[]; refused?: string[] } | null> {
     try {
-      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(patch)));
+      const body = new TextEncoder().encode(JSON.stringify(patch));
       const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(nestId)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/octet-stream" },
         body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, { piece: { key: mat.key } });
       if (!res.ok) return null;
       return await res.json() as { put?: number; removed?: number; missing?: string[]; refused?: string[] };
     } catch {
@@ -2419,11 +2419,11 @@ export class NestByteTransport {
     const device = rule<string>("resealDevice", { id: jt(this.ownDeviceId) });
     const lease = async (ttlMs: number): Promise<boolean> => {
       try {
-        const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify({ device, ttlMs })));
+        const body = new TextEncoder().encode(JSON.stringify({ device, ttlMs }));
         const res = await nestFetch(`${b}/nest/legacy/lease`, {
           method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: body as BodyInit,
           signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-        }, mat.authToken);
+        }, mat.authToken, { piece: { key: mat.key } });
         return res.ok;
       } catch {
         return false;
@@ -2434,9 +2434,9 @@ export class NestByteTransport {
     try {
       const plainJson = async (path: string): Promise<Record<string, unknown> | null> => {
         try {
-          const res = await nestFetch(`${b}${path}`, { signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS) }, mat.authToken);
+          const res = await nestFetch(`${b}${path}`, { signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS) }, mat.authToken, { piece: { key: mat.key, answer: true } });
           if (!res.ok) return null;
-          const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
+          const plain = new Uint8Array(await res.arrayBuffer());
           return plain ? JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown> : null;
         } catch {
           return null;
@@ -2602,9 +2602,9 @@ export class NestByteTransport {
     try {
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/objects", {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, { piece: { key: mat.key, answer: true } });
       if (!res.ok) return;
-      const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
+      const plain = new Uint8Array(await res.arrayBuffer());
       if (!plain) return;
       const body = JSON.parse(new TextDecoder().decode(plain)) as { objects?: unknown };
       const areas: NonNullable<NestSettings["areas"]> = { ...(s.areas ?? {}) };
@@ -2677,10 +2677,10 @@ export class NestByteTransport {
       const q = area ? "?area=" + encodeURIComponent(area) : "";
       const res = await nestFetch(ep.url.replace(/\/+$/, "") + "/nest/objects" + q, {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
+      }, mat.authToken, { piece: { key: mat.key, answer: true } });
       if (!res.ok) return [];
       const enc = new Uint8Array(await res.arrayBuffer());
-      const plain = await this.decryptResponse(mat.key, enc);
+      const plain = enc;
       if (!plain) return [];
       let payload: { objects?: unknown };
       try { payload = JSON.parse(new TextDecoder().decode(plain)); } catch { return []; }
@@ -2843,11 +2843,6 @@ export class NestByteTransport {
   private resolveWanted(hash: string, bytes: Uint8Array | null): void {
     const w = this.wanted.get(hash);
     if (w) { this.wanted.delete(hash); clearTimeout(w.timer); w.resolve(bytes); }
-  }
-
-  /** Entschlüsselt eine Nest-Antwort im Layout iv(12)‖ct+tag → Bytes oder null. */
-  private async decryptResponse(key: Uint8Array, enc: Uint8Array): Promise<Uint8Array | null> {
-    return openPiece(key, enc);
   }
 
   private recordConfirmed(area: ByteArea, count: number): void {
