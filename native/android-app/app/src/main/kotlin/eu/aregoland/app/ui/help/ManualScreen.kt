@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.help.Manual
+import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.FormattedBlocks
 import eu.aregoland.app.ui.gallery.Glyph
@@ -56,13 +57,21 @@ import kotlinx.coroutines.withContext
  * opens the chapter: its title in the header, its readable segments drawn as
  * formatted text (0.1.28); back leads to the list. A chapter the level no
  * longer gives (a level lowered while it is open) closes by itself.
- * „Hast du gefunden …?" at a chapter's end joins with 6097ao, the menu card's
- * search with 6097ap; the jump into a chapter's section (help links, 0.1.34)
+ * At a chapter's end „Hast du gefunden, was du suchst?" (FoundFeedback,
+ * 6097ao), the search word going along when the chapter was opened from a
+ * search. The menu card's search joins with 6097ap; the jump into a chapter's section (help links, 0.1.34)
  * waits for the native help links.
  */
 
 @Composable
-internal fun ManualScreen(manual: Manual, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+internal fun ManualScreen(
+    manual: Manual,
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+    /** Sends „Hast du gefunden …?"; null where the app has no core (the gallery). */
+    tickets: SupportTickets? = null,
+    onNewRequest: (() -> Unit)? = null,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var chapters by remember(manual) { mutableStateOf<List<Manual.Chapter>?>(null) }
@@ -79,6 +88,8 @@ internal fun ManualScreen(manual: Manual, onBack: () -> Unit, onMenu: (MenuEntry
         HelpPageFrame(active.title, back, onMenu) {
             Column {
                 for (s in active.segments) FormattedBlocks(s.blocks)
+                // The search word goes along when the chapter was opened from a search (the web's fromQuery).
+                if (tickets != null) FoundFeedback(tickets, active.file, query.trim().ifEmpty { null }, onNewRequest)
             }
         }
         return

@@ -233,6 +233,26 @@ class SupportTickets(
         return Sent.Ok(t.id)
     }
 
+    /**
+     * „Hast du gefunden, was du suchst?" (6097ao; the web's bedienung-found.ts,
+     * route `support-found`): sent only on a tap. What travels: the chapter (a
+     * manual file name) when there is one, the search word (at most
+     * [FOUND_QUERY_MAX] characters) when the chapter was reached from a
+     * search, and the answer. No AL-ID, no device data; the server keeps only
+     * a count per day, chapter, word and answer. Like the support message it
+     * goes to our own server, to no person. True when the server took it.
+     */
+    fun found(chapter: String?, query: String?, found: Boolean): Boolean {
+        val word = query?.trim()?.take(FOUND_QUERY_MAX)?.ifEmpty { null }
+        if (chapter == null && word == null) return false
+        val body = JSONArray()
+            .put(JSONArray().put("chapter").put(chapter ?: JSONObject.NULL))
+            .put(JSONArray().put("query").put(word ?: JSONObject.NULL))
+            .put(JSONArray().put("found").put(found))
+            .toString()
+        return runCatching { call(ROUTE_FOUND, body, null).status.toInt() in 200..299 }.getOrDefault(false)
+    }
+
     /** One send over the session and how its answer reads (card 0 `sendResult`); the call's own failure as the web names it. */
     private fun result(route: String, body: String, requestId: String): JSONObject {
         val answer = try {
@@ -267,6 +287,10 @@ class SupportTickets(
         const val ROUTE_DONE = "support-done"
         const val ROUTE_MESSAGE = "support-message"
         const val ROUTE_FOLLOWUP = "support-followup"
+        const val ROUTE_FOUND = "support-found"
+
+        /** The most characters of a search word the server keeps (`FOUND_QUERY_MAX` in support-intake.js). */
+        const val FOUND_QUERY_MAX = 80
 
         /** What a request names as the system it came from. */
         const val SYSTEM = "Android"

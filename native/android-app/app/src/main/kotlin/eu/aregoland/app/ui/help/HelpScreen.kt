@@ -284,7 +284,7 @@ fun HelpHost(
         HelpPage.USAGE -> {
             BackHandler(onBack = pageBack)
             if (manual != null) {
-                ManualScreen(manual, pageBack, menu)
+                ManualScreen(manual, pageBack, menu, tickets, onNewRequest = { open(HelpPage.NEW_REQUEST) })
             } else {
                 ModulePlaceholderScreen(PlaceholderPage(label(page.title), page.glyph, tone = null), pageBack, menu)
             }
