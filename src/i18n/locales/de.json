@@ -10158,6 +10158,14 @@
             "plain": "Öffentliche Seite trägt die deutschen Art-Wörter"
           }
         },
+        "tel-link": {
+          "title": "Telefon wird nur mit Nummer zum Link",
+          "steps": {
+            "rule": "Nur ein Feld mit mindestens drei Ziffern wird zum Anruf-Link",
+            "page": "Telefon ohne Nummer steht auf der Haus-Seite als Text",
+            "emergency": "Notfall-Anlaufstelle wählt nur echte Nummern"
+          }
+        },
         "silent-restart": {
           "title": "Stiller Neustart",
           "steps": {

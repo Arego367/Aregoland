@@ -90,6 +90,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.live-region", "connection", &[], &["0.1.13", "0.1.64"], &["frame", "error", "late"], None),
     // 6136: six fixed message kinds — glyph, tone and bold kind word per box; „Fehler:" on the error line (0.1.12, 0.1.56).
     row("connection.message-kinds", "connection", &[], &["0.1.12", "0.1.56"], &["boxes", "error", "plain"], None),
+    // 6188: a phone field links as tel: only with a dialable number — public page Kontakt (6.102), emergency contacts (2.3.4).
+    row("connection.tel-link", "connection", &[], &["6.102", "2.3.4"], &["rule", "page", "emergency"], None),
     // 4193p: „Neue Version bereit" in the banner row (0.1.79), a stand-in restart — nothing restarts.
     row("connection.update-ready", "connection", &[], &["0.1.79"], &["entry", "restart", "dismiss", "reopen"], None),
     // 5548: the silent restart after 10 min in the background, every platform (2.9.2).

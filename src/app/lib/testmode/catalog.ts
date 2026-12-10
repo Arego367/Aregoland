@@ -354,6 +354,10 @@ import { buildRestorePackets, canAskForHistory, RESTORE_LIMITS } from '@/app/lib
 import { buildDoneTaskCalendarEvents, isDoneTaskEventId, parseDoneTaskEventId } from '@/app/lib/calendar-done-tasks-bridge';
 import { DatePickerSheet, PICKER_WEEK_ROWS } from '@/app/components/DateTimePickers';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
+import { telHref } from '@/app/lib/tel-href';
+import ContactPhone from '@/app/components/ContactPhone';
+import EmergencyContactCard from '@/app/components/EmergencyContactCard';
+import type { EmergencyContact } from '@/app/data/emergencyContacts';
 import { deviceLockedHint } from '@/app/auth/device-trust';
 import KeyRotationPendingCard from '@/app/components/settings/KeyRotationPendingCard';
 import { EntityManagerRow, ROW_DELETE_KEY } from '@/app/components/EntityManagerSheet';
@@ -11348,6 +11352,56 @@ const messageKinds = scenarioOf({
 });
 
 /**
+ * 6188: a phone field links as `tel:` only when a dialable number is left
+ * (`telHref`, at least three digits). The public page's „Kontakt" line (6.102)
+ * and the emergency contacts (2.3.4) render through it: a field like
+ * „a@b.de, c@d.de" stands as plain text, never as an empty `tel:` link.
+ * Pure: nothing of the person's is read or written; the probe stands off-screen.
+ */
+const telLink = scenarioOf({
+  id: 'connection.tel-link',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const { root, host, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:320px;');
+    const draw = (el: ReturnType<typeof createElement>) => flushSync(() => root.render(el));
+    try {
+      await ctx.step('rule', async () => {
+        const cases: [string, string | null][] = [
+          ['a@b.de, c@d.de', null],
+          ['ab 9 Uhr', null],
+          ['', null],
+          ['112', 'tel:112'],
+          ['05661 / 91 44 08', 'tel:05661914408'],
+          ['+49 5661 91 44 08', 'tel:+495661914408'],
+        ];
+        for (const [raw, want] of cases) {
+          const got = telHref(raw);
+          if (got !== want) throw new Error(`„${raw}" gibt ${got ?? 'keinen Link'} statt ${want ?? 'keinen Link'}`);
+        }
+      });
+      await ctx.step('page', async () => {
+        draw(createElement(ContactPhone, { phone: 'a@b.de, c@d.de', linkClassName: 'underline' }));
+        if (host.querySelector('a')) throw new Error('ein Telefon ohne Nummer steht als Link auf der Seite');
+        if (!(host.textContent ?? '').includes('a@b.de, c@d.de')) throw new Error('der Text des Feldes fehlt');
+        draw(createElement(ContactPhone, { phone: '05661 / 91 44 08', linkClassName: 'underline' }));
+        const a = host.querySelector('a');
+        if (a?.getAttribute('href') !== 'tel:05661914408') throw new Error(`die Nummer verlinkt auf ${a?.getAttribute('href') ?? 'nichts'}`);
+      });
+      await ctx.step('emergency', async () => {
+        draw(createElement(EmergencyContactCard, {
+          contact: { id: 'probe', name: 'Probe', description: 'Probe', phone: '116 111', altPhones: ['kein Anschluss'] } satisfies EmergencyContact,
+        }));
+        const hrefs = [...host.querySelectorAll('a')].map((x) => x.getAttribute('href'));
+        if (!hrefs.includes('tel:116111')) throw new Error('die Hauptnummer ist kein tel:-Link');
+        if (hrefs.some((h) => h === 'tel:' || (h?.startsWith('tel:') && h !== 'tel:116111'))) throw new Error(`ein Feld ohne Nummer wählt: ${hrefs.join(', ')}`);
+      });
+    } finally {
+      done();
+    }
+  },
+});
+
+/**
  * 3642cd: the app model runs in the shared core (0.134) — on this device's
  * engine, not only in the gate's browser. The start module stands, the cards
  * module comes after the first paint (0.134.5); the age gate answers from the
@@ -17304,6 +17358,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   buttonWrap,
   liveRegionProbe,
   messageKinds,
+  telLink,
   updateReady,
   silentRestart,
   notifTexts,

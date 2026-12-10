@@ -26319,6 +26319,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.tel-link",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -27516,6 +27520,10 @@
           },
           {
             "id": "connection.message-kinds",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.tel-link",
             "st": "reihe"
           },
           {
@@ -28756,6 +28764,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.tel-link",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -29955,6 +29967,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.tel-link",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -31137,6 +31153,10 @@
           },
           {
             "id": "connection.message-kinds",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.tel-link",
             "st": "reihe"
           },
           {
@@ -31878,6 +31898,7 @@
           "connection.button-wrap",
           "connection.live-region",
           "connection.message-kinds",
+          "connection.tel-link",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32115,6 +32136,7 @@
           "connection.button-wrap",
           "connection.live-region",
           "connection.message-kinds",
+          "connection.tel-link",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32352,6 +32374,7 @@
           "connection.button-wrap",
           "connection.live-region",
           "connection.message-kinds",
+          "connection.tel-link",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32604,6 +32627,7 @@
           "connection.button-wrap",
           "connection.live-region",
           "connection.message-kinds",
+          "connection.tel-link",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32869,6 +32893,7 @@
           "connection.button-wrap",
           "connection.live-region",
           "connection.message-kinds",
+          "connection.tel-link",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -34897,6 +34922,20 @@
         "boxes",
         "error",
         "plain"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.tel-link",
+      "needs": [],
+      "sections": [
+        "6.102",
+        "2.3.4"
+      ],
+      "steps": [
+        "rule",
+        "page",
+        "emergency"
       ]
     },
     {

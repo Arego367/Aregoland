@@ -57,6 +57,7 @@
  * keine Klassen; steht hier, weil der Waechter jede Buendel-Datei verlangt. */
 @source '../app/lib/mailto-href.ts';
 @source '../app/lib/tel-href.ts';
+@source '../app/components/ContactPhone.tsx';
 /* Aufgabe 3312az — die Kacheln der zugeklappten Bereiche: `SectionTile` mit den
  * Palette-Klassen (palette-color.ts). Die Speicher-Tür (local-store.ts) hält die
  * Wahl „Groß/Klein“ des Besuchers; sie zieht die Tresor-Dateien mit ins Bündel
