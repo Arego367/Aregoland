@@ -6774,6 +6774,16 @@ const nestSignIn = scenarioOf({
     const seen: Seen[] = [];
     let sealHealth = '{"ok":true,"sig":1,"seal":1}';
     const realFetch = globalThis.fetch;
+    // 6116br: the power door — a restart is taken, a shutdown finds no updater.
+    // 6116i: the emergency-code door keeps the hash an hour.
+    const doorAnswer = (path: string): { status: number; body: string } | null => {
+      if (path === '/nest/power/restart') return { status: 202, body: '{"ok":true,"action":"restart"}' };
+      if (path === '/nest/power/shutdown') return { status: 409, body: '{"ok":false,"error":"no_updater"}' };
+      if (path === '/nest/emergency-code') return { status: 200, body: JSON.stringify({ ok: true, until: new Date(Date.now() + 3_600_000).toISOString() }) };
+      return null;
+    };
+    // The account's own token (power and emergency go with it), known before those steps.
+    let ownToken: string | null = null;
     const standIn: typeof fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       const origin = (() => { try { return new URL(url).origin; } catch { return ''; } })();
@@ -6783,13 +6793,26 @@ const nestSignIn = scenarioOf({
       const body = typeof raw === 'string' ? raw : raw instanceof Uint8Array ? new TextDecoder('latin1').decode(raw) : '';
       seen.push({ url, method: (init?.method ?? 'GET').toUpperCase(), auth: headers.get('authorization') ?? '', sig2: headers.get('x-nest-sig2') ?? '', body, raw: raw instanceof Uint8Array ? raw : null });
       if (url.endsWith('/nest/health')) return new Response(origin === sealNest ? sealHealth : '{"ok":true}', { status: 200 });
+      // 6208: since 5130 the power and emergency doors are asked inside the
+      // envelope too — opened here (test token or the account's), noted as
+      // the inner request and answered sealed back like the Nest does.
+      if (url.endsWith('/nest/sealed') && raw instanceof Uint8Array) {
+        for (const key of [token, ownToken].filter((k): k is string => !!k)) {
+          const inner = await openEnvelope(key, raw).catch(() => null);
+          const path = typeof inner?.head.path === 'string' ? inner.head.path : '';
+          const door = doorAnswer(path);
+          if (!inner || !door) continue;
+          const h = (inner.head.headers ?? {}) as Record<string, unknown>;
+          const text = (k: string) => (typeof h[k] === 'string' ? h[k] as string : '');
+          seen.push({ url: `${origin}${path}`, method: String(inner.head.method ?? 'GET').toUpperCase(), auth: text('authorization'), sig2: text('x-nest-sig2'), body: new TextDecoder('latin1').decode(inner.body), raw: inner.body });
+          const answer = await sealEnvelope(key, { v: 1, id: inner.head.id, status: door.status, headers: { 'content-type': 'application/json' } }, new TextEncoder().encode(door.body));
+          return new Response(answer as BlobPart as BodyInit, { status: 200 });
+        }
+      }
       // 401 without a known error: no clock repeat, no hand-over — the answer is enough.
       if (url.endsWith('/nest/sealed')) return new Response('{}', { status: 401 });
-      // 6116br: the power door — a restart is taken, a shutdown finds no updater.
-      if (url.endsWith('/nest/power/restart')) return new Response('{"ok":true,"action":"restart"}', { status: 202 });
-      if (url.endsWith('/nest/power/shutdown')) return new Response('{"ok":false,"error":"no_updater"}', { status: 409 });
-      // 6116i: the emergency-code door keeps the hash an hour.
-      if (url.endsWith('/nest/emergency-code')) return new Response(JSON.stringify({ ok: true, until: new Date(Date.now() + 3_600_000).toISOString() }), { status: 200 });
+      const door = doorAnswer(new URL(url).pathname);
+      if (door) return new Response(door.body, { status: door.status });
       return new Response('{}', { status: 200 });
     };
     const leaks = (list: Seen[]) => list.filter((c) => c.auth.includes(token) || c.auth.startsWith('Bearer') || c.url.includes(token) || c.body.includes(token));
@@ -6851,6 +6874,7 @@ const nestSignIn = scenarioOf({
       // 6116br (10.94): „Neu starten" / „Ausschalten" ask the Nest's power door,
       // signed, as POST — here a stand-in, nothing reboots. Needs the account's Nest material.
       if (getAccountSecret() && getEudiHash()) {
+        ownToken = (await deriveNestByteMaterial(getEudiHash()!, getAccountSecret()!)).authToken;
         await ctx.step('power', async () => {
           seen.length = 0;
           const restart = await getNestByteTransport().requestNestPower(plainNest, 'restart');
