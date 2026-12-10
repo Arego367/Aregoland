@@ -11,7 +11,7 @@
  *   * a page report kept (3400): the house as the target, „copyright" not
  *     among the reasons, the page as it came;
  *   * the list newest first, one report read, the items it gives back;
- *   * sent, amend sent; amended — what stays, what is dropped with its
+ *   * sent (a page report); amended on the device — what stays, what is dropped with its
  *     original, what is added (numbered after every medium ever kept, in the
  *     chat's order), the proof taken anew;
  *   * the proof: signed, confirmed by us or not, kept once;
@@ -113,8 +113,6 @@ export async function build() {
     st({ op: 'sent', which: 0, ticket: 'T-1' }, () => R.markSavedReportSent(ids[0], 'T-1'));
     st({ op: 'sent', which: 1, ticket: null, at: 5 }, () => R.markSavedReportSent(ids[1], null, 5));
     st({ op: 'sent', label: 'unknown', ticket: 'x' }, () => R.markSavedReportSent('nope', 'x'));
-    clock(1000);
-    st({ op: 'amendSent', which: 0 }, () => R.markSavedReportAmendSent(ids[0]));
 
     // The proof.
     st({ op: 'check', which: 0, label: 'no proof' }, async () => R.checkSavedReport((await R.getSavedReport(ids[0]))!));

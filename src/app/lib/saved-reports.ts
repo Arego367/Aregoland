@@ -401,11 +401,6 @@ export async function amendSavedReport(
   return ensureSavedReportProof(next).catch(() => next);
 }
 
-/** The change of a sent report went to us. */
-export async function markSavedReportAmendSent(id: string, at = Date.now()): Promise<void> {
-  await updateSaved(id, async (rep) => JSON.parse(await savedAsk<string>("amendSent", { report: rep, at })) as SavedReport);
-}
-
 /**
  * 3375bk — makes sure the kept report carries its proof: the fingerprint
  * (built from `items` when the caller has them, else from what is kept), the

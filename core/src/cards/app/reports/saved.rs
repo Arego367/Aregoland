@@ -362,7 +362,6 @@ pub fn query(op: &str, input: &str) -> Result<Value, CoreError> {
         }
         "items" => items_of(&copy(i.get("report")))?,
         "sent" => Value::String(spread_with(&copy(i.get("report")), &[("sentAt", copy(i.get("at"))), ("ticket", copy(i.get("ticket")))]).text()),
-        "amendSent" => Value::String(spread_with(&copy(i.get("report")), &[("amendSentAt", copy(i.get("at")))]).text()),
         "amendPlan" => amend_plan(&i, &id())?,
         "amendApply" => amend_apply(&i, now)?,
         "needsProof" => json!(!truthy(i.get("report").and_then(|r| r.get("proof")))),

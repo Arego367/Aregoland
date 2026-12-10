@@ -1,5 +1,5 @@
 {
-  "about": "a chat report sent: the kind and time of a message, the items, the checks, media names and zip, the body and what the answer means; and a change sent later (card 0 reports; cover 4457 step ae)",
+  "about": "a chat report sent: the kind and time of a message, the items, the checks, media names and zip, the body and what the answer means (card 0 reports; cover 4457 step ae, 6137ab)",
   "steps": [
     {
       "answer": "{\"status\":200,\"body\":{\"ticket\":\"T-1\"}}",
@@ -345,56 +345,6 @@
       "op": "post",
       "ret": "{\"ok\":false,\"reason\":\"no-session\"}",
       "sent": "[]"
-    },
-    {
-      "answer": "{\"status\":200,\"body\":{}}",
-      "error": null,
-      "input": "{\"ticket\":\"T-1\",\"target\":{\"kind\":\"message\",\"name\":\"Person text\",\"deviceId\":\"dev-p\"},\"reasons\":[\"mobbing\"],\"note\":\" neu \",\"locale\":\"de\",\"requestId\":\"req-a\",\"messages\":[{\"mine\":true,\"name\":\"\",\"deviceId\":null,\"at\":5,\"kind\":\"text\",\"text\":\"x\",\"reported\":false,\"extra\":\"dropped\"},{\"mine\":false,\"name\":\"B\",\"deviceId\":\"d\",\"at\":6,\"kind\":\"photo\",\"text\":\"\",\"reported\":true}]}",
-      "label": "a change",
-      "now": 1795078800000,
-      "op": "amend",
-      "ret": "{\"ok\":true}",
-      "sent": "[{\"path\":\"/support/report-amend\",\"request\":\"req-a\",\"whole\":\"{\\\"ticket\\\":\\\"T-1\\\",\\\"target\\\":{\\\"kind\\\":\\\"message\\\",\\\"name\\\":\\\"Person text\\\",\\\"deviceId\\\":\\\"dev-p\\\"},\\\"reasons\\\":[\\\"mobbing\\\"],\\\"note\\\":\\\"neu\\\",\\\"messages\\\":[{\\\"mine\\\":true,\\\"name\\\":\\\"\\\",\\\"deviceId\\\":null,\\\"at\\\":5,\\\"kind\\\":\\\"text\\\",\\\"text\\\":\\\"x\\\",\\\"reported\\\":false},{\\\"mine\\\":false,\\\"name\\\":\\\"B\\\",\\\"deviceId\\\":\\\"d\\\",\\\"at\\\":6,\\\"kind\\\":\\\"photo\\\",\\\"text\\\":\\\"\\\",\\\"reported\\\":true}],\\\"version\\\":\\\"\\\",\\\"platform\\\":\\\"web\\\",\\\"locale\\\":\\\"de\\\"}\"}]"
-    },
-    {
-      "answer": "{\"status\":200,\"body\":{}}",
-      "error": null,
-      "input": "{\"ticket\":\"T-1\",\"target\":{\"kind\":\"group\",\"name\":\"G\",\"deviceId\":\"\"},\"reasons\":[\"mobbing\"],\"note\":\" neu \",\"locale\":\"de\",\"requestId\":\"req-a\",\"messages\":[{\"mine\":true,\"name\":\"\",\"deviceId\":null,\"at\":5,\"kind\":\"text\",\"text\":\"x\",\"reported\":false,\"extra\":\"dropped\"},{\"mine\":false,\"name\":\"B\",\"deviceId\":\"d\",\"at\":6,\"kind\":\"photo\",\"text\":\"\",\"reported\":true}],\"proof\":\"p-2\"}",
-      "label": "with a proof, target without device",
-      "now": 1795078800000,
-      "op": "amend",
-      "ret": "{\"ok\":true}",
-      "sent": "[{\"path\":\"/support/report-amend\",\"request\":\"req-a\",\"whole\":\"{\\\"ticket\\\":\\\"T-1\\\",\\\"target\\\":{\\\"kind\\\":\\\"group\\\",\\\"name\\\":\\\"G\\\"},\\\"reasons\\\":[\\\"mobbing\\\"],\\\"note\\\":\\\"neu\\\",\\\"messages\\\":[{\\\"mine\\\":true,\\\"name\\\":\\\"\\\",\\\"deviceId\\\":null,\\\"at\\\":5,\\\"kind\\\":\\\"text\\\",\\\"text\\\":\\\"x\\\",\\\"reported\\\":false},{\\\"mine\\\":false,\\\"name\\\":\\\"B\\\",\\\"deviceId\\\":\\\"d\\\",\\\"at\\\":6,\\\"kind\\\":\\\"photo\\\",\\\"text\\\":\\\"\\\",\\\"reported\\\":true}],\\\"proof\\\":\\\"p-2\\\",\\\"version\\\":\\\"\\\",\\\"platform\\\":\\\"web\\\",\\\"locale\\\":\\\"de\\\"}\"}]"
-    },
-    {
-      "answer": "{\"status\":200,\"body\":{}}",
-      "error": null,
-      "input": "{\"ticket\":\"T-1\",\"target\":{\"kind\":\"message\",\"name\":\"Person text\",\"deviceId\":\"dev-p\"},\"reasons\":[\"mobbing\"],\"note\":\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\",\"locale\":\"de\",\"requestId\":\"req-a\",\"messages\":[{\"mine\":true,\"name\":\"\",\"deviceId\":null,\"at\":5,\"kind\":\"text\",\"text\":\"x\",\"reported\":false,\"extra\":\"dropped\"},{\"mine\":false,\"name\":\"B\",\"deviceId\":\"d\",\"at\":6,\"kind\":\"photo\",\"text\":\"\",\"reported\":true}]}",
-      "label": "the note too long",
-      "now": 1795078800000,
-      "op": "amend",
-      "ret": "{\"ok\":false,\"reason\":\"too-long\"}",
-      "sent": "[]"
-    },
-    {
-      "answer": "{\"status\":404,\"body\":{\"error\":\"x\"}}",
-      "error": null,
-      "input": "{\"ticket\":\"T-1\",\"target\":{\"kind\":\"message\",\"name\":\"Person text\",\"deviceId\":\"dev-p\"},\"reasons\":[\"mobbing\"],\"note\":\" neu \",\"locale\":\"de\",\"requestId\":\"req-a\",\"messages\":[{\"mine\":true,\"name\":\"\",\"deviceId\":null,\"at\":5,\"kind\":\"text\",\"text\":\"x\",\"reported\":false,\"extra\":\"dropped\"},{\"mine\":false,\"name\":\"B\",\"deviceId\":\"d\",\"at\":6,\"kind\":\"photo\",\"text\":\"\",\"reported\":true}]}",
-      "label": "an unknown ticket",
-      "now": 1795078800000,
-      "op": "amend",
-      "ret": "{\"ok\":false,\"reason\":\"unknown\"}",
-      "sent": "[{\"path\":\"/support/report-amend\",\"request\":\"req-a\",\"whole\":\"{\\\"ticket\\\":\\\"T-1\\\",\\\"target\\\":{\\\"kind\\\":\\\"message\\\",\\\"name\\\":\\\"Person text\\\",\\\"deviceId\\\":\\\"dev-p\\\"},\\\"reasons\\\":[\\\"mobbing\\\"],\\\"note\\\":\\\"neu\\\",\\\"messages\\\":[{\\\"mine\\\":true,\\\"name\\\":\\\"\\\",\\\"deviceId\\\":null,\\\"at\\\":5,\\\"kind\\\":\\\"text\\\",\\\"text\\\":\\\"x\\\",\\\"reported\\\":false},{\\\"mine\\\":false,\\\"name\\\":\\\"B\\\",\\\"deviceId\\\":\\\"d\\\",\\\"at\\\":6,\\\"kind\\\":\\\"photo\\\",\\\"text\\\":\\\"\\\",\\\"reported\\\":true}],\\\"version\\\":\\\"\\\",\\\"platform\\\":\\\"web\\\",\\\"locale\\\":\\\"de\\\"}\"}]"
-    },
-    {
-      "answer": "{\"status\":429,\"body\":{\"error\":\"rate\"}}",
-      "error": null,
-      "input": "{\"ticket\":\"T-1\",\"target\":{\"kind\":\"message\",\"name\":\"Person text\",\"deviceId\":\"dev-p\"},\"reasons\":[\"mobbing\"],\"note\":\" neu \",\"locale\":\"de\",\"requestId\":\"req-a\",\"messages\":[{\"mine\":true,\"name\":\"\",\"deviceId\":null,\"at\":5,\"kind\":\"text\",\"text\":\"x\",\"reported\":false,\"extra\":\"dropped\"},{\"mine\":false,\"name\":\"B\",\"deviceId\":\"d\",\"at\":6,\"kind\":\"photo\",\"text\":\"\",\"reported\":true}]}",
-      "label": "too many",
-      "now": 1795078800000,
-      "op": "amend",
-      "ret": "{\"ok\":false,\"reason\":\"rate-limited\"}",
-      "sent": "[{\"path\":\"/support/report-amend\",\"request\":\"req-a\",\"whole\":\"{\\\"ticket\\\":\\\"T-1\\\",\\\"target\\\":{\\\"kind\\\":\\\"message\\\",\\\"name\\\":\\\"Person text\\\",\\\"deviceId\\\":\\\"dev-p\\\"},\\\"reasons\\\":[\\\"mobbing\\\"],\\\"note\\\":\\\"neu\\\",\\\"messages\\\":[{\\\"mine\\\":true,\\\"name\\\":\\\"\\\",\\\"deviceId\\\":null,\\\"at\\\":5,\\\"kind\\\":\\\"text\\\",\\\"text\\\":\\\"x\\\",\\\"reported\\\":false},{\\\"mine\\\":false,\\\"name\\\":\\\"B\\\",\\\"deviceId\\\":\\\"d\\\",\\\"at\\\":6,\\\"kind\\\":\\\"photo\\\",\\\"text\\\":\\\"\\\",\\\"reported\\\":true}],\\\"version\\\":\\\"\\\",\\\"platform\\\":\\\"web\\\",\\\"locale\\\":\\\"de\\\"}\"}]"
     }
   ]
 }

@@ -99,9 +99,6 @@ pub enum ReportsAction {
     /// null when the store refused.
     #[cfg(not(target_arch = "wasm32"))]
     KeptSave { input: String },
-    /// 6097n: the kept report `id` went to us now with its `ticket` (`markSavedReportSent`).
-    #[cfg(not(target_arch = "wasm32"))]
-    KeptSent { id: String, ticket: Option<String> },
     /// 6097n: „Löschen" — the kept report `id` is gone from this device.
     #[cfg(not(target_arch = "wasm32"))]
     KeptDelete { id: String },
@@ -213,8 +210,6 @@ impl ReportsAction {
             "pinClear" => ReportsAction::PinClear,
             #[cfg(not(target_arch = "wasm32"))]
             "keptSave" => ReportsAction::KeptSave { input: m.string("input")? },
-            #[cfg(not(target_arch = "wasm32"))]
-            "keptSent" => ReportsAction::KeptSent { id: m.string("id")?, ticket: m.opt_string("ticket")? },
             #[cfg(not(target_arch = "wasm32"))]
             "keptDelete" => ReportsAction::KeptDelete { id: m.string("id")? },
             other => return Err(format!("reports action: unknown variant `{other}`")),
@@ -487,23 +482,6 @@ impl Reports {
                 list.push(rec.clone());
                 let ret = if kept_store(cx, list) { json!(rec.text()) } else { Value::Null };
                 ReportsDone { ret, event: true }
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            ReportsAction::KeptSent { id, ticket } => {
-                let mut list = kept_list(cx);
-                let mut ok = false;
-                if let Some(at) = list.iter().position(|r| kept_is(r, &id)) {
-                    let mut input = Jv::obj();
-                    input.set("report", list[at].clone());
-                    input.set("at", Jv::Num(now));
-                    input.set("ticket", ticket.as_deref().map(Jv::s).unwrap_or(Jv::Null));
-                    let next = saved::query("sent", &Jv::Obj(input).text())?;
-                    if let Some(rec) = next.as_str().and_then(Jv::parse) {
-                        list[at] = rec;
-                        ok = kept_store(cx, list);
-                    }
-                }
-                ReportsDone { ret: json!(ok), event: true }
             }
             #[cfg(not(target_arch = "wasm32"))]
             ReportsAction::KeptDelete { id } => {

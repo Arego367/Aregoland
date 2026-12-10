@@ -8,9 +8,8 @@
  * Only a HOUSE (`target.kind === "space"`, PageReportSheet.tsx) is sent: its
  * public page as seen, the reasons, the note; the server opens one issue
  * „Meldung" and keeps a ticket, whose answer stands with the kept report.
- * `postReportAmend` and `sendReport` have no caller in the app any more; the
- * native vectors still read them until the Android cut (6137k) takes them out
- * with the core's `amend`.
+ * A report's change is never sent (6137ab: `postReportAmend` and the core's
+ * `amend` are gone; the server answers `/support/report-amend` with 410).
  *
  * NOT A ROW IN `DELIVERY_RULES` — for the reason support-message.ts gives: it
  * goes to our server, not to a person. The ticket kept on the device goes
@@ -214,64 +213,4 @@ export async function postReport(input: {
   if (!r.ok) return r;
   if (r.ticket) recordReportTicket(r.ticket, input.target.name, r.issue ?? null);
   return { ok: true, ticket: r.ticket, mediaMissing: mediaMissing + (r.filesMissing ?? 0) };
-}
-
-/** Collects and sends in one move — the window's way when nothing is kept. */
-export async function sendReport(input: {
-  target: ReportTarget;
-  reasons: ReadonlyArray<ReportReason>;
-  note: string;
-  messages: ReadonlyArray<ReportMessage>;
-  locale: string;
-  requestId?: string;
-}): Promise<ReportSendResult> {
-  const items = await reportItems(input.messages);
-  return postReport({ ...input, items });
-}
-
-/**
- * 3384 — „Änderung an uns senden": the change of a sent report goes to us on
- * the SAME ticket (signaling writes it as a comment on the report's issue).
- * It carries the reasons and note as they are now and which messages stay —
- * their media already lie with the report, so none travels again.
- * `requestId` stays the same while the same change is retried.
- */
-export async function postReportAmend(input: {
-  ticket: string;
-  target: ReportTarget;
-  reasons: ReadonlyArray<ReportReason>;
-  note: string;
-  messages: ReadonlyArray<{ mine: boolean; name: string; deviceId: string | null; at: number; kind: ReportKindWord; text: string; reported: boolean }>;
-  locale: string;
-  requestId: string;
-  proof?: string | null;
-}): Promise<{ ok: true } | { ok: false; reason: SupportSendFailure | "too-long" | "unknown" }> {
-  await reportsReady();
-  const token = getSessionToken();
-  if (!token) return { ok: false, reason: "no-session" };
-  const edition = await getEditionInfo().catch(() => null);
-  const git = typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : "";
-  // 4457ae: the check and the body — the core's (reports `send`).
-  const plan = sendAsk<{ refuse?: "too-long"; whole?: string }>("amend", {
-    ticket: input.ticket, target: input.target, reasons: input.reasons, note: input.note, messages: input.messages,
-    proof: input.proof ?? null, locale: input.locale, edition, git,
-  });
-  if (plan.refuse) return { ok: false, reason: plan.refuse };
-  let res: Response;
-  try {
-    res = await fetch(`${BASE}/support/report-amend`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-session-token": token, "x-support-request": input.requestId },
-      body: plan.whole!,
-      signal: AbortSignal.timeout(30_000),
-    });
-  } catch {
-    return { ok: false, reason: "offline" };
-  }
-  const meaning = sendAsk<string | null>("answer", { amend: true, ok: res.ok, status: res.status });
-  if (meaning === "ok") return { ok: true };
-  const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-  if (meaning === "unknown") return { ok: false, reason: "unknown" };
-  const r = supportResultFromResponse(res.status, body?.error, undefined, undefined, undefined);
-  return r.ok ? { ok: true } : r;
 }

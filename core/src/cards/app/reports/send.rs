@@ -502,50 +502,14 @@ fn post_plan(i: &Jv) -> Result<Value, CoreError> {
     Ok(body)
 }
 
-/// What `postReportAmend` sends: the note checked, the body.
-fn amend_plan(i: &Jv) -> Value {
-    let (note, long) = note_of(i);
-    if long {
-        return json!({ "refuse": "too-long" });
-    }
-    let messages: Vec<Jv> = match i.get("messages") {
-        Some(Jv::Arr(ms)) => ms.iter().map(|m| {
-            let mut o = Jv::obj();
-            for k in ["mine", "name", "deviceId", "at", "kind", "text", "reported"] {
-                if let Some(v) = m.get(k) {
-                    o.set(k, v.clone());
-                }
-            }
-            Jv::Obj(o)
-        }).collect(),
-        _ => Vec::new(),
-    };
-    let mut before: Vec<(&str, Jv)> = vec![("ticket", member(i, "ticket")), ("target", target_of(i.get("target"))), ("reasons", member(i, "reasons")), ("note", note), ("messages", Jv::Arr(messages))];
-    if let Some(proof) = i.get("proof").filter(|p| p.truthy()) {
-        before.push(("proof", proof.clone()));
-    }
-    let (version, platform) = version_platform(i);
-    before.push(("version", version));
-    before.push(("platform", platform));
-    before.push(("locale", member(i, "locale")));
-    body_parts(&before, false, &[])
-}
-
 /// What a server's answer means before the shared reading (`send_result`):
-/// a report too large (413, `attachments_too_large`), a change to an unknown
-/// ticket (404).
+/// a report too large (413, `attachments_too_large`). A report's change is
+/// never sent (6137ab).
 fn answer(i: &Jv) -> Value {
     let status = match i.get("status") {
         Some(Jv::Num(n)) => *n,
         _ => f64::NAN,
     };
-    let amend = i.get("amend").is_some_and(Jv::truthy);
-    if amend {
-        if i.get("ok").is_some_and(Jv::truthy) {
-            return json!("ok");
-        }
-        return if status == 404.0 { json!("unknown") } else { Value::Null };
-    }
     if status == 413.0 || i.get("error").is_some_and(|e| e.is_str("attachments_too_large")) { json!("too-large") } else { Value::Null }
 }
 
@@ -576,7 +540,6 @@ pub fn send_query(op: &str, input: &str) -> Result<Value, CoreError> {
         "time" => crate::jsv::jv::num_value(report_time(&i)),
         "items" => Value::String(report_items(&i)?.text()),
         "post" => post_plan(&i)?,
-        "amend" => amend_plan(&i),
         "answer" => answer(&i),
         "supportText" => json!(support_text_too_long(&i)),
         "edition" => {

@@ -187,7 +187,7 @@ pub static ROUTES: &[Route] = &[
     r("invite-join-identity", Post, "/invite/join-identity", Signed(pipe("invite-join-identity", &[F("spaceId"), F("joinIdentity"), Id, Ts], "founderId", "founder_public_key_jwk"))),
     // ── support (24737–25480) ──────────────────────────────────────────────
     // `rid`: the handler reads `readSupportRequestId(req.headers['x-support-request'])`
-    // (message, report, report-amend, followup; 2786d).
+    // (message, report, followup; 2786d).
     rid("support-message", Post, "/support/message", Session),
     r("support-report-proof", Post, "/support/report-proof", SessionAndSigned(Sig {
         canon: Canon::Concat(&[L("aregoland/report-proof/v1|"), Id, L("|"), F("fingerprint")]),
@@ -195,7 +195,6 @@ pub static ROUTES: &[Route] = &[
         ..body(Canon::Concat(&[]), "device_id", Some("public_key_jwk"), Stamp::None, WINDOW_5M)
     })),
     rid("support-report", Post, "/support/report", Session),
-    rid("support-report-amend", Post, "/support/report-amend", Session),
     r("support-diagnostics", Post, "/support/diagnostics", Session),
     // „Jetzt senden" (3329af): the same door, the kind as a header so the
     // server's manual brake (six an hour) bites before the body is read.

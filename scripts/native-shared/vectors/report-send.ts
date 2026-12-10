@@ -12,8 +12,7 @@
  *     capped, the media names, the zip's entries, the body (the page's
  *     copyright reason, the house only with an id, name and good faith only
  *     with copyright, the proof, the version and platform) and the timeout;
- *     what an answer of 413 means;
- *   * what `postReportAmend` sends, and what its 404 means.
+ *     what an answer of 413 means. A report's change is never sent (6137ab).
  *
  * Each request is recorded as the body around its media (`head`, `tail`) and
  * the media's SHA-256 and length; the zip's entries by name and size. Built
@@ -46,7 +45,7 @@ export async function build() {
     let sent: Array<Record<string, unknown>> = [];
     g.fetch = async (url: string, init?: { method?: string; body?: string; headers?: Record<string, string>; signal?: unknown }) => {
       const u = String(url);
-      if (u.endsWith('/support/report') || u.endsWith('/support/report-amend')) {
+      if (u.endsWith('/support/report')) {
         const body = init?.body ?? '';
         const at = body.indexOf(',"media":"');
         let rec: Record<string, unknown>;
@@ -151,26 +150,10 @@ export async function build() {
     await post('no session', {}, ['text']);
     session.setSessionToken('report-send-vectors-token');
 
-    const amend = async (label: string, over: Record<string, unknown>) => {
-      const input = {
-        ticket: 'T-1', target, reasons: ['mobbing'], note: ' neu ', locale: 'de', requestId: 'req-a',
-        messages: [{ mine: true, name: '', deviceId: null, at: 5, kind: 'text', text: 'x', reported: false, extra: 'dropped' }, { mine: false, name: 'B', deviceId: 'd', at: 6, kind: 'photo', text: '', reported: true }],
-        ...over,
-      };
-      await st({ op: 'amend', label, input: JSON.stringify(input), now: NOW }, () => send.postReportAmend(input as never));
-    };
-    answer = { status: 200, body: {} };
-    await amend('a change', {});
-    await amend('with a proof, target without device', { proof: 'p-2', target: { kind: 'group', name: 'G', deviceId: '' } });
-    await amend('the note too long', { note: 'z'.repeat(4001) });
-    answer = { status: 404, body: { error: 'x' } };
-    await amend('an unknown ticket', {});
-    answer = { status: 429, body: { error: 'rate' } };
-    await amend('too many', {});
     answer = { status: 200, body: { ticket: 'T-1' } };
 
     localStorage.clear();
-    return { about: 'a chat report sent: the kind and time of a message, the items, the checks, media names and zip, the body and what the answer means; and a change sent later (card 0 reports; cover 4457 step ae)', steps };
+    return { about: 'a chat report sent: the kind and time of a message, the items, the checks, media names and zip, the body and what the answer means (card 0 reports; cover 4457 step ae, 6137ab)', steps };
   } finally {
     g.fetch = hadFetch;
     env.restore();
