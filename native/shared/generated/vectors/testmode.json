@@ -26835,6 +26835,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.child-care-times",
+            "st": "reihe"
+          },
+          {
             "id": "house.role-matrix",
             "st": "reihe"
           },
@@ -28024,6 +28028,10 @@
           },
           {
             "id": "house.reports",
+            "st": "reihe"
+          },
+          {
+            "id": "house.child-care-times",
             "st": "reihe"
           },
           {
@@ -29276,6 +29284,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.child-care-times",
+            "st": "reihe"
+          },
+          {
             "id": "house.role-matrix",
             "st": "reihe"
           },
@@ -30471,6 +30483,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.child-care-times",
+            "st": "reihe"
+          },
+          {
             "id": "house.role-matrix",
             "st": "reihe"
           },
@@ -31649,6 +31665,10 @@
           },
           {
             "id": "house.reports",
+            "st": "reihe"
+          },
+          {
+            "id": "house.child-care-times",
             "st": "reihe"
           },
           {
@@ -31989,6 +32009,7 @@
           "house.list-delete",
           "house.soft-block",
           "house.reports",
+          "house.child-care-times",
           "house.role-matrix",
           "house.line",
           "house.booking",
@@ -32225,6 +32246,7 @@
           "house.list-delete",
           "house.soft-block",
           "house.reports",
+          "house.child-care-times",
           "house.role-matrix",
           "house.line",
           "house.booking",
@@ -32471,6 +32493,7 @@
           "house.list-delete",
           "house.soft-block",
           "house.reports",
+          "house.child-care-times",
           "house.role-matrix",
           "house.line",
           "house.booking",
@@ -32724,6 +32747,7 @@
           "house.list-delete",
           "house.soft-block",
           "house.reports",
+          "house.child-care-times",
           "house.role-matrix",
           "house.line",
           "house.booking",
@@ -32990,6 +33014,7 @@
           "house.list-delete",
           "house.soft-block",
           "house.reports",
+          "house.child-care-times",
           "house.role-matrix",
           "house.line",
           "house.booking",
@@ -36558,6 +36583,20 @@
         "role",
         "recipient",
         "message"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.child-care-times",
+      "needs": [],
+      "sections": [
+        "6.45"
+      ],
+      "steps": [
+        "guardian",
+        "others",
+        "summary",
+        "words"
       ]
     },
     {
