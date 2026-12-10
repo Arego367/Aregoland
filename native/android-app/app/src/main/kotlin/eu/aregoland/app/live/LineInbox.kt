@@ -33,9 +33,10 @@ import org.json.JSONTokener
  * account goes nowhere on this device and is acknowledged all the same (P9);
  * its relay to the guardians is 4477cq. The typed frames go by the core's
  * readers (6147bk): the packet table (no handler on native yet: receipt
- * withheld), the 1:1 edit, delete and clear signals; the rest frames
- * (6147bz), the have ask (6147ca), profile/roster/welcome (6147cb) and files
- * and groups (6147bm) wait for their parts and are only named in the trail.
+ * withheld), the 1:1 edit, delete and clear signals, the rest frames
+ * (6147bz: delivery state; moments not on native), the have ask (6147ca);
+ * profile/roster/welcome (6147cb) and files and groups (6147bm) wait for
+ * their parts and are only named in the trail.
  */
 class LineInbox(
     private val core: AppCore,
@@ -113,13 +114,33 @@ class LineInbox(
         when (branch) {
             "packet" -> if (packet.optString("v") == "take") takePacket(room, packet)
             "signal" -> takeSignal(room, text, signal)
-            "rest" -> log(room, "rest frame `$t` waits for its part (6147bz)")
+            "rest" -> takeRest(room, t, rest)
             else -> when (t) {
                 "pkt_ack" -> log(room, "packet receipt: no packets queued on native yet")
                 "delivery_have_request" -> haveRequest(room, text)
                 "delivery_have" -> haveAnswer(room, text)
                 else -> log(room, "frame `$t` waits for its part (6147bm)")
             }
+        }
+    }
+
+    /**
+     * `takeRest` (6147bz): the delivery state (802) goes to the outbox — the
+     * peer asks what I sent since its cursor, or names how far it got. No
+     * moments live on native: a moment head is not filed (its receipt
+     * withheld as „no handler", the sender keeps it), a hold or a media
+     * request names no send of mine; the retired family group is dropped.
+     */
+    private fun takeRest(room: String, t: String, r: JSONObject) {
+        when (r.optString("v")) {
+            "stateRequest" -> outbox?.stateRequested(room, (r.opt("since") as? Number)?.toDouble())
+            "state" -> (r.opt("maxSeq") as? Number)?.let { outbox?.stateAnswered(room, it.toDouble()) }
+            "post", "held" -> {
+                log(room, "moment: no handler on native yet, receipt withheld")
+                (r.opt("ob") as? String)?.let { ob -> idOf(ob)?.let { receipt(room, listOf(it), "not-yet", null, "door-ack") } }
+            }
+            "drop", "ignore", "hold" -> Unit
+            else -> if (r.has("need")) log(room, "moment `$t`: no moment of mine on native") else log(room, "rest `${r.optString("v")}` not taken on native")
         }
     }
 

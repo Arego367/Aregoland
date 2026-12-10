@@ -2,6 +2,7 @@ package eu.aregoland.app.live
 
 import android.util.Log
 import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
@@ -58,6 +59,7 @@ class LineOutbox(
                     // The line stands: the target's wake series ends (`clearMessageWakeupThrottle`).
                     if (note is PeerLinks.Note.Open) runCatching { targetOf(note.room)?.let { waker?.alive(it) } }
                     runCatching { flush(note.room) }.onFailure { log(note.room, "flush failed: ${it::class.simpleName}") }
+                    if (note is PeerLinks.Note.Open) runCatching { askState(note.room) }.onFailure { log(note.room, "state ask failed: ${it::class.simpleName}") }
                 }
                 // No receipt in time: the resend wake (`RESEND_WAKE`), through the target's series.
                 is PeerLinks.Note.Late -> timer.execute { runCatching { targetOf(note.room)?.let { waker?.wake(it, KIND, listOf(note.room)) } } }
@@ -278,6 +280,85 @@ class LineOutbox(
         runCatching { delivery(JSONObject().put("op", "cSettle").put("room", room).put("pid", pid).put("notSent", false)) }
         askedNow.add(room)
         runCatching { flush(room) }.onFailure { log(room, "flush failed: ${it::class.simpleName}") }
+        if (stateWaits.containsKey(room)) {
+            val since = stateWaits.remove(room)
+            runCatching { delta(room, since) }.onFailure { log(room, "state answer failed: ${it::class.simpleName}") }
+        }
+    }
+
+    // ── the delivery state (802, card 4.77; 6147bz) ───────────────────────
+
+    /** Rooms whose state answer waits for the ask before resending (`askBeforeResend`). */
+    private val stateWaits = HashMap<String, Double?>()
+
+    /** „What came since X?" — the pull to the flush's push, on a new line, throttled per room (`cAskState`). */
+    private fun askState(room: String) {
+        if (!room.contains(':')) return
+        if (delivery(JSONObject().put("op", "cAskState").put("room", room).put("now", now())) != true) return
+        val since = delivery(JSONObject().put("op", "cPeerSeq").put("room", room))
+        val body = JSONObject().put("since", since ?: JSONObject.NULL).toString()
+        links.sendPacket(room, PeerPacket("sendDeliveryStateRequest", null, body, null))
+    }
+
+    /** `delivery_state`: the peer's cursor of mine moves on (only upwards, `cSavePeer`). */
+    fun stateAnswered(room: String, maxSeq: Double) = timer.execute {
+        runCatching { delivery(JSONObject().put("op", "cSavePeer").put("room", room).put("seq", maxSeq)) }
+    }
+
+    /**
+     * `delivery_state_request`: what I sent the peer since [since] goes again
+     * (`cDelta`), each entry by its rebuilder — on native the 1:1 texts from
+     * the history; an entry without one counts as covered by its queue — and
+     * the answer names how far it really went. It asks first what the peer
+     * already has (1816), so that is left out.
+     */
+    fun stateRequested(room: String, since: Double?) = timer.execute {
+        runCatching {
+            if (delivery(JSONObject().put("op", "cAnswerState").put("room", room).put("now", now())) != true) return@runCatching
+            val target = targetOf(room) ?: return@runCatching
+            if (asking.containsKey(room) || askBeforeResend(room, target)) {
+                stateWaits[room] = since
+                return@runCatching
+            }
+            delta(room, since)
+        }.onFailure { log(room, "state answer failed: ${it::class.simpleName}") }
+    }
+
+    private fun delta(room: String, since: Double?) {
+        val d = delivery(JSONObject().put("op", "cDelta").put("room", room).put("since", since ?: JSONObject.NULL).put("now", now())) as? JSONObject ?: return
+        val entries = d.optJSONArray("entries") ?: JSONArray()
+        var lastOk = since ?: 0.0
+        for (i in 0 until entries.length()) {
+            val e = entries.getJSONObject(i)
+            val seq = e.optDouble("seq")
+            val r = if (e.optString("kind") == "msg") rebuildText(room, e.optString("domKey")) else "gone"
+            if (r == "failed") break
+            lastOk = seq
+        }
+        val lastEntry = if (entries.length() > 0) entries.getJSONObject(entries.length() - 1).optDouble("seq") else 0.0
+        val maxSeq = d.optDouble("maxSeq")
+        val reported = if (entries.length() == 0) maxSeq else if (lastOk >= lastEntry) maxSeq else lastOk
+        links.sendPacket(room, PeerPacket("sendDeliveryState", null, JSONObject().put("maxSeq", reported).toString(), null))
+    }
+
+    /** The `msg` rebuilder: my text from the history, sent again with its original moment. */
+    private fun rebuildText(room: String, msgId: String): String {
+        val history = JSONArray(core.ask(CARD_PEOPLE, "history", JSONObject().put("q", "load").put("room", room)).orNull() as? String ?: "[]")
+        val m = (0 until history.length()).map { history.optJSONObject(it) }.firstOrNull { it?.optString("id") == msgId && it.optString("sender") == "me" } ?: return "gone"
+        // A task discussion goes as such; native has no task line yet — left as covered.
+        if (m.has("relatedTaskId")) return "gone"
+        val target = targetOf(room)
+        val order = target?.let { queue(JSONObject().put("op", "qLoadOf").put("target", it).put("family", "text")) as? JSONArray }
+            ?.let { o -> (0 until o.length()).map { o.getJSONObject(it) }.firstOrNull { it.optString("receipt") == msgId } }
+        val unacked = order?.let { attemptsOf(it) } ?: 0
+        val key = packetKey(room, msgId)
+        if (delivery(JSONObject().put("op", "cRecent").put("key", key).put("unacked", unacked).put("now", now())) == true) return "sent"
+        delivery(JSONObject().put("op", "cMark").put("key", key).put("unacked", unacked).put("now", now()))
+        val p = order?.optJSONObject("order")
+        val sentAt = (m.opt("at") as? Number)?.toLong() ?: p?.optLong("sentAt") ?: now()
+        val ok = send(room, Text(msgId, m.optString("text"), sentAt, p?.optJSONObject("reply"), p?.optBoolean("callback") ?: m.optBoolean("callbackRequest")), unacked)
+        if (!ok) delivery(JSONObject().put("op", "cUnmark").put("key", key))
+        return if (ok) "sent" else "failed"
     }
 
     // ── the flush (flushPending, 1:1) ──────────────────────────────────────
