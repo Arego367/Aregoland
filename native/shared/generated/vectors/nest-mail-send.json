@@ -364,7 +364,7 @@
           "events": [],
           "now": 1792584600000,
           "op": "offer",
-          "ret": "{\"results\":[true],\"joins\":[],\"frames\":[],\"lines\":[{\"head\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"inner\",\"sig\",\"to\",\"kind\",\"at\"],\"body\":false}],\"pending\":1,\"receipts\":[]}",
+          "ret": "{\"results\":[true],\"joins\":[],\"frames\":[],\"lines\":[{\"head\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"inner\",\"sig\",\"to\",\"kind\",\"at\",\"hold\"],\"body\":false}],\"pending\":1,\"receipts\":[]}",
           "variant": "\"lineOpen\""
         },
         {
@@ -386,7 +386,7 @@
           "events": [],
           "now": 1792584720000,
           "op": "offer",
-          "ret": "{\"results\":[true],\"joins\":[],\"frames\":[],\"lines\":[{\"head\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"inner\",\"sig\",\"to\",\"kind\",\"at\"],\"body\":true}],\"pending\":0,\"receipts\":[]}",
+          "ret": "{\"results\":[true],\"joins\":[],\"frames\":[],\"lines\":[{\"head\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"inner\",\"sig\",\"to\",\"kind\",\"at\",\"hold\"],\"body\":true}],\"pending\":0,\"receipts\":[]}",
           "variant": "\"lineBody\""
         },
         {

@@ -14,7 +14,7 @@ export function setNestMailSink(fn: NestMailSink | null): void {
 }
 
 export function getNestMailSink(): NestMailSink | null {
-  return sink;
+  return sink ? sinkWithProbe(sink) : null;
 }
 
 /**
@@ -35,4 +35,43 @@ export function setNestBodySink(fn: NestBodySink | null): void {
 
 export function getNestBodySink(): NestBodySink | null {
   return bodySink;
+}
+
+/**
+ * 5975 C6 (scenario `connection.nest-mail-held`): the tag of a mail this
+ * device sends to its own Nest to watch the Nest hold it, answer an ask and
+ * receipt it late. The pickup files it as taken and nothing reads it — it
+ * never reaches a chat.
+ */
+export const NEST_MAIL_PROBE_TAG = "testlauf:nest-mail-held";
+
+/** A probe asking for a short hold (`{"holdMs": n}`) is left on the Nest — it is there to run out untaken. */
+const wantsShortHold = (payload: string): boolean => {
+  try { return typeof (JSON.parse(payload) as { holdMs?: unknown })?.holdMs === "number"; } catch { return false; }
+};
+
+/** Files a probe mail as taken (one asking for a short hold stays); every other packet goes to the registered sink. */
+export function sinkWithProbe(s: NestMailSink): NestMailSink {
+  return async (roomId, tag, payload) => (tag === NEST_MAIL_PROBE_TAG ? !wantsShortHold(payload) : s(roomId, tag, payload));
+}
+
+/**
+ * 5975 C6: the P2P manager's line for the scenario — one frame into a Nest's
+ * inbox with this device's inbox joined; every signed Nest answer that comes
+ * back goes to `onAnswer` until the returned stop is called.
+ */
+export type NestMailProbeLine = (
+  nestId: string,
+  frame: Record<string, unknown>,
+  onAnswer: (msg: Record<string, unknown>) => void,
+) => Promise<() => void>;
+
+let probeLine: NestMailProbeLine | null = null;
+
+export function setNestMailProbeLine(fn: NestMailProbeLine | null): void {
+  probeLine = fn;
+}
+
+export function getNestMailProbeLine(): NestMailProbeLine | null {
+  return probeLine;
 }

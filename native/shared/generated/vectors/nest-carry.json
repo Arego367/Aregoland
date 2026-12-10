@@ -528,7 +528,7 @@
           "events": [],
           "now": 1792584300000,
           "op": "send",
-          "ret": "{\"keys\":[\"v\",\"id\",\"from\",\"jwk\",\"sealed\",\"nest\"],\"v\":1,\"id\":\"carryIdOf(room, inner)\",\"from\":\"me\",\"jwkKeys\":[\"kty\",\"crv\",\"x\",\"y\"],\"sealed\":true,\"nest\":{\"keys\":[\"id\",\"sealed\"],\"id\":\"other\",\"line\":null},\"body\":null,\"door\":null}",
+          "ret": "{\"keys\":[\"v\",\"id\",\"from\",\"jwk\",\"sealed\",\"nest\"],\"v\":1,\"id\":\"carryIdOf(room, inner)\",\"from\":\"me\",\"jwkKeys\":[\"kty\",\"crv\",\"x\",\"y\"],\"sealed\":true,\"nest\":{\"keys\":[\"id\",\"sealed\",\"proof\"],\"id\":\"other\",\"line\":null},\"body\":null,\"door\":null}",
           "variant": "\"withNest\""
         },
         {
@@ -550,7 +550,7 @@
           "events": [],
           "now": 1792584420000,
           "op": "send",
-          "ret": "{\"keys\":[\"v\",\"id\",\"from\",\"jwk\",\"sealed\",\"nest\",\"body\"],\"v\":1,\"id\":\"carryIdOf(room, inner)\",\"from\":\"me\",\"jwkKeys\":[\"kty\",\"crv\",\"x\",\"y\"],\"sealed\":true,\"nest\":{\"keys\":[\"id\",\"sealed\",\"line\"],\"id\":\"other\",\"line\":\"LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL\"},\"body\":{\"addr\":\"obj-1\",\"size\":10,\"sha\":\"ab\"},\"door\":null}",
+          "ret": "{\"keys\":[\"v\",\"id\",\"from\",\"jwk\",\"sealed\",\"nest\",\"body\"],\"v\":1,\"id\":\"carryIdOf(room, inner)\",\"from\":\"me\",\"jwkKeys\":[\"kty\",\"crv\",\"x\",\"y\"],\"sealed\":true,\"nest\":{\"keys\":[\"id\",\"sealed\",\"proof\",\"line\"],\"id\":\"other\",\"line\":\"LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL\"},\"body\":{\"addr\":\"obj-1\",\"size\":10,\"sha\":\"ab\"},\"door\":null}",
           "variant": "\"withNestBody\""
         },
         {

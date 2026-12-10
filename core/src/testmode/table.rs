@@ -381,6 +381,12 @@ pub const SCENARIOS: &[Row] = &[
     // the right hash, and go once the order is gone — on an in-memory Nest, this
     // device's core deciding. Nothing sent or parked.
     row("connection.nest-carry", "connection", &[], &["0.79", "10.62", "10.65", "10.66"], &["none", "transit", "seal", "tamper"], None),
+    // 5975 C6 (card 10 10.62 „Option C", card 0 0.80): my own Nest holds a
+    // probe mail this device sends it as a contact — `held` signed, an ask
+    // answered `held`, the late signed receipt once this device took it;
+    // `undeliverable` from a probe that asks its Nest for a short hold
+    // (Nest 1.79, probe tag only, 5–120 s) instead of 7 days.
+    row("connection.nest-mail-held", "connection", &[], &["10.62", "0.80"], &["held", "ask", "taken", "undeliverable"], None),
     // 4071 (card 11 11.31, 11.59): the timetables per group on the core —
     // plan and lesson, the merge per row, the creator's removal right, the
     // ticks; local only.

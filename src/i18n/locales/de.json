@@ -10451,6 +10451,15 @@
             "words": "Texte von „Nest hinzufügen“"
           }
         },
+        "nest-mail-held": {
+          "title": "Mein Nest hält Post, bis ein Gerät sie abholt",
+          "steps": {
+            "held": "Nest antwortet „gehalten“ statt sofort zu quittieren",
+            "ask": "Nachfrage bekommt wieder „gehalten“",
+            "taken": "Nach dem Abholen kommt die späte Quittung",
+            "undeliverable": "Nach 7 Tagen ungeholt: „nicht zustellbar“"
+          }
+        },
         "nest-diag": {
           "title": "Nest-Karte „Diagnose“ lesen",
           "steps": {

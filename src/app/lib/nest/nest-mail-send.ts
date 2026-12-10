@@ -243,13 +243,15 @@ export function createNestMailRoute(deps: {
   const waiting = new Map<string, Array<Record<string, unknown>>>();
   const idle = new Map<string, ReturnType<typeof setTimeout>>();
   let ownInbox: string | null = null;
+  /** 5975 C6: the scenario's ear on my inbox (`probe`) — every frame there, before the route reads it. */
+  const taps = new Set<(msg: Record<string, unknown>) => void>();
 
   const touch = (room: string) => {
     clearTimeout(idle.get(room));
     idle.set(room, setTimeout(() => {
       idle.delete(room);
       // 5975: a held mail's late receipt comes into my inbox — it stays joined while one waits.
-      if (room === ownInbox && (pending.size || held.size)) { touch(room); return; }
+      if (room === ownInbox && (pending.size || held.size || taps.size)) { touch(room); return; }
       deps.mux.leaveRoom(room);
       if (room === ownInbox) ownInbox = null;
     }, ROOM_IDLE_MS));
@@ -326,7 +328,10 @@ export function createNestMailRoute(deps: {
     if (ownInbox === room && deps.mux.isRoomJoined(room)) { touch(room); return; }
     ownInbox = room;
     deps.mux.joinRoom(room, {
-      onSignal: (msg) => { void onAck(me, msg as Record<string, unknown>); },
+      onSignal: (msg) => {
+        for (const tap of taps) { try { tap(msg as Record<string, unknown>); } catch { /* the scenario's own */ } }
+        void onAck(me, msg as Record<string, unknown>);
+      },
     });
     touch(room);
   };
@@ -336,6 +341,19 @@ export function createNestMailRoute(deps: {
     pendingCount: () => pending.size,
     /** 5975: mails a Nest holds for its owner, waiting for the late receipt. */
     heldCount: () => held.size,
+    /**
+     * 5975 C6 (scenario `connection.nest-mail-held`): one frame into a Nest's
+     * inbox, my inbox joined; what comes into my inbox goes to `onAnswer` until
+     * the returned stop. The route's own mails are not touched.
+     */
+    probe(nestId: string, frame: Record<string, unknown>, onAnswer: (msg: Record<string, unknown>) => void): () => void {
+      const me = loadIdentity()?.deviceId;
+      if (!me) return () => {};
+      taps.add(onAnswer);
+      listen(me);
+      sendInto(`inbox:${nestId}`, frame);
+      return () => { taps.delete(onAnswer); };
+    },
     /**
      * Hands one packet to the Nest of the person behind `peerId`, when there
      * is one and the packet has a receipt to clear. `true` = handed (the

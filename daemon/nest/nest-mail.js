@@ -106,6 +106,27 @@ export const MAIL_OUTCOME_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 export function mailAskTag(id, innerSha) {
   return sha256hex(`aregoland/nest-mail-ask/v1|${id}|${innerSha}`);
 }
+/**
+ * 5975 C6 (scenario `connection.nest-mail-held`): a probe mail — the tag the
+ * app's pickup files without reading (`nest-mail-sink.ts`) — may ask for a
+ * hold of PROBE_HOLD_MIN_MS..PROBE_HOLD_MAX_MS instead of 7 days (payload
+ * `{"holdMs": n}`), so a test device sees „undeliverable" within the run. Only
+ * ever shorter: a sender can cut its own mail's hold, nothing longer, and no
+ * other mail is touched.
+ */
+export const NEST_MAIL_PROBE_TAG = 'testlauf:nest-mail-held';
+export const PROBE_HOLD_MIN_MS = 5_000;
+export const PROBE_HOLD_MAX_MS = 120_000;
+export function probeHoldMs(inner) {
+  try {
+    const i = JSON.parse(inner);
+    if (i?.tag !== NEST_MAIL_PROBE_TAG || typeof i.payload !== 'string') return null;
+    const ms = JSON.parse(i.payload)?.holdMs;
+    return Number.isSafeInteger(ms) && ms >= PROBE_HOLD_MIN_MS && ms <= PROBE_HOLD_MAX_MS ? ms : null;
+  } catch {
+    return null;
+  }
+}
 /** 5673: a child's place keeps a row's plain time to this grain. */
 export const KEPT_DAY_MS = 24 * 60 * 60 * 1000;
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
@@ -332,6 +353,8 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
   if (!cols.includes('found_at')) db.exec('ALTER TABLE nest_mail ADD COLUMN found_at INTEGER');
   // 5975: the ask tag (`mailAskTag`) a held mail's sender finds it by; NULL for rows from before.
   if (!cols.includes('ask_tag')) db.exec('ALTER TABLE nest_mail ADD COLUMN ask_tag TEXT');
+  // 5975 C6: the earlier end of a probe mail's hold (`probeHoldMs`), NULL for every other mail.
+  if (!cols.includes('hold_until')) db.exec('ALTER TABLE nest_mail ADD COLUMN hold_until INTEGER');
   // 5975: what became of a mail — `ack` (my device took it) or `undeliverable`
   // (nobody did within MAIL_HOLD_MS) — kept MAIL_OUTCOME_KEEP_MS; no sender, no content.
   db.exec('CREATE TABLE IF NOT EXISTS nest_mail_outcome (id TEXT PRIMARY KEY, tag TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)');
@@ -400,7 +423,7 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
    */
   const expire = (t) => {
     db.prepare('DELETE FROM nest_mail_outcome WHERE at < ?').run(t - MAIL_OUTCOME_KEEP_MS);
-    const old = db.prepare('SELECT id, ask_tag FROM nest_mail WHERE found_at IS NULL AND kept_at < ? ORDER BY seq').all(t - MAIL_HOLD_MS);
+    const old = db.prepare('SELECT id, ask_tag FROM nest_mail WHERE found_at IS NULL AND (kept_at < ? OR hold_until < ?) ORDER BY seq').all(t - MAIL_HOLD_MS, t);
     let gone = 0;
     for (const r of old) {
       const from = senderOf(r.id) ?? plainSender(r.id);
@@ -576,8 +599,9 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
         if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ?').get(item.id)) return false;
         renameSync(body.path, to);
       }
-      db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size, sealed, ask_tag) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(item.id, key ? '' : item.from, text, keptAt(t), nextSeq(), bodySize, key ? 1 : 0, tag);
+      const shortHold = probeHoldMs(item.inner);
+      db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size, sealed, ask_tag, hold_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(item.id, key ? '' : item.from, text, keptAt(t), nextSeq(), bodySize, key ? 1 : 0, tag, shortHold ? t + shortHold : null);
       shareAdd(item.id, item.from, text.length);
       return true;
     },

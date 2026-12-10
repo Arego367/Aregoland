@@ -159,7 +159,7 @@ import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import { wireAppType, type OutboundKey } from '@/app/lib/wire-tags';
 import type { NestMailRoute } from '@/app/lib/nest/nest-mail-send';
 import type { NestCard } from '@/app/lib/nest/nest-card';
-import { setNestMailSink, setNestBodySink, type NestBodySink } from '@/app/lib/nest/nest-mail-sink';
+import { setNestMailSink, setNestMailProbeLine, setNestBodySink, type NestBodySink } from '@/app/lib/nest/nest-mail-sink';
 import type { TimetablePlan } from '@/app/lib/group-timetable';
 import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
@@ -2495,6 +2495,14 @@ export class P2PManager {
     setNestMailSink((roomId, tag, payload) => this.ingestFromNest(roomId, tag, payload));
     // 4353e: and what came with a body (a file of any size) — frames cut from it.
     setNestBodySink((roomId, form, body) => this.ingestFromNestBody(roomId, form, body));
+    // 5975 C6: the scenario connection.nest-mail-held sends its own probe mail over the Nest route.
+    setNestMailProbeLine(async (nestId, frame, onAnswer) => {
+      if (this.nestRoute === undefined) {
+        const { createNestMailRoute } = await import('@/app/lib/nest/nest-mail-send');
+        this.nestRoute ??= createNestMailRoute({ mux: this.mux, sink: this });
+      }
+      return this.nestRoute ? this.nestRoute.probe(nestId, frame, onAnswer) : () => {};
+    });
   }
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string; sentAt?: number }> | null = null;
   /** Gruppen-File-Transfer-Buffer (1188). Key = `${roomId}|${chunkId}`. */
