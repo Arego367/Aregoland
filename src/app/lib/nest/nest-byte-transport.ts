@@ -1754,6 +1754,27 @@ export class NestByteTransport {
     if (changed) this.setEndpoints(next);
   }
 
+  /**
+   * 6209: a Nest just paired by its code (`nestDeviceId` from the code,
+   * self-certified) gets the address entered on the same page when that
+   * address has no id yet. Else an address this page cannot fetch (plain
+   * http under an https page) never gets one: the id comes only from a direct
+   * /nest/settings answer, the line route needs the id first — no line, no
+   * mail, no own card. Only when exactly ONE address is unbound and none is
+   * bound to this Nest yet; a later direct answer still rebinds it.
+   * true = bound.
+   */
+  bindPairedNest(nestDeviceId: string): boolean {
+    const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
+    const list = this.getEndpoints();
+    if (list.some((e) => !!e.deviceId && hex(e.deviceId) === hex(nestDeviceId))) return false;
+    const unbound = list.filter((e) => !e.deviceId);
+    if (unbound.length !== 1) return false;
+    this.bindEndpointDeviceId(unbound[0].url, nestDeviceId);
+    logDiag("sync", "nest address bound at pairing", `peer=${diagShortId(nestDeviceId)}`);
+    return true;
+  }
+
   // ── App-Einstellungen des Nests (588b) ───────────────────────────────────────
   // Geräte-Name + Speicher-Limit werden in der App gesetzt und über DENSELBEN
   // gekoppelten Kanal (Bearer-Token aus dem Konto-Geheimnis, verschlüsselter Body)

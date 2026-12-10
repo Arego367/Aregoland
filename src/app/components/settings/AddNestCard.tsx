@@ -105,6 +105,9 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
     if (attempt.current !== mine) return;
     // 5927n: the Nest's own name for its row in „Wolke → Geräte“ (the server keeps none).
     if (confirmed) rememberNestName(to.deviceId, nestNameFrom(to));
+    // 6209: the address typed on this page before the code is this Nest's —
+    // bound now, so a page that reaches it only over the line finds its peer.
+    if (confirmed) getNestByteTransport().bindPairedNest(to.deviceId);
     setState((cur) => (cur === 'waiting' ? (confirmed ? 'sent' : 'unconfirmed') : cur));
     if (confirmed) onLinked?.();
   }, [onLinked]);
