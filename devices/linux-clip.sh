@@ -32,6 +32,10 @@
 #       09.12) — and an incoming call un-minimises it and takes the focus
 #       (present_window). Covered, it stays visible to itself and keeps quiet.
 #       A test window left minimised by an older `front` is restored first.
+#   kz-device linux start <folder> linux-clip state | hide [minutes]
+#       6141j: the real app's process and the web part lying ready for it;
+#       `hide` minimises the real app (default 11 min, never the test app) and
+#       shows it again — the app then restarts onto a ready newer web part.
 #   kz-device linux start <folder> linux-clip back
 #       gives the front back: the test app's windows are restored and
 #       activated. Run it when the walk on the real app is done.
@@ -208,5 +212,60 @@ front)
 	fi
 	echo "in front: window $win „$(xdotool getwindowname "$win")“ of the real app (pid $(echo $pids)); the test app lies below it, not minimised — linux-clip back brings it to the front"
 	;;
-*) echo "linux-clip: set <text> | get | front [start|restart] | back"; exit 2 ;;
+state | hide)
+	# 6141j: what a check of the restart onto a new version needs to see — the
+	# REAL app's main process (pid, since when) and the web part it may serve.
+	# A newer one lies ready when ota-bundle/active changed AFTER the process
+	# started (the running process keeps the one it started with). `hide <min>`
+	# minimises the real app (never the test app, 6140) for <min> minutes
+	# (default 11) and brings it back — after 10 minutes hidden the app restarts
+	# onto the ready version by itself (version-sync, 5216f); then `state` again.
+	REAL=$HOME/Applications/aregoland-check.AppImage
+	ACTIVE=$HOME/.local/share/eu.aregoland.desktop/ota-bundle/active
+	real_main() {
+		local p
+		for p in $(pgrep -u "$(id -u)" aregoland-desk 2>/dev/null); do
+			grep -qx "APPIMAGE=$REAL" <<<"$({ cat "/proc/$p/environ" 2>/dev/null || true; } | tr '\0' '\n')" && echo "$p"
+		done
+		return 0
+	}
+	show_state() {
+		local m since started act_at
+		m=$(real_main | head -1)
+		[ -n "$m" ] || { echo "real app: not running"; return; }
+		since=$(ps -o lstart= -p "$m")
+		started=$(date -d "$since" +%s)
+		act_at=$(stat -c %Y "$ACTIVE" 2>/dev/null || echo 0)
+		echo "real app: pid $m, running since $since (UTC $(date -u -d "$since" +%H:%M:%S))"
+		echo "ready web part (ota-bundle/active): $(cat "$ACTIVE" 2>/dev/null || echo none), laid $(date -u -d "@$act_at" '+%d.%m. %H:%M:%S') UTC"
+		if [ "$act_at" -gt "$started" ]; then
+			echo "=> a newer web part lies ready: the running app does not serve it yet (a restart must take it)"
+		else
+			echo "=> nothing newer ready: the running app serves the ready web part"
+		fi
+	}
+	if [ "$1" = hide ]; then
+		mins=${2:-11}
+		[[ "$mins" =~ ^[0-9]+$ ]] || { echo "error: hide <minutes>"; exit 2; }
+		show_state
+		m=$(real_main | head -1)
+		[ -n "$m" ] || { echo "error: the real app does not run — linux-clip front start"; exit 2; }
+		win='' best=0
+		for w in $(xdotool search --pid "$m" 2>/dev/null); do
+			size=$(xdotool getwindowgeometry "$w" 2>/dev/null | sed -n 's/.*Geometry: \([0-9]*\)x\([0-9]*\).*/\1 \2/p')
+			set -- ${size:-0 0}
+			[ $(( $1 * $2 )) -gt "$best" ] && { best=$(( $1 * $2 )); win=$w; }
+		done
+		[ -n "$win" ] || { echo "error: the real app shows no window"; exit 1; }
+		xdotool windowminimize "$win"
+		echo "minimised at $(date -u +%H:%M:%S) UTC for $mins min"
+		sleep $(( mins * 60 ))
+		if command -v wmctrl >/dev/null; then wmctrl -i -a "$(printf '0x%08x' "$win")" 2>/dev/null || true; fi
+		xdotool windowactivate "$win" 2>/dev/null || true
+		echo "shown again at $(date -u +%H:%M:%S) UTC; waiting 30 s"
+		sleep 30
+	fi
+	show_state
+	;;
+*) echo "linux-clip: set <text> | get | front [start|restart] | back | state | hide [minutes]"; exit 2 ;;
 esac
