@@ -15366,6 +15366,76 @@ const nestOneCode = scenarioOf({
 });
 
 /**
+ * 5995q (card 10 10.92, 10.91): „Nest hinzufügen“ in the home network as read
+ * on this device. `link`: the Nest page's app link `?nest=<code>` gives the 12
+ * characters, a foreign host or a short code gives none. `name`: a found Nest's
+ * row shows „Nest (x)“ as „x“, else the name, else the host. `offered`: only
+ * the Android and the Windows app search (the browser and Apple apps keep
+ * „Code eingeben“ alone). `search`: where offered, one search ends within 5 s
+ * with a list (empty when no Nest is in this network) and lists only new Nests
+ * with a code; the count goes to the figures (`nestHomeFound`). `words`: the
+ * four texts stand, the notice names http://al-nest.local. The question stays
+ * in the home network; nothing is stored or sent to our servers.
+ */
+const nestHome = scenarioOf({
+  id: 'connection.nest-home',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const { nestCodeFromAppLink, nestCodeParam } = await import('@/app/lib/nest/nest-pair-open');
+    const { homeNestName, homeSearchOffered, searchHomeNests } = await import('@/app/lib/nest/nest-home-search');
+    await ctx.step('link', async () => {
+      for (const link of ['https://app.aregoland.eu/?nest=K7P2QX9DMR4T', 'https://app.aregoland.eu/?nest=k7p2qx-9dmr4t']) {
+        if (nestCodeFromAppLink(link) !== 'K7P2QX9DMR4T') throw new Error(`${link} gives no Nest code`);
+      }
+      if (nestCodeParam('K7P2QX \u2013 9DMR4T') !== 'K7P2QX9DMR4T') throw new Error('a spaced code is not read');
+      for (const no of ['https://example.org/?nest=K7P2QX9DMR4T', 'https://app.aregoland.eu/?nest=K7P2QX', 'https://app.aregoland.eu/?nest=K7P2QX9DMR40', 'https://app.aregoland.eu/?qr=K7P2QX9DMR4T', 'kein Link']) {
+        if (nestCodeFromAppLink(no) !== null) throw new Error(`${no} is taken as a Nest link`);
+      }
+    });
+    await ctx.step('name', async () => {
+      const cases: Array<[{ name: string; host: string }, string]> = [
+        [{ name: 'Nest (aregohome)', host: 'al-nest.local' }, 'aregohome'],
+        [{ name: 'Speicher im Keller', host: 'al-nest.local' }, 'Speicher im Keller'],
+        [{ name: '', host: 'al-nest-2.local' }, 'al-nest-2'],
+      ];
+      for (const [n, want] of cases) {
+        const got = homeNestName(n);
+        if (got !== want) throw new Error(`${JSON.stringify(n)} shows as ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+      }
+    });
+    const offered = homeSearchOffered();
+    await ctx.step('offered', async () => {
+      const ua = navigator.userAgent;
+      const tauri = !!(window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+      const want = tauri && /Android|Windows/i.test(ua);
+      if (offered !== want) throw new Error(`search offered ${offered} in ${tauri ? 'the app' : 'the browser'} on ${ua}`);
+    });
+    await ctx.step('search', async () => {
+      const at = performance.now();
+      const found = await searchHomeNests();
+      const ms = Math.round(performance.now() - at);
+      if (!offered) {
+        if (found !== null) throw new Error('a search ran where none is offered');
+        return;
+      }
+      if (!Array.isArray(found)) throw new Error('the search gave no list');
+      if (ms > 5000) throw new Error(`the search took ${ms} ms`);
+      for (const n of found) {
+        if (n.state !== 'new' || !/^[A-Z2-9]{12}$/.test(n.code)) throw new Error(`a Nest in state ${n.state} is listed`);
+      }
+      ctx.figures?.({ nestHomeFound: found.length, nestHomeMs: ms });
+    });
+    await ctx.step('words', async () => {
+      for (const key of ['settings.nestHomeSearching', 'settings.nestHomeFound', 'settings.nestHomeNew', 'settings.nestHomeNone', 'settings.nestAddEnterConnect']) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`no text for ${key}`);
+      }
+      if (!i18n.t('settings.nestHomeNone').includes('http://al-nest.local')) throw new Error('the notice names no http://al-nest.local');
+    });
+  },
+});
+
+/**
  * 5356b (card 0 0.134.1): our own Argon2id on this device — the device run
  * for memory and speed. `rfc`: RFC 9106 §5.3 gives its tag here too. `default`:
  * a record of the default set (m = 64 MiB, t = 3, p = 4) derives, the time in
@@ -16641,6 +16711,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nestView,
   nestDiag,
   nestOneCode,
+  nestHome,
   argon2Measure,
   wrapRows,
   recoveryKeyPage,
