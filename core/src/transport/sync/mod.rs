@@ -23,6 +23,7 @@
 //! | [`clock`] | `device-sync-clock.ts` |
 //! | [`initial`] | `device-sync-start.ts` (the first-snapshot cap and marker, the start retry) |
 //! | [`pace`] | `device-sync-pace.ts` (the per-peer throttles, the heal tick) |
+//! | [`mirror`] | `chat-mirror-rules.ts` (where a mirrored message lands, a room's further identity, which messages are mirrored, filled, live only) |
 //! | [`pot`] | `sync-pot-rules.ts` (a pot's newer-wins, the own-entry announce mark, a child's Nest's newer own copies) |
 //! | [`receive`] | `device-sync-receive.ts` (a frame's admission, the receipt's form) |
 //! | [`wake`] | `device-sync-wake.ts` (who is woken when, the kept heal counts) |
@@ -88,6 +89,7 @@ pub mod initial;
 pub mod json;
 pub mod memory;
 pub mod mesh;
+pub mod mirror;
 pub mod outbox;
 pub mod pace;
 pub mod pot;

@@ -70,6 +70,7 @@ import {
 } from "@/app/lib/chats";
 import { loadIdentity } from "@/app/auth/identity";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
+import { identityOwner, identityRoom, mirrorFill, mirrorLiveOnly, mirrorRoom, mirrorsMessage, type IdentitySide, type RoomPart } from "@/app/lib/chat-mirror-rules";
 import { furtherIdentityOfDevice, readIdentityKeys } from "@/app/lib/identities/keys";
 import { listIdentities } from "@/app/lib/identities/registry";
 import { deriveRoomId } from "@/app/auth/share";
@@ -125,29 +126,22 @@ function previewFor(msg: StoredMessage): string {
  * und bilden daraus die lokale (kanonische) Room-ID.
  */
 function localizeMirroredRoomId(incomingRoomId: string): string {
-  const me = loadIdentity()?.deviceId;
-  if (!me || !incomingRoomId.includes(":")) return incomingRoomId;
-  const parts = incomingRoomId.split(":");
-  // Enthält die Room-ID bereits mein Gerät, ist sie schon lokal → nur kanonisieren.
-  if (parts.includes(me)) return resolveCanonicalRoomId(incomingRoomId, me);
-
-  // Eigene Konto-Geräte (Schwestergeräte) ausschließen; übrig bleibt der Kontakt.
-  const ownIds = new Set<string>(getAccountRoster().map((d) => d.deviceId));
-  ownIds.add(me);
-  const foreign = parts.filter((p) => !ownIds.has(p));
-  let contactId: string | null = foreign.length === 1 ? foreign[0] : null;
-
-  // Mehrdeutig (Konto-Roster noch nicht synchron) → über Kontakt-Wissen auflösen.
-  if (!contactId) {
-    for (const p of parts) {
-      const known = findContactByDevice(p);
-      if (known) { contactId = known; break; }
-      if (loadContacts().some((c) => c.deviceId === p)) { contactId = p; break; }
-      if (loadLinkedChildren().some((c) => c.childId === p)) { contactId = p; break; }
-    }
-  }
-  if (!contactId) return incomingRoomId; // nicht auflösbar → unverändert ablegen
-  return resolveCanonicalRoomId(deriveRoomId(me, contactId), me);
+  const me = loadIdentity()?.deviceId ?? null;
+  // 5985h: whose room it is decides the core (`mirrorRoom`); here the facts are
+  // read — the own roster, and per side what the contacts and children know.
+  const sides = me && incomingRoomId.includes(":") ? incomingRoomId.split(":") : [];
+  const contacts = sides.length ? loadContacts() : [];
+  const children = sides.length ? loadLinkedChildren() : [];
+  const parts: RoomPart[] = sides.map((p) => ({
+    known: findContactByDevice(p) || null,
+    contact: contacts.some((c) => c.deviceId === p),
+    child: children.some((c) => c.childId === p),
+  }));
+  const own = sides.length ? getAccountRoster().map((d) => d.deviceId) : [];
+  const plan = mirrorRoom(incomingRoomId, me, own, parts);
+  if (plan.as === "canon") return resolveCanonicalRoomId(incomingRoomId, me!);
+  if (plan.as === "contact") return resolveCanonicalRoomId(deriveRoomId(me!, plan.contact), me!);
+  return incomingRoomId; // nicht auflösbar → unverändert ablegen
 }
 
 /** Steht diese msgId noch nicht im Verlauf? (Vorprüfung, siehe `applyUpsert`) */
@@ -234,7 +228,7 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
   // würde das localStorage-Kontingent der Outbox sprengen — sie laufen rein
   // live. Erkannt wird das an beidem: `mediaId` ist der Normalfall, `fileData`
   // der Bestand, den die Migration noch nicht angefasst hat.
-  volatileItem: (item) => !!(item.message?.mediaId ?? item.message?.fileData),
+  volatileItem: (item) => mirrorLiveOnly(item.message?.mediaId, !!item.message?.fileData),
   applyUpsert: async (item, ctx) => {
     const localRoomId = item.identityId
       ? localizeIdentityRoomId(item.roomId, item.identityId)
@@ -251,7 +245,7 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
       // Steht der Eintrag schon da, aber OHNE Bytes (kam als Voll-Stand oder als
       // große Datei), füllt ihn ein Spiegel, der die Bytes trägt (1830c). Das
       // ist keine neue Nachricht — der Verlauf bleibt unberührt.
-      if (isPersistableRoom(localRoomId) && item.message.fileData) {
+      if (mirrorFill(isPersistableRoom(localRoomId), !!item.message.fileData)) {
         const existing = loadHistory(localRoomId).find((m) => m.id === item.message.id);
         await fillMissingChatMedia(existing, item.message, "direct");
       }
@@ -320,7 +314,7 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
  * dem Gerät, von dem aus angerufen wurde, und reist wie bisher mit.
  */
 function mirrorNewlyStored(roomId: string, message: StoredMessage): void {
-  if (message.type === "call" && message.sender !== "me") return;
+  if (!mirrorsMessage(message.type, message.sender)) return;
   // 3301 (H5g): a profile's room keeps its own side (its canonical form is its own).
   const own = ownIdentityForRoom(roomId);
   mirrorChatMessage(resolveCanonicalRoomId(roomId, own?.deviceId ?? loadIdentity()?.deviceId), message);
@@ -332,15 +326,15 @@ function mirrorNewlyStored(roomId: string, message: StoredMessage): void {
  * not here (a conversation that travelled to this device) — or null.
  */
 function furtherIdentityOfRoom(roomId: string): string | null {
-  if (!roomId.includes(":")) return null;
-  const page = loadIdentity()?.deviceId;
-  const sides = roomId.split(":");
-  if (page && sides.includes(page)) return null;
-  for (const side of sides) {
-    const id = furtherIdentityOfDevice(side) ?? listIdentities().find((r) => r.deviceIds.includes(side))?.id;
-    if (id) return id;
-  }
-  return null;
+  // 5985h: the rule is the core's (`identityOwner`); here what each side is.
+  const page = loadIdentity()?.deviceId ?? null;
+  const parts = roomId.includes(":") ? roomId.split(":") : [];
+  const list = parts.length ? listIdentities() : [];
+  const sides: IdentitySide[] = parts.map((side) => ({
+    further: furtherIdentityOfDevice(side) ?? null,
+    listed: list.find((r) => r.deviceIds.includes(side))?.id ?? null,
+  }));
+  return identityOwner(roomId, page, sides);
 }
 
 /**
@@ -350,12 +344,11 @@ function furtherIdentityOfRoom(roomId: string): string | null {
  * (read on this device, never spoken in: `ownIdentityForRoom` says null).
  */
 function localizeIdentityRoomId(incomingRoomId: string, identityId: string): string {
-  const mine = readIdentityKeys(identityId)?.deviceId;
-  if (!mine || !incomingRoomId.includes(":")) return incomingRoomId;
-  const record = listIdentities().find((r) => r.id === identityId);
-  const sides = incomingRoomId.split(":");
-  const peer = sides.find((s) => s !== mine && !(record?.deviceIds ?? []).includes(s));
-  return peer ? resolveCanonicalRoomId(deriveRoomId(mine, peer), mine) : incomingRoomId;
+  const mine = readIdentityKeys(identityId)?.deviceId ?? null;
+  // 5985h: the peer is the core's (`identityRoom`).
+  const record = mine ? listIdentities().find((r) => r.id === identityId) : undefined;
+  const peer = identityRoom(incomingRoomId, mine, record?.deviceIds ?? []);
+  return peer ? resolveCanonicalRoomId(deriveRoomId(mine!, peer), mine!) : incomingRoomId;
 }
 
 /**

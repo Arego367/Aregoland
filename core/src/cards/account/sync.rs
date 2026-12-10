@@ -62,6 +62,10 @@
 //!   a tie keeps what is here, the announce mark of an own entry (FNV-1a over
 //!   UTF-16), and which of a child's Nest's seen stamps count and when the own
 //!   copy is strictly newer;
+//! * the chat mirror's rules (5985h, over `transport::sync::mirror`): where
+//!   a mirrored message lands (canonical, the contact, as it came), the
+//!   further identity of a room, a hidden identity's peer, an incoming call
+//!   not mirrored, a known message only filling its bytes, media live only;
 //! * the deletion notes that travel while a hidden identity keeps ids at
 //!   home (5985v, 3301 H5b): the ids the platform's matcher named and a pot
 //!   left empty are left out, the order stays;
@@ -98,6 +102,7 @@ use crate::transport::sync::history::{drop_peer_seq, peer_seq_of, raise_peer_seq
 use crate::transport::sync::incoming::{self, Outcome};
 use crate::transport::sync::initial;
 use crate::transport::sync::pace;
+use crate::transport::sync::mirror::{self, IdentitySide, MirrorRoom, RoomPart};
 use crate::transport::sync::pot;
 use crate::transport::sync::receive;
 use crate::transport::sync::wake;
@@ -263,6 +268,19 @@ pub enum Query {
     SeenUsable { at: Option<Value> },
     /// 5985g: is the own copy's stamp (`null`: it does not read) strictly newer?
     OwnIsNewer { mine: Option<f64>, at: f64 },
+    /// 5985h (`transport::sync::mirror`): where a mirrored pair room lands —
+    /// `{as: "asIs"|"canon"}` or `{as: "contact", contact}`.
+    MirrorRoom { room: String, me: Option<String>, own: Vec<String>, parts: Vec<RoomPart> },
+    /// 5985h: the further identity a pair room belongs to, or `null`.
+    IdentityOwner { room: String, page: Option<String>, sides: Vec<IdentitySide> },
+    /// 5985h: the peer of a hidden identity's mirrored room, or `null`.
+    IdentityRoom { room: String, mine: Option<String>, devices: Vec<String> },
+    /// 5985h: is a message mirrored (`type` / `sender` as given, absent = undefined)?
+    MirrorsMessage { kind: Option<String>, sender: Option<String> },
+    /// 5985h: does a known message fill its bytes?
+    MirrorFill { persistable: bool, has_bytes: bool },
+    /// 5985h: does an item travel only live (`media`: `null` = no `mediaId`)?
+    MirrorLiveOnly { media: Option<bool>, has_bytes: bool },
     /// 4928e, `buildFullState` / the full `exportChangesSince`: per pot (in
     /// the platform's order, `{pot, ids, home}`) which entries go — `keep` (positions),
     /// `changedAt` (`[[id, at]]` in their order), `origins` (one per kept
@@ -548,6 +566,52 @@ impl Query {
             "announceMark" => Query::AnnounceMark { text: m.string("text")?, kept: m.opt_string("kept")? },
             "seenUsable" => Query::SeenUsable { at: m.value("at") },
             "ownIsNewer" => Query::OwnIsNewer { mine: m.opt_number("mine")?, at: m.number("at")? },
+            "mirrorRoom" => Query::MirrorRoom {
+                room: m.string("room")?,
+                me: m.opt_string("me")?,
+                own: m.strings("own")?,
+                parts: m
+                    .list("parts")?
+                    .into_iter()
+                    .map(|v| {
+                        let mut p = Members::object(v, "sync mirror part")?;
+                        let part = RoomPart { known: p.opt_string("known")?, contact: p.bool("contact")?, child: p.bool("child")? };
+                        p.done()?;
+                        Ok(part)
+                    })
+                    .collect::<Result<_, String>>()?,
+            },
+            "identityOwner" => Query::IdentityOwner {
+                room: m.string("room")?,
+                page: m.opt_string("page")?,
+                sides: m
+                    .list("sides")?
+                    .into_iter()
+                    .map(|v| {
+                        let mut p = Members::object(v, "sync identity side")?;
+                        let side = IdentitySide { further: p.opt_string("further")?, listed: p.opt_string("listed")? };
+                        p.done()?;
+                        Ok(side)
+                    })
+                    .collect::<Result<_, String>>()?,
+            },
+            "identityRoom" => Query::IdentityRoom { room: m.string("room")?, mine: m.opt_string("mine")?, devices: m.strings("devices")? },
+            "mirrorsMessage" => {
+                let text = |v: Option<Value>| match v {
+                    Some(Value::String(s)) => Some(s),
+                    _ => None,
+                };
+                Query::MirrorsMessage { kind: text(m.value("type")), sender: text(m.value("sender")) }
+            }
+            "mirrorFill" => Query::MirrorFill { persistable: m.bool("persistable")?, has_bytes: m.bool("hasBytes")? },
+            "mirrorLiveOnly" => Query::MirrorLiveOnly {
+                media: match m.value("media") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Bool(b)) => Some(b),
+                    Some(_) => return Err("sync question: `media` is no boolean".to_string()),
+                },
+                has_bytes: m.bool("hasBytes")?,
+            },
             "healDrop" => Query::HealDrop { text: m.string("text")?, peer: m.string("peer")?, now: m.number("now")? },
             other => return Err(format!("sync question: unknown variant `{other}`")),
         };
@@ -877,6 +941,16 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         }
         Query::SeenUsable { at } => json!(pot::seen_usable(at.as_ref())),
         Query::OwnIsNewer { mine, at } => json!(pot::own_is_newer(mine, at)),
+        Query::MirrorRoom { room, me, own, parts } => match mirror::mirror_room(&room, me.as_deref(), &own, &parts) {
+            MirrorRoom::AsIs => json!({ "as": "asIs" }),
+            MirrorRoom::Canon => json!({ "as": "canon" }),
+            MirrorRoom::Contact(contact) => json!({ "as": "contact", "contact": contact }),
+        },
+        Query::IdentityOwner { room, page, sides } => json!(mirror::identity_owner(&room, page.as_deref(), &sides)),
+        Query::IdentityRoom { room, mine, devices } => json!(mirror::identity_room(&room, mine.as_deref(), &devices)),
+        Query::MirrorsMessage { kind, sender } => json!(mirror::mirrors_message(kind.as_deref(), sender.as_deref())),
+        Query::MirrorFill { persistable, has_bytes } => json!(mirror::mirror_fill(persistable, has_bytes)),
+        Query::MirrorLiveOnly { media, has_bytes } => json!(mirror::live_only(media, has_bytes)),
         Query::HealDrop { text, peer, now } => {
             let (text, save) = wake::heal_drop(&text, &peer, now);
             json!({ "healText": text, "save": save })

@@ -1,0 +1,811 @@
+{
+  "about": "the chat mirror rules (5985h, card 0 §0.134.8): chat-mirror-rules.ts",
+  "fills": [
+    {
+      "answer": false,
+      "hasBytes": false,
+      "persistable": false
+    },
+    {
+      "answer": false,
+      "hasBytes": true,
+      "persistable": false
+    },
+    {
+      "answer": false,
+      "hasBytes": false,
+      "persistable": true
+    },
+    {
+      "answer": true,
+      "hasBytes": true,
+      "persistable": true
+    }
+  ],
+  "identityRooms": [
+    {
+      "answer": "null",
+      "devices": [],
+      "mine": null,
+      "name": "no mine",
+      "room": "a:b"
+    },
+    {
+      "answer": "null",
+      "devices": [],
+      "mine": "m",
+      "name": "group room",
+      "room": "grp"
+    },
+    {
+      "answer": "\"p\"",
+      "devices": [],
+      "mine": "m",
+      "name": "peer second",
+      "room": "m:p"
+    },
+    {
+      "answer": "\"p\"",
+      "devices": [],
+      "mine": "m",
+      "name": "peer first",
+      "room": "p:m"
+    },
+    {
+      "answer": "\"p\"",
+      "devices": [
+        "d1"
+      ],
+      "mine": "m",
+      "name": "identity devices left out",
+      "room": "d1:p"
+    },
+    {
+      "answer": "null",
+      "devices": [
+        "d1"
+      ],
+      "mine": "m",
+      "name": "all own",
+      "room": "m:d1"
+    },
+    {
+      "answer": "\"p1\"",
+      "devices": [],
+      "mine": "m",
+      "name": "first foreign wins",
+      "room": "p1:p2"
+    },
+    {
+      "answer": "null",
+      "devices": [],
+      "mine": "m",
+      "name": "empty side",
+      "room": ":m"
+    },
+    {
+      "answer": "\"Größe 😀\"",
+      "devices": [],
+      "mine": "m",
+      "name": "non-BMP peer",
+      "room": "m:Größe 😀"
+    }
+  ],
+  "liveOnly": [
+    {
+      "answer": false,
+      "hasBytes": false,
+      "mediaId": "undefined"
+    },
+    {
+      "answer": true,
+      "hasBytes": true,
+      "mediaId": "undefined"
+    },
+    {
+      "answer": false,
+      "hasBytes": false,
+      "mediaId": "null"
+    },
+    {
+      "answer": true,
+      "hasBytes": true,
+      "mediaId": "null"
+    },
+    {
+      "answer": false,
+      "hasBytes": false,
+      "mediaId": "\"\""
+    },
+    {
+      "answer": false,
+      "hasBytes": true,
+      "mediaId": "\"\""
+    },
+    {
+      "answer": true,
+      "hasBytes": false,
+      "mediaId": "\"m-1\""
+    },
+    {
+      "answer": true,
+      "hasBytes": true,
+      "mediaId": "\"m-1\""
+    },
+    {
+      "answer": false,
+      "hasBytes": false,
+      "mediaId": "0"
+    },
+    {
+      "answer": false,
+      "hasBytes": true,
+      "mediaId": "0"
+    }
+  ],
+  "mirrors": [
+    {
+      "answer": true,
+      "sender": "\"me\"",
+      "type": "\"call\""
+    },
+    {
+      "answer": false,
+      "sender": "\"them\"",
+      "type": "\"call\""
+    },
+    {
+      "answer": false,
+      "sender": "undefined",
+      "type": "\"call\""
+    },
+    {
+      "answer": false,
+      "sender": "null",
+      "type": "\"call\""
+    },
+    {
+      "answer": false,
+      "sender": "\"\"",
+      "type": "\"call\""
+    },
+    {
+      "answer": false,
+      "sender": "\"Me\"",
+      "type": "\"call\""
+    },
+    {
+      "answer": true,
+      "sender": "\"me\"",
+      "type": "\"text\""
+    },
+    {
+      "answer": true,
+      "sender": "\"them\"",
+      "type": "\"text\""
+    },
+    {
+      "answer": true,
+      "sender": "undefined",
+      "type": "\"text\""
+    },
+    {
+      "answer": true,
+      "sender": "null",
+      "type": "\"text\""
+    },
+    {
+      "answer": true,
+      "sender": "\"\"",
+      "type": "\"text\""
+    },
+    {
+      "answer": true,
+      "sender": "\"Me\"",
+      "type": "\"text\""
+    },
+    {
+      "answer": true,
+      "sender": "\"me\"",
+      "type": "\"image\""
+    },
+    {
+      "answer": true,
+      "sender": "\"them\"",
+      "type": "\"image\""
+    },
+    {
+      "answer": true,
+      "sender": "undefined",
+      "type": "\"image\""
+    },
+    {
+      "answer": true,
+      "sender": "null",
+      "type": "\"image\""
+    },
+    {
+      "answer": true,
+      "sender": "\"\"",
+      "type": "\"image\""
+    },
+    {
+      "answer": true,
+      "sender": "\"Me\"",
+      "type": "\"image\""
+    },
+    {
+      "answer": true,
+      "sender": "\"me\"",
+      "type": "undefined"
+    },
+    {
+      "answer": true,
+      "sender": "\"them\"",
+      "type": "undefined"
+    },
+    {
+      "answer": true,
+      "sender": "undefined",
+      "type": "undefined"
+    },
+    {
+      "answer": true,
+      "sender": "null",
+      "type": "undefined"
+    },
+    {
+      "answer": true,
+      "sender": "\"\"",
+      "type": "undefined"
+    },
+    {
+      "answer": true,
+      "sender": "\"Me\"",
+      "type": "undefined"
+    },
+    {
+      "answer": true,
+      "sender": "\"me\"",
+      "type": "null"
+    },
+    {
+      "answer": true,
+      "sender": "\"them\"",
+      "type": "null"
+    },
+    {
+      "answer": true,
+      "sender": "undefined",
+      "type": "null"
+    },
+    {
+      "answer": true,
+      "sender": "null",
+      "type": "null"
+    },
+    {
+      "answer": true,
+      "sender": "\"\"",
+      "type": "null"
+    },
+    {
+      "answer": true,
+      "sender": "\"Me\"",
+      "type": "null"
+    },
+    {
+      "answer": true,
+      "sender": "\"me\"",
+      "type": "\"\""
+    },
+    {
+      "answer": true,
+      "sender": "\"them\"",
+      "type": "\"\""
+    },
+    {
+      "answer": true,
+      "sender": "undefined",
+      "type": "\"\""
+    },
+    {
+      "answer": true,
+      "sender": "null",
+      "type": "\"\""
+    },
+    {
+      "answer": true,
+      "sender": "\"\"",
+      "type": "\"\""
+    },
+    {
+      "answer": true,
+      "sender": "\"Me\"",
+      "type": "\"\""
+    },
+    {
+      "answer": true,
+      "sender": "\"me\"",
+      "type": "\"Call\""
+    },
+    {
+      "answer": true,
+      "sender": "\"them\"",
+      "type": "\"Call\""
+    },
+    {
+      "answer": true,
+      "sender": "undefined",
+      "type": "\"Call\""
+    },
+    {
+      "answer": true,
+      "sender": "null",
+      "type": "\"Call\""
+    },
+    {
+      "answer": true,
+      "sender": "\"\"",
+      "type": "\"Call\""
+    },
+    {
+      "answer": true,
+      "sender": "\"Me\"",
+      "type": "\"Call\""
+    }
+  ],
+  "owners": [
+    {
+      "answer": "null",
+      "name": "group room",
+      "page": null,
+      "room": "grp",
+      "sides": []
+    },
+    {
+      "answer": "null",
+      "name": "page in room",
+      "page": "p",
+      "room": "p:x",
+      "sides": [
+        {
+          "further": "f",
+          "listed": null
+        },
+        {
+          "further": null,
+          "listed": null
+        }
+      ]
+    },
+    {
+      "answer": "\"f-a\"",
+      "name": "no page, further first",
+      "page": null,
+      "room": "a:b",
+      "sides": [
+        {
+          "further": "f-a",
+          "listed": "l-a"
+        },
+        {
+          "further": "f-b",
+          "listed": null
+        }
+      ]
+    },
+    {
+      "answer": "\"l-a\"",
+      "name": "listed when no further",
+      "page": "p",
+      "room": "a:b",
+      "sides": [
+        {
+          "further": null,
+          "listed": "l-a"
+        },
+        {
+          "further": "f-b",
+          "listed": null
+        }
+      ]
+    },
+    {
+      "answer": "\"l-b\"",
+      "name": "second side only",
+      "page": "p",
+      "room": "a:b",
+      "sides": [
+        {
+          "further": null,
+          "listed": null
+        },
+        {
+          "further": null,
+          "listed": "l-b"
+        }
+      ]
+    },
+    {
+      "answer": "null",
+      "name": "empty further falls to none",
+      "page": "p",
+      "room": "a:b",
+      "sides": [
+        {
+          "further": "",
+          "listed": "l-a"
+        },
+        {
+          "further": null,
+          "listed": null
+        }
+      ]
+    },
+    {
+      "answer": "null",
+      "name": "nobody",
+      "page": "p",
+      "room": "a:b",
+      "sides": [
+        {
+          "further": null,
+          "listed": null
+        },
+        {
+          "further": null,
+          "listed": null
+        }
+      ]
+    },
+    {
+      "answer": "\"f\"",
+      "name": "empty page",
+      "page": "",
+      "room": "a:b",
+      "sides": [
+        {
+          "further": "f",
+          "listed": null
+        },
+        {
+          "further": null,
+          "listed": null
+        }
+      ]
+    }
+  ],
+  "rooms": [
+    {
+      "answer": "{\"as\":\"asIs\"}",
+      "me": null,
+      "name": "no me",
+      "own": [],
+      "parts": [],
+      "room": "a:b"
+    },
+    {
+      "answer": "{\"as\":\"asIs\"}",
+      "me": "",
+      "name": "empty me",
+      "own": [],
+      "parts": [],
+      "room": "a:b"
+    },
+    {
+      "answer": "{\"as\":\"asIs\"}",
+      "me": "me",
+      "name": "group room",
+      "own": [],
+      "parts": [],
+      "room": "grp-1"
+    },
+    {
+      "answer": "{\"as\":\"canon\"}",
+      "me": "me",
+      "name": "mine already",
+      "own": [],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": "me:c"
+    },
+    {
+      "answer": "{\"as\":\"canon\"}",
+      "me": "me",
+      "name": "mine second side",
+      "own": [],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": "c:me"
+    },
+    {
+      "answer": "{\"as\":\"contact\",\"contact\":\"c\"}",
+      "me": "me",
+      "name": "sister and contact",
+      "own": [
+        "sis"
+      ],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": "sis:c"
+    },
+    {
+      "answer": "{\"as\":\"contact\",\"contact\":\"c\"}",
+      "me": "me",
+      "name": "contact and sister",
+      "own": [
+        "sis"
+      ],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": "c:sis"
+    },
+    {
+      "answer": "{\"as\":\"asIs\"}",
+      "me": "me",
+      "name": "two foreign, none known",
+      "own": [],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": "x:y"
+    },
+    {
+      "answer": "{\"as\":\"contact\",\"contact\":\"k-y\"}",
+      "me": "me",
+      "name": "two foreign, second known",
+      "own": [],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": false,
+          "known": "k-y"
+        }
+      ],
+      "room": "x:y"
+    },
+    {
+      "answer": "{\"as\":\"contact\",\"contact\":\"x\"}",
+      "me": "me",
+      "name": "two foreign, first a contact",
+      "own": [],
+      "parts": [
+        {
+          "child": false,
+          "contact": true,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": "x:y"
+    },
+    {
+      "answer": "{\"as\":\"contact\",\"contact\":\"y\"}",
+      "me": "me",
+      "name": "two foreign, second a child",
+      "own": [],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": true,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": "x:y"
+    },
+    {
+      "answer": "{\"as\":\"contact\",\"contact\":\"x\"}",
+      "me": "me",
+      "name": "known before contact",
+      "own": [],
+      "parts": [
+        {
+          "child": true,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": true,
+          "known": "k-y"
+        }
+      ],
+      "room": "x:y"
+    },
+    {
+      "answer": "{\"as\":\"asIs\"}",
+      "me": "me",
+      "name": "empty known is none",
+      "own": [],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": ""
+        },
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": "x:y"
+    },
+    {
+      "answer": "{\"as\":\"asIs\"}",
+      "me": "me",
+      "name": "both own",
+      "own": [
+        "sis",
+        "sis2"
+      ],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": "sis:sis2"
+    },
+    {
+      "answer": "{\"as\":\"contact\",\"contact\":\"sis2\"}",
+      "me": "me",
+      "name": "both own, second a contact",
+      "own": [
+        "sis",
+        "sis2"
+      ],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": true,
+          "known": null
+        }
+      ],
+      "room": "sis:sis2"
+    },
+    {
+      "answer": "{\"as\":\"asIs\"}",
+      "me": "me",
+      "name": "fewer facts than sides",
+      "own": [],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": "x:y:z"
+    },
+    {
+      "answer": "{\"as\":\"contact\",\"contact\":\"c\"}",
+      "me": "me",
+      "name": "three sides, one foreign",
+      "own": [
+        "sis",
+        "me2"
+      ],
+      "parts": [],
+      "room": "sis:me2:c"
+    },
+    {
+      "answer": "{\"as\":\"asIs\"}",
+      "me": "me",
+      "name": "empty side",
+      "own": [],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": ":c"
+    },
+    {
+      "answer": "{\"as\":\"contact\",\"contact\":\"Größe 😀\"}",
+      "me": "me",
+      "name": "non-BMP",
+      "own": [
+        "sis"
+      ],
+      "parts": [
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        },
+        {
+          "child": false,
+          "contact": false,
+          "known": null
+        }
+      ],
+      "room": "Größe 😀:sis"
+    }
+  ],
+  "sources": [
+    "src/app/lib/chat-mirror-rules.ts"
+  ]
+}
