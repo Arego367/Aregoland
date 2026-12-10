@@ -6233,6 +6233,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     };
     listenEarly(window, 'aregolandnative:call-incoming', onNativeCallIncoming, 'use-p2p-handlers');
     listenEarly(window, 'aregolandnative:push-wakeup', onNativePushWakeup, 'use-p2p-handlers');
+    // 6145ax: since when does the wake handler listen? Read by the shell with the trace.
+    (window as unknown as { __aregoWakeListenAt?: number }).__aregoWakeListenAt = Date.now();
 
     // ── MLS-Welcome Fan-Out (380a) ─────────────────────────────────────────
     // Der Gründer (auto-switch.ts, eine lib ohne Manager-Zugriff) feuert dieses
@@ -6473,6 +6475,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       swContainer?.removeEventListener('message', onSwMessage);
       window.removeEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
       window.removeEventListener('aregolandnative:push-wakeup', onNativePushWakeup);
+      (window as unknown as { __aregoWakeListenAt?: number }).__aregoWakeListenAt = 0;
       window.removeEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
       window.removeEventListener(WELCOME_ADOPTED_EVENT, onWelcomeAdopted);
       window.removeEventListener(RESTORE_FLUSH_EVENT, onRestoreFlush);

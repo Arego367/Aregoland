@@ -2617,6 +2617,24 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      * fetch never ran in the background. The payload is the content-free
      * routing JSON of the push; re-serialised, it is a safe JS literal.
      */
+    /**
+     * 6145ax: the trace was empty on the Galaxy — the handler never ran. Did the
+     * page reload while hidden and hang in its start (no listener yet, the wakes
+     * wait in the early-events backlog until the app is opened)? So beside the
+     * trace: page age, how it was loaded, whether the boot splash still stands,
+     * and since when the wake handler listens (0/absent = not listening).
+     */
+    private val PAGE_STATE_JS = """
+        (function(){try{
+          var s=document.getElementById('boot-splash');
+          var n=(performance.getEntriesByType&&performance.getEntriesByType('navigation')[0])||{};
+          var at=window.__aregoWakeListenAt||0;
+          return JSON.stringify({t:(window.__aregoWakeTrace||[]).splice(0,50),up:Math.round(performance.now()),
+            nav:n.type||'?',splash:!!(s&&!s.classList.contains('boot-hide')),
+            listenAgoMs:at?Date.now()-at:-1,vis:document.visibilityState,path:location.pathname});
+        }catch(e){return 'err '+e}})()
+    """.trimIndent()
+
     private fun injectWakeIntoPage(raw: String): Boolean {
         val wv = callWebView ?: return false
         val detail = runCatching { org.json.JSONObject(raw).toString() }.getOrNull() ?: return false
@@ -2625,7 +2643,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // 6145at: read what of it ran in the page (wakeTrace ring), 8 s later.
         if (ok) mainHandler.postDelayed(Runnable {
             try {
-                wv.evaluateJavascript("JSON.stringify((window.__aregoWakeTrace||[]).splice(0,50))") { v ->
+                wv.evaluateJavascript(PAGE_STATE_JS) { v ->
                     Log.i("AregoFcmService", "push:thaw page-trace ${v.take(3000)}")
                 }
             } catch (_: Throwable) {}
