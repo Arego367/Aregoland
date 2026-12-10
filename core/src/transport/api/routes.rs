@@ -64,12 +64,16 @@ const fn live_hdr(tag: &'static str, parts: &'static [Part]) -> Sig {
 }
 
 const fn r(name: &'static str, method: Method, path: &'static str, auth: Auth) -> Route {
-    Route { name, method, path, auth, request_id: false }
+    Route { name, method, path, auth, request_id: false, header: None }
 }
 /// A route that reads the `x-support-request` id (6095): a retry with the
 /// same id finds the ticket already standing instead of making a second one.
 const fn rid(name: &'static str, method: Method, path: &'static str, auth: Auth) -> Route {
-    Route { name, method, path, auth, request_id: true }
+    Route { name, method, path, auth, request_id: true, header: None }
+}
+/// A route with one fixed header (6097aw).
+const fn rh(name: &'static str, method: Method, path: &'static str, auth: Auth, header: (&'static str, &'static str)) -> Route {
+    Route { name, method, path, auth, request_id: false, header: Some(header) }
 }
 
 use Auth::*;
@@ -193,6 +197,9 @@ pub static ROUTES: &[Route] = &[
     rid("support-report", Post, "/support/report", Session),
     rid("support-report-amend", Post, "/support/report-amend", Session),
     r("support-diagnostics", Post, "/support/diagnostics", Session),
+    // „Jetzt senden" (3329af): the same door, the kind as a header so the
+    // server's manual brake (six an hour) bites before the body is read.
+    rh("support-diagnostics-manual", Post, "/support/diagnostics", Session, ("x-diagnostics-kind", "manual")),
     rid("support-followup", Post, "/support/followup", Session),
     r("support-done", Post, "/support/done", Session),
     r("support-found", Post, "/support/found", Session),

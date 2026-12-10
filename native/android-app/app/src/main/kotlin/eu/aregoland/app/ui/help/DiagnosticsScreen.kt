@@ -1,6 +1,15 @@
 package eu.aregoland.app.ui.help
 
 import android.content.Intent
+import java.text.DateFormat
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -80,8 +89,10 @@ private val PROBE_LOOK: Map<String, Pair<Int, AccentTone>> = mapOf(
  * „Diagnose" (card 2 2.3.6; DiagnosticsTab.tsx): the intro, the area hint, the
  * master switch over every probe, and one card per probe (one open at a time)
  * with its switch, its recording, „Teilen", „Aktualisieren" and „Leeren"; the
- * transparency probes under their own heading. „Jetzt senden", „Automatisch
- * senden" and the call probe follow as their own steps on cover 6097.
+ * transparency probes under their own heading. Above the master switch, in
+ * the development phase, „Automatisch senden" with its notice, and „Jetzt
+ * senden" with its answer under the button (6097aw). The call probe follows
+ * as its own step on cover 6097.
  */
 @Composable
 fun DiagnosticsScreen(diag: Diagnostics, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
@@ -97,6 +108,8 @@ fun DiagnosticsScreen(diag: Diagnostics, onBack: () -> Unit, onMenu: (MenuEntry)
         DiagNotice(
             label(if (Diagnostics.DEVELOPMENT_PHASE) R.string.settings__diagnostics__areaHintDevPhaseDaily else R.string.settings__diagnostics__areaHint),
         )
+        if (Diagnostics.DEVELOPMENT_PHASE) AutoSendCard(diag)
+        SendNowCard(diag)
         SwitchCard(
             glyph = R.drawable.ic_sliders_horizontal,
             tone = c.tone(AccentTone.BLUE),
@@ -144,14 +157,100 @@ fun DiagnosticsScreen(diag: Diagnostics, onBack: () -> Unit, onMenu: (MenuEntry)
     }
 }
 
-/** The tinted info box (0.1.12, tone info). */
+/** The tinted box (0.1.12): tone info, or tone warning with [warning]. */
 @Composable
-private fun DiagNotice(text: String) {
+private fun DiagNotice(text: String, warning: Boolean = false) {
     val c = Aregoland.colors
-    Surface(color = c.accentSoft, contentColor = c.text, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = if (warning) c.warningSoft else c.accentSoft, contentColor = c.text, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Glyph(R.drawable.ic_info, contentDescription = null, tint = c.accent, size = 18.dp)
+            Glyph(
+                if (warning) R.drawable.ic_triangle_alert else R.drawable.ic_info,
+                contentDescription = null,
+                tint = if (warning) c.warning else c.accent,
+                size = 18.dp,
+            )
             Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/**
+ * „Automatisch senden" (2166, development phase only): the switch with the
+ * time of the last send, and the honest notice under it (DiagnosticsTab.tsx).
+ */
+@Composable
+private fun AutoSendCard(diag: Diagnostics) {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    var on by remember { mutableStateOf(diag.autoOn()) }
+    val last = remember(on) { diag.autoLast() }
+    val desc = when {
+        !on -> label(R.string.settings__diagnostics__autoSend__off)
+        last != null -> context.getString(
+            R.string.settings__diagnostics__autoSend__onDailyLast,
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(last)),
+        )
+        else -> label(R.string.settings__diagnostics__autoSend__onDaily)
+    }
+    SwitchCard(
+        glyph = R.drawable.ic_cloud_upload,
+        tone = Aregoland.colors.tone(AccentTone.AMBER),
+        title = label(R.string.settings__diagnostics__autoSend__title),
+        desc = desc,
+        state = ToggleableState(on),
+    ) {
+        diag.setAuto(!on)
+        on = !on
+    }
+    DiagNotice(label(R.string.settings__diagnostics__devPhaseNoticeDaily), warning = true)
+}
+
+/**
+ * „Jetzt senden" (3329af): everything recorded goes at once; one send at a
+ * time, the answer stands under the button (DiagnosticsTab.tsx).
+ */
+@Composable
+private fun SendNowCard(diag: Diagnostics) {
+    val c = Aregoland.colors
+    val scope = rememberCoroutineScope()
+    // idle, sending, or the core's outcome: sent, nothing, no-session, too-often, failed.
+    var state by remember { mutableStateOf("idle") }
+    val error = when (state) {
+        "nothing" -> R.string.settings__diagnostics__sendNow__nothing
+        "no-session" -> R.string.settings__diagnostics__sendNow__noSession
+        "too-often" -> R.string.settings__diagnostics__sendNow__tooOften
+        "failed" -> R.string.settings__diagnostics__sendNow__failed
+        else -> null
+    }
+    MenuCard {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Tile(R.drawable.ic_send_horizontal, c.tone(AccentTone.GREEN))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column {
+                    Text(label(R.string.settings__diagnostics__sendNow__title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(label(R.string.settings__diagnostics__sendNow__desc), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                }
+                OutlinedButton(
+                    onClick = {
+                        state = "sending"
+                        scope.launch {
+                            state = withContext(Dispatchers.IO) { runCatching { diag.sendNow() }.getOrDefault("failed") }
+                        }
+                    },
+                    enabled = state != "sending",
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(label(if (state == "sending") R.string.settings__diagnostics__sendNow__sending else R.string.settings__diagnostics__sendNow__button))
+                }
+                Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    if (state == "sent") {
+                        Text(label(R.string.settings__diagnostics__sendNow__sent), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                    }
+                    if (error != null) {
+                        Text(label(error), style = MaterialTheme.typography.bodySmall, color = c.danger)
+                    }
+                }
+            }
         }
     }
 }

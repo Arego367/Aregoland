@@ -47,7 +47,9 @@ import eu.aregoland.app.ui.onboarding.FirstRun
 import eu.aregoland.app.ui.onboarding.LevelStep
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ServerLine
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import eu.aregoland.app.system.RootDetector
 import eu.aregoland.app.ui.dashboard.AppHome
 import eu.aregoland.app.ui.start.StartScreen
@@ -156,6 +158,19 @@ class MainActivity : ComponentActivity() {
             val tickets = remember(core) {
                 SupportTickets(core, { route, body, requestId -> session.call(route, emptyList(), "[]", body, requestId = requestId) }, version)
             }
+            // The diagnostics (6097am/aw): „Jetzt senden" and the daily send go over the same session.
+            val diagnostics = remember(core) {
+                Diagnostics.of(context, core) { route, body -> session.call(route, emptyList(), "[]", body, requestId = null) }
+            }
+            // „Automatisch senden" (development phase only, 2166): the first look after the start settles, then once an hour.
+            LaunchedEffect(diagnostics) {
+                if (!Diagnostics.DEVELOPMENT_PHASE) return@LaunchedEffect
+                delay(Diagnostics.AUTO_FIRST_CHECK_MS)
+                while (true) {
+                    withContext(Dispatchers.IO) { runCatching { diagnostics.autoTick() } }
+                    delay(Diagnostics.AUTO_CHECK_EVERY_MS)
+                }
+            }
             // The reports kept on this device (6097n–p): their lock, the settings, the store, the copy from the report sheet.
             val reportsLock = remember(core) { ReportsLock(core) }
             val reportSettings = remember(core) { ReportSettings(core) }
@@ -170,7 +185,7 @@ class MainActivity : ComponentActivity() {
                 kept,
                 reports,
                 remember(core) { Manual.of(context, core) },
-                remember(core) { Diagnostics.of(context, core) },
+                diagnostics,
                 remember(core) { SecurityStatus.of(context, keys) },
             )
             return

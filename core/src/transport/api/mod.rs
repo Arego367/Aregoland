@@ -91,6 +91,10 @@ pub struct Route {
     /// the server derives the ticket from it, so a retry after a timeout gets
     /// the ticket that already stands instead of a second issue.
     pub request_id: bool,
+    /// One fixed header the route always carries (6097aw: the server tells
+    /// „Jetzt senden" from the daily diagnostics send by
+    /// `x-diagnostics-kind: manual`, before it reads the body).
+    pub header: Option<(&'static str, &'static str)>,
 }
 
 /// The header that names one support request (server `readSupportRequestId`).
@@ -647,10 +651,14 @@ fn place_signer(sig: &Sig, call: &mut Call, headers: &mut Vec<(String, String)>)
     }
 }
 
-/// The request id goes where the route reads one, and nowhere else.
+/// The request id goes where the route reads one, and nowhere else; the
+/// route's fixed header with it.
 fn place_request_id(call: &Call, headers: &mut Vec<(String, String)>) {
     if let (true, Some(id)) = (call.route.request_id, call.request_id.as_ref()) {
         headers.push((REQUEST_ID_HEADER.into(), id.clone()));
+    }
+    if let Some((k, v)) = call.route.header {
+        headers.push((k.into(), v.into()));
     }
 }
 

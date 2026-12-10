@@ -6,6 +6,8 @@ import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
+import eu.aregoland.core.CoreFault
+import eu.aregoland.core.ServerAnswer
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -20,9 +22,23 @@ import java.util.TimeZone
  * instants a text shows, and the text's head (app state, shell, model).
  *
  * Iron line (2.3.6): local, nothing leaves the device by itself — a recording
- * goes out only when the person shares or copies it.
+ * goes out only when the person shares or copies it, taps „Jetzt senden", or,
+ * in the development phase only, „Automatisch senden" stands on (6097aw; the
+ * web's `diagnostics-auto-send.ts`). Both send the recordings' text to
+ * `POST /support/diagnostics` over the session [send] (route, body as JSON
+ * [name, value] pairs); the switch, the last send and what an answer means
+ * are the core's (`autoOn`/`autoSet`/`autoLast`/`autoDue`/`autoSent`/`sentNow`).
+ * Like the support message it goes to our own server, to no person.
  */
-class Diagnostics(private val core: AppCore, private val shell: JSONObject, private val appState: String) {
+class Diagnostics(
+    private val core: AppCore,
+    private val shell: JSONObject,
+    private val appState: String,
+    /** The edition the report names: versionName plus the build's commit (the web's `version+git`). */
+    private val version: String = "",
+    /** One session call: route, body as [name, value] pairs → the answer; null where there is no session. */
+    private val send: ((String, String) -> ServerAnswer)? = null,
+) {
 
     /** Whether the probe [probe] records (off by default, on in the development phase until switched off). */
     fun enabled(probe: String): Boolean =
@@ -37,9 +53,9 @@ class Diagnostics(private val core: AppCore, private val shell: JSONObject, priv
         act(JSONObject().put("op", "setAll").put("phase", DEVELOPMENT_PHASE).put("on", on))
     }
 
-    /** How many lines the probe holds. */
-    fun count(probe: String): Int =
-        (ask(JSONObject().put("q", "count").put("probe", probe)) as? Number)?.toInt() ?: 0
+    /** How many lines the probe holds — with [since] (epoch ms), those after it. */
+    fun count(probe: String, since: Long? = null): Int =
+        (ask(JSONObject().put("q", "count").put("probe", probe).apply { if (since != null) put("since", since) }) as? Number)?.toInt() ?: 0
 
     /** „Leeren": the probe's recording is gone from this device. */
     fun clear(probe: String) {
@@ -47,16 +63,96 @@ class Diagnostics(private val core: AppCore, private val shell: JSONObject, priv
     }
 
     /** The probe's recording as the shareable text, headed with this app's state (the web's `getProbeText`). */
-    fun text(probe: String, title: String): String {
-        val times = ask(JSONObject().put("q", "times").put("probe", probe)) as? JSONArray ?: JSONArray()
+    fun text(probe: String, title: String, since: Long? = null): String {
+        val times = ask(JSONObject().put("q", "times").put("probe", probe).apply { if (since != null) put("since", since) }) as? JSONArray ?: JSONArray()
         return ask(
             JSONObject()
                 .put("q", "text")
                 .put("probe", probe)
                 .put("title", title)
+                .apply { if (since != null) put("since", since) }
                 .put("header", header())
                 .put("zone", zone(times)),
         ) as? String ?: ""
+    }
+
+    /** How many entries all recordings hold together — with [since], those after it (`supportDiagnosticsCount`). */
+    fun reportCount(since: Long = 0): Int {
+        var n = 0
+        for (p in PROBES) n += count(p, since)
+        return n
+    }
+
+    /**
+     * Every recording with entries, one after the other, under the fixed
+     * German headings (3630k), or "" when there is none; over
+     * [REPORT_MAX] the oldest part is cut and the first line says so
+     * (`buildSupportDiagnostics`). The call probe joins with 6097ax.
+     */
+    fun reportText(since: Long = 0): String {
+        val parts = PROBES.filter { count(it, since) > 0 }.map { text(it, REPORT_TITLE_DE.getValue(it), since) }
+        val all = parts.joinToString("\n\n")
+        if (all.length <= REPORT_MAX) return all
+        val mark = "(gekürzt: der älteste Teil passte nicht mehr)\n"
+        return mark + all.substring(all.length - (REPORT_MAX - mark.length))
+    }
+
+    /** „Automatisch senden": only in the development phase; there on unless the person switched it off. */
+    fun autoOn(): Boolean = ask(JSONObject().put("q", "autoOn").put("phase", DEVELOPMENT_PHASE)) == true
+
+    fun setAuto(on: Boolean) {
+        act(JSONObject().put("op", "autoSet").put("on", on))
+    }
+
+    /** When the last send arrived (epoch ms), automatic or „Jetzt senden", or null. */
+    fun autoLast(): Long? = (ask(JSONObject().put("q", "autoLast")) as? Number)?.toLong()
+
+    /**
+     * „Jetzt senden": everything the recordings hold, at once, in any phase —
+     * the person's own tap. One of sent, nothing, no-session, too-often,
+     * failed (the web's `SendNowOutcome`). Blocking: call it off the main thread.
+     */
+    fun sendNow(now: Long = System.currentTimeMillis()): String = synchronized(sending) {
+        if (reportCount(0) == 0) return "nothing"
+        val sent = post(0, manual = true) ?: return "no-session"
+        (act(JSONObject().put("op", "sentNow").put("at", now).put("ok", sent.first).put("error", sent.second ?: JSONObject.NULL)) as? String) ?: "failed"
+    }
+
+    /**
+     * One look of the daily send (`diagnosticsAutoSendTick`): sends when the
+     * switch is on, a day has passed since the last send, a session stands and
+     * something new was recorded. Blocking: call it off the main thread.
+     */
+    fun autoTick(now: Long = System.currentTimeMillis()): String = synchronized(sending) {
+        val due = ask(JSONObject().put("q", "autoDue").put("phase", DEVELOPMENT_PHASE).put("now", now)) as? JSONObject ?: return "off"
+        due.optString("outcome").takeIf { it.isNotEmpty() }?.let { return it }
+        val since = due.optLong("since", 0)
+        if (send == null) return "no-session"
+        if (reportCount(since) == 0) return "nothing-new"
+        val sent = post(since, manual = false) ?: return "no-session"
+        (act(JSONObject().put("op", "autoSent").put("at", now).put("ok", sent.first).put("error", sent.second ?: JSONObject.NULL)) as? String) ?: "failed"
+    }
+
+    private val sending = Any()
+
+    /** One POST over the session: (ok, the server's error) — null when there is no session. */
+    private fun post(since: Long, manual: Boolean): Pair<Boolean, Any?>? {
+        val line = send ?: return null
+        val body = JSONArray()
+            .put(JSONArray().put("diagnostics").put(reportText(since)))
+            .put(JSONArray().put("version").put(version))
+            .put(JSONArray().put("platform").put(PLATFORM))
+            .put(JSONArray().put("locale").put(java.util.Locale.getDefault().toLanguageTag()))
+            .toString()
+        val answer = try {
+            line(if (manual) ROUTE_MANUAL else ROUTE_AUTO, body)
+        } catch (f: CoreFault.Refused) {
+            return if (f.message?.contains("session") == true) null else Pair(false, null)
+        } catch (_: Throwable) {
+            return Pair(false, null)
+        }
+        val error = runCatching { (JSONTokener(answer.body).nextValue() as? JSONObject)?.opt("error").orNull() }.getOrNull()
+        return Pair(answer.status.toInt() in 200..299, error)
     }
 
     /** The head the core writes above the lines: freshness, app state, shell, model. */
@@ -106,6 +202,33 @@ class Diagnostics(private val core: AppCore, private val shell: JSONObject, priv
         val PROBES = listOf("connection", "delivery", "push", "sync", "day", "guardian", "chat", "cloud", "discover", "network", "sensors", "speed")
         const val TRANSPARENCY_FROM = "chat"
 
+        /** The fixed German report headings (`REPORT_TITLE_DE`, 3630k). */
+        val REPORT_TITLE_DE = mapOf(
+            "connection" to "Verbindung",
+            "delivery" to "Zustellung",
+            "push" to "Push-Zustellung",
+            "sync" to "Geräte-Abgleich",
+            "day" to "Alltag",
+            "guardian" to "Verwalter-Brücke",
+            "chat" to "Chat-Versand",
+            "cloud" to "Wolke-Sicherung",
+            "discover" to "Welt & Entdecken",
+            "network" to "Server- & Netz-Anfragen",
+            "sensors" to "Sensor-Zugriffe",
+            "speed" to "Ladezeiten",
+        )
+
+        /** The most characters that go (`SUPPORT_DIAG_MAX`, signaling-server/support-intake.js). */
+        const val REPORT_MAX = 500_000
+
+        /** How often an open app asks whether the day is over, and the first look after the start (the web's timers). */
+        const val AUTO_CHECK_EVERY_MS = 60 * 60_000L
+        const val AUTO_FIRST_CHECK_MS = 2 * 60_000L
+
+        private const val ROUTE_AUTO = "support-diagnostics"
+        private const val ROUTE_MANUAL = "support-diagnostics-manual"
+        private const val PLATFORM = "Android"
+
         /** `[instant ms, getTimezoneOffset() minutes]` for each instant — the web's `deviceZone`. */
         fun zone(instants: JSONArray): JSONArray {
             val tz = TimeZone.getDefault()
@@ -118,7 +241,7 @@ class Diagnostics(private val core: AppCore, private val shell: JSONObject, priv
             return out
         }
 
-        fun of(context: Context, core: AppCore): Diagnostics {
+        fun of(context: Context, core: AppCore, send: ((String, String) -> ServerAnswer)? = null): Diagnostics {
             val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
             @Suppress("DEPRECATION")
             val code = info?.let { if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong() }
@@ -128,7 +251,9 @@ class Diagnostics(private val core: AppCore, private val shell: JSONObject, priv
                 .put("versionCode", code ?: JSONObject.NULL)
                 .put("applicationId", context.packageName)
                 .put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}")
-            return Diagnostics(core, shell, info?.versionName ?: "unbekannt")
+            val commit = runCatching { context.getString(eu.aregoland.app.R.string.aregoland_build_commit) }.getOrDefault("")
+            val version = listOf(info?.versionName.orEmpty(), commit).filter { it.isNotEmpty() }.joinToString("+")
+            return Diagnostics(core, shell, info?.versionName ?: "unbekannt", version, send)
         }
     }
 }
