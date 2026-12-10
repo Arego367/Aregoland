@@ -205,10 +205,88 @@ class LineOutbox(
         return sent is PeerSent.Went
     }
 
+    // ── the ask before a resend (1816, card 0.69; 6147ca) ─────────────────
+
+    private class OpenAsk(val pid: String, val timer: ScheduledFuture<*>)
+    /** Per room at most one open ask (`openAsks`). */
+    private val asking = HashMap<String, OpenAsk>()
+    /** Rooms whose ask just settled: their next flush sends without asking again. */
+    private val askedNow = HashSet<String>()
+
+    /**
+     * `askBeforeResend`: the waiting texts of [room] whose row asks and that
+     * were not asked about just now (`askItems`, at most ASK_MAX_ITEMS) go out
+     * as one `delivery_have_request`; true while the answer is awaited. Not
+     * asked (nothing to ask, or the peer does not understand it — SendBox
+     * drops the haveAsk row then): everything goes as before.
+     */
+    private fun askBeforeResend(room: String, target: String): Boolean {
+        val orders = queue(JSONObject().put("op", "qLoadOf").put("target", target).put("family", "text")) as? JSONArray ?: return false
+        val candidates = JSONArray()
+        for (i in 0 until orders.length()) {
+            val o = orders.getJSONObject(i)
+            if (o.optString("kind") != KIND) continue
+            val id = o.getString("receipt")
+            candidates.put(JSONObject().put("kind", KIND).put("id", id).put("recent", delivery(JSONObject().put("op", "cAsked").put("room", room).put("id", id).put("now", now())) == true))
+        }
+        if (candidates.length() == 0) return false
+        val items = ask(JSONObject().put("q", "askItems").put("candidates", candidates)) as? JSONArray ?: return false
+        if (items.length() == 0) return false
+        val mint = "ask-${now().toString(36)}-${(Math.random() * 2_176_782_336.0).toLong().toString(36)}"
+        val begun = delivery(JSONObject().put("op", "cBegin").put("room", room).put("items", items).put("pid", mint).put("now", now())) as? JSONObject ?: return false
+        val pid = begun.getString("pid")
+        val body = JSONObject().put("_t", "delivery_have_request").put("pid", pid).put("items", items).toString()
+        val sent = links.sendPacket(room, PeerPacket("sendDeliveryHaveRequest", null, body, items.length().toUInt()))
+        if (sent !is PeerSent.Went) {
+            // Not out: its ids are free to be asked again (`not-sent`).
+            delivery(JSONObject().put("op", "cSettle").put("room", room).put("pid", pid).put("notSent", true))
+            return false
+        }
+        log(room, "asked about ${items.length()} before resending")
+        asking[room] = OpenAsk(pid, timer.schedule({ settle(room, pid) }, ASK_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+        return true
+    }
+
+    /**
+     * `applyHaveAnswer`: the peer's answer to my ask on [room] — only what was
+     * asked counts (S17). The messages it names clear like a receipt
+     * ([onMessages]: the line's and the history's half; the queue's here),
+     * then the flush goes on.
+     */
+    fun haveAnswered(room: String, pid: String?, have: Any?, onMessages: (List<String>) -> Unit) = timer.execute {
+        runCatching {
+            val open = asking[room] ?: return@runCatching
+            if (pid == null || open.pid != pid) return@runCatching
+            val split = delivery(JSONObject().put("op", "cApply").put("room", room).put("pid", pid).put("have", have ?: JSONObject.NULL)) as? JSONObject ?: return@runCatching
+            val ids = JSONArray(split.optJSONArray("messageIds")?.toString() ?: "[]")
+            val list = (0 until ids.length()).map { ids.getString(it) }
+            if (list.isNotEmpty()) {
+                onMessages(list)
+                cleared(room, list)
+            }
+            log(room, "the peer has ${list.size} of what was asked")
+            settle(room, pid)
+        }.onFailure { log(room, "have answer not taken: ${it::class.simpleName}") }
+    }
+
+    /** `settleHaveAsk` (answered or timed out): the ask closes and the flush goes on. */
+    private fun settle(room: String, pid: String) = timer.execute {
+        val open = asking[room] ?: return@execute
+        if (open.pid != pid) return@execute
+        open.timer.cancel(false)
+        asking.remove(room)
+        runCatching { delivery(JSONObject().put("op", "cSettle").put("room", room).put("pid", pid).put("notSent", false)) }
+        askedNow.add(room)
+        runCatching { flush(room) }.onFailure { log(room, "flush failed: ${it::class.simpleName}") }
+    }
+
     // ── the flush (flushPending, 1:1) ──────────────────────────────────────
 
     private fun flush(room: String) {
         val target = targetOf(room) ?: return
+        // 1816: ask first what the peer already has; the flush goes on once it answered or the time ran out.
+        if (asking.containsKey(room)) return
+        if (!askedNow.remove(room) && askBeforeResend(room, target)) return
         queue(JSONObject().put("op", "qDeadlines").put("now", now()).put("target", target).put("until", JSONObject.NULL).put("receipt", JSONObject.NULL))
         val orders = queue(JSONObject().put("op", "qLoadOf").put("target", target).put("family", "text")) as? JSONArray ?: return
         var sent = 0
@@ -359,5 +437,7 @@ class LineOutbox(
         const val SAVE_DELAY_MS = 2_000L
         const val RECHECK_MS = 15_000L
         const val MAX_RECHECK_MS = 5 * 60_000L
+        /** `ASK_TIMEOUT_MS`: without an answer the texts go again. */
+        const val ASK_TIMEOUT_MS = 5_000L
     }
 }

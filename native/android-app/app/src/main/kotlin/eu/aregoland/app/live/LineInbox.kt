@@ -116,7 +116,8 @@ class LineInbox(
             "rest" -> log(room, "rest frame `$t` waits for its part (6147bz)")
             else -> when (t) {
                 "pkt_ack" -> log(room, "packet receipt: no packets queued on native yet")
-                "delivery_have_request", "delivery_have" -> log(room, "`$t` waits for its part (6147ca)")
+                "delivery_have_request" -> haveRequest(room, text)
+                "delivery_have" -> haveAnswer(room, text)
                 else -> log(room, "frame `$t` waits for its part (6147bm)")
             }
         }
@@ -190,6 +191,38 @@ class LineInbox(
         val saved = act("history", JSONObject().put("op", "save").put("room", room).put("messages", JSONArray(list).toString()).put("mirror", true)) as? JSONObject
         return if (saved?.optString("outcome") == "unsaved") "not-yet" else "yes"
     }
+
+    /**
+     * 1816 (card 0.69): „this I have for you — do you have it already?". The
+     * answer names only asked ids this device already ACKNOWLEDGED in this
+     * room — from the receipt memory (`cAnswerHave`), never from the history
+     * (P9) — and at most one answer per room in a short span.
+     */
+    private fun haveRequest(room: String, text: String) {
+        val ask = rxin("haveRequest", text, room) as? JSONObject ?: return
+        val raw = (ask.opt("items") as? String)?.let { parse(it) } ?: JSONObject.NULL
+        val items = deliveryAct(JSONObject().put("op", "cParse").put("raw", raw)) as? JSONArray ?: return
+        if (items.length() == 0) return
+        if (deliveryAct(JSONObject().put("op", "cAnswerHaveOk").put("room", room).put("now", System.currentTimeMillis())) != true) return
+        val have = deliveryAct(JSONObject().put("op", "cAnswerHave").put("room", room).put("items", items).put("now", System.currentTimeMillis())) as? JSONArray ?: JSONArray()
+        val pid = parse(ask.getString("pid")) as? String ?: return
+        val body = JSONObject().put("_t", "delivery_have").put("pid", pid).put("have", have).toString()
+        links.sendPacket(room, PeerPacket("sendDeliveryHave", null, body, have.length().toUInt()))
+    }
+
+    /** The answer to my own ask: cleared like a receipt, and only what was asked (the outbox's open ask). */
+    private fun haveAnswer(room: String, text: String) {
+        val answer = rxin("have", text) as? JSONObject ?: return
+        val pid = (answer.opt("pid") as? String)?.let { parse(it) as? String }
+        val have = (answer.opt("have") as? String)?.let { parse(it) }
+        outbox?.haveAnswered(room, pid, have) { ids ->
+            links.acked(room, ids)
+            status(room, ids, "delivered")
+        }
+    }
+
+    /** A card 0 `delivery` action; the part answers JSON text. */
+    private fun deliveryAct(a: JSONObject): Any? = parse(core.act(CARD_APP, JSONObject().put("delivery", a).toString())).let { if (it is String) parse(it) else it }
 
     /** A receipt id as the core hands it (JSON text). */
     private fun idOf(ob: String): String? = parse(ob) as? String
@@ -308,6 +341,8 @@ class LineInbox(
 
     private fun issue(room: String, ids: List<String>, via: String) {
         if (ids.isEmpty()) return
+        // 1816: the receipt memory a later have ask is answered from (`recordIssuedAcks`).
+        runCatching { deliveryAct(JSONObject().put("op", "cIssued").put("room", room).put("ids", JSONArray(ids)).put("now", System.currentTimeMillis())) }
         val packet = if (rxack("route", JSONObject().put("via", via)) == "msg_ack") {
             val body = rxack("ackBody", JSONObject().put("ids", JSONArray(ids)).put("spread", JSONObject.NULL)) as String
             PeerPacket("sendDeliveryAck", null, body, ids.size.toUInt())
@@ -433,7 +468,8 @@ class LineInbox(
 
     private fun gate(q: String, a: JSONObject): Any? = app("rxgate", JSONObject().put("q", q).put("a", a.toString())).orNull()
 
-    private fun rxin(q: String, text: String): Any? = app("rxin", JSONObject().put("q", q).put("a", JSONObject().put("text", text).toString())).orNull()
+    private fun rxin(q: String, text: String, room: String? = null): Any? =
+        app("rxin", JSONObject().put("q", q).put("a", JSONObject().put("text", text).apply { if (room != null) put("room", room) }.toString())).orNull()
 
     private fun rxack(q: String, a: JSONObject): Any? = app("rxack", JSONObject().put("q", q).put("a", a.toString())).orNull()
 
