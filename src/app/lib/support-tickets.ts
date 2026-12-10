@@ -80,7 +80,7 @@ export interface SupportTicket {
   /**
    * 3375bi — a „Melden" ticket (POST /support/report), named by whom it
    * reported. It never stands in the support list: reports live behind
-   * „Weitere Anliegen" (card 0.1.104), and an answer to one brings no toast
+   * „Meine Meldungen" (card 0.1.104), and an answer to one brings no toast
    * that would open the support window on it.
    */
   report?: { name: string };
@@ -132,7 +132,7 @@ export function loadSupportTickets(): SupportTicket[] {
   return fromJson<SupportTicket[]>(reportsAsk<string>({ q: "tickets" }));
 }
 
-/** 3375bi — the report tickets, newest last (they are shown behind „Weitere Anliegen", 0.1.104). */
+/** 3375bi — the report tickets, newest last (they are shown behind „Meine Meldungen", 0.1.104). */
 export function loadReportTickets(): SupportTicket[] {
   return fromJson<SupportTicket[]>(reportsAsk<string>({ q: "reportTickets" }));
 }

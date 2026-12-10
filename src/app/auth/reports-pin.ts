@@ -1,5 +1,5 @@
 /**
- * The PIN in front of „Weitere Anliegen" when this device has no app lock
+ * The PIN in front of „Meine Meldungen" when this device has no app lock
  * (3375bj, card 0.1.104). With an app lock the place asks that lock (PIN or
  * fingerprint); without one it asks a PIN of its own only when the person
  * switched one on under „Einstellungen fürs Melden" (3384, Aras Q280: no PIN
@@ -62,7 +62,7 @@ export async function verifyReportsPin(pin: string): Promise<boolean> {
   return diff === 0;
 }
 
-/** „PIN für „Weitere Anliegen"" switched off: the PIN goes, the place opens without one. */
+/** „PIN für „Meine Meldungen"" switched off: the PIN goes, the place opens without one. */
 export function clearReportsPin(): void {
   dropLocal(PIN_KEY);
 }

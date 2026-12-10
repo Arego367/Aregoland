@@ -291,7 +291,7 @@ export async function listSavedReports(): Promise<SavedReport[]> {
   return JSON.parse(await savedAsk<string>("sort", { list: out })) as SavedReport[];
 }
 
-/** Whether any report is kept — the „Weitere Anliegen" row asks this without opening one. */
+/** Whether any report is kept — the „Meine Meldungen" row asks this without opening one. */
 export async function hasSavedReports(): Promise<boolean> {
   const n = await tx<number>([REPORTS], "readonly", (t) => t.objectStore(REPORTS).count());
   return (n ?? 0) > 0;

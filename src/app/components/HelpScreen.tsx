@@ -23,7 +23,7 @@ const SupportNewRequestTab = lazy(() => import("./SupportNewRequestTab"));
 const SupportRequestsTab = lazy(() => import("./SupportRequestsTab"));
 const SupportThreadTab = lazy(() => import("./SupportThreadTab"));
 const PrivacyPolicyTab = lazy(() => import("./PrivacyPolicyTab"));
-// 3375bj — „Weitere Anliegen": the reports, behind the lock (0.1.104).
+// 3375bj — „Meine Meldungen": the reports, behind the lock (0.1.104).
 const ReportsGate = lazy(() => import("./ReportsGate"));
 const SavedReportsTab = lazy(() => import("./SavedReportsTab"));
 const TermsOfServiceTab = lazy(() => import("./TermsOfServiceTab"));

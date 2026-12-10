@@ -4,7 +4,7 @@
  * from a message that message and, while „Nachrichten davor mitschicken" is
  * on, the 5 before it; a copy is kept while „Für mich speichern" is on. The
  * window behind the pencil starts from them too and may change them for one
- * report. The PIN for „Weitere Anliegen" is `reports-pin.ts`.
+ * report. The PIN for „Meine Meldungen" is `reports-pin.ts`.
  */
 import { localKey } from "@/app/lib/local-store";
 // 3642bi: loading and saving run in the core (`core/src/cards/app/reports.rs`).

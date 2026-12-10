@@ -47,7 +47,7 @@ export interface PageReportStart {
   snapshot: PageSnapshot | null;
   target: PageReportTarget;
   fields?: Partial<Pick<PageReport, "reasons" | "note" | "name" | "goodFaith" | "contact">>;
-  /** A kept report sent from „Weitere Anliegen": it is not kept twice. */
+  /** A kept report sent from „Meine Meldungen": it is not kept twice. */
   savedId?: string | null;
 }
 

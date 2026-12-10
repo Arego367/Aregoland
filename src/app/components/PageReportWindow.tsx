@@ -243,7 +243,7 @@ function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurue
           <span className="shrink-0 w-9 h-9 rounded-lg bg-accent-soft text-accent flex items-center justify-center" aria-hidden="true"><Smartphone size={18} /></span>
           <span className="flex-1 min-w-0">
             <span className="block text-sm font-semibold text-fg">In der App öffnen</span>
-            <span className="block text-xs text-fg-muted">Dort unterschreibt dein Gerät mit deiner AL-ID. Die Meldung liegt dann unter Hilfe › Meine Anliegen › Weitere Anliegen.</span>
+            <span className="block text-xs text-fg-muted">Dort unterschreibt dein Gerät mit deiner AL-ID. Die Meldung liegt dann unter Hilfe › Meine Anliegen › Meine Meldungen.</span>
           </span>
           <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
         </button>

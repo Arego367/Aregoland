@@ -1,15 +1,16 @@
 /**
  * „Einstellungen fürs Melden" (3384, card 0.1.104) — the page's body, shown
- * under „Weitere Anliegen" and from the gear of the report window. Three
- * switches, title only: „Für mich speichern", „Nachrichten davor
- * mitschicken" (both on by default, report-settings.ts) and „PIN für
- * „Weitere Anliegen"" (off by default). Switching the PIN on unfolds its
+ * under „Meine Meldungen" and from the gear of the report window. Two
+ * switches, title only: „Nachrichten davor mitspeichern" (on by default,
+ * report-settings.ts) and „PIN für „Meine Meldungen"" (off by default).
+ * „Für mich speichern" went with 6137: a report is always kept, and only
+ * kept. Switching the PIN on unfolds its
  * fields; switching it off removes it. With an app lock the place already
  * asks that lock — the switch then stands on and cannot be tapped. At the
  * bottom the way into the manual (0.1.34).
  */
 import { useEffect, useState } from "react";
-import { KeyRound, Lock, MessageSquare } from "lucide-react";
+import { KeyRound, MessageSquare } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -78,7 +79,6 @@ export default function ReportSettingsPanel({ onOpenHelp }: { onOpenHelp?: () =>
 
   return (
     <div className="flex flex-col gap-3">
-      <ReportSwitchRow on={s.keepCopy} onToggle={() => set({ keepCopy: !s.keepCopy })} icon={<Lock size={18} />} tone="warning" label={t("chat.report.keep")} />
       <ReportSwitchRow on={s.sendEarlier} onToggle={() => set({ sendEarlier: !s.sendEarlier })} icon={<MessageSquare size={18} />} tone="accent" label={t("chat.report.earlierLabel")} />
       <ReportSwitchRow on={pinOn} onToggle={togglePin} disabled={appLock} icon={<KeyRound size={18} />} tone="accent" label={t("help.reportSettingsPin")} />
       {pinOpen && !pinSet && !appLock && (

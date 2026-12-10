@@ -1,18 +1,16 @@
 /**
- * „Melden" — a report to Aregoland (3375bi, card 0.1.104) — `POST /support/report`.
+ * „Melden" — the report's words, its messages as items, and the one report
+ * that still goes to Aregoland (3375bi, card 0.1.104) — `POST /support/report`.
  *
- * What the window chose goes to our server, the server opens one issue
- * „Meldung" in the private support repo (signaling-server/report-intake.js)
- * and keeps a ticket; our answer comes back like a support answer
- * (support-tickets.ts) and stands with the report, never in the support list.
- *
- * WHAT TRAVELS — readable to us, the window says so: the reported target (its
- * kind, the name this device shows for it, its Aregoland-ID — the server turns
- * it into the AL-ID), the ticked reasons, the note, and every message the
- * person chose with its sender's name and Aregoland-ID, its time and its text;
- * the media of those messages as their ORIGINALS in one zip (report-zip.ts).
- * The reporter is named by the session, never by a field. The reported person
- * learns nothing.
+ * 6137 (Vision 1B.2B.3G „Reporting stays with you"): a report from a chat,
+ * about a person or a group stays on the device (ReportSheet.tsx keeps it,
+ * saved-reports.ts); nothing of it is posted, and the server refuses it (410).
+ * Only a HOUSE (`target.kind === "space"`, PageReportSheet.tsx) is sent: its
+ * public page as seen, the reasons, the note; the server opens one issue
+ * „Meldung" and keeps a ticket, whose answer stands with the kept report.
+ * `postReportAmend` and `sendReport` have no caller in the app any more; the
+ * native vectors still read them until the Android cut (6137k) takes them out
+ * with the core's `amend`.
  *
  * NOT A ROW IN `DELIVERY_RULES` — for the reason support-message.ts gives: it
  * goes to our server, not to a person. The ticket kept on the device goes

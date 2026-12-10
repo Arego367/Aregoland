@@ -1,6 +1,6 @@
 /**
- * The lock in front of „Weitere Anliegen" (3375bj, card 0.1.104). With an app
- * lock it is that lock — the LockScreen card, titled „Weitere Anliegen", with
+ * The lock in front of „Meine Meldungen" (3375bj, card 0.1.104). With an app
+ * lock it is that lock — the LockScreen card, titled „Meine Meldungen", with
  * a way back. Without one it asks the PIN of this place's own when one was set
  * under „Einstellungen fürs Melden" (reports-pin.ts); without lock and PIN the
  * place opens at once — no PIN is ever asked for a first time here (3384, Aras
