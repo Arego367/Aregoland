@@ -26563,6 +26563,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.report-stays",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-carry",
             "st": "reihe"
           },
@@ -27748,6 +27752,10 @@
           },
           {
             "id": "connection.data-deletion-profile",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.report-stays",
             "st": "reihe"
           },
           {
@@ -28988,6 +28996,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.report-stays",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-carry",
             "st": "reihe"
           },
@@ -30175,6 +30187,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.report-stays",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-carry",
             "st": "reihe"
           },
@@ -31345,6 +31361,10 @@
           },
           {
             "id": "connection.data-deletion-profile",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.report-stays",
             "st": "reihe"
           },
           {
@@ -31894,6 +31914,7 @@
           "connection.founder-devices",
           "connection.menschen-pages",
           "connection.data-deletion-profile",
+          "connection.report-stays",
           "connection.share-link",
           "connection.nest-carry",
           "connection.nest-mail-held",
@@ -32128,6 +32149,7 @@
           "connection.founder-devices",
           "connection.menschen-pages",
           "connection.data-deletion-profile",
+          "connection.report-stays",
           "connection.share-link",
           "connection.nest-carry",
           "connection.nest-mail-held",
@@ -32367,6 +32389,7 @@
           "connection.founder-devices",
           "connection.menschen-pages",
           "connection.data-deletion-profile",
+          "connection.report-stays",
           "connection.share-link",
           "connection.nest-carry",
           "connection.nest-mail-held",
@@ -32616,6 +32639,7 @@
           "connection.founder-devices",
           "connection.menschen-pages",
           "connection.data-deletion-profile",
+          "connection.report-stays",
           "connection.share-link",
           "connection.nest-carry",
           "connection.nest-mail-held",
@@ -32878,6 +32902,7 @@
           "connection.founder-devices",
           "connection.menschen-pages",
           "connection.data-deletion-profile",
+          "connection.report-stays",
           "connection.share-link",
           "connection.nest-carry",
           "connection.nest-mail-held",
@@ -36720,6 +36745,21 @@
         "place",
         "wolke",
         "ask"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.report-stays",
+      "needs": [],
+      "sections": [
+        "0.1.104",
+        "0.134.4",
+        "0.134.11"
+      ],
+      "steps": [
+        "window",
+        "save",
+        "door"
       ]
     },
     {
