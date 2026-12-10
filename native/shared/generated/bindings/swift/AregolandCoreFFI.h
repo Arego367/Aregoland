@@ -405,6 +405,27 @@ void uniffi_aregoland_core_fn_method_pairline_shut(uint64_t ptr, RustCallStatus 
 void uniffi_aregoland_core_fn_method_pairline_wake(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERKEY
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERKEY
+uint64_t uniffi_aregoland_core_fn_clone_peerkey(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_PEERKEY
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_PEERKEY
+void uniffi_aregoland_core_fn_free_peerkey(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_PEERKEY_FRESH
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_PEERKEY_FRESH
+uint64_t uniffi_aregoland_core_fn_constructor_peerkey_fresh(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERKEY_PUBLIC_JWK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERKEY_PUBLIC_JWK
+RustBuffer uniffi_aregoland_core_fn_method_peerkey_public_jwk(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERSESSION
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERSESSION
 uint64_t uniffi_aregoland_core_fn_clone_serversession(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -473,6 +494,27 @@ void uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(const UniffiVTa
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_SEAL_FOR_RECIPIENT
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_SEAL_FOR_RECIPIENT
 RustBuffer uniffi_aregoland_core_fn_func_seal_for_recipient(RustBuffer recipient_device_id, RustBuffer recipient_jwk, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_ICE_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_ICE_FRAME
+RustBuffer uniffi_aregoland_core_fn_func_peer_ice_frame(RustBuffer candidate, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_READ_SIGNAL
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_READ_SIGNAL
+RustBuffer uniffi_aregoland_core_fn_func_peer_read_signal(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_REOFFER_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_REOFFER_FRAME
+RustBuffer uniffi_aregoland_core_fn_func_peer_reoffer_frame(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_SDP_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_SDP_FRAME
+RustBuffer uniffi_aregoland_core_fn_func_peer_sdp_frame(RustBuffer kind, RustBuffer sdp, RustBuffer ek, int8_t signal_capable, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_AREGOLAND_CORE_RUSTBUFFER_ALLOC
@@ -741,6 +783,30 @@ uint16_t uniffi_aregoland_core_checksum_func_seal_for_recipient(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_ICE_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_ICE_FRAME
+uint16_t uniffi_aregoland_core_checksum_func_peer_ice_frame(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_READ_SIGNAL
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_READ_SIGNAL
+uint16_t uniffi_aregoland_core_checksum_func_peer_read_signal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_REOFFER_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_REOFFER_FRAME
+uint16_t uniffi_aregoland_core_checksum_func_peer_reoffer_frame(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_SDP_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_SDP_FRAME
+uint16_t uniffi_aregoland_core_checksum_func_peer_sdp_frame(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_ACT
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_ACT
 uint16_t uniffi_aregoland_core_checksum_method_appcore_act(void
@@ -843,6 +909,12 @@ uint16_t uniffi_aregoland_core_checksum_method_pairline_wake(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERKEY_PUBLIC_JWK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERKEY_PUBLIC_JWK
+uint16_t uniffi_aregoland_core_checksum_method_peerkey_public_jwk(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_CALL
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_CALL
 uint16_t uniffi_aregoland_core_checksum_method_serversession_call(void
@@ -906,6 +978,12 @@ uint16_t uniffi_aregoland_core_checksum_constructor_serverline_open(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PAIRLINE_OPEN
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PAIRLINE_OPEN
 uint16_t uniffi_aregoland_core_checksum_constructor_pairline_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEERKEY_FRESH
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEERKEY_FRESH
+uint16_t uniffi_aregoland_core_checksum_constructor_peerkey_fresh(void
     
 );
 #endif

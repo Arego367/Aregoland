@@ -37,8 +37,10 @@ import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
+import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.PairLineHost
 import eu.aregoland.app.live.PairRooms
+import eu.aregoland.app.live.PeerLinks
 import eu.aregoland.app.people.ContactBans
 import eu.aregoland.app.people.PairingSend
 import eu.aregoland.app.people.PeopleList
@@ -131,12 +133,20 @@ class MainActivity : ComponentActivity() {
             // The pair line and its rooms (6147d/e): the rooms stand while the app is in front, the last one left closes the line.
             val pairLine = remember(core) { PairLineHost(keys, world.server) }
             val pairRooms = remember(core) { PairRooms(core, pairLine) }
+            // The peer links (6147g): one WebRTC data channel per pair room, built while the rooms stand.
+            val peerLinks = remember(core) { PeerLinks(context, core, pairLine, pairRooms, IceServers(session)) { keys.current()?.deviceId } }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
                     when (event) {
-                        Lifecycle.Event.ON_START -> pairRooms.start()
-                        Lifecycle.Event.ON_STOP -> pairRooms.stop()
+                        Lifecycle.Event.ON_START -> {
+                            peerLinks.start()
+                            pairRooms.start()
+                        }
+                        Lifecycle.Event.ON_STOP -> {
+                            peerLinks.stop()
+                            pairRooms.stop()
+                        }
                         else -> Unit
                     }
                 }
@@ -151,6 +161,7 @@ class MainActivity : ComponentActivity() {
                 onDispose {
                     owner.removeObserver(watch)
                     if (watching) runCatching { net?.unregisterNetworkCallback(back) }
+                    peerLinks.stop()
                     pairRooms.stop()
                 }
             }

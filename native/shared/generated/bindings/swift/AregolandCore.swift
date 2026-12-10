@@ -1120,6 +1120,146 @@ public func FfiConverterTypePairLine_lower(_ value: PairLine) -> UInt64 {
 
 
 /**
+ * The line's ephemeral key for one build: fresh each time, its private half
+ * kept in the core.
+ */
+public protocol PeerKeyProtocol: AnyObject, Sendable {
+    
+    /**
+     * The public half as the `ek` JWK (JSON text, WebCrypto's members).
+     */
+    func publicJwk()  -> String
+    
+}
+/**
+ * The line's ephemeral key for one build: fresh each time, its private half
+ * kept in the core.
+ */
+open class PeerKey: PeerKeyProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aregoland_core_fn_clone_peerkey(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aregoland_core_fn_free_peerkey(handle, $0) }
+    }
+
+    
+    /**
+     * A fresh key from the system's randomness.
+     */
+public static func fresh()throws  -> PeerKey  {
+    return try  FfiConverterTypePeerKey_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_constructor_peerkey_fresh($0
+    )
+})
+}
+    
+
+    
+    /**
+     * The public half as the `ek` JWK (JSON text, WebCrypto's members).
+     */
+open func publicJwk() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerkey_public_jwk(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerKey: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PeerKey
+
+    public static func lift(_ handle: UInt64) throws -> PeerKey {
+        return PeerKey(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PeerKey) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerKey {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PeerKey, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerKey_lift(_ handle: UInt64) throws -> PeerKey {
+    return try FfiConverterTypePeerKey.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerKey_lower(_ value: PeerKey) -> UInt64 {
+    return FfiConverterTypePeerKey.lower(value)
+}
+
+
+
+
+
+
+/**
  * The native apps' one way to the server (card 0.133, 4476d): the core's
  * driver (`transport::net`: rustls with the app's roots and certificate
  * pins, no proxy, no redirects) and the route table (`transport::api`) —
@@ -2041,6 +2181,211 @@ public func FfiConverterTypePairSend_lower(_ value: PairSend) -> RustBuffer {
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * Offer or answer.
+ */
+
+public enum PeerSdpKind: Equatable, Hashable {
+    
+    case offer
+    case answer
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PeerSdpKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerSdpKind: FfiConverterRustBuffer {
+    typealias SwiftType = PeerSdpKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerSdpKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .offer
+        
+        case 2: return .answer
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PeerSdpKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .offer:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .answer:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerSdpKind_lift(_ buf: RustBuffer) throws -> PeerSdpKind {
+    return try FfiConverterTypePeerSdpKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerSdpKind_lower(_ value: PeerSdpKind) -> RustBuffer {
+    return FfiConverterTypePeerSdpKind.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * A pair-room frame as the link reads it (`readRoomSignal`).
+ */
+
+public enum PeerSignal: Equatable, Hashable {
+    
+    /**
+     * An offer or answer: its SDP, the other side's `ek` (its JWK as JSON
+     * text, already proven a P-256 point) and whether it speaks the proven
+     * session (379e).
+     */
+    case sdp(kind: PeerSdpKind, sdp: String, ek: String, signalCapable: Bool
+    )
+    /**
+     * „Your side is dead, offer again" (680).
+     */
+    case reoffer
+    /**
+     * One ICE candidate of the other side, its `toJSON()` as JSON text.
+     */
+    case ice(candidate: String
+    )
+    /**
+     * A sealed introduction (`id_relay`) or call signal (`call_relay`)
+     * the server passed on blind; `call` tells which.
+     */
+    case relay(call: Bool, payload: String
+    )
+    /**
+     * A frame of a known type that cannot be taken, with the reason.
+     */
+    case refused(reason: String
+    )
+    /**
+     * No signaling frame of the link.
+     */
+    case other
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PeerSignal: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerSignal: FfiConverterRustBuffer {
+    typealias SwiftType = PeerSignal
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerSignal {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .sdp(kind: try FfiConverterTypePeerSdpKind.read(from: &buf), sdp: try FfiConverterString.read(from: &buf), ek: try FfiConverterString.read(from: &buf), signalCapable: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 2: return .reoffer
+        
+        case 3: return .ice(candidate: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .relay(call: try FfiConverterBool.read(from: &buf), payload: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .refused(reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 6: return .other
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PeerSignal, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .sdp(kind,sdp,ek,signalCapable):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypePeerSdpKind.write(kind, into: &buf)
+            FfiConverterString.write(sdp, into: &buf)
+            FfiConverterString.write(ek, into: &buf)
+            FfiConverterBool.write(signalCapable, into: &buf)
+            
+        
+        case .reoffer:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .ice(candidate):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(candidate, into: &buf)
+            
+        
+        case let .relay(call,payload):
+            writeInt(&buf, Int32(4))
+            FfiConverterBool.write(call, into: &buf)
+            FfiConverterString.write(payload, into: &buf)
+            
+        
+        case let .refused(reason):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(reason, into: &buf)
+            
+        
+        case .other:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerSignal_lift(_ buf: RustBuffer) throws -> PeerSignal {
+    return try FfiConverterTypePeerSignal.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerSignal_lower(_ value: PeerSignal) -> RustBuffer {
+    return FfiConverterTypePeerSignal.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * Where the session stands.
  */
 
@@ -2553,6 +2898,50 @@ public func sealForRecipient(recipientDeviceId: String, recipientJwk: String, te
     )
 })
 }
+/**
+ * The frame of one own ICE candidate (`{candidate, sdpMid, sdpMLineIndex,
+ * usernameFragment}` as JSON text).
+ */
+public func peerIceFrame(candidate: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_func_peer_ice_frame(
+        FfiConverterString.lower(candidate),$0
+    )
+})
+}
+/**
+ * Reads one frame the pair line handed over (`PairNote::Signal`'s text).
+ */
+public func peerReadSignal(text: String) -> PeerSignal  {
+    return try!  FfiConverterTypePeerSignal_lift(try! rustCall() {
+    uniffi_aregoland_core_fn_func_peer_read_signal(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * The „offer again" nudge (680).
+ */
+public func peerReofferFrame() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_func_peer_reoffer_frame($0
+    )
+})
+}
+/**
+ * The frame of an offer or answer: the SDP, this side's `ek` (from
+ * [`PeerKey::public_jwk`]) and whether it speaks the proven session.
+ */
+public func peerSdpFrame(kind: PeerSdpKind, sdp: String, ek: String, signalCapable: Bool)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_func_peer_sdp_frame(
+        FfiConverterTypePeerSdpKind_lower(kind),
+        FfiConverterString.lower(sdp),
+        FfiConverterString.lower(ek),
+        FfiConverterBool.lower(signalCapable),$0
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -2570,6 +2959,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_aregoland_core_checksum_func_seal_for_recipient() != 47258) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_peer_ice_frame() != 53164) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_peer_read_signal() != 36412) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_peer_reoffer_frame() != 51394) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_peer_sdp_frame() != 15151) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_act() != 28911) {
@@ -2623,6 +3024,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_pairline_wake() != 41515) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_peerkey_public_jwk() != 15738) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_serversession_call() != 46955) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2654,6 +3058,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_pairline_open() != 51074) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_constructor_peerkey_fresh() != 50611) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_serversession_start() != 60887) {

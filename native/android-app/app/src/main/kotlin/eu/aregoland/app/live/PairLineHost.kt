@@ -59,6 +59,9 @@ class PairLineHost(
     /** Whether the server confirmed [room] on this line. */
     fun isJoined(room: String): Boolean = current()?.isJoined(room) ?: false
 
+    /** Whether the socket stands (a room is registered and the server answered). */
+    fun isOpen(): Boolean = current()?.isOpen() ?: false
+
     /** The network came back or the app came to the front. */
     fun wake() = current()?.wake()
 
