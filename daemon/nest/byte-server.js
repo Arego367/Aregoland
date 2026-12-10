@@ -78,6 +78,9 @@
 //     X-Nest-Addr: 426 rest_required — no new plaintext lands.
 //   GET  /nest/object/<addr>[?offset=&length=] — the SEALED bytes (ranges in
 //     sealed offsets, X-Nest-Size = sealed size); the device opens them.
+//   GET  /nest/held/<addr>?n=<nonce>&v=3 → { held, proof } with proof =
+//     ECDSA-P256(identity, "nest-held\nv3\n" deviceId "\n" addr "\n" ctHash "\n" nonce),
+//     r‖s base64url (6116al — no account secret)
 //   GET  /nest/held/<addr>?n=<nonce>&v=2 → { held, proof } with
 //     proof = HMAC(authToken, "nest-held\nv2\n" addr "\n" ctHash "\n" nonce).
 //   GET  /nest/objects → sealed rows { addr, sizeBytes (sealed), storedAt, meta }
@@ -146,7 +149,7 @@ import { createServer } from 'http';
 import { createHash, createHmac } from 'crypto';
 import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
-import { deriveNestByteMaterial, tokenMatches, signatureMatches, signatureV2Matches, nestVerifierFromToken, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope, isSealV2, openEnvelopeV2 } from './nest-byte-crypto.js';
+import { deriveNestByteMaterial, tokenMatches, signatureMatches, signatureV2Matches, nestVerifierFromToken, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope, isSealV2, openEnvelopeV2, signHeldV3 } from './nest-byte-crypto.js';
 import { runHandler } from './nest-line-http.js';
 import { contactLineKey, lineBoot, lineKeysFor, dropLineRefs, lineRegistered, lineVaultState, unlockLineVault, LINE_REFS_PER_CALL } from './nest-contact-line.js';
 import { checkMailKey } from './nest-mail-seal.js';
@@ -1749,6 +1752,23 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       // 4307h: v2 for a sealed object — over its address and the hash of the
       // sealed bytes held here (the device checks it against the ctHash it
       // sealed, or the one in the sealed meta an account device wrote).
+      // 6116al: v3 — the same statement signed with this Nest's (or place's)
+      // identity key (ECDSA P-256, SHA-256, r‖s base64url), the key the app
+      // seals v2 to and checks against the device id and its own device list.
+      // No account secret is needed to make it.
+      const heldV3 = req.method === 'GET' && /^\/nest\/held\/([0-9a-f]{64})\?n=([A-Za-z0-9_-]{16,64})&v=3$/.exec(req.url || '');
+      if (heldV3) {
+        if (!authed) { deny(); return; }
+        if (!identity?.privateKeyJwk || !account?.deviceId) { sendJson(res, 404, { ok: false, error: 'no_identity' }); return; }
+        const [, addr, nonce] = heldV3;
+        let intact = false;
+        try { intact = await nestStorage.restHeldIntact(addr); } catch { intact = false; }
+        const row = intact ? nestStorage.restObject(addr) : null;
+        if (!row) { sendJson(res, 200, { ok: true, held: false }); return; }
+        const proof = signHeldV3(identity.privateKeyJwk, account.deviceId, addr, row.ctHash, nonce);
+        sendJson(res, 200, { ok: true, held: true, proof });
+        return;
+      }
       const heldV2 = req.method === 'GET' && /^\/nest\/held\/([0-9a-f]{64})\?n=([A-Za-z0-9_-]{16,64})&v=2$/.exec(req.url || '');
       if (heldV2) {
         if (!authed) { deny(); return; }

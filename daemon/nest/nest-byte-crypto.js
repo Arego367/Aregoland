@@ -11,7 +11,7 @@
 //
 // Reines Node-`crypto` (Built-in) — KEIN Fremd-Baustein.
 
-import { hkdfSync, createCipheriv, createDecipheriv, createHmac, createECDH, createPublicKey, createPrivateKey, diffieHellman, generateKeyPairSync, verify as cryptoVerify, randomBytes, timingSafeEqual } from 'crypto';
+import { hkdfSync, createCipheriv, createDecipheriv, createHmac, createECDH, createPublicKey, createPrivateKey, diffieHellman, generateKeyPairSync, verify as cryptoVerify, sign, randomBytes, timingSafeEqual } from 'crypto';
 
 const HKDF_SALT_KEY = 'aregoland-nest-byte-key';
 const HKDF_SALT_AUTH = 'aregoland-nest-byte-auth';
@@ -290,4 +290,16 @@ export function sealEnvelopeV2(nestPublicJwk, nestDeviceId, head, body = Buffer.
   const jwk = publicKey.export({ format: 'jwk' });
   const epk = Buffer.concat([Buffer.from([0x04]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]);
   return { sealed: Buffer.concat([SEAL_V2_MAGIC, epk, sealEnvelope(keys.req, head, body)]), answerKey: keys.ans };
+}
+
+/**
+ * 6116al: the held proof v3 — signed with the Nest's (or a guest place's)
+ * identity key over `nest-held\nv3\n<deviceId>\n<addr>\n<ctHash>\n<nonce>`;
+ * ECDSA P-256 / SHA-256, the signature r‖s (64 bytes, as WebCrypto gives and
+ * checks it) in base64url. The device checks it with the key it seals v2 to.
+ */
+export function signHeldV3(privateKeyJwk, deviceId, addr, ctHash, nonce) {
+  const key = createPrivateKey({ key: privateKeyJwk, format: 'jwk' });
+  const sig = sign('sha256', Buffer.from(`nest-held\nv3\n${deviceId}\n${addr}\n${ctHash}\n${nonce}`, 'utf8'), { key, dsaEncoding: 'ieee-p1363' });
+  return sig.toString('base64url');
 }

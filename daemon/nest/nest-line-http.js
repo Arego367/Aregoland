@@ -13,6 +13,9 @@
 //   outer   {t:'nb', sender, iv, ct}      — sealed with the account material key
 //   inner   {k:'http', id, method, path, headers, body}   (body base64, may be '')
 //   answer  {k:'http-r', id, status, headers, body}
+//   v2      {t:'nb2', sender, rid, env} → {t:'nb2', sender, rid, status, env}
+//           (6116al): env = the envelope v2 of `POST /nest/sealed`, base64 —
+//           no account key on either side
 //   media   {k:'mreq', id, mediaId} → {k:'mnone', id, mediaId}: the Nest holds no
 //           chat media or moment originals, so it says so at once instead of
 //           letting the asker wait out its timer
@@ -130,7 +133,23 @@ export function createLineHttp({ nestId, key, handle, sendTo, log = () => {} }) 
   return async function onFrame(raw, peerId) {
     let outer;
     try { outer = JSON.parse(raw); } catch { return; }
-    if (!outer || outer.t !== 'nb' || outer.sender !== peerId || peerId === nestId) return;
+    if (!outer || outer.sender !== peerId || peerId === nestId) return;
+    // 6116al: the envelope v2 over the line — `{t:'nb2', sender, rid, env}`,
+    // env = base64 of exactly what `POST /nest/sealed` takes. No key of the
+    // account: the envelope is sealed to this Nest's identity, the Nest runs it
+    // through its own sealed door (same handler, same sign-in, same brake) and
+    // sends the sealed answer back as it is: `{t:'nb2', sender, rid, status, env}`.
+    if (outer.t === 'nb2') {
+      if (typeof outer.rid !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(outer.rid) || typeof outer.env !== 'string' || !outer.env) return;
+      const back = (status, buf) => sendTo(peerId, JSON.stringify({ t: 'nb2', sender: nestId, rid: outer.rid, status, env: buf.length ? buf.toString('base64') : '' }));
+      const h = handle();
+      if (!h) { back(503, Buffer.alloc(0)); return; }
+      const r = await runHandler(h, { method: 'POST', path: '/nest/sealed', headers: { 'content-type': 'application/octet-stream' }, body: Buffer.from(outer.env, 'base64') }, { peerId });
+      back(r.status, r.body);
+      log(`[nest-line-http] sealed v2 → ${r.status}`);
+      return;
+    }
+    if (outer.t !== 'nb') return;
     const k = key();
     if (!k) return;
     const plain = openControl(k, outer.iv, outer.ct);
