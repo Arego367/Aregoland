@@ -58,6 +58,7 @@ import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportSettings
+import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.people.ReportSend
@@ -127,7 +128,8 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
  * [reportSettings] is „Einstellungen fürs Melden" under it (6097m); [kept]
  * the copies kept on this device and [reportSend] sends one of them later (6097o);
  * [manual] is the Bedienungsanleitung behind its row (6097g, ManualScreen.kt);
- * [diagnostics] the core's probes behind „Diagnose" (6097am, DiagnosticsScreen.kt).
+ * [diagnostics] the core's probes behind „Diagnose" (6097am, DiagnosticsScreen.kt);
+ * [security] the status block on „Sicherheit & Datenschutz" (6097at, SecurityStatus.kt).
  */
 @Composable
 fun HelpHost(
@@ -142,6 +144,7 @@ fun HelpHost(
     reportSend: ReportSend? = null,
     manual: Manual? = null,
     diagnostics: Diagnostics? = null,
+    security: SecurityStatus? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(start) }
     var enteredDirect by rememberSaveable { mutableStateOf(start != HelpPage.MENU) }
@@ -296,7 +299,7 @@ fun HelpHost(
         }
         HelpPage.SECURITY_FAQ -> {
             BackHandler(onBack = pageBack)
-            SecurityFaqScreen(pageBack, menu)
+            SecurityFaqScreen(pageBack, menu, security)
         }
         HelpPage.USAGE -> {
             BackHandler(onBack = pageBack)

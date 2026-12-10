@@ -34,6 +34,7 @@ import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportKeep
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
+import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.live.PairLineHost
 import eu.aregoland.app.live.PairRooms
@@ -170,6 +171,7 @@ class MainActivity : ComponentActivity() {
                 reports,
                 remember(core) { Manual.of(context, core) },
                 remember(core) { Diagnostics.of(context, core) },
+                remember(core) { SecurityStatus.of(context, keys) },
             )
             return
         }

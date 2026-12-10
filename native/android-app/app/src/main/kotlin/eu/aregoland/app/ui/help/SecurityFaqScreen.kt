@@ -1,6 +1,18 @@
 package eu.aregoland.app.ui.help
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.text.style.TextAlign
+import eu.aregoland.app.help.SecurityStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,15 +73,17 @@ private const val BLOCK2_START = 6
 /**
  * „Sicherheit & Datenschutz" (card 2 2.3.3; SecurityFaqTab.tsx): the intro and
  * the questions as cards that open one at a time, under the two block headings.
- * The device's security status above the questions follows as its own step.
+ * Above them the app status block ([SecurityStatusBlock], 6097at); without a
+ * [status] (the gallery) it stays out.
  */
 @Composable
-fun SecurityFaqScreen(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun SecurityFaqScreen(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, status: SecurityStatus? = null) {
     val context = LocalContext.current
     val items = remember { faqItems(context) }
     val c = Aregoland.colors
     var openIdx by rememberSaveable { mutableIntStateOf(-1) }
     HelpPageFrame(label(R.string.help__securityFaq), onBack, onMenu) {
+        if (status != null) SecurityStatusBlock(status)
         Text(label(R.string.help__securityFaqIntro), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
         items.forEachIndexed { i, item ->
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -119,5 +133,106 @@ private fun FaqCard(item: FaqItem, open: Boolean, onToggle: () -> Unit) {
                 color = c.textMuted,
             )
         }
+    }
+}
+
+/**
+ * The app status block (6097at; the web's AppSecurityStatusBlock.tsx, its
+ * look and tones): „App-Status" over the app's state and edition, then under
+ * „Native-Schutz" root, certificate pinning and the hardware key. Only rows
+ * this device has a value for (designer, 6097ci): no channel, no last sync,
+ * no build id, no Play Integrity.
+ */
+@Composable
+private fun SecurityStatusBlock(status: SecurityStatus) {
+    val c = Aregoland.colors
+    val aria = label(R.string.spaces__officialStatusAria)
+    val key by produceState<SecurityStatus.Key?>(null, status) { value = withContext(Dispatchers.IO) { status.key() } }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(c.surface, RoundedCornerShape(12.dp))
+            .border(1.dp, c.line, RoundedCornerShape(12.dp))
+            .padding(16.dp)
+            .semantics { isTraversalGroup = true; contentDescription = aria },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_shield_check, contentDescription = null, tint = c.accent, size = 14.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                label(R.string.spaces__officialStatusHeading),
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        StatusRow(R.drawable.ic_refresh_cw, c.accent, label(R.string.spaces__officialStatusAppState), status.appState, Tone.NEUTRAL)
+        status.edition?.let { StatusRow(R.drawable.ic_package, c.accent, label(R.string.spaces__officialStatusEdition), it, Tone.NEUTRAL) }
+
+        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = c.line)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_smartphone, contentDescription = null, tint = c.iconViolet, size = 12.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                label(R.string.spaces__officialStatusNativeProtection).uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = c.textMuted,
+            )
+        }
+        StatusRow(
+            if (status.rooted) R.drawable.ic_shield_alert else R.drawable.ic_circle_check,
+            if (status.rooted) c.danger else c.accent,
+            label(R.string.spaces__officialStatusRoot),
+            label(if (status.rooted) R.string.spaces__officialStatusRootDetected else R.string.spaces__officialStatusRootClean),
+            if (status.rooted) Tone.WARN else Tone.OK,
+        )
+        StatusRow(
+            if (status.certPinning) R.drawable.ic_circle_check else R.drawable.ic_shield_alert,
+            if (status.certPinning) c.accent else c.warning,
+            label(R.string.spaces__officialStatusCertPinning),
+            label(if (status.certPinning) R.string.spaces__officialStatusActive else R.string.spaces__officialStatusInactive),
+            if (status.certPinning) Tone.OK else Tone.WARN,
+        )
+        key?.let { k ->
+            StatusRow(
+                if (k.ok) R.drawable.ic_circle_check else R.drawable.ic_shield_alert,
+                if (k.ok) c.accent else c.warning,
+                label(R.string.spaces__officialStatusHardwareKey),
+                k.level?.let { label(R.string.spaces__officialStatusAndroidKeystore, it) } ?: label(R.string.spaces__officialStatusAvailable),
+                if (k.ok) Tone.OK else Tone.WARN,
+            )
+        }
+    }
+}
+
+private enum class Tone { OK, WARN, NEUTRAL }
+
+/** One row: glyph and grey name at the start, the value at the end in its tone. */
+@Composable
+private fun StatusRow(glyph: Int, glyphTint: Color, name: String, value: String, tone: Tone) {
+    val c = Aregoland.colors
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Glyph(glyph, contentDescription = null, tint = glyphTint, size = 12.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(name, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        }
+        Text(
+            value,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.End,
+            color = when (tone) {
+                Tone.OK -> c.accent
+                Tone.WARN -> c.warning
+                Tone.NEUTRAL -> c.textMuted
+            },
+        )
     }
 }

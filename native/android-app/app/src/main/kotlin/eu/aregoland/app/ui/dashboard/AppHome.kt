@@ -16,6 +16,7 @@ import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
+import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ReportSend
@@ -95,6 +96,7 @@ fun AppHome(
     reportSend: ReportSend? = null,
     manual: Manual? = null,
     diagnostics: Diagnostics? = null,
+    security: SecurityStatus? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val stack = remember { PlaceStack(saved) }
@@ -130,7 +132,7 @@ fun AppHome(
             onMenu = onMenu,
             onWeather = { open(Place.Weather) },
         )
-        else -> PlaceView(top, people, tickets, reportsLock, reportSettings, kept, reportSend, manual, diagnostics, onBack = { stack.back(); keep() }, onMenu = onMenu)
+        else -> PlaceView(top, people, tickets, reportsLock, reportSettings, kept, reportSend, manual, diagnostics, security, onBack = { stack.back(); keep() }, onMenu = onMenu)
     }
 }
 
@@ -146,6 +148,7 @@ private fun PlaceView(
     reportSend: ReportSend?,
     manual: Manual?,
     diagnostics: Diagnostics?,
+    security: SecurityStatus?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
@@ -154,7 +157,7 @@ private fun PlaceView(
         return
     }
     if (place == Place.Menu(MenuEntry.HELP)) {
-        HelpHost(onBack, onMenu, tickets, lock = reportsLock, reportSettings = reportSettings, kept = kept, reportSend = reportSend, manual = manual, diagnostics = diagnostics)
+        HelpHost(onBack, onMenu, tickets, lock = reportsLock, reportSettings = reportSettings, kept = kept, reportSend = reportSend, manual = manual, diagnostics = diagnostics, security = security)
         return
     }
     val page = when (place) {

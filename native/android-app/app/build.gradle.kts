@@ -1,5 +1,8 @@
 import groovy.json.JsonSlurper
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import javax.xml.parsers.DocumentBuilderFactory
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedArtifactResult
@@ -39,6 +42,26 @@ val coreJniLibs: File = System.getenv("AREGOLAND_CORE_JNILIBS")?.let(::File)
 // checkVersionAboveTauri fails the build the day Tauri would catch up.
 val nativeVersionCode = 100_000
 
+// „Stand der App" in the status block of „Sicherheit & Datenschutz" (6097at), as
+// the web's __GIT_HASH__ · __BUILD_DATE__ (vite.config.ts): the short commit and
+// the commit's time, fixed to Europe/Berlin so the text depends only on the commit.
+// build-app.sh exports AREGOLAND_COMMIT; without it (a hand build) both stay empty.
+val buildCommit: String = System.getenv("AREGOLAND_COMMIT").orEmpty().take(7)
+val buildDate: String = run {
+    val epoch = System.getenv("SOURCE_DATE_EPOCH")?.trim()?.toLongOrNull()
+        ?: providers.exec {
+            commandLine("git", "-C", repoRoot.path, "log", "-1", "--format=%ct")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim().toLongOrNull()
+    if (epoch == null) {
+        ""
+    } else {
+        DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm")
+            .withZone(ZoneId.of("Europe/Berlin"))
+            .format(Instant.ofEpochSecond(epoch))
+    }
+}
+
 android {
     namespace = "eu.aregoland.app"
     compileSdk = 36
@@ -53,6 +76,8 @@ android {
         versionName = "0.1.0"
         // Which world the core opens (CoreSession): the store build the real one.
         resValue("string", "aregoland_core_world", "real")
+        resValue("string", "aregoland_build_commit", buildCommit)
+        resValue("string", "aregoland_build_date", buildDate)
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
