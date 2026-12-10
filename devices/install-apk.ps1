@@ -9,6 +9,8 @@
 #            without it, the APKs in the sent folder's artifacts\ are taken
 #   serial   one device (default: RZGL618P50X, the Galaxy A17); `all` = every
 #            device adb lists, the emulators included
+#   A run of the native app (seat-build android-native) has no loose APK: its zip
+#   is unpacked and the APK (eu.aregoland.app.native) installed beside the Tauri apps.
 #   An APK named *-x86_64-* (seat-build android-test, 4518) goes only onto a
 #   device whose ABI is x86_64 (the laptop's emulators), and there in place of
 #   its arm64 twin (the same name without -x86_64); an arm64 device never gets it.
@@ -28,7 +30,19 @@ foreach ($a in $args) {
 }
 if ($lauf) {
 	. (Join-Path $PSScriptRoot 'seat-build-download.ps1')
-	if (-not (Get-SeatBuild $lauf '*.apk')) { exit 2 }
+	if (-not (Get-SeatBuild $lauf '*.apk')) {
+		# 6147ap: the native app's build check (android-native) lays its APK in
+		# a zip beside the lint report; its debug id eu.aregoland.app.native
+		# installs beside the Tauri apps, never over them.
+		if (-not (Get-SeatBuild $lauf 'aregoland-android-native-*.zip')) { exit 2 }
+		$art = Join-Path $env:KZ_SRC 'artifacts'
+		foreach ($z in @(Get-ChildItem -Path $art -Filter 'aregoland-android-native-*.zip')) {
+			$d = Join-Path $art $z.BaseName
+			Expand-Archive -Path $z.FullName -DestinationPath $d -Force
+			Get-ChildItem -Path $d -Recurse -Filter '*.apk' | Move-Item -Destination $art -Force
+			"unpacked the native APK from $($z.Name)"
+		}
+	}
 }
 $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
 if (-not $adb -and (Test-Path 'C:\Android\sdk\platform-tools\adb.exe')) { $adb = 'C:\Android\sdk\platform-tools\adb.exe' }

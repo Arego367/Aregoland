@@ -4,9 +4,9 @@
 # The core for the phone ABIs (NDK, cover 4076b), Android lint (accessibility rules
 # as errors) and the debug APK (the JVM tests and the gallery went with 6091,
 # Aras Q1449/Q1513). Everything lands in ONE zip,
-# aregoland-android-native-<commit>.zip: lint.txt, the APK. The APK never goes out loose: it carries the real app's id eu.aregoland.app,
-# and `install-apk <run>` installs every loose APK of a run — over the Tauri app
-# on a test phone it would be refused (another signature) or, with `replace`, wipe it.
+# aregoland-android-native-<commit>.zip: lint.txt, the APK. The debug APK carries
+# eu.aregoland.app.native (6147ap) and installs beside the Tauri apps; `install-apk
+# <run>` unpacks it from this zip when a run has no loose APK.
 #
 # Usage:  native/android-app/build-app.sh <out-dir>
 # Run by scripts/seat-build.sh (kind android-native) on the build server, no root.

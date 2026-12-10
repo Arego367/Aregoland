@@ -93,6 +93,10 @@ android {
         // Only debug builds until the switch-over release (N5 part 5, cover 4079).
         debug {
             isMinifyEnabled = false
+            // 6147ap: a debug build installs BESIDE the Tauri apps on the one test
+            // Galaxy (eu.aregoland.app and its test app), never over them — the
+            // store build keeps eu.aregoland.app (the switch-over release, 4079).
+            applicationIdSuffix = ".native"
             // Debug builds go to the test devices: the test world (card 0.130).
             resValue("string", "aregoland_core_world", "test")
         }
