@@ -929,6 +929,7 @@
           "nest": false,
           "push": false,
           "reminderTitle": false,
+          "reminderTitleKept": true,
           "reminders": false,
           "requestActions": false,
           "sounds": false,

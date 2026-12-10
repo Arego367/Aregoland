@@ -401,7 +401,7 @@ interface NotifPrefsLite {
   files: boolean; moments: boolean; family: boolean; spaces: boolean; reminders: boolean;
   /** 5562: a Nest's „Braucht deine Aufmerksamkeit" (wake kind `nest`, category of 5561). */
   nest: boolean;
-  /** Nennt die Erinnerung den Termin? Default AUS — siehe notif-settings.ts. */
+  /** Does the reminder name what it is for? Default ON since 6176 — see notif-settings.ts. */
   reminderTitle: boolean;
 }
 
@@ -414,7 +414,7 @@ const NP_DEFAULTS: NotifPrefsLite = {
   contact: true, calendar: true, task: true, list: true,
   files: true, moments: true, family: true, spaces: true, reminders: true,
   nest: true,
-  reminderTitle: false,
+  reminderTitle: true,
 };
 
 /**
@@ -704,10 +704,9 @@ async function fireDueReminders(): Promise<number> {
     await notifyOpenClients({ type: "reminders-deferred" }).catch(() => false);
     return 0;
   }
-  // Nennt die Meldung den Termin? Default AUS — dann steht kein Termin-Name auf
-  // dem Sperrbildschirm, wo jeder Danebenstehende ihn mitliest. Der Schalter
-  // gilt hier genauso wie in der nativen Hülle: gleiche Erwartung auf beiden
-  // Plattformen (vorher nannte der Browser den Termin ungefragt).
+  // Does the notification name what it reminds of? Default ON since 6176
+  // (Aras Q1539); the switch turns it off, then it stays generic. The switch
+  // holds here exactly as in the native shell and the PC app.
   const named = prefs.reminderTitle;
   const texts = await loadNotifTexts();
   let shown = 0;
@@ -875,11 +874,9 @@ self.addEventListener("message", (event) => {
         spaces: parsed.spaces !== false,
         reminders: parsed.reminders !== false,
         nest: parsed.nest !== false,
-        // Default AUS — anders als die Schalter darüber (`!== false`) muss hier
-        // ein fehlender Wert `false` ergeben: Eine ältere Seite, die das Feld
-        // noch nicht spiegelt, darf keinen Termin-Namen auf den Sperrbildschirm
-        // bringen.
-        reminderTitle: parsed.reminderTitle === true,
+        // 6176 (Aras Q1539): default ON like the switches above — a reminder
+        // must say what it reminds of; only an explicit `false` hides it.
+        reminderTitle: parsed.reminderTitle !== false,
       }));
     } catch {
       /* ungültige Nutzlast — ignorieren */

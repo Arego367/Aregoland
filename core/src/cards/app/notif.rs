@@ -40,10 +40,12 @@ use crate::viewmodel::{Context, CoreError};
 
 // ── defaults (Aras decisions; reasons in `notif-settings.ts`) ───────────────
 
-/// `NOTIF_SETTINGS_DEFAULTS`, in its member order. `reminderTitle`,
-/// `taskNudges`, `widgetTitles` and `requestActions` start OFF (Aras: a
-/// title on the lock screen, a daily flood of nudges, names on the open
-/// widget, answering a request from a toast are each switched on knowingly).
+/// `NOTIF_SETTINGS_DEFAULTS`, in its member order. `taskNudges`,
+/// `widgetTitles` and `requestActions` start OFF (Aras: a daily flood of
+/// nudges, names on the open widget, answering a request from a toast are
+/// each switched on knowingly). `reminderTitle` starts ON since 6176 (Aras
+/// Q1539: a reminder that does not say what it reminds of is useless; the
+/// switch turns it off) — see `REMINDER_TITLE_KEPT`.
 const SETTINGS_DEFAULTS: &[(&str, bool)] = &[
     ("push", true),
     ("messages", true),
@@ -60,11 +62,22 @@ const SETTINGS_DEFAULTS: &[(&str, bool)] = &[
     ("reminders", true),
     // 5561: a Nest's „Braucht deine Aufmerksamkeit", ON like the other kinds.
     ("nest", true),
-    ("reminderTitle", false),
+    ("reminderTitle", true),
     ("taskNudges", false),
     ("widgetTitles", false),
     ("requestActions", false),
+    (REMINDER_TITLE_KEPT, true),
 ];
+
+/// 6176: marks a stored record whose `reminderTitle` is a choice made under
+/// the ON default. Before 6176 the default was OFF and every save wrote the
+/// whole record, so a stored `false` mostly is the old default, not a choice.
+/// A record without this mark is read with `reminderTitle` ON (Aras Q1539:
+/// „der Schalter steht für alle auf An"); the mark rides in the defaults, so
+/// the next save keeps whatever the person then sees. Every writer of a whole
+/// record that sets `reminderTitle` on purpose (the child's safe set) carries
+/// the mark too.
+pub const REMINDER_TITLE_KEPT: &str = "reminderTitleKept";
 
 /// `NOTIF_CONTENT_DEFAULTS`: reliably anonymous (459f) — no chat preview, and
 /// since 1605q no caller name either (Aras: „Als Standard soll es bewusst
@@ -434,8 +447,15 @@ impl Notif {
         out.set("push", (!child).to_string());
         let raw = text(cx.store.get(&keys::AREGOLAND_NOTIFICATIONS).ok().flatten()).unwrap_or_else(|| "{}".into());
         if parses(&raw) {
-            for (k, v) in spread(&raw) {
+            let stored = spread(&raw);
+            let kept = stored.iter().any(|(k, v)| k == REMINDER_TITLE_KEPT && v == "true");
+            for (k, v) in stored {
                 out.set(&k, v);
+            }
+            // 6176: a record from before the ON default carries the old OFF.
+            if !kept {
+                out.set("reminderTitle", "true".to_string());
+                out.set(REMINDER_TITLE_KEPT, "true".to_string());
             }
         }
         out

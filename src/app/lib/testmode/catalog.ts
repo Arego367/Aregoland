@@ -61,7 +61,7 @@ import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
 import { TASKS_KEY, addTask, addTaskList, askInTaskSession, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, markTaskDone, removeTask, removeTaskList, taskDeadlinePassed, taskTicksNeeded, taskTurn, unmarkTaskDone, updateTaskList } from '@/app/lib/tasks';
-import { renderReminderText } from '@/app/lib/reminder-text';
+import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
 import { birthdayAges, birthdayDateInYear, birthdayReminderDate, daysInMonth, parseBirthdayDE } from '@/app/lib/calendar-birthdays';
@@ -119,7 +119,8 @@ import { forgetFolderState, newFolderId, syncFolderOnce, type FolderShell, type 
 import { readCallAudioRoutes, nativeSetCallAudioMode, nativeCallSourcesActive, hasTauriAndroidShell, getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, invokeNativePlugin, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { notifCapability, refreshShellNotifPermission } from '@/app/lib/notif-capability';
 import { decideNotif, type NotifCategory } from '@/app/lib/notif-gate';
-import { loadNotifSettings } from '@/app/lib/notif-settings';
+import { loadNotifSettings, saveNotifSettings, type NotifSettings } from '@/app/lib/notif-settings';
+import { safeChildDefaults } from '@/app/lib/child-safe-defaults';
 import { CHILD_ALLOWED_TRIGGERS, PUSH_TRIGGER_KEYS, loadPushTriggerSettings, pushTriggerShownText } from '@/app/lib/push-triggers';
 import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
 import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature, verifyData } from '@/app/auth/crypto';
@@ -3228,6 +3229,68 @@ const reminder = scenarioOf({
       });
     } finally {
       await cancelReminder(id).catch(() => {});
+    }
+  },
+});
+
+/**
+ * 6176 (card 5.7, Regel 201): a reminder says what it reminds of. Before 6176
+ * the switch „Termin-Namen in der Erinnerung zeigen" stood OFF, every save
+ * wrote that OFF into the record, and every reminder read a bare „Erinnerung".
+ * Plays an account from before 6176 (a record with the OFF and without the
+ * mark `reminderTitleKept`): it reads ON; every reminder kind's words then
+ * name its subject, never the bare generic; switched OFF again it stays OFF
+ * and turns generic; the child's safe set keeps its OFF. The person's own
+ * switches are put back at the end (with the mark: what they saw stays).
+ */
+const reminderNamed = scenarioOf({
+  id: 'calendar.reminder-named',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const before = loadNotifSettings();
+    const shown = (named: boolean, text: { title: string; body: string }) =>
+      askDay<{ title: string; body: string; toast: string }>('reminders', 'shownText', { text, named, generic: genericReminderTitle() });
+    try {
+      await ctx.step('old', async () => {
+        const { reminderTitleKept: _kept, ...old } = { ...before, reminderTitle: false };
+        void _kept;
+        saveNotifSettings(old as NotifSettings);
+        const read = loadNotifSettings();
+        if (read.reminderTitle !== true) throw new Error('ein Satz von vor 6176 (Aus, ohne Marke) liest sich nicht als An');
+        if (read.reminderTitleKept !== true) throw new Error('der gelesene Satz trägt die Marke reminderTitleKept nicht');
+      });
+      await ctx.step('named', async () => {
+        const named = loadNotifSettings().reminderTitle;
+        const kinds: Array<[string, Parameters<typeof renderReminderText>[0]]> = [
+          ['P6176 Zahnarzt', { k: 'event', title: 'P6176 Zahnarzt', allday: false, time: '14:30' }],
+          ['P6176 Buchung', { k: 'slot', title: 'P6176 Buchung', start: '09:00' }],
+          ['P6176 Mathe', { k: 'cancel', subject: 'P6176 Mathe', time: '08:00', status: 'cancelled' }],
+          ['P6176 Oma', { k: 'birthday', name: 'P6176 Oma', date: '07-06', age: 80 }],
+          ['P6176 Lernen', { k: 'block', name: 'P6176 Lernen', time: '16:00' }],
+          ['P6176 Müll', { k: 'task', title: 'P6176 Müll', date: '2026-12-10' }],
+          ['P6176 Bericht', { k: 'taskDue', title: 'P6176 Bericht', time: '18:00', date: '2026-12-10' }],
+        ];
+        for (const [name, msg] of kinds) {
+          const out = shown(named, renderReminderText(msg));
+          if (!out.title.includes(name) && !out.body.includes(name)) throw new Error(`die Erinnerung (${msg.k}) nennt „${name}" nicht: „${out.title}"`);
+          if (out.title === genericReminderTitle()) throw new Error(`die Erinnerung (${msg.k}) sagt nur „${out.title}"`);
+        }
+        ctx.figures?.({ kinds: kinds.length });
+      });
+      await ctx.step('off', async () => {
+        saveNotifSettings({ ...loadNotifSettings(), reminderTitle: false });
+        const read = loadNotifSettings();
+        if (read.reminderTitle !== false) throw new Error('ausgeschaltet liest sich der Schalter wieder als An');
+        const out = shown(read.reminderTitle, renderReminderText({ k: 'event', title: 'P6176 Zahnarzt', allday: true }));
+        if (out.title !== genericReminderTitle() || out.body !== '') throw new Error(`ausgeschaltet nennt die Erinnerung noch etwas: „${out.toast}"`);
+      });
+      await ctx.step('child', async () => {
+        const safe = safeChildDefaults().notif;
+        if (safe.reminderTitle !== false) throw new Error('der sichere Satz fürs Kind schaltet den Termin-Namen an');
+        if (safe.reminderTitleKept !== true) throw new Error('der sichere Satz fürs Kind trägt die Marke nicht — sein Aus würde als An gelesen');
+      });
+    } finally {
+      saveNotifSettings({ ...before, reminderTitleKept: true });
     }
   },
 });
@@ -17368,6 +17431,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupAreasScenario,
   calendarInvite,
   reminder,
+  reminderNamed,
   labelRemove,
   taskBehindCap,
   taskFormRepeat,

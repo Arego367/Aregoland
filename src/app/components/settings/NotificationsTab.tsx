@@ -531,7 +531,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
             {/* Termin-Name in der Erinnerung. Eigener Schalter, NICHT an die
                 Chat-Vorschau gekoppelt: Der Termin ist eigener Inhalt und
                 liegt schon auf dem Gerät — es läuft nichts über Google, darum
-                auch keine FSK-Schranke. Default aus (Aras-Entscheidung). */}
+                auch keine FSK-Schranke. Default an since 6176 (Aras Q1539). */}
             <div className="p-3">
               <SettingRow
                 title={t("settings.notifContentReminderTitle")}

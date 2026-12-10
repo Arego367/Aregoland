@@ -10717,6 +10717,15 @@
             "gone": "Erinnerung ist aus dem Plan"
           }
         },
+        "reminder-named": {
+          "title": "Erinnerung nennt, woran sie erinnert",
+          "steps": {
+            "old": "Alter Schalter-Satz (Aus, ohne Marke) liest sich als An",
+            "named": "Jede Erinnerungs-Art nennt ihren Namen",
+            "off": "Ausgeschaltet bleibt aus und ist allgemein",
+            "child": "Sicherer Satz fürs Kind bleibt aus"
+          }
+        },
         "task-behind-cap": {
           "title": "Aufgabe hinter „weitere“",
           "steps": {

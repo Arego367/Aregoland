@@ -26671,6 +26671,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.reminder-named",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.label-remove",
             "st": "reihe"
           },
@@ -27864,6 +27868,10 @@
           },
           {
             "id": "calendar.reminder",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.reminder-named",
             "st": "reihe"
           },
           {
@@ -29116,6 +29124,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.reminder-named",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.label-remove",
             "st": "reihe"
           },
@@ -30311,6 +30323,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.reminder-named",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.label-remove",
             "st": "reihe"
           },
@@ -31493,6 +31509,10 @@
           },
           {
             "id": "calendar.reminder",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.reminder-named",
             "st": "reihe"
           },
           {
@@ -31965,6 +31985,7 @@
           "media.member-copy",
           "media.file-orders",
           "calendar.reminder",
+          "calendar.reminder-named",
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
@@ -32201,6 +32222,7 @@
           "media.member-copy",
           "media.file-orders",
           "calendar.reminder",
+          "calendar.reminder-named",
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
@@ -32448,6 +32470,7 @@
           "media.file-orders",
           "calendar.invite",
           "calendar.reminder",
+          "calendar.reminder-named",
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
@@ -32700,6 +32723,7 @@
           "media.file-orders",
           "calendar.invite",
           "calendar.reminder",
+          "calendar.reminder-named",
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
@@ -32967,6 +32991,7 @@
           "media.file-orders",
           "calendar.invite",
           "calendar.reminder",
+          "calendar.reminder-named",
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
@@ -37475,6 +37500,20 @@
         "stored",
         "cancel",
         "gone"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.reminder-named",
+      "needs": [],
+      "sections": [
+        "5.7"
+      ],
+      "steps": [
+        "old",
+        "named",
+        "off",
+        "child"
       ]
     },
     {

@@ -55,20 +55,23 @@ export interface NotifSettings {
    */
   nest: boolean;
   /**
-   * Nennt die Erinnerungs-Meldung den Termin („Termin: Zahnarzt") oder bleibt
-   * sie generisch („Erinnerung")?
+   * Does the reminder notification name what it reminds of („Termin: Zahnarzt
+   * — 14:30 Uhr") or stay generic („Erinnerung")?
    *
-   * DEFAULT AUS (Aras-Entscheidung): Ein Termin-Name steht sonst ungefragt auf
-   * dem Sperrbildschirm, wo jeder danebenstehende ihn mitliest. Wer ihn sehen
-   * will, schaltet ihn bewusst ein.
+   * DEFAULT ON since 6176 (Aras Q1539): a reminder that does not say what it
+   * reminds of is useless. Before, it was OFF (lock-screen privacy), and every
+   * save wrote that OFF into the record — so the core reads a record without
+   * `reminderTitleKept` as ON once (core `notif.rs`). Switching it off stays
+   * possible.
    *
-   * Bewusst HIER und nicht in den Inhalts-Einstellungen (notif-content.ts):
-   * deren Anzeige-Stufe formt die Meldung des Absenders, der Termin-Name ist
-   * keine fremde Nachricht. Von hier wird nur lokal gespiegelt — in den Service
-   * Worker und die native Hülle, die die Meldung bei geschlossener App bauen.
-   * Nicht an FSK gebunden: Es ist der eigene Termin, kein fremder Inhalt.
+   * Deliberately HERE and not in the content settings (notif-content.ts): their
+   * level shapes a sender's message, the reminder is one's own data. Only
+   * mirrored locally — into the service worker and the native shell, which
+   * build the notification while the app is closed. Never sent to a server.
    */
   reminderTitle: boolean;
+  /** 6176: the stored `reminderTitle` is a choice under the ON default (core). */
+  reminderTitleKept: boolean;
   /**
    * Täglicher Anstupser zu offenen Aufgaben (11 Uhr, einer je offener Aufgabe).
    *

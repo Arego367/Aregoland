@@ -114,7 +114,7 @@ export async function build() {
       ['quiet hours', { push: true, reminders: true, reminderTitle: true }, PLAN, QUIET_NOW],
       ['quiet hours, only too old', { push: true, reminders: true, reminderTitle: true }, [R('ev3:r0', FIXED_NOW - 3 * D)], QUIET_NOW],
       ['a normal round, titles shown', { push: true, reminders: true, reminderTitle: true }, PLAN, null],
-      ['a normal round, titles hidden', { push: true, reminders: true, reminderTitle: false }, PLAN, null],
+      ['a normal round, titles hidden', { push: true, reminders: true, reminderTitle: false, reminderTitleKept: true }, PLAN, null],
     ];
     for (const [name, notif, entries, quietHours] of ROUNDS) {
       localStorage.clear();

@@ -544,6 +544,8 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             for k in SAFE_CHILD_NOTIF_FIELDS {
                 notif.set(k, Jv::Bool(false));
             }
+            // 6176: the OFF here is chosen, not the old default — keep it.
+            notif.set(crate::cards::app::notif::REMINDER_TITLE_KEPT, Jv::Bool(true));
             let mut content = Jv::obj();
             content.set("caller_name", Jv::Bool(false));
             content.set("chat_preview", Jv::s("none"));
