@@ -37,6 +37,7 @@
 
 pub mod olm;
 pub mod send;
+pub mod wake;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};

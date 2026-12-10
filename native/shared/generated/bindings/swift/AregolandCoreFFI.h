@@ -596,6 +596,47 @@ int8_t uniffi_aregoland_core_fn_method_peerolm_start_fresh(uint64_t ptr, RustBuf
 int8_t uniffi_aregoland_core_fn_method_peerolm_usable(uint64_t ptr, RustBuffer peer, double now, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERWAKE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERWAKE
+uint64_t uniffi_aregoland_core_fn_clone_peerwake(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_PEERWAKE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_PEERWAKE
+void uniffi_aregoland_core_fn_free_peerwake(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_PEERWAKE_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_PEERWAKE_NEW
+uint64_t uniffi_aregoland_core_fn_constructor_peerwake_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_ALIVE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_ALIVE
+RustBuffer uniffi_aregoland_core_fn_method_peerwake_alive(uint64_t ptr, RustBuffer target, int8_t wake_held, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_ANSWERED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_ANSWERED
+void uniffi_aregoland_core_fn_method_peerwake_answered(uint64_t ptr, RustBuffer target, RustBuffer kind, RustBuffer chats, RustBuffer status, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_ASK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_ASK
+RustBuffer uniffi_aregoland_core_fn_method_peerwake_ask(uint64_t ptr, RustBuffer target, RustBuffer kind, RustBuffer chats, int8_t catch_up, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_DUE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_DUE
+RustBuffer uniffi_aregoland_core_fn_method_peerwake_due(uint64_t ptr, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_NEXT_DUE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_NEXT_DUE
+RustBuffer uniffi_aregoland_core_fn_method_peerwake_next_due(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERSESSION
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERSESSION
 uint64_t uniffi_aregoland_core_fn_clone_serversession(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1253,6 +1294,36 @@ uint16_t uniffi_aregoland_core_checksum_method_peerolm_usable(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_ALIVE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_ALIVE
+uint16_t uniffi_aregoland_core_checksum_method_peerwake_alive(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_ANSWERED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_ANSWERED
+uint16_t uniffi_aregoland_core_checksum_method_peerwake_answered(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_ASK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_ASK
+uint16_t uniffi_aregoland_core_checksum_method_peerwake_ask(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_DUE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_DUE
+uint16_t uniffi_aregoland_core_checksum_method_peerwake_due(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_NEXT_DUE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_NEXT_DUE
+uint16_t uniffi_aregoland_core_checksum_method_peerwake_next_due(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_CALL
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_CALL
 uint16_t uniffi_aregoland_core_checksum_method_serversession_call(void
@@ -1334,6 +1405,12 @@ uint16_t uniffi_aregoland_core_checksum_constructor_peerkey_fresh(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEEROLM_NEW
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEEROLM_NEW
 uint16_t uniffi_aregoland_core_checksum_constructor_peerolm_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEERWAKE_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEERWAKE_NEW
+uint16_t uniffi_aregoland_core_checksum_constructor_peerwake_new(void
     
 );
 #endif

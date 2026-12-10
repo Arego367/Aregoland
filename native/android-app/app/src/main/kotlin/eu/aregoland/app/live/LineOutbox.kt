@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
  * (`tryingEndedFor`, `quietAfterFor`). The bytes go through
  * [PeerLinks.sendPacket] (`send`, the same row as the web).
  *
- * Not here yet: the wake (6147bq), the mirror to own devices and the pots'
+ * The wake goes through [LineWake] (6147bq). Not here yet: the mirror to own devices and the pots'
  * sync (4476bq), the ask before a resend (`delivery_have`, 6147bk), group
  * texts (6147bm).
  */
@@ -40,6 +40,8 @@ class LineOutbox(
     private val core: AppCore,
     private val self: LineSelf,
     private val links: PeerLinks,
+    /** The delivery wake (6147bq); null = the door sends no wake-up. */
+    private val waker: LineWake? = null,
 ) {
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "aregoland-outbox").apply { isDaemon = true } }
     private var queueSave: ScheduledFuture<*>? = null
@@ -52,7 +54,13 @@ class LineOutbox(
         if (stopHearing != null) return
         stopHearing = links.listen { note ->
             when (note) {
-                is PeerLinks.Note.Open, is PeerLinks.Note.Flush -> timer.execute { runCatching { flush(note.room) }.onFailure { log(note.room, "flush failed: ${it::class.simpleName}") } }
+                is PeerLinks.Note.Open, is PeerLinks.Note.Flush -> timer.execute {
+                    // The line stands: the target's wake series ends (`clearMessageWakeupThrottle`).
+                    if (note is PeerLinks.Note.Open) runCatching { targetOf(note.room)?.let { waker?.alive(it) } }
+                    runCatching { flush(note.room) }.onFailure { log(note.room, "flush failed: ${it::class.simpleName}") }
+                }
+                // No receipt in time: the resend wake (`RESEND_WAKE`), through the target's series.
+                is PeerLinks.Note.Late -> timer.execute { runCatching { targetOf(note.room)?.let { waker?.wake(it, KIND, listOf(note.room)) } } }
                 else -> Unit
             }
         }
@@ -61,6 +69,7 @@ class LineOutbox(
     fun stop() {
         stopHearing?.invoke()
         stopHearing = null
+        waker?.stop()
         timer.execute { saveNow() }
     }
 
@@ -93,7 +102,7 @@ class LineOutbox(
             door.put(JSONObject().put("deviceId", x.get("deviceId")).put("roomId", x.get("roomId")).put("isMain", x.optBoolean("isMain")).put("isAnchor", x.optBoolean("isAnchor")))
         }
         val has = JSONObject().put("ensure", false).put("park", true).put("unpark", true).put("awaitSpread", false)
-            .put("note", true).put("wake", false).put("mirror", false).put("parkMany", false)
+            .put("note", true).put("wake", waker != null).put("mirror", false).put("parkMany", false)
         var r = delivery(JSONObject().put("op", "doorStart").put("kind", KIND).put("targets", door).put("same", JSONArray())
             .put("acknowledges", JSONArray()).put("receiptId", t.msgId).put("revoke", false).put("has", has).put("now", now())) as JSONObject
         val id = r.get("door")
@@ -113,6 +122,7 @@ class LineOutbox(
                     }
                     "note" -> note(room, t.msgId, s.getString("phase"))
                     "send" -> answer = send(room, t, null)
+                    "wake" -> answer = wake(target, s.optJSONObject("how"))
                     "sent" -> log(room, "text ${if (s.optBoolean("ok")) "sent" else "parked"}")
                     "finished" -> {
                         finished = true
@@ -125,6 +135,15 @@ class LineOutbox(
         } finally {
             if (!finished) delivery(JSONObject().put("op", "doorDrop").put("door", id))
         }
+    }
+
+    /** `sendDeliveryWake`: a wake-up to the target, tagged with its chat; no call push for texts. */
+    private fun wake(target: JSONObject?, how: JSONObject?): Boolean {
+        val w = waker ?: return false
+        val device = target?.optString("deviceId").orEmpty()
+        if (device.isEmpty() || how == null || !how.optString("via").endsWith("wakeup")) return false
+        val room = target?.optString("roomId").orEmpty()
+        return w.wake(device, how.optString("kind", KIND), room.takeIf { it.isNotEmpty() }?.let { listOf(it) })
     }
 
     /** `deliveryTargetsFor("message")`: the contact's devices as card 0 `calltargets` names them. */

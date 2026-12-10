@@ -2002,6 +2002,187 @@ public func FfiConverterTypePeerOlm_lower(_ value: PeerOlm) -> UInt64 {
 
 
 /**
+ * The wake series of every target device (card 0 0.135, „The wake").
+ */
+public protocol PeerWakeProtocol: AnyObject, Sendable {
+    
+    func alive(target: String, wakeHeld: Bool)  -> PeerCatchUp?
+    
+    func answered(target: String, kind: String, chats: [String]?, status: UInt16?, now: Double) 
+    
+    func ask(target: String, kind: String, chats: [String]?, catchUp: Bool, now: Double)  -> PeerWakeDo
+    
+    func due(now: Double)  -> [PeerCatchUp]
+    
+    func nextDue()  -> Double?
+    
+}
+/**
+ * The wake series of every target device (card 0 0.135, „The wake").
+ */
+open class PeerWake: PeerWakeProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aregoland_core_fn_clone_peerwake(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+    uniffi_aregoland_core_fn_constructor_peerwake_new($0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aregoland_core_fn_free_peerwake(handle, $0) }
+    }
+
+    
+
+    
+open func alive(target: String, wakeHeld: Bool) -> PeerCatchUp?  {
+    return try!  FfiConverterOptionTypePeerCatchUp.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerwake_alive(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(target),
+        FfiConverterBool.lower(wakeHeld),$0
+    )
+})
+}
+    
+open func answered(target: String, kind: String, chats: [String]?, status: UInt16?, now: Double)  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerwake_answered(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(target),
+        FfiConverterString.lower(kind),
+        FfiConverterOptionSequenceString.lower(chats),
+        FfiConverterOptionUInt16.lower(status),
+        FfiConverterDouble.lower(now),$0
+    )
+}
+}
+    
+open func ask(target: String, kind: String, chats: [String]?, catchUp: Bool, now: Double) -> PeerWakeDo  {
+    return try!  FfiConverterTypePeerWakeDo_lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerwake_ask(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(target),
+        FfiConverterString.lower(kind),
+        FfiConverterOptionSequenceString.lower(chats),
+        FfiConverterBool.lower(catchUp),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+open func due(now: Double) -> [PeerCatchUp]  {
+    return try!  FfiConverterSequenceTypePeerCatchUp.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerwake_due(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+open func nextDue() -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerwake_next_due(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerWake: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PeerWake
+
+    public static func lift(_ handle: UInt64) throws -> PeerWake {
+        return PeerWake(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PeerWake) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerWake {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PeerWake, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerWake_lift(_ handle: UInt64) throws -> PeerWake {
+    return try FfiConverterTypePeerWake.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerWake_lower(_ value: PeerWake) -> UInt64 {
+    return FfiConverterTypePeerWake.lower(value)
+}
+
+
+
+
+
+
+/**
  * The native apps' one way to the server (card 0.133, 4476d): the core's
  * driver (`transport::net`: rustls with the app's roots and certificate
  * pins, no proxy, no redirects) and the route table (`transport::api`) —
@@ -2467,6 +2648,67 @@ public func FfiConverterTypeServerSession_lower(_ value: ServerSession) -> UInt6
 }
 
 
+
+
+/**
+ * A held wake-up that is due again.
+ */
+public struct PeerCatchUp: Equatable, Hashable {
+    public var target: String
+    public var kind: String
+    public var chats: [String]?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(target: String, kind: String, chats: [String]?) {
+        self.target = target
+        self.kind = kind
+        self.chats = chats
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerCatchUp: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerCatchUp: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerCatchUp {
+        return
+            try PeerCatchUp(
+                target: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterString.read(from: &buf), 
+                chats: FfiConverterOptionSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerCatchUp, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.target, into: &buf)
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterOptionSequenceString.write(value.chats, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerCatchUp_lift(_ buf: RustBuffer) throws -> PeerCatchUp {
+    return try FfiConverterTypePeerCatchUp.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerCatchUp_lower(_ value: PeerCatchUp) -> RustBuffer {
+    return FfiConverterTypePeerCatchUp.lower(value)
+}
 
 
 /**
@@ -3131,6 +3373,76 @@ public func FfiConverterTypePeerTaken_lift(_ buf: RustBuffer) throws -> PeerTake
 #endif
 public func FfiConverterTypePeerTaken_lower(_ value: PeerTaken) -> RustBuffer {
     return FfiConverterTypePeerTaken.lower(value)
+}
+
+
+/**
+ * What a wake-up asked for does: send it now (`send`) with its blinded chat
+ * tags, or not now (`why`: `paused`/`throttled`).
+ */
+public struct PeerWakeDo: Equatable, Hashable {
+    public var send: Bool
+    public var kind: String
+    public var chatNonce: String?
+    public var chatTags: [String]
+    public var why: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(send: Bool, kind: String, chatNonce: String?, chatTags: [String], why: String?) {
+        self.send = send
+        self.kind = kind
+        self.chatNonce = chatNonce
+        self.chatTags = chatTags
+        self.why = why
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerWakeDo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerWakeDo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerWakeDo {
+        return
+            try PeerWakeDo(
+                send: FfiConverterBool.read(from: &buf), 
+                kind: FfiConverterString.read(from: &buf), 
+                chatNonce: FfiConverterOptionString.read(from: &buf), 
+                chatTags: FfiConverterSequenceString.read(from: &buf), 
+                why: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerWakeDo, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.send, into: &buf)
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.chatNonce, into: &buf)
+        FfiConverterSequenceString.write(value.chatTags, into: &buf)
+        FfiConverterOptionString.write(value.why, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerWakeDo_lift(_ buf: RustBuffer) throws -> PeerWakeDo {
+    return try FfiConverterTypePeerWakeDo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerWakeDo_lower(_ value: PeerWakeDo) -> RustBuffer {
+    return FfiConverterTypePeerWakeDo.lower(value)
 }
 
 
@@ -4658,6 +4970,30 @@ public func FfiConverterCallbackInterfaceRequestSigner_lower(_ v: RequestSigner)
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt16: FfiConverterRustBuffer {
+    typealias SwiftType = UInt16?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt16.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt16.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
     typealias SwiftType = UInt32?
 
@@ -4802,6 +5138,30 @@ fileprivate struct FfiConverterOptionTypePeerOlm: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePeerCatchUp: FfiConverterRustBuffer {
+    typealias SwiftType = PeerCatchUp?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePeerCatchUp.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePeerCatchUp.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePeerIntroOut: FfiConverterRustBuffer {
     typealias SwiftType = PeerIntroOut?
 
@@ -4818,6 +5178,30 @@ fileprivate struct FfiConverterOptionTypePeerIntroOut: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypePeerIntroOut.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceString.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -4843,6 +5227,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePeerCatchUp: FfiConverterRustBuffer {
+    typealias SwiftType = [PeerCatchUp]
+
+    public static func write(_ value: [PeerCatchUp], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePeerCatchUp.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PeerCatchUp] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PeerCatchUp]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePeerCatchUp.read(from: &buf))
         }
         return seq
     }
@@ -5150,6 +5559,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_peerolm_usable() != 17816) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_peerwake_alive() != 18179) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerwake_answered() != 9829) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerwake_ask() != 8435) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerwake_due() != 58786) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerwake_next_due() != 48997) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_serversession_call() != 46955) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5190,6 +5614,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_peerolm_new() != 52534) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_constructor_peerwake_new() != 46635) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_serversession_start() != 60887) {

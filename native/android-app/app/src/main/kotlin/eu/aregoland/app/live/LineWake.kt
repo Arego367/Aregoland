@@ -1,0 +1,101 @@
+package eu.aregoland.app.live
+
+import android.util.Log
+import eu.aregoland.app.account.DeviceKeys
+import eu.aregoland.app.help.NetProbe
+import eu.aregoland.core.CoreFault
+import eu.aregoland.core.PeerCatchUp
+import eu.aregoland.core.PeerWake
+import eu.aregoland.core.ServerLine
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
+/**
+ * The delivery wake of the native line (card 0 App Module.md 0.135, „The
+ * wake"; cover 6147, part 6147bq): the web's `sendWakeup` over the core's
+ * server line (route `push-wakeup`, signed with this device's key), its
+ * series in the core ([PeerWake]: the 20 s rhythm, the easing after five
+ * minutes, the catch-up of a held occasion, the 429 retry, the blinded chat
+ * tags).
+ *
+ * Fire and forget as on the web: [wake] returns whether the wake-up went out;
+ * the post runs on this class's own thread. A standing line to the target is
+ * its sign of life ([alive]) and ends its series.
+ */
+class LineWake(
+    private val line: ServerLine,
+    private val keys: DeviceKeys,
+) {
+    private val book = PeerWake()
+    private val thread = Executors.newSingleThreadScheduledExecutor { Thread(it, "aregoland-wake").apply { isDaemon = true } }
+    private var catchUp: ScheduledFuture<*>? = null
+
+    /** `sendWakeup`: one wake-up of [kind] to [target], naming [chats] (null = untagged). */
+    fun wake(target: String, kind: String, chats: List<String>?): Boolean {
+        val d = book.ask(target, kind, chats, false, now())
+        if (!d.send) {
+            log(target, "wake $kind ${d.why}")
+            arm()
+            return false
+        }
+        thread.execute { post(target, kind, chats, d.chatNonce, d.chatTags) }
+        return true
+    }
+
+    /** `clearMessageWakeupThrottle(target, true)`: the line to [target] stands. */
+    fun alive(target: String) {
+        book.alive(target, true)?.let { go(it) }
+        arm()
+    }
+
+    fun stop() {
+        catchUp?.cancel(false)
+        catchUp = null
+    }
+
+    private fun go(c: PeerCatchUp) {
+        val d = book.ask(c.target, c.kind, c.chats, true, now())
+        if (d.send) thread.execute { post(c.target, c.kind, c.chats, d.chatNonce, d.chatTags) }
+    }
+
+    private fun post(target: String, kind: String, chats: List<String>?, nonce: String?, tags: List<String>) {
+        val status: Int? = try {
+            val identity = keys.current()
+            if (identity == null) null else {
+                val body = JSONObject().put("target_device_id", target).put("kind", kind)
+                if (nonce != null && tags.isNotEmpty()) body.put("chat_nonce", nonce).put("chat_tags", JSONArray(tags))
+                val b = body.toString()
+                NetProbe.timed("push-wakeup", b) { line.call("push-wakeup", identity.deviceId, listOf(target), "[]", b, identity.publicKeyJwk, null, keys.signer(identity)) }.status.toInt()
+            }
+        } catch (_: CoreFault) {
+            // The key would not sign or no answer came: nothing went out.
+            null
+        }
+        log(target, "wake $kind → ${status ?: "none"}")
+        book.answered(target, kind, chats, status?.toUShort(), now())
+        arm()
+    }
+
+    /** Arms the next catch-up the series hold. */
+    @Synchronized
+    private fun arm() {
+        catchUp?.cancel(false)
+        val at = book.nextDue() ?: return
+        val inMs = (at - now()).toLong().coerceAtLeast(0)
+        catchUp = thread.schedule({
+            for (c in book.due(now())) go(c)
+            arm()
+        }, inMs, TimeUnit.MILLISECONDS)
+    }
+
+    private fun now(): Double = System.currentTimeMillis().toDouble()
+
+    private fun log(target: String, text: String) = Log.i(TAG, "${target.takeLast(8)} $text")
+
+    private companion object {
+        const val TAG = "LineWake"
+    }
+}

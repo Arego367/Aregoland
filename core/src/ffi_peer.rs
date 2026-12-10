@@ -570,3 +570,71 @@ impl PeerOlm {
         Ok(self.with(|b| b.drop_peer(&peer))?)
     }
 }
+
+// ── The wake series (6147bq, `transport::peer::wake`) ──
+
+/// What a wake-up asked for does: send it now (`send`) with its blinded chat
+/// tags, or not now (`why`: `paused`/`throttled`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerWakeDo {
+    pub send: bool,
+    pub kind: String,
+    pub chat_nonce: Option<String>,
+    pub chat_tags: Vec<String>,
+    pub why: Option<String>,
+}
+
+/// A held wake-up that is due again.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerCatchUp {
+    pub target: String,
+    pub kind: String,
+    pub chats: Option<Vec<String>>,
+}
+
+impl From<intro::wake::CatchUp> for PeerCatchUp {
+    fn from(c: intro::wake::CatchUp) -> Self {
+        PeerCatchUp { target: c.target, kind: c.kind, chats: c.chats }
+    }
+}
+
+/// The wake series of every target device (card 0 0.135, „The wake").
+#[derive(uniffi::Object)]
+pub struct PeerWake {
+    book: Mutex<intro::wake::WakeBook>,
+}
+
+#[uniffi::export]
+impl PeerWake {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(PeerWake { book: Mutex::new(intro::wake::WakeBook::new()) })
+    }
+
+    pub fn ask(&self, target: String, kind: String, chats: Option<Vec<String>>, catch_up: bool, now: f64) -> PeerWakeDo {
+        match self.book.lock().unwrap_or_else(|p| p.into_inner()).ask(&target, &kind, chats, catch_up, now) {
+            intro::wake::WakeDo::Send { kind, chat_nonce, chat_tags } => {
+                PeerWakeDo { send: true, kind, chat_nonce, chat_tags, why: None }
+            }
+            intro::wake::WakeDo::Held { why } => {
+                PeerWakeDo { send: false, kind, chat_nonce: None, chat_tags: Vec::new(), why: Some(why) }
+            }
+        }
+    }
+
+    pub fn answered(&self, target: String, kind: String, chats: Option<Vec<String>>, status: Option<u16>, now: f64) {
+        self.book.lock().unwrap_or_else(|p| p.into_inner()).answered(&target, &kind, chats, status, now)
+    }
+
+    pub fn due(&self, now: f64) -> Vec<PeerCatchUp> {
+        self.book.lock().unwrap_or_else(|p| p.into_inner()).due(now).into_iter().map(Into::into).collect()
+    }
+
+    pub fn next_due(&self) -> Option<f64> {
+        self.book.lock().unwrap_or_else(|p| p.into_inner()).next_due()
+    }
+
+    pub fn alive(&self, target: String, wake_held: bool) -> Option<PeerCatchUp> {
+        self.book.lock().unwrap_or_else(|p| p.into_inner()).alive(&target, wake_held).map(Into::into)
+    }
+}
