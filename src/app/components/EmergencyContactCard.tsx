@@ -2,6 +2,7 @@ import { Phone, Globe, MessageSquare, Mail, Clock } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import type { EmergencyContact } from "@/app/data/emergencyContacts";
 import SettingsCard from "./SettingsCard";
+import { telHref } from "@/app/lib/tel-href";
 
 /**
  * Ein Eintrag der Notfall-Anlaufstellen (2.3.4) — Name, Beschreibung, Zeiten,
@@ -17,7 +18,6 @@ import SettingsCard from "./SettingsCard";
  * und die externen Links verlassen die App. Darum trägt diese Karte auch unter
  * dem Netz-Riegel der Geräte-Sperre.
  */
-const telHref = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, "")}`;
 
 export default function EmergencyContactCard({ contact }: { contact: EmergencyContact }) {
   const { t } = useTranslation();
@@ -39,7 +39,7 @@ export default function EmergencyContactCard({ contact }: { contact: EmergencyCo
 
       {contact.phone && (
         <a
-          href={telHref(contact.phone)}
+          href={telHref(contact.phone) ?? undefined}
           aria-label={t("help.emergencyCallAria", { name: contact.name, number: contact.phone })}
           className="flex items-center justify-center gap-2 w-full bg-danger hover:bg-danger active:bg-danger text-danger-fg font-semibold py-3 px-4 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
@@ -57,7 +57,7 @@ export default function EmergencyContactCard({ contact }: { contact: EmergencyCo
           {contact.altPhones!.map((p) => (
             <a
               key={p}
-              href={telHref(p)}
+              href={telHref(p) ?? undefined}
               aria-label={t("help.emergencyCallAria", { name: contact.name, number: p })}
               className="flex items-center gap-1.5 min-h-[44px] bg-surface-2 hover:bg-surface-2 active:bg-surface-2 text-fg text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >

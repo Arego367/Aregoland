@@ -4,6 +4,7 @@ import { MediaScrim } from "./MediaOverlay";
 import SectionTile, { type SectionTileTone } from "./SectionTile";
 import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store";
 import { mailtoHref } from "../lib/mailto-href";
+import { telHref } from "../lib/tel-href";
 import { usePageCore } from "../hooks/use-page-core";
 import Button, { buttonClasses } from "./Button";
 import { NoticeBoxPlain as NoticeBox } from "./NoticeBoxCore";
@@ -1246,10 +1247,15 @@ export default function PublicSpace({ slug, schreibUns }: {
             <div>
               <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Telefon</p>
               {/* 3312o: Telefon und E-Mail sind Felder, kein Freitext —
-                  darum ein Link, ohne Ausnahme von „Text bleibt Text“. */}
-              <a href={`tel:${k.phone.replace(/[^\d+]/g, "")}`} className={KONTAKT_LINK}>
-                {k.phone}
-              </a>
+                  darum ein Link, ohne Ausnahme von „Text bleibt Text“.
+                  6188: only when a dialable number is left (tel-href.ts). */}
+              {telHref(k.phone) ? (
+                <a href={telHref(k.phone)!} className={KONTAKT_LINK}>
+                  {k.phone}
+                </a>
+              ) : (
+                <p className="text-sm text-fg-muted">{k.phone}</p>
+              )}
             </div>
           )}
           {k.email && (
