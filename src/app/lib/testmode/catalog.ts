@@ -7332,8 +7332,9 @@ const nestGuestPlace = scenarioOf({
         opened = { base, id: p.id };
         if (!/^[A-Za-z0-9_-]{24}$/.test(p.tag ?? '')) throw new Error(`die Marke des Platzes sieht falsch aus: ${p.tag}`);
         if (!/^[A-Za-z0-9_-]{43}$/.test(p.claim ?? '')) throw new Error('das Einmal-Geheimnis sieht falsch aus');
-        if (!p.publicKeyJwk || (await deriveDeviceIdFromJwk(p.publicKeyJwk)) !== p.deviceId) throw new Error('die Geräte-ID des Platzes kommt nicht aus seinem Schlüssel');
-        if (p.deviceId === ep.deviceId) throw new Error('der Platz trägt die Identität des Nests selbst');
+        // The Nest writes the id as `AC-XXXX-…`, the app as bare hex: one id in two forms.
+        if (!p.publicKeyJwk || !p.deviceId || !sameDeviceId(await deriveDeviceIdFromJwk(p.publicKeyJwk), p.deviceId)) throw new Error('die Geräte-ID des Platzes kommt nicht aus seinem Schlüssel');
+        if (ep.deviceId && sameDeviceId(p.deviceId, ep.deviceId)) throw new Error('der Platz trägt die Identität des Nests selbst');
         const left = (p.until ?? 0) - Date.now();
         // 5736: 7 days from Nest 1.58; a Nest not yet updated still answers 24 h.
         const near = (h: number) => Math.abs(left - h * 3600_000) <= 3600_000;
