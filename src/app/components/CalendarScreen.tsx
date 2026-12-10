@@ -1297,7 +1297,7 @@ interface CalendarScreenProps {
    * auf den Alltag-Screen.
    */
   /** `edit` (4699): open „Termin bearbeiten" at once instead of the detail card. */
-  notificationDeepLink?: { date?: string; eventId?: string; circle?: true; edit?: true } | null;
+  notificationDeepLink?: { date?: string; eventId?: string; circle?: true; edit?: true; birthdayId?: string; blockId?: string } | null;
   onNotificationDeepLinkConsumed?: () => void;
   /**
    * Kreis → Tap auf eine Aufgaben-/Listen-Zeile einer Gruppen-Karte: den
@@ -1483,6 +1483,8 @@ export default function CalendarScreen({
   const [detailInstanceDate, setDetailInstanceDate] = useState<string | null>(null);
   // Welches Benachrichtigungs-Ziel schon verbraucht ist (siehe Konsum-Effekt).
   const consumedNotificationLinkRef = useRef<object | null>(null);
+  /** 6176: the notification effect runs above `openBirthday`'s definition. */
+  const openBirthdayRef = useRef<(bd: CalendarBirthday) => void>(() => {});
   const consumedEntryLinkRef = useRef<object | null>(null);
   const [editingInstanceDate, setEditingInstanceDate] = useState<string | null>(null);
   const [calSearchOpen, setCalSearchOpen] = useState(false);
@@ -2105,6 +2107,13 @@ export default function CalendarScreen({
       // 4220r: tapped in a group — its closing (or its edit form's) goes back there.
       if (notificationDeepLink.circle) circleEdit.current = { kind: "event", opened: false };
     }
+    // 6176 (Regel 201): a birthday reminder opens that birthday as a tap on it
+    // in the month does; a time block reminder opens the time blocks.
+    if (notificationDeepLink.birthdayId) {
+      const bd = shownBirthdays().find((b) => b.id === notificationDeepLink.birthdayId);
+      if (bd) openBirthdayRef.current(bd);
+    }
+    if (notificationDeepLink.blockId) setBlockEditor({ stacked: false });
     onNotificationDeepLinkConsumed?.();
   }, [notificationDeepLink, events, invitations, onNotificationDeepLinkConsumed]);
 
@@ -2919,6 +2928,7 @@ export default function CalendarScreen({
     if (isContactBirthday(bd) && bd.contactId && onOpenContact) onOpenContact(bd.contactId);
     else setSettingsOpen({ page: "month" });
   };
+  openBirthdayRef.current = openBirthday;
 
   /** Lupe in der Leiste: Suche auf und zu (zu räumt Text und Filter). */
   const toggleSearch = () => {

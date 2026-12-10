@@ -47,7 +47,19 @@ export type NotificationTarget =
    * Alltag. `date` (YYYY-MM-DD) springt auf den Tag, `eventId` öffnet zusätzlich
    * das Termin-Detail — beide optional, je nachdem was lokal auflösbar war.
    */
-  | { screen: "calendar"; date?: string; eventId?: string }
+  | {
+      screen: "calendar";
+      date?: string;
+      eventId?: string;
+      /** 6176 (Regel 201): a task reminder opens that task. */
+      taskId?: string;
+      /** 6176: a birthday reminder opens that birthday (the contact, or the own list). */
+      birthdayId?: string;
+      /** 6176: a time block reminder opens the time blocks with it. */
+      blockId?: string;
+      /** 6176: a lesson's cancel/substitution opens its house's timetable. */
+      lessonId?: string;
+    }
   /** Familien-/Verwalter-Meldungen. */
   | { screen: "family" }
   /**
@@ -114,6 +126,12 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SERIES_REMINDER_RE = /^(.+):(\d{4}-\d{2}-\d{2}):r\d+$/;
 /** `<evId>:r<i>` — Einmal-Termin mit mehreren Erinnerungen. */
 const MULTI_REMINDER_RE = /^(.+):r\d+$/;
+/** 6176: `task:<task>:<day>` and `task-rem:<task>:<day>` with an optional `:r<i>`/`:due`. */
+const TASK_REMINDER_RE = /^task(?:-rem)?:(.+):(\d{4}-\d{2}-\d{2})(?::(?:r\d+|due))?$/;
+/** 6176: `birthday:<id>:<year>:r<i>`. */
+const BIRTHDAY_REMINDER_RE = /^birthday:(.+):\d+:r\d+$/;
+/** 6176: `block:<block>:<day>:r<i>`. */
+const BLOCK_REMINDER_RE = /^block:(.+):(\d{4}-\d{2}-\d{2}):r\d+$/;
 
 /**
  * Grobes Ziel allein aus dem Weck-Typ — das, was ein Poster ohne lokalen Inhalt
@@ -180,6 +198,21 @@ export function targetFromReminderId(reminderId: string): NotificationTarget {
   // Präfix-Typen zuerst — ihre IDs enden teils ebenfalls auf `:r<i>` und würden
   // sonst fälschlich als Termin-ID gelesen (z.B. wäre `birthday:<id>:<jahr>:r0`
   // sonst ein Termin namens `birthday:<id>:<jahr>`, den es nie gab).
+  // 6176 (Regel 201): the tap opens exactly what the reminder is about. The ids
+  // are the core's (`core/src/cards/day/reminders.rs`): `task:<task>:<day>`,
+  // `task-rem:<task>:<day>[:r<i>|:due]`, `birthday:<id>:<year>:r<i>`,
+  // `block:<block>:<day>:r<i>`, `cancel:<lesson>`. Matched from the end, so an
+  // id that itself carries a colon stays whole.
+  const task = TASK_REMINDER_RE.exec(id);
+  if (task) return { screen: "calendar", date: task[2], taskId: task[1] };
+  const birthday = BIRTHDAY_REMINDER_RE.exec(id);
+  if (birthday) return { screen: "calendar", birthdayId: birthday[1] };
+  const block = BLOCK_REMINDER_RE.exec(id);
+  if (block) return { screen: "calendar", date: block[2], blockId: block[1] };
+  if (id.startsWith("cancel:") && id.length > "cancel:".length) {
+    return { screen: "calendar", lessonId: id.slice("cancel:".length) };
+  }
+
   for (const prefix of ["slot:", "cancel:", "birthday:", "block:", "task-rem:", "task:"]) {
     if (id.startsWith(prefix)) {
       // Diese Schemata haben keinen eigenen Detail-Screen — sie führen auf den

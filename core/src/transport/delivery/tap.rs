@@ -100,7 +100,13 @@ pub fn decode(raw: &Json, text_form: bool) -> Option<Json> {
         "contacts" => with(screen("contacts"), "requestId", text(t, "requestId")),
         "calendar" => {
             let c = with(screen("calendar"), "date", text(t, "date").filter(|d| is_date(d)));
-            with(c, "eventId", text(t, "eventId"))
+            let c = with(c, "eventId", text(t, "eventId"));
+            // 6176 (Regel 201): a reminder's tap opens what it is about — the
+            // task, the birthday, the time block, the lesson.
+            let c = with(c, "taskId", text(t, "taskId"));
+            let c = with(c, "birthdayId", text(t, "birthdayId"));
+            let c = with(c, "blockId", text(t, "blockId"));
+            with(c, "lessonId", text(t, "lessonId"))
         }
         "family" => screen("family"),
         "spaces" => {

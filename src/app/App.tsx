@@ -1,4 +1,5 @@
 import type { WireReply } from "@/app/lib/reply-quote";
+import { loadTimetableEntries } from "@/app/lib/timetable";
 import { clockStamp } from "@/app/lib/clock-format";
 import { createRingGiveUp } from "@/app/lib/group-ring-give-up";
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from "react";
@@ -482,7 +483,7 @@ export default function App() {
   const [alltagDeepLink, setAlltagDeepLink] = useState<{ containerId: string; messageId: string } | null>(null);
   // Tap auf eine Erinnerungs-/Termin-Benachrichtigung: springt auf den Tag und
   // öffnet — wenn die Termin-Kennung lokal auflösbar war — direkt das Detail.
-  const [calendarDeepLink, setCalendarDeepLink] = useState<{ date?: string; eventId?: string; circle?: true; edit?: true } | null>(null);
+  const [calendarDeepLink, setCalendarDeepLink] = useState<{ date?: string; eventId?: string; circle?: true; edit?: true; birthdayId?: string; blockId?: string } | null>(null);
   // Kreis → Aufgaben-/Listen-Zeile einer Gruppen-Karte: den Eintrag im Alltag
   // aufschlagen. Termine laufen über `calendarDeepLink` (Tag + Detail).
   const [calendarEntryLink, setCalendarEntryLink] = useState<{ kind: "task" | "list"; id: string; date?: string; circle?: true } | null>(null);
@@ -1181,12 +1182,31 @@ export default function App() {
           if (req) setContactRequestDetail(req);
           return;
         }
-        case "calendar":
+        case "calendar": {
+          // 6176 (Regel 201): a lesson's cancel/substitution opens its house's
+          // timetable — the house is read locally from the lesson, never sent.
+          if (target.lessonId) {
+            const lesson = loadTimetableEntries().find((e) => e.id === target.lessonId);
+            if (lesson?.spaceId) {
+              setSpaceDeepLink({ spaceId: lesson.spaceId, tab: "timetable" });
+              setCurrentScreen("spaces");
+              return;
+            }
+          }
+          // 6176: a task reminder opens the task itself, as a group row does.
+          setCalendarEntryLink(target.taskId ? { kind: "task", id: target.taskId, date: target.date } : null);
           // Datum/Termin nur setzen, wenn wirklich etwas aufgelöst wurde —
           // sonst bleibt es beim blanken Sprung in den Alltag.
-          setCalendarDeepLink(target.date || target.eventId ? { date: target.date, eventId: target.eventId } : null);
+          const link = {
+            ...(target.date ? { date: target.date } : {}),
+            ...(target.eventId ? { eventId: target.eventId } : {}),
+            ...(target.birthdayId ? { birthdayId: target.birthdayId } : {}),
+            ...(target.blockId ? { blockId: target.blockId } : {}),
+          };
+          setCalendarDeepLink(Object.keys(link).length > 0 ? link : null);
           setCurrentScreen("calendar");
           return;
+        }
         case "family":
           setCurrentScreen("family");
           return;

@@ -10735,6 +10735,13 @@
             "child": "Sicherer Satz fürs Kind bleibt aus"
           }
         },
+        "reminder-tap": {
+          "title": "Tippen auf die Erinnerung öffnet ihr Ziel",
+          "steps": {
+            "ids": "Jede Erinnerungs-Art führt auf ihr genaues Ziel",
+            "kept": "Das Ziel kommt über die Shell vollständig zurück"
+          }
+        },
         "task-behind-cap": {
           "title": "Aufgabe hinter „weitere“",
           "steps": {
