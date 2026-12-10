@@ -341,6 +341,11 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
     const keptIds = new Set(members.map((m) => m.deviceId));
     const admitted = (local?.admitted ?? []).filter((a) => keptIds.has(a.deviceId) && !p.members.some((m) => m?.deviceId === a.deviceId));
     const view = takeContent ? p : (local?.view ?? p);
+    // 6178: whose copy the view is — the founder it was taken from. A child's
+    // data in it (care times, reward ledger) is what THAT founder may hold; a
+    // founder who changed since (transfer, succession) is not given it from
+    // here until his own side sends the house. An old row without it: nobody.
+    const viewFounderId = takeContent || !local?.view ? founderId : local?.viewFounderId;
     const transfers = fr.changed && Array.isArray(fr.transfers) ? fr.transfers : [];
     const next = {
       v: 1,
@@ -363,6 +368,7 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
       // house sync) — what the node composes a member's view from
       // (house-view.js). Its founder records are the checked ones above.
       view: admitted.length ? { ...view, members: [...(view.members ?? []).filter((m) => !admitted.some((a) => a.deviceId === m?.deviceId)), ...admitted] } : view,
+      ...(viewFounderId ? { viewFounderId } : {}),
       ...(admitted.length ? { admitted } : {}),
       version: takeContent ? version : (local?.version ?? 0),
       takenAt: t,

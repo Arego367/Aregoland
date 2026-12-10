@@ -199,6 +199,10 @@ export function filterReportsForRecipient(reports, recipientId, members) {
  * copy: its own devices hold what it holds (`self`), the child itself gets its
  * own data; a guardian the founder's device would know is unknown here, so it
  * gets nothing from the node (less, never more).
+ * 6178: `founderId` here is the founder whose copy the view is
+ * (`state.viewFounderId`), not the house's founder now — after a transfer or
+ * a succession the new founder (an admin, mostly no guardian) would otherwise
+ * be handed the former founder's children's care times and reward ledgers.
  */
 export function mayReceiveChildData(childId, recipientId, members, founderId) {
   if (!childId || !recipientId) return false;
@@ -236,6 +240,8 @@ export function memberViewOf(state, recipientId) {
   if (!v || typeof v !== 'object' || !recipientId) return null;
   const members = Array.isArray(v.members) ? v.members : [];
   const founderId = state.founderId;
+  // 6178: a child's data goes to the devices of the founder whose copy the view is, not to a later one.
+  const viewFounderId = state.viewFounderId;
   const full = {
     ...v,
     // The founder records as the node checked them (house-state.js).
@@ -250,14 +256,14 @@ export function memberViewOf(state, recipientId) {
     ...(state.nodeGrants?.length ? { nodeGrants: state.nodeGrants } : {}),
     members: filterMembersForRecipient(members, recipientId).map((m) => {
       const { rewardAwards, ...rest } = m;
-      return rewardAwards?.length && mayReceiveChildData(m.deviceId, recipientId, members, founderId) ? { ...rest, rewardAwards } : rest;
+      return rewardAwards?.length && mayReceiveChildData(m.deviceId, recipientId, members, viewFounderId) ? { ...rest, rewardAwards } : rest;
     }),
     removedMembers: isSpaceMemberDevice(members, recipientId) ? (v.removedMembers ?? []) : [],
     channels: filterChannelsForRecipient(v.channels ?? [], recipientId, members),
     posts: filterPostsForRecipient(v.posts ?? [], recipientId, members),
     rooms: filterRoomsForRecipient(v.rooms ?? [], recipientId, members, founderId),
     reports: filterReportsForRecipient(v.reports ?? [], recipientId, members),
-    childScheduleConfigs: filterChildConfigsForRecipient(v.childScheduleConfigs ?? [], recipientId, members, founderId),
+    childScheduleConfigs: filterChildConfigsForRecipient(v.childScheduleConfigs ?? [], recipientId, members, viewFounderId),
     roleDelegations: members.some((m) => m.deviceId === recipientId) ? (state.roleDelegations ?? []) : [],
   };
   if (!full.nodeGrants?.length) delete full.nodeGrants;
