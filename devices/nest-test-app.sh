@@ -60,9 +60,31 @@ pause_loop() {
 	sleep 3
 	shows Anhalten || h_opt tap "Testlauf ansehen"
 	h_opt tap Anhalten
-	h_opt wait Angehalten --secs 30
+	h_opt wait "Weiter|Angehalten" --secs 30   # paused: „Weiter“ stands (6179l)
 	h_opt tap "Zurück|Back"
 	sleep 2
+}
+
+# 6179l: the Wolke keeps its open columns between runs — the add column (its
+# „Hinzufügen“ then a heading, not a button) or the pair page itself may stand
+# already. Each stage is taken only when the next one is not on the screen yet.
+on_pair_page() { shows "Code eingeben|Enter code" 2 || shows "Code S" 1 || shows "Adresse des Speicher-Geräts" 1; }
+to_pair_page() {
+	on_pair_page && { echo "  (the pair page stands already)"; return 0; }
+	if ! shows "Nest hinzufügen|Add Nest" 2; then
+		h tap "Wolke|Cloud" || return 1
+		sleep 2
+		on_pair_page && { echo "  (the pair page stood open in the Wolke)"; return 0; }
+		if shows "Nest hinzufügen|Add Nest" 2; then
+			echo "  (the add column stood open in the Wolke)"
+		else
+			h tap "Hinzufügen|Add" || return 1
+			sleep 1
+		fi
+	fi
+	h tap "Nest hinzufügen|Add Nest" || return 1
+	sleep 2
+	on_pair_page
 }
 
 resume_loop() {
@@ -86,11 +108,7 @@ pair)
 	echo "— the Nest from here: $(curl -s -m 5 "$address/nest/health" || echo "(no answer at $address — an unpaired Nest keeps its port shut until the pairing, by design)")"
 	pause_loop || { echo "nest-test-app: the test app did not come to the front"; exit 1; }
 	failed=""
-	{
-		h tap "Wolke|Cloud" && sleep 2 &&
-		h tap "Hinzufügen|Add" && sleep 1 &&
-		h tap "Nest hinzufügen|Add Nest" && sleep 2
-	} || failed="the way to „Nest hinzufügen“"
+	to_pair_page || failed="the way to „Nest hinzufügen“"
 	shot pair-page
 	if [ -z "$failed" ]; then
 		# the address card stands only in a shell (isTauri); without it the
