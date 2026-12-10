@@ -154,6 +154,8 @@ PY
 SCAN="$CACHE/scan"
 rm -rf "$SCAN"; mkdir -p "$SCAN"
 python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$AAR" "$SCAN"
+# classes.jar is compressed: its classes are scanned unpacked, not the jar.
+python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$SCAN/classes.jar" "$SCAN/classes"
 FORBIDDEN='google-analytics|googletagmanager|crashlytics|firebaseio|app-measurement|clients[0-9]*\.google\.com|crash-reports|clientreports|doubleclick'
 find "$SCAN" -type f \( -name '*.so' -o -name '*.jar' -o -name '*.class' \) -print0 | xargs -0 strings -a >"$CACHE/scan-strings.txt"
 grep -Ei "$FORBIDDEN" "$CACHE/scan-strings.txt" | sort -u >"$CACHE/scan-hits.txt" || true
