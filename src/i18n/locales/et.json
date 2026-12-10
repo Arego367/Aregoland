@@ -4114,7 +4114,9 @@
     "unit_weeks_one": "Nädal",
     "unit_weeks": "Nädalat",
     "unit_months_one": "Kuu",
-    "unit_months": "Kuud"
+    "unit_months": "Kuud",
+    "remindersTitle": "Sünnipäevade meeldetuletus",
+    "ownTitle": "Lisa sünnipäevad ise"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Oma põhiprofiiliga oled {{count}} majas: {{names}}.",

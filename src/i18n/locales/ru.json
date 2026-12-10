@@ -4114,7 +4114,9 @@
     "unit_weeks_one": "неделя",
     "unit_weeks": "недель",
     "unit_months_one": "месяц",
-    "unit_months": "месяцев"
+    "unit_months": "месяцев",
+    "remindersTitle": "Напоминание о днях рождения",
+    "ownTitle": "Добавлять дни рождения самому"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Ты в {{count}} доме со своим основным профилем: {{names}}.",

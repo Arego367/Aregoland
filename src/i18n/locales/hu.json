@@ -4115,7 +4115,9 @@
     "unit_weeks_one": "Hét",
     "unit_weeks": "Hét",
     "unit_months_one": "Hónap",
-    "unit_months": "Hónap"
+    "unit_months": "Hónap",
+    "remindersTitle": "Születésnapi emlékeztető",
+    "ownTitle": "Születésnapok saját felvétele"
   },
   "ownProfiles": {
     "mainHaeuser_one": "{{count}} térben vagy benne a fő profiloddal: {{names}}.",

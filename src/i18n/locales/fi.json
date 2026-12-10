@@ -4115,7 +4115,9 @@
     "unit_weeks_one": "Viikko",
     "unit_weeks": "Viikkoa",
     "unit_months_one": "Kuukausi",
-    "unit_months": "Kuukautta"
+    "unit_months": "Kuukautta",
+    "remindersTitle": "Syntymäpäivien muistutus",
+    "ownTitle": "Lisää syntymäpäivät itse"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Olet pääprofiilillasi {{count}} tilassa: {{names}}.",

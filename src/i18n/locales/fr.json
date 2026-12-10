@@ -4115,7 +4115,9 @@
     "unit_weeks_one": "semaine",
     "unit_weeks": "semaines",
     "unit_months_one": "mois",
-    "unit_months": "mois"
+    "unit_months": "mois",
+    "remindersTitle": "Rappel des anniversaires",
+    "ownTitle": "Ajouter des anniversaires soi-même"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Tu es dans {{count}} maison avec ton profil principal : {{names}}.",

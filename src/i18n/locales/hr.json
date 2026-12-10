@@ -4111,7 +4111,9 @@
     "unit_weeks_one": "tjedan",
     "unit_weeks": "tjedana",
     "unit_months_one": "mjesec",
-    "unit_months": "mjeseci"
+    "unit_months": "mjeseci",
+    "remindersTitle": "Podsjetnik na rođendane",
+    "ownTitle": "Sam unesi rođendane"
   },
   "ownProfiles": {
     "mainHaeuser_one": "U {{count}} kući si sa svojim glavnim profilom: {{names}}.",

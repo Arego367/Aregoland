@@ -4110,7 +4110,9 @@
     "unit_weeks_one": "Uke",
     "unit_weeks": "Uker",
     "unit_months_one": "Måned",
-    "unit_months": "Måneder"
+    "unit_months": "Måneder",
+    "remindersTitle": "Påminnelse om bursdager",
+    "ownTitle": "Legg inn bursdager selv"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Du er i {{count}} hus med hovedprofilen din: {{names}}.",

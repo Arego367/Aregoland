@@ -4110,7 +4110,9 @@
     "unit_weeks_one": "Week",
     "unit_weeks": "Weken",
     "unit_months_one": "Maand",
-    "unit_months": "Maanden"
+    "unit_months": "Maanden",
+    "remindersTitle": "Herinnering aan verjaardagen",
+    "ownTitle": "Verjaardagen zelf invoeren"
   },
   "ownProfiles": {
     "mainHaeuser_one": "In {{count}} huis zit je met je hoofdprofiel: {{names}}.",

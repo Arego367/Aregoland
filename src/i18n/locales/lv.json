@@ -4111,7 +4111,9 @@
     "unit_weeks_one": "nedēļa",
     "unit_weeks": "nedēļas",
     "unit_months_one": "mēnesis",
-    "unit_months": "mēneši"
+    "unit_months": "mēneši",
+    "remindersTitle": "Atgādinājums par dzimšanas dienām",
+    "ownTitle": "Ievadīt dzimšanas dienas pašam"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Ar savu galveno profilu tu esi {{count}} mājā: {{names}}.",

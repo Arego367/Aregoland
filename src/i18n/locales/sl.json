@@ -4112,7 +4112,9 @@
     "unit_weeks_one": "teden",
     "unit_weeks": "tednov",
     "unit_months_one": "mesec",
-    "unit_months": "mesecev"
+    "unit_months": "mesecev",
+    "remindersTitle": "Opomnik za rojstne dneve",
+    "ownTitle": "Sam vnesi rojstne dneve"
   },
   "ownProfiles": {
     "mainHaeuser_one": "V {{count}} hiši si s svojim glavnim profilom: {{names}}.",

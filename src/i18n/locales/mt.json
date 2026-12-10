@@ -4115,7 +4115,9 @@
     "unit_weeks_one": "ġimgħa",
     "unit_weeks": "ġimgħat",
     "unit_months_one": "xahar",
-    "unit_months": "xhur"
+    "unit_months": "xhur",
+    "remindersTitle": "Tfakkira għal għeluq snin",
+    "ownTitle": "Daħħal għeluq snin int stess"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Int f’spazju wieħed bil-profil ewlieni tiegħek: {{names}}.",

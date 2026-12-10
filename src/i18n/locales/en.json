@@ -4303,7 +4303,9 @@
     "unit_weeks_one": "week",
     "unit_weeks": "weeks",
     "unit_months_one": "month",
-    "unit_months": "months"
+    "unit_months": "months",
+    "remindersTitle": "Birthday reminders",
+    "ownTitle": "Add birthdays yourself"
   },
   "ownProfiles": {
     "mainHaeuser_one": "You’re in {{count}} house with your main profile: {{names}}.",

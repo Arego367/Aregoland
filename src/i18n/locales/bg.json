@@ -4110,7 +4110,9 @@
     "unit_weeks_one": "седмица",
     "unit_weeks": "седмици",
     "unit_months_one": "месец",
-    "unit_months": "месеца"
+    "unit_months": "месеца",
+    "remindersTitle": "Напомняне за рождени дни",
+    "ownTitle": "Въвеждай рождени дни сам"
   },
   "ownProfiles": {
     "mainHaeuser_one": "В {{count}} дом си с основния си профил: {{names}}.",

@@ -4111,7 +4111,9 @@
     "unit_weeks_one": "týden",
     "unit_weeks": "týdnů",
     "unit_months_one": "měsíc",
-    "unit_months": "měsíců"
+    "unit_months": "měsíců",
+    "remindersTitle": "Připomenutí narozenin",
+    "ownTitle": "Zadávat narozeniny sám"
   },
   "ownProfiles": {
     "mainHaeuser_one": "V {{count}} domě jsi se svým hlavním profilem: {{names}}.",

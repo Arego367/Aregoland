@@ -4110,7 +4110,9 @@
     "unit_weeks_one": "Vecka",
     "unit_weeks": "Veckor",
     "unit_months_one": "Månad",
-    "unit_months": "Månader"
+    "unit_months": "Månader",
+    "remindersTitle": "Påminnelse om födelsedagar",
+    "ownTitle": "Lägg in födelsedagar själv"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Du är med i {{count}} hus med din huvudprofil: {{names}}.",

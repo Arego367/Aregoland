@@ -4115,7 +4115,9 @@
     "unit_weeks_one": "semana",
     "unit_weeks": "semanas",
     "unit_months_one": "mes",
-    "unit_months": "meses"
+    "unit_months": "meses",
+    "remindersTitle": "Recordatorio de cumpleaños",
+    "ownTitle": "Añadir cumpleaños tú mismo"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Estás en {{count}} espacio con tu perfil principal: {{names}}.",

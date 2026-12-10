@@ -4115,7 +4115,9 @@
     "unit_weeks_one": "أسبوع",
     "unit_weeks": "أسابيع",
     "unit_months_one": "شهر",
-    "unit_months": "أشهر"
+    "unit_months": "أشهر",
+    "remindersTitle": "التذكير بأعياد الميلاد",
+    "ownTitle": "أضف أعياد الميلاد بنفسك"
   },
   "ownProfiles": {
     "mainHaeuser_one": "أنت موجود بملفك الشخصي الرئيسي في مساحة واحدة: {{names}}.",

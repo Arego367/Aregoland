@@ -4669,7 +4669,9 @@
     "unit_weeks_one": "săptămână",
     "unit_weeks": "săptămâni",
     "unit_months_one": "lună",
-    "unit_months": "luni"
+    "unit_months": "luni",
+    "remindersTitle": "Memento pentru zile de naștere",
+    "ownTitle": "Adaugă singur zile de naștere"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Ești într-un spațiu cu profilul tău principal: {{names}}.",

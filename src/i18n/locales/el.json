@@ -4115,7 +4115,9 @@
     "unit_weeks_one": "εβδομάδα",
     "unit_weeks": "εβδομάδες",
     "unit_months_one": "μήνας",
-    "unit_months": "μήνες"
+    "unit_months": "μήνες",
+    "remindersTitle": "Υπενθύμιση γενεθλίων",
+    "ownTitle": "Πρόσθεσε γενέθλια μόνος σου"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Είσαι σε {{count}} χώρο με το κύριο προφίλ σου: {{names}}.",

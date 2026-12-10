@@ -4113,7 +4113,9 @@
     "unit_weeks_one": "savaitė",
     "unit_weeks": "savaičių",
     "unit_months_one": "mėnuo",
-    "unit_months": "mėnesių"
+    "unit_months": "mėnesių",
+    "remindersTitle": "Gimtadienių priminimas",
+    "ownTitle": "Įrašyti gimtadienius pačiam"
   },
   "ownProfiles": {
     "mainHaeuser_one": "Su savo pagrindiniu profiliu esi {{count}} erdvėje: {{names}}.",

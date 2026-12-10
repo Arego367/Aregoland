@@ -4111,7 +4111,9 @@
     "unit_weeks_one": "týždeň",
     "unit_weeks": "týždňov",
     "unit_months_one": "mesiac",
-    "unit_months": "mesiacov"
+    "unit_months": "mesiacov",
+    "remindersTitle": "Pripomienka narodenín",
+    "ownTitle": "Zadávať narodeniny sám"
   },
   "ownProfiles": {
     "mainHaeuser_one": "V {{count}} dome si so svojím hlavným profilom: {{names}}.",

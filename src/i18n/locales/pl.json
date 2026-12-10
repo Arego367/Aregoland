@@ -4112,7 +4112,9 @@
     "unit_weeks_one": "tydzień",
     "unit_weeks": "tygodni",
     "unit_months_one": "miesiąc",
-    "unit_months": "miesięcy"
+    "unit_months": "miesięcy",
+    "remindersTitle": "Przypomnienie o urodzinach",
+    "ownTitle": "Dodawaj urodziny samodzielnie"
   },
   "ownProfiles": {
     "mainHaeuser_one": "W {{count}} domu jesteś ze swoim profilem głównym: {{names}}.",
