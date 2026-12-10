@@ -416,7 +416,7 @@ function sealedMaxFor(cfg) {
  * never travels in clear for it: on a plain-http line nobody reads which
  * place a sealed request is for. None opens it = one failed sign-in.
  */
-async function sealedDoor(req, res, { candidates, throttle, origin, sealedMax, openV2 = null }) {
+async function sealedDoor(req, res, { candidates, throttle, origin, sealedMax }) {
   if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
   const ip = req.socket.remoteAddress || '';
   const waitS = throttle.blockedFor(ip);
@@ -431,13 +431,23 @@ async function sealedDoor(req, res, { candidates, throttle, origin, sealedMax, o
   let k = null;
   let opened = null;
   let target = null;
-  // 6116e: v2 is sealed to the Nest's identity key — no account key opens
-  // it; `place` in its head names a guest place, else it is the owner's.
-  const v2 = isSealV2(sealed) && openV2 ? openV2(sealed) : null;
-  if (v2) {
-    const place = v2.head.place;
-    const c = place == null ? candidates[0] : candidates.slice(0, PLACES_MAX).find((x) => x?.handle && x.tag === place);
-    if (c?.handle) { k = v2.answerKey; opened = v2; target = c.handle; }
+  // 6116e: v2 is sealed to an identity key of this Nest — no account key
+  // opens it. The owner's key first: `place` in its head names a guest place,
+  // else it is the owner's. 6116ap: else each guest place's OWN key (the guest
+  // seals to the place its account lists) — the place whose key opens it.
+  if (isSealV2(sealed)) {
+    const all = candidates.slice(0, PLACES_MAX);
+    const own = all[0]?.openV2 ? all[0].openV2(sealed) : null;
+    if (own) {
+      const place = own.head.place;
+      const c = place == null ? all[0] : all.find((x) => x?.handle && x.tag === place);
+      if (c?.handle) { k = own.answerKey; opened = own; target = c.handle; }
+    } else {
+      for (const c of all.slice(1)) {
+        const o = c?.handle && c.openV2 ? c.openV2(sealed) : null;
+        if (o) { k = o.answerKey; opened = o; target = c.handle; break; }
+      }
+    }
   }
   for (const c of (opened ? [] : candidates.slice(0, PLACES_MAX))) {
     const ck = c?.handle ? c.sealedKey() : null;
@@ -773,7 +783,12 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   const sealedMax = sealedMaxFor(cfg);
   // 5671: this place's own recovery vault (each place keeps one; 5593c).
   const recoveryVault = () => (store && store.loadRecoveryVault ? store.loadRecoveryVault() : null);
-  const self = { handle: null, sealedKey: () => sealedKey(authToken), recoveryVault };
+  // 6116ap: this place opens the envelope v2 sealed to its OWN identity — a
+  // guest's place answers the guest's v2 with the place's key, never the owner's.
+  const openV2Own = (sealed) => (identity?.privateKeyJwk && account?.deviceId
+    ? openEnvelopeV2(identity.privateKeyJwk, account.deviceId, sealed)
+    : null);
+  const self = { handle: null, sealedKey: () => sealedKey(authToken), openV2: openV2Own, recoveryVault };
   // 5675: ms of the wipe while this (guest) place leaves, else null.
   const leavingNow = () => {
     if (owner || typeof leaving !== 'function') return null;
@@ -853,10 +868,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       if (req.url === '/nest/sealed') {
         // 5668: the door tries the keys of all places (sealedDoor above).
         const candidates = [self, ...((sealedPlaces?.() ?? []).filter((p) => p && p.handle !== handle))];
-        const openV2 = identity?.privateKeyJwk && account?.deviceId
-          ? (sealed) => openEnvelopeV2(identity.privateKeyJwk, account.deviceId, sealed)
-          : null;
-        await sealedDoor(req, res, { candidates, throttle, origin, sealedMax, openV2 });
+        await sealedDoor(req, res, { candidates, throttle, origin, sealedMax });
         return;
       }
 
@@ -1870,5 +1882,5 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   };
 
   self.handle = handle;
-  return { handle, tag, owner, sealedKey: self.sealedKey, recoveryVault, close() { uploads?.close(); } };
+  return { handle, tag, owner, sealedKey: self.sealedKey, openV2: openV2Own, recoveryVault, close() { uploads?.close(); } };
 }

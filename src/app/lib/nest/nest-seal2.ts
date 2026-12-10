@@ -15,8 +15,14 @@
  * The Nest's key comes from its open health (`seal2: { deviceId, x, y }`) and
  * is taken only when the device id certifies it AND this account lists that id
  * as its own storage device — the same check as the rotation hand-over
- * (`nest-secret-handover.ts`). A guest's place on someone else's Nest never
- * passes that check and stays on v1 for now.
+ * (`nest-secret-handover.ts`).
+ *
+ * 6116ap: a guest's place on someone else's Nest has its OWN identity, linked
+ * as a storage device under the guest's account (place-claim.js). The open
+ * health there names the owner's Nest (not ours — it fails the check); then
+ * the place itself is asked for its health inside the v1 envelope, and its
+ * `seal2` passes the same check. The guest seals to the place's key; the
+ * Nest's door finds the place whose key opens it.
  */
 import { cardsWasm } from "@/app/lib/core/app-core";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
@@ -81,10 +87,12 @@ export async function noteSeal2(origin: string, body: unknown): Promise<Seal2Key
 
 /**
  * The v2 key of this address; while none is known, `health` (the open health
- * call, made by `nest-auth.ts`) is asked at most every 10 minutes. A Nest from
- * before (no `seal2`) or a foreign one: `null`.
+ * call, made by `nest-auth.ts`) is asked at most every 10 minutes. When it
+ * names a key that is not ours (6116ap: a guest's place), `placeHealth` (the
+ * same call inside the v1 envelope, answered by the place) is asked once
+ * more. A Nest from before (no `seal2`) or a foreign one: `null`.
  */
-export async function askSeal2(origin: string, health: () => Promise<unknown>): Promise<Seal2Key | null> {
+export async function askSeal2(origin: string, health: () => Promise<unknown>, placeHealth?: () => Promise<unknown>): Promise<Seal2Key | null> {
   const known = seal2For(origin);
   if (known) return known;
   const last = asked.get(origin) ?? 0;
@@ -94,7 +102,10 @@ export async function askSeal2(origin: string, health: () => Promise<unknown>): 
     // 6116as: no extra call while this account has no Nest of its own at all —
     // a stranger's address (or a stand-in) is never asked for a key.
     if (!(await readOwnClusterDevices()).devices.some((d) => d.isStorageDevice)) return null;
-    return await noteSeal2(origin, await health());
+    const open = await health();
+    const k = await noteSeal2(origin, open);
+    if (k || !placeHealth || !(open as { seal2?: unknown } | null)?.seal2) return k;
+    return await noteSeal2(origin, await placeHealth());
   } catch {
     return null;
   }

@@ -388,6 +388,8 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     owner,
     get handle() { return byteServer.handle; },
     sealedKey: () => byteServer.sealedKey(),
+    // 6116ap: the place's own v2 opener (its identity) for the one sealed door.
+    openV2: (sealed) => (byteServer.openV2 ? byteServer.openV2(sealed) : null),
     // 5671: the place's own recovery vault — GET /nest/recovery looks across places.
     recoveryVault: () => (byteServer.recoveryVault ? byteServer.recoveryVault() : null),
     usage: () => (nestStorage ? nestStorage.usage() : null),

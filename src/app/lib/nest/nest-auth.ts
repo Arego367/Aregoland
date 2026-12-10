@@ -452,8 +452,15 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, au
   // then its key is forgotten and this one request goes as v1.
   let opened: { head: Record<string, unknown>; body: Uint8Array } | null = null;
   let res: Response | null = null;
+  const healthMs = () => flowJson<{ healthMs: number }>("limits").healthMs;
   const nest2 = await askSeal2(u.origin, async () => {
-    const h = await fetch(`${u.origin}/nest/health`, { signal: AbortSignal.timeout(flowJson<{ healthMs: number }>("limits").healthMs) });
+    const h = await fetch(`${u.origin}/nest/health`, { signal: AbortSignal.timeout(healthMs()) });
+    return h.ok ? h.json().catch(() => null) : null;
+  }, async () => {
+    // 6116ap: a guest's place answers its own health inside the v1 envelope
+    // (its key opens it); this call itself goes v1 — the ask above is throttled.
+    const hu = `${u.origin}/nest/health`;
+    const h = await sealedFetch(hu, { method: "GET", signal: AbortSignal.timeout(healthMs()) }, authToken, await nestSignature(authToken, "GET", hu));
     return h.ok ? h.json().catch(() => null) : null;
   });
   if (nest2) {
