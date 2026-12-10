@@ -6756,9 +6756,11 @@ const folderSyncRound = scenarioOf({
  * `emergency` (6116i, 10.95): a fresh emergency code reaches the stand-in's
  * door only as a salted PBKDF2 hash (≥ 100 000 rounds) that fits the code;
  * the code itself is nowhere in what went out.
- * `material` (6116bn, 10.93): the own Nest (1.86 or newer) names `material`
- * 0|1 in its health; gone (0) → a v2 request without `plain: 1` gets 426,
- * with it 200; still there (1) → both 200.
+ * `material` (6116bn/6116cb, 10.93): the own Nest (1.86 or newer) names
+ * `material` 0|1 in its health; a v2 request without `plain: 1` to a route
+ * that never had the byte-key layer (GET /nest/settings) gets 200 either way;
+ * to one that has it (GET /nest/objects): gone (0) → 426, there (1) → 200;
+ * with `plain: 1` → 200.
  * `held3` (6116bg, 10.93): the own Nest (1.82 or newer) proves holding its
  * smallest sealed object with v3 — the proof verifies against its seal2 key
  * over the hash of the sealed bytes, not over a changed hash.
@@ -7026,18 +7028,19 @@ const nestSignIn = scenarioOf({
       if (await heldV3Matches(nest2, small.addr!, `${ctHash.slice(0, -1)}${ctHash.endsWith('0') ? '1' : '0'}`, nonce, body.proof)) throw new Error('der Beweis v3 passt auch zu einem geänderten Hash');
     });
     // 6116bn (10.93): the material gate (Nest 1.86 or newer) — the health says
-    // whether byte key and token are still on the disk; once gone, a v2
-    // request without `plain: 1` is turned away (426), with it it goes through.
+    // whether byte key and token are still on the disk; once gone, only a v2
+    // request that wants the byte-key layer (no `plain: 1` on a route that has
+    // it) is turned away (426) — every other request goes through (6116cb).
     if (!atLeast(baseHealth?.version, 86)) return;
     await ctx.step('material', async () => {
       const health = await fetch(`${base}/nest/health`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.json() as Promise<{ material?: unknown }>).catch(() => null);
       if (health?.material !== 0 && health?.material !== 1) throw new Error(`der Zustand nennt material nicht (${JSON.stringify(health?.material ?? null)})`);
       const nest2 = await noteSeal2(new URL(base).origin, baseHealth);
       if (!nest2) throw new Error('das Nest nennt keinen passenden Schlüssel');
-      const ask = async (plain: boolean): Promise<number> => {
+      const ask = async (plain: boolean, path = '/nest/settings'): Promise<number> => {
         const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, '0')).join('');
-        const sig2 = await nestSignature2(mat.authToken, 'GET', `${base}/nest/settings`);
-        const head = { v: 2, ...(plain ? { plain: 1 } : {}), id, method: 'GET', path: '/nest/settings', headers: { 'x-nest-sig2': sig2 } };
+        const sig2 = await nestSignature2(mat.authToken, 'GET', `${base}${path}`);
+        const head = { v: 2, ...(plain ? { plain: 1 } : {}), id, method: 'GET', path, headers: { 'x-nest-sig2': sig2 } };
         const v2 = await sealV2(nest2, head, new Uint8Array(0));
         const res = await fetch(`${base}/nest/sealed`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: v2.sealed as BlobPart as BodyInit, signal: AbortSignal.timeout(15_000) });
         if (res.status !== 200) throw new Error(`das Nest öffnete den Umschlag v2 nicht (${res.status})`);
@@ -7046,9 +7049,14 @@ const nestSignIn = scenarioOf({
       };
       const plainStatus = await ask(true);
       if (plainStatus !== 200) throw new Error(`mit plain: 1 kam ${plainStatus}, nicht 200`);
-      const oldWay = await ask(false);
-      if (health.material === 0 && oldWay !== 426) throw new Error(`Material weg, aber ohne plain: 1 kam ${oldWay}, nicht 426`);
-      if (health.material === 1 && oldWay !== 200) throw new Error(`Material da, aber ohne plain: 1 kam ${oldWay}, nicht 200`);
+      // A route without the byte-key layer answers whether the material is there or not.
+      const noLayer = await ask(false);
+      if (noLayer !== 200) throw new Error(`/nest/settings ohne plain: 1 kam ${noLayer}, nicht 200`);
+      const plainObjects = await ask(true, '/nest/objects');
+      if (plainObjects !== 200) throw new Error(`/nest/objects mit plain: 1 kam ${plainObjects}, nicht 200`);
+      const oldWay = await ask(false, '/nest/objects');
+      if (health.material === 0 && oldWay !== 426) throw new Error(`Material weg, aber /nest/objects ohne plain: 1 kam ${oldWay}, nicht 426`);
+      if (health.material === 1 && oldWay !== 200) throw new Error(`Material da, aber /nest/objects ohne plain: 1 kam ${oldWay}, nicht 200`);
     });
   },
 });

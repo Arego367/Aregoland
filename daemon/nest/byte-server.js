@@ -837,10 +837,41 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   // request object only (runHandler sets it); nothing from the network sets it.
   // Every other request keeps the byte-key layer as before (until 6116f).
   const plainBodies = (req) => req.nestPlainBodies === true;
-  // 6116bn: the byte-key layer marks a use; without the key no such request
-  // gets this far (426 app_update_required below).
-  const bodyIn = (req, body) => (plainBodies(req) ? (Buffer.isBuffer(body) ? body : null) : (noteUse(), key ? decryptUploadBody(key, body) : null));
-  const bodyOut = (req, buf) => (plainBodies(req) ? buf : (noteUse(), encryptResponseBody(key, buf)));
+  // 6116bn: the byte-key layer marks a use. 6116cb: once the material is gone
+  // (`needsKey`), a request that still wants the layer is marked and its
+  // answer becomes 426 app_update_required (`holdForKey`) — only such a
+  // request: routes that never had the layer (settings, guests, power,
+  // recovery, …) answer as before.
+  const needsKey = (req) => !key && !plainBodies(req);
+  const bodyIn = (req, body) => {
+    if (plainBodies(req)) return Buffer.isBuffer(body) ? body : null;
+    if (!key) { req.nestNoKey = true; return null; }
+    noteUse();
+    return decryptUploadBody(key, body);
+  };
+  const bodyOut = (req, buf) => {
+    if (plainBodies(req)) return buf;
+    if (!key) { req.nestNoKey = true; return Buffer.alloc(0); }
+    noteUse();
+    return encryptResponseBody(key, buf);
+  };
+  const APP_UPDATE = { ok: false, error: 'app_update_required' };
+  // Whatever the route answers after it met the missing layer, the app gets
+  // the 426 instead (no route streams: each answers with one writeHead + end).
+  const holdForKey = (req, res) => {
+    const writeHead = res.writeHead.bind(res);
+    const end = res.end.bind(res);
+    let done = false;
+    res.writeHead = (...a) => (req.nestNoKey ? res : writeHead(...a));
+    res.end = (...a) => {
+      if (!req.nestNoKey) return end(...a);
+      if (done) return res;
+      done = true;
+      const body = JSON.stringify(APP_UPDATE);
+      writeHead(426, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+      return end(body);
+    };
+  };
 
   const handle = async (req, res) => {
     // ── CORS (2098br) ────────────────────────────────────────────────────────
@@ -1019,13 +1050,11 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         sendJson(res, 401, { ok: false, error: 'unauthorized' });
       };
 
-      // ── 6116bn: the material is gone — only the envelope v2 with plain bodies ──
-      // An app that still asks without it (no envelope v2, or v2 without
-      // `plain: 1`) needs an update; nothing here can open or seal its bodies.
-      if (authed && !key && !plainBodies(req)) {
-        sendJson(res, 426, { ok: false, error: 'app_update_required' });
-        return;
-      }
+      // ── 6116bn/6116cb: the material is gone ─────────────────────────────────
+      // A request without plain bodies runs on; only where it meets the
+      // byte-key layer (bodyIn/bodyOut, uploads) does it get 426
+      // app_update_required — nothing here can open or seal those bodies.
+      if (authed && needsKey(req)) holdForKey(req, res);
 
       // ── 5675: a leaving place is read-only (Aras 5593f) ─────────────────────
       // Its guest still fetches everything (GET), may delete and take mail
@@ -1814,6 +1843,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           let body;
           try { body = await readBody(req, UPLOAD_OPEN_MAX_BYTES); }
           catch { sendTooLarge(req, res); return; }
+          if (needsKey(req)) { sendJson(res, 426, APP_UPDATE); return; }
           out = await uploads.open(body, plainBodies(req));
         } else if (id && !tail && req.method === 'GET') {
           out = uploads.status(id);
@@ -1823,6 +1853,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           let body;
           try { body = await readBody(req, UPLOAD_OPEN_MAX_BYTES); }
           catch { sendTooLarge(req, res); return; }
+          if (needsKey(req)) { sendJson(res, 426, APP_UPDATE); return; }
           out = await uploads.finish(id, body, plainBodies(req));
         } else if (id && tail && tail !== 'finish' && req.method === 'PUT') {
           const max = uploads.pieceBodyMax(id);
@@ -1830,6 +1861,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           let body;
           try { body = await readBody(req, max); }
           catch { sendTooLarge(req, res); return; }
+          if (needsKey(req)) { sendJson(res, 426, APP_UPDATE); return; }
           out = await uploads.putPiece(id, Number(tail), body, plainBodies(req));
         }
         if (!out) { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
