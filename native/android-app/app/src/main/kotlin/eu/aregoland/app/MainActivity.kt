@@ -106,12 +106,11 @@ class MainActivity : ComponentActivity() {
             val bans = remember(core) { ContactBans(core, keys, line) }
             // The pairings back to accepted requests (4477ba): waiting ones go again at the same moments.
             val pairing = remember(core) { PairingSend(core, keys, line) }
-            // The server session (6085), started on its first call; a report goes over it (4477bv).
+            // The server session (6085), started on its first call; support requests and diagnostics go over it.
             val session = remember(core) { OwnSession(keys, world.server) }
             val version = remember(core) { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
-            val reports = remember(core) {
-                ReportSend(core, { route, body, requestId -> session.call(route, emptyList(), "[]", body, requestId = requestId) }, version)
-            }
+            // The report window's rules (6137: a report about a person is kept on this device, never sent).
+            val reports = remember(core) { ReportSend(core, version) }
             LaunchedEffect(bans) {
                 delay(BANS_RETRY_AFTER_START_MS)
                 bans.retryLater()
@@ -178,7 +177,7 @@ class MainActivity : ComponentActivity() {
             val reportsLock = remember(core) { ReportsLock(core) }
             val reportSettings = remember(core) { ReportSettings(core) }
             val kept = remember(core) { KeptReports(core) }
-            val keep = remember(core) { ReportKeep(core, kept, reportSettings, reportsLock, reports.device) }
+            val keep = remember(core) { ReportKeep(core, kept, reportsLock, reports.device) }
             AppHome(
                 remember(core) { DashboardTiles(core) },
                 remember(core) { PeopleList(core, PeopleList.Texts.of(context), bans, pairing, reports, keep) },
@@ -186,7 +185,6 @@ class MainActivity : ComponentActivity() {
                 reportsLock,
                 reportSettings,
                 kept,
-                reports,
                 remember(core) { Manual.of(context, core) },
                 diagnostics,
                 remember(core) { SecurityStatus.of(context, keys) },

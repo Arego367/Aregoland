@@ -51,9 +51,10 @@ import kotlinx.coroutines.withContext
 
 /*
  * „Einstellungen fürs Melden" (card 0.1.104, the web's ReportSettingsPanel;
- * cover 6097m) under „Weitere Anliegen": three switches, title only — „Für
- * mich speichern", „Nachrichten davor mitschicken" (both on by default) and
- * „PIN für „Weitere Anliegen"" (off by default). Switching the PIN on unfolds
+ * covers 6097m, 6137) under „Meine Meldungen": two switches, title only —
+ * „Nachrichten davor mitspeichern" (on by default) and „PIN für „Meine
+ * Meldungen"" (off by default). A report is always kept, never sent (6137),
+ * so „Für mich speichern" is gone. Switching the PIN on unfolds
  * its fields; switching it off removes it. With an app lock the place already
  * asks that lock — the switch then stands on and cannot be tapped. The way
  * into the manual („Mehr zum Melden") joins with the native manual (6097g).
@@ -141,9 +142,6 @@ internal fun ReportSettingsScreen(settings: ReportSettings, lock: ReportsLock, o
 
     HelpPageFrame(label(R.string.chat__report__settings), onBack, onMenu) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ReportSwitchRow(label(R.string.chat__report__keep), values.keepCopy, R.drawable.ic_lock, c.warning to c.warningSoft) {
-                if (settings.save(keepCopy = !values.keepCopy)) values = values.copy(keepCopy = !values.keepCopy)
-            }
             ReportSwitchRow(label(R.string.chat__report__earlierLabel), values.sendEarlier, R.drawable.ic_message_square, c.accent to c.accentSoft) {
                 if (settings.save(sendEarlier = !values.sendEarlier)) values = values.copy(sendEarlier = !values.sendEarlier)
             }

@@ -7,9 +7,9 @@ import eu.aregoland.core.AppCore
 import org.json.JSONObject
 
 /**
- * The report sheet's copy for me (card 0.1.104, the web's ReportSheet
- * `keepOnDevice`; cover 6097p): whether „Für mich speichern" starts on (the
- * setting „Einstellungen fürs Melden"), whether a lock stands in front of the
+ * The report sheet's keeping (card 0.1.104, the web's ReportSheet
+ * `keepOnDevice`; covers 6097p, 6137): a report is only ever kept on this
+ * device, never sent (Vision 1B.2B.3G). Whether a lock stands in front of the
  * kept reports (the line „Zum Öffnen fragt die App nach deiner PIN …"), and
  * the keeping itself — the reported person with their AL-ID, the reasons and
  * the note, my AL-ID and device id, „Gerät und App-Stand" ([device]).
@@ -18,15 +18,11 @@ import org.json.JSONObject
 class ReportKeep(
     private val core: AppCore,
     private val kept: KeptReports,
-    private val settings: ReportSettings,
     private val lock: ReportsLock,
     /** „Android · <version>", as the report names its system. */
     private val device: String,
 ) {
-    /** Whether „Für mich speichern" starts on (the setting, off when it cannot be read). */
-    fun keepDefault(): Boolean = runCatching { settings.load().keepCopy }.getOrDefault(false)
-
-    /** Whether opening „Weitere Anliegen" asks for a PIN or a fingerprint (the app lock or the reports PIN). */
+    /** Whether opening „Meine Meldungen" asks for a PIN or a fingerprint (the app lock or the reports PIN). */
     fun locked(): Boolean = runCatching { lock.mode() != ReportsLock.Mode.OPEN }.getOrDefault(false)
 
     /** Keeps the report on [deviceId] called [name] with [alId]; the kept id, null when it could not be kept. */
@@ -35,9 +31,4 @@ class ReportKeep(
         val reporterDeviceId = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceIdRaw")).orNull() as? String
         kept.save(deviceId, name, alId, reasons, note, reporterAlId, reporterDeviceId, device)?.id
     }.getOrNull()
-
-    /** The kept report [id] went to us with [ticket]. */
-    fun sent(id: String, ticket: String?) {
-        runCatching { kept.markSent(id, ticket) }
-    }
 }

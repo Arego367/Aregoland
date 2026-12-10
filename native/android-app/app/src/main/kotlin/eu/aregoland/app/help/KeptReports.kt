@@ -14,15 +14,17 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Saved reports of the native app — „Für mich speichern" / „Meldung
  * speichern" (card 0.1.104, the web's saved-reports.ts; cover 6097n). A report
  * kept on this device: who was reported, the reasons, the note, the device
- * and app state, when it was saved, and — once sent — its ticket. The native
- * report carries no chosen messages yet (4477u), so a kept report holds none.
+ * and app state, when it was saved. It never goes to us (6137, Vision
+ * 1B.2B.3G); a copy kept before 6137 may still name the ticket it was sent
+ * with. The native report carries no chosen messages yet (4477u), so a kept
+ * report holds none.
  *
  * WHERE: the core keeps the records (card 0 part `reports`, `keptSave`,
- * `keptSent`, `keptDelete`, `keptList`, `keptGet` over the part `saved`) in
+ * `keptDelete`, `keptList`, `keptGet` over the part `saved`) in
  * the sealed profile store under `aregoland_kept_reports` (stays: device).
  * Nothing of it travels; „Löschen" removes the record and the whole store goes
  * with the account. This class only draws the id and tells the screens that
- * the list changed. WHO OPENS IT: the lock in front of „Weitere Anliegen"
+ * the list changed. WHO OPENS IT: the lock in front of „Meine Meldungen"
  * ([ReportsLock]) — this class does not ask.
  */
 class KeptReports(private val core: AppCore) {
@@ -80,10 +82,6 @@ class KeptReports(private val core: AppCore) {
         val ret = act(JSONObject().put("op", "keptSave").put("input", input.toString())) as? String ?: return null
         return runCatching { kept(JSONObject(ret)) }.getOrNull()
     }
-
-    /** The kept report [id] went to us now with [ticket]. */
-    fun markSent(id: String, ticket: String?): Boolean =
-        act(JSONObject().put("op", "keptSent").put("id", id).apply { if (ticket != null) put("ticket", ticket) }) == true
 
     /** „Löschen": the kept report [id] is gone from this device. */
     fun delete(id: String): Boolean = act(JSONObject().put("op", "keptDelete").put("id", id)) == true

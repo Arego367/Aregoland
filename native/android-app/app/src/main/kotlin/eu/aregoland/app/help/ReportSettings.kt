@@ -9,9 +9,10 @@ import org.json.JSONTokener
 /**
  * „Einstellungen fürs Melden" (card 0.1.104, the web's report-settings.ts;
  * cover 6097m): what a quick report takes along. Loading and saving run in
- * the core (card 0 part `reports`, `settings` / `settingsSave`): „Für mich
- * speichern" and „Nachrichten davor mitschicken", both on by default, stay on
- * this device. The PIN for „Weitere Anliegen" is [ReportsLock].
+ * the core (card 0 part `reports`, `settings` / `settingsSave`), on this
+ * device. Since 6137 a report is always kept and never sent, so only
+ * „Nachrichten davor mitspeichern" has a switch; `keepCopy` stays in the
+ * core's record unread. The PIN for „Meine Meldungen" is [ReportsLock].
  */
 class ReportSettings(private val core: AppCore) {
     data class Values(val keepCopy: Boolean, val sendEarlier: Boolean)

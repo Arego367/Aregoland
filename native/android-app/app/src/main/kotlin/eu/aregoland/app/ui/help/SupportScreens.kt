@@ -142,7 +142,7 @@ internal fun RequestRow(model: SupportTickets, t: Ticket, onOpen: () -> Unit) {
 /**
  * „Meine Anliegen" on the menu — only when this device holds a request or a
  * report: the newest two, then „Alle Anliegen (n)", at the end the plain row
- * „Weitere Anliegen" (6097e) while a report stands.
+ * „Meine Meldungen" (6097e) while a kept report stands.
  */
 @Composable
 internal fun MyRequestsGroup(
@@ -153,7 +153,7 @@ internal fun MyRequestsGroup(
     kept: KeptReports? = null,
 ) {
     val tickets = rememberTickets(model)
-    val reports = rememberReportEntries(model, kept)
+    val reports = if (kept != null) rememberKept(kept) else emptyList()
     if (tickets.isEmpty() && reports.isEmpty()) return
     val c = Aregoland.colors
     MenuGroup(R.string.help__myRequests) {
@@ -172,7 +172,7 @@ internal fun MyRequestsGroup(
                 modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onAll),
             )
         }
-        MoreRequestsRow(model, kept, onMore)
+        MoreRequestsRow(kept, onMore)
     }
 }
 

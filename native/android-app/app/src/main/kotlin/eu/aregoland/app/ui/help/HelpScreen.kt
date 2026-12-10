@@ -61,7 +61,6 @@ import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
-import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
@@ -112,7 +111,6 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
     THREAD(R.string.help__myRequests, R.drawable.ic_circle_help),
     MORE_GATE(R.string.help__moreRequests, R.drawable.ic_lock),
     MORE(R.string.help__moreRequests, R.drawable.ic_flag),
-    REPORT(R.string.help__reportViewTitle, R.drawable.ic_flag),
     KEPT(R.string.help__reportViewTitle, R.drawable.ic_flag),
     REPORT_SETTINGS(R.string.chat__report__settings, R.drawable.ic_settings),
 }
@@ -124,9 +122,9 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
  * „Neues Anliegen" go back to the page they were opened from (the list or
  * the thread). [tickets] is null where the app has no core (the gallery):
  * then „Meine Anliegen" stays out, as on a device without a request.
- * [lock] stands in front of „Weitere Anliegen" (6097e, MoreRequestsScreen.kt);
+ * [lock] stands in front of „Meine Meldungen" (6097e, MoreRequestsScreen.kt);
  * [reportSettings] is „Einstellungen fürs Melden" under it (6097m); [kept]
- * the copies kept on this device and [reportSend] sends one of them later (6097o);
+ * the reports kept on this device (6097o; they never go to us, 6137);
  * [manual] is the Bedienungsanleitung behind its row (6097g, ManualScreen.kt);
  * [diagnostics] the core's probes behind „Diagnose" (6097am, DiagnosticsScreen.kt);
  * [security] the status block on „Sicherheit & Datenschutz" (6097at, SecurityStatus.kt).
@@ -141,7 +139,6 @@ fun HelpHost(
     lock: ReportsLock? = null,
     reportSettings: ReportSettings? = null,
     kept: KeptReports? = null,
-    reportSend: ReportSend? = null,
     manual: Manual? = null,
     diagnostics: Diagnostics? = null,
     security: SecurityStatus? = null,
@@ -212,13 +209,12 @@ fun HelpHost(
         HelpPage.MORE -> if (tickets != null) {
             BackHandler(onBack = pageBack)
             MoreRequestsScreen(
-                tickets,
+                kept,
                 pageBack,
                 menu,
-                kept,
-                onOpen = { e ->
-                    report = e.id
-                    page = if (e is ReportEntry.Saved) HelpPage.KEPT else HelpPage.REPORT
+                onOpen = { id ->
+                    report = id
+                    page = HelpPage.KEPT
                 },
                 onSettings = if (reportSettings != null && lock != null) ({ page = HelpPage.REPORT_SETTINGS }) else null,
             )
@@ -232,22 +228,12 @@ fun HelpHost(
         } else {
             LaunchedEffect(Unit) { page = HelpPage.MENU }
         }
-        HelpPage.REPORT -> {
-            val id = report
-            if (tickets != null && id != null) {
-                val back = { page = HelpPage.MORE }
-                BackHandler(onBack = back)
-                ReportTicketScreen(tickets, id, back, menu)
-            } else {
-                LaunchedEffect(Unit) { page = HelpPage.MENU }
-            }
-        }
         HelpPage.KEPT -> {
             val id = report
-            if (tickets != null && kept != null && id != null) {
+            if (kept != null && id != null) {
                 val back = { page = HelpPage.MORE }
                 BackHandler(onBack = back)
-                KeptReportScreen(kept, tickets, reportSend, id, back, menu)
+                KeptReportScreen(kept, id, back, menu)
             } else {
                 LaunchedEffect(Unit) { page = HelpPage.MENU }
             }

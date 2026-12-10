@@ -46,11 +46,10 @@ import java.util.TimeZone
  *    the name the person shares (`resolveShareableSenderName` — no local
  *    nickname, 732);
  *  * whether „<Vorname> melden" stands (4477bv): for a real device's contact,
- *    as on the web (under „Blockieren"), when a server session can carry it;
- *    the report itself is [ReportSend] (the core's reasons, check and body),
- *    and a block asked for goes only once the report stands; „Für mich
- *    speichern" / „Meldung speichern" keep a copy on this device through
- *    [ReportKeep] (6097p);
+ *    as on the web (under „Blockieren"); the window's rules are [ReportSend]
+ *    (the core's reasons and note limit), and „Meldung speichern" keeps the
+ *    report on this device only through [ReportKeep] (6097p) — nothing of it
+ *    goes to us (6137, Vision 1B.2B.3G); a block asked for goes once it is kept;
  *  * my own Menschen tabs and which of them the contact is sorted into
  *    (4477bg, 6084: „Reiter" — [ownTabs], [toggleTab]).
  */
@@ -115,7 +114,7 @@ class ContactDetail(
             blockable = device && !blocks.isBlocked(id),
             removable = device,
             shareTargets = if (stored != null && pairing != null && !OwnFacts(core).childLocked()) shareTargets(id, unknown) else emptyList(),
-            reportable = device && reports != null,
+            reportable = device && reports != null && keep != null,
         )
     }
 
@@ -149,40 +148,7 @@ class ContactDetail(
     fun reportNoteMax(): Int = reports?.noteMax() ?: 0
 
     /**
-     * „Meldung senden" for [id] called [name] (the web's ReportSheet `send`):
-     * the report goes; only once it stands is [id] blocked when [block] asks
-     * for it — a failed send blocks nobody. Returns the send's result and
-     * whether it blocked. [requestId] names this report (`x-support-request`,
-     * 6095): the same id on a retry gets the ticket that already stands.
-     */
-    fun report(
-        id: String,
-        name: String,
-        reasons: List<String>,
-        note: String,
-        block: Boolean,
-        locale: String,
-        now: Long,
-        requestId: String,
-        copy: Copy = Copy(),
-    ): Reported {
-        val send = reports ?: return Reported(ReportSend.Result.Refused("no-session"), false, copy.keptId)
-        // „Für mich speichern": kept before the send, once — a retry after a refusal keeps no second copy.
-        val kept = if (copy.keep) copy.keptId ?: keepCopy(id, name, reasons, note) else copy.keptId
-        val r = send.send(id, name, reasons, note, locale, now, requestId)
-        if (r is ReportSend.Result.Sent && kept != null) keep?.sent(kept, r.ticket)
-        val blocked = r is ReportSend.Result.Sent && block && blockOnce(id)
-        return Reported(r, blocked, kept)
-    }
-
-    /** What the copy for me asks of a send: keep one, and the one already kept by an earlier try. */
-    data class Copy(val keep: Boolean = false, val keptId: String? = null)
-
-    /** A send's outcome: the result, whether it blocked, the kept copy's id (null without one). */
-    data class Reported(val result: ReportSend.Result, val blocked: Boolean, val keptId: String?)
-
-    /**
-     * „Meldung speichern" (the web's `saveOnly`): kept on this device, nothing
+     * „Meldung speichern" (the web's `save`, 6137): kept on this device, nothing
      * goes to us; [id] blocked when [block] asks for it once the copy stands.
      * Null when it could not be kept, else whether it blocked.
      */
@@ -190,12 +156,6 @@ class ContactDetail(
         val kept = keptId ?: keepCopy(id, name, reasons, note) ?: return null
         return kept to (block && blockOnce(id))
     }
-
-    /** Whether the report sheet offers the copy for me (a store to keep it in). */
-    fun reportKeepOffered(): Boolean = keep != null
-
-    /** Whether „Für mich speichern" starts on (the setting). */
-    fun reportKeepDefault(): Boolean = keep?.keepDefault() ?: false
 
     /** Whether the kept reports open only with a PIN or a fingerprint. */
     fun reportsLocked(): Boolean = keep?.locked() ?: false

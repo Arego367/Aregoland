@@ -68,9 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
-import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.people.ContactDetail
-import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
@@ -112,8 +110,9 @@ import org.json.JSONObject
  *
  * „<Vorname> melden" (4477bv) stands under „Blockieren" for a real device's
  * contact — the web's soft danger-toned full-width button with the Flag
- * glyph; it opens [ReportSheet]. A report that also blocked closes the
- * detail on „Fertig", as the web's `onBlocked`.
+ * glyph; it opens [ReportSheet], which keeps the report on this device only
+ * (6137). A report that also blocked closes the detail on „Fertig", as the
+ * web's `onBlocked`.
  *
  * „Reiter" (4477bg, 6084) stands under the notes: „Zu Reiter hinzufügen"
  * opens my own Menschen tabs to tick (several at once); the badges under the
@@ -140,14 +139,13 @@ fun ContactDetailHost(detail: ContactDetail, id: String, row: JSONObject?, subsc
     }
     val scope = rememberCoroutineScope()
     var reportFacts by remember(id) { mutableStateOf<Pair<List<String>, Int>>(emptyList<String>() to 0) }
-    var reportCopy by remember(id) { mutableStateOf(ReportCopy()) }
+    var reportLocked by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id, shown?.reportable) {
         if (shown?.reportable == true) {
             reportFacts = withContext(Dispatchers.Default) { detail.reportReasons() to detail.reportNoteMax() }
-            reportCopy = withContext(Dispatchers.Default) { ReportCopy(detail.reportKeepOffered(), detail.reportKeepDefault(), detail.reportsLocked()) }
+            reportLocked = withContext(Dispatchers.Default) { detail.reportsLocked() }
         }
     }
-    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].toLanguageTag()
     ContactDetailScreen(
         shown,
         onBack,
@@ -174,21 +172,7 @@ fun ContactDetailHost(detail: ContactDetail, id: String, row: JSONObject?, subsc
         },
         reportReasons = reportFacts.first,
         reportNoteMax = reportFacts.second,
-        reportCopy = reportCopy,
-        onReport = { form, done ->
-            val name = shown?.name ?: unknown
-            scope.launch {
-                val r = withContext(Dispatchers.Default) {
-                    runCatching {
-                        detail.report(
-                            id, name, form.reasons.toList(), form.note, form.block, locale, System.currentTimeMillis(),
-                            form.request?.second ?: OwnSession.newRequestId(), ContactDetail.Copy(form.keep, form.keptId),
-                        )
-                    }.getOrDefault(ContactDetail.Reported(ReportSend.Result.Refused("offline"), false, form.keptId))
-                }
-                done(r)
-            }
-        },
+        reportLocked = reportLocked,
         onToggleTab = { tab ->
             scope.launch {
                 shown = withContext(Dispatchers.Default) {
@@ -227,12 +211,10 @@ fun ContactDetailScreen(
     /** The report window's reasons and the note's length (the core's). */
     reportReasons: List<String> = emptyList(),
     reportNoteMax: Int = 0,
-    /** Sends the report as the form stands; calls back with the result and whether it blocked. */
-    onReport: (ReportState, (ContactDetail.Reported) -> Unit) -> Unit = { _, done -> done(ContactDetail.Reported(ReportSend.Result.Refused("no-session"), false, null)) },
     /** „Meldung speichern" as the form stands; calls back with the kept id and whether it blocked, null when it could not be kept. */
     onSaveReport: (ReportState, (Pair<String, Boolean>?) -> Unit) -> Unit = { _, done -> done(null) },
-    /** The copy for me: offered, on at the start, a lock in front of the kept reports. */
-    reportCopy: ReportCopy = ReportCopy(),
+    /** Whether a lock stands in front of the kept reports (the saved view's PIN line). */
+    reportLocked: Boolean = false,
     /** The report window as it starts (a picture may open it). */
     reportStart: ReportState = ReportState(),
     /** Sorts the contact into an own tab or takes him out (4477bg). */
@@ -275,7 +257,7 @@ fun ContactDetailScreen(
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (shown.removable) RemoveButton { stage = 1 }
                     if (shown.blockable) BlockButton(onBlock)
-                    if (shown.reportable) ReportButton(shown.name) { report = ReportState(open = true, keep = reportCopy.offered && reportCopy.keepDefault) }
+                    if (shown.reportable) ReportButton(shown.name) { report = ReportState(open = true) }
                 }
             }
         }
@@ -296,31 +278,20 @@ fun ContactDetailScreen(
                 canBlock = shown.blockable,
                 state = report,
                 onChange = { report = it },
-                onSend = {
-                    // One id per report (6095): kept while the same content is sent again.
-                    val form = report.copy(sending = true, refused = null, request = report.requestFor(OwnSession::newRequestId))
-                    report = form
-                    onReport(form) { done ->
-                        report = when (val r = done.result) {
-                            is ReportSend.Result.Sent -> form.copy(sending = false, sentBlocked = done.blocked, keptId = done.keptId, sentKept = done.keptId != null)
-                            is ReportSend.Result.Refused -> form.copy(sending = false, refused = r.reason, keptId = done.keptId)
-                        }
-                    }
-                },
-                copy = reportCopy,
+                locked = reportLocked,
                 onSave = {
-                    val form = report.copy(sending = true, refused = null)
+                    val form = report.copy(saving = true, refused = false)
                     report = form
                     onSaveReport(form) { saved ->
                         report = if (saved == null) {
-                            form.copy(sending = false, refused = "save")
+                            form.copy(saving = false, refused = true)
                         } else {
-                            form.copy(sending = false, keptId = saved.first, savedBlocked = saved.second)
+                            form.copy(saving = false, keptId = saved.first, savedBlocked = saved.second)
                         }
                     }
                 },
                 onFinish = {
-                    val blocked = report.sentBlocked == true || report.savedBlocked == true
+                    val blocked = report.savedBlocked == true
                     report = ReportState()
                     if (blocked) onBack()
                 },

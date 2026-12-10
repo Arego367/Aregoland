@@ -1,6 +1,5 @@
 package eu.aregoland.app.ui.help
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,8 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -19,50 +16,37 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
-import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.KeptReports.Kept
-import eu.aregoland.app.help.SupportTickets
-import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.people.reasonText
 import eu.aregoland.app.ui.theme.Aregoland
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
-import eu.aregoland.app.ui.people.refusalText as reportRefusalText
 
 /*
  * A kept report in full (card 0.1.104, the web's SavedReportsTab ReportView;
- * cover 6097o): the badge „Gesendet <Zeit>" / „Noch nicht gesendet", then who
- * was reported and their AL-ID, from whom, the reporter's AL-ID, the device
- * and app state, when it was saved (to the second), the reasons and the note;
- * our answer when it came; „Echtheit"; „Jetzt an Aregoland senden" while it is
- * not sent; „Löschen" asks twice; „Zurück". The native report keeps no
- * messages yet (4477u), so the message list and „Teilen" stay out; „Ergänzen"
- * joins once messages can be chosen.
+ * covers 6097o, 6137): who was reported and their AL-ID, from whom, the
+ * reporter's AL-ID, the device and app state, when it was saved (to the
+ * second), the reasons and the note; „Echtheit"; „Löschen" asks twice;
+ * „Zurück". It stays on this device (6137, Vision 1B.2B.3G): no badge, no
+ * answer, no send. The native report keeps no messages yet (4477u), so the
+ * message list and „Teilen" stay out; „Ergänzen" joins once messages can be
+ * chosen.
  */
 
 /** The kept reports as they stand now, read again whenever the store says it changed. */
@@ -83,23 +67,9 @@ internal fun fullTime(ms: Long): String {
     return remember(ms, locale) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, locale).format(Date(ms)) }
 }
 
-/** The badge: green „Gesendet …" or amber „Noch nicht gesendet" (0.1.15). */
-@Composable
-internal fun ReportBadge(sent: Boolean, text: String) {
-    val c = Aregoland.colors
-    Text(
-        text,
-        Modifier.background(if (sent) c.safeSoft else c.warningSoft, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.labelSmall,
-        color = if (sent) c.safe else c.warning,
-    )
-}
-
 @Composable
 internal fun KeptReportScreen(
     kept: KeptReports,
-    tickets: SupportTickets,
-    send: ReportSend?,
     id: String,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
@@ -107,23 +77,10 @@ internal fun KeptReportScreen(
     val c = Aregoland.colors
     val list = rememberKept(kept)
     val rep = list.firstOrNull { it.id == id }
-    val reportTickets = rememberReportTickets(tickets)
-    val ticket = rep?.ticket?.let { tk -> reportTickets.firstOrNull { it.id == tk } }
-    LaunchedEffect(ticket?.id, ticket?.unread) {
-        if (ticket?.unread == true) withContext(Dispatchers.IO) { runCatching { tickets.markRead(ticket.id) } }
-    }
-    val scope = rememberCoroutineScope()
-    val locale = LocalConfiguration.current.locales[0]
-    // One report, one request id: a retry after a timeout gets the ticket that already stands.
-    val requestId = rememberSaveable(id) { OwnSession.newRequestId() }
-    var busy by remember { mutableStateOf(false) }
-    var refusal by remember { mutableStateOf<String?>(null) }
     var confirm by rememberSaveable { mutableIntStateOf(0) }
 
     HelpPageFrame(label(R.string.help__reportViewTitle), onBack, onMenu) {
         if (rep == null) return@HelpPageFrame
-        val sentAt = rep.sentAt
-        ReportBadge(sentAt != null, if (sentAt != null) label(R.string.help__reportSentAt, fullTime(sentAt)) else label(R.string.help__reportNotSent))
         MenuCard {
             Column(Modifier.padding(12.dp)) {
                 Field(label(R.string.help__reportReported), rep.name)
@@ -134,14 +91,6 @@ internal fun KeptReportScreen(
                 Field(label(R.string.help__reportSavedAt), fullTime(rep.savedAt))
                 Field(label(R.string.help__reportReasons), rep.reasons.map { reasonText(it) }.joinToString(", "))
                 Field(label(R.string.help__reportNote), rep.note)
-            }
-        }
-        ticket?.answer?.let { answer ->
-            MenuCard {
-                Column(Modifier.padding(12.dp)) {
-                    Text(label(R.string.help__reportAnswer), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(answer.text, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
-                }
             }
         }
         MenuCard {
@@ -156,42 +105,6 @@ internal fun KeptReportScreen(
             }
         }
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (sentAt == null && send != null) {
-                Button(
-                    onClick = {
-                        if (!busy) {
-                            busy = true
-                            refusal = null
-                            scope.launch {
-                                val r = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        send.send(rep.deviceId.orEmpty(), rep.name, rep.reasons, rep.note, locale.toLanguageTag(), System.currentTimeMillis(), requestId)
-                                    }.getOrDefault(ReportSend.Result.Refused("offline"))
-                                }
-                                when (r) {
-                                    is ReportSend.Result.Sent -> withContext(Dispatchers.IO) { kept.markSent(rep.id, r.ticket) }
-                                    is ReportSend.Result.Refused -> refusal = r.reason
-                                }
-                                busy = false
-                            }
-                        }
-                    },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Glyph(R.drawable.ic_send, contentDescription = null, size = 18.dp, modifier = Modifier.mirrorInRtl())
-                    Spacer(Modifier.size(8.dp))
-                    Text(if (busy) label(R.string.chat__report__sending) else label(R.string.help__reportSendNow))
-                }
-                refusal?.let {
-                    Text(
-                        reportRefusalText(it),
-                        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.danger,
-                    )
-                }
-            }
             OutlinedButton(
                 onClick = { confirm = 1 },
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = c.dangerSoft, contentColor = c.danger),
@@ -215,7 +128,6 @@ internal fun KeptReportScreen(
             onConfirm = {
                 confirm = 0
                 runCatching { kept.delete(rep.id) }
-                rep.ticket?.let { tk -> runCatching { tickets.hide(tk) } }
                 onBack()
             },
             onDismiss = { confirm = 0 },

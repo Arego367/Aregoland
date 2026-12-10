@@ -90,9 +90,6 @@ class SupportTickets(
     /** The requests the list shows (removed ones and reports left out), newest first (`newestFirst`). */
     fun list(): List<Ticket> = parseList(ask(JSONObject().put("q", "tickets"))).sortedByDescending { it.sentAt }
 
-    /** Does a report wait behind „Weitere Anliegen" (0.1.104)? Read by the menu's last row. */
-    fun reportTickets(): List<Ticket> = parseList(ask(JSONObject().put("q", "reportTickets")))
-
     fun status(t: Ticket): Status = when (ask(JSONObject().put("q", "status").put("ticket", t.raw))) {
         "done" -> Status.DONE
         "answered" -> Status.ANSWERED

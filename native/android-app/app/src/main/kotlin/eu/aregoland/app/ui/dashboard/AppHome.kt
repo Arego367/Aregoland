@@ -21,7 +21,6 @@ import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.people.PeopleList
-import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.ui.help.HelpHost
 import eu.aregoland.app.ui.people.PeopleHost
 
@@ -95,7 +94,6 @@ fun AppHome(
     reportsLock: ReportsLock? = null,
     reportSettings: ReportSettings? = null,
     kept: KeptReports? = null,
-    reportSend: ReportSend? = null,
     manual: Manual? = null,
     diagnostics: Diagnostics? = null,
     security: SecurityStatus? = null,
@@ -148,7 +146,7 @@ fun AppHome(
             onMenu = onMenu,
             onWeather = { open(Place.Weather) },
         )
-        else -> PlaceView(top, people, tickets, reportsLock, reportSettings, kept, reportSend, manual, diagnostics, security, onBack = { LoadTimes.asked(); stack.back(); keep() }, onMenu = onMenu)
+        else -> PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, onBack = { LoadTimes.asked(); stack.back(); keep() }, onMenu = onMenu)
     }
 }
 
@@ -161,7 +159,6 @@ private fun PlaceView(
     reportsLock: ReportsLock?,
     reportSettings: ReportSettings?,
     kept: KeptReports?,
-    reportSend: ReportSend?,
     manual: Manual?,
     diagnostics: Diagnostics?,
     security: SecurityStatus?,
@@ -173,7 +170,7 @@ private fun PlaceView(
         return
     }
     if (place == Place.Menu(MenuEntry.HELP)) {
-        HelpHost(onBack, onMenu, tickets, lock = reportsLock, reportSettings = reportSettings, kept = kept, reportSend = reportSend, manual = manual, diagnostics = diagnostics, security = security)
+        HelpHost(onBack, onMenu, tickets, lock = reportsLock, reportSettings = reportSettings, kept = kept, manual = manual, diagnostics = diagnostics, security = security)
         return
     }
     val page = when (place) {
