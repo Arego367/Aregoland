@@ -9809,7 +9809,8 @@
             "seal": "Nest, das versiegelt: nur der Umschlag geht hinaus",
             "kept": "Spätere Antwort ohne Versiegeln: bleibt versiegelt",
             "sign2": "Anfrage trägt die neue Unterschrift (v2), je Weg eine andere",
-            "verified": "Eigenes Nest nimmt die v2-Unterschrift allein an, eine fremde nicht"
+            "verified": "Eigenes Nest nimmt die v2-Unterschrift allein an, eine fremde nicht",
+            "sealed2": "Umschlag an den eigenen Schlüssel des Nests: geht durch, an einen fremden nicht"
           }
         },
         "nest-carry": {

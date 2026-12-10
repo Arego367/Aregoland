@@ -106,6 +106,7 @@ import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { folderLevel } from '@/app/lib/nest/folder-tree';
 import { getNestByteTransport } from '@/app/lib/nest/nest-byte-transport';
 import { nestFetch, nestSignature2, openEnvelope, sealEnvelope } from '@/app/lib/nest/nest-auth';
+import { noteSeal2, openV2Answer, sealV2, type Seal2Key } from '@/app/lib/nest/nest-seal2';
 import { inviteToNest, loadNestInvitePending, NEST_INVITES_SENT_EVENT, sentNestInvites, nestInviteId } from '@/app/lib/nest/nest-invite';
 import { CIRCLE_PENDING_CHANGED } from '@/app/lib/circle-receipts';
 import { matchesOrder } from '@/app/lib/file-order-fetch';
@@ -6642,6 +6643,10 @@ const folderSyncRound = scenarioOf({
  * now) takes a request inside the envelope that carries ONLY the v2 line, and
  * refuses one whose v2 line comes from another token. No own Nest, an older
  * one or none reachable: `verified` is left out.
+ * `sealed2` (6116ao, 10.93): the own Nest (Nest 1.78 or newer) names in its
+ * health a key that its device id certifies and this account lists as its
+ * Nest; a request sealed to it as envelope v2 (only the v2 line inside)
+ * answers 200 under the answer key, one sealed to a stranger's key gets 401.
  */
 const nestSignIn = scenarioOf({
   id: 'connection.nest-sign-in',
@@ -6748,11 +6753,15 @@ const nestSignIn = scenarioOf({
       return Number(opened.head.status);
     };
     let base = '';
+    let baseHealth: { version?: string; seal2?: unknown } | null = null;
+    const atLeast = (v: string | undefined, want: number) => {
+      const [maj, min] = String(v ?? '').split('.').map(Number);
+      return maj > 1 || (maj === 1 && min >= want);
+    };
     for (const ep of own) {
       const b = ep.url.replace(/\/+$/, '');
-      const health = await fetch(`${b}/nest/health`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.json() as Promise<{ version?: string }>).catch(() => null);
-      const [maj, min] = String(health?.version ?? '').split('.').map(Number);
-      if (maj > 1 || (maj === 1 && min >= 74)) { base = b; break; }
+      const health = await fetch(`${b}/nest/health`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.json() as Promise<{ version?: string; seal2?: unknown }>).catch(() => null);
+      if (atLeast(health?.version, 74)) { base = b; baseHealth = health; break; }
     }
     if (!base) return;
     await ctx.step('verified', async () => {
@@ -6761,6 +6770,27 @@ const nestSignIn = scenarioOf({
       if (good !== 200) throw new Error(`das Nest nahm die v2-Unterschrift allein nicht an (${good})`);
       const bad = await inner(base, await nestSignature2(`${mat.authToken}-fremd`, 'GET', `${base}/nest/settings`));
       if (bad !== 401) throw new Error(`eine v2-Unterschrift unter fremdem Token kam durch (${bad})`);
+    });
+    // 10.93: the envelope v2, sealed to the own Nest's key (Nest 1.78 or newer).
+    if (!atLeast(baseHealth?.version, 78)) return;
+    await ctx.step('sealed2', async () => {
+      const nest2 = await noteSeal2(new URL(base).origin, baseHealth);
+      if (!nest2) throw new Error(`das Nest nennt keinen Schlüssel, der zu seiner Geräte-ID und dieser Geräteliste passt (${JSON.stringify(baseHealth?.seal2 ?? null)})`);
+      const send = async (to: Seal2Key) => {
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, '0')).join('');
+        const sig2 = await nestSignature2(mat.authToken, 'GET', `${base}/nest/settings`);
+        const v2 = await sealV2(to, { v: 2, id, method: 'GET', path: '/nest/settings', headers: { 'x-nest-sig2': sig2 } }, new Uint8Array(0));
+        const res = await fetch(`${base}/nest/sealed`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: v2.sealed as BlobPart as BodyInit, signal: AbortSignal.timeout(15_000) });
+        return { res, answerKey: v2.answerKey, id };
+      };
+      const good = await send(nest2);
+      if (good.res.status !== 200) throw new Error(`das Nest öffnete den Umschlag v2 nicht (${good.res.status})`);
+      const opened = await openV2Answer(good.answerKey, new Uint8Array(await good.res.arrayBuffer()));
+      if (!opened) throw new Error('die Antwort auf den Umschlag v2 öffnet nicht');
+      if (opened.head.id !== good.id || Number(opened.head.status) !== 200) throw new Error(`die Antwort v2 sagt ${String(opened.head.status)} statt 200`);
+      const stranger = await crypto.subtle.exportKey('jwk', (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])).publicKey);
+      const bad = await send({ deviceId: nest2.deviceId, x: String(stranger.x), y: String(stranger.y) });
+      if (bad.res.status !== 401) throw new Error(`ein Umschlag an einen fremden Schlüssel kam durch (${bad.res.status})`);
     });
   },
 });
