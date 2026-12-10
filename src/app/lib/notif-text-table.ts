@@ -90,8 +90,10 @@ export const NOTIF_TEXT_TABLE = {
   screen_share_ended: { i18n: "call.screenShareEnded", de: "Teilen in Aregoland beendet." },
   // 4892s: the short foreground service of a wake-up (WakeFetchService).
   wake_fetch_channel_name: { i18n: "notifBackground.channelWakeFetch", de: "Abholen im Hintergrund" },
-  wake_fetch_channel_desc: { i18n: "notifBackground.channelWakeFetchDesc", de: "Kurz sichtbar, während Aregoland Neues abholt, ohne dass du die App öffnest." },
-  wake_fetch_title: { i18n: "notifBackground.wakeFetch", de: "Aregoland holt Neues ab" },
+  wake_fetch_channel_desc: { i18n: "notifBackground.channelWakeFetchDesc", de: "Kurz sichtbar, während Aregoland Neues abholt. Du kannst sie ausschalten, Neues kommt trotzdem an." },
+  wake_fetch_title: { i18n: "notifBackground.wakeFetch", de: "Neues wird geladen" },
+  // 6145ap (Aras Q1537): the second line under the title.
+  wake_fetch_body: { i18n: "notifBackground.wakeFetchBody", de: "Verschwindet gleich von selbst." },
   // Service worker only.
   sw_call_body: { i18n: "notifBackground.callBody", de: "Jemand möchte mit dir sprechen." },
   sw_quiet_body: { i18n: "notifBackground.quietBody", de: "Es liegt etwas für dich an." },

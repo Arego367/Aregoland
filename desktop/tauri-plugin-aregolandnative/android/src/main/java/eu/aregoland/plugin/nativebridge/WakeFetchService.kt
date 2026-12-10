@@ -126,6 +126,7 @@ class WakeFetchService : Service() {
             .setSmallIcon(applicationInfo.icon)
             .setColor(ContextCompat.getColor(this, R.color.aregoland_blue))
             .setContentTitle(NotifTextsStore.text(this, R.string.wake_fetch_title))
+            .setContentText(NotifTextsStore.text(this, R.string.wake_fetch_body))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(WakeupNotifier.openAppPendingIntent(this, NOTIF_ID, CHAT_LIST_TARGET))
             .setOngoing(true)
@@ -235,13 +236,19 @@ class WakeFetchService : Service() {
         private fun ensureChannel(ctx: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+            val name = NotifTextsStore.text(ctx, R.string.wake_fetch_channel_name)
+            val desc = NotifTextsStore.text(ctx, R.string.wake_fetch_channel_desc)
+            // 6145ap: an existing channel keeps the person's settings, but its name and
+            // description follow the current text — createNotificationChannel with the
+            // same id updates exactly those two, so phones with the old text get the new one.
+            val existing = nm.getNotificationChannel(CHANNEL_ID)
+            if (existing != null && existing.name?.toString() == name && existing.description == desc) return
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                NotifTextsStore.text(ctx, R.string.wake_fetch_channel_name),
+                name,
                 NotificationManager.IMPORTANCE_MIN,
             ).apply {
-                description = NotifTextsStore.text(ctx, R.string.wake_fetch_channel_desc)
+                description = desc
                 setShowBadge(false)
                 setSound(null, null)
                 enableVibration(false)

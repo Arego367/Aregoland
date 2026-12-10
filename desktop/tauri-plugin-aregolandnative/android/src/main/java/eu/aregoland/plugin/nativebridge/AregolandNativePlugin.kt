@@ -348,9 +348,14 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
                     // und die Zustellung wartete doch wieder aufs App-Öffnen.
                     // Anruf-Typen (_t:'call' …) haben ihre eigene Weck-Mechanik.
                     val t = runCatching { org.json.JSONObject(raw).optString("_t") }.getOrDefault("")
-                    if (t == "wakeup") thawWebViewForWakeup()
+                    val injected = t == "wakeup" && thawWebViewForWakeup() && injectWakeIntoPage(raw)
                     // Inhaltsloses Routing-Payload (z.B. {_t,room}) 1:1 ins JS reichen.
+                    // 6145al: while hidden, the plugin event is held until the app is
+                    // visible again (the Galaxy delivered all of them in one burst on
+                    // opening); the injected copy above is what runs now. The page
+                    // throttles the twin (15 s), so the later burst costs nothing.
                     trigger("pushWakeup", runCatching { JSObject(raw) }.getOrElse { JSObject() })
+                    if (injected) Log.i("AregoFcmService", "push:thaw injected")
                 }
                 AregolandFcmService.ACTION_CALL_CANCELLED -> {
                     // 440r: Der Anrufer hat aufgelegt, bevor angenommen wurde — ein
@@ -2568,14 +2573,14 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      */
     @Volatile private var webViewVersionLogged = false
 
-    private fun thawWebViewForWakeup() {
+    private fun thawWebViewForWakeup(): Boolean {
         val wv = callWebView ?: run {
             Log.i("AregoFcmService", "push:thaw skipped: no webview")
             // 5539: every wake without a window says why in the diagnosis.
             CallDiagStore.log(activity.applicationContext, "push:no-thaw", "grund=keine-webview")
-            return
+            return false
         }
-        if (isAppVisible.get()) return // sichtbar = JS läuft schon (fcm:push zeigt appVisible=true)
+        if (isAppVisible.get()) return false // sichtbar = JS läuft schon (fcm:push zeigt appVisible=true)
         // 4892s: in logcat too — the device check reads it there (CallDiagStore is not in logcat).
         Log.i("AregoFcmService", "push:thaw windowMs=$WAKEUP_THAW_MS")
         thawUntilElapsed = SystemClock.elapsedRealtime() + WAKEUP_THAW_MS
@@ -2600,6 +2605,23 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             frozenByThaw = true
             CallDiagStore.log(activity.applicationContext, "push:thaw-end", "wieder eingefroren")
         }, WAKEUP_THAW_MS)
+        return true
+    }
+
+    /**
+     * 6145al: hand the wake to the page directly — the same window event the
+     * bridge relays (`aregolandnative:push-wakeup`, detail = the push payload),
+     * as [wakeWebViewForCall] does for calls. Measured on the Galaxy (run 24275):
+     * the hidden page answers evaluateJavascript within milliseconds, but the
+     * plugin `trigger` reached it only when the app was opened again, so the
+     * fetch never ran in the background. The payload is the content-free
+     * routing JSON of the push; re-serialised, it is a safe JS literal.
+     */
+    private fun injectWakeIntoPage(raw: String): Boolean {
+        val wv = callWebView ?: return false
+        val detail = runCatching { org.json.JSONObject(raw).toString() }.getOrNull() ?: return false
+        val js = "(function(){try{window.dispatchEvent(new CustomEvent('aregolandnative:push-wakeup',{detail:$detail}));}catch(e){}})();"
+        return try { wv.evaluateJavascript(js, null); true } catch (_: Throwable) { false }
     }
 
     /**
