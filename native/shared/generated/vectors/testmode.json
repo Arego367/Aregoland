@@ -26557,6 +26557,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-mail-held",
+            "st": "reihe"
+          },
+          {
             "id": "connection.world",
             "st": "reihe"
           },
@@ -27728,6 +27732,10 @@
           },
           {
             "id": "connection.nest-carry",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-mail-held",
             "st": "reihe"
           },
           {
@@ -28954,6 +28962,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-mail-held",
+            "st": "reihe"
+          },
+          {
             "id": "connection.world",
             "st": "reihe"
           },
@@ -30127,6 +30139,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-mail-held",
+            "st": "reihe"
+          },
+          {
             "id": "connection.world",
             "st": "reihe"
           },
@@ -31283,6 +31299,10 @@
           },
           {
             "id": "connection.nest-carry",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-mail-held",
             "st": "reihe"
           },
           {
@@ -31825,6 +31845,7 @@
           "connection.data-deletion-profile",
           "connection.share-link",
           "connection.nest-carry",
+          "connection.nest-mail-held",
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
@@ -32056,6 +32077,7 @@
           "connection.data-deletion-profile",
           "connection.share-link",
           "connection.nest-carry",
+          "connection.nest-mail-held",
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
@@ -32292,6 +32314,7 @@
           "connection.data-deletion-profile",
           "connection.share-link",
           "connection.nest-carry",
+          "connection.nest-mail-held",
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
@@ -32538,6 +32561,7 @@
           "connection.data-deletion-profile",
           "connection.share-link",
           "connection.nest-carry",
+          "connection.nest-mail-held",
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
@@ -32797,6 +32821,7 @@
           "connection.data-deletion-profile",
           "connection.share-link",
           "connection.nest-carry",
+          "connection.nest-mail-held",
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
@@ -36997,6 +37022,21 @@
         "transit",
         "seal",
         "tamper"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-mail-held",
+      "needs": [],
+      "sections": [
+        "10.62",
+        "0.80"
+      ],
+      "steps": [
+        "held",
+        "ask",
+        "taken",
+        "undeliverable"
       ]
     },
     {
