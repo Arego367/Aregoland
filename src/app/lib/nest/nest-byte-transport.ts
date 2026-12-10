@@ -1815,11 +1815,18 @@ export class NestByteTransport {
     const mat = ep ? await this.ensureMaterial() : null;
     if (!ep || !mat) return null;
     try {
-      const body = new TextEncoder().encode(JSON.stringify({ refs: [ref], devices: { [ref]: devices } }));
-      const res = await nestFetch(ep.url.replace(/\/+$/, "") + "/nest/line/keys", {
-        method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: body as BodyInit,
+      const send = (vault: string | null) => nestFetch(ep.url.replace(/\/+$/, "") + "/nest/line/keys", {
+        method: "POST", headers: { "Content-Type": "application/octet-stream" },
+        body: new TextEncoder().encode(JSON.stringify({ refs: [ref], devices: { [ref]: devices }, ...(vault ? { vault } : {}) })) as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
       }, mat.authToken, { piece: { key: mat.key, answer: true } });
+      let res = await send(null);
+      // 6191: a child's place (5673) opens its register only with the vault key — once more with it.
+      const { asksLineVault, lineVaultOf } = await import("@/app/lib/nest/nest-card");
+      if (await asksLineVault(res)) {
+        const vault = await lineVaultOf(nestId);
+        if (vault) res = await send(vault);
+      }
       if (!res.ok) return null;
       const plain = new Uint8Array(await res.arrayBuffer());
       const key = plain ? (JSON.parse(new TextDecoder().decode(plain)) as { keys?: Record<string, string> }).keys?.[ref] : undefined;

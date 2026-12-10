@@ -38,6 +38,7 @@ import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { signWithAccountKey, getAccountPublicKeyJwk } from "@/app/lib/account-key";
 import { CoreCard, queryCard, queryCardOr, whenCards } from "@/app/lib/core/app-core";
+import { logDiag } from "@/app/lib/diagnostics";
 
 // 4459g: the card's rules are card 10's part `nestCard` (cards module); this
 // file keeps WebCrypto, the account key and the stores.
@@ -301,6 +302,39 @@ export async function lineRefOf(sharedKey: string, anchor: string, kind: "contac
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 22);
 }
 
+/**
+ * 6191: the vault key of a child's place (5673, `nest-contact-line.js`): its
+ * contact register opens only with this key, handed (`vault`) with each
+ * `POST /nest/line/keys|drop`, kept by the Nest in memory only. It comes from
+ * the place's rest keys (`nest-rest-secret.ts`): every own device finds R, the
+ * Nest never holds it, and an account-secret rotation leaves R — and so this
+ * key — unchanged, so no re-key is needed.
+ */
+export async function lineVaultKey(rest: { rest: Uint8Array }): Promise<string> {
+  const ikm = await crypto.subtle.importKey("raw", rest.rest as BufferSource, "HKDF", false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: new TextEncoder().encode("aregoland/nest-line-vault/v1") },
+    ikm, 256,
+  ));
+  let s = "";
+  for (const b of bits) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** 6191: the vault key of my Nest place `nestId`, or null while its rest keys cannot be had. */
+export async function lineVaultOf(nestId: string): Promise<string | null> {
+  const { getNestByteTransport } = await import("@/app/lib/nest/nest-byte-transport");
+  const found = await getNestByteTransport().restKeysOfNest(nestId).catch(() => null);
+  return found ? lineVaultKey(found.keys) : null;
+}
+
+/** 6191: does this answer ask for the vault key (a child's place, locked)? Reads a clone. */
+export async function asksLineVault(res: Response): Promise<boolean> {
+  if (res.status !== 409) return false;
+  const b = await res.clone().json().catch(() => null) as { error?: unknown } | null;
+  return b?.error === "vault_required";
+}
+
 /** The line part my card carries for this contact anchor — or null. */
 export function ownLinePartFor(anchor: string): OwnLinePart | null {
   const own = readOwnLines();
@@ -371,10 +405,21 @@ export async function keepContactLines(
   if (!doorsGone.length && sameBoot && own.asked && own.asked.sum === sum && now - own.asked.at < LINE_KEYS_AGAIN_MS) return -1;
   const { nestFetch } = await import("@/app/lib/nest/nest-auth");
   // 6116ba: the byte key's seal goes on in `nestFetch` (plain inside v2); only `keys` answers sealed.
-  const post = async (path: string, payload: unknown): Promise<Response> => nestFetch(`${base}${path}`, {
+  const send = async (path: string, payload: unknown): Promise<Response> => nestFetch(`${base}${path}`, {
     method: "POST", headers: { "Content-Type": "application/octet-stream" },
     body: new TextEncoder().encode(JSON.stringify(payload)) as BodyInit,
   }, material.authToken, { piece: { key: material.key, answer: path === "/nest/line/keys" } });
+  // 6191: a child's place answers 409 `vault_required` until a device handed
+  // its vault key (after each start of the Nest) — then once more with it.
+  let vault: string | null = null;
+  const post = async (path: string, payload: Record<string, unknown>): Promise<Response> => {
+    if (vault) return send(path, { ...payload, vault });
+    const res = await send(path, payload);
+    if (!(await asksLineVault(res))) return res;
+    vault = await lineVaultOf(nestId);
+    if (!vault) { logDiag("sync", "nest line vault", "state=no_rest_keys"); return res; }
+    return send(path, { ...payload, vault });
+  };
   // 5146f: a contact no longer in the list (removed, or blocked — CEO 5146c Q2 A)
   // loses its key at my Nest first; its line closes there at once. Given again
   // later, the ref gets a fresh key. Until my Nest took the drop, the part stays
