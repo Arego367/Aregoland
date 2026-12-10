@@ -10138,6 +10138,14 @@
             "late": "Lade-Hinweis kommt in denselben Bereich"
           }
         },
+        "message-kinds": {
+          "title": "Sechs feste Meldungsarten",
+          "steps": {
+            "boxes": "Jede Box zeigt Zeichen, Ton und fettes Art-Wort",
+            "error": "Fehlerzeile schreibt fett „Fehler:“ und sagt sich an",
+            "plain": "Öffentliche Seite trägt die deutschen Art-Wörter"
+          }
+        },
         "silent-restart": {
           "title": "Stiller Neustart",
           "steps": {

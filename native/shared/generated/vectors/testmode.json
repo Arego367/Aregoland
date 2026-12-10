@@ -26309,6 +26309,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.message-kinds",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -27484,6 +27488,10 @@
           },
           {
             "id": "connection.live-region",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.message-kinds",
             "st": "reihe"
           },
           {
@@ -28702,6 +28710,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.message-kinds",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -29879,6 +29891,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.message-kinds",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -31039,6 +31055,10 @@
           },
           {
             "id": "connection.live-region",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.message-kinds",
             "st": "reihe"
           },
           {
@@ -31767,6 +31787,7 @@
           "connection.dialog-centre",
           "connection.button-wrap",
           "connection.live-region",
+          "connection.message-kinds",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -31999,6 +32020,7 @@
           "connection.dialog-centre",
           "connection.button-wrap",
           "connection.live-region",
+          "connection.message-kinds",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32231,6 +32253,7 @@
           "connection.dialog-centre",
           "connection.button-wrap",
           "connection.live-region",
+          "connection.message-kinds",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32478,6 +32501,7 @@
           "connection.dialog-centre",
           "connection.button-wrap",
           "connection.live-region",
+          "connection.message-kinds",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32738,6 +32762,7 @@
           "connection.dialog-centre",
           "connection.button-wrap",
           "connection.live-region",
+          "connection.message-kinds",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -34748,6 +34773,20 @@
         "frame",
         "error",
         "late"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.message-kinds",
+      "needs": [],
+      "sections": [
+        "0.1.12",
+        "0.1.56"
+      ],
+      "steps": [
+        "boxes",
+        "error",
+        "plain"
       ]
     },
     {
