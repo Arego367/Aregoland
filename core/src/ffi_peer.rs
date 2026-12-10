@@ -14,9 +14,10 @@
 use std::sync::{Arc, Mutex};
 
 use crate::crypto::P256Secret;
-use crate::ffi::CoreFault;
+use crate::ffi::{AppCore, CoreFault, RequestSigner};
 use crate::formats::p2p::ek_jwk;
 use crate::formats::p2p_signal::{self as sig, RelayKind, RoomSignal, SdpKind};
+use crate::transport::peer::olm::{OlmBook, OlmFault};
 use crate::transport::peer::{self as intro, IntroLine};
 
 fn format(detail: String) -> CoreFault {
@@ -269,5 +270,146 @@ impl PeerIntro {
             intro::ChannelIn::Frame { app_type, text } => PeerChannelIn::Frame { app_type, text },
             intro::ChannelIn::Unread(reason) => PeerChannelIn::Unread { reason },
         }
+    }
+}
+
+// ── the Olm sessions (6147i) ───────────────────────────────────────────────
+
+/// Why an Olm message did not seal or open.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
+pub enum PeerOlmFault {
+    /// No session and no bundle with Olm keys for the peer.
+    NoSession,
+    /// A first message with an identity key not bound to the peer.
+    Untrusted,
+    /// A first message on a fallback key rotated away: the peer needs a fresh bundle.
+    Stale { detail: String },
+    /// A broken message, the store, a pickle.
+    Other { detail: String },
+}
+
+impl std::fmt::Display for PeerOlmFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PeerOlmFault::NoSession => write!(f, "olm_no_session"),
+            PeerOlmFault::Untrusted => write!(f, "olm_untrusted_identity"),
+            PeerOlmFault::Stale { detail } => write!(f, "olm_stale_key: {detail}"),
+            PeerOlmFault::Other { detail } => write!(f, "{detail}"),
+        }
+    }
+}
+
+impl From<OlmFault> for PeerOlmFault {
+    fn from(e: OlmFault) -> PeerOlmFault {
+        match e {
+            OlmFault::NoSession => PeerOlmFault::NoSession,
+            OlmFault::Untrusted => PeerOlmFault::Untrusted,
+            OlmFault::Stale(detail) => PeerOlmFault::Stale { detail },
+            OlmFault::Other(detail) => PeerOlmFault::Other { detail },
+        }
+    }
+}
+
+/// One sealed Olm message: 0 = pre-key (opens a session), 1 = normal.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerOlmMessage {
+    pub message_type: u32,
+    pub body: Vec<u8>,
+}
+
+/// One opened Olm message.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerOlmOpened {
+    pub plaintext: Vec<u8>,
+    /// A pre-key message: the peer opened a session on us.
+    pub pre_key: bool,
+    /// It opened a new session beside standing ones: the peer started over.
+    pub restarted: bool,
+}
+
+/// What this side holds for a peer (counts and yes/no only, for the diagnostics).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerOlmState {
+    pub sessions: u32,
+    pub bundle: bool,
+    pub bound: bool,
+}
+
+/// The profile's Olm sessions (`transport::peer::olm::OlmBook`): one per
+/// profile, its state in the profile's sealed store. Times are ms since the epoch.
+#[derive(uniffi::Object)]
+pub struct PeerOlm {
+    book: Mutex<OlmBook>,
+}
+
+impl PeerOlm {
+    fn with<T>(&self, f: impl FnOnce(&mut OlmBook) -> T) -> T {
+        let mut book = self.book.lock().unwrap_or_else(|p| p.into_inner());
+        f(&mut book)
+    }
+}
+
+#[uniffi::export]
+impl PeerOlm {
+    #[uniffi::constructor]
+    pub fn new(core: Arc<AppCore>) -> Arc<PeerOlm> {
+        Arc::new(PeerOlm { book: Mutex::new(OlmBook::new(core.store())) })
+    }
+
+    /// The own signed live bundle (JSON text) for [device_id]; none when the
+    /// device key would not sign.
+    pub fn own_bundle(&self, device_id: String, now: f64, signer: Box<dyn RequestSigner>) -> Result<Option<String>, PeerOlmFault> {
+        Ok(self.with(|b| b.own_bundle(&device_id, now, &|text: &str| signer.sign(text.to_string())))?)
+    }
+
+    /// A peer's bundle from its introduction, checked against its identity key
+    /// and kept; whether it held.
+    pub fn learn_bundle(&self, peer: String, public_key_jwk: String, bundle: String) -> Result<bool, PeerOlmFault> {
+        Ok(self.with(|b| b.learn_bundle(&peer, &public_key_jwk, &bundle))?)
+    }
+
+    /// Whether Olm can be talked with the peer (a learned bundle or a session).
+    pub fn usable(&self, peer: String, now: f64) -> Result<bool, PeerOlmFault> {
+        Ok(self.with(|b| b.usable(&peer, now))?)
+    }
+
+    pub fn peer_state(&self, peer: String, now: f64) -> Result<PeerOlmState, PeerOlmFault> {
+        let (sessions, bundle, bound) = self.with(|b| b.peer_state(&peer, now))?;
+        Ok(PeerOlmState { sessions, bundle, bound })
+    }
+
+    pub fn encrypt(&self, peer: String, plaintext: Vec<u8>, now: f64) -> Result<PeerOlmMessage, PeerOlmFault> {
+        let (message_type, body) = self.with(|b| b.encrypt(&peer, &plaintext, now))?;
+        Ok(PeerOlmMessage { message_type, body })
+    }
+
+    pub fn decrypt(&self, peer: String, message: PeerOlmMessage, now: f64) -> Result<PeerOlmOpened, PeerOlmFault> {
+        let o = self.with(|b| b.decrypt(&peer, message.message_type, &message.body, now))?;
+        Ok(PeerOlmOpened { plaintext: o.plaintext, pre_key: o.pre_key, restarted: o.restarted })
+    }
+
+    /// A fresh outbound session from the learned bundle, put first (the repair).
+    pub fn start_fresh(&self, peer: String, now: f64) -> Result<bool, PeerOlmFault> {
+        Ok(self.with(|b| b.start_fresh(&peer, now))?)
+    }
+
+    /// The live pair room's peer may open one session without a known bundle, for a short while.
+    pub fn grant_first_use(&self, peer: String, now: f64) {
+        self.with(|b| b.grant_first_use(&peer, now))
+    }
+
+    /// The peer opened a session on us (a pre-key frame of it opened).
+    pub fn note_peer_opened(&self, peer: String, now: f64) {
+        self.with(|b| b.note_peer_opened(&peer, now))
+    }
+
+    /// For a frame no session of ours opens: start fresh (true) or keep (false, the peer's own new session is young).
+    pub fn repair_fresh(&self, peer: String, now: f64) -> bool {
+        self.with(|b| b.repair_fresh(&peer, now))
+    }
+
+    /// The peer's sessions, bound key and bundle go (a removed contact, a forgotten device).
+    pub fn drop_peer(&self, peer: String) -> Result<(), PeerOlmFault> {
+        Ok(self.with(|b| b.drop_peer(&peer))?)
     }
 }

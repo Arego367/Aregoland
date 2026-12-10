@@ -476,6 +476,76 @@ uint64_t uniffi_aregoland_core_fn_constructor_peerkey_fresh(RustCallStatus *_Non
 RustBuffer uniffi_aregoland_core_fn_method_peerkey_public_jwk(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEEROLM
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEEROLM
+uint64_t uniffi_aregoland_core_fn_clone_peerolm(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_PEEROLM
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_PEEROLM
+void uniffi_aregoland_core_fn_free_peerolm(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_PEEROLM_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_PEEROLM_NEW
+uint64_t uniffi_aregoland_core_fn_constructor_peerolm_new(uint64_t core, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_DECRYPT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_DECRYPT
+RustBuffer uniffi_aregoland_core_fn_method_peerolm_decrypt(uint64_t ptr, RustBuffer peer, RustBuffer message, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_DROP_PEER
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_DROP_PEER
+void uniffi_aregoland_core_fn_method_peerolm_drop_peer(uint64_t ptr, RustBuffer peer, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_ENCRYPT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_ENCRYPT
+RustBuffer uniffi_aregoland_core_fn_method_peerolm_encrypt(uint64_t ptr, RustBuffer peer, RustBuffer plaintext, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_GRANT_FIRST_USE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_GRANT_FIRST_USE
+void uniffi_aregoland_core_fn_method_peerolm_grant_first_use(uint64_t ptr, RustBuffer peer, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_LEARN_BUNDLE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_LEARN_BUNDLE
+int8_t uniffi_aregoland_core_fn_method_peerolm_learn_bundle(uint64_t ptr, RustBuffer peer, RustBuffer public_key_jwk, RustBuffer bundle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_NOTE_PEER_OPENED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_NOTE_PEER_OPENED
+void uniffi_aregoland_core_fn_method_peerolm_note_peer_opened(uint64_t ptr, RustBuffer peer, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_OWN_BUNDLE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_OWN_BUNDLE
+RustBuffer uniffi_aregoland_core_fn_method_peerolm_own_bundle(uint64_t ptr, RustBuffer device_id, double now, uint64_t signer, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_PEER_STATE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_PEER_STATE
+RustBuffer uniffi_aregoland_core_fn_method_peerolm_peer_state(uint64_t ptr, RustBuffer peer, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_REPAIR_FRESH
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_REPAIR_FRESH
+int8_t uniffi_aregoland_core_fn_method_peerolm_repair_fresh(uint64_t ptr, RustBuffer peer, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_START_FRESH
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_START_FRESH
+int8_t uniffi_aregoland_core_fn_method_peerolm_start_fresh(uint64_t ptr, RustBuffer peer, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_USABLE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEEROLM_USABLE
+int8_t uniffi_aregoland_core_fn_method_peerolm_usable(uint64_t ptr, RustBuffer peer, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERSESSION
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERSESSION
 uint64_t uniffi_aregoland_core_fn_clone_serversession(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1007,6 +1077,72 @@ uint16_t uniffi_aregoland_core_checksum_method_peerkey_public_jwk(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_DECRYPT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_DECRYPT
+uint16_t uniffi_aregoland_core_checksum_method_peerolm_decrypt(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_DROP_PEER
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_DROP_PEER
+uint16_t uniffi_aregoland_core_checksum_method_peerolm_drop_peer(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_ENCRYPT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_ENCRYPT
+uint16_t uniffi_aregoland_core_checksum_method_peerolm_encrypt(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_GRANT_FIRST_USE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_GRANT_FIRST_USE
+uint16_t uniffi_aregoland_core_checksum_method_peerolm_grant_first_use(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_LEARN_BUNDLE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_LEARN_BUNDLE
+uint16_t uniffi_aregoland_core_checksum_method_peerolm_learn_bundle(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_NOTE_PEER_OPENED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_NOTE_PEER_OPENED
+uint16_t uniffi_aregoland_core_checksum_method_peerolm_note_peer_opened(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_OWN_BUNDLE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_OWN_BUNDLE
+uint16_t uniffi_aregoland_core_checksum_method_peerolm_own_bundle(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_PEER_STATE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_PEER_STATE
+uint16_t uniffi_aregoland_core_checksum_method_peerolm_peer_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_REPAIR_FRESH
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_REPAIR_FRESH
+uint16_t uniffi_aregoland_core_checksum_method_peerolm_repair_fresh(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_START_FRESH
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_START_FRESH
+uint16_t uniffi_aregoland_core_checksum_method_peerolm_start_fresh(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_USABLE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEEROLM_USABLE
+uint16_t uniffi_aregoland_core_checksum_method_peerolm_usable(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_CALL
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_CALL
 uint16_t uniffi_aregoland_core_checksum_method_serversession_call(void
@@ -1082,6 +1218,12 @@ uint16_t uniffi_aregoland_core_checksum_constructor_peerintro_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEERKEY_FRESH
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEERKEY_FRESH
 uint16_t uniffi_aregoland_core_checksum_constructor_peerkey_fresh(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEEROLM_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEEROLM_NEW
+uint16_t uniffi_aregoland_core_checksum_constructor_peerolm_new(void
     
 );
 #endif

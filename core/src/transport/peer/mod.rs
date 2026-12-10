@@ -26,6 +26,8 @@
 //! its key (the id is the key's fingerprint, 454ax) and the room's own peer
 //! (2943 C MED 11) as the facts — the peer proven against the contact.
 
+pub mod olm;
+
 use std::collections::VecDeque;
 
 use serde_json::{json, Value};

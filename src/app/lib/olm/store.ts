@@ -24,7 +24,35 @@
  */
 
 import { notifyIdbMirror } from '@/app/lib/native/idb-mirror';
+import { localKey, localKeyFamily } from '@/app/lib/local-store';
 import { OLM_STORE_DB, signalDbName } from '@/app/lib/signal/identity-scope';
+
+/*
+ * 6147i: the native apps keep the same Olm state in the core's profile store
+ * (sealed SQLite, `core/src/transport/peer/olm.rs`), not in IndexedDB. Their
+ * keys are declared here, beside the web's databases, so the core's store door
+ * (card 0.78, `local-keys.json`) knows them; the web never writes them.
+ */
+localKey('aregoland_olm_account', {
+  stays: 'secret',
+  why: 'Native: this identity\'s Olm account (pickle, pickle key, fallback key age); a new one would break every contact\'s session.',
+});
+localKey('aregoland_olm_bundle', {
+  stays: 'cache',
+  why: 'Native: the own signed live bundle, rebuilt from the account and the identity key whenever it differs.',
+});
+localKeyFamily('aregoland_olm_sessions_', {
+  stays: 'secret',
+  why: 'Native: the Olm sessions with one peer (pickles, newest first); they are this device\'s own ratchet state.',
+});
+localKeyFamily('aregoland_olm_trusted_', {
+  stays: 'secret',
+  why: 'Native: the Olm identity key last bound to one peer; a first message is judged by it.',
+});
+localKeyFamily('aregoland_peer_bundle_', {
+  stays: 'cache',
+  why: 'Native: a peer\'s checked live bundle, learned in the introduction; every new meeting brings it again.',
+});
 
 export { OLM_STORE_DB };
 

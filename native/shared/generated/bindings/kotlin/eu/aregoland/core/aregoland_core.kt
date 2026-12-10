@@ -740,6 +740,28 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_peerkey_public_jwk(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerolm_decrypt(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerolm_drop_peer(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerolm_encrypt(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerolm_grant_first_use(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerolm_learn_bundle(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerolm_note_peer_opened(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerolm_own_bundle(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerolm_peer_state(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerolm_repair_fresh(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerolm_start_fresh(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerolm_usable(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_call(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_device_id(
@@ -765,6 +787,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aregoland_core_checksum_constructor_peerintro_new(
     ): Short
     external fun uniffi_aregoland_core_checksum_constructor_peerkey_fresh(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_constructor_peerolm_new(
     ): Short
     external fun uniffi_aregoland_core_checksum_constructor_serversession_start(
     ): Short
@@ -872,6 +896,34 @@ external fun uniffi_aregoland_core_fn_constructor_peerkey_fresh(uniffi_out_err: 
 ): Long
 external fun uniffi_aregoland_core_fn_method_peerkey_public_jwk(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_clone_peerolm(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_free_peerolm(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_constructor_peerolm_new(`core`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_method_peerolm_decrypt(`ptr`: Long,`peer`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_peerolm_drop_peer(`ptr`: Long,`peer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_peerolm_encrypt(`ptr`: Long,`peer`: RustBuffer.ByValue,`plaintext`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_peerolm_grant_first_use(`ptr`: Long,`peer`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_peerolm_learn_bundle(`ptr`: Long,`peer`: RustBuffer.ByValue,`publicKeyJwk`: RustBuffer.ByValue,`bundle`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_peerolm_note_peer_opened(`ptr`: Long,`peer`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_peerolm_own_bundle(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`now`: Double,`signer`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_peerolm_peer_state(`ptr`: Long,`peer`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_peerolm_repair_fresh(`ptr`: Long,`peer`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_peerolm_start_fresh(`ptr`: Long,`peer`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_peerolm_usable(`ptr`: Long,`peer`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
 external fun uniffi_aregoland_core_fn_clone_serversession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_aregoland_core_fn_free_serversession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1117,6 +1169,39 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_peerkey_public_jwk() != 15738.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_method_peerolm_decrypt() != 28714.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerolm_drop_peer() != 11038.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerolm_encrypt() != 2287.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerolm_grant_first_use() != 22270.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerolm_learn_bundle() != 57994.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerolm_note_peer_opened() != 30568.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerolm_own_bundle() != 723.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerolm_peer_state() != 51829.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerolm_repair_fresh() != 47864.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerolm_start_fresh() != 35996.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerolm_usable() != 17816.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_serversession_call() != 46955.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1154,6 +1239,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_constructor_peerkey_fresh() != 50611.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_constructor_peerolm_new() != 52534.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_constructor_serversession_start() != 60887.toShort()) {
@@ -1396,6 +1484,29 @@ public object FfiConverterUShort: FfiConverter<UShort, Short> {
 
     override fun write(value: UShort, buf: ByteBuffer) {
         buf.putShort(value.toShort())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUInt: FfiConverter<UInt, Int> {
+    override fun lift(value: Int): UInt {
+        return value.toUInt()
+    }
+
+    override fun read(buf: ByteBuffer): UInt {
+        return lift(buf.getInt())
+    }
+
+    override fun lower(value: UInt): Int {
+        return value.toInt()
+    }
+
+    override fun allocationSize(value: UInt) = 4UL
+
+    override fun write(value: UInt, buf: ByteBuffer) {
+        buf.putInt(value.toInt())
     }
 }
 
@@ -3194,6 +3305,479 @@ public object FfiConverterTypePeerKey: FfiConverter<PeerKey, Long> {
 
 
 /**
+ * The profile's Olm sessions (`transport::peer::olm::OlmBook`): one per
+ * profile, its state in the profile's sealed store. Times are ms since the epoch.
+ */
+public interface PeerOlmInterface {
+    
+    fun `decrypt`(`peer`: kotlin.String, `message`: PeerOlmMessage, `now`: kotlin.Double): PeerOlmOpened
+    
+    /**
+     * The peer's sessions, bound key and bundle go (a removed contact, a forgotten device).
+     */
+    fun `dropPeer`(`peer`: kotlin.String)
+    
+    fun `encrypt`(`peer`: kotlin.String, `plaintext`: kotlin.ByteArray, `now`: kotlin.Double): PeerOlmMessage
+    
+    /**
+     * The live pair room's peer may open one session without a known bundle, for a short while.
+     */
+    fun `grantFirstUse`(`peer`: kotlin.String, `now`: kotlin.Double)
+    
+    /**
+     * A peer's bundle from its introduction, checked against its identity key
+     * and kept; whether it held.
+     */
+    fun `learnBundle`(`peer`: kotlin.String, `publicKeyJwk`: kotlin.String, `bundle`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * The peer opened a session on us (a pre-key frame of it opened).
+     */
+    fun `notePeerOpened`(`peer`: kotlin.String, `now`: kotlin.Double)
+    
+    /**
+     * The own signed live bundle (JSON text) for [device_id]; none when the
+     * device key would not sign.
+     */
+    fun `ownBundle`(`deviceId`: kotlin.String, `now`: kotlin.Double, `signer`: RequestSigner): kotlin.String?
+    
+    fun `peerState`(`peer`: kotlin.String, `now`: kotlin.Double): PeerOlmState
+    
+    /**
+     * For a frame no session of ours opens: start fresh (true) or keep (false, the peer's own new session is young).
+     */
+    fun `repairFresh`(`peer`: kotlin.String, `now`: kotlin.Double): kotlin.Boolean
+    
+    /**
+     * A fresh outbound session from the learned bundle, put first (the repair).
+     */
+    fun `startFresh`(`peer`: kotlin.String, `now`: kotlin.Double): kotlin.Boolean
+    
+    /**
+     * Whether Olm can be talked with the peer (a learned bundle or a session).
+     */
+    fun `usable`(`peer`: kotlin.String, `now`: kotlin.Double): kotlin.Boolean
+    
+    companion object
+}
+
+/**
+ * The profile's Olm sessions (`transport::peer::olm::OlmBook`): one per
+ * profile, its state in the profile's sealed store. Times are ms since the epoch.
+ */
+open class PeerOlm: Disposable, AutoCloseable, PeerOlmInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor(`core`: AppCore) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_constructor_peerolm_new(
+    
+        FfiConverterTypeAppCore.lower(`core`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aregoland_core_fn_free_peerolm(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aregoland_core_fn_clone_peerolm(handle, status)
+        }
+    }
+
+    
+    @Throws(PeerOlmFault::class)override fun `decrypt`(`peer`: kotlin.String, `message`: PeerOlmMessage, `now`: kotlin.Double): PeerOlmOpened {
+            return FfiConverterTypePeerOlmOpened.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PeerOlmFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerolm_decrypt(
+        it,
+        FfiConverterString.lower(`peer`),FfiConverterTypePeerOlmMessage.lower(`message`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peer's sessions, bound key and bundle go (a removed contact, a forgotten device).
+     */
+    @Throws(PeerOlmFault::class)override fun `dropPeer`(`peer`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(PeerOlmFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerolm_drop_peer(
+        it,
+        FfiConverterString.lower(`peer`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(PeerOlmFault::class)override fun `encrypt`(`peer`: kotlin.String, `plaintext`: kotlin.ByteArray, `now`: kotlin.Double): PeerOlmMessage {
+            return FfiConverterTypePeerOlmMessage.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PeerOlmFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerolm_encrypt(
+        it,
+        FfiConverterString.lower(`peer`),FfiConverterByteArray.lower(`plaintext`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The live pair room's peer may open one session without a known bundle, for a short while.
+     */override fun `grantFirstUse`(`peer`: kotlin.String, `now`: kotlin.Double)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerolm_grant_first_use(
+        it,
+        FfiConverterString.lower(`peer`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * A peer's bundle from its introduction, checked against its identity key
+     * and kept; whether it held.
+     */
+    @Throws(PeerOlmFault::class)override fun `learnBundle`(`peer`: kotlin.String, `publicKeyJwk`: kotlin.String, `bundle`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PeerOlmFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerolm_learn_bundle(
+        it,
+        FfiConverterString.lower(`peer`),FfiConverterString.lower(`publicKeyJwk`),FfiConverterString.lower(`bundle`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peer opened a session on us (a pre-key frame of it opened).
+     */override fun `notePeerOpened`(`peer`: kotlin.String, `now`: kotlin.Double)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerolm_note_peer_opened(
+        it,
+        FfiConverterString.lower(`peer`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The own signed live bundle (JSON text) for [device_id]; none when the
+     * device key would not sign.
+     */
+    @Throws(PeerOlmFault::class)override fun `ownBundle`(`deviceId`: kotlin.String, `now`: kotlin.Double, `signer`: RequestSigner): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PeerOlmFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerolm_own_bundle(
+        it,
+        FfiConverterString.lower(`deviceId`),FfiConverterDouble.lower(`now`),FfiConverterTypeRequestSigner.lower(`signer`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PeerOlmFault::class)override fun `peerState`(`peer`: kotlin.String, `now`: kotlin.Double): PeerOlmState {
+            return FfiConverterTypePeerOlmState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PeerOlmFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerolm_peer_state(
+        it,
+        FfiConverterString.lower(`peer`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * For a frame no session of ours opens: start fresh (true) or keep (false, the peer's own new session is young).
+     */override fun `repairFresh`(`peer`: kotlin.String, `now`: kotlin.Double): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerolm_repair_fresh(
+        it,
+        FfiConverterString.lower(`peer`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A fresh outbound session from the learned bundle, put first (the repair).
+     */
+    @Throws(PeerOlmFault::class)override fun `startFresh`(`peer`: kotlin.String, `now`: kotlin.Double): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PeerOlmFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerolm_start_fresh(
+        it,
+        FfiConverterString.lower(`peer`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Whether Olm can be talked with the peer (a learned bundle or a session).
+     */
+    @Throws(PeerOlmFault::class)override fun `usable`(`peer`: kotlin.String, `now`: kotlin.Double): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PeerOlmFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerolm_usable(
+        it,
+        FfiConverterString.lower(`peer`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerOlm: FfiConverter<PeerOlm, Long> {
+    override fun lower(value: PeerOlm): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): PeerOlm {
+        return PeerOlm(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): PeerOlm {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: PeerOlm) = 8UL
+
+    override fun write(value: PeerOlm, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * The native apps' one way to the server (card 0.133, 4476d): the core's
  * driver (`transport::net`: rustls with the app's roots and certificate
  * pins, no proxy, no redirects) and the route table (`transport::api`) —
@@ -3997,6 +4581,145 @@ public object FfiConverterTypePeerIntroduced: FfiConverterRustBuffer<PeerIntrodu
 
 
 /**
+ * One sealed Olm message: 0 = pre-key (opens a session), 1 = normal.
+ */
+data class PeerOlmMessage (
+    var `messageType`: kotlin.UInt
+    , 
+    var `body`: kotlin.ByteArray
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerOlmMessage: FfiConverterRustBuffer<PeerOlmMessage> {
+    override fun read(buf: ByteBuffer): PeerOlmMessage {
+        return PeerOlmMessage(
+            FfiConverterUInt.read(buf),
+            FfiConverterByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PeerOlmMessage) = (
+            FfiConverterUInt.allocationSize(value.`messageType`) +
+            FfiConverterByteArray.allocationSize(value.`body`)
+    )
+
+    override fun write(value: PeerOlmMessage, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`messageType`, buf)
+            FfiConverterByteArray.write(value.`body`, buf)
+    }
+}
+
+
+
+/**
+ * One opened Olm message.
+ */
+data class PeerOlmOpened (
+    var `plaintext`: kotlin.ByteArray
+    , 
+    /**
+     * A pre-key message: the peer opened a session on us.
+     */
+    var `preKey`: kotlin.Boolean
+    , 
+    /**
+     * It opened a new session beside standing ones: the peer started over.
+     */
+    var `restarted`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerOlmOpened: FfiConverterRustBuffer<PeerOlmOpened> {
+    override fun read(buf: ByteBuffer): PeerOlmOpened {
+        return PeerOlmOpened(
+            FfiConverterByteArray.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PeerOlmOpened) = (
+            FfiConverterByteArray.allocationSize(value.`plaintext`) +
+            FfiConverterBoolean.allocationSize(value.`preKey`) +
+            FfiConverterBoolean.allocationSize(value.`restarted`)
+    )
+
+    override fun write(value: PeerOlmOpened, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`plaintext`, buf)
+            FfiConverterBoolean.write(value.`preKey`, buf)
+            FfiConverterBoolean.write(value.`restarted`, buf)
+    }
+}
+
+
+
+/**
+ * What this side holds for a peer (counts and yes/no only, for the diagnostics).
+ */
+data class PeerOlmState (
+    var `sessions`: kotlin.UInt
+    , 
+    var `bundle`: kotlin.Boolean
+    , 
+    var `bound`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerOlmState: FfiConverterRustBuffer<PeerOlmState> {
+    override fun read(buf: ByteBuffer): PeerOlmState {
+        return PeerOlmState(
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PeerOlmState) = (
+            FfiConverterUInt.allocationSize(value.`sessions`) +
+            FfiConverterBoolean.allocationSize(value.`bundle`) +
+            FfiConverterBoolean.allocationSize(value.`bound`)
+    )
+
+    override fun write(value: PeerOlmState, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`sessions`, buf)
+            FfiConverterBoolean.write(value.`bundle`, buf)
+            FfiConverterBoolean.write(value.`bound`, buf)
+    }
+}
+
+
+
+/**
  * One answer of the server: any status is an answer.
  */
 data class ServerAnswer (
@@ -4616,6 +5339,134 @@ public object FfiConverterTypePeerChannelIn : FfiConverterRustBuffer<PeerChannel
 }
 
 
+
+
+
+
+
+/**
+ * Why an Olm message did not seal or open.
+ */
+sealed class PeerOlmFault: kotlin.Exception() {
+    
+    /**
+     * No session and no bundle with Olm keys for the peer.
+     */
+    class NoSession(
+        ) : PeerOlmFault() {
+        override val message
+            get() = ""
+    }
+    
+    /**
+     * A first message with an identity key not bound to the peer.
+     */
+    class Untrusted(
+        ) : PeerOlmFault() {
+        override val message
+            get() = ""
+    }
+    
+    /**
+     * A first message on a fallback key rotated away: the peer needs a fresh bundle.
+     */
+    class Stale(
+        
+        val `detail`: kotlin.String
+        ) : PeerOlmFault() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    /**
+     * A broken message, the store, a pickle.
+     */
+    class Other(
+        
+        val `detail`: kotlin.String
+        ) : PeerOlmFault() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+
+    
+
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<PeerOlmFault> {
+        override fun lift(error_buf: RustBuffer.ByValue): PeerOlmFault = FfiConverterTypePeerOlmFault.lift(error_buf)
+    }
+
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerOlmFault : FfiConverterRustBuffer<PeerOlmFault> {
+    override fun read(buf: ByteBuffer): PeerOlmFault {
+        
+
+        return when(buf.getInt()) {
+            1 -> PeerOlmFault.NoSession()
+            2 -> PeerOlmFault.Untrusted()
+            3 -> PeerOlmFault.Stale(
+                FfiConverterString.read(buf),
+                )
+            4 -> PeerOlmFault.Other(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: PeerOlmFault): ULong {
+        return when(value) {
+            is PeerOlmFault.NoSession -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is PeerOlmFault.Untrusted -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is PeerOlmFault.Stale -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is PeerOlmFault.Other -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+        }
+    }
+
+    override fun write(value: PeerOlmFault, buf: ByteBuffer) {
+        when(value) {
+            is PeerOlmFault.NoSession -> {
+                buf.putInt(1)
+                Unit
+            }
+            is PeerOlmFault.Untrusted -> {
+                buf.putInt(2)
+                Unit
+            }
+            is PeerOlmFault.Stale -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is PeerOlmFault.Other -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
 
 
 

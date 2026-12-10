@@ -457,6 +457,22 @@ fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
+    typealias FfiType = UInt32
+    typealias SwiftType = UInt32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
     typealias FfiType = UInt64
     typealias SwiftType = UInt64
@@ -1505,6 +1521,312 @@ public func FfiConverterTypePeerKey_lower(_ value: PeerKey) -> UInt64 {
 
 
 /**
+ * The profile's Olm sessions (`transport::peer::olm::OlmBook`): one per
+ * profile, its state in the profile's sealed store. Times are ms since the epoch.
+ */
+public protocol PeerOlmProtocol: AnyObject, Sendable {
+    
+    func decrypt(peer: String, message: PeerOlmMessage, now: Double) throws  -> PeerOlmOpened
+    
+    /**
+     * The peer's sessions, bound key and bundle go (a removed contact, a forgotten device).
+     */
+    func dropPeer(peer: String) throws 
+    
+    func encrypt(peer: String, plaintext: Data, now: Double) throws  -> PeerOlmMessage
+    
+    /**
+     * The live pair room's peer may open one session without a known bundle, for a short while.
+     */
+    func grantFirstUse(peer: String, now: Double) 
+    
+    /**
+     * A peer's bundle from its introduction, checked against its identity key
+     * and kept; whether it held.
+     */
+    func learnBundle(peer: String, publicKeyJwk: String, bundle: String) throws  -> Bool
+    
+    /**
+     * The peer opened a session on us (a pre-key frame of it opened).
+     */
+    func notePeerOpened(peer: String, now: Double) 
+    
+    /**
+     * The own signed live bundle (JSON text) for [device_id]; none when the
+     * device key would not sign.
+     */
+    func ownBundle(deviceId: String, now: Double, signer: RequestSigner) throws  -> String?
+    
+    func peerState(peer: String, now: Double) throws  -> PeerOlmState
+    
+    /**
+     * For a frame no session of ours opens: start fresh (true) or keep (false, the peer's own new session is young).
+     */
+    func repairFresh(peer: String, now: Double)  -> Bool
+    
+    /**
+     * A fresh outbound session from the learned bundle, put first (the repair).
+     */
+    func startFresh(peer: String, now: Double) throws  -> Bool
+    
+    /**
+     * Whether Olm can be talked with the peer (a learned bundle or a session).
+     */
+    func usable(peer: String, now: Double) throws  -> Bool
+    
+}
+/**
+ * The profile's Olm sessions (`transport::peer::olm::OlmBook`): one per
+ * profile, its state in the profile's sealed store. Times are ms since the epoch.
+ */
+open class PeerOlm: PeerOlmProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aregoland_core_fn_clone_peerolm(self.handle, $0) }
+    }
+public convenience init(core: AppCore) {
+    let handle =
+        try! rustCall() {
+    uniffi_aregoland_core_fn_constructor_peerolm_new(
+        FfiConverterTypeAppCore_lower(core),$0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aregoland_core_fn_free_peerolm(handle, $0) }
+    }
+
+    
+
+    
+open func decrypt(peer: String, message: PeerOlmMessage, now: Double)throws  -> PeerOlmOpened  {
+    return try  FfiConverterTypePeerOlmOpened_lift(try rustCallWithError(FfiConverterTypePeerOlmFault_lift) {
+    uniffi_aregoland_core_fn_method_peerolm_decrypt(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),
+        FfiConverterTypePeerOlmMessage_lower(message),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+    /**
+     * The peer's sessions, bound key and bundle go (a removed contact, a forgotten device).
+     */
+open func dropPeer(peer: String)throws   {try rustCallWithError(FfiConverterTypePeerOlmFault_lift) {
+    uniffi_aregoland_core_fn_method_peerolm_drop_peer(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),$0
+    )
+}
+}
+    
+open func encrypt(peer: String, plaintext: Data, now: Double)throws  -> PeerOlmMessage  {
+    return try  FfiConverterTypePeerOlmMessage_lift(try rustCallWithError(FfiConverterTypePeerOlmFault_lift) {
+    uniffi_aregoland_core_fn_method_peerolm_encrypt(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),
+        FfiConverterData.lower(plaintext),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+    /**
+     * The live pair room's peer may open one session without a known bundle, for a short while.
+     */
+open func grantFirstUse(peer: String, now: Double)  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerolm_grant_first_use(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),
+        FfiConverterDouble.lower(now),$0
+    )
+}
+}
+    
+    /**
+     * A peer's bundle from its introduction, checked against its identity key
+     * and kept; whether it held.
+     */
+open func learnBundle(peer: String, publicKeyJwk: String, bundle: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePeerOlmFault_lift) {
+    uniffi_aregoland_core_fn_method_peerolm_learn_bundle(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),
+        FfiConverterString.lower(publicKeyJwk),
+        FfiConverterString.lower(bundle),$0
+    )
+})
+}
+    
+    /**
+     * The peer opened a session on us (a pre-key frame of it opened).
+     */
+open func notePeerOpened(peer: String, now: Double)  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerolm_note_peer_opened(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),
+        FfiConverterDouble.lower(now),$0
+    )
+}
+}
+    
+    /**
+     * The own signed live bundle (JSON text) for [device_id]; none when the
+     * device key would not sign.
+     */
+open func ownBundle(deviceId: String, now: Double, signer: RequestSigner)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypePeerOlmFault_lift) {
+    uniffi_aregoland_core_fn_method_peerolm_own_bundle(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(deviceId),
+        FfiConverterDouble.lower(now),
+        FfiConverterCallbackInterfaceRequestSigner_lower(signer),$0
+    )
+})
+}
+    
+open func peerState(peer: String, now: Double)throws  -> PeerOlmState  {
+    return try  FfiConverterTypePeerOlmState_lift(try rustCallWithError(FfiConverterTypePeerOlmFault_lift) {
+    uniffi_aregoland_core_fn_method_peerolm_peer_state(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+    /**
+     * For a frame no session of ours opens: start fresh (true) or keep (false, the peer's own new session is young).
+     */
+open func repairFresh(peer: String, now: Double) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerolm_repair_fresh(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+    /**
+     * A fresh outbound session from the learned bundle, put first (the repair).
+     */
+open func startFresh(peer: String, now: Double)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePeerOlmFault_lift) {
+    uniffi_aregoland_core_fn_method_peerolm_start_fresh(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+    /**
+     * Whether Olm can be talked with the peer (a learned bundle or a session).
+     */
+open func usable(peer: String, now: Double)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePeerOlmFault_lift) {
+    uniffi_aregoland_core_fn_method_peerolm_usable(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerOlm: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PeerOlm
+
+    public static func lift(_ handle: UInt64) throws -> PeerOlm {
+        return PeerOlm(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PeerOlm) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerOlm {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PeerOlm, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerOlm_lift(_ handle: UInt64) throws -> PeerOlm {
+    return try FfiConverterTypePeerOlm.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerOlm_lower(_ value: PeerOlm) -> UInt64 {
+    return FfiConverterTypePeerOlm.lower(value)
+}
+
+
+
+
+
+
+/**
  * The native apps' one way to the server (card 0.133, 4476d): the core's
  * driver (`transport::net`: rustls with the app's roots and certificate
  * pins, no proxy, no redirects) and the route table (`transport::api`) —
@@ -2145,6 +2467,197 @@ public func FfiConverterTypePeerIntroduced_lower(_ value: PeerIntroduced) -> Rus
 
 
 /**
+ * One sealed Olm message: 0 = pre-key (opens a session), 1 = normal.
+ */
+public struct PeerOlmMessage: Equatable, Hashable {
+    public var messageType: UInt32
+    public var body: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(messageType: UInt32, body: Data) {
+        self.messageType = messageType
+        self.body = body
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerOlmMessage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerOlmMessage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerOlmMessage {
+        return
+            try PeerOlmMessage(
+                messageType: FfiConverterUInt32.read(from: &buf), 
+                body: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerOlmMessage, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.messageType, into: &buf)
+        FfiConverterData.write(value.body, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerOlmMessage_lift(_ buf: RustBuffer) throws -> PeerOlmMessage {
+    return try FfiConverterTypePeerOlmMessage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerOlmMessage_lower(_ value: PeerOlmMessage) -> RustBuffer {
+    return FfiConverterTypePeerOlmMessage.lower(value)
+}
+
+
+/**
+ * One opened Olm message.
+ */
+public struct PeerOlmOpened: Equatable, Hashable {
+    public var plaintext: Data
+    /**
+     * A pre-key message: the peer opened a session on us.
+     */
+    public var preKey: Bool
+    /**
+     * It opened a new session beside standing ones: the peer started over.
+     */
+    public var restarted: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(plaintext: Data, 
+        /**
+         * A pre-key message: the peer opened a session on us.
+         */preKey: Bool, 
+        /**
+         * It opened a new session beside standing ones: the peer started over.
+         */restarted: Bool) {
+        self.plaintext = plaintext
+        self.preKey = preKey
+        self.restarted = restarted
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerOlmOpened: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerOlmOpened: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerOlmOpened {
+        return
+            try PeerOlmOpened(
+                plaintext: FfiConverterData.read(from: &buf), 
+                preKey: FfiConverterBool.read(from: &buf), 
+                restarted: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerOlmOpened, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.plaintext, into: &buf)
+        FfiConverterBool.write(value.preKey, into: &buf)
+        FfiConverterBool.write(value.restarted, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerOlmOpened_lift(_ buf: RustBuffer) throws -> PeerOlmOpened {
+    return try FfiConverterTypePeerOlmOpened.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerOlmOpened_lower(_ value: PeerOlmOpened) -> RustBuffer {
+    return FfiConverterTypePeerOlmOpened.lower(value)
+}
+
+
+/**
+ * What this side holds for a peer (counts and yes/no only, for the diagnostics).
+ */
+public struct PeerOlmState: Equatable, Hashable {
+    public var sessions: UInt32
+    public var bundle: Bool
+    public var bound: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sessions: UInt32, bundle: Bool, bound: Bool) {
+        self.sessions = sessions
+        self.bundle = bundle
+        self.bound = bound
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerOlmState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerOlmState: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerOlmState {
+        return
+            try PeerOlmState(
+                sessions: FfiConverterUInt32.read(from: &buf), 
+                bundle: FfiConverterBool.read(from: &buf), 
+                bound: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerOlmState, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.sessions, into: &buf)
+        FfiConverterBool.write(value.bundle, into: &buf)
+        FfiConverterBool.write(value.bound, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerOlmState_lift(_ buf: RustBuffer) throws -> PeerOlmState {
+    return try FfiConverterTypePeerOlmState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerOlmState_lower(_ value: PeerOlmState) -> RustBuffer {
+    return FfiConverterTypePeerOlmState.lower(value)
+}
+
+
+/**
  * One answer of the server: any status is an answer.
  */
 public struct ServerAnswer: Equatable, Hashable {
@@ -2684,6 +3197,117 @@ public func FfiConverterTypePeerChannelIn_lower(_ value: PeerChannelIn) -> RustB
     return FfiConverterTypePeerChannelIn.lower(value)
 }
 
+
+
+/**
+ * Why an Olm message did not seal or open.
+ */
+public enum PeerOlmFault: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    /**
+     * No session and no bundle with Olm keys for the peer.
+     */
+    case NoSession
+    /**
+     * A first message with an identity key not bound to the peer.
+     */
+    case Untrusted
+    /**
+     * A first message on a fallback key rotated away: the peer needs a fresh bundle.
+     */
+    case Stale(detail: String
+    )
+    /**
+     * A broken message, the store, a pickle.
+     */
+    case Other(detail: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension PeerOlmFault: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerOlmFault: FfiConverterRustBuffer {
+    typealias SwiftType = PeerOlmFault
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerOlmFault {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .NoSession
+        case 2: return .Untrusted
+        case 3: return .Stale(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 4: return .Other(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PeerOlmFault, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .NoSession:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .Untrusted:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .Stale(detail):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .Other(detail):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(detail, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerOlmFault_lift(_ buf: RustBuffer) throws -> PeerOlmFault {
+    return try FfiConverterTypePeerOlmFault.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerOlmFault_lower(_ value: PeerOlmFault) -> RustBuffer {
+    return FfiConverterTypePeerOlmFault.lower(value)
+}
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
@@ -3700,6 +4324,39 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_peerkey_public_jwk() != 15738) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_peerolm_decrypt() != 28714) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerolm_drop_peer() != 11038) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerolm_encrypt() != 2287) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerolm_grant_first_use() != 22270) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerolm_learn_bundle() != 57994) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerolm_note_peer_opened() != 30568) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerolm_own_bundle() != 723) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerolm_peer_state() != 51829) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerolm_repair_fresh() != 47864) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerolm_start_fresh() != 35996) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerolm_usable() != 17816) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_serversession_call() != 46955) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3737,6 +4394,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_peerkey_fresh() != 50611) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_constructor_peerolm_new() != 52534) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_serversession_start() != 60887) {

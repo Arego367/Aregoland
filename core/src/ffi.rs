@@ -107,6 +107,12 @@ impl AppCore {
         self.model.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    /// The profile's store, for a native piece that keeps its own state in
+    /// it (the Olm book, `ffi_peer::PeerOlm`, 6147i).
+    pub(crate) fn store(&self) -> Arc<dyn crate::store::Store> {
+        self.model().cx.store.clone()
+    }
+
     /// Tells every listener what the last call changed, once per card and
     /// in the order the cards changed.
     fn tell(&self) {

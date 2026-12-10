@@ -923,6 +923,32 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1370,6 +1396,160 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_aregoland_core_fn_method_peerkey_public_jwk(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_clone_peerolm(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_free_peerolm(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_constructor_peerolm_new(ulong @core,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_peerolm_decrypt(ulong @ptr,RustBuffer @peer,RustBuffer @message,double @now,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_peerolm_drop_peer(ulong @ptr,RustBuffer @peer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_peerolm_encrypt(ulong @ptr,RustBuffer @peer,RustBuffer @plaintext,double @now,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_peerolm_grant_first_use(ulong @ptr,RustBuffer @peer,double @now,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_peerolm_learn_bundle(ulong @ptr,RustBuffer @peer,RustBuffer @publicKeyJwk,RustBuffer @bundle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_peerolm_note_peer_opened(ulong @ptr,RustBuffer @peer,double @now,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_peerolm_own_bundle(ulong @ptr,RustBuffer @deviceId,double @now,ulong @signer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_peerolm_peer_state(ulong @ptr,RustBuffer @peer,double @now,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_peerolm_repair_fresh(ulong @ptr,RustBuffer @peer,double @now,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_peerolm_start_fresh(ulong @ptr,RustBuffer @peer,double @now,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_peerolm_usable(ulong @ptr,RustBuffer @peer,double @now,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2480,6 +2660,127 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_peerolm_decrypt(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerolm_drop_peer(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerolm_encrypt(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerolm_grant_first_use(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerolm_learn_bundle(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerolm_note_peer_opened(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerolm_own_bundle(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerolm_peer_state(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerolm_repair_fresh(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerolm_start_fresh(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerolm_usable(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_serversession_call(
     );
 
@@ -2613,6 +2914,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_aregoland_core_checksum_constructor_peerkey_fresh(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_constructor_peerolm_new(
     );
 
     #if NET8_0_OR_GREATER
@@ -2849,6 +3161,72 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerolm_decrypt();
+            if (checksum != 28714) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerolm_decrypt` checksum `28714`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerolm_drop_peer();
+            if (checksum != 11038) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerolm_drop_peer` checksum `11038`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerolm_encrypt();
+            if (checksum != 2287) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerolm_encrypt` checksum `2287`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerolm_grant_first_use();
+            if (checksum != 22270) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerolm_grant_first_use` checksum `22270`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerolm_learn_bundle();
+            if (checksum != 57994) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerolm_learn_bundle` checksum `57994`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerolm_note_peer_opened();
+            if (checksum != 30568) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerolm_note_peer_opened` checksum `30568`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerolm_own_bundle();
+            if (checksum != 723) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerolm_own_bundle` checksum `723`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerolm_peer_state();
+            if (checksum != 51829) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerolm_peer_state` checksum `51829`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerolm_repair_fresh();
+            if (checksum != 47864) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerolm_repair_fresh` checksum `47864`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerolm_start_fresh();
+            if (checksum != 35996) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerolm_start_fresh` checksum `35996`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerolm_usable();
+            if (checksum != 17816) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerolm_usable` checksum `17816`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_call();
             if (checksum != 46955) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_call` checksum `46955`, library returned `{checksum}`");
@@ -2927,6 +3305,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_peerolm_new();
+            if (checksum != 52534) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_peerolm_new` checksum `52534`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_serversession_start();
             if (checksum != 60887) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_serversession_start` checksum `60887`, library returned `{checksum}`");
@@ -3001,6 +3385,32 @@ class FfiConverterUInt16: FfiConverter<ushort, ushort> {
 
     public override void Write(ushort value, BigEndianStream stream) {
         stream.WriteUShort(value);
+    }
+}
+
+
+
+class FfiConverterUInt32: FfiConverter<uint, uint> {
+    public static FfiConverterUInt32 INSTANCE = new FfiConverterUInt32();
+
+    public override uint Lift(uint value) {
+        return value;
+    }
+
+    public override uint Read(BigEndianStream stream) {
+        return stream.ReadUInt();
+    }
+
+    public override uint Lower(uint value) {
+        return value;
+    }
+
+    public override int AllocationSize(uint value) {
+        return 4;
+    }
+
+    public override void Write(uint value, BigEndianStream stream) {
+        stream.WriteUInt(value);
     }
 }
 
@@ -4124,6 +4534,310 @@ class FfiConverterTypePeerKey: FfiConverter<PeerKey, ulong> {
 
 
 /// <summary>
+/// The profile's Olm sessions (`transport::peer::olm::OlmBook`): one per
+/// profile, its state in the profile's sealed store. Times are ms since the epoch.
+/// </summary>
+internal interface IPeerOlm {
+    /// <exception cref="PeerOlmFault"></exception>
+    PeerOlmOpened Decrypt(string @peer, PeerOlmMessage @message, double @now);
+    /// <summary>
+    /// The peer's sessions, bound key and bundle go (a removed contact, a forgotten device).
+    /// </summary>
+    /// <exception cref="PeerOlmFault"></exception>
+    void DropPeer(string @peer);
+    /// <exception cref="PeerOlmFault"></exception>
+    PeerOlmMessage Encrypt(string @peer, byte[] @plaintext, double @now);
+    /// <summary>
+    /// The live pair room's peer may open one session without a known bundle, for a short while.
+    /// </summary>
+    void GrantFirstUse(string @peer, double @now);
+    /// <summary>
+    /// A peer's bundle from its introduction, checked against its identity key
+    /// and kept; whether it held.
+    /// </summary>
+    /// <exception cref="PeerOlmFault"></exception>
+    bool LearnBundle(string @peer, string @publicKeyJwk, string @bundle);
+    /// <summary>
+    /// The peer opened a session on us (a pre-key frame of it opened).
+    /// </summary>
+    void NotePeerOpened(string @peer, double @now);
+    /// <summary>
+    /// The own signed live bundle (JSON text) for [device_id]; none when the
+    /// device key would not sign.
+    /// </summary>
+    /// <exception cref="PeerOlmFault"></exception>
+    string? OwnBundle(string @deviceId, double @now, RequestSigner @signer);
+    /// <exception cref="PeerOlmFault"></exception>
+    PeerOlmState PeerState(string @peer, double @now);
+    /// <summary>
+    /// For a frame no session of ours opens: start fresh (true) or keep (false, the peer's own new session is young).
+    /// </summary>
+    bool RepairFresh(string @peer, double @now);
+    /// <summary>
+    /// A fresh outbound session from the learned bundle, put first (the repair).
+    /// </summary>
+    /// <exception cref="PeerOlmFault"></exception>
+    bool StartFresh(string @peer, double @now);
+    /// <summary>
+    /// Whether Olm can be talked with the peer (a learned bundle or a session).
+    /// </summary>
+    /// <exception cref="PeerOlmFault"></exception>
+    bool Usable(string @peer, double @now);
+}
+/// <summary>
+/// The profile's Olm sessions (`transport::peer::olm::OlmBook`): one per
+/// profile, its state in the profile's sealed store. Times are ms since the epoch.
+/// </summary>
+internal class PeerOlm : IPeerOlm, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public PeerOlm(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~PeerOlm() {
+        Destroy();
+    }
+    public PeerOlm(AppCore @core) :
+        this(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_constructor_peerolm_new(FfiConverterTypeAppCore.INSTANCE.Lower(@core), ref _status)
+)) {}
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_aregoland_core_fn_free_peerolm(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_aregoland_core_fn_clone_peerolm(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <exception cref="PeerOlmFault"></exception>
+    public PeerOlmOpened Decrypt(string @peer, PeerOlmMessage @message, double @now) {
+        return CallWithPointer(thisPtr => FfiConverterTypePeerOlmOpened.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypePeerOlmFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerolm_decrypt(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), FfiConverterTypePeerOlmMessage.INSTANCE.Lower(@message), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The peer's sessions, bound key and bundle go (a removed contact, a forgotten device).
+    /// </summary>
+    /// <exception cref="PeerOlmFault"></exception>
+    public void DropPeer(string @peer) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypePeerOlmFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerolm_drop_peer(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), ref _status)
+));
+    }
+    
+    
+    
+    /// <exception cref="PeerOlmFault"></exception>
+    public PeerOlmMessage Encrypt(string @peer, byte[] @plaintext, double @now) {
+        return CallWithPointer(thisPtr => FfiConverterTypePeerOlmMessage.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypePeerOlmFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerolm_encrypt(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), FfiConverterByteArray.INSTANCE.Lower(@plaintext), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The live pair room's peer may open one session without a known bundle, for a short while.
+    /// </summary>
+    public void GrantFirstUse(string @peer, double @now) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerolm_grant_first_use(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// A peer's bundle from its introduction, checked against its identity key
+    /// and kept; whether it held.
+    /// </summary>
+    /// <exception cref="PeerOlmFault"></exception>
+    public bool LearnBundle(string @peer, string @publicKeyJwk, string @bundle) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypePeerOlmFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerolm_learn_bundle(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), FfiConverterString.INSTANCE.Lower(@publicKeyJwk), FfiConverterString.INSTANCE.Lower(@bundle), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The peer opened a session on us (a pre-key frame of it opened).
+    /// </summary>
+    public void NotePeerOpened(string @peer, double @now) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerolm_note_peer_opened(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// The own signed live bundle (JSON text) for [device_id]; none when the
+    /// device key would not sign.
+    /// </summary>
+    /// <exception cref="PeerOlmFault"></exception>
+    public string? OwnBundle(string @deviceId, double @now, RequestSigner @signer) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypePeerOlmFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerolm_own_bundle(thisPtr, FfiConverterString.INSTANCE.Lower(@deviceId), FfiConverterDouble.INSTANCE.Lower(@now), FfiConverterTypeRequestSigner.INSTANCE.Lower(@signer), ref _status)
+)));
+    }
+    
+    
+    /// <exception cref="PeerOlmFault"></exception>
+    public PeerOlmState PeerState(string @peer, double @now) {
+        return CallWithPointer(thisPtr => FfiConverterTypePeerOlmState.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypePeerOlmFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerolm_peer_state(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// For a frame no session of ours opens: start fresh (true) or keep (false, the peer's own new session is young).
+    /// </summary>
+    public bool RepairFresh(string @peer, double @now) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerolm_repair_fresh(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A fresh outbound session from the learned bundle, put first (the repair).
+    /// </summary>
+    /// <exception cref="PeerOlmFault"></exception>
+    public bool StartFresh(string @peer, double @now) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypePeerOlmFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerolm_start_fresh(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Whether Olm can be talked with the peer (a learned bundle or a session).
+    /// </summary>
+    /// <exception cref="PeerOlmFault"></exception>
+    public bool Usable(string @peer, double @now) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypePeerOlmFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerolm_usable(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+)));
+    }
+    
+    
+
+    
+}
+class FfiConverterTypePeerOlm: FfiConverter<PeerOlm, ulong> {
+    public static FfiConverterTypePeerOlm INSTANCE = new FfiConverterTypePeerOlm();
+
+
+    public override ulong Lower(PeerOlm value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override PeerOlm Lift(ulong value) {
+        return new PeerOlm(value);
+    }
+
+    public override PeerOlm Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(PeerOlm value) {
+        return 8;
+    }
+
+    public override void Write(PeerOlm value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
 /// The native apps' one way to the server (card 0.133, 4476d): the core's
 /// driver (`transport::net`: rustls with the app's roots and certificate
 /// pins, no proxy, no redirects) and the route table (`transport::api`) —
@@ -4733,6 +5447,125 @@ class FfiConverterTypePeerIntroduced: FfiConverterRustBuffer<PeerIntroduced> {
 
 
 /// <summary>
+/// One sealed Olm message: 0 = pre-key (opens a session), 1 = normal.
+/// </summary>
+internal record PeerOlmMessage (
+    uint MessageType, 
+    byte[] Body
+) {
+}
+
+class FfiConverterTypePeerOlmMessage: FfiConverterRustBuffer<PeerOlmMessage> {
+    public static FfiConverterTypePeerOlmMessage INSTANCE = new FfiConverterTypePeerOlmMessage();
+
+    public override PeerOlmMessage Read(BigEndianStream stream) {
+        return new PeerOlmMessage(
+            MessageType: FfiConverterUInt32.INSTANCE.Read(stream),
+            Body: FfiConverterByteArray.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(PeerOlmMessage value) {
+        return 0
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.MessageType)
+            + FfiConverterByteArray.INSTANCE.AllocationSize(value.Body);
+    }
+
+    public override void Write(PeerOlmMessage value, BigEndianStream stream) {
+            FfiConverterUInt32.INSTANCE.Write(value.MessageType, stream);
+            FfiConverterByteArray.INSTANCE.Write(value.Body, stream);
+    }
+}
+
+
+
+/// <summary>
+/// One opened Olm message.
+/// </summary>
+/// <param name="PreKey">
+/// A pre-key message: the peer opened a session on us.
+/// </param>
+/// <param name="Restarted">
+/// It opened a new session beside standing ones: the peer started over.
+/// </param>
+internal record PeerOlmOpened (
+    byte[] Plaintext, 
+    /// <summary>
+    /// A pre-key message: the peer opened a session on us.
+    /// </summary>
+    bool PreKey, 
+    /// <summary>
+    /// It opened a new session beside standing ones: the peer started over.
+    /// </summary>
+    bool Restarted
+) {
+}
+
+class FfiConverterTypePeerOlmOpened: FfiConverterRustBuffer<PeerOlmOpened> {
+    public static FfiConverterTypePeerOlmOpened INSTANCE = new FfiConverterTypePeerOlmOpened();
+
+    public override PeerOlmOpened Read(BigEndianStream stream) {
+        return new PeerOlmOpened(
+            Plaintext: FfiConverterByteArray.INSTANCE.Read(stream),
+            PreKey: FfiConverterBoolean.INSTANCE.Read(stream),
+            Restarted: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(PeerOlmOpened value) {
+        return 0
+            + FfiConverterByteArray.INSTANCE.AllocationSize(value.Plaintext)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.PreKey)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Restarted);
+    }
+
+    public override void Write(PeerOlmOpened value, BigEndianStream stream) {
+            FfiConverterByteArray.INSTANCE.Write(value.Plaintext, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.PreKey, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Restarted, stream);
+    }
+}
+
+
+
+/// <summary>
+/// What this side holds for a peer (counts and yes/no only, for the diagnostics).
+/// </summary>
+internal record PeerOlmState (
+    uint Sessions, 
+    bool Bundle, 
+    bool Bound
+) {
+}
+
+class FfiConverterTypePeerOlmState: FfiConverterRustBuffer<PeerOlmState> {
+    public static FfiConverterTypePeerOlmState INSTANCE = new FfiConverterTypePeerOlmState();
+
+    public override PeerOlmState Read(BigEndianStream stream) {
+        return new PeerOlmState(
+            Sessions: FfiConverterUInt32.INSTANCE.Read(stream),
+            Bundle: FfiConverterBoolean.INSTANCE.Read(stream),
+            Bound: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(PeerOlmState value) {
+        return 0
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Sessions)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Bundle)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Bound);
+    }
+
+    public override void Write(PeerOlmState value, BigEndianStream stream) {
+            FfiConverterUInt32.INSTANCE.Write(value.Sessions, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Bundle, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Bound, stream);
+    }
+}
+
+
+
+/// <summary>
 /// One answer of the server: any status is an answer.
 /// </summary>
 /// <param name="Body">
@@ -5290,6 +6123,137 @@ class FfiConverterTypePeerChannelIn : FfiConverterRustBuffer<PeerChannelIn>{
 }
 
 
+
+
+
+
+
+/// <summary>
+/// Why an Olm message did not seal or open.
+/// </summary>
+internal class PeerOlmFault: UniffiException {
+    PeerOlmFault() : base() {}
+    PeerOlmFault(String @Message) : base(@Message) {}
+
+    // Each variant is a nested class
+    
+    /// <summary>
+    /// No session and no bundle with Olm keys for the peer.
+    /// </summary>
+    public class NoSession : PeerOlmFault {
+        public NoSession() : base() {}
+    }
+    
+    
+    /// <summary>
+    /// A first message with an identity key not bound to the peer.
+    /// </summary>
+    public class Untrusted : PeerOlmFault {
+        public Untrusted() : base() {}
+    }
+    
+    
+    /// <summary>
+    /// A first message on a fallback key rotated away: the peer needs a fresh bundle.
+    /// </summary>
+    
+    public class Stale : PeerOlmFault {
+        // Members
+        public string @detail;
+
+        // Constructor
+        public Stale(
+                string @detail) : base(
+                "@detail" + "=" + @detail) {
+
+            this.@detail = @detail;
+        }
+    }
+    
+    /// <summary>
+    /// A broken message, the store, a pickle.
+    /// </summary>
+    
+    public class Other : PeerOlmFault {
+        // Members
+        public string @detail;
+
+        // Constructor
+        public Other(
+                string @detail) : base(
+                "@detail" + "=" + @detail) {
+
+            this.@detail = @detail;
+        }
+    }
+    
+
+    
+}
+
+class FfiConverterTypePeerOlmFault : FfiConverterRustBuffer<PeerOlmFault>, CallStatusErrorHandler<PeerOlmFault> {
+    public static FfiConverterTypePeerOlmFault INSTANCE = new FfiConverterTypePeerOlmFault();
+
+    public override PeerOlmFault Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new PeerOlmFault.NoSession();
+            case 2:
+                return new PeerOlmFault.Untrusted();
+            case 3:
+                return new PeerOlmFault.Stale(
+                    FfiConverterString.INSTANCE.Read(stream));
+            case 4:
+                return new PeerOlmFault.Other(
+                    FfiConverterString.INSTANCE.Read(stream));
+            default:
+                throw new InternalException(String.Format("invalid error value '{0}' in FfiConverterTypePeerOlmFault.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(PeerOlmFault value) {
+        switch (value) {
+
+            case PeerOlmFault.NoSession variant_value:
+                return 4;
+
+            case PeerOlmFault.Untrusted variant_value:
+                return 4;
+
+            case PeerOlmFault.Stale variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.@detail);
+
+            case PeerOlmFault.Other variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.@detail);
+            default:
+                throw new InternalException(String.Format("invalid error value '{0}' in FfiConverterTypePeerOlmFault.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(PeerOlmFault value, BigEndianStream stream) {
+        switch (value) {
+            case PeerOlmFault.NoSession variant_value:
+                stream.WriteInt(1);
+                break;
+            case PeerOlmFault.Untrusted variant_value:
+                stream.WriteInt(2);
+                break;
+            case PeerOlmFault.Stale variant_value:
+                stream.WriteInt(3);
+                FfiConverterString.INSTANCE.Write(variant_value.@detail, stream);
+                break;
+            case PeerOlmFault.Other variant_value:
+                stream.WriteInt(4);
+                FfiConverterString.INSTANCE.Write(variant_value.@detail, stream);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid error value '{0}' in FfiConverterTypePeerOlmFault.Write()", value));
+        }
+    }
+}
 
 
 

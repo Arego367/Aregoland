@@ -2996,6 +2996,38 @@
       "declaredIn": "src/app/lib/notif-settings.ts"
     },
     {
+      "name": "aregoland_olm_account",
+      "family": false,
+      "reach": {
+        "stays": "secret"
+      },
+      "declaredIn": "src/app/lib/olm/store.ts"
+    },
+    {
+      "name": "aregoland_olm_bundle",
+      "family": false,
+      "reach": {
+        "stays": "cache"
+      },
+      "declaredIn": "src/app/lib/olm/store.ts"
+    },
+    {
+      "name": "aregoland_olm_sessions_",
+      "family": true,
+      "reach": {
+        "stays": "secret"
+      },
+      "declaredIn": "src/app/lib/olm/store.ts"
+    },
+    {
+      "name": "aregoland_olm_trusted_",
+      "family": true,
+      "reach": {
+        "stays": "secret"
+      },
+      "declaredIn": "src/app/lib/olm/store.ts"
+    },
+    {
       "name": "aregoland_onboarding_done",
       "family": false,
       "reach": {
@@ -3149,6 +3181,14 @@
         "pot": "password_entry"
       },
       "declaredIn": "src/app/lib/passwords/entries.ts"
+    },
+    {
+      "name": "aregoland_peer_bundle_",
+      "family": true,
+      "reach": {
+        "stays": "cache"
+      },
+      "declaredIn": "src/app/lib/olm/store.ts"
     },
     {
       "name": "aregoland_peer_device_names",
