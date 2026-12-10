@@ -417,12 +417,22 @@ void uniffi_aregoland_core_fn_free_peerintro(uint64_t handle, RustCallStatus *_N
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_PEERINTRO_NEW
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_PEERINTRO_NEW
-uint64_t uniffi_aregoland_core_fn_constructor_peerintro_new(RustBuffer room, RustBuffer me, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_aregoland_core_fn_constructor_peerintro_new(RustBuffer room, RustBuffer me, RustBuffer olm, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_CHANNEL_IN
-#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_CHANNEL_IN
-RustBuffer uniffi_aregoland_core_fn_method_peerintro_channel_in(uint64_t ptr, RustBuffer text, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_ASKS_NAME
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_ASKS_NAME
+int8_t uniffi_aregoland_core_fn_method_peerintro_asks_name(uint64_t ptr, int8_t via_ecdh, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_CHANNEL_BINARY
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_CHANNEL_BINARY
+RustBuffer uniffi_aregoland_core_fn_method_peerintro_channel_binary(uint64_t ptr, RustBuffer bytes, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_CHANNEL_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_CHANNEL_TEXT
+RustBuffer uniffi_aregoland_core_fn_method_peerintro_channel_text(uint64_t ptr, RustBuffer text, double now, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_HAS_KEY
@@ -432,12 +442,17 @@ int8_t uniffi_aregoland_core_fn_method_peerintro_has_key(uint64_t ptr, RustCallS
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_INTRO
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_INTRO
-RustBuffer uniffi_aregoland_core_fn_method_peerintro_intro(uint64_t ptr, RustBuffer identity, int8_t channel_open, int8_t ws_open, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aregoland_core_fn_method_peerintro_intro(uint64_t ptr, RustBuffer ask, double now, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_KEYED
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_KEYED
-RustBuffer uniffi_aregoland_core_fn_method_peerintro_keyed(uint64_t ptr, uint64_t own, RustBuffer peer_ek, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aregoland_core_fn_method_peerintro_keyed(uint64_t ptr, uint64_t own, RustBuffer peer_ek, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_NAME_DUE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_NAME_DUE
+int8_t uniffi_aregoland_core_fn_method_peerintro_name_due(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_NAME_OWED
@@ -445,9 +460,14 @@ RustBuffer uniffi_aregoland_core_fn_method_peerintro_keyed(uint64_t ptr, uint64_
 int8_t uniffi_aregoland_core_fn_method_peerintro_name_owed(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_ON_OLM
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_ON_OLM
+int8_t uniffi_aregoland_core_fn_method_peerintro_on_olm(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_RELAY_IN
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_RELAY_IN
-RustBuffer uniffi_aregoland_core_fn_method_peerintro_relay_in(uint64_t ptr, RustBuffer payload, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_aregoland_core_fn_method_peerintro_relay_in(uint64_t ptr, RustBuffer payload, double now, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_RESET
@@ -1029,9 +1049,21 @@ uint16_t uniffi_aregoland_core_checksum_method_pairline_wake(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_CHANNEL_IN
-#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_CHANNEL_IN
-uint16_t uniffi_aregoland_core_checksum_method_peerintro_channel_in(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_ASKS_NAME
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_ASKS_NAME
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_asks_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_CHANNEL_BINARY
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_CHANNEL_BINARY
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_channel_binary(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_CHANNEL_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_CHANNEL_TEXT
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_channel_text(void
     
 );
 #endif
@@ -1053,9 +1085,21 @@ uint16_t uniffi_aregoland_core_checksum_method_peerintro_keyed(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_NAME_DUE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_NAME_DUE
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_name_due(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_NAME_OWED
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_NAME_OWED
 uint16_t uniffi_aregoland_core_checksum_method_peerintro_name_owed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_ON_OLM
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_ON_OLM
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_on_olm(void
     
 );
 #endif

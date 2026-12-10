@@ -136,7 +136,7 @@ impl PeerKey {
 }
 
 
-// ── the line key and the introduction (6147h) ─────────────────────────────
+// ── the line key, the introduction and the Olm frames (6147h, 6147az) ─────
 
 /// How the own introduction leaves: on the data channel as text, or (relay)
 /// as a frame to the pair room.
@@ -144,6 +144,21 @@ impl PeerKey {
 pub struct PeerIntroOut {
     pub relay: bool,
     pub frame: String,
+}
+
+/// What the own introduction is made of.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerIntroAsk {
+    /// The identity payload `{deviceId, displayName, publicKeyJwk}` (JSON text).
+    pub identity: String,
+    /// The own signed live bundle (`PeerOlm.ownBundle`), when there is one.
+    pub bundle: Option<String>,
+    /// The peer may see the name (asked only when [`PeerIntro::asks_name`]).
+    pub name_visible: bool,
+    /// Over the ECDH layer, as a first contact (when a frame said [`PeerAgain::Ecdh`]).
+    pub via_ecdh: bool,
+    pub channel_open: bool,
+    pub ws_open: bool,
 }
 
 /// A peer's introduction and what it may change (card App part `idframe`
@@ -160,8 +175,8 @@ pub struct PeerIntroduced {
     pub drop_name: bool,
     /// The capabilities (JSON text, `readIdCaps` shape) when they count.
     pub caps: Option<String>,
-    /// The signed live bundle (JSON text) when it may be checked.
-    pub bundle: Option<String>,
+    /// Its live bundle was checked and kept.
+    pub bundle_kept: bool,
     /// The MLS key packages (JSON list text) when they may be stored.
     pub key_packages: Option<String>,
 }
@@ -177,33 +192,71 @@ impl From<intro::Introduced> for PeerIntroduced {
             learn_key: i.learn_key,
             drop_name: i.drop_name,
             caps: i.caps,
-            bundle: i.bundle,
+            bundle_kept: i.bundle_kept,
             key_packages: i.key_packages,
         }
     }
 }
 
-/// A relayed introduction, taken.
-#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
-pub enum PeerRelayIn {
-    /// Kept until the line key stands (then [`PeerIntro::keyed`] reads it).
-    Held,
-    /// Four wait already: this one goes.
-    Dropped,
-    Read { intro: PeerIntroduced },
-    Unread { reason: String },
-}
-
-/// A text frame from the data channel, taken.
-#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
-pub enum PeerChannelIn {
-    Read { intro: PeerIntroduced },
-    /// Another frame of the line's key layer, opened (its app type and text).
+/// What a frame brought.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum PeerGot {
+    Intro { intro: PeerIntroduced },
+    /// Another opened frame: its app type (none = untagged chat) and text.
     Frame { app_type: Option<String>, text: String },
+    /// A relayed introduction kept until the line key stands.
+    Held,
+    /// A relayed introduction past the four held.
+    Dropped,
+    /// The second copy of an Olm frame already opened.
+    Twin,
     Unread { reason: String },
 }
 
-/// One build's line key and introduction (`transport::peer::IntroLine`).
+/// Which introduction goes again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PeerAgain {
+    No,
+    /// The line's own (on Olm when it stands).
+    Line,
+    /// Over the ECDH layer, to a peer stuck outside Olm.
+    Ecdh,
+}
+
+/// A frame taken, with what follows from it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerTaken {
+    pub got: PeerGot,
+    pub again: PeerAgain,
+    /// The line converged on Olm or the peer started over: what is unacknowledged goes again.
+    pub flush: bool,
+    /// A line for the connection trail.
+    pub log: Option<String>,
+}
+
+impl From<intro::Taken> for PeerTaken {
+    fn from(t: intro::Taken) -> PeerTaken {
+        PeerTaken {
+            got: match t.got {
+                intro::Got::Intro(i) => PeerGot::Intro { intro: i.into() },
+                intro::Got::Frame { app_type, text } => PeerGot::Frame { app_type, text },
+                intro::Got::Held => PeerGot::Held,
+                intro::Got::Dropped => PeerGot::Dropped,
+                intro::Got::Twin => PeerGot::Twin,
+                intro::Got::Unread(reason) => PeerGot::Unread { reason },
+            },
+            again: match t.again {
+                intro::Again::No => PeerAgain::No,
+                intro::Again::Line => PeerAgain::Line,
+                intro::Again::Ecdh => PeerAgain::Ecdh,
+            },
+            flush: t.flush,
+            log: t.log,
+        }
+    }
+}
+
+/// One link's line key, introduction and Olm state (`transport::peer::IntroLine`).
 #[derive(uniffi::Object)]
 pub struct PeerIntro {
     line: Mutex<IntroLine>,
@@ -219,21 +272,26 @@ impl PeerIntro {
 #[uniffi::export]
 impl PeerIntro {
     /// The link of the pair room [room], this device being [me] (its peer is
-    /// the room's other id).
+    /// the room's other id); [olm] the profile's Olm sessions.
     #[uniffi::constructor]
-    pub fn new(room: String, me: Option<String>) -> Arc<PeerIntro> {
-        Arc::new(PeerIntro { line: Mutex::new(IntroLine::new(&room, me.as_deref())) })
+    pub fn new(room: String, me: Option<String>, olm: Option<Arc<PeerOlm>>) -> Arc<PeerIntro> {
+        Arc::new(PeerIntro { line: Mutex::new(IntroLine::new(&room, me.as_deref(), olm.map(|o| o.book.clone()))) })
     }
 
     /// The peer's `ek` (JSON text, from [`PeerSignal::Sdp`]) with this
     /// build's [`PeerKey`]: the line key. Returns the held relayed
-    /// introductions, read now.
-    pub fn keyed(&self, own: Arc<PeerKey>, peer_ek: String) -> Result<Vec<PeerIntroduced>, CoreFault> {
-        self.with(|l| l.keyed(own.secret(), &peer_ek)).map(|v| v.into_iter().map(Into::into).collect()).map_err(|e| format(e.to_string()))
+    /// introductions, taken now.
+    pub fn keyed(&self, own: Arc<PeerKey>, peer_ek: String, now: f64) -> Result<Vec<PeerTaken>, CoreFault> {
+        self.with(|l| l.keyed(own.secret(), &peer_ek, now)).map(|v| v.into_iter().map(Into::into).collect()).map_err(|e| format(e.to_string()))
     }
 
     pub fn has_key(&self) -> bool {
         self.with(|l| l.has_key())
+    }
+
+    /// The line is on Olm.
+    pub fn on_olm(&self) -> bool {
+        self.with(|l| l.on_olm())
     }
 
     /// 3207: the line's own introduction went without the name.
@@ -241,35 +299,47 @@ impl PeerIntro {
         self.with(|l| l.name_owed())
     }
 
-    /// The build is gone: the key and what waited for it go.
+    /// The owed name may go now (`idAgain` „name").
+    pub fn name_due(&self) -> bool {
+        self.with(|l| l.name_due())
+    }
+
+    /// Whether the next introduction carries the name (then say whether the peer may see it).
+    pub fn asks_name(&self, via_ecdh: bool) -> bool {
+        self.with(|l| l.asks_name(via_ecdh))
+    }
+
+    /// The build is gone: the key, the channel's proof and what waited for the key go.
     pub fn reset(&self) {
         self.with(IntroLine::reset)
     }
 
-    /// The own introduction (identity payload `{deviceId, displayName,
-    /// publicKeyJwk}` as JSON text), sealed, with its way; none when it
-    /// cannot go yet.
-    pub fn intro(&self, identity: String, channel_open: bool, ws_open: bool) -> Option<PeerIntroOut> {
-        self.with(|l| l.intro(&identity, channel_open, ws_open)).map(|o| PeerIntroOut { relay: o.relay, frame: o.frame })
+    /// The own introduction, sealed, with its way; none when it cannot go yet.
+    pub fn intro(&self, ask: PeerIntroAsk, now: f64) -> Option<PeerIntroOut> {
+        let ask = intro::IntroAsk {
+            identity: ask.identity,
+            bundle: ask.bundle,
+            name_visible: ask.name_visible,
+            via_ecdh: ask.via_ecdh,
+            channel_open: ask.channel_open,
+            ws_open: ask.ws_open,
+        };
+        self.with(|l| l.intro(&ask, now)).map(|o| PeerIntroOut { relay: o.relay, frame: o.frame })
     }
 
     /// The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
-    pub fn relay_in(&self, payload: String) -> PeerRelayIn {
-        match self.with(|l| l.relay_in(&payload)) {
-            intro::RelayIn::Held => PeerRelayIn::Held,
-            intro::RelayIn::Dropped => PeerRelayIn::Dropped,
-            intro::RelayIn::Read(i) => PeerRelayIn::Read { intro: i.into() },
-            intro::RelayIn::Unread(reason) => PeerRelayIn::Unread { reason },
-        }
+    pub fn relay_in(&self, payload: String, now: f64) -> PeerTaken {
+        self.with(|l| l.relay_in(&payload, now)).into()
     }
 
     /// A text frame the data channel carried.
-    pub fn channel_in(&self, text: String) -> PeerChannelIn {
-        match self.with(|l| l.channel_in(&text)) {
-            intro::ChannelIn::Read(i) => PeerChannelIn::Read { intro: i.into() },
-            intro::ChannelIn::Frame { app_type, text } => PeerChannelIn::Frame { app_type, text },
-            intro::ChannelIn::Unread(reason) => PeerChannelIn::Unread { reason },
-        }
+    pub fn channel_text(&self, text: String, now: f64) -> PeerTaken {
+        self.with(|l| l.channel_text(&text, now)).into()
+    }
+
+    /// A binary frame the data channel carried.
+    pub fn channel_binary(&self, bytes: Vec<u8>, now: f64) -> PeerTaken {
+        self.with(|l| l.channel_binary(&bytes, now)).into()
     }
 }
 
@@ -339,7 +409,7 @@ pub struct PeerOlmState {
 /// profile, its state in the profile's sealed store. Times are ms since the epoch.
 #[derive(uniffi::Object)]
 pub struct PeerOlm {
-    book: Mutex<OlmBook>,
+    book: Arc<Mutex<OlmBook>>,
 }
 
 impl PeerOlm {
@@ -353,7 +423,7 @@ impl PeerOlm {
 impl PeerOlm {
     #[uniffi::constructor]
     pub fn new(core: Arc<AppCore>) -> Arc<PeerOlm> {
-        Arc::new(PeerOlm { book: Mutex::new(OlmBook::new(core.store())) })
+        Arc::new(PeerOlm { book: Arc::new(Mutex::new(OlmBook::new(core.store()))) })
     }
 
     /// The own signed live bundle (JSON text) for [device_id]; none when the

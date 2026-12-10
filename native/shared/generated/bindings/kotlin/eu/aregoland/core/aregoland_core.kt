@@ -724,7 +724,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_pairline_wake(
     ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_channel_in(
+    external fun uniffi_aregoland_core_checksum_method_peerintro_asks_name(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_channel_binary(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_channel_text(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_has_key(
     ): Short
@@ -732,7 +736,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_keyed(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_name_due(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_name_owed(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_on_olm(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_relay_in(
     ): Short
@@ -872,19 +880,27 @@ external fun uniffi_aregoland_core_fn_clone_peerintro(`handle`: Long,uniffi_out_
 ): Long
 external fun uniffi_aregoland_core_fn_free_peerintro(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
-external fun uniffi_aregoland_core_fn_constructor_peerintro_new(`room`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+external fun uniffi_aregoland_core_fn_constructor_peerintro_new(`room`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
-external fun uniffi_aregoland_core_fn_method_peerintro_channel_in(`ptr`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+external fun uniffi_aregoland_core_fn_method_peerintro_asks_name(`ptr`: Long,`viaEcdh`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_peerintro_channel_binary(`ptr`: Long,`bytes`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_peerintro_channel_text(`ptr`: Long,`text`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_peerintro_has_key(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
-external fun uniffi_aregoland_core_fn_method_peerintro_intro(`ptr`: Long,`identity`: RustBuffer.ByValue,`channelOpen`: Byte,`wsOpen`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+external fun uniffi_aregoland_core_fn_method_peerintro_intro(`ptr`: Long,`ask`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-external fun uniffi_aregoland_core_fn_method_peerintro_keyed(`ptr`: Long,`own`: Long,`peerEk`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+external fun uniffi_aregoland_core_fn_method_peerintro_keyed(`ptr`: Long,`own`: Long,`peerEk`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_peerintro_name_due(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
 external fun uniffi_aregoland_core_fn_method_peerintro_name_owed(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
-external fun uniffi_aregoland_core_fn_method_peerintro_relay_in(`ptr`: Long,`payload`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+external fun uniffi_aregoland_core_fn_method_peerintro_on_olm(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_peerintro_relay_in(`ptr`: Long,`payload`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_peerintro_reset(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
@@ -1145,25 +1161,37 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_pairline_wake() != 41515.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_peerintro_channel_in() != 9294.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_asks_name() != 15691.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_channel_binary() != 47630.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_channel_text() != 60975.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_peerintro_has_key() != 43707.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_peerintro_intro() != 62918.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_intro() != 47896.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_peerintro_keyed() != 43948.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_keyed() != 27330.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_name_due() != 43134.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_peerintro_name_owed() != 58826.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_peerintro_relay_in() != 10971.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_on_olm() != 15572.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_peerintro_reset() != 12413.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_relay_in() != 34844.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_reset() != 42656.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_peerkey_public_jwk() != 15738.toShort()) {
@@ -1235,7 +1263,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_constructor_pairline_open() != 51074.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_constructor_peerintro_new() != 65462.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_constructor_peerintro_new() != 48549.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_constructor_peerkey_fresh() != 50611.toShort()) {
@@ -2626,30 +2654,43 @@ public object FfiConverterTypePairLine: FfiConverter<PairLine, Long> {
 
 
 /**
- * One build's line key and introduction (`transport::peer::IntroLine`).
+ * One link's line key, introduction and Olm state (`transport::peer::IntroLine`).
  */
 public interface PeerIntroInterface {
     
     /**
+     * Whether the next introduction carries the name (then say whether the peer may see it).
+     */
+    fun `asksName`(`viaEcdh`: kotlin.Boolean): kotlin.Boolean
+    
+    /**
+     * A binary frame the data channel carried.
+     */
+    fun `channelBinary`(`bytes`: kotlin.ByteArray, `now`: kotlin.Double): PeerTaken
+    
+    /**
      * A text frame the data channel carried.
      */
-    fun `channelIn`(`text`: kotlin.String): PeerChannelIn
+    fun `channelText`(`text`: kotlin.String, `now`: kotlin.Double): PeerTaken
     
     fun `hasKey`(): kotlin.Boolean
     
     /**
-     * The own introduction (identity payload `{deviceId, displayName,
-     * publicKeyJwk}` as JSON text), sealed, with its way; none when it
-     * cannot go yet.
+     * The own introduction, sealed, with its way; none when it cannot go yet.
      */
-    fun `intro`(`identity`: kotlin.String, `channelOpen`: kotlin.Boolean, `wsOpen`: kotlin.Boolean): PeerIntroOut?
+    fun `intro`(`ask`: PeerIntroAsk, `now`: kotlin.Double): PeerIntroOut?
     
     /**
      * The peer's `ek` (JSON text, from [`PeerSignal::Sdp`]) with this
      * build's [`PeerKey`]: the line key. Returns the held relayed
-     * introductions, read now.
+     * introductions, taken now.
      */
-    fun `keyed`(`own`: PeerKey, `peerEk`: kotlin.String): List<PeerIntroduced>
+    fun `keyed`(`own`: PeerKey, `peerEk`: kotlin.String, `now`: kotlin.Double): List<PeerTaken>
+    
+    /**
+     * The owed name may go now (`idAgain` „name").
+     */
+    fun `nameDue`(): kotlin.Boolean
     
     /**
      * 3207: the line's own introduction went without the name.
@@ -2657,12 +2698,17 @@ public interface PeerIntroInterface {
     fun `nameOwed`(): kotlin.Boolean
     
     /**
-     * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
+     * The line is on Olm.
      */
-    fun `relayIn`(`payload`: kotlin.String): PeerRelayIn
+    fun `onOlm`(): kotlin.Boolean
     
     /**
-     * The build is gone: the key and what waited for it go.
+     * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
+     */
+    fun `relayIn`(`payload`: kotlin.String, `now`: kotlin.Double): PeerTaken
+    
+    /**
+     * The build is gone: the key, the channel's proof and what waited for the key go.
      */
     fun `reset`()
     
@@ -2670,7 +2716,7 @@ public interface PeerIntroInterface {
 }
 
 /**
- * One build's line key and introduction (`transport::peer::IntroLine`).
+ * One link's line key, introduction and Olm state (`transport::peer::IntroLine`).
  */
 open class PeerIntro: Disposable, AutoCloseable, PeerIntroInterface
 {
@@ -2698,14 +2744,14 @@ open class PeerIntro: Disposable, AutoCloseable, PeerIntroInterface
     }
     /**
      * The link of the pair room [room], this device being [me] (its peer is
-     * the room's other id).
+     * the room's other id); [olm] the profile's Olm sessions.
      */
-    constructor(`room`: kotlin.String, `me`: kotlin.String?) :
+    constructor(`room`: kotlin.String, `me`: kotlin.String?, `olm`: PeerOlm?) :
         this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aregoland_core_fn_constructor_peerintro_new(
     
-        FfiConverterString.lower(`room`),FfiConverterOptionalString.lower(`me`),_status)
+        FfiConverterString.lower(`room`),FfiConverterOptionalString.lower(`me`),FfiConverterOptionalTypePeerOlm.lower(`olm`),_status)
 }
     )
 
@@ -2782,14 +2828,46 @@ open class PeerIntro: Disposable, AutoCloseable, PeerIntroInterface
 
     
     /**
-     * A text frame the data channel carried.
-     */override fun `channelIn`(`text`: kotlin.String): PeerChannelIn {
-            return FfiConverterTypePeerChannelIn.lift(
+     * Whether the next introduction carries the name (then say whether the peer may see it).
+     */override fun `asksName`(`viaEcdh`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_channel_in(
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_asks_name(
         it,
-        FfiConverterString.lower(`text`),_status)
+        FfiConverterBoolean.lower(`viaEcdh`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A binary frame the data channel carried.
+     */override fun `channelBinary`(`bytes`: kotlin.ByteArray, `now`: kotlin.Double): PeerTaken {
+            return FfiConverterTypePeerTaken.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_channel_binary(
+        it,
+        FfiConverterByteArray.lower(`bytes`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A text frame the data channel carried.
+     */override fun `channelText`(`text`: kotlin.String, `now`: kotlin.Double): PeerTaken {
+            return FfiConverterTypePeerTaken.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_channel_text(
+        it,
+        FfiConverterString.lower(`text`),FfiConverterDouble.lower(`now`),_status)
 }
     }
     )
@@ -2811,16 +2889,14 @@ open class PeerIntro: Disposable, AutoCloseable, PeerIntroInterface
 
     
     /**
-     * The own introduction (identity payload `{deviceId, displayName,
-     * publicKeyJwk}` as JSON text), sealed, with its way; none when it
-     * cannot go yet.
-     */override fun `intro`(`identity`: kotlin.String, `channelOpen`: kotlin.Boolean, `wsOpen`: kotlin.Boolean): PeerIntroOut? {
+     * The own introduction, sealed, with its way; none when it cannot go yet.
+     */override fun `intro`(`ask`: PeerIntroAsk, `now`: kotlin.Double): PeerIntroOut? {
             return FfiConverterOptionalTypePeerIntroOut.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aregoland_core_fn_method_peerintro_intro(
         it,
-        FfiConverterString.lower(`identity`),FfiConverterBoolean.lower(`channelOpen`),FfiConverterBoolean.lower(`wsOpen`),_status)
+        FfiConverterTypePeerIntroAsk.lower(`ask`),FfiConverterDouble.lower(`now`),_status)
 }
     }
     )
@@ -2831,15 +2907,31 @@ open class PeerIntro: Disposable, AutoCloseable, PeerIntroInterface
     /**
      * The peer's `ek` (JSON text, from [`PeerSignal::Sdp`]) with this
      * build's [`PeerKey`]: the line key. Returns the held relayed
-     * introductions, read now.
+     * introductions, taken now.
      */
-    @Throws(CoreFault::class)override fun `keyed`(`own`: PeerKey, `peerEk`: kotlin.String): List<PeerIntroduced> {
-            return FfiConverterSequenceTypePeerIntroduced.lift(
+    @Throws(CoreFault::class)override fun `keyed`(`own`: PeerKey, `peerEk`: kotlin.String, `now`: kotlin.Double): List<PeerTaken> {
+            return FfiConverterSequenceTypePeerTaken.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreFault) { _status ->
     UniffiLib.uniffi_aregoland_core_fn_method_peerintro_keyed(
         it,
-        FfiConverterTypePeerKey.lower(`own`),FfiConverterString.lower(`peerEk`),_status)
+        FfiConverterTypePeerKey.lower(`own`),FfiConverterString.lower(`peerEk`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The owed name may go now (`idAgain` „name").
+     */override fun `nameDue`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_name_due(
+        it,
+        _status)
 }
     }
     )
@@ -2864,14 +2956,14 @@ open class PeerIntro: Disposable, AutoCloseable, PeerIntroInterface
 
     
     /**
-     * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
-     */override fun `relayIn`(`payload`: kotlin.String): PeerRelayIn {
-            return FfiConverterTypePeerRelayIn.lift(
+     * The line is on Olm.
+     */override fun `onOlm`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_relay_in(
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_on_olm(
         it,
-        FfiConverterString.lower(`payload`),_status)
+        _status)
 }
     }
     )
@@ -2880,7 +2972,23 @@ open class PeerIntro: Disposable, AutoCloseable, PeerIntroInterface
 
     
     /**
-     * The build is gone: the key and what waited for it go.
+     * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
+     */override fun `relayIn`(`payload`: kotlin.String, `now`: kotlin.Double): PeerTaken {
+            return FfiConverterTypePeerTaken.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_relay_in(
+        it,
+        FfiConverterString.lower(`payload`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The build is gone: the key, the channel's proof and what waited for the key go.
      */override fun `reset`()
         = 
     callWithHandle {
@@ -4445,6 +4553,79 @@ public object FfiConverterTypeServerSession: FfiConverter<ServerSession, Long> {
 
 
 /**
+ * What the own introduction is made of.
+ */
+data class PeerIntroAsk (
+    /**
+     * The identity payload `{deviceId, displayName, publicKeyJwk}` (JSON text).
+     */
+    var `identity`: kotlin.String
+    , 
+    /**
+     * The own signed live bundle (`PeerOlm.ownBundle`), when there is one.
+     */
+    var `bundle`: kotlin.String?
+    , 
+    /**
+     * The peer may see the name (asked only when [`PeerIntro::asks_name`]).
+     */
+    var `nameVisible`: kotlin.Boolean
+    , 
+    /**
+     * Over the ECDH layer, as a first contact (when a frame said [`PeerAgain::Ecdh`]).
+     */
+    var `viaEcdh`: kotlin.Boolean
+    , 
+    var `channelOpen`: kotlin.Boolean
+    , 
+    var `wsOpen`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerIntroAsk: FfiConverterRustBuffer<PeerIntroAsk> {
+    override fun read(buf: ByteBuffer): PeerIntroAsk {
+        return PeerIntroAsk(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PeerIntroAsk) = (
+            FfiConverterString.allocationSize(value.`identity`) +
+            FfiConverterOptionalString.allocationSize(value.`bundle`) +
+            FfiConverterBoolean.allocationSize(value.`nameVisible`) +
+            FfiConverterBoolean.allocationSize(value.`viaEcdh`) +
+            FfiConverterBoolean.allocationSize(value.`channelOpen`) +
+            FfiConverterBoolean.allocationSize(value.`wsOpen`)
+    )
+
+    override fun write(value: PeerIntroAsk, buf: ByteBuffer) {
+            FfiConverterString.write(value.`identity`, buf)
+            FfiConverterOptionalString.write(value.`bundle`, buf)
+            FfiConverterBoolean.write(value.`nameVisible`, buf)
+            FfiConverterBoolean.write(value.`viaEcdh`, buf)
+            FfiConverterBoolean.write(value.`channelOpen`, buf)
+            FfiConverterBoolean.write(value.`wsOpen`, buf)
+    }
+}
+
+
+
+/**
  * How the own introduction leaves: on the data channel as text, or (relay)
  * as a frame to the pair room.
  */
@@ -4514,9 +4695,9 @@ data class PeerIntroduced (
     var `caps`: kotlin.String?
     , 
     /**
-     * The signed live bundle (JSON text) when it may be checked.
+     * Its live bundle was checked and kept.
      */
-    var `bundle`: kotlin.String?
+    var `bundleKept`: kotlin.Boolean
     , 
     /**
      * The MLS key packages (JSON list text) when they may be stored.
@@ -4546,7 +4727,7 @@ public object FfiConverterTypePeerIntroduced: FfiConverterRustBuffer<PeerIntrodu
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
         )
     }
@@ -4560,7 +4741,7 @@ public object FfiConverterTypePeerIntroduced: FfiConverterRustBuffer<PeerIntrodu
             FfiConverterBoolean.allocationSize(value.`learnKey`) +
             FfiConverterBoolean.allocationSize(value.`dropName`) +
             FfiConverterOptionalString.allocationSize(value.`caps`) +
-            FfiConverterOptionalString.allocationSize(value.`bundle`) +
+            FfiConverterBoolean.allocationSize(value.`bundleKept`) +
             FfiConverterOptionalString.allocationSize(value.`keyPackages`)
     )
 
@@ -4573,7 +4754,7 @@ public object FfiConverterTypePeerIntroduced: FfiConverterRustBuffer<PeerIntrodu
             FfiConverterBoolean.write(value.`learnKey`, buf)
             FfiConverterBoolean.write(value.`dropName`, buf)
             FfiConverterOptionalString.write(value.`caps`, buf)
-            FfiConverterOptionalString.write(value.`bundle`, buf)
+            FfiConverterBoolean.write(value.`bundleKept`, buf)
             FfiConverterOptionalString.write(value.`keyPackages`, buf)
     }
 }
@@ -4714,6 +4895,63 @@ public object FfiConverterTypePeerOlmState: FfiConverterRustBuffer<PeerOlmState>
             FfiConverterUInt.write(value.`sessions`, buf)
             FfiConverterBoolean.write(value.`bundle`, buf)
             FfiConverterBoolean.write(value.`bound`, buf)
+    }
+}
+
+
+
+/**
+ * A frame taken, with what follows from it.
+ */
+data class PeerTaken (
+    var `got`: PeerGot
+    , 
+    var `again`: PeerAgain
+    , 
+    /**
+     * The line converged on Olm or the peer started over: what is unacknowledged goes again.
+     */
+    var `flush`: kotlin.Boolean
+    , 
+    /**
+     * A line for the connection trail.
+     */
+    var `log`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerTaken: FfiConverterRustBuffer<PeerTaken> {
+    override fun read(buf: ByteBuffer): PeerTaken {
+        return PeerTaken(
+            FfiConverterTypePeerGot.read(buf),
+            FfiConverterTypePeerAgain.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PeerTaken) = (
+            FfiConverterTypePeerGot.allocationSize(value.`got`) +
+            FfiConverterTypePeerAgain.allocationSize(value.`again`) +
+            FfiConverterBoolean.allocationSize(value.`flush`) +
+            FfiConverterOptionalString.allocationSize(value.`log`)
+    )
+
+    override fun write(value: PeerTaken, buf: ByteBuffer) {
+            FfiConverterTypePeerGot.write(value.`got`, buf)
+            FfiConverterTypePeerAgain.write(value.`again`, buf)
+            FfiConverterBoolean.write(value.`flush`, buf)
+            FfiConverterOptionalString.write(value.`log`, buf)
     }
 }
 
@@ -5226,12 +5464,56 @@ public object FfiConverterTypePairSend: FfiConverterRustBuffer<PairSend> {
 
 
 /**
- * A text frame from the data channel, taken.
+ * Which introduction goes again.
  */
-sealed class PeerChannelIn {
+
+enum class PeerAgain {
     
-    data class Read(
-        val `intro`: eu.aregoland.core.PeerIntroduced) : PeerChannelIn()
+    NO,
+    /**
+     * The line's own (on Olm when it stands).
+     */
+    LINE,
+    /**
+     * Over the ECDH layer, to a peer stuck outside Olm.
+     */
+    ECDH;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerAgain: FfiConverterRustBuffer<PeerAgain> {
+    override fun read(buf: ByteBuffer) = try {
+        PeerAgain.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PeerAgain) = 4UL
+
+    override fun write(value: PeerAgain, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What a frame brought.
+ */
+sealed class PeerGot {
+    
+    data class Intro(
+        val `intro`: eu.aregoland.core.PeerIntroduced) : PeerGot()
         
     {
         
@@ -5240,11 +5522,11 @@ sealed class PeerChannelIn {
     }
     
     /**
-     * Another frame of the line's key layer, opened (its app type and text).
+     * Another opened frame: its app type (none = untagged chat) and text.
      */
     data class Frame(
         val `appType`: kotlin.String?, 
-        val `text`: kotlin.String) : PeerChannelIn()
+        val `text`: kotlin.String) : PeerGot()
         
     {
         
@@ -5252,8 +5534,26 @@ sealed class PeerChannelIn {
         companion object
     }
     
+    /**
+     * A relayed introduction kept until the line key stands.
+     */
+    object Held : PeerGot()
+    
+    
+    /**
+     * A relayed introduction past the four held.
+     */
+    object Dropped : PeerGot()
+    
+    
+    /**
+     * The second copy of an Olm frame already opened.
+     */
+    object Twin : PeerGot()
+    
+    
     data class Unread(
-        val `reason`: kotlin.String) : PeerChannelIn()
+        val `reason`: kotlin.String) : PeerGot()
         
     {
         
@@ -5274,32 +5574,35 @@ sealed class PeerChannelIn {
 /**
  * @suppress
  */
-public object FfiConverterTypePeerChannelIn : FfiConverterRustBuffer<PeerChannelIn>{
-    override fun read(buf: ByteBuffer): PeerChannelIn {
+public object FfiConverterTypePeerGot : FfiConverterRustBuffer<PeerGot>{
+    override fun read(buf: ByteBuffer): PeerGot {
         return when(buf.getInt()) {
-            1 -> PeerChannelIn.Read(
+            1 -> PeerGot.Intro(
                 FfiConverterTypePeerIntroduced.read(buf),
                 )
-            2 -> PeerChannelIn.Frame(
+            2 -> PeerGot.Frame(
                 FfiConverterOptionalString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            3 -> PeerChannelIn.Unread(
+            3 -> PeerGot.Held
+            4 -> PeerGot.Dropped
+            5 -> PeerGot.Twin
+            6 -> PeerGot.Unread(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
 
-    override fun allocationSize(value: PeerChannelIn) = when(value) {
-        is PeerChannelIn.Read -> {
+    override fun allocationSize(value: PeerGot) = when(value) {
+        is PeerGot.Intro -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
                 + FfiConverterTypePeerIntroduced.allocationSize(value.`intro`)
             )
         }
-        is PeerChannelIn.Frame -> {
+        is PeerGot.Frame -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
@@ -5307,7 +5610,25 @@ public object FfiConverterTypePeerChannelIn : FfiConverterRustBuffer<PeerChannel
                 + FfiConverterString.allocationSize(value.`text`)
             )
         }
-        is PeerChannelIn.Unread -> {
+        is PeerGot.Held -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PeerGot.Dropped -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PeerGot.Twin -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PeerGot.Unread -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
@@ -5316,21 +5637,33 @@ public object FfiConverterTypePeerChannelIn : FfiConverterRustBuffer<PeerChannel
         }
     }
 
-    override fun write(value: PeerChannelIn, buf: ByteBuffer) {
+    override fun write(value: PeerGot, buf: ByteBuffer) {
         when(value) {
-            is PeerChannelIn.Read -> {
+            is PeerGot.Intro -> {
                 buf.putInt(1)
                 FfiConverterTypePeerIntroduced.write(value.`intro`, buf)
                 Unit
             }
-            is PeerChannelIn.Frame -> {
+            is PeerGot.Frame -> {
                 buf.putInt(2)
                 FfiConverterOptionalString.write(value.`appType`, buf)
                 FfiConverterString.write(value.`text`, buf)
                 Unit
             }
-            is PeerChannelIn.Unread -> {
+            is PeerGot.Held -> {
                 buf.putInt(3)
+                Unit
+            }
+            is PeerGot.Dropped -> {
+                buf.putInt(4)
+                Unit
+            }
+            is PeerGot.Twin -> {
+                buf.putInt(5)
+                Unit
+            }
+            is PeerGot.Unread -> {
+                buf.putInt(6)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
@@ -5467,126 +5800,6 @@ public object FfiConverterTypePeerOlmFault : FfiConverterRustBuffer<PeerOlmFault
     }
 
 }
-
-
-
-/**
- * A relayed introduction, taken.
- */
-sealed class PeerRelayIn {
-    
-    /**
-     * Kept until the line key stands (then [`PeerIntro::keyed`] reads it).
-     */
-    object Held : PeerRelayIn()
-    
-    
-    /**
-     * Four wait already: this one goes.
-     */
-    object Dropped : PeerRelayIn()
-    
-    
-    data class Read(
-        val `intro`: eu.aregoland.core.PeerIntroduced) : PeerRelayIn()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Unread(
-        val `reason`: kotlin.String) : PeerRelayIn()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePeerRelayIn : FfiConverterRustBuffer<PeerRelayIn>{
-    override fun read(buf: ByteBuffer): PeerRelayIn {
-        return when(buf.getInt()) {
-            1 -> PeerRelayIn.Held
-            2 -> PeerRelayIn.Dropped
-            3 -> PeerRelayIn.Read(
-                FfiConverterTypePeerIntroduced.read(buf),
-                )
-            4 -> PeerRelayIn.Unread(
-                FfiConverterString.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: PeerRelayIn) = when(value) {
-        is PeerRelayIn.Held -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is PeerRelayIn.Dropped -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is PeerRelayIn.Read -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypePeerIntroduced.allocationSize(value.`intro`)
-            )
-        }
-        is PeerRelayIn.Unread -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-        }
-    }
-
-    override fun write(value: PeerRelayIn, buf: ByteBuffer) {
-        when(value) {
-            is PeerRelayIn.Held -> {
-                buf.putInt(1)
-                Unit
-            }
-            is PeerRelayIn.Dropped -> {
-                buf.putInt(2)
-                Unit
-            }
-            is PeerRelayIn.Read -> {
-                buf.putInt(3)
-                FfiConverterTypePeerIntroduced.write(value.`intro`, buf)
-                Unit
-            }
-            is PeerRelayIn.Unread -> {
-                buf.putInt(4)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
 
 
 
@@ -6208,6 +6421,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePeerOlm: FfiConverterRustBuffer<PeerOlm?> {
+    override fun read(buf: ByteBuffer): PeerOlm? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePeerOlm.read(buf)
+    }
+
+    override fun allocationSize(value: PeerOlm?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePeerOlm.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PeerOlm?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePeerOlm.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePeerIntroOut: FfiConverterRustBuffer<PeerIntroOut?> {
     override fun read(buf: ByteBuffer): PeerIntroOut? {
         if (buf.get().toInt() == 0) {
@@ -6268,24 +6513,24 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypePeerIntroduced: FfiConverterRustBuffer<List<PeerIntroduced>> {
-    override fun read(buf: ByteBuffer): List<PeerIntroduced> {
+public object FfiConverterSequenceTypePeerTaken: FfiConverterRustBuffer<List<PeerTaken>> {
+    override fun read(buf: ByteBuffer): List<PeerTaken> {
         val len = buf.getInt()
-        return List<PeerIntroduced>(len) {
-            FfiConverterTypePeerIntroduced.read(buf)
+        return List<PeerTaken>(len) {
+            FfiConverterTypePeerTaken.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<PeerIntroduced>): ULong {
+    override fun allocationSize(value: List<PeerTaken>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePeerIntroduced.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypePeerTaken.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<PeerIntroduced>, buf: ByteBuffer) {
+    override fun write(value: List<PeerTaken>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypePeerIntroduced.write(it, buf)
+            FfiConverterTypePeerTaken.write(it, buf)
         }
     }
 }

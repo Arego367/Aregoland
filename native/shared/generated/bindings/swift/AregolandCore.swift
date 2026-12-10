@@ -1136,30 +1136,43 @@ public func FfiConverterTypePairLine_lower(_ value: PairLine) -> UInt64 {
 
 
 /**
- * One build's line key and introduction (`transport::peer::IntroLine`).
+ * One link's line key, introduction and Olm state (`transport::peer::IntroLine`).
  */
 public protocol PeerIntroProtocol: AnyObject, Sendable {
     
     /**
+     * Whether the next introduction carries the name (then say whether the peer may see it).
+     */
+    func asksName(viaEcdh: Bool)  -> Bool
+    
+    /**
+     * A binary frame the data channel carried.
+     */
+    func channelBinary(bytes: Data, now: Double)  -> PeerTaken
+    
+    /**
      * A text frame the data channel carried.
      */
-    func channelIn(text: String)  -> PeerChannelIn
+    func channelText(text: String, now: Double)  -> PeerTaken
     
     func hasKey()  -> Bool
     
     /**
-     * The own introduction (identity payload `{deviceId, displayName,
-     * publicKeyJwk}` as JSON text), sealed, with its way; none when it
-     * cannot go yet.
+     * The own introduction, sealed, with its way; none when it cannot go yet.
      */
-    func intro(identity: String, channelOpen: Bool, wsOpen: Bool)  -> PeerIntroOut?
+    func intro(ask: PeerIntroAsk, now: Double)  -> PeerIntroOut?
     
     /**
      * The peer's `ek` (JSON text, from [`PeerSignal::Sdp`]) with this
      * build's [`PeerKey`]: the line key. Returns the held relayed
-     * introductions, read now.
+     * introductions, taken now.
      */
-    func keyed(own: PeerKey, peerEk: String) throws  -> [PeerIntroduced]
+    func keyed(own: PeerKey, peerEk: String, now: Double) throws  -> [PeerTaken]
+    
+    /**
+     * The owed name may go now (`idAgain` „name").
+     */
+    func nameDue()  -> Bool
     
     /**
      * 3207: the line's own introduction went without the name.
@@ -1167,18 +1180,23 @@ public protocol PeerIntroProtocol: AnyObject, Sendable {
     func nameOwed()  -> Bool
     
     /**
-     * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
+     * The line is on Olm.
      */
-    func relayIn(payload: String)  -> PeerRelayIn
+    func onOlm()  -> Bool
     
     /**
-     * The build is gone: the key and what waited for it go.
+     * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
+     */
+    func relayIn(payload: String, now: Double)  -> PeerTaken
+    
+    /**
+     * The build is gone: the key, the channel's proof and what waited for the key go.
      */
     func reset() 
     
 }
 /**
- * One build's line key and introduction (`transport::peer::IntroLine`).
+ * One link's line key, introduction and Olm state (`transport::peer::IntroLine`).
  */
 open class PeerIntro: PeerIntroProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1221,14 +1239,15 @@ open class PeerIntro: PeerIntroProtocol, @unchecked Sendable {
     }
     /**
      * The link of the pair room [room], this device being [me] (its peer is
-     * the room's other id).
+     * the room's other id); [olm] the profile's Olm sessions.
      */
-public convenience init(room: String, me: String?) {
+public convenience init(room: String, me: String?, olm: PeerOlm?) {
     let handle =
         try! rustCall() {
     uniffi_aregoland_core_fn_constructor_peerintro_new(
         FfiConverterString.lower(room),
-        FfiConverterOptionString.lower(me),$0
+        FfiConverterOptionString.lower(me),
+        FfiConverterOptionTypePeerOlm.lower(olm),$0
     )
 }
     self.init(unsafeFromHandle: handle)
@@ -1247,13 +1266,39 @@ public convenience init(room: String, me: String?) {
 
     
     /**
+     * Whether the next introduction carries the name (then say whether the peer may see it).
+     */
+open func asksName(viaEcdh: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_asks_name(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(viaEcdh),$0
+    )
+})
+}
+    
+    /**
+     * A binary frame the data channel carried.
+     */
+open func channelBinary(bytes: Data, now: Double) -> PeerTaken  {
+    return try!  FfiConverterTypePeerTaken_lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_channel_binary(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(bytes),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+    /**
      * A text frame the data channel carried.
      */
-open func channelIn(text: String) -> PeerChannelIn  {
-    return try!  FfiConverterTypePeerChannelIn_lift(try! rustCall() {
-    uniffi_aregoland_core_fn_method_peerintro_channel_in(
+open func channelText(text: String, now: Double) -> PeerTaken  {
+    return try!  FfiConverterTypePeerTaken_lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_channel_text(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(text),$0
+        FfiConverterString.lower(text),
+        FfiConverterDouble.lower(now),$0
     )
 })
 }
@@ -1267,17 +1312,14 @@ open func hasKey() -> Bool  {
 }
     
     /**
-     * The own introduction (identity payload `{deviceId, displayName,
-     * publicKeyJwk}` as JSON text), sealed, with its way; none when it
-     * cannot go yet.
+     * The own introduction, sealed, with its way; none when it cannot go yet.
      */
-open func intro(identity: String, channelOpen: Bool, wsOpen: Bool) -> PeerIntroOut?  {
+open func intro(ask: PeerIntroAsk, now: Double) -> PeerIntroOut?  {
     return try!  FfiConverterOptionTypePeerIntroOut.lift(try! rustCall() {
     uniffi_aregoland_core_fn_method_peerintro_intro(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(identity),
-        FfiConverterBool.lower(channelOpen),
-        FfiConverterBool.lower(wsOpen),$0
+        FfiConverterTypePeerIntroAsk_lower(ask),
+        FfiConverterDouble.lower(now),$0
     )
 })
 }
@@ -1285,14 +1327,26 @@ open func intro(identity: String, channelOpen: Bool, wsOpen: Bool) -> PeerIntroO
     /**
      * The peer's `ek` (JSON text, from [`PeerSignal::Sdp`]) with this
      * build's [`PeerKey`]: the line key. Returns the held relayed
-     * introductions, read now.
+     * introductions, taken now.
      */
-open func keyed(own: PeerKey, peerEk: String)throws  -> [PeerIntroduced]  {
-    return try  FfiConverterSequenceTypePeerIntroduced.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+open func keyed(own: PeerKey, peerEk: String, now: Double)throws  -> [PeerTaken]  {
+    return try  FfiConverterSequenceTypePeerTaken.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
     uniffi_aregoland_core_fn_method_peerintro_keyed(
             self.uniffiCloneHandle(),
         FfiConverterTypePeerKey_lower(own),
-        FfiConverterString.lower(peerEk),$0
+        FfiConverterString.lower(peerEk),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+    /**
+     * The owed name may go now (`idAgain` „name").
+     */
+open func nameDue() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_name_due(
+            self.uniffiCloneHandle(),$0
     )
 })
 }
@@ -1309,19 +1363,31 @@ open func nameOwed() -> Bool  {
 }
     
     /**
-     * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
+     * The line is on Olm.
      */
-open func relayIn(payload: String) -> PeerRelayIn  {
-    return try!  FfiConverterTypePeerRelayIn_lift(try! rustCall() {
-    uniffi_aregoland_core_fn_method_peerintro_relay_in(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(payload),$0
+open func onOlm() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_on_olm(
+            self.uniffiCloneHandle(),$0
     )
 })
 }
     
     /**
-     * The build is gone: the key and what waited for it go.
+     * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
+     */
+open func relayIn(payload: String, now: Double) -> PeerTaken  {
+    return try!  FfiConverterTypePeerTaken_lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_relay_in(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(payload),
+        FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+    /**
+     * The build is gone: the key, the channel's proof and what waited for the key go.
      */
 open func reset()  {try! rustCall() {
     uniffi_aregoland_core_fn_method_peerintro_reset(
@@ -2295,6 +2361,103 @@ public func FfiConverterTypeServerSession_lower(_ value: ServerSession) -> UInt6
 
 
 /**
+ * What the own introduction is made of.
+ */
+public struct PeerIntroAsk: Equatable, Hashable {
+    /**
+     * The identity payload `{deviceId, displayName, publicKeyJwk}` (JSON text).
+     */
+    public var identity: String
+    /**
+     * The own signed live bundle (`PeerOlm.ownBundle`), when there is one.
+     */
+    public var bundle: String?
+    /**
+     * The peer may see the name (asked only when [`PeerIntro::asks_name`]).
+     */
+    public var nameVisible: Bool
+    /**
+     * Over the ECDH layer, as a first contact (when a frame said [`PeerAgain::Ecdh`]).
+     */
+    public var viaEcdh: Bool
+    public var channelOpen: Bool
+    public var wsOpen: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The identity payload `{deviceId, displayName, publicKeyJwk}` (JSON text).
+         */identity: String, 
+        /**
+         * The own signed live bundle (`PeerOlm.ownBundle`), when there is one.
+         */bundle: String?, 
+        /**
+         * The peer may see the name (asked only when [`PeerIntro::asks_name`]).
+         */nameVisible: Bool, 
+        /**
+         * Over the ECDH layer, as a first contact (when a frame said [`PeerAgain::Ecdh`]).
+         */viaEcdh: Bool, channelOpen: Bool, wsOpen: Bool) {
+        self.identity = identity
+        self.bundle = bundle
+        self.nameVisible = nameVisible
+        self.viaEcdh = viaEcdh
+        self.channelOpen = channelOpen
+        self.wsOpen = wsOpen
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerIntroAsk: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerIntroAsk: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerIntroAsk {
+        return
+            try PeerIntroAsk(
+                identity: FfiConverterString.read(from: &buf), 
+                bundle: FfiConverterOptionString.read(from: &buf), 
+                nameVisible: FfiConverterBool.read(from: &buf), 
+                viaEcdh: FfiConverterBool.read(from: &buf), 
+                channelOpen: FfiConverterBool.read(from: &buf), 
+                wsOpen: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerIntroAsk, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.identity, into: &buf)
+        FfiConverterOptionString.write(value.bundle, into: &buf)
+        FfiConverterBool.write(value.nameVisible, into: &buf)
+        FfiConverterBool.write(value.viaEcdh, into: &buf)
+        FfiConverterBool.write(value.channelOpen, into: &buf)
+        FfiConverterBool.write(value.wsOpen, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerIntroAsk_lift(_ buf: RustBuffer) throws -> PeerIntroAsk {
+    return try FfiConverterTypePeerIntroAsk.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerIntroAsk_lower(_ value: PeerIntroAsk) -> RustBuffer {
+    return FfiConverterTypePeerIntroAsk.lower(value)
+}
+
+
+/**
  * How the own introduction leaves: on the data channel as text, or (relay)
  * as a frame to the pair room.
  */
@@ -2372,9 +2535,9 @@ public struct PeerIntroduced: Equatable, Hashable {
      */
     public var caps: String?
     /**
-     * The signed live bundle (JSON text) when it may be checked.
+     * Its live bundle was checked and kept.
      */
-    public var bundle: String?
+    public var bundleKept: Bool
     /**
      * The MLS key packages (JSON list text) when they may be stored.
      */
@@ -2390,8 +2553,8 @@ public struct PeerIntroduced: Equatable, Hashable {
          * The capabilities (JSON text, `readIdCaps` shape) when they count.
          */caps: String?, 
         /**
-         * The signed live bundle (JSON text) when it may be checked.
-         */bundle: String?, 
+         * Its live bundle was checked and kept.
+         */bundleKept: Bool, 
         /**
          * The MLS key packages (JSON list text) when they may be stored.
          */keyPackages: String?) {
@@ -2403,7 +2566,7 @@ public struct PeerIntroduced: Equatable, Hashable {
         self.learnKey = learnKey
         self.dropName = dropName
         self.caps = caps
-        self.bundle = bundle
+        self.bundleKept = bundleKept
         self.keyPackages = keyPackages
     }
 
@@ -2431,7 +2594,7 @@ public struct FfiConverterTypePeerIntroduced: FfiConverterRustBuffer {
                 learnKey: FfiConverterBool.read(from: &buf), 
                 dropName: FfiConverterBool.read(from: &buf), 
                 caps: FfiConverterOptionString.read(from: &buf), 
-                bundle: FfiConverterOptionString.read(from: &buf), 
+                bundleKept: FfiConverterBool.read(from: &buf), 
                 keyPackages: FfiConverterOptionString.read(from: &buf)
         )
     }
@@ -2445,7 +2608,7 @@ public struct FfiConverterTypePeerIntroduced: FfiConverterRustBuffer {
         FfiConverterBool.write(value.learnKey, into: &buf)
         FfiConverterBool.write(value.dropName, into: &buf)
         FfiConverterOptionString.write(value.caps, into: &buf)
-        FfiConverterOptionString.write(value.bundle, into: &buf)
+        FfiConverterBool.write(value.bundleKept, into: &buf)
         FfiConverterOptionString.write(value.keyPackages, into: &buf)
     }
 }
@@ -2654,6 +2817,83 @@ public func FfiConverterTypePeerOlmState_lift(_ buf: RustBuffer) throws -> PeerO
 #endif
 public func FfiConverterTypePeerOlmState_lower(_ value: PeerOlmState) -> RustBuffer {
     return FfiConverterTypePeerOlmState.lower(value)
+}
+
+
+/**
+ * A frame taken, with what follows from it.
+ */
+public struct PeerTaken: Equatable, Hashable {
+    public var got: PeerGot
+    public var again: PeerAgain
+    /**
+     * The line converged on Olm or the peer started over: what is unacknowledged goes again.
+     */
+    public var flush: Bool
+    /**
+     * A line for the connection trail.
+     */
+    public var log: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(got: PeerGot, again: PeerAgain, 
+        /**
+         * The line converged on Olm or the peer started over: what is unacknowledged goes again.
+         */flush: Bool, 
+        /**
+         * A line for the connection trail.
+         */log: String?) {
+        self.got = got
+        self.again = again
+        self.flush = flush
+        self.log = log
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerTaken: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerTaken: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerTaken {
+        return
+            try PeerTaken(
+                got: FfiConverterTypePeerGot.read(from: &buf), 
+                again: FfiConverterTypePeerAgain.read(from: &buf), 
+                flush: FfiConverterBool.read(from: &buf), 
+                log: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerTaken, into buf: inout [UInt8]) {
+        FfiConverterTypePeerGot.write(value.got, into: &buf)
+        FfiConverterTypePeerAgain.write(value.again, into: &buf)
+        FfiConverterBool.write(value.flush, into: &buf)
+        FfiConverterOptionString.write(value.log, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerTaken_lift(_ buf: RustBuffer) throws -> PeerTaken {
+    return try FfiConverterTypePeerTaken.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerTaken_lower(_ value: PeerTaken) -> RustBuffer {
+    return FfiConverterTypePeerTaken.lower(value)
 }
 
 
@@ -3111,18 +3351,113 @@ public func FfiConverterTypePairSend_lower(_ value: PairSend) -> RustBuffer {
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
- * A text frame from the data channel, taken.
+ * Which introduction goes again.
  */
 
-public enum PeerChannelIn: Equatable, Hashable {
+public enum PeerAgain: Equatable, Hashable {
     
-    case read(intro: PeerIntroduced
+    case no
+    /**
+     * The line's own (on Olm when it stands).
+     */
+    case line
+    /**
+     * Over the ECDH layer, to a peer stuck outside Olm.
+     */
+    case ecdh
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PeerAgain: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerAgain: FfiConverterRustBuffer {
+    typealias SwiftType = PeerAgain
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerAgain {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .no
+        
+        case 2: return .line
+        
+        case 3: return .ecdh
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PeerAgain, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .no:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .line:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .ecdh:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerAgain_lift(_ buf: RustBuffer) throws -> PeerAgain {
+    return try FfiConverterTypePeerAgain.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerAgain_lower(_ value: PeerAgain) -> RustBuffer {
+    return FfiConverterTypePeerAgain.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What a frame brought.
+ */
+
+public enum PeerGot: Equatable, Hashable {
+    
+    case intro(intro: PeerIntroduced
     )
     /**
-     * Another frame of the line's key layer, opened (its app type and text).
+     * Another opened frame: its app type (none = untagged chat) and text.
      */
     case frame(appType: String?, text: String
     )
+    /**
+     * A relayed introduction kept until the line key stands.
+     */
+    case held
+    /**
+     * A relayed introduction past the four held.
+     */
+    case dropped
+    /**
+     * The second copy of an Olm frame already opened.
+     */
+    case twin
     case unread(reason: String
     )
 
@@ -3133,37 +3468,43 @@ public enum PeerChannelIn: Equatable, Hashable {
 }
 
 #if compiler(>=6)
-extension PeerChannelIn: Sendable {}
+extension PeerGot: Sendable {}
 #endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypePeerChannelIn: FfiConverterRustBuffer {
-    typealias SwiftType = PeerChannelIn
+public struct FfiConverterTypePeerGot: FfiConverterRustBuffer {
+    typealias SwiftType = PeerGot
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerChannelIn {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerGot {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .read(intro: try FfiConverterTypePeerIntroduced.read(from: &buf)
+        case 1: return .intro(intro: try FfiConverterTypePeerIntroduced.read(from: &buf)
         )
         
         case 2: return .frame(appType: try FfiConverterOptionString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
         )
         
-        case 3: return .unread(reason: try FfiConverterString.read(from: &buf)
+        case 3: return .held
+        
+        case 4: return .dropped
+        
+        case 5: return .twin
+        
+        case 6: return .unread(reason: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
-    public static func write(_ value: PeerChannelIn, into buf: inout [UInt8]) {
+    public static func write(_ value: PeerGot, into buf: inout [UInt8]) {
         switch value {
         
         
-        case let .read(intro):
+        case let .intro(intro):
             writeInt(&buf, Int32(1))
             FfiConverterTypePeerIntroduced.write(intro, into: &buf)
             
@@ -3174,8 +3515,20 @@ public struct FfiConverterTypePeerChannelIn: FfiConverterRustBuffer {
             FfiConverterString.write(text, into: &buf)
             
         
-        case let .unread(reason):
+        case .held:
             writeInt(&buf, Int32(3))
+        
+        
+        case .dropped:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .twin:
+            writeInt(&buf, Int32(5))
+        
+        
+        case let .unread(reason):
+            writeInt(&buf, Int32(6))
             FfiConverterString.write(reason, into: &buf)
             
         }
@@ -3186,15 +3539,15 @@ public struct FfiConverterTypePeerChannelIn: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePeerChannelIn_lift(_ buf: RustBuffer) throws -> PeerChannelIn {
-    return try FfiConverterTypePeerChannelIn.lift(buf)
+public func FfiConverterTypePeerGot_lift(_ buf: RustBuffer) throws -> PeerGot {
+    return try FfiConverterTypePeerGot.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePeerChannelIn_lower(_ value: PeerChannelIn) -> RustBuffer {
-    return FfiConverterTypePeerChannelIn.lower(value)
+public func FfiConverterTypePeerGot_lower(_ value: PeerGot) -> RustBuffer {
+    return FfiConverterTypePeerGot.lower(value)
 }
 
 
@@ -3308,102 +3661,6 @@ public func FfiConverterTypePeerOlmFault_lift(_ buf: RustBuffer) throws -> PeerO
 public func FfiConverterTypePeerOlmFault_lower(_ value: PeerOlmFault) -> RustBuffer {
     return FfiConverterTypePeerOlmFault.lower(value)
 }
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-/**
- * A relayed introduction, taken.
- */
-
-public enum PeerRelayIn: Equatable, Hashable {
-    
-    /**
-     * Kept until the line key stands (then [`PeerIntro::keyed`] reads it).
-     */
-    case held
-    /**
-     * Four wait already: this one goes.
-     */
-    case dropped
-    case read(intro: PeerIntroduced
-    )
-    case unread(reason: String
-    )
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension PeerRelayIn: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePeerRelayIn: FfiConverterRustBuffer {
-    typealias SwiftType = PeerRelayIn
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerRelayIn {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .held
-        
-        case 2: return .dropped
-        
-        case 3: return .read(intro: try FfiConverterTypePeerIntroduced.read(from: &buf)
-        )
-        
-        case 4: return .unread(reason: try FfiConverterString.read(from: &buf)
-        )
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: PeerRelayIn, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .held:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .dropped:
-            writeInt(&buf, Int32(2))
-        
-        
-        case let .read(intro):
-            writeInt(&buf, Int32(3))
-            FfiConverterTypePeerIntroduced.write(intro, into: &buf)
-            
-        
-        case let .unread(reason):
-            writeInt(&buf, Int32(4))
-            FfiConverterString.write(reason, into: &buf)
-            
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePeerRelayIn_lift(_ buf: RustBuffer) throws -> PeerRelayIn {
-    return try FfiConverterTypePeerRelayIn.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePeerRelayIn_lower(_ value: PeerRelayIn) -> RustBuffer {
-    return FfiConverterTypePeerRelayIn.lower(value)
-}
-
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
@@ -4064,6 +4321,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePeerOlm: FfiConverterRustBuffer {
+    typealias SwiftType = PeerOlm?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePeerOlm.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePeerOlm.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePeerIntroOut: FfiConverterRustBuffer {
     typealias SwiftType = PeerIntroOut?
 
@@ -4113,23 +4394,23 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypePeerIntroduced: FfiConverterRustBuffer {
-    typealias SwiftType = [PeerIntroduced]
+fileprivate struct FfiConverterSequenceTypePeerTaken: FfiConverterRustBuffer {
+    typealias SwiftType = [PeerTaken]
 
-    public static func write(_ value: [PeerIntroduced], into buf: inout [UInt8]) {
+    public static func write(_ value: [PeerTaken], into buf: inout [UInt8]) {
         let len = Int32(value.count)
         writeInt(&buf, len)
         for item in value {
-            FfiConverterTypePeerIntroduced.write(item, into: &buf)
+            FfiConverterTypePeerTaken.write(item, into: &buf)
         }
     }
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PeerIntroduced] {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PeerTaken] {
         let len: Int32 = try readInt(&buf)
-        var seq = [PeerIntroduced]()
+        var seq = [PeerTaken]()
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
-            seq.append(try FfiConverterTypePeerIntroduced.read(from: &buf))
+            seq.append(try FfiConverterTypePeerTaken.read(from: &buf))
         }
         return seq
     }
@@ -4300,25 +4581,37 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_pairline_wake() != 41515) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_peerintro_channel_in() != 9294) {
+    if (uniffi_aregoland_core_checksum_method_peerintro_asks_name() != 15691) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerintro_channel_binary() != 47630) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerintro_channel_text() != 60975) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerintro_has_key() != 43707) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_peerintro_intro() != 62918) {
+    if (uniffi_aregoland_core_checksum_method_peerintro_intro() != 47896) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_peerintro_keyed() != 43948) {
+    if (uniffi_aregoland_core_checksum_method_peerintro_keyed() != 27330) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerintro_name_due() != 43134) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerintro_name_owed() != 58826) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_peerintro_relay_in() != 10971) {
+    if (uniffi_aregoland_core_checksum_method_peerintro_on_olm() != 15572) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_peerintro_reset() != 12413) {
+    if (uniffi_aregoland_core_checksum_method_peerintro_relay_in() != 34844) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerintro_reset() != 42656) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerkey_public_jwk() != 15738) {
@@ -4390,7 +4683,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_constructor_pairline_open() != 51074) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_constructor_peerintro_new() != 65462) {
+    if (uniffi_aregoland_core_checksum_constructor_peerintro_new() != 48549) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_peerkey_fresh() != 50611) {
