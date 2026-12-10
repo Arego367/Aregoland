@@ -2621,7 +2621,16 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         val wv = callWebView ?: return false
         val detail = runCatching { org.json.JSONObject(raw).toString() }.getOrNull() ?: return false
         val js = "(function(){try{window.dispatchEvent(new CustomEvent('aregolandnative:push-wakeup',{detail:$detail}));}catch(e){}})();"
-        return try { wv.evaluateJavascript(js, null); true } catch (_: Throwable) { false }
+        val ok = try { wv.evaluateJavascript(js, null); true } catch (_: Throwable) { false }
+        // 6145at: read what of it ran in the page (wakeTrace ring), 8 s later.
+        if (ok) mainHandler.postDelayed(Runnable {
+            try {
+                wv.evaluateJavascript("JSON.stringify((window.__aregoWakeTrace||[]).splice(0,50))") { v ->
+                    Log.i("AregoFcmService", "push:thaw page-trace ${v.take(3000)}")
+                }
+            } catch (_: Throwable) {}
+        }, 8_000L)
+        return ok
     }
 
     /**

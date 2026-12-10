@@ -289,7 +289,7 @@ import {
   hasLocalRowFor,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
-import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi, nativeEnrichWakeup, nativeWithdrawWakeup } from "@/app/lib/native/bridge";
+import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi, nativeEnrichWakeup, nativeWithdrawWakeup, wakeTrace, probeWakePaths } from "@/app/lib/native/bridge";
 import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 // 905a: Anruf-Weckrufe tragen die Raum-ID nur noch als Zufalls-Kennung.
@@ -6098,6 +6098,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         lastDeliveryWakeMs = now;
       }
       logDiag('push', 'wake-delivery', `source=${source} kind=${kind ?? '-'}`);
+      wakeTrace(`delivery kind=${kind ?? '-'}`);
       noteWakeDelivery(kind); // 4892ag: the scenario chat.background-fetch reads it
       try { getSignalingMux().wake(); } catch { /* Mux noch nicht gebaut — Boot erledigt es */ }
       flushAllPending('wake');
@@ -6119,6 +6120,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const handleWakeupRouting = async (routing: WakeupRouting | undefined) => {
       if (!routing) return;
       const room = await resolveWakeupRoom(routing);
+      wakeTrace(room ? 'room-ok' : 'room-none');
       if (!room) return;
       // 1924: Wer uns weckt, ist wach — ein Lebenszeichen. Das Nachlassen der
       // Weckrufe an ihn springt sofort auf das erste Fenster zurück.
@@ -6130,6 +6132,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Schleife bzw. lautlose „bist du wach?"-Sonde) — dort reicht das
       // Hochziehen der Leitung, die Warteschlange läuft ohnehin schon.
       if (!shouldWakeBack(routing)) return;
+      wakeTrace(`wake-back room connected=${manager.isConnected(room)}`);
       // Erst kurz abwarten: Ist der Absender noch wach (der Regelfall bei einem
       // LIVE eingetroffenen Weckruf), kommt die Leitung von allein zustande und
       // der zusätzliche Push entfällt — eine Spur weniger beim Push-Vermittler.
@@ -6209,6 +6212,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const onNativePushWakeup = (ev: Event) => {
       const detail = (ev as CustomEvent<{ _t?: string; room?: string; rn?: string; rt?: string; kind?: string }>).detail;
       const t = detail?._t;
+      // 6145at: what runs of a background wake (read by the shell, see wakeTrace).
+      if (t === 'wakeup') {
+        wakeTrace(`in kind=${detail?.kind ?? '-'} vis=${document.visibilityState}`);
+        probeWakePaths();
+      }
       if (t === 'call' || t === 'callreject' || t === 'callaccept' || t === 'callcancel') {
         void resolvePushCallRoom(detail).then((room) => onNativeCallPush(t, room));
       }

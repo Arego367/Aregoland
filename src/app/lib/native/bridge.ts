@@ -515,6 +515,36 @@ const IOS_WITHDRAW_KINDS: ReadonlySet<string> = new Set(['nest']);
  * der Push-Sonde). Der Produktions-Build wirft `console.*` weg, darum ein
  * Befehl. No-Op im Browser; eine ältere Hülle kennt ihn nicht (P18).
  */
+/**
+ * 6145at: a small in-page trace of a background wake, read by the Android
+ * shell with evaluateJavascript a few seconds after it injected the wake
+ * (logcat `push:thaw page-trace …`). The page's own device log goes through
+ * the plugin bridge — which is exactly what is in question while the app is
+ * hidden — so this ring is read from outside instead. Content-free: event
+ * names, kinds and milliseconds only.
+ */
+export function wakeTrace(ev: string): void {
+  const w = window as unknown as { __aregoWakeTrace?: string[] };
+  const ring = (w.__aregoWakeTrace ??= []);
+  ring.push(`${Date.now() % 1_000_000} ${ev}`.slice(0, 120));
+  if (ring.length > 50) ring.splice(0, ring.length - 50);
+}
+
+/**
+ * 6145at: on a wake while hidden, does the bridge answer (plugin round trip)
+ * and does the network answer (a fetch of the page's own icon)? Each result
+ * lands in [wakeTrace] with its time.
+ */
+export function probeWakePaths(): void {
+  const t0 = Date.now();
+  if (hasPhoneShell()) {
+    void invokeNativePlugin<void>('log_line', { line: 'wake ipc probe' })
+      .then(() => wakeTrace(`ipc-ok ${Date.now() - t0}ms`), () => wakeTrace(`ipc-fail ${Date.now() - t0}ms`));
+  }
+  void fetch('/favicon.ico', { cache: 'no-store' })
+    .then((r) => wakeTrace(`net-${r.status} ${Date.now() - t0}ms`), () => wakeTrace(`net-fail ${Date.now() - t0}ms`));
+}
+
 export function nativeDeviceLog(line: string): void {
   // 4892ac: the iPhone app too — it prints the line on its console (`AregoPage …`),
   // which `apple-testworld bgwake` reads; an older iPhone shell answers „unknown"
