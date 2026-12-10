@@ -58,6 +58,10 @@
 //!   while ICE checks or an offer is younger than 20 s, the smaller id
 //!   offers, the relay after 2 tries, a frame whole up to 48,000 units, the
 //!   relay's pause between pieces (25 ms, 60 ms past 64), the 10 s retry;
+//! * a pot's own rules (5985g, over `transport::sync::pot`): newer wins and
+//!   a tie keeps what is here, the announce mark of an own entry (FNV-1a over
+//!   UTF-16), and which of a child's Nest's seen stamps count and when the own
+//!   copy is strictly newer;
 //! * the proven decrypt failures `aregoland_device_sync_broken` (662p):
 //!   three in a row without a success, then the failure is stored; a stored
 //!   one only touches `lastAt` once a minute; a readable envelope heals it;
@@ -91,6 +95,7 @@ use crate::transport::sync::history::{drop_peer_seq, peer_seq_of, raise_peer_seq
 use crate::transport::sync::incoming::{self, Outcome};
 use crate::transport::sync::initial;
 use crate::transport::sync::pace;
+use crate::transport::sync::pot;
 use crate::transport::sync::receive;
 use crate::transport::sync::wake;
 use crate::viewmodel::{Context, CoreError};
@@ -242,6 +247,15 @@ pub enum Query {
     MeshGap { total: f64 },
     /// 5985f: the direct retry's period.
     MeshRetryMs,
+    /// 5985g (`transport::sync::pot`): does a pot keep the entry it holds
+    /// (`have`) over the incoming one (`came`), the stamps in ms?
+    PotKeepsOwn { have: f64, came: f64 },
+    /// 5985g: `{send, mark}` for an own entry's text against the kept mark.
+    AnnounceMark { text: String, kept: Option<String> },
+    /// 5985g: does a seen stamp from a child's Nest count?
+    SeenUsable { at: Option<Value> },
+    /// 5985g: is the own copy's stamp (`null`: it does not read) strictly newer?
+    OwnIsNewer { mine: Option<f64>, at: f64 },
     /// 4928e, `buildFullState` / the full `exportChangesSince`: per pot (in
     /// the platform's order, `{pot, ids, home}`) which entries go — `keep` (positions),
     /// `changedAt` (`[[id, at]]` in their order), `origins` (one per kept
@@ -509,6 +523,10 @@ impl Query {
             "meshWhole" => Query::MeshWhole { len: m.number("len")? },
             "meshGap" => Query::MeshGap { total: m.number("total")? },
             "meshRetryMs" => Query::MeshRetryMs,
+            "potKeepsOwn" => Query::PotKeepsOwn { have: m.number("have")?, came: m.number("came")? },
+            "announceMark" => Query::AnnounceMark { text: m.string("text")?, kept: m.opt_string("kept")? },
+            "seenUsable" => Query::SeenUsable { at: m.value("at") },
+            "ownIsNewer" => Query::OwnIsNewer { mine: m.opt_number("mine")?, at: m.number("at")? },
             "healDrop" => Query::HealDrop { text: m.string("text")?, peer: m.string("peer")?, now: m.number("now")? },
             other => return Err(format!("sync question: unknown variant `{other}`")),
         };
@@ -827,6 +845,13 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::MeshWhole { len } => json!(mesh::whole(len)),
         Query::MeshGap { total } => json!(mesh::gap(total)),
         Query::MeshRetryMs => json!(mesh::DIRECT_RETRY_INTERVAL_MS),
+        Query::PotKeepsOwn { have, came } => json!(pot::keeps_own(have, came)),
+        Query::AnnounceMark { text, kept } => {
+            let (send, mark) = pot::announce_mark(&text, kept.as_deref());
+            json!({ "send": send, "mark": mark })
+        }
+        Query::SeenUsable { at } => json!(pot::seen_usable(at.as_ref())),
+        Query::OwnIsNewer { mine, at } => json!(pot::own_is_newer(mine, at)),
         Query::HealDrop { text, peer, now } => {
             let (text, save) = wake::heal_drop(&text, &peer, now);
             json!({ "healText": text, "save": save })

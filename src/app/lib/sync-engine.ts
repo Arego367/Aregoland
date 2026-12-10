@@ -66,6 +66,7 @@ import { actCard, CoreCard, queryCard } from "@/app/lib/core/app-core";
 import { localWriteFailure, localWriteRejections, readLocal, readLocalList, writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { getOwnDeviceName } from "@/app/auth/identity";
 import { hiddenItemMatcher } from "@/app/lib/identities/hidden-identities";
+import { announceMark, ownIsNewer, potKeepsOwn, seenUsable } from "@/app/lib/sync-pot-rules";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
   activeRestoreFilter,
@@ -357,7 +358,8 @@ export function registerJsonArrayPot<T extends Record<string, any>>(cfg: {
       const all = read();
       const idx = all.findIndex((x) => idOf(x) === id);
       if (idx >= 0) {
-        if (tsMs(updatedAtOf(all[idx])) >= tsMs(updatedAtOf(item))) {
+        // 5985g: newer wins, a tie keeps what is here — the core's (`potKeepsOwn`).
+        if (potKeepsOwn(tsMs(updatedAtOf(all[idx])), tsMs(updatedAtOf(item)))) {
           // 2912x: an entry without a stamp on both sides can never take a
           // remote edit — say so instead of declining silently.
           if (!updatedAtOf(item)) logDiag("sync", "declined: no updatedAt", `pot=${cfg.pot} id=${id}`);
@@ -597,24 +599,15 @@ const announcedKey = localKeyFamily("aregoland_announced_own_", {
   why: "Fingerabdruck des zuletzt angekündigten eigenen Eintrags: unverändert geht er beim Start nicht noch einmal an die anderen Geräte.",
 });
 
-/** FNV-1a 32-bit over the text, as hex — a change mark, no secret. */
-function changeMark(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-
 /**
  * Is `entry` (the own entry of `pot`, as JSON) new since the last announce of
  * this device? `true` marks it announced — the caller sends it then.
  */
 export function shouldAnnounceOwn(pot: string, entry: string): boolean {
   const key = announcedKey(pot);
-  const mark = changeMark(entry);
-  if (readLocal(key) === mark) return false;
+  // 5985g: the change mark and the decision are the core's (`announceMark`).
+  const { send, mark } = announceMark(entry, readLocal(key));
+  if (!send) return false;
   writeLocal(key, mark);
   return true;
 }
@@ -1225,7 +1218,7 @@ export function newerOwnCopies(seen: readonly { pot: string; id: string; at: num
   const out: NestChangeEntry[] = [];
   const home = homeMatcher();
   const byPot = new Map<string, { id: string; at: number }[]>();
-  for (const s of seen) if (Number.isFinite(s.at)) (byPot.get(s.pot) ?? byPot.set(s.pot, []).get(s.pot)!).push(s);
+  for (const s of seen) if (seenUsable(s.at)) (byPot.get(s.pot) ?? byPot.set(s.pot, []).get(s.pot)!).push(s);
   for (const [pot, list] of byPot) {
     const spec = pots.get(pot);
     if (!spec || isPotSuppressed(pot)) continue;
@@ -1238,7 +1231,7 @@ export function newerOwnCopies(seen: readonly { pot: string; id: string; at: num
       const item = own.get(id);
       if (item === undefined || home?.(pot, id, item)) continue;
       const stamp = spec.updatedAtOf(item) || "";
-      if (!(Date.parse(stamp) > at)) continue;
+      if (!ownIsNewer(Date.parse(stamp), at)) continue;
       out.push({ pot, id, op: "upsert", updatedAt: stamp, origin: getOwnDeviceName(), item });
     }
   }

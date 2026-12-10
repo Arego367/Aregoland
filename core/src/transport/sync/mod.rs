@@ -23,6 +23,7 @@
 //! | [`clock`] | `device-sync-clock.ts` |
 //! | [`initial`] | `device-sync-start.ts` (the first-snapshot cap and marker, the start retry) |
 //! | [`pace`] | `device-sync-pace.ts` (the per-peer throttles, the heal tick) |
+//! | [`pot`] | `sync-pot-rules.ts` (a pot's newer-wins, the own-entry announce mark, a child's Nest's newer own copies) |
 //! | [`receive`] | `device-sync-receive.ts` (a frame's admission, the receipt's form) |
 //! | [`wake`] | `device-sync-wake.ts` (who is woken when, the kept heal counts) |
 //! | [`memory`] | the seen / sealed-peer / broken / known-device records of `device-sync.ts` |
@@ -89,6 +90,7 @@ pub mod memory;
 pub mod mesh;
 pub mod outbox;
 pub mod pace;
+pub mod pot;
 pub mod receive;
 pub mod tombstones;
 pub mod wake;
