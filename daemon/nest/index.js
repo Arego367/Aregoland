@@ -353,7 +353,8 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
       const lineHttp = createLineHttp({
         nestId: account.deviceId,
         // Read fresh each time: a rotation (POST /nest/rotate) replaces the material.
-        key: () => store.loadMaterial()?.key ?? null,
+        // 6116bn: the old frame needs the key — a use the material gate counts.
+        key: () => { const k = store.loadMaterial()?.key ?? null; if (k) store.noteMaterialUse?.(); return k; },
         handle: () => byteServer.handle ?? null,
         sendTo: (peerId, raw) => mesh.send(peerId, raw),
         log,
@@ -434,11 +435,13 @@ async function main() {
     const identity = await loadOrCreateIdentity(cfg.dataDir);
     const store = openNestStore(cfg.dataDir);
     const existing = store.loadAccount();
+    // 6116bn: linked also once the material went — the verifier stays.
+    const linked = !!existing && (!!existing.material || !!store.loadVerifier?.());
     // 5357: a linked Nest pairs anew only with a device of the SAME account
     // (take-over) — runNestPairing passes other accounts over.
     // 5927k: the installer no longer stops at „Schon gekoppelt — nichts zu tun“;
     // it asks (pairAgainAnswer). aregoland-nest-pair by hand asks nothing.
-    if (existing?.material && cfg.pairInstall) {
+    if (linked && cfg.pairInstall) {
       const again = await pairAgainAnswer(cfg.pairAgain);
       if (!again) {
         say('Das Nest bleibt, wie es ist.');
@@ -454,7 +457,7 @@ async function main() {
     try {
       account = await runNestPairing({
         cfg, identity, store, log: detail, say,
-        ...(existing?.material ? { onlyAccount: existing.eudiHash } : {}),
+        ...(linked ? { onlyAccount: existing.eudiHash } : {}),
         onCode: (code) => home?.setCode(code),
       });
     } finally {

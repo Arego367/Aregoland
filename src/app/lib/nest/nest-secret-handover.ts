@@ -31,6 +31,7 @@ import { signData, deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { getAccountSecret, getAccountSecretRotatedAt } from "@/app/auth/account-secret";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { nestMaterialWire } from "@/app/lib/nest/nest-byte-crypto";
+import { nestVerifier } from "@/app/lib/nest/nest-auth";
 import { deviceIdSelfCertifies } from "@/app/lib/device-pairing";
 import { cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { logDiag } from "@/app/lib/diagnostics";
@@ -121,7 +122,7 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   lastWhy.delete(origin);
   const because = (why: string) => { lastWhy.set(origin, why); };
 
-  let info: { deviceId?: unknown; publicKeyJwk?: unknown; rotatedAt?: unknown; mat?: unknown } | null;
+  let info: { deviceId?: unknown; publicKeyJwk?: unknown; rotatedAt?: unknown; mat?: unknown; vfy?: unknown } | null;
   // 4465c: #198 showed `unreachable` twenty times while the Nest answered the
   // same device's other calls — five different stops gave the same word. Each
   // now says which call stopped and how (`get=`/`post=` with the status, `net`
@@ -172,8 +173,14 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   const eudiHash = getEudiHash();
   if (!eudiHash) return "nothing";
   const version = L.version;
+  // 6116bn: a Nest that says `vfy: 1` (1.86+) gets the hand-over v3 — only
+  // the new verifier; its disk then keeps no byte key and no token.
+  const wire = await nestMaterialWire(eudiHash, secret);
+  const verifier = info?.vfy === 1 ? await nestVerifier(wire.nest_auth) : null;
   const sealed = await encryptStringForRecipient(nestId, nestKey, JSON.stringify(
-    { v: version, nest: nestId, ...(await nestMaterialWire(eudiHash, secret)), rotated_at: stamp },
+    verifier
+      ? { v: 3, nest: nestId, verifier, rotated_at: stamp }
+      : { v: version, nest: nestId, ...wire, rotated_at: stamp },
   ));
   let sig: string;
   try {

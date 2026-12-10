@@ -610,6 +610,13 @@ pub(super) fn nest_auth_q(cx: &Context, s: &Session, v: Value) -> Result<Value, 
             let (token, method, target) = (m.string("token").map_err(bad)?, m.string("method").map_err(bad)?, m.string("target").map_err(bad)?);
             Value::String(s.signature2(&token, &method, &origin, &target, now))
         }
+        // 6116bn: the verifier `{x, y}` of the token's sign key — what a Nest
+        // keeps to check `X-Nest-Sig2` (pairing anchor and hand-over v3).
+        "verifier" => {
+            let token = m.string("token").map_err(bad)?;
+            let (x, y) = crate::formats::nest::verifier(&token).map_err(|e| bad(e.to_string()))?;
+            json!({ "x": x, "y": y })
+        }
         "isUnreachable" => Value::Bool(s.is_unreachable(&origin, now)),
         "seals" => Value::Bool(s.seals(cx, &origin)),
         other => return Err(bad(format!("cloud nestAuth question: unknown variant `{other}`"))),

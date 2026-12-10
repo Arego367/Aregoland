@@ -105,6 +105,9 @@ export function openNestStore(dataDir) {
     wipeAccountSecret(db);
   }
 
+  // 6116bn: the marks in memory, so a busy Nest does not write each request.
+  const materialMarks = { v2: null, used: null };
+
   return {
     db,
     path,
@@ -197,6 +200,55 @@ export function openNestStore(dataDir) {
     },
     saveVerifier(v) {
       this.set('nest_verifier', verifierOk(v) ? JSON.stringify({ x: v.x, y: v.y }) : '');
+    },
+    // ── 6116bn: the material leaves the disk (Aras 5927 point 5) ───────────
+    // The Nest cannot tell the account's devices apart (Nest-Sig2 is one key
+    // of the account), so the gate is what it can see: when the first request
+    // in the envelope v2 came, and when a request last NEEDED the byte key or
+    // the token (v1 sign-in, Bearer, envelope v1, the byte-key body layer, held
+    // v1/v2, the old line frame). Quiet for MATERIAL_QUIET_MS after the first
+    // v2 — or MATERIAL_LAST_MS after it whatever comes — the material goes.
+
+    /** First v2 request seen (kept once). */
+    noteV2(now = Date.now()) {
+      if (materialMarks.v2 != null) return;
+      const held = Number(this.get('v2_first_at') || 0);
+      if (held > 0) { materialMarks.v2 = held; return; }
+      materialMarks.v2 = now;
+      this.set('v2_first_at', String(now));
+    },
+    /** A request needed the material — written at most once an hour. */
+    noteMaterialUse(now = Date.now()) {
+      if (materialMarks.used != null && now - materialMarks.used < MATERIAL_MARK_MS) return;
+      materialMarks.used = now;
+      this.set('material_used_at', String(now));
+    },
+    /** 'gone' | 'due' | 'held' (`at` = ms when it goes at the latest, or null before the first v2). */
+    materialGate(now = Date.now()) {
+      if (!this.loadMaterial() && !this.get('account_secret')) return { state: 'gone', at: null };
+      const v2 = Number(this.get('v2_first_at') || 0);
+      if (!(v2 > 0)) return { state: 'held', at: null };
+      const used = Math.max(v2, Number(this.get('material_used_at') || 0));
+      const at = Math.min(v2 + MATERIAL_LAST_MS, used + MATERIAL_QUIET_MS);
+      return { state: now >= at ? 'due' : 'held', at };
+    },
+    /**
+     * The byte key, the token and any account secret go for good — the
+     * verifier stays (v2 checks with it). Overwritten on delete
+     * (`secure_delete`), the WAL truncated, the file rebuilt.
+     */
+    dropMaterial() {
+      if (!this.loadVerifier()) return false;
+      db.transaction(() => {
+        db.prepare(`DELETE FROM account WHERE key IN ('nest_byte_key', 'nest_auth_token', 'account_secret')`).run();
+        this.set('material_dropped_at', String(Date.now()));
+      })();
+      try {
+        db.pragma('wal_checkpoint(TRUNCATE)');
+        db.exec('VACUUM');
+        db.pragma('wal_checkpoint(TRUNCATE)');
+      } catch { /* the rows are gone; the file is rebuilt next time */ }
+      return true;
     },
 
     // ── Konto-Rettung (867): der E2E-verschlossene Tresor ────────────────────
@@ -454,6 +506,13 @@ export function openNestStore(dataDir) {
     },
   };
 }
+
+/** 6116bn: no request needed the material this long after the first v2 → it goes. */
+export const MATERIAL_QUIET_MS = 7 * 24 * 60 * 60 * 1000;
+/** 6116bn: at the latest this long after the first v2 (a device not updated by then needs an app update). */
+export const MATERIAL_LAST_MS = 30 * 24 * 60 * 60 * 1000;
+/** 6116bn: how often the „material used" mark is written at most. */
+export const MATERIAL_MARK_MS = 60 * 60 * 1000;
 
 /**
  * 4307g: removes the account secret from nest.db for good: SQLite overwrites

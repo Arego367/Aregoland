@@ -457,7 +457,7 @@ async function sealedDoor(req, res, { candidates, throttle, origin, sealedMax })
     const ck = c?.handle ? c.sealedKey() : null;
     if (!ck) continue;
     const o = openEnvelope(ck, sealed);
-    if (o) { k = ck; opened = o; target = c.handle; break; }
+    if (o) { k = ck; opened = o; target = c.handle; c.noteUse?.(); break; }
   }
   const inner = opened?.head;
   const innerOk = !!inner && typeof inner.id === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(inner.id)
@@ -608,6 +608,9 @@ export function takesNew(method, url) {
   return !(method === 'POST' && LEAVING_ALLOWED_POSTS.has(url));
 }
 
+/** 6116bn: how often the material gate is looked at. */
+export const MATERIAL_CHECK_MS = 60 * 60 * 1000;
+
 export function createPlaceHandler({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, onLineChange = null, owner = true, tag = null, sealedPlaces = null, throttle = createAuthThrottle(), guests = null, onAuthed = null, leaving = null, diag = null, log = () => {} }) {
   // 4307g: the Nest holds only `material` (byte key + token). `accountSecret`
   // is for callers from before 4307g (tests): turned into the material here,
@@ -620,16 +623,25 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
     log('[nest-byte] Speicher-Backend nicht bereit — Byte-Empfang nicht gestartet.');
     return { handle: null, tag, owner, sealedKey: () => null, close() {} };
   }
-  if (!material) {
+  // 6116bn: without material the Nest runs on its verifier alone (v2 only);
+  // with neither (a pairing from before 662) it cannot check anyone.
+  const heldVerifier = typeof store?.loadVerifier === 'function' ? store.loadVerifier() : null;
+  if (!material && !heldVerifier) {
     log('[nest-byte] Kein Konto-Material (Kopplung vor 662) — Byte-Empfang aus. Bitte einmal neu koppeln: aregoland-nest-pair');
     return { handle: null, tag, owner, sealedKey: () => null, close() {} };
   }
 
   // 2949f: `let` — a rotation hand-over (POST /nest/rotate) replaces both while
-  // the server runs. Every route reads them at request time.
-  let { key, authToken } = material;
+  // the server runs. Every route reads them at request time. 6116bn: both null
+  // once the material went (or after a v3 hand-over).
+  let key = material?.key ?? null;
+  let authToken = material?.authToken ?? null;
   // 6116d: what checks `X-Nest-Sig2` — the stored verifier, else derived from the token.
-  let verifier = (typeof store?.loadVerifier === 'function' ? store.loadVerifier() : null) ?? nestVerifierFromToken(authToken);
+  let verifier = heldVerifier ?? (authToken ? nestVerifierFromToken(authToken) : null);
+  // 6116bn: what the material gate sees — a request that needed the key or the
+  // token, and the first envelope v2 (account-store.js materialGate).
+  const noteUse = () => { try { store?.noteMaterialUse?.(); } catch { /* a mark, no more */ } };
+  const noteV2 = () => { try { store?.noteV2?.(); } catch { /* a mark, no more */ } };
   let secretRotatedAt = account?.secretRotatedAt ?? null;
   const rotationDoor = identity && account?.eudiHash
     ? createRotationDoor({
@@ -640,6 +652,12 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       // 6116bm: a v3 hand-over brings only the new verifier — the old key and
       // token go (the removed device knew them); only v2 requests pass then.
       adopt: (next, rotatedAt, nextVerifier = null) => {
+        // 6116bn: once the material went it does not come back — a hand-over
+        // v2 from an app before 1.84 leaves only its verifier here.
+        if (next && store?.get?.('material_dropped_at')) {
+          nextVerifier = nestVerifierFromToken(next.authToken);
+          next = null;
+        }
         if (store?.saveRotatedMaterial) store.saveRotatedMaterial(next, rotatedAt, nextVerifier);
         if (next) {
           ({ key, authToken } = next);
@@ -787,7 +805,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
     ? createUploadManager({
       dir: join(cfg.dataDir, 'uploads'),
       nestStorage,
-      decrypt: (body, plain = false) => (plain ? body : decryptUploadBody(key, body)),
+      decrypt: (body, plain = false) => (plain ? body : (noteUse(), key ? decryptUploadBody(key, body) : null)),
       log,
     })
     : null;
@@ -799,10 +817,14 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   const recoveryVault = () => (store && store.loadRecoveryVault ? store.loadRecoveryVault() : null);
   // 6116ap: this place opens the envelope v2 sealed to its OWN identity — a
   // guest's place answers the guest's v2 with the place's key, never the owner's.
-  const openV2Own = (sealed) => (identity?.privateKeyJwk && account?.deviceId
-    ? openEnvelopeV2(identity.privateKeyJwk, account.deviceId, sealed)
-    : null);
-  const self = { handle: null, sealedKey: () => (authToken ? sealedKey(authToken) : null), openV2: openV2Own, recoveryVault };
+  const openV2Own = (sealed) => {
+    const o = identity?.privateKeyJwk && account?.deviceId
+      ? openEnvelopeV2(identity.privateKeyJwk, account.deviceId, sealed)
+      : null;
+    if (o) noteV2();
+    return o;
+  };
+  const self = { handle: null, sealedKey: () => (authToken ? sealedKey(authToken) : null), openV2: openV2Own, noteUse, recoveryVault };
   // 5675: ms of the wipe while this (guest) place leaves, else null.
   const leavingNow = () => {
     if (owner || typeof leaving !== 'function') return null;
@@ -815,8 +837,10 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   // request object only (runHandler sets it); nothing from the network sets it.
   // Every other request keeps the byte-key layer as before (until 6116f).
   const plainBodies = (req) => req.nestPlainBodies === true;
-  const bodyIn = (req, body) => (plainBodies(req) ? (Buffer.isBuffer(body) ? body : null) : decryptUploadBody(key, body));
-  const bodyOut = (req, buf) => (plainBodies(req) ? buf : encryptResponseBody(key, buf));
+  // 6116bn: the byte-key layer marks a use; without the key no such request
+  // gets this far (426 app_update_required below).
+  const bodyIn = (req, body) => (plainBodies(req) ? (Buffer.isBuffer(body) ? body : null) : (noteUse(), key ? decryptUploadBody(key, body) : null));
+  const bodyOut = (req, buf) => (plainBodies(req) ? buf : (noteUse(), encryptResponseBody(key, buf)));
 
   const handle = async (req, res) => {
     // ── CORS (2098br) ────────────────────────────────────────────────────────
@@ -874,10 +898,12 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         // identity key — the app takes it only when the device id certifies
         // it and its own account lists that id as its Nest. `plain: 1`
         // (6116ak): a v2 head with `plain: 1` carries its bodies plain.
+        // `material: 0` (6116bn): the byte key and token are gone from this
+        // Nest — only the envelope v2 with plain bodies is answered.
         const seal2 = identity?.privateKeyJwk && account?.deviceId
           ? { deviceId: account.deviceId, x: identity.publicKeyJwk.x, y: identity.publicKeyJwk.y, plain: 1 }
           : undefined;
-        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rw: 1, reseal: 1, sync: 2, rot: rotationDoor ? 1 : 0, version, seal2 });
+        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rw: 1, reseal: 1, sync: 2, rot: rotationDoor ? 1 : 0, version, seal2, material: key ? 1 : 0 });
         return;
       }
 
@@ -912,6 +938,8 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
             // 4307g: this Nest takes the hand-over v2 (byte key + token, never
             // the account secret); without it the app still sends v1.
             mat: 1,
+            // 6116bn: and the hand-over v3 — only the new verifier, no material.
+            vfy: 1,
           });
           return;
         }
@@ -971,6 +999,8 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       const replayed2 = signed2 === true && signatureReused(sig2, req.method || '');
       const authed = (signed2 === true && !replayed2) || (signed === true && !replayed) || (!!authToken && tokenMatches(authToken, given));
       if (authed) throttle.succeed(ip);
+      // 6116bn: in by the v1 sign-in or the Bearer token — the material was needed.
+      if (authed && !(signed2 === true && !replayed2)) noteUse();
       // 5669: „online" in the owner's guest list — the last signed-in request, memory only.
       if (authed && onAuthed) { try { onAuthed(); } catch { /* egal */ } }
       const deny = () => {
@@ -988,6 +1018,14 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         throttle.fail(ip);
         sendJson(res, 401, { ok: false, error: 'unauthorized' });
       };
+
+      // ── 6116bn: the material is gone — only the envelope v2 with plain bodies ──
+      // An app that still asks without it (no envelope v2, or v2 without
+      // `plain: 1`) needs an update; nothing here can open or seal its bodies.
+      if (authed && !key && !plainBodies(req)) {
+        sendJson(res, 426, { ok: false, error: 'app_update_required' });
+        return;
+      }
 
       // ── 5675: a leaving place is read-only (Aras 5593f) ─────────────────────
       // Its guest still fetches everything (GET), may delete and take mail
@@ -1828,6 +1866,9 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       const heldV2 = req.method === 'GET' && /^\/nest\/held\/([0-9a-f]{64})\?n=([A-Za-z0-9_-]{16,64})&v=2$/.exec(req.url || '');
       if (heldV2) {
         if (!authed) { deny(); return; }
+        // 6116bn: the HMAC proof needs the token — gone, only v3 proves.
+        if (!authToken) { sendJson(res, 410, { ok: false, error: 'held_v3_only' }); return; }
+        noteUse();
         const [, addr, nonce] = heldV2;
         let intact = false;
         try { intact = await nestStorage.restHeldIntact(addr); } catch { intact = false; }
@@ -1842,6 +1883,8 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
       if (heldMatch && store?.legacyClosed?.()) { if (!authed) { deny(); return; } sendJson(res, 410, { ok: false, error: 'legacy_closed' }); return; }
       if (heldMatch) {
         if (!authed) { deny(); return; }
+        if (!authToken) { sendJson(res, 410, { ok: false, error: 'held_v3_only' }); return; }
+        noteUse();
         let intact = false;
         try { intact = await nestStorage.heldIntact(heldMatch[1]); } catch { intact = false; }
         if (!intact) { sendJson(res, 200, { ok: true, held: false }); return; }
@@ -1970,5 +2013,27 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
   };
 
   self.handle = handle;
-  return { handle, tag, owner, sealedKey: self.sealedKey, openV2: openV2Own, recoveryVault, close() { uploads?.close(); } };
+  // ── 6116bn: the material gate — at start and every hour ─────────────────
+  // Quiet long enough after the first v2 (or the last day of the 30): the
+  // byte key, the token and any account secret leave the disk, and with them
+  // the plain sync rows from before (no device that still read them is left).
+  const checkMaterialGate = () => {
+    try {
+      if (!key || typeof store?.materialGate !== 'function') return;
+      if (store.materialGate().state !== 'due') return;
+      if (!store.dropMaterial()) return;
+      key = null;
+      authToken = null;
+      let rows = 0;
+      try { rows = syncStore?.dropPlain ? syncStore.dropPlain(Number.MAX_SAFE_INTEGER) : 0; } catch { rows = 0; }
+      log(`[nest-byte] Byte-Schlüssel und Konto-Token gelöscht (überschrieben)${rows ? `, ${rows} alte Klartext-Zeilen mit` : ''} — nur noch Umschlag v2.`);
+    } catch (err) {
+      log(`[nest-byte] Material-Abwurf: ${err?.message ?? err}`);
+    }
+  };
+  checkMaterialGate();
+  const materialTimer = setInterval(checkMaterialGate, MATERIAL_CHECK_MS);
+  materialTimer.unref?.();
+
+  return { handle, tag, owner, sealedKey: self.sealedKey, openV2: openV2Own, noteUse, recoveryVault, close() { clearInterval(materialTimer); uploads?.close(); } };
 }

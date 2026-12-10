@@ -57,6 +57,8 @@ function collectNodeInfo(cfg) {
     host: hostname(),                     // wo   — Server-Name
     os: `${osType()} ${osRelease()}`.trim(),
     ts: new Date().toISOString(),         // wann — Erzeugungs-Zeit
+    // 6116bn: this Nest takes an anchor with only the verifier (no material).
+    verifier: 1,
   };
 }
 

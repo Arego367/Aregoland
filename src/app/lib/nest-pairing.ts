@@ -28,6 +28,7 @@ import { sameDeviceId } from "@/app/lib/nest/nest-card";
 import { buildDeviceCards } from "@/app/lib/device-directory";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { nestMaterialWire } from "@/app/lib/nest/nest-byte-crypto";
+import { nestVerifier } from "@/app/lib/nest/nest-auth";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { newAckNonce, rememberAckNonce, judgeAck } from "@/app/lib/pairing-ack-proof";
@@ -65,6 +66,8 @@ export interface NestPairInfo {
   os?: string;
   /** ISO-Zeit, wann Code S erzeugt wurde (wann). */
   ts?: string;
+  /** 6116bn: the Nest (1.86+) takes an anchor with only the verifier — no byte key, no token. */
+  verifierOnly?: boolean;
 }
 
 /** Form-Test für Code S (6 Zeichen aus dem Terminal-Alphabet, ohne 0/O/1/I). */
@@ -92,6 +95,7 @@ export async function redeemNestPairCode(code: string): Promise<NestPairInfo | n
     host: str(info.host),
     os: str(info.os),
     ts: str(info.ts),
+    verifierOnly: info.verifier === 1,
   };
 }
 
@@ -246,6 +250,14 @@ export function generateCodeA(len = 6): string {
  * Konto-Schlüssel daraus ableiten können (Karte 10.64). Wirft, wenn dieses
  * Gerät keinen Account-Anker hat.
  */
+/** 6116bn: what the anchor carries for the Nest's sign-in — the verifier alone, or (older Nest) byte key + token. */
+async function anchorMaterial(eudiHash: string, verifierOnly: boolean): Promise<Record<string, unknown>> {
+  const wire = await nestMaterialWire(eudiHash, ensureAccountSecret());
+  if (!verifierOnly) return wire;
+  const verifier = await nestVerifier(wire.nest_auth);
+  return verifier ? { verifier } : wire;
+}
+
 export async function sendNestPairAnchor(target: NestPairInfo): Promise<void> {
   const self = loadIdentity();
   if (!self) throw new Error("nest_pairing_no_identity");
@@ -266,7 +278,9 @@ export async function sendNestPairAnchor(target: NestPairInfo): Promise<void> {
     // 5927l: no Code A any more — the Nest (1.65+) links on this anchor alone.
     ack_nonce: ackNonce,
     // 4307g: the Nest gets its byte key + token, never the account secret.
-    ...(await nestMaterialWire(eudiHash, ensureAccountSecret())),
+    // 6116bn: a Nest that says `verifier: 1` gets only the verifier — nothing
+    // on its disk then opens a transport or signs as the account.
+    ...(await anchorMaterial(eudiHash, target.verifierOnly === true)),
     // 5670b: the server links a new storage device only with a voucher of a
     // person device of the account — this one, signed for the Nest's id.
     storage_proof: await signStorageVoucher(self, target.deviceId, eudiHash),

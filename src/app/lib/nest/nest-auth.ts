@@ -206,6 +206,21 @@ export async function nestSignature2(authToken: string, method: string, url: str
   }
 }
 
+/**
+ * 6116bn: the verifier `{ x, y }` of the token's sign key — what the Nest
+ * keeps to check `X-Nest-Sig2`. The pairing anchor and the hand-over v3 carry
+ * it instead of the byte key and token. null from a core module before 6116bn.
+ */
+export async function nestVerifier(authToken: string): Promise<{ x: string; y: string } | null> {
+  await ready();
+  try {
+    const v = ask<{ x?: unknown; y?: unknown }>({ q: "verifier", origin: "", token: authToken, now: Date.now() });
+    return typeof v?.x === "string" && typeof v?.y === "string" ? { x: v.x, y: v.y } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** `init` with the v2 line added to its headers (6116d). */
 async function withSig2(init: RequestInit, authToken: string, method: string, url: string): Promise<RequestInit> {
   const sig2 = await nestSignature2(authToken, method, url);
