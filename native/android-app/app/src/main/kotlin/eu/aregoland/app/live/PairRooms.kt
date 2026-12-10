@@ -1,0 +1,183 @@
+package eu.aregoland.app.live
+
+import android.util.Log
+import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.CARD_PEOPLE
+import eu.aregoland.app.core.ask
+import eu.aregoland.core.AppCore
+import eu.aregoland.core.ChangeListener
+import eu.aregoland.core.PairNote
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
+/**
+ * The pair rooms this device stands in (card 0 App Module.md 0.133, „The pair
+ * rooms"; cover 6147, part 6147e) — the web's cold start in
+ * `BackgroundPiece.tsx` (`startPersistedConnections`: one pair room per
+ * persisted 1:1 chat, `connect-stagger.ts` spreading the joins) and the room
+ * counts of `p2p-manager.ts` (`roomCountAfter`, `peerPresenceOf`).
+ *
+ * The rooms are the `roomId`s of card 4's chats that name a pair (`a:b`) —
+ * the core's list, no list of our own. [start] joins them spread by the
+ * core's stagger (`line` `staggerPlan`: the first at once, the rest 150 ms
+ * apart, all within 2.5 s); a chat that appears or goes while the rooms stand
+ * is joined or left at once ([refresh], on every change of card 4). [stop]
+ * leaves them all, which closes the line (Vision rule 140): the app holds the
+ * line while it is in front; a message to a phone in the background comes by
+ * the wake (4480a, 6147q). Group rooms (one per member) come with the native
+ * houses (4478).
+ *
+ * What each room's notes say is kept per room ([state]): joined or not, the
+ * peers in it and whether the other side stands on its line, counted by the
+ * core's `roomCount` and read by its `presence`; a room the server cut by a
+ * block (`Refused`, 1831) or refused (`Rejected`) is not joined again until
+ * the next [start]. The peer links (6147g) read [presence] before they offer.
+ */
+class PairRooms(
+    private val core: AppCore,
+    private val line: PairLineHost,
+) {
+    /** What one room's notes said. */
+    data class Room(
+        val joined: Boolean = false,
+        val peersInRoom: Double? = null,
+        val otherSideOnLine: Boolean? = null,
+        /** `refused` (a block) or the server's rejection reason: not joined again until the next start. */
+        val shut: String? = null,
+    )
+
+    private val rooms = ConcurrentHashMap<String, Room>()
+    private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "aregoland-pairrooms").apply { isDaemon = true } }
+    private val pending = mutableListOf<ScheduledFuture<*>>()
+    private var running = false
+    private var stopHearing: (() -> Unit)? = null
+    private var watch: ULong? = null
+
+    /** Joins the rooms of the chats, spread by the core's stagger, and keeps them current while running. */
+    @Synchronized
+    fun start() {
+        if (running) return
+        running = true
+        stopHearing = line.listen(::heard)
+        watch = core.subscribe(object : ChangeListener {
+            override fun changed(card: UByte) {
+                // Nothing may leave a callback the core calls (4477ay); the work runs on our own thread.
+                if (card == CARD_PEOPLE) runCatching { timer.execute { refresh() } }
+            }
+        })
+        rooms.clear()
+        val plan = runCatching { staggerPlan(wanted()) }.getOrElse {
+            Log.w(TAG, "no room list: ${it::class.simpleName}")
+            emptyList()
+        }
+        for ((room, delayMs) in plan) {
+            rooms[room] = Room()
+            pending += timer.schedule({ joinIfWanted(room) }, delayMs, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** Leaves every room (the last one gone closes the line). */
+    @Synchronized
+    fun stop() {
+        if (!running) return
+        running = false
+        pending.forEach { it.cancel(false) }
+        pending.clear()
+        stopHearing?.invoke()
+        stopHearing = null
+        watch?.let { core.unsubscribe(it) }
+        watch = null
+        for (room in rooms.keys) line.leave(room)
+        rooms.clear()
+    }
+
+    /** The chats changed: a new pair room is joined at once, a gone one left. */
+    @Synchronized
+    fun refresh() {
+        if (!running) return
+        val want = runCatching { wanted().toSet() }.getOrElse { return }
+        for (room in want - rooms.keys) {
+            rooms[room] = Room()
+            line.join(room)
+        }
+        for (room in rooms.keys - want) {
+            rooms.remove(room)
+            line.leave(room)
+        }
+    }
+
+    /** What the notes said about [room], or null when it is not one of ours. */
+    fun state(room: String): Room? = rooms[room]
+
+    /** The core's word for the other side (`unknown`, `absent`, `own-only`, `present`; `peerPresenceOf`). */
+    fun presence(room: String): String {
+        val r = rooms[room]
+        val q = JSONObject().put("q", "presence").put("known", r?.joined == true)
+            .put("peersInRoom", r?.peersInRoom ?: JSONObject.NULL)
+            .put("otherSideOnLine", r?.otherSideOnLine ?: JSONObject.NULL)
+        return lineAsk(q) as? String ?: "unknown"
+    }
+
+    @Synchronized
+    private fun joinIfWanted(room: String) {
+        if (running && rooms[room]?.shut == null) line.join(room)
+    }
+
+    /** One note of the line, on its reader thread. */
+    private fun heard(note: PairNote) {
+        when (note) {
+            is PairNote.Joined -> count(note.room, "joined", note.peers, note.otherSide, joined = true)
+            is PairNote.PeerJoined -> count(note.room, "peerJoined", note.peers, note.otherSide)
+            is PairNote.PeerLeft -> count(note.room, "peerLeft", note.peers, null)
+            is PairNote.Refused -> rooms.computeIfPresent(note.room) { _, r -> r.copy(joined = false, shut = "refused") }
+            is PairNote.Rejected -> rooms.computeIfPresent(note.room) { _, r -> r.copy(joined = false, shut = note.reason) }
+            // The line is gone: nobody stands in a room until it is back (the line rejoins them itself).
+            is PairNote.LineDown -> rooms.replaceAll { _, r -> r.copy(joined = false, peersInRoom = null, otherSideOnLine = null) }
+            is PairNote.LineOpen, is PairNote.Signal -> Unit
+        }
+    }
+
+    /** `roomCountAfter`: the core counts, a member it leaves out keeps what was known (as the web's spread). */
+    private fun count(room: String, event: String, peers: Double?, other: Boolean?, joined: Boolean = false) {
+        val before = rooms[room] ?: return
+        val q = JSONObject().put("q", "roomCount").put("event", event)
+            .put("peers", peers ?: JSONObject.NULL)
+            .put("gegenseite", other ?: JSONObject.NULL)
+            .put("before", before.peersInRoom ?: JSONObject.NULL)
+        val answer = runCatching { lineAsk(q) as JSONObject }.getOrNull() ?: return
+        rooms.computeIfPresent(room) { _, r ->
+            r.copy(
+                joined = r.joined || joined,
+                peersInRoom = if (answer.has("peersInRoom")) answer.getDouble("peersInRoom") else r.peersInRoom,
+                otherSideOnLine = if (answer.has("otherSideOnLine")) answer.getBoolean("otherSideOnLine") else r.otherSideOnLine,
+            )
+        }
+    }
+
+    /** The pair rooms of card 4's chats (`a:b`), in the list's order, each once. */
+    private fun wanted(): List<String> {
+        val chats = JSONArray(core.ask(CARD_PEOPLE, "chats", JSONObject().put("q", "list")) as String)
+        return (0 until chats.length())
+            .map { chats.getJSONObject(it).optString("roomId") }
+            .filter { it.contains(':') }
+            .distinct()
+    }
+
+    /** `staggerPlan`: each room with its delay, the core's numbers. */
+    private fun staggerPlan(rooms: List<String>): List<Pair<String, Long>> {
+        if (rooms.isEmpty()) return emptyList()
+        val plan = lineAsk(JSONObject().put("q", "staggerPlan").put("rooms", JSONArray(rooms))) as JSONArray
+        return (0 until plan.length()).map { plan.getJSONObject(it).let { s -> s.getString("room") to s.getDouble("delayMs").toLong() } }
+    }
+
+    /** One question to card 0's part `line`; its answer is JSON text, read once more. */
+    private fun lineAsk(question: JSONObject): Any? = JSONArray("[${core.ask(CARD_APP, "line", question) as String}]").get(0)
+
+    private companion object {
+        const val TAG = "PairRooms"
+    }
+}

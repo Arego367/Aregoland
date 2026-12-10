@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.account.OwnSession
@@ -33,6 +35,8 @@ import eu.aregoland.app.help.ReportKeep
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
+import eu.aregoland.app.live.PairLineHost
+import eu.aregoland.app.live.PairRooms
 import eu.aregoland.app.people.ContactBans
 import eu.aregoland.app.people.PairingSend
 import eu.aregoland.app.people.PeopleList
@@ -120,6 +124,32 @@ class MainActivity : ComponentActivity() {
                 }
                 val watching = runCatching { net?.registerDefaultNetworkCallback(back) }.isSuccess && net != null
                 onDispose { if (watching) runCatching { net?.unregisterNetworkCallback(back) } }
+            }
+            // The pair line and its rooms (6147d/e): the rooms stand while the app is in front, the last one left closes the line.
+            val pairLine = remember(core) { PairLineHost(keys, world.server) }
+            val pairRooms = remember(core) { PairRooms(core, pairLine) }
+            DisposableEffect(pairRooms) {
+                val owner = this@MainActivity.lifecycle
+                val watch = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_START -> pairRooms.start()
+                        Lifecycle.Event.ON_STOP -> pairRooms.stop()
+                        else -> Unit
+                    }
+                }
+                owner.addObserver(watch)
+                val net = context.getSystemService(ConnectivityManager::class.java)
+                val back = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        pairLine.wake()
+                    }
+                }
+                val watching = runCatching { net?.registerDefaultNetworkCallback(back) }.isSuccess && net != null
+                onDispose {
+                    owner.removeObserver(watch)
+                    if (watching) runCatching { net?.unregisterNetworkCallback(back) }
+                    pairRooms.stop()
+                }
             }
             // The support requests of this device (6097c/d): sent, answers fetched, requests closed over the same session.
             val tickets = remember(core) {
