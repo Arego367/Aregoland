@@ -137,7 +137,8 @@ class PeerLinks(
     }
 
     private val appContext = context.applicationContext
-    private val thread = Executors.newSingleThreadScheduledExecutor { Thread(it, "aregoland-peerlinks").apply { isDaemon = true } }
+    @Volatile private var linksThread: Thread? = null
+    private val thread = Executors.newSingleThreadScheduledExecutor { Thread(it, "aregoland-peerlinks").apply { isDaemon = true; linksThread = this } }
     private val links = HashMap<String, Link>()
     private val listeners = CopyOnWriteArrayList<(Note) -> Unit>()
     private var stopHearing: (() -> Unit)? = null
@@ -179,15 +180,18 @@ class PeerLinks(
      * One plain packet on [room]'s line (6147j): the send way's row decides —
      * sealed and on the channel, held for the line, or nothing.
      */
-    fun sendPacket(room: String, packet: PeerPacket): PeerSent = runCatching {
-        thread.submit<PeerSent> {
+    fun sendPacket(room: String, packet: PeerPacket): PeerSent {
+        val work = {
             val l = link(room)
             val sent = introOf(l).send(packet, isOpen(l), blocked(l), now())
             put(l, packet.way, sent)
             armLate(l)
             sent
-        }.get(SEND_WAIT_MS, TimeUnit.MILLISECONDS)
-    }.getOrElse { PeerSent.Dropped("links busy") }
+        }
+        // A listener (the inbox's receipt) already runs on the links' thread.
+        if (Thread.currentThread() === linksThread) return runCatching(work).getOrElse { PeerSent.Dropped("send failed") }
+        return runCatching { thread.submit(java.util.concurrent.Callable { work() }).get(SEND_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrElse { PeerSent.Dropped("links busy") }
+    }
 
     /** The peer's receipt (`msg_ack`) for [ids] on [room]: they no longer wait. */
     fun acked(room: String, ids: List<String>) = thread.execute {

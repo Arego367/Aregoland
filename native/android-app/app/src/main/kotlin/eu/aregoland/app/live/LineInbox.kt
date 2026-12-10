@@ -1,0 +1,348 @@
+package eu.aregoland.app.live
+
+import android.util.Log
+import eu.aregoland.app.account.OwnFacts
+import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.CARD_PEOPLE
+import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.orNull
+import eu.aregoland.app.people.ContactBlock
+import eu.aregoland.app.people.NameFacts
+import eu.aregoland.app.people.personInputs
+import eu.aregoland.core.AppCore
+import eu.aregoland.core.PeerPacket
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+
+/**
+ * What comes in on the native line (card 0 App Module.md 0.135, „Receiving
+ * over the line"; cover 6147, part 6147k) — the web's `handleFrame` for the
+ * 1:1 text and the receipts, with `onMessage` and `onDeliveryAck` of
+ * `use-p2p-handlers.ts`. Every decision is the core's: the sender gate (card 0
+ * part `rxgate`, with card 4's blocked list and its unknown-sender gate), what
+ * an untagged frame is (`chatrx` `fallback`), the inbound receipt (`rxin`
+ * `msgAck`), the outbound one (`rxack` `plan`, `route`, `ackBody`, and
+ * `strangerIds` for a dropped stranger), the child lock's route (card 0 part
+ * `names` `childLock`), the place and time of a message (card 4 part `time`
+ * `place`), the history (`history` `save`, mirrored on) and the chat row
+ * (`chats` `save`, `update`, `unread`).
+ *
+ * A text is acknowledged only once it STANDS in the history (1844/2013); a
+ * twin is acknowledged from the history. A stranger's message to a child
+ * account goes nowhere on this device and is acknowledged all the same (P9);
+ * its relay to the guardians is part 6147bl. Every other envelope type waits
+ * for its part (6147bk packets, 6147bm files and groups) and is only named in
+ * the trail.
+ */
+class LineInbox(
+    private val core: AppCore,
+    private val self: LineSelf,
+    private val links: PeerLinks,
+) {
+    private val own = OwnFacts(core)
+    private val names = NameFacts(core)
+    private val block = ContactBlock(core)
+    private var stopHearing: (() -> Unit)? = null
+
+    /** Starts hearing the links' frames (on the links' thread). */
+    fun start() {
+        if (stopHearing != null) return
+        stopHearing = links.listen { note ->
+            when (note) {
+                is PeerLinks.Note.Frame -> runCatching { take(note.room, note.appType, note.text) }
+                    .onFailure { log(note.room, "frame not taken: ${it::class.simpleName}") }
+                is PeerLinks.Note.Late -> runCatching { status(note.room, note.ids, "pending") }
+                else -> Unit
+            }
+        }
+    }
+
+    fun stop() {
+        stopHearing?.invoke()
+        stopHearing = null
+    }
+
+    // ── one frame ──────────────────────────────────────────────────────────
+
+    private fun take(room: String, appType: String?, text: String) {
+        val me = self.me() ?: return
+        val verdict = sender(room, me)
+        if (verdict == "blocked") return
+        when (gate("frame", JSONObject().put("verdict", verdict).put("t", appType ?: JSONObject.NULL).put("text", text))) {
+            "drop" -> return
+            "ack", "ackRing" -> {
+                ackStranger(room, text)
+                return
+            }
+        }
+        when (appType) {
+            null -> untagged(room, me, text)
+            "msg_ack" -> {
+                val r = rxin("msgAck", text) as? JSONObject ?: return
+                val ids = strings(JSONArray(r.getString("ids")))
+                links.acked(room, ids)
+                status(room, ids, "delivered")
+            }
+            else -> log(room, "frame `$appType` waits for its part (6147bk/6147bm)")
+        }
+    }
+
+    /** `handleFrame`'s last branch: what the core says an untagged frame is. */
+    private fun untagged(room: String, me: String, text: String) {
+        val kind = JSONObject(app("chatrx", JSONObject().put("q", "fallback").put("a", JSONObject().put("text", text).toString())).toString())
+        when (kind.optString("v")) {
+            "drop" -> return
+            "plain" -> file(room, me, JSONObject().put("text", text), null, kind)
+            "msg" -> {
+                val p = JSONObject(text)
+                file(room, me, p, p.optString("id").ifEmpty { null }, kind)
+            }
+            else -> log(room, "chat frame `${kind.optString("v")}` waits for its part (6147bk/6147bm)")
+        }
+    }
+
+    // ── filing (onMessage) ─────────────────────────────────────────────────
+
+    /** The message into the history and the row; its receipt once it stands. */
+    private fun file(room: String, me: String, p: JSONObject, id: String?, kind: JSONObject) {
+        val peer = peerOf(room, me) ?: return
+        val body = p.opt("text") as? String ?: return
+        var chat = row(room)
+        if (chat == null) {
+            // 4.9: a stranger's message to a child account never reaches this device's history.
+            val route = names.names("childLock", JSONObject().put("id", peer).put("senderName", JSONObject.NULL).put("unknown", ""), peer)
+            if (route != null && route != false) {
+                log(room, "stranger to a child account: not filed (guardians' relay 6147bl)")
+                if (id != null) receipt(room, listOf(id), "never", null)
+                return
+            }
+            if (unknownPolicy() == "allow" && !rowFor(peer)) {
+                newRow(peer, room)
+                chat = row(room)
+            }
+        }
+        val msgId = id ?: "p2p-${System.currentTimeMillis()}-${(Math.random() * 1_679_616).toLong().toString(36)}"
+        if (has(room, msgId)) {
+            receipt(room, listOf(msgId), "yes", msgId)
+            return
+        }
+        val now = System.currentTimeMillis()
+        val history = history(room)
+        val sentAt = people("time", JSONObject().put("q", "read").put("raw", p.opt("at")?.let { JSONObject.wrap(it)?.let { w -> JSONArray().put(w).toString().removeSurrounding("[", "]") } } ?: JSONObject.NULL))
+        val place = JSONObject(people("time", JSONObject().put("q", "place").put("history", history.toString())
+            .put("sentAt", sentAt ?: JSONObject.NULL).put("now", now).put("from", JSONObject().put("sender", "them").toString())).toString())
+        val at = place.getDouble("at")
+        val stored = JSONObject()
+            .put("id", msgId).put("text", body).put("sender", "them")
+            .put("timestamp", self.clock(at.toLong())).put("status", "delivered").put("at", at)
+        stored.put("type", if (kind.optBoolean("task")) "task_discussion_marker" else "text")
+        if (kind.optBoolean("task")) {
+            stored.put("relatedTaskId", p.opt("relatedTaskId")).put("relatedTaskTitle", p.opt("relatedTaskTitle"))
+        }
+        if (kind.optBoolean("callback")) stored.put("callbackRequest", true)
+        quote(p.opt("re"), history, chat)?.let { stored.put("replyTo", it) }
+        val list = strings0(history)
+        list.add(place.getInt("index").coerceIn(0, list.size), stored)
+        val saved = act("history", JSONObject().put("op", "save").put("room", room).put("messages", JSONArray(list).toString()).put("mirror", true))
+        val held = (saved as? JSONObject)?.optString("held")?.let { runCatching { strings(JSONArray(it)) }.getOrNull() }.orEmpty()
+        if (msgId !in held) {
+            log(room, "message not stored (${(saved as? JSONObject)?.optString("outcome")})")
+            if (id != null) receipt(room, listOf(id), "not-yet", null)
+            return
+        }
+        if (id != null) receipt(room, listOf(id), "yes", id)
+        val chatId = chat?.optString("id")?.ifEmpty { null } ?: return
+        act("chats", JSONObject().put("op", "update").put("id", chatId).put("text", JSONObject.quote(preview(body, p, kind))).put("at", at).put("me", me).put("now", now), label = true)
+        act("chats", JSONObject().put("op", "unread").put("id", chatId))
+    }
+
+    /** What the row shows of it (`updateChatLastMessage`'s text). */
+    private fun preview(body: String, p: JSONObject, kind: JSONObject): String {
+        val title = p.opt("relatedTaskTitle") as? String
+        return if (kind.optBoolean("task") && title != null) "📋 $title: $body" else body
+    }
+
+    /** `replyFromWire`: the quote as card 0 part `wire` reads and labels it. */
+    private fun quote(raw: Any?, history: JSONArray, chat: JSONObject?): JSONObject? {
+        if (raw == null || raw == JSONObject.NULL) return null
+        val re = wire("read", JSONObject().put("raw", raw)) as? JSONObject ?: return null
+        var own: JSONObject? = null
+        for (i in 0 until history.length()) {
+            val m = history.optJSONObject(i) ?: continue
+            if (m.optString("id") == re.optString("id")) {
+                own = JSONObject().put("id", m.opt("id")).put("text", m.opt("text")).put("sender", m.opt("sender"))
+                    .put("senderLabel", m.opt("senderLabel")).put("senderDeviceId", m.opt("senderDeviceId"))
+                break
+            }
+        }
+        val name = chat?.optString("name").orEmpty()
+        val a = wire("fromWire", JSONObject().put("re", re).put("own", own ?: JSONObject.NULL).put("senderName", name)) as? JSONObject ?: return null
+        val reply = a.getJSONObject("reply")
+        // A 1:1 quote that is not the sender's own is mine.
+        if (a.has("isMe")) reply.put("sender", "Du") else if (a.has("nameOf")) reply.put("sender", name)
+        return reply
+    }
+
+    // ── receipts (ackWhenFiled, issueReceipt, acknowledgeDroppedStranger) ──
+
+    /**
+     * The receipt for [ids] after the verdict [filed] (`yes` with the id the
+     * history holds as [vouched], `never`, `not-yet`): card 0 part `delivery`
+     * `rvDue` says whether one is due, `rxack` `plan` what goes.
+     */
+    private fun receipt(room: String, ids: List<String>, filed: String, vouched: String?) {
+        // The delivery part answers JSON text.
+        val due = app("delivery", JSONObject().put("q", "rvDue").put("filed", filed)).let { if (it is String) parse(it) else it } == true
+        val plan = rxack("plan", JSONObject().put("ids", JSONArray(ids)).put("vouched", vouched ?: JSONObject.NULL)
+            .put("due", due).put("filed", filed)) as? JSONObject ?: return
+        val issue = plan.opt("issue") as? String ?: return
+        issue(room, strings(JSONArray(issue)), "message-ack")
+    }
+
+    private fun issue(room: String, ids: List<String>, via: String) {
+        if (ids.isEmpty()) return
+        val packet = if (rxack("route", JSONObject().put("via", via)) == "msg_ack") {
+            val body = rxack("ackBody", JSONObject().put("ids", JSONArray(ids)).put("spread", JSONObject.NULL)) as String
+            PeerPacket("sendDeliveryAck", null, body, ids.size.toUInt())
+        } else {
+            PeerPacket("sendPacketAck", null, JSONArray(ids).toString(), ids.size.toUInt())
+        }
+        links.sendPacket(room, packet)
+    }
+
+    /** 3404g: a dropped stranger's ids are acknowledged, never filed. */
+    private fun ackStranger(room: String, text: String) {
+        val s = rxack("strangerIds", JSONObject().put("room", room).put("text", text)) as? String ?: return
+        val o = JSONObject(s)
+        issue(room, strings(o.getJSONArray("messageIds")), "message-ack")
+        (o.opt("ob") as? String)?.let { issue(room, listOf(it), "door-ack") }
+    }
+
+    // ── the sender gate (rxgate sender) ────────────────────────────────────
+
+    private fun sender(room: String, me: String): String {
+        val f = JSONObject()
+        repeat(GATE_ROUNDS) {
+            val r = gate("sender", JSONObject().put("room", room).put("me", me).put("f", f))
+            if (r is JSONObject && r.has("need")) {
+                val peer = r.optString("peer")
+                val need = r.getJSONArray("need")
+                for (i in 0 until need.length()) {
+                    when (val n = need.getString(i)) {
+                        "blocked" -> f.put(n, block.isBlocked(peer))
+                        "unknownDrop" -> f.put(n, unknownDrop(peer, me))
+                        // No group rosters and no houses on the native line yet (6147bm, 4478): nobody is vouched.
+                        else -> f.put(n, false)
+                    }
+                }
+            } else {
+                return (r as? JSONObject)?.optString("v") ?: "pass"
+            }
+        }
+        return "pass"
+    }
+
+    /** `shouldDropFromUnknown`: card 4 `menschen` `gate` `dropUnknown`, answering what it asks for. */
+    private fun unknownDrop(peer: String, me: String): Boolean {
+        val q = JSONObject().put("q", "gate").put("kind", "dropUnknown").put("id", peer).put("me", me)
+            .put("self", own.selfDetermined()).put("further", JSONObject.NULL)
+        repeat(GATE_ROUNDS) {
+            val r = people("menschen", q)
+            if (r is Boolean) return r
+            when ((r as? JSONObject)?.optString("need")) {
+                "persons" -> core.personInputs().let { p ->
+                    q.put("rosters", p.getJSONArray("rosters").toString()).put("verbund", p.getJSONArray("verbund").toString()).put("pairs", p.getJSONArray("pairs").toString())
+                }
+                else -> q.put("canSelf", false)
+            }
+        }
+        return false
+    }
+
+    private fun unknownPolicy(): String? = people("menschen", JSONObject().put("q", "unknown").put("self", own.selfDetermined())) as? String
+
+    // ── card 4 ─────────────────────────────────────────────────────────────
+
+    private fun chats(): List<JSONObject> {
+        val list = JSONArray(people("chats", JSONObject().put("q", "list")) as String)
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+    }
+
+    private fun row(room: String): JSONObject? = chats().firstOrNull { it.optString("roomId") == room }
+
+    private fun rowFor(peer: String): Boolean = chats().any { it.optString("id") == peer }
+
+    /** 2943bx: the „Unbekannt" row with the first real message; a known name, else none. */
+    private fun newRow(peer: String, room: String) {
+        val now = System.currentTimeMillis()
+        val chat = JSONObject()
+            .put("id", peer).put("name", names.known(peer) ?: "").put("avatarUrl", "").put("isGroup", false).put("lastMessage", "")
+            .put("roomId", room).put("time", self.clock(now)).put("sortKey", now).put("unreadCount", 0)
+        act("chats", JSONObject().put("op", "save").put("chat", chat.toString()).put("keys", JSONArray(chat.keys().asSequence().toList()))
+            .put("moved", false).put("removed", false).put("tag", JSONObject.NULL))
+    }
+
+    private fun history(room: String): JSONArray = JSONArray(people("history", JSONObject().put("q", "load").put("room", room)) as? String ?: "[]")
+
+    private fun has(room: String, id: String): Boolean = people("history", JSONObject().put("q", "has").put("room", room).put("id", JSONObject.quote(id))) == true
+
+    /** `updateMessagesStatus`: the sign of my own messages on [room]. */
+    private fun status(room: String, ids: List<String>, status: String) {
+        if (ids.isEmpty()) return
+        act("history", JSONObject().put("op", "status").put("room", room).put("ids", JSONArray(ids).toString()).put("status", status))
+    }
+
+    // ── helpers ────────────────────────────────────────────────────────────
+
+    private fun peerOf(room: String, me: String): String? {
+        val parts = room.split(':')
+        if (parts.size != 2) return null
+        return when (me) {
+            parts[0] -> parts[1].ifEmpty { null }
+            parts[1] -> parts[0].ifEmpty { null }
+            else -> null
+        }
+    }
+
+    private fun people(part: String, q: JSONObject): Any? = core.ask(CARD_PEOPLE, part, q).orNull()
+
+    /** A card 4 action; [label] answers its ask for the clock label once (`withLabel`). */
+    private fun act(part: String, a: JSONObject, label: Boolean = false): Any? {
+        var r = parse(core.act(CARD_PEOPLE, JSONObject().put(part, a).toString()))
+        if (label && r is JSONObject && r.has("needText")) {
+            val at = r.optString("needText").toDoubleOrNull() ?: return r
+            r = parse(core.act(CARD_PEOPLE, JSONObject().put(part, a.put("labelAt", at).put("label", self.clock(at.toLong()))).toString()))
+        }
+        return r
+    }
+
+    private fun app(part: String, q: JSONObject): Any? = core.ask(CARD_APP, part, q)
+
+    /** A card 0 question whose answer is JSON text, read once more. */
+    private fun appText(part: String, q: String, a: JSONObject): Any? {
+        val r = app(part, JSONObject().put("q", q).put("a", a.toString()))
+        return if (r is String) parse(r) else r.orNull()
+    }
+
+    private fun gate(q: String, a: JSONObject): Any? = app("rxgate", JSONObject().put("q", q).put("a", a.toString())).orNull()
+
+    private fun rxin(q: String, text: String): Any? = app("rxin", JSONObject().put("q", q).put("a", JSONObject().put("text", text).toString())).orNull()
+
+    private fun rxack(q: String, a: JSONObject): Any? = app("rxack", JSONObject().put("q", q).put("a", a.toString())).orNull()
+
+    private fun wire(q: String, a: JSONObject): Any? = appText("wire", q, a)
+
+    private fun parse(text: String): Any? = runCatching { JSONTokener(text).nextValue().orNull() }.getOrNull()
+
+    private fun strings(a: JSONArray): List<String> = (0 until a.length()).mapNotNull { a.opt(it) as? String }
+
+    private fun strings0(a: JSONArray): MutableList<Any> = (0 until a.length()).mapTo(ArrayList()) { a.get(it) }
+
+    private fun log(room: String, text: String) = Log.i(TAG, "${room.takeLast(8)} $text")
+
+    private companion object {
+        const val TAG = "LineInbox"
+        const val GATE_ROUNDS = 5
+    }
+}

@@ -140,7 +140,8 @@ class LineSelf(
         return core.ask(CARD_PEOPLE, "visibility", JSONObject().put("q", "visible").put("field", "personal").put("categories", list.toString()).put("vis", "null")) == true
     }
 
-    private fun clock(now: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(now))
+    /** The clock label of a moment in the device's zone (`clockStamp`). */
+    internal fun clock(now: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(now))
 
     private companion object {
         val NEW_CONTACT_CATEGORIES = listOf("friends")
