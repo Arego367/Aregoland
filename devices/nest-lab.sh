@@ -18,9 +18,14 @@
 #   kz-device nest start <folder> nest-lab use <unit> <name|installed>
 #       the unit (aregoland-nest | aregoland-nest2 | aregoland-nest3) runs that
 #       daemon from now on; restarted; its /nest/health printed.
-#   kz-device nest start <folder> nest-lab third install [name]
+#   kz-device nest start <folder> nest-lab third install [name] [live|dev]
 #       a THIRD Nest, aregoland-nest3 on port 8767, data /var/lib/aregoland-nest3,
 #       unpaired, running <name> (default: installed) — e.g. the „Nest on 1.17“.
+#       `dev` (6179): it talks to dev (AREGOLAND_SERVER_URL/WS_URL of dev, as
+#       devices/testknoten.sh), so a TEST app pairs to it — the test app of the
+#       Linux VM (kind2) with devices/nest-test-app.sh. Default `live` = the
+#       first Nest's env as it is. Another world than its data was paired in:
+#       `third remove` first (the job refuses).
 #   kz-device nest start <folder> nest-lab third code | wait | code-a <A> | remove
 #       pair it: `code` prints the code to type in the app; since Nest 1.65 one
 #       code links (5927k) — `wait` then waits for the terminal's last line
@@ -121,14 +126,32 @@ third)
 	install)
 		code=$(dir_of "${3:-installed}")
 		[ -f "$code/nest/index.js" ] || { echo "nest-lab: nothing laid as '${3:-installed}'"; exit 2; }
+		world=${4:-live}
+		case "$world" in live|dev) ;; *) echo "nest-lab: third install [name] [live|dev]"; exit 2 ;; esac
+		# 6179: the world the data was paired in stays with the data — a Nest
+		# paired on live does not start anew on dev (its account is not there).
+		had=$($S sh -c "cat $data/.kz-world 2>/dev/null" || true)
+		if [ -n "$($S ls -A "$data" 2>/dev/null | grep -v '^\.kz-world$' || true)" ] && [ "${had:-live}" != "$world" ]; then
+			echo "nest-lab: $data holds a Nest of the ${had:-live} world — \`third remove\` first, then \`third install … $world\`"; exit 2
+		fi
 		$S mkdir -p "$data"; $S chown aregoland-nest:aregoland-nest "$data"
-		$S sh -c "grep -v '^NEST_DATA_DIR=\|^NEST_UPDATE_STATUS_DIR=\|^NEST_BYTE_PORT=\|^NEST_DEVICE_NAME=' /etc/aregoland-nest.env > $envf"
-		$S sh -c "printf 'NEST_DATA_DIR=%s\nNEST_BYTE_PORT=%s\nNEST_DEVICE_NAME=\"Nest (Lab 3)\"\n' '$data' '$port' >> $envf"
+		$S sh -c "echo $world > $data/.kz-world"
+		$S sh -c "grep -v '^NEST_DATA_DIR=\|^NEST_UPDATE_STATUS_DIR=\|^NEST_BYTE_PORT=\|^NEST_DEVICE_NAME=\|^AREGOLAND_SERVER_URL=\|^AREGOLAND_WS_URL=' /etc/aregoland-nest.env > $envf"
+		if [ "$world" = dev ]; then
+			# as devices/testknoten.sh: the test world's server, never live
+			$S sh -c "printf 'AREGOLAND_SERVER_URL=https://dev.aregoland.de\nAREGOLAND_WS_URL=wss://dev.aregoland.de/ws-signal\n' >> $envf"
+			name="Nest (Lab 3, dev)"
+		else
+			$S sh -c "grep '^AREGOLAND_SERVER_URL=\|^AREGOLAND_WS_URL=' /etc/aregoland-nest.env >> $envf" || true
+			name="Nest (Lab 3)"
+		fi
+		$S sh -c "printf 'NEST_DATA_DIR=%s\nNEST_BYTE_PORT=%s\nNEST_DEVICE_NAME=\"%s\"\n' '$data' '$port' '$name' >> $envf"
 		$S chown aregoland-nest:aregoland-nest "$envf"; $S chmod 600 "$envf"
 		write_unit "$unit" "$code"
-		$S systemctl enable --now "$unit" >/dev/null 2>&1
+		$S systemctl enable "$unit" >/dev/null 2>&1
+		$S systemctl restart "$unit"
 		sleep 4
-		echo "laid: $unit on port $port, data $data, daemon $code — $(cat "$code/nest/version.json")"
+		echo "laid: $unit on port $port, data $data, world $world ($($S grep '^AREGOLAND_SERVER_URL=' "$envf" | cut -d= -f2-)), daemon $code — $(cat "$code/nest/version.json")"
 		echo "health: $(health $port)"
 		;;
 	code)
@@ -158,7 +181,7 @@ third)
 		$S systemctl daemon-reload
 		echo "removed: $unit"
 		;;
-	*) echo "nest-lab third: install [name] | code | wait | code-a <A> | remove"; exit 2 ;;
+	*) echo "nest-lab third: install [name] [live|dev] | code | wait | code-a <A> | remove"; exit 2 ;;
 	esac
 	;;
 evidence)
@@ -247,5 +270,5 @@ turn)
 	echo "— journal aregoland-nest, last [nest-relay] lines:"
 	$S journalctl -u aregoland-nest -n 400 --no-pager 2>/dev/null | grep -F '[nest-relay]' | tail -n 10 || echo "  (none)"
 	;;
-*) echo "nest-lab: lay <name> <commit|main> | keep-installed <name> | use <unit> <name|installed> | third install|code|wait|code-a|remove | evidence <unit> [word …] | pairing-log <unit> [word …] | versions | turn [port …]"; exit 2 ;;
+*) echo "nest-lab: lay <name> <commit|main> | keep-installed <name> | use <unit> <name|installed> | third install [name] [live|dev]|code|wait|code-a|remove | evidence <unit> [word …] | pairing-log <unit> [word …] | versions | turn [port …]"; exit 2 ;;
 esac

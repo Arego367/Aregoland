@@ -1,0 +1,129 @@
+#!/bin/bash
+# The Linux VM's TEST app on an own Nest (cover sheet 6179) — so the role loop
+# runs the scenarios that need an own Nest with its line key (connection.
+# nest-mail-held of 5975, the seal/tamper steps of connection.nest-carry) on
+# kind2 instead of skipping them („no own Nest entered on this device“).
+#
+# The Nest is the Nest-Test VM's THIRD Nest on the dev world (devices/nest-lab.sh
+# `third install <name> dev`, port 8767) — the test app talks to dev, a Nest
+# paired on live never reaches its account. The Linux VM reaches the Nest-Test
+# VM directly (same Hyper-V network, as devices/nest-linux-relay.sh), so the
+# Nest's address is http://nest-test.mshome.net:8767; the test app's page comes
+# from https dev, so a plain-http fetch is mixed content and the page takes the
+# Nest's direct line instead (nestFetch → overLine, through dev's signaling).
+#
+# This job is the hand's walk in the test app (devices/hand/kz-hand linux, laid
+# by `kz-device linux job hand install`), the way a person adds a Nest:
+#   the test loop paused („Testlauf ansehen“ → „Anhalten“), Wolke →
+#   „Hinzufügen“ → „Nest hinzufügen“, the Nest's address into „Adresse des
+#   Speicher-Geräts“ (Enter), „Code eingeben“, the 12 characters into „Code S“,
+#   „Verbinden“ — then back to the Testlauf and „Weiter“. Pictures of each
+#   stage land in the job's result.
+#
+#   kz-device linux job nest-test-app pair <CODE> [address]
+#       the walk above with the code `nest-lab third code` printed on the
+#       Nest-Test VM (12 characters, spaces and dashes dropped); address
+#       default http://nest-test.mshome.net:8767. The Nest's terminal then says
+#       „✓ Verbunden mit …“ (`nest-lab third wait`).
+#   kz-device linux job nest-test-app look
+#       a picture of the test app as it stands (nothing pressed).
+#   kz-device linux job nest-test-app resume
+#       back to the Testlauf and „Weiter“ — when a walk stopped half-way and
+#       left the loop paused.
+#
+# The whole setup, in order (devices/README.md „The test app on an own Nest“):
+#   1. nest:  nest-lab lay v<NN> main            (Nest 1.79 or newer)
+#   2. nest:  nest-lab third remove              (only when it stands on live)
+#   3. nest:  nest-lab third install v<NN> dev
+#   4. nest:  nest-lab third code                → the 12 characters
+#   5. linux: nest-test-app pair <the 12 characters>
+#   6. nest:  nest-lab third wait                → „✓ Verbunden mit …“
+# A test tool, never shipped (3273c).
+set -uo pipefail
+HAND=$HOME/kz/hand/kz-hand
+export DISPLAY=${DISPLAY:-:0}
+RESULT=${KZ_RESULT:-/tmp/nest-test-app}
+mkdir -p "$RESULT"
+export TMPDIR=$RESULT
+[ -x "$HAND" ] || { echo "nest-test-app: no hand at $HAND — kz-device linux job hand install"; exit 2; }
+
+# One hand command in the test app; its answer printed. Exit code of the hand.
+h() { echo "› $*"; "$HAND" linux "$@" --app aregoland-test; }
+# The same, a miss is no failure (the person's „if it is there“).
+h_opt() { h "$@" || echo "  (not there — passed)"; }
+# Does the test app show this label now? (no tap)
+shows() { "$HAND" linux wait "$1" --secs "${2:-3}" --app aregoland-test >/dev/null 2>&1; }
+shot() { echo "— picture: $1"; h screen >/dev/null 2>&1 || true; }
+
+pause_loop() {
+	"$HAND" linux launch aregoland-test || return 1
+	sleep 3
+	shows Anhalten || h_opt tap "Testlauf ansehen"
+	h_opt tap Anhalten
+	h_opt wait Angehalten --secs 30
+	h_opt tap "Zurück|Back"
+	sleep 2
+}
+
+resume_loop() {
+	# up to the start page (its „Testlauf ansehen“), then „Weiter“
+	for _ in 1 2 3 4 5; do
+		shows "Testlauf ansehen" 2 && break
+		h_opt tap "Zurück|Back"
+		sleep 1
+	done
+	h_opt tap "Testlauf ansehen"
+	h_opt tap Weiter
+	if h wait Anhalten --secs 30; then echo "test loop: runs again"; else echo "WARNING: the test loop did not say „Anhalten“ — look: nest-test-app look, then resume"; fi
+}
+
+case "${1:-}" in
+pair)
+	code=$(printf '%s' "${2:-}" | tr -d ' -' | tr '[:lower:]' '[:upper:]')
+	[[ "$code" =~ ^[A-Z2-9]{12}$ ]] || { echo "nest-test-app: pair <the 12 characters of \`nest-lab third code\`>"; exit 2; }
+	address=${3:-http://nest-test.mshome.net:8767}
+	[[ "$address" =~ ^https?://[A-Za-z0-9.:-]+$ ]] || { echo "nest-test-app: address like http://nest-test.mshome.net:8767"; exit 2; }
+	echo "— the Nest from here: $(curl -s -m 5 "$address/nest/health" || echo "(no answer at $address — the page will take the line)")"
+	pause_loop || { echo "nest-test-app: the test app did not come to the front"; exit 1; }
+	failed=""
+	{
+		h tap "Wolke|Cloud" && sleep 2 &&
+		h tap "Hinzufügen|Add" && sleep 1 &&
+		h tap "Nest hinzufügen|Add Nest" && sleep 2
+	} || failed="the way to „Nest hinzufügen“"
+	shot pair-page
+	if [ -z "$failed" ]; then
+		# the address card stands only in a shell (isTauri); without it the
+		# pairing still holds, the scenarios then lack the address
+		if shows "Adresse des Speicher-Geräts" 3; then
+			h type "$address" --into "Adresse des Speicher-Geräts" && h key enter || echo "WARNING: the address did not go in"
+			sleep 1
+		else
+			echo "WARNING: no „Adresse des Speicher-Geräts“ on the page — address not entered"
+		fi
+		{
+			h tap "Code eingeben|Enter code" && sleep 1 &&
+			h type "$code" --into "Code S" && sleep 1 &&
+			h tap "Verbinden|Connect"
+		} || failed="entering the code"
+	fi
+	if [ -z "$failed" ]; then
+		# „Nest verbunden …“ shows briefly, then the Nest's page; the Nest's
+		# own terminal is the proof (`nest-lab third wait`)
+		h_opt wait "~Nest verbunden" --secs 60
+		sleep 5
+		shot after-connect
+	fi
+	resume_loop
+	[ -z "$failed" ] || { echo "nest-test-app: stopped at $failed — see the pictures"; exit 1; }
+	echo "nest-test-app: code sent — now on the Nest-Test VM: nest-lab third wait"
+	;;
+look)
+	h screen
+	;;
+resume)
+	"$HAND" linux launch aregoland-test || exit 1
+	resume_loop
+	;;
+*) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
