@@ -38,6 +38,7 @@
 import { openSha256Stream } from "@/app/lib/sha256-stream";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { PIECE_SEAL_BYTES } from "@/app/lib/nest/nest-byte-crypto";
+import { seal2For, type Seal2Key } from "@/app/lib/nest/nest-seal2";
 import { queryCard, CoreCard, cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { nestTakesRest } from "@/app/lib/nest/nest-auth";
 import {
@@ -416,6 +417,19 @@ export async function nestProvesHeld(url: string, mat: NestPieceMaterial, hash: 
     // 5200f: v2 over the sealed bytes with a sealed hash and rest keys, else the plain way (the core's `heldWay`).
     if (up<string>("heldWay", { ctHash: !!ctHash, rest: !!mat.rest }) === "v2") {
       const addr = await nestRestAddress(mat.rest!, hash);
+      // 6116bg: v3 — signed with the key this device seals v2 to (Nest 1.82+);
+      // a Nest that does not know it (not 200) gets v2 as before.
+      const nest2 = seal2For(new URL(url).origin);
+      if (nest2) {
+        const res = await nestFetch(`${base(url)}/nest/held/${addr}?n=${nonce}&v=3`, {
+          signal: AbortSignal.timeout(L.metaMs),
+        }, mat.authToken);
+        if (res.ok) {
+          const body = await readJson(res);
+          if (body?.ok !== true || body.held !== true || typeof body.proof !== "string") return false;
+          return await heldV3Matches(nest2, addr, ctHash!, nonce, body.proof);
+        }
+      }
       const res = await nestFetch(`${base(url)}/nest/held/${addr}?n=${nonce}&v=2`, {
         signal: AbortSignal.timeout(L.metaMs),
       }, mat.authToken);
@@ -429,6 +443,24 @@ export async function nestProvesHeld(url: string, mat: NestPieceMaterial, hash: 
     if (!res.ok) return false;
     const body = await readJson(res);
     return rules<boolean>({ q: "heldAnswer", token: mat.authToken, hash, nonce, body: bodyText(body) });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 6116bg: the held proof v3 — ECDSA P-256 / SHA-256, r‖s base64url, over
+ * `nest-held\nv3\n<deviceId>\n<addr>\n<ctHash>\n<nonce>` with the Nest's
+ * (a guest place's: the place's) identity key (`signHeldV3`, daemon
+ * nest-byte-crypto.js).
+ */
+async function heldV3Matches(nest: Seal2Key, addr: string, ctHash: string, nonce: string, proof: string): Promise<boolean> {
+  try {
+    const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: nest.x, y: nest.y, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    const sig = Uint8Array.from(atob(proof.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (proof.length % 4)) % 4)), (c) => c.charCodeAt(0));
+    if (sig.length !== 64) return false;
+    const data = new TextEncoder().encode(`nest-held\nv3\n${nest.deviceId}\n${addr}\n${ctHash}\n${nonce}`);
+    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig as BufferSource, data as BufferSource);
   } catch {
     return false;
   }

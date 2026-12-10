@@ -765,6 +765,8 @@ export class NestByteTransport {
   private wantedMedia = new Map<string, WantedMedia>();
   /** 4220ax: requests sent to a Nest over the line, waiting for their `http-r`. */
   private lineRequests = new Map<string, { from: string; resolve: (r: Response | null) => void; timer: ReturnType<typeof setTimeout> }>();
+  /** 6116bg: envelopes v2 sent over the line (`nb2`), by rid — answered only by the Nest asked. */
+  private lineSealed = new Map<string, { from: string; resolve: (r: { status: number; body: Uint8Array } | null) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Nest-Warteschlange (2916c): Objekte, an denen gerade gearbeitet wird. */
   private inflight = new Map<string, Promise<number>>();
   private queueTimer: ReturnType<typeof setInterval> | null = null;
@@ -795,7 +797,7 @@ export class NestByteTransport {
     const material = await this.ensureMaterial();
     if (!material) return;
     this.stopped = false;
-    setNestLineRoute((url, init, authorization) => this.httpOverLine(url, init, authorization));
+    setNestLineRoute((url, init, authorization) => this.httpOverLine(url, init, authorization), (url, env) => this.sealedOverLine(url, env));
     // 4220bb: which Nest answered at an address — for its „zuletzt gesehen" (`nest-seen.ts`).
     setNestIdResolver((origin) => this.getEndpoints().find((ep) => { try { return new URL(ep.url).origin === origin; } catch { return false; } })?.deviceId ?? null);
     this.mesh = new DeviceSyncMesh({
@@ -838,6 +840,8 @@ export class NestByteTransport {
     setNestIdResolver(null);
     for (const r of this.lineRequests.values()) { clearTimeout(r.timer); r.resolve(null); }
     this.lineRequests.clear();
+    for (const r of this.lineSealed.values()) { clearTimeout(r.timer); r.resolve(null); }
+    this.lineSealed.clear();
     if (this.seedTimer) { clearInterval(this.seedTimer); this.seedTimer = null; }
     if (this.queueTimer) { clearInterval(this.queueTimer); this.queueTimer = null; }
     if (this.queueStartTimer) { clearTimeout(this.queueStartTimer); this.queueStartTimer = null; }
@@ -1262,6 +1266,7 @@ export class NestByteTransport {
     try {
       let outer: OuterFrame;
       try { outer = JSON.parse(raw); } catch { return; }
+      if ((outer as unknown as { t?: unknown })?.t === "nb2") { this.onSealedAnswer(outer as unknown as Record<string, unknown>, fromPeer); return; }
       if (!outer || (outer.t !== "nb" && outer.t !== "nc") || outer.sender === this.ownDeviceId) return;
       const plain = await this.decryptFrame(outer.iv, outer.ct);
       if (plain === null) return;
@@ -1313,6 +1318,42 @@ export class NestByteTransport {
     await this.sendControl(ep.deviceId, { k: "http", id, method: (init.method ?? "GET").toUpperCase(), path: `${u.pathname}${u.search}`, headers, body });
     logDiag("sync", "nest over line", `peer=${diagShortId(ep.deviceId)}`);
     return answer;
+  }
+
+  /**
+   * 6116bg: the envelope v2 to the Nest behind `url` over the line —
+   * `{t:'nb2', sender, rid, env}` (Nest 1.82+). No account key: the envelope
+   * is sealed to the Nest's identity, its answer comes back sealed as it is.
+   * `null` = no line to that Nest, or no answer within LINE_HTTP_TIMEOUT_MS.
+   */
+  async sealedOverLine(url: string, envelope: Uint8Array): Promise<{ status: number; body: Uint8Array } | null> {
+    if (this.stopped || !this.mesh || !this.ownDeviceId) return null;
+    const u = new URL(url);
+    const ep = this.getEndpoints().find((e) => { try { return !!e.deviceId && new URL(e.url).origin === u.origin; } catch { return false; } });
+    if (!ep?.deviceId || !this.mesh.reachablePeerIds().includes(ep.deviceId)) return null;
+    const rid = crypto.randomUUID().replace(/-/g, "");
+    const answer = new Promise<{ status: number; body: Uint8Array } | null>((resolve) => {
+      const timer = setTimeout(() => { this.lineSealed.delete(rid); resolve(null); }, LINE_HTTP_TIMEOUT_MS);
+      (timer as { unref?: () => void }).unref?.();
+      this.lineSealed.set(rid, { from: ep.deviceId!, resolve, timer });
+    });
+    this.mesh.sendTo(ep.deviceId, JSON.stringify({ t: "nb2", sender: this.ownDeviceId, rid, env: bytesToBase64(envelope) }));
+    logDiag("sync", "nest over line", `peer=${diagShortId(ep.deviceId)} v=2`);
+    return answer;
+  }
+
+  /** 6116bg: a Nest's `nb2` answer — taken only from the Nest that was asked under that rid. */
+  private onSealedAnswer(frame: Record<string, unknown>, fromPeer: string): void {
+    const rid = typeof frame.rid === "string" ? frame.rid : "";
+    const r = this.lineSealed.get(rid);
+    if (!r || r.from !== fromPeer || frame.sender !== fromPeer) return;
+    const status = Number(frame.status);
+    if (!Number.isInteger(status) || status < 100 || status > 599 || typeof frame.env !== "string") return;
+    let body: Uint8Array;
+    try { body = frame.env ? base64ToBytes(frame.env) : new Uint8Array(0); } catch { return; }
+    this.lineSealed.delete(rid);
+    clearTimeout(r.timer);
+    r.resolve({ status, body });
   }
 
   private async handleControl(msg: ControlMsg, fromPeer: string): Promise<void> {
