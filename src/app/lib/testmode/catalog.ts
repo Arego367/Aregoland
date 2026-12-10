@@ -73,7 +73,8 @@ import { definePot, potTravels, snapshotPots, SYNC_HISTORY_KEY } from '@/app/lib
 import { alwaysGroupIds, groupForPot } from '@/app/lib/restore-choice';
 import { loadLabels, removeLabel, saveLabels } from '@/app/lib/calendar-labels';
 import { formatDurationClock, formatDurationWords } from '@/app/lib/duration-presets';
-import type { CalendarEvent, Task, TimeBlock } from '@/app/types';
+import type { CalendarEvent, ChildScheduleConfig, Task, TimeBlock } from '@/app/types';
+import { getScheduleSummary as careSummary6178 } from '@/app/lib/school-schedule';
 import { ownShareableName, resolveContactDetailName, resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
@@ -305,7 +306,7 @@ import {
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { canSeeChannel, canSeeContent, filterChannelsForRecipient, filterReportsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeIncomingReports, mergeSpaceChannels, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, memberCanModerateBlocks, computeModerateAcl, type CustomRole, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
+import { canSeeChannel, canSeeContent, filterChannelsForRecipient, filterChildConfigsForRecipient as careFor6178, filterReportsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeIncomingReports, mergeSpaceChannels, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, memberCanModerateBlocks, computeModerateAcl, type CustomRole, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
 import { canonicalRoleMatrix, resolveIncomingRoleMatrix, roleMatrixSenderBehind } from '@/app/lib/space-role-matrix-signature';
 import { boundedVersionMeta, MAX_PRIVILEGED_VERSION_JUMP, sanitizeIncomingVersionMeta, SPACE_VERSIONS_KEY, SpaceVersionStore, type SpaceVersionMeta } from '@/app/lib/gossip';
 import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
@@ -14477,6 +14478,69 @@ const houseReports = scenarioOf({
 });
 
 /**
+ * 6178 (card 6.45): who receives a child's care times (OGS, Hort, bus). A
+ * guardian's device hands a config only to the child itself, the child's
+ * guardians and its own other devices — never to the founder, an admin or
+ * any other member who is no guardian of that child, never to a stranger
+ * (3404, GDPR Art. 5(1)(c), 25(2), 8). And which care blocks count: a pair
+ * only with start and end, the bus with one of its times. A made-up house
+ * in memory — nothing stored or sent.
+ */
+const houseChildCareTimes = scenarioOf({
+  id: 'house.child-care-times',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const house = `testlauf-betreuung-${newNonce()}`;
+    const F = 'AC-0000-0000-000F';
+    const D = 'AC-0000-0000-000D';
+    const G = 'AC-0000-0000-000G';
+    const G2 = 'AC-0000-0000-00G2';
+    const K = 'AC-0000-0000-000K';
+    const M = 'AC-0000-0000-000M';
+    const members = [
+      { deviceId: F, role: 'founder' },
+      { deviceId: D, role: 'admin' },
+      { deviceId: G, role: 'member' },
+      { deviceId: G2, role: 'member' },
+      { deviceId: K, role: 'member' },
+      { deviceId: M, role: 'member' },
+    ] as SpaceMember[];
+    const config = {
+      id: `care-test-${newNonce()}`, childId: K, spaceId: house,
+      ogsStart: '12:00', ogsEnd: '15:00', busArrival: '07:40',
+      updatedBy: G, updatedAt: new Date().toISOString(),
+    } as ChildScheduleConfig;
+    // G is the guardian and decides; G2 a co-guardian this device knows.
+    const audience = { members, myDeviceId: G, guardiansOf: (c: string) => new Set(c === K ? [G, G2] : []) };
+    const gets = (id: string) => careFor6178([config], id, audience).length === 1;
+    await ctx.step('guardian', async () => {
+      if (!gets(K)) throw new Error('das Kind bekommt seine eigenen Betreuungszeiten nicht');
+      if (!gets(G2)) throw new Error('ein zweiter Verwalter des Kindes bekommt die Betreuungszeiten nicht');
+      if (!gets(G)) throw new Error('das eigene Gerät des Verwalters bekommt die Betreuungszeiten nicht');
+    });
+    await ctx.step('others', async () => {
+      for (const [who, id] of [['der Gründer', F], ['ein Admin', D], ['ein anderes Mitglied', M], ['ein Fremder', 'AC-0000-0000-000X']] as const) {
+        if (gets(id)) throw new Error(`${who} ohne Vormundschaft bekommt die Betreuungszeiten des Kindes`);
+      }
+      const unknown = { members, myDeviceId: G, guardiansOf: () => new Set<string>() };
+      if (careFor6178([config], G2, unknown).length !== 0) throw new Error('ein Mitglied, das dieses Gerät nicht als Verwalter kennt, bekommt die Betreuungszeiten');
+    });
+    await ctx.step('summary', async () => {
+      const s = careSummary6178(config);
+      if (!s.ogs || s.hort || !s.bus) throw new Error(`die Betreuungs-Blöcke lesen sich als ${JSON.stringify(s)}, nicht OGS + Bus`);
+      const half = careSummary6178({ ...config, ogsEnd: undefined, busArrival: undefined, hortStart: '13:00' } as ChildScheduleConfig);
+      if (half.ogs || half.hort || half.bus) throw new Error(`ein halbes Paar zählt als Block: ${JSON.stringify(half)}`);
+    });
+    await ctx.step('words', async () => {
+      for (const key of ['spaces.childScheduleTitle', 'spaces.childScheduleEditTitle', 'spaces.childScheduleOgs', 'spaces.childScheduleHort', 'spaces.childScheduleBus', 'spaces.childScheduleValOgsPair']) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`kein Text für ${key}`);
+      }
+    });
+  },
+});
+
+/**
  * 5921c (cards 6.79, 6.51, 6.71): the role matrix on this device's core — the
  * block-and-ban right of a holder who is Admin AND „Helfer“ follows the role's
  * switch (the admin role only with the founder's own switch, a delegate's
@@ -17079,6 +17143,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseListDelete,
   houseSoftBlock,
   houseReports,
+  houseChildCareTimes,
   houseRoleMatrix,
   houseLine,
   houseBooking,

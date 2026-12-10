@@ -10981,6 +10981,15 @@
             "message": "Die eigene Meldungs-Nachricht trägt ihr Haus, ihre Meldung und das Meldungs-Zeichen, ein ganzer Hausstand nicht"
           }
         },
+        "child-care-times": {
+          "title": "Haus: Betreuungszeiten je Kind",
+          "steps": {
+            "guardian": "Das Kind, seine Verwalter und die eigenen Geräte des Verwalters bekommen die Betreuungszeiten",
+            "others": "Gründer, Admins, andere Mitglieder und Fremde ohne Vormundschaft bekommen sie nicht",
+            "summary": "OGS und Hort zählen nur mit Beginn und Ende, der Bus mit einer seiner Zeiten",
+            "words": "Die Texte des Betreuungszeiten-Fensters sind da"
+          }
+        },
         "role-matrix": {
           "title": "Haus: Rollen-Matrix",
           "steps": {
