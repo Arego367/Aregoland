@@ -4258,8 +4258,8 @@ function sortMonthCellEvents(evs: DisplayEvent[]): DisplayEvent[] {
   });
 }
 
-/** Height of the date number label area (px). */
-const MONTH_DATE_H = 18;
+/** Height of the date number label area (px): `text-sm` line (20) + `mb-0.5` (2). */
+const MONTH_DATE_H = 22;
 /** Height of one event/birthday pill including gap (px). Pills are pinned to
  *  `h-4` (16px) and the column uses `gap-0.5` (2px) → 18px. Keep in sync. */
 const MONTH_EVENT_H = 18;
@@ -4302,8 +4302,8 @@ function MonthView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fontsReady: measure again once fonts load
     [fontsReady],
   );
-  // Cell: 1 px grid gap, p-0.5 (2 px each side); pill px-1 (4 px each side).
-  const cellTextW = rowWidth > 0 ? (rowWidth - 6) / 7 - 4 - 8 : 0;
+  // Cell: 4 px grid gap (6 per row), p-0.5 (2 px each side); pill px-1 (4 px each side).
+  const cellTextW = rowWidth > 0 ? (rowWidth - 6 * 4) / 7 - 4 - 8 : 0;
 
   // 309c — Pill-Budget der Tageszelle. `slotsFit` = wie viele Pills ganz ohne
   // "+X mehr"-Label passen, `slotsWithOverflow` = wie viele bei reserviertem
@@ -4320,16 +4320,16 @@ function MonthView({
   }, [rowHeight]);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col gap-1 h-full">
       {/* Weekday headers */}
-      <div className="grid grid-cols-7 mb-1">
+      <div className="grid grid-cols-7">
         {WEEKDAYS_SHORT.map((wd) => (
           <div key={wd} className="text-center text-[11px] font-bold text-fg-muted py-1">{wd}</div>
         ))}
       </div>
       {/* Days */}
       {grid.map((row, ri) => (
-        <div key={ri} ref={ri === 0 ? setRow : undefined} className="grid grid-cols-7 gap-px flex-1 min-w-[44px]">
+        <div key={ri} ref={ri === 0 ? setRow : undefined} className="grid grid-cols-7 gap-1 flex-1 min-w-[44px]">
           {row.map((cell, ci) => {
             if (!cell) return <div key={ci} />;
             const ds = toDateStr(cell);
@@ -4362,7 +4362,9 @@ function MonthView({
                 key={ci}
                 className={`flex flex-col items-stretch p-0.5 rounded-lg transition-colors relative ${
                   isToday ? "bg-accent-soft ring-1 ring-accent"
-                    : hasBirthday ? "bg-icon-pink-soft" : "hover:bg-surface"
+                    : hasBirthday ? "bg-icon-pink-soft"
+                    // 6182f: every day is a tile; Saturday and Sunday (grid starts Monday) a shade darker.
+                    : ci >= 5 ? "bg-surface-2" : "bg-surface"
                 }`}
               >
                 <button
@@ -4372,7 +4374,7 @@ function MonthView({
                   aria-current={isToday ? "date" : undefined}
                   className="absolute inset-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 />
-                <span aria-hidden="true" className={`pointer-events-none text-[11px] font-bold text-center mb-0.5 ${isToday ? "text-accent" : hasBirthday ? "text-icon-pink" : "text-fg-muted"}`}>
+                <span aria-hidden="true" className={`pointer-events-none text-sm font-bold text-start ps-1 mb-0.5 ${isToday ? "text-accent" : hasBirthday ? "text-icon-pink" : "text-fg-muted"}`}>
                   {cell.getDate()}
                 </span>
                 <div className="pointer-events-none flex flex-col gap-0.5 flex-1 min-w-0">
