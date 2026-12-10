@@ -91,6 +91,9 @@ export async function askSeal2(origin: string, health: () => Promise<unknown>): 
   if (Date.now() - last < ASK_EVERY_MS) return null;
   asked.set(origin, Date.now());
   try {
+    // 6116as: no extra call while this account has no Nest of its own at all —
+    // a stranger's address (or a stand-in) is never asked for a key.
+    if (!(await readOwnClusterDevices()).devices.some((d) => d.isStorageDevice)) return null;
     return await noteSeal2(origin, await health());
   } catch {
     return null;

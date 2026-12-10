@@ -202,8 +202,8 @@
             "store": {}
           },
           "events": [
-            "aregoland-nest-seen {\"nestId\":null}",
-            "aregoland-main-device-changed"
+            "aregoland-main-device-changed",
+            "aregoland-nest-seen {\"nestId\":null}"
           ],
           "now": 1792584360000,
           "op": "take",
@@ -288,7 +288,7 @@
           "events": [],
           "now": 1792584000000,
           "op": "noMailbox",
-          "ret": "{\"out\":[{\"taken\":0,\"left\":0},{\"taken\":0,\"left\":0}],\"asked\":2}",
+          "ret": "{\"out\":[{\"taken\":0,\"left\":0},{\"taken\":0,\"left\":0}],\"asked\":3}",
           "status": "404"
         },
         {
@@ -301,7 +301,7 @@
           ],
           "now": 1792584060000,
           "op": "noMailbox",
-          "ret": "{\"out\":[{\"taken\":0,\"left\":0},{\"taken\":0,\"left\":0}],\"asked\":4}",
+          "ret": "{\"out\":[{\"taken\":0,\"left\":0},{\"taken\":0,\"left\":0}],\"asked\":5}",
           "status": "500"
         }
       ]
