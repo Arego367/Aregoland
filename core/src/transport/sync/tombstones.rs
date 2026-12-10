@@ -36,6 +36,22 @@ pub fn bundle_json(b: &TombstoneBundle) -> String {
     b.to_json(|set| set.to_json(|at| js_num(*at)))
 }
 
+/// 3301 (H5b, 5985v): the notes that travel to the person's other devices
+/// when a hidden identity keeps some ids at home — the `home` pairs (pot, id)
+/// the platform's matcher named are dropped, a pot left without a note is
+/// dropped, everything else keeps its order.
+pub fn travelling(mut bundle: TombstoneBundle, home: &[(String, String)]) -> TombstoneBundle {
+    let pots: Vec<String> = bundle.keys().map(str::to_string).collect();
+    for pot in pots {
+        let Some(set) = bundle.get_mut(&pot) else { continue };
+        set.retain(|id, _| !home.iter().any(|(p, i)| *p == pot && i == id));
+        if set.is_empty() {
+            bundle.remove(&pot);
+        }
+    }
+    bundle
+}
+
 /// The stored text back into a bundle. Unreadable text = empty (as `parse`);
 /// a pot that is not an object and a note that is not a number are left out
 /// (the web app keeps them as they lie — only a foreign writer makes them).

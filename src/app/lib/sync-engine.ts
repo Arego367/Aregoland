@@ -57,7 +57,6 @@ import {
   markTombstones,
   clearTombstone,
   isResurrection,
-  exportTombstones,
   mergeTombstones,
   tombstonesChangedByCore,
 } from "@/app/lib/device-sync-tombstones";
@@ -69,15 +68,13 @@ import { hiddenItemMatcher } from "@/app/lib/identities/hidden-identities";
 import { announceMark, ownIsNewer, potKeepsOwn, seenUsable } from "@/app/lib/sync-pot-rules";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
-  activeRestoreFilter,
   completeRestore,
-  filterDropsEntry,
   isRestoreQuestionOpen,
   noteRestoreOffer,
-  requestRestoreFilter,
-  restoreQuestionHolds,
   type RestoreFilter,
 } from "@/app/lib/restore-choice";
+import { travellingTombstones } from "@/app/lib/sync-tombstone-travel";
+import { changeGate, stateRequest } from "@/app/lib/sync-reconnect-gates";
 import { diagErrorText } from "@/app/lib/diag-error";
 
 // ── Registrierung ─────────────────────────────────────────────────────────────
@@ -256,20 +253,9 @@ function isPotSuppressed(pot: string): boolean {
  * entries are announced afresh (`announcePotItemsWhere`).
  *
  * Asked directly, not set at boot: a forgotten wiring would send what hidden
- * keeps.
+ * keeps. Which deletion notes then travel is the core's (5985v,
+ * `sync-tombstone-travel.ts`).
  */
-/** The deletion notes of `potNames` without those whose id stays here (3301 H5b). */
-function travellingTombstones(potNames: string[], home: ReturnType<typeof homeMatcher>): ReturnType<typeof exportTombstones> {
-  const all = exportTombstones(potNames);
-  if (!home) return all;
-  const out: ReturnType<typeof exportTombstones> = {};
-  for (const [pot, set] of Object.entries(all)) {
-    const kept = Object.fromEntries(Object.entries(set).filter(([id]) => !home(pot, id)));
-    if (Object.keys(kept).length) out[pot] = kept;
-  }
-  return out;
-}
-
 /** The matcher for one send/answer, or null when every entry may travel. */
 function homeMatcher(): ((pot: string, id: string, item?: unknown) => boolean) | null {
   let m: ((text: string) => boolean) | null;
@@ -498,11 +484,6 @@ function armHistoryWrite(): void {
 /** Wann ein Eintrag zuletzt geändert wurde — so, wie der Abgleich es weiß, nicht der Topf (1708z). */
 function changedAtOf(pot: string, id: string): number {
   return historyAsk<number>({ q: "changedAt", pot, id: String(id) });
-}
-
-/** The watermark of a sibling (`null`: never asked), as stored. */
-function peerSeqOf(peerId: string): number | null {
-  return historyAsk<number | null>({ q: "peerSeq", peer: peerId });
 }
 
 /**
@@ -1381,13 +1362,13 @@ export function initSyncEngine(): void {
   // den Merker-Stand für genau diesen Peer (null = noch nie abgeglichen → Voll-Stand).
   setStateRequestBuilder((peerId, forceFull) => {
     // 869: Solange die Neuverbinden-Abfrage offen ist, wird NICHTS angefordert —
-    // der Nutzer soll erst wählen, was zurückkommen darf.
-    if (isRestoreQuestionOpen()) return null;
-    const restore = requestRestoreFilter();
+    // der Nutzer soll erst wählen, was zurückkommen darf (5985w: the core's).
+    const ask = stateRequest(peerId, forceFull);
+    if (!ask) return null;
     return {
       type: "sync_state_request",
-      since: forceFull ? null : peerSeqOf(peerId),
-      ...(restore ? { restore } : {}),
+      since: ask.since as number | null,
+      ...(ask.restore ? { restore: ask.restore } : {}),
       ts: nowIso(),
     };
   });
@@ -1414,12 +1395,14 @@ export function initSyncEngine(): void {
           // Zeitraum gilt hier nie (`kind: "change"`).
           const at = typeof event.at === "number" ? event.at : undefined;
           // Question still open: the sibling drains its whole outbox on the
-          // first meeting — the answer decides, not the order of arrival.
-          if (restoreQuestionHolds(event.pot)) {
+          // first meeting — the answer decides, not the order of arrival
+          // (5985w: both gates are the core's).
+          const gate = changeGate(event.pot, at);
+          if (gate === "hold") {
             logDiag("sync", "change ← device zurückgehalten", `pot=${event.pot} Neuverbinden-Abfrage offen`);
             break;
           }
-          if (filterDropsEntry(activeRestoreFilter(), event.pot, at, "change")) break;
+          if (gate === "drop") break;
           void applyIncomingUpsert(event.pot, event.item, fromDeviceId, origin, true, at).then((applied) => {
             if (!applied) return;
             logDiag("sync", "change ← device", `pot=${event.pot} op=upsert`);

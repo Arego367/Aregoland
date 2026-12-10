@@ -40,6 +40,7 @@ use crate::js::parse_iso;
 use crate::jsv::jv::{lossy, type_error, u16s, Jv, U16};
 use crate::jsv::text::trim;
 use crate::jsv::wire::Members;
+use crate::transport::sync::history::peer_seq_of;
 use crate::transport::sync::json::{civil_from_days, JsObject};
 use crate::viewmodel::{Context, CoreError};
 
@@ -196,6 +197,16 @@ pub enum Query {
     Summary { offers: String, unnamed: String },
     /// TS `filterDropsEntry`; `filter` as JSON text, `at` null for none/NaN.
     Drops { filter: String, pot: String, at: Option<f64>, kind: String },
+    /// 5985w, the sync engine's state request to `peer` when they meet:
+    /// `null` while the question is open (nothing is asked before the person
+    /// chose); else `{since, restore}` — `since` the peer's watermark, `null`
+    /// when a full state is forced; `restore` the request filter as JSON text
+    /// or `null`.
+    StateRequest { peer: String, force_full: bool },
+    /// 5985w, a sibling's single change of `pot` changed at `at` (its
+    /// history's stamp; none: `null`): `hold` while the open question holds
+    /// the pot, `drop` when the choice in force drops it, else `take`.
+    ChangeGate { pot: String, at: Option<f64> },
 }
 
 #[derive(Debug, Clone)]
@@ -234,6 +245,8 @@ impl Query {
             "offers" => Query::Offers,
             "summary" => Query::Summary { offers: m.string("offers")?, unnamed: m.string("unnamed")? },
             "drops" => Query::Drops { filter: m.string("filter")?, pot: m.string("pot")?, at: m.opt_number("at")?, kind: m.string("kind")? },
+            "stateRequest" => Query::StateRequest { peer: m.string("peer")?, force_full: m.bool("forceFull")? },
+            "changeGate" => Query::ChangeGate { pot: m.string("pot")?, at: m.opt_number("at")? },
             other => return Err(format!("restore question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -778,7 +791,31 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             let filter = Jv::parse(&filter).ok_or_else(|| CoreError::Format("restore: `filter` is no JSON text".into()))?;
             json!(drops(&filter, &pot, at, &kind)?)
         }
+        Query::StateRequest { peer, force_full } => {
+            if phase(cx) == "pending" {
+                Value::Null
+            } else {
+                let since = if force_full { Value::Null } else { peer_seq_of(cx.store.as_ref(), &peer).to_value() };
+                json!({ "since": since, "restore": text_or_null(request(cx)) })
+            }
+        }
+        Query::ChangeGate { pot, at } => json!(change_gate(cx, &pot, at)?),
     })
+}
+
+/// 5985w: what the open question and the choice in force say about a
+/// sibling's single change (1708 — also a change from before the choice that
+/// a sibling's outbox hands over late; the period never speaks, `change`).
+fn change_gate(cx: &Context, pot: &str, at: Option<f64>) -> Result<&'static str, CoreError> {
+    if phase(cx) == "pending" && !always(group_for_pot(pot)) {
+        return Ok("hold");
+    }
+    if let Some(filter) = in_force(cx).and_then(|c| filter_of(&c)) {
+        if drops(&filter, pot, at, "change")? {
+            return Ok("drop");
+        }
+    }
+    Ok("take")
 }
 
 /// The answer and whether the web announces a change (`RESTORE_CHANGED_EVENT`).

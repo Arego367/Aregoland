@@ -62,6 +62,9 @@
 //!   a tie keeps what is here, the announce mark of an own entry (FNV-1a over
 //!   UTF-16), and which of a child's Nest's seen stamps count and when the own
 //!   copy is strictly newer;
+//! * the deletion notes that travel while a hidden identity keeps ids at
+//!   home (5985v, 3301 H5b): the ids the platform's matcher named and a pot
+//!   left empty are left out, the order stays;
 //! * the proven decrypt failures `aregoland_device_sync_broken` (662p):
 //!   three in a row without a success, then the failure is stored; a stored
 //!   one only touches `lastAt` once a minute; a readable envelope heals it;
@@ -90,7 +93,7 @@ use crate::transport::sync::json::{iso, parse_iso};
 use crate::transport::sync::mesh::{self, Piece, Pieces};
 use crate::transport::sync::outbox::{is_transient, outbox_key, parse as parse_outbox, stored_text, OutboxItem, CAP as OUTBOX_CAP};
 use crate::transport::sync::memory::{load_broken, load_known, save_broken, string_array, Broken, SealedPeers, SeenMemory};
-use crate::transport::sync::tombstones::{bundle_json, Tombstones};
+use crate::transport::sync::tombstones::{bundle_json, travelling, Tombstones};
 use crate::transport::sync::history::{drop_peer_seq, peer_seq_of, raise_peer_seq, History};
 use crate::transport::sync::incoming::{self, Outcome};
 use crate::transport::sync::initial;
@@ -164,6 +167,10 @@ pub enum Query {
     Resurrection { pot: String, id: String, ts: f64 },
     /// TS `exportTombstones(pots)`: the bundle as JSON text.
     Export { pots: Vec<String> },
+    /// 5985v (3301 H5b): the notes of `pots` that travel — those whose
+    /// (pot, id) the platform's hidden-identity matcher named in `home` are
+    /// left out, a pot left empty too; the bundle as JSON text.
+    Travelling { pots: Vec<String>, home: Vec<(String, String)> },
     /// TS `clampFutureMs(ms, now)`.
     ClampMs { ms: f64, now: Option<f64> },
     /// TS `clampFutureTimestamps(value)`: `{now, paths}` — every path whose
@@ -426,6 +433,20 @@ impl Query {
             "tombstonedAt" => Query::TombstonedAt { pot: m.string("pot")?, id: m.string("id")? },
             "resurrection" => Query::Resurrection { pot: m.string("pot")?, id: m.string("id")?, ts: m.number("ts")? },
             "export" => Query::Export { pots: m.strings("pots")? },
+            "travelling" => Query::Travelling {
+                pots: m.strings("pots")?,
+                home: m
+                    .list("home")?
+                    .into_iter()
+                    .map(|v| match v {
+                        Value::Array(a) if a.len() == 2 => match (a[0].as_str(), a[1].as_str()) {
+                            (Some(p), Some(i)) => Ok((p.to_string(), i.to_string())),
+                            _ => Err("sync: a home pair holds no texts".to_string()),
+                        },
+                        _ => Err("sync: a home entry is no [pot, id]".to_string()),
+                    })
+                    .collect::<Result<_, String>>()?,
+            },
             "clampMs" => Query::ClampMs { ms: m.number("ms")?, now: m.opt_number("now")? },
             "clampPaths" => Query::ClampPaths { value: Jv::parse(&m.string("value")?).ok_or("sync: `value` is no JSON text")? },
             "known" => Query::Known { dedupe: m.bool("dedupe")? },
@@ -714,6 +735,10 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::Export { pots } => {
             let pots: Vec<&str> = pots.iter().map(String::as_str).collect();
             json!(bundle_json(&sync.with_tombstones(cx, |t| t.export(&pots))))
+        }
+        Query::Travelling { pots, home } => {
+            let pots: Vec<&str> = pots.iter().map(String::as_str).collect();
+            json!(bundle_json(&travelling(sync.with_tombstones(cx, |t| t.export(&pots)), &home)))
         }
         Query::ClampMs { ms, now } => {
             let now = now.map(|n| n as i64).unwrap_or_else(|| cx.clock.now());

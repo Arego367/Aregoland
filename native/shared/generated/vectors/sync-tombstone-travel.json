@@ -1,0 +1,595 @@
+{
+  "about": "the deletion notes that travel while a hidden identity keeps ids at home (5985v, card 0 §0.134.8): sync-tombstone-travel.ts",
+  "notes": [
+    {
+      "id": "c-1",
+      "pot": "contact",
+      "secondsAgo": 1
+    },
+    {
+      "id": "c-2",
+      "pot": "contact",
+      "secondsAgo": 2
+    },
+    {
+      "id": "10",
+      "pot": "contact",
+      "secondsAgo": 3
+    },
+    {
+      "id": "2",
+      "pot": "contact",
+      "secondsAgo": 4
+    },
+    {
+      "id": "m-1",
+      "pot": "chat_message",
+      "secondsAgo": 5
+    },
+    {
+      "id": "Größe 😀",
+      "pot": "chat_message",
+      "secondsAgo": 6
+    },
+    {
+      "id": "t-1",
+      "pot": "task",
+      "secondsAgo": 7
+    },
+    {
+      "id": "0",
+      "pot": "cal_event",
+      "secondsAgo": 8
+    },
+    {
+      "id": "e-1",
+      "pot": "cal_event",
+      "secondsAgo": 9
+    }
+  ],
+  "sources": [
+    "src/app/lib/sync-tombstone-travel.ts"
+  ],
+  "travel": [
+    {
+      "answer": "{}",
+      "matcher": "none",
+      "pots": []
+    },
+    {
+      "answer": "{}",
+      "matcher": "never",
+      "pots": []
+    },
+    {
+      "answer": "{}",
+      "matcher": "every",
+      "pots": []
+    },
+    {
+      "answer": "{}",
+      "matcher": "pot contact",
+      "pots": []
+    },
+    {
+      "answer": "{}",
+      "matcher": "id c-1",
+      "pots": []
+    },
+    {
+      "answer": "{}",
+      "matcher": "numeric ids",
+      "pots": []
+    },
+    {
+      "answer": "{}",
+      "matcher": "task and m-1",
+      "pots": []
+    },
+    {
+      "answer": "{}",
+      "matcher": "non-BMP",
+      "pots": []
+    },
+    {
+      "answer": "{}",
+      "matcher": "contact c-2 only",
+      "pots": []
+    },
+    {
+      "answer": "{}",
+      "matcher": "every id of cal_event and task",
+      "pots": []
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "none",
+      "pots": [
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "never",
+      "pots": [
+        "contact"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "every",
+      "pots": [
+        "contact"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "pot contact",
+      "pots": [
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-2\":2}}",
+      "matcher": "id c-1",
+      "pots": [
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"c-1\":1,\"c-2\":2}}",
+      "matcher": "numeric ids",
+      "pots": [
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "task and m-1",
+      "pots": [
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "non-BMP",
+      "pots": [
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1}}",
+      "matcher": "contact c-2 only",
+      "pots": [
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "every id of cal_event and task",
+      "pots": [
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2},\"chat_message\":{\"m-1\":5,\"Größe 😀\":6},\"task\":{\"t-1\":7},\"cal_event\":{\"0\":8,\"e-1\":9}}",
+      "matcher": "none",
+      "pots": [
+        "contact",
+        "chat_message",
+        "task",
+        "cal_event"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2},\"chat_message\":{\"m-1\":5,\"Größe 😀\":6},\"task\":{\"t-1\":7},\"cal_event\":{\"0\":8,\"e-1\":9}}",
+      "matcher": "never",
+      "pots": [
+        "contact",
+        "chat_message",
+        "task",
+        "cal_event"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "every",
+      "pots": [
+        "contact",
+        "chat_message",
+        "task",
+        "cal_event"
+      ]
+    },
+    {
+      "answer": "{\"chat_message\":{\"m-1\":5,\"Größe 😀\":6},\"task\":{\"t-1\":7},\"cal_event\":{\"0\":8,\"e-1\":9}}",
+      "matcher": "pot contact",
+      "pots": [
+        "contact",
+        "chat_message",
+        "task",
+        "cal_event"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-2\":2},\"chat_message\":{\"m-1\":5,\"Größe 😀\":6},\"task\":{\"t-1\":7},\"cal_event\":{\"0\":8,\"e-1\":9}}",
+      "matcher": "id c-1",
+      "pots": [
+        "contact",
+        "chat_message",
+        "task",
+        "cal_event"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"c-1\":1,\"c-2\":2},\"chat_message\":{\"m-1\":5,\"Größe 😀\":6},\"task\":{\"t-1\":7},\"cal_event\":{\"e-1\":9}}",
+      "matcher": "numeric ids",
+      "pots": [
+        "contact",
+        "chat_message",
+        "task",
+        "cal_event"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2},\"chat_message\":{\"Größe 😀\":6},\"cal_event\":{\"0\":8,\"e-1\":9}}",
+      "matcher": "task and m-1",
+      "pots": [
+        "contact",
+        "chat_message",
+        "task",
+        "cal_event"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2},\"chat_message\":{\"m-1\":5},\"task\":{\"t-1\":7},\"cal_event\":{\"0\":8,\"e-1\":9}}",
+      "matcher": "non-BMP",
+      "pots": [
+        "contact",
+        "chat_message",
+        "task",
+        "cal_event"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1},\"chat_message\":{\"m-1\":5,\"Größe 😀\":6},\"task\":{\"t-1\":7},\"cal_event\":{\"0\":8,\"e-1\":9}}",
+      "matcher": "contact c-2 only",
+      "pots": [
+        "contact",
+        "chat_message",
+        "task",
+        "cal_event"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2},\"chat_message\":{\"m-1\":5,\"Größe 😀\":6}}",
+      "matcher": "every id of cal_event and task",
+      "pots": [
+        "contact",
+        "chat_message",
+        "task",
+        "cal_event"
+      ]
+    },
+    {
+      "answer": "{\"task\":{\"t-1\":7},\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "none",
+      "pots": [
+        "task",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"task\":{\"t-1\":7},\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "never",
+      "pots": [
+        "task",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "every",
+      "pots": [
+        "task",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"task\":{\"t-1\":7}}",
+      "matcher": "pot contact",
+      "pots": [
+        "task",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"task\":{\"t-1\":7},\"contact\":{\"2\":4,\"10\":3,\"c-2\":2}}",
+      "matcher": "id c-1",
+      "pots": [
+        "task",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"task\":{\"t-1\":7},\"contact\":{\"c-1\":1,\"c-2\":2}}",
+      "matcher": "numeric ids",
+      "pots": [
+        "task",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "task and m-1",
+      "pots": [
+        "task",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"task\":{\"t-1\":7},\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "non-BMP",
+      "pots": [
+        "task",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"task\":{\"t-1\":7},\"contact\":{\"2\":4,\"10\":3,\"c-1\":1}}",
+      "matcher": "contact c-2 only",
+      "pots": [
+        "task",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "every id of cal_event and task",
+      "pots": [
+        "task",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "none",
+      "pots": [
+        "nope"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "never",
+      "pots": [
+        "nope"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "every",
+      "pots": [
+        "nope"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "pot contact",
+      "pots": [
+        "nope"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "id c-1",
+      "pots": [
+        "nope"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "numeric ids",
+      "pots": [
+        "nope"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "task and m-1",
+      "pots": [
+        "nope"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "non-BMP",
+      "pots": [
+        "nope"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "contact c-2 only",
+      "pots": [
+        "nope"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "every id of cal_event and task",
+      "pots": [
+        "nope"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "none",
+      "pots": [
+        "contact",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "never",
+      "pots": [
+        "contact",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "every",
+      "pots": [
+        "contact",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "pot contact",
+      "pots": [
+        "contact",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-2\":2}}",
+      "matcher": "id c-1",
+      "pots": [
+        "contact",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"c-1\":1,\"c-2\":2}}",
+      "matcher": "numeric ids",
+      "pots": [
+        "contact",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "task and m-1",
+      "pots": [
+        "contact",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "non-BMP",
+      "pots": [
+        "contact",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1}}",
+      "matcher": "contact c-2 only",
+      "pots": [
+        "contact",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"contact\":{\"2\":4,\"10\":3,\"c-1\":1,\"c-2\":2}}",
+      "matcher": "every id of cal_event and task",
+      "pots": [
+        "contact",
+        "contact"
+      ]
+    },
+    {
+      "answer": "{\"cal_event\":{\"0\":8,\"e-1\":9},\"task\":{\"t-1\":7}}",
+      "matcher": "none",
+      "pots": [
+        "cal_event",
+        "nope",
+        "task"
+      ]
+    },
+    {
+      "answer": "{\"cal_event\":{\"0\":8,\"e-1\":9},\"task\":{\"t-1\":7}}",
+      "matcher": "never",
+      "pots": [
+        "cal_event",
+        "nope",
+        "task"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "every",
+      "pots": [
+        "cal_event",
+        "nope",
+        "task"
+      ]
+    },
+    {
+      "answer": "{\"cal_event\":{\"0\":8,\"e-1\":9},\"task\":{\"t-1\":7}}",
+      "matcher": "pot contact",
+      "pots": [
+        "cal_event",
+        "nope",
+        "task"
+      ]
+    },
+    {
+      "answer": "{\"cal_event\":{\"0\":8,\"e-1\":9},\"task\":{\"t-1\":7}}",
+      "matcher": "id c-1",
+      "pots": [
+        "cal_event",
+        "nope",
+        "task"
+      ]
+    },
+    {
+      "answer": "{\"cal_event\":{\"e-1\":9},\"task\":{\"t-1\":7}}",
+      "matcher": "numeric ids",
+      "pots": [
+        "cal_event",
+        "nope",
+        "task"
+      ]
+    },
+    {
+      "answer": "{\"cal_event\":{\"0\":8,\"e-1\":9}}",
+      "matcher": "task and m-1",
+      "pots": [
+        "cal_event",
+        "nope",
+        "task"
+      ]
+    },
+    {
+      "answer": "{\"cal_event\":{\"0\":8,\"e-1\":9},\"task\":{\"t-1\":7}}",
+      "matcher": "non-BMP",
+      "pots": [
+        "cal_event",
+        "nope",
+        "task"
+      ]
+    },
+    {
+      "answer": "{\"cal_event\":{\"0\":8,\"e-1\":9},\"task\":{\"t-1\":7}}",
+      "matcher": "contact c-2 only",
+      "pots": [
+        "cal_event",
+        "nope",
+        "task"
+      ]
+    },
+    {
+      "answer": "{}",
+      "matcher": "every id of cal_event and task",
+      "pots": [
+        "cal_event",
+        "nope",
+        "task"
+      ]
+    }
+  ]
+}
