@@ -19,6 +19,9 @@ PathExists=__DATADIR__/update/settings-now
 # 5995r: the console lines (where the page is / who the Nest belongs to) — laid
 # by the Nest, shown above the console's login prompt at once.
 PathChanged=__DATADIR__/update/console.json
+# 6116h: restart / shut down from the app — the updater (root) takes the
+# request at once and reboots or powers off the machine.
+PathExists=__DATADIR__/update/power
 Unit=aregoland-nest-update.service
 
 [Install]

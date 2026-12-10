@@ -50,7 +50,7 @@ import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import {
   DEFAULT_UPDATE_STATUS_DIR, clearSettingsRequest, clearUpdateRequest, readPolicyFile, readStatusFile,
-  shouldUpdate, updateRequested, writeStatusFile,
+  shouldUpdate, takePowerRequest, updateRequested, writeStatusFile,
   HOST_LISTS_REFRESH_MS, aptAutoOn, countAptSecurity, countDnfSecurity, nextHostState, systemOfOsRelease,
   APT_HOST_CONF, DNF_AUTOMATIC_CONF, aptHostConf, dnfAutomaticConf, dnfTimerDropIn,
 } from './nest-update.js';
@@ -221,10 +221,20 @@ export async function runUpdater({
   dataDir, appDir, statusDir = DEFAULT_UPDATE_STATUS_DIR, libDir = null, unitDir = '/etc/systemd/system',
   manifestUrl = DEFAULT_MANIFEST_URL, bundleUrl = DEFAULT_BUNDLE_URL, sumsUrl = DEFAULT_SUMS_URL,
   keys = TRUSTED_KEYS, fetchJson, fetchText, download, unpack, npmInstall, service, secureEnv = () => {}, gatherHost = null,
-  setHostUpdates = null, applyRelay = null, lockConsole = null, now = () => new Date(), log = () => {},
+  setHostUpdates = null, applyRelay = null, lockConsole = null, power = null, now = () => new Date(), log = () => {},
 }) {
   // 5127: before anything else, also on a run that brings nothing.
   try { secureEnv(); } catch (err) { log(`[nest-update] env file: ${err?.message ?? err}`); }
+  // 6116h: restart or shutdown asked from the app — before any long work, and
+  // nothing else in this run (the machine goes). A stale request only goes away.
+  const powerAction = takePowerRequest(dataDir, now());
+  if (powerAction && power) {
+    const prevStatus = readStatusFile(statusDir) || {};
+    writeStatusFile(statusDir, { ...prevStatus, power: { action: powerAction, at: now().toISOString() } });
+    log(`[nest-update] ${powerAction === 'restart' ? 'Neustart' : 'Ausschalten'} aus der App.`);
+    await power(powerAction);
+    return { applied: false, reason: 'power', action: powerAction };
+  }
   // 6116g: the console stays shut — every run, so an existing Nest shuts it
   // with its next run and a hand-made opening is closed again (nest-console-lock.js).
   let consoleState = null;
@@ -741,6 +751,11 @@ function realDeps(log) {
     setHostUpdates: (args) => setHostUpdatesReal(args),
     applyRelay: (args) => applyRelayReal(args),
     lockConsole: (args) => lockConsoleReal(args),
+    // 6116h: a few seconds first, so the Nest's answer to the app goes out.
+    power: async (action) => {
+      await new Promise((r) => setTimeout(r, 3000));
+      execFileSync('systemctl', [action === 'restart' ? 'reboot' : 'poweroff']);
+    },
     secureEnv: () => {
       if (!existsSync(ENV_FILE)) return;
       const gid = Number(execFileSync('id', ['-g', NEST_USER], { encoding: 'utf8' }).trim());

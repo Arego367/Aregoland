@@ -160,7 +160,7 @@ import { createFolderStore, folderIdOk } from './folder-store.js';
 import { restMetaOk } from './nest-uploads.js';
 
 const HEX64 = /^[0-9a-f]{64}$/;
-import { mergePolicyPatch, normalizePolicy, readStatusFile, updateRequested, updateStateForApp, hostStateForApp, writePolicyFile, writeUpdateRequest } from './nest-update.js';
+import { mergePolicyPatch, normalizePolicy, readStatusFile, updateRequested, updateStateForApp, hostStateForApp, writePolicyFile, writePowerRequest, writeUpdateRequest } from './nest-update.js';
 import { RELAY_REACH_STORE_KEY, mergeRelayPatch, nestTurnCredentials, normalizeRelay, readTurnSecret, relayStateForApp, writeRelayFile } from './nest-relay.js';
 import { GUESTS_CEILING } from './places.js';
 
@@ -1352,6 +1352,26 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         writeUpdateRequest(cfg.dataDir);
         log('[nest-byte] „Jetzt aktualisieren" aus der App.');
         sendJson(res, 200, { ok: true, update: updateState() });
+        return;
+      }
+
+      // ── 6116h: restart / shut down from the app (the owner's door) ─────────
+      //   POST /nest/power/restart | /nest/power/shutdown → 202 { ok, action }
+      // Lays the request; the root updater's path unit takes it at once and
+      // reboots or powers off the machine (nest-update.js `writePowerRequest`).
+      // 409 no_updater: a Nest without the root updater (set up before 4225v).
+      if (req.url === '/nest/power/restart' || req.url === '/nest/power/shutdown') {
+        if (!authed) { deny(); return; }
+        if (!owner) { sendJson(res, 403, { ok: false, error: 'owner_only' }); return; }
+        if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+        if (!cfg.dataDir || !cfg.updateStatusDir || !readStatusFile(cfg.updateStatusDir)) {
+          sendJson(res, 409, { ok: false, error: 'no_updater' });
+          return;
+        }
+        const action = req.url.endsWith('/restart') ? 'restart' : 'shutdown';
+        writePowerRequest(cfg.dataDir, action);
+        log(`[nest-byte] ${action === 'restart' ? 'Neu starten' : 'Ausschalten'} aus der App.`);
+        sendJson(res, 202, { ok: true, action });
         return;
       }
 

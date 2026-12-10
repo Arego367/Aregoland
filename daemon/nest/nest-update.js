@@ -197,6 +197,40 @@ export function writeUpdateRequest(dataDir, now = new Date()) {
   writeFileSync(join(dir, 'now'), now.toISOString() + '\n', { mode: 0o644 });
 }
 
+// ── 6116h: restart and shutdown from the app ─────────────────────────────────
+// The Nest's service user may not reboot the machine; it lays `update/power`
+// ({action, at}) and the path unit starts the root updater, which takes the
+// request (fresh only: laid within POWER_FRESH_MS) and reboots or powers off.
+
+export const POWER_ACTIONS = ['restart', 'shutdown'];
+/** A request older than this is dropped, never acted on (the updater was not there). */
+export const POWER_FRESH_MS = 10 * 60 * 1000;
+
+/** Nest side: lays the power request the path unit watches. */
+export function writePowerRequest(dataDir, action, now = new Date()) {
+  if (!POWER_ACTIONS.includes(action)) throw new Error(`power: unknown action ${action}`);
+  const dir = updateDirOf(dataDir);
+  mkdirSync(dir, { recursive: true, mode: 0o755 });
+  writeFileSync(join(dir, 'power'), JSON.stringify({ action, at: now.toISOString() }) + '\n', { mode: 0o644 });
+}
+
+/** Updater side: takes the power request (it is gone after) → its action when fresh, else null. */
+export function takePowerRequest(dataDir, now = new Date()) {
+  const file = join(updateDirOf(dataDir), 'power');
+  let raw = null;
+  try { raw = readFileSync(file, 'utf8'); } catch { return null; }
+  try { unlinkSync(file); } catch { /* gone already */ }
+  try {
+    const r = JSON.parse(raw);
+    const at = Date.parse(r?.at);
+    if (!POWER_ACTIONS.includes(r?.action) || !Number.isFinite(at)) return null;
+    const age = now.getTime() - at;
+    return age >= -60_000 && age <= POWER_FRESH_MS ? r.action : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Updater side: the policy as the Nest left it (reduced to known values). */
 export function readPolicyFile(dataDir) {
   try { return normalizePolicy(JSON.parse(readFileSync(join(updateDirOf(dataDir), 'policy.json'), 'utf8'))); }
