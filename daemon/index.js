@@ -188,7 +188,6 @@ async function main() {
     log,
   }) : null;
   let memberLineRef = null;
-  const wishesSocket = wishes ? await startWishesSocket({ dataDir: cfg.dataDir, wishes, log }) : null;
 
   // 3400t: the house's public page — house-wide nodes only, like the Wünsche
   // (a scoped node gets no house content).
@@ -203,9 +202,6 @@ async function main() {
     log,
   }) : null;
   if (cfg.publicPage && !publicPage) log('[daemon] PUBLIC_PAGE_PORT set, but this node is scoped to rooms — no public page');
-  const pageServer = publicPage
-    ? await startPublicPageServer({ publicPage, port: cfg.publicPage.port, host: cfg.publicPage.host, assetsDir: cfg.publicPage.assetsDir, tls: cfg.publicPage.tls, log })
-    : null;
 
   // 3510cn: a main node for the whole house gets its own Olm account — the
   // members' 1:1 line to it (they verify its bundle against the house grant).
@@ -320,6 +316,17 @@ async function main() {
     const held = await houseState.current();
     if (held) { wishes?.setHouseState(held); publicPage?.setHouseState(held); houseLists?.setHouseState(held); heldHouseState = held; }
   }
+  // 6172: the page port and the Wünsche socket open only now, with the house
+  // tables back from the house's S3. Opened before the restore, the page
+  // answered `/public-root` with `{"slug":""}` for the second after each start
+  // (the in-memory tables still empty): aregoland.eu's root then took no house
+  // and went into the app, and the node's own button (`knoten-update`) took
+  // that 200 as healthy. Closed, nginx answers 502 meanwhile, which readers
+  // ask again (5680).
+  const wishesSocket = wishes ? await startWishesSocket({ dataDir: cfg.dataDir, wishes, log }) : null;
+  const pageServer = publicPage
+    ? await startPublicPageServer({ publicPage, port: cfg.publicPage.port, host: cfg.publicPage.host, assetsDir: cfg.publicPage.assetsDir, tls: cfg.publicPage.tls, log })
+    : null;
 
   // 5566: the installer's certificate hook sends SIGHUP after a renewal. Taken
   // always, so a node without a house line (scoped, no state yet) is never
