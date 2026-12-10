@@ -53,9 +53,10 @@ export function openControl(key, ivB64, ctB64) {
  * socket. Resolves `{ status, headers, body }` (body a Buffer).
  * 4308: the sealed door (`POST /nest/sealed`, byte-server.js) runs its inner
  * request here too — with the sender's real address (`remoteAddress`, for the
- * sign-in brake) and the Nest's own answer cap (`maxBody`).
+ * sign-in brake) and the Nest's own answer cap (`maxBody`). `plainBodies`
+ * (6116ak): the bodies inside go without the byte-key layer.
  */
-export function runHandler(handle, { method, path, headers, body }, { peerId = '', timeoutMs = LINE_HTTP_TIMEOUT_MS, remoteAddress = null, maxBody = LINE_HTTP_MAX_BODY } = {}) {
+export function runHandler(handle, { method, path, headers, body }, { peerId = '', timeoutMs = LINE_HTTP_TIMEOUT_MS, remoteAddress = null, maxBody = LINE_HTTP_MAX_BODY, plainBodies = false } = {}) {
   return new Promise((resolve) => {
     const req = Readable.from(body?.length ? [body] : []);
     req.method = String(method || 'GET').toUpperCase();
@@ -65,6 +66,8 @@ export function runHandler(handle, { method, path, headers, body }, { peerId = '
     if (body?.length) req.headers['content-length'] = String(body.length);
     req.socket = { remoteAddress: remoteAddress ?? `line:${peerId}`, destroy() {} };
     req.connection = req.socket;
+    // 6116ak: set only by the sealed door for a v2 envelope with `plain: 1`.
+    if (plainBodies === true) req.nestPlainBodies = true;
 
     const res = new EventEmitter();
     const outHeaders = {};

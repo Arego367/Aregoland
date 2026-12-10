@@ -85,7 +85,8 @@ function isEnospc(err) {
 
 /**
  * `dir` = Upload-Verzeichnis, `nestStorage` = Speicher-Schicht (nest-storage.js),
- * `decrypt(body)` = Stück/Kopf entschlüsseln (Klartext-Buffer oder null).
+ * `decrypt(body, plain)` = Stück/Kopf entschlüsseln (Klartext-Buffer oder null);
+ * `plain` (6116ak): kam schon klar im Umschlag v2 an — so übernommen.
  */
 export function createUploadManager({ dir, nestStorage, decrypt, log = () => {}, now = () => Date.now() }) {
   mkdirSync(dir, { recursive: true });
@@ -279,8 +280,8 @@ export function createUploadManager({ dir, nestStorage, decrypt, log = () => {},
     /** Für die Einstellungs-Anzeige: was offene Uploads gerade zugesagt haben. */
     reservedBytes() { return reservations().reservedBytes; },
 
-    async open(encryptedBody) {
-      const plain = decrypt(encryptedBody);
+    async open(encryptedBody, plainBody = false) {
+      const plain = decrypt(encryptedBody, plainBody);
       if (!plain) return { status: 400, body: { ok: false, error: 'decrypt_failed' } };
       let req;
       try { req = JSON.parse(plain.toString('utf8')); } catch { req = null; }
@@ -385,14 +386,14 @@ export function createUploadManager({ dir, nestStorage, decrypt, log = () => {},
       return s ? s.meta.pieceBytes + PIECE_OVERHEAD_BYTES : null;
     },
 
-    async putPiece(id, n, encryptedBody) {
+    async putPiece(id, n, encryptedBody, plainBody = false) {
       const s = sessions.get(id);
       if (!s) return { status: 404, body: { ok: false, error: 'unknown_upload' } };
       if (s.meta.state !== 'open') return { status: 409, body: { ok: false, error: 'not_open', state: s.meta.state } };
       if (!Number.isSafeInteger(n) || n < 0 || n >= s.meta.pieces) {
         return { status: 400, body: { ok: false, error: 'bad_piece' } };
       }
-      const plain = decrypt(encryptedBody);
+      const plain = decrypt(encryptedBody, plainBody);
       if (!plain) return { status: 400, body: { ok: false, error: 'decrypt_failed' } };
       if (plain.length !== pieceLength(s.meta, n)) return { status: 400, body: { ok: false, error: 'bad_piece_length' } };
 
@@ -449,11 +450,11 @@ export function createUploadManager({ dir, nestStorage, decrypt, log = () => {},
     },
 
     /** `encryptedBody` (4307h): `{ ctHash, meta? }` in the transport seal — what the device announces. */
-    async finish(id, encryptedBody = null) {
+    async finish(id, encryptedBody = null, plainBody = false) {
       const s = sessions.get(id);
       if (!s) return { status: 404, body: { ok: false, error: 'unknown_upload' } };
       if (s.meta.state === 'open' && encryptedBody && encryptedBody.length) {
-        const plain = decrypt(encryptedBody);
+        const plain = decrypt(encryptedBody, plainBody);
         if (!plain) return { status: 400, body: { ok: false, error: 'decrypt_failed' } };
         let ann;
         try { ann = JSON.parse(plain.toString('utf8')); } catch { ann = null; }

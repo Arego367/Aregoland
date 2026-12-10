@@ -473,7 +473,9 @@ async function sealedDoor(req, res, { candidates, throttle, origin, sealedMax })
     }
   }
   if (origin) headers.origin = origin;
-  const r = await runHandler(target, { method: inner.method, path: inner.path, headers, body: opened.body }, { remoteAddress: ip, maxBody: sealedMax });
+  // 6116ak: only a v2 envelope may say its bodies go plain inside.
+  const plainBodies = inner.v === 2 && inner.plain === 1;
+  const r = await runHandler(target, { method: inner.method, path: inner.path, headers, body: opened.body }, { remoteAddress: ip, maxBody: sealedMax, plainBodies });
   // The CORS lines are the envelope's own; inside they say nothing.
   const outHeaders = {};
   for (const [hk, hv] of Object.entries(r.headers)) if (!hk.startsWith('access-control-') && hk !== 'vary') outHeaders[hk] = hv;
@@ -773,7 +775,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
     ? createUploadManager({
       dir: join(cfg.dataDir, 'uploads'),
       nestStorage,
-      decrypt: (body) => decryptUploadBody(key, body),
+      decrypt: (body, plain = false) => (plain ? body : decryptUploadBody(key, body)),
       log,
     })
     : null;
@@ -794,6 +796,15 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
     if (owner || typeof leaving !== 'function') return null;
     try { return leaving() ?? null; } catch { return null; }
   };
+
+  // 6116ak: a request the sealed door opened from a v2 envelope whose head
+  // says `plain: 1` carries its body plain inside, and gets its answer plain
+  // inside the v2 answer — no byte-key layer on top. The mark lives on the
+  // request object only (runHandler sets it); nothing from the network sets it.
+  // Every other request keeps the byte-key layer as before (until 6116f).
+  const plainBodies = (req) => req.nestPlainBodies === true;
+  const bodyIn = (req, body) => (plainBodies(req) ? (Buffer.isBuffer(body) ? body : null) : decryptUploadBody(key, body));
+  const bodyOut = (req, buf) => (plainBodies(req) ? buf : encryptResponseBody(key, buf));
 
   const handle = async (req, res) => {
     // ── CORS (2098br) ────────────────────────────────────────────────────────
@@ -849,9 +860,10 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         // wrapped rest secret (`/nest/rest-wraps`).
         // `seal2` (6116e): this Nest opens the envelope v2, sealed to this
         // identity key — the app takes it only when the device id certifies
-        // it and its own account lists that id as its Nest.
+        // it and its own account lists that id as its Nest. `plain: 1`
+        // (6116ak): a v2 head with `plain: 1` carries its bodies plain.
         const seal2 = identity?.privateKeyJwk && account?.deviceId
-          ? { deviceId: account.deviceId, x: identity.publicKeyJwk.x, y: identity.publicKeyJwk.y }
+          ? { deviceId: account.deviceId, x: identity.publicKeyJwk.x, y: identity.publicKeyJwk.y, plain: 1 }
           : undefined;
         sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rw: 1, reseal: 1, sync: 2, rot: rotationDoor ? 1 : 0, version, seal2 });
         return;
@@ -986,7 +998,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           let body;
           try { body = await readBody(req, SETTINGS_MAX_BYTES); }
           catch { sendTooLarge(req, res); return; }
-          const plain = decryptUploadBody(key, body);
+          const plain = bodyIn(req, body);
           if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
           let patch;
           try { patch = JSON.parse(plain.toString('utf8')); } catch { patch = null; }
@@ -1030,7 +1042,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
         const state = relayStateForApp({ choice: relayChoice(), status: cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null, reach: relayReach() });
         const answer = nestTurnCredentials({ state, secret: readTurnSecret(cfg.turnSecretFile || undefined) });
-        const enc = encryptResponseBody(key, Buffer.from(JSON.stringify(answer), 'utf8'));
+        const enc = bodyOut(req, Buffer.from(JSON.stringify(answer), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': enc.length, 'Cache-Control': 'no-store' });
         res.end(enc);
         return;
@@ -1049,7 +1061,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         if (!owner || !guests?.doors) { sendJson(res, 403, { ok: false, error: 'owner_only' }); return; }
         const id = req.url === '/nest/places' ? null : decodeURIComponent(req.url.slice('/nest/places/'.length));
         const readPatch = async () => {
-          const plain = decryptUploadBody(key, await readBody(req, SETTINGS_MAX_BYTES));
+          const plain = bodyIn(req, await readBody(req, SETTINGS_MAX_BYTES));
           if (!plain) return null;
           try { const v = JSON.parse(plain.toString('utf8')); return v && typeof v === 'object' ? v : null; } catch { return null; }
         };
@@ -1061,7 +1073,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           if (!patch) { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
           const r = await guests.doors.open({ name: patch.name, child: patch.child === true, share: patch.share ?? null });
           if (!r.ok) { answer(r); return; }
-          const enc = encryptResponseBody(key, Buffer.from(JSON.stringify(r), 'utf8'));
+          const enc = bodyOut(req, Buffer.from(JSON.stringify(r), 'utf8'));
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': enc.length, 'Cache-Control': 'no-store' });
           res.end(enc);
           return;
@@ -1089,7 +1101,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           let body;
           try { body = await readBody(req, SETTINGS_MAX_BYTES); }
           catch { sendTooLarge(req, res); return; }
-          const plain = decryptUploadBody(key, body);
+          const plain = bodyIn(req, body);
           if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
           let patch;
           try { patch = JSON.parse(plain.toString('utf8')); } catch { patch = null; }
@@ -1171,7 +1183,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           let body;
           try { body = await readBody(req, 4096); }
           catch { sendTooLarge(req, res); return; }
-          const plain = decryptUploadBody(key, body);
+          const plain = bodyIn(req, body);
           if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
           let q;
           try { q = JSON.parse(plain.toString('utf8')); } catch { q = null; }
@@ -1208,7 +1220,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         if (!store || typeof store.listRestWraps !== 'function') { sendJson(res, 503, { ok: false, error: 'store_unavailable' }); return; }
         if (req.url === '/nest/rest-wraps') {
           if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
-          const enc = encryptResponseBody(key, Buffer.from(JSON.stringify({ ok: true, wraps: store.listRestWraps() }), 'utf8'));
+          const enc = bodyOut(req, Buffer.from(JSON.stringify({ ok: true, wraps: store.listRestWraps() }), 'utf8'));
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': enc.length });
           res.end(enc);
           return;
@@ -1217,7 +1229,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         let body;
         try { body = await readBody(req, 4096); }
         catch { sendTooLarge(req, res); return; }
-        const plain = decryptUploadBody(key, body);
+        const plain = bodyIn(req, body);
         if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
         let w;
         try { w = JSON.parse(plain.toString('utf8')); } catch { w = null; }
@@ -1248,7 +1260,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         if (!authed) { deny(); return; }
         if (!folderStore) { sendJson(res, 503, { ok: false, error: 'store_unavailable' }); return; }
         const sendEnc = (obj) => {
-          const enc = encryptResponseBody(key, Buffer.from(JSON.stringify(obj), 'utf8'));
+          const enc = bodyOut(req, Buffer.from(JSON.stringify(obj), 'utf8'));
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': enc.length });
           res.end(enc);
         };
@@ -1276,7 +1288,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           let body;
           try { body = await readBody(req, SYNC_PUSH_MAX_BYTES); }
           catch { sendTooLarge(req, res); return; }
-          const plain = decryptUploadBody(key, body);
+          const plain = bodyIn(req, body);
           if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
           let patch;
           try { patch = JSON.parse(plain.toString('utf8')); } catch { patch = null; }
@@ -1404,7 +1416,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           let body;
           try { body = await readBody(req, RECOVERY_MAX_BYTES); }
           catch { sendTooLarge(req, res); return; }
-          const plain = decryptUploadBody(key, body);
+          const plain = bodyIn(req, body);
           if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
           let payload;
           try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
@@ -1450,7 +1462,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         let body;
         try { body = await readBody(req, SYNC_PUSH_MAX_BYTES); }
         catch { sendTooLarge(req, res); return; }
-        const plain = decryptUploadBody(key, body);
+        const plain = bodyIn(req, body);
         if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
         let payload;
         try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
@@ -1474,7 +1486,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         let body;
         try { body = await readBody(req, 4096); }
         catch { sendTooLarge(req, res); return; }
-        const plain = decryptUploadBody(key, body);
+        const plain = bodyIn(req, body);
         if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
         let q;
         try { q = JSON.parse(plain.toString('utf8')); } catch { q = null; }
@@ -1496,7 +1508,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         } catch { since = 0; }
         // 4307j: `v=2` — an app that opens sealed entries; without it only the rows from before.
         const result = syncStore.changesSince(since, undefined, { sealed: v2 });
-        const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify(result), 'utf8'));
+        const encrypted = bodyOut(req, Buffer.from(JSON.stringify(result), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);
         return;
@@ -1554,7 +1566,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           // 5148q: plain rows kept but not readable (skipped above, never dropped).
           unreadable: mailStore.unreadableCount?.() ?? 0,
         };
-        const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify(answer), 'utf8'));
+        const encrypted = bodyOut(req, Buffer.from(JSON.stringify(answer), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);
         return;
@@ -1591,7 +1603,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           sendJson(res, 500, { ok: false, error: 'read_failed' });
           return;
         } finally { if (fd !== null) { try { closeSync(fd); } catch { /* closed */ } } }
-        const encrypted = encryptResponseBody(key, buf);
+        const encrypted = bodyOut(req, buf);
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);
         return;
@@ -1605,7 +1617,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         let body;
         try { body = await readBody(req, SETTINGS_MAX_BYTES); }
         catch { sendTooLarge(req, res); return; }
-        const plain = decryptUploadBody(key, body);
+        const plain = bodyIn(req, body);
         if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
         let payload;
         try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
@@ -1623,7 +1635,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         let body;
         try { body = await readBody(req, SETTINGS_MAX_BYTES); }
         catch { sendTooLarge(req, res); return; }
-        const plain = decryptUploadBody(key, body);
+        const plain = bodyIn(req, body);
         if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
         let payload;
         try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
@@ -1644,7 +1656,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         let body;
         try { body = await readBody(req, SETTINGS_MAX_BYTES); }
         catch { sendTooLarge(req, res); return; }
-        const plain = decryptUploadBody(key, body);
+        const plain = bodyIn(req, body);
         if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
         let payload;
         try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
@@ -1667,7 +1679,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         const r = lineKeysFor(store, payload.refs, Date.now(), { end: payload.end === true, devices: payload.devices ?? null });
         if (r.made && !quiet) log(`[nest-line] ${r.made} Kontakt-Schlüssel neu.`);
         if ((first && lineRegistered(store)) || quiet) onLineChange?.();
-        const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify({ ok: true, keys: r.keys, full: r.full }), 'utf8'));
+        const encrypted = bodyOut(req, Buffer.from(JSON.stringify({ ok: true, keys: r.keys, full: r.full }), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);
         return;
@@ -1689,7 +1701,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         // from before as legacy, filtered as ever.
         const legacy = (area != null && !AREAS.has(area)) ? [] : nestStorage.list(area).map((o) => ({ ...o, legacy: 1 }));
         const objects = [...(typeof nestStorage.listRest === 'function' ? nestStorage.listRest() : []), ...legacy];
-        const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify({ ok: true, objects }), 'utf8'));
+        const encrypted = bodyOut(req, Buffer.from(JSON.stringify({ ok: true, objects }), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);
         return;
@@ -1705,7 +1717,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           let body;
           try { body = await readBody(req, UPLOAD_OPEN_MAX_BYTES); }
           catch { sendTooLarge(req, res); return; }
-          out = await uploads.open(body);
+          out = await uploads.open(body, plainBodies(req));
         } else if (id && !tail && req.method === 'GET') {
           out = uploads.status(id);
         } else if (id && !tail && req.method === 'DELETE') {
@@ -1714,14 +1726,14 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           let body;
           try { body = await readBody(req, UPLOAD_OPEN_MAX_BYTES); }
           catch { sendTooLarge(req, res); return; }
-          out = await uploads.finish(id, body);
+          out = await uploads.finish(id, body, plainBodies(req));
         } else if (id && tail && tail !== 'finish' && req.method === 'PUT') {
           const max = uploads.pieceBodyMax(id);
           if (max == null) { sendJson(res, 404, { ok: false, error: 'unknown_upload' }); return; }
           let body;
           try { body = await readBody(req, max); }
           catch { sendTooLarge(req, res); return; }
-          out = await uploads.putPiece(id, Number(tail), body);
+          out = await uploads.putPiece(id, Number(tail), body, plainBodies(req));
         }
         if (!out) { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
         sendJson(res, out.status, out.body);
@@ -1796,7 +1808,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
             return;
           }
           const piece = await rangeOf(hash, offset, Math.min(length, size - offset));
-          const encrypted = encryptResponseBody(key, piece);
+          const encrypted = bodyOut(req, piece);
           res.writeHead(200, {
             'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length, 'X-Nest-Size': String(size),
           });
@@ -1816,7 +1828,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           sendJson(res, 404, { ok: false, error: 'not_found' });
           return;
         }
-        const encrypted = encryptResponseBody(key, bytes);
+        const encrypted = bodyOut(req, bytes);
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);
         return;
@@ -1852,7 +1864,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
         return;
       }
 
-      const plain = decryptUploadBody(key, body);
+      const plain = bodyIn(req, body);
       if (!plain) {
         sendJson(res, 400, { ok: false, error: 'decrypt_failed' });
         return;
