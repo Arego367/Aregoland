@@ -3,11 +3,17 @@ package eu.aregoland.app.live
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import eu.aregoland.app.account.DeviceKeys
+import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PairNote
+import eu.aregoland.core.PeerChannelIn
+import eu.aregoland.core.PeerIntro
+import eu.aregoland.core.PeerIntroduced
 import eu.aregoland.core.PeerKey
+import eu.aregoland.core.PeerRelayIn
 import eu.aregoland.core.PeerSdpKind
 import eu.aregoland.core.PeerSignal
 import eu.aregoland.core.peerIceFrame
@@ -16,6 +22,7 @@ import eu.aregoland.core.peerReofferFrame
 import eu.aregoland.core.peerSdpFrame
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import org.webrtc.DataChannel
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
@@ -48,13 +55,37 @@ import java.util.concurrent.TimeUnit
  * `buildFresh`, `buildHangNote`, `pauseNote`, `roomPauseNote`, `pcChange`,
  * `channelClose`, `names`; part `restrx`: `reoffer`, `answer`; part
  * `idframe`: `iceHold`). Each build carries a fresh ephemeral key
- * ([PeerKey], its `ek` in the offer or answer); the session key from it,
- * the introduction and Olm are the next parts (6147h, 6147i).
+ * ([PeerKey], its `ek` in the offer or answer).
  *
- * Bytes only: what a channel carries goes to the listeners ([listen]) as it
- * came; [send] puts bytes on an open channel. Everything runs on one thread
+ * The line key and the introduction (6147h, core `transport::peer` through
+ * [PeerIntro]): the answerer derives the line key when the offer comes, the
+ * offerer when its answer is taken; the own introduction then goes over the
+ * open channel or, before it opens, the room's blind relay (`id_relay`), and
+ * again when the channel opens. A peer's introduction is read by the core
+ * against the room's peer and its self-certifying key; a key it may teach
+ * is learned (`sealKeys` `store`), its capabilities are kept on the link.
+ * Olm, and with it the name and the contact, is the next part (6147i).
+ *
+ * Bytes: what a channel carries beside the introduction goes to the
+ * listeners ([listen]) as it came; [send] puts bytes on an open channel. Everything runs on one thread
  * of its own; WebRTC's callbacks hand over to it.
  */
+/**
+ * The identity payload an introduction carries (`setIdentityPayload` of
+ * BackgroundPiece): the id, the STORED name (a rename goes out at the next
+ * introduction; an emptied one stands in as the id, which the receiver never
+ * shows as a name) and the identity key. Null before sign-in.
+ */
+fun introIdentity(core: AppCore, identity: DeviceKeys.Identity?): String? {
+    identity ?: return null
+    val stored = runCatching {
+        (JSONTokener(core.act(CARD_ACCOUNT, JSONObject().put("identity", JSONObject().put("op", "load")).toString())).nextValue() as? String)?.let(::JSONObject)
+    }.getOrNull()
+    val name = stored?.takeIf { it.optString("deviceId") == identity.deviceId }?.optString("displayName").orEmpty()
+    val jwk = runCatching { JSONObject(identity.publicKeyJwk) }.getOrNull() ?: return null
+    return JSONObject().put("deviceId", identity.deviceId).put("displayName", name.ifEmpty { identity.deviceId }).put("publicKeyJwk", jwk).toString()
+}
+
 class PeerLinks(
     context: Context,
     private val core: AppCore,
@@ -63,6 +94,8 @@ class PeerLinks(
     private val ice: IceServers,
     /** This device's id (the pair room names it), null before sign-in. */
     private val me: () -> String?,
+    /** The identity payload `{deviceId, displayName, publicKeyJwk}` (JSON text), null before sign-in. */
+    private val identity: () -> String?,
 ) {
     /** What a link tells its listeners. */
     sealed interface Note {
@@ -82,6 +115,9 @@ class PeerLinks(
         var pc: PeerConnection? = null
         var channel: DataChannel? = null
         var key: PeerKey? = null
+        var intro: PeerIntro? = null
+        /** The peer's capabilities from its introduction (JSON text, `readIdCaps` shape). */
+        var caps: String? = null
         var gen = 0
         var status = "waiting"
         var handshakeAt: Long? = null
@@ -201,8 +237,16 @@ class PeerLinks(
                 }
             }
             is PeerSignal.Ice -> addOrHoldIce(l, s.candidate)
-            // The sealed introduction and call signals need the session key (6147h).
-            is PeerSignal.Relay -> log(l, "relay frame held back (no session yet)")
+            is PeerSignal.Relay -> if (s.call) {
+                log(l, "call relay held back (calls come with 4481)")
+            } else {
+                when (val r = introOf(l).relayIn(s.payload)) {
+                    is PeerRelayIn.Read -> introduced(l, r.intro)
+                    is PeerRelayIn.Held -> log(l, "introduction held (no line key yet)")
+                    is PeerRelayIn.Dropped -> log(l, "introduction dropped (four held)")
+                    is PeerRelayIn.Unread -> log(l, "introduction unread ${r.reason}")
+                }
+            }
             is PeerSignal.Other -> Unit
         }
     }
@@ -246,6 +290,9 @@ class PeerLinks(
             }, MediaConstraints())
         } else if (offer != null) {
             l.step = "build answer"
+            // 379e: the answerer's line key comes with the offer.
+            val read = runCatching { introOf(l).keyed(key, offer.ek) }.getOrElse { log(l, "no line key ${it::class.simpleName}"); return }
+            read.forEach { introduced(l, it) }
             pc.setRemoteDescription(set(l, gen, "setRemote") {
                 l.hasRemote = true
                 flushIce(l)
@@ -270,6 +317,12 @@ class PeerLinks(
             l.hasRemote = true
             l.step = "answer taken"
             flushIce(l)
+            // 2912w: the key only once the answer was accepted; 538/550y: then the introduction.
+            val key = l.key ?: return@set
+            val read = runCatching { introOf(l).keyed(key, s.ek) }.getOrElse { log(l, "no line key ${it::class.simpleName}"); return@set }
+            sendIntro(l)
+            // 3309: the responder's introduction that came before the key.
+            read.forEach { introduced(l, it) }
         }, SessionDescription(SessionDescription.Type.ANSWER, s.sdp))
     }
 
@@ -342,6 +395,8 @@ class PeerLinks(
                         log(l, "data channel open")
                         cancelRenegotiate(l, true)
                         l.status = "connected"
+                        // `idAgain` „open": the introduction goes again on the open channel.
+                        if (idFrame("idAgain", JSONObject().put("why", "open").put("channelOpen", true).put("session", false)) == true) sendIntro(l)
                         tell(Note.Open(l.room))
                     } else if (state == DataChannel.State.CLOSED) channelClosed(l, ch)
                 }
@@ -349,9 +404,52 @@ class PeerLinks(
 
             override fun onMessage(buffer: DataChannel.Buffer) {
                 val bytes = ByteArray(buffer.data.remaining()).also { buffer.data.get(it) }
-                runCatching { thread.execute { if (l.channel === ch) tell(Note.Bytes(l.room, bytes)) } }
+                val text = !buffer.binary
+                runCatching { thread.execute { if (l.channel === ch) heardBytes(l, bytes, text) } }
             }
         })
+    }
+
+    /** A channel frame: an introduction is read here, everything else goes to the listeners. */
+    private fun heardBytes(l: Link, bytes: ByteArray, text: Boolean) {
+        if (text) {
+            when (val r = introOf(l).channelIn(String(bytes, Charsets.UTF_8))) {
+                is PeerChannelIn.Read -> return introduced(l, r.intro)
+                is PeerChannelIn.Frame, is PeerChannelIn.Unread -> Unit
+            }
+        }
+        tell(Note.Bytes(l.room, bytes))
+    }
+
+    // ── the introduction (6147h) ───────────────────────────────────────────
+
+    private fun introOf(l: Link): PeerIntro = l.intro ?: PeerIntro(l.room, me()).also { l.intro = it }
+
+    /** `sendIdHandshake`: the own introduction over the open channel, else the room's relay. */
+    private fun sendIntro(l: Link) {
+        val payload = identity() ?: return
+        val out = introOf(l).intro(payload, isOpen(l), line.isJoined(l.room)) ?: return
+        if (out.relay) {
+            sendRoom(l, out.frame)
+            log(l, "introduction sent (relay)")
+        } else {
+            val sent = l.channel?.send(DataChannel.Buffer(ByteBuffer.wrap(out.frame.toByteArray(Charsets.UTF_8)), false)) == true
+            log(l, "introduction sent (channel) $sent")
+        }
+    }
+
+    /** `processIdFrame`: what the core let the peer's introduction change. */
+    private fun introduced(l: Link, i: PeerIntroduced) {
+        log(l, "introduction read learnKey=${i.learnKey} caps=${i.caps != null} contact=${i.contact}")
+        if (i.learnKey) {
+            // 374-A: the peer's identity key, proven to be its id's (2943 K MED 2: a withheld name drops the kept one).
+            val store = JSONObject().put("op", "store").put("device", i.deviceId).put("jwk", i.publicKeyJwk)
+            i.displayName?.let { store.put("name", it) }
+            if (i.dropName) store.put("dropName", true)
+            runCatching { core.act(CARD_ACCOUNT, JSONObject().put("sealKeys", store).toString()) }
+                .onFailure { log(l, "key not learned ${it::class.simpleName}") }
+        }
+        if (i.caps != null) l.caps = i.caps
     }
 
     private fun channelClosed(l: Link, ch: DataChannel) {
@@ -473,6 +571,7 @@ class PeerLinks(
         }
         l.pc = null
         l.key = null
+        l.intro?.reset()
         l.hasRemote = false
         l.pendingIce.clear()
         l.handshakeAt = null

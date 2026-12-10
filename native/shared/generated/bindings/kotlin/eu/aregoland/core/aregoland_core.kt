@@ -724,6 +724,20 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_pairline_wake(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_channel_in(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_has_key(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_intro(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_keyed(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_name_owed(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_relay_in(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_reset(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_peerkey_public_jwk(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_call(
@@ -747,6 +761,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aregoland_core_checksum_constructor_serverline_open(
     ): Short
     external fun uniffi_aregoland_core_checksum_constructor_pairline_open(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_constructor_peerintro_new(
     ): Short
     external fun uniffi_aregoland_core_checksum_constructor_peerkey_fresh(
     ): Short
@@ -827,6 +843,26 @@ external fun uniffi_aregoland_core_fn_method_pairline_send(`ptr`: Long,`room`: R
 external fun uniffi_aregoland_core_fn_method_pairline_shut(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_aregoland_core_fn_method_pairline_wake(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_clone_peerintro(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_free_peerintro(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_constructor_peerintro_new(`room`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_method_peerintro_channel_in(`ptr`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_peerintro_has_key(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_peerintro_intro(`ptr`: Long,`identity`: RustBuffer.ByValue,`channelOpen`: Byte,`wsOpen`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_peerintro_keyed(`ptr`: Long,`own`: Long,`peerEk`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_peerintro_name_owed(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_peerintro_relay_in(`ptr`: Long,`payload`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_peerintro_reset(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_aregoland_core_fn_clone_peerkey(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
@@ -1057,6 +1093,27 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_pairline_wake() != 41515.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_channel_in() != 9294.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_has_key() != 43707.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_intro() != 62918.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_keyed() != 43948.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_name_owed() != 58826.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_relay_in() != 10971.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_reset() != 12413.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_peerkey_public_jwk() != 15738.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1091,6 +1148,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_constructor_pairline_open() != 51074.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_constructor_peerintro_new() != 65462.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_constructor_peerkey_fresh() != 50611.toShort()) {
@@ -2455,6 +2515,408 @@ public object FfiConverterTypePairLine: FfiConverter<PairLine, Long> {
 
 
 /**
+ * One build's line key and introduction (`transport::peer::IntroLine`).
+ */
+public interface PeerIntroInterface {
+    
+    /**
+     * A text frame the data channel carried.
+     */
+    fun `channelIn`(`text`: kotlin.String): PeerChannelIn
+    
+    fun `hasKey`(): kotlin.Boolean
+    
+    /**
+     * The own introduction (identity payload `{deviceId, displayName,
+     * publicKeyJwk}` as JSON text), sealed, with its way; none when it
+     * cannot go yet.
+     */
+    fun `intro`(`identity`: kotlin.String, `channelOpen`: kotlin.Boolean, `wsOpen`: kotlin.Boolean): PeerIntroOut?
+    
+    /**
+     * The peer's `ek` (JSON text, from [`PeerSignal::Sdp`]) with this
+     * build's [`PeerKey`]: the line key. Returns the held relayed
+     * introductions, read now.
+     */
+    fun `keyed`(`own`: PeerKey, `peerEk`: kotlin.String): List<PeerIntroduced>
+    
+    /**
+     * 3207: the line's own introduction went without the name.
+     */
+    fun `nameOwed`(): kotlin.Boolean
+    
+    /**
+     * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
+     */
+    fun `relayIn`(`payload`: kotlin.String): PeerRelayIn
+    
+    /**
+     * The build is gone: the key and what waited for it go.
+     */
+    fun `reset`()
+    
+    companion object
+}
+
+/**
+ * One build's line key and introduction (`transport::peer::IntroLine`).
+ */
+open class PeerIntro: Disposable, AutoCloseable, PeerIntroInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    /**
+     * The link of the pair room [room], this device being [me] (its peer is
+     * the room's other id).
+     */
+    constructor(`room`: kotlin.String, `me`: kotlin.String?) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_constructor_peerintro_new(
+    
+        FfiConverterString.lower(`room`),FfiConverterOptionalString.lower(`me`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aregoland_core_fn_free_peerintro(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aregoland_core_fn_clone_peerintro(handle, status)
+        }
+    }
+
+    
+    /**
+     * A text frame the data channel carried.
+     */override fun `channelIn`(`text`: kotlin.String): PeerChannelIn {
+            return FfiConverterTypePeerChannelIn.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_channel_in(
+        it,
+        FfiConverterString.lower(`text`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `hasKey`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_has_key(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The own introduction (identity payload `{deviceId, displayName,
+     * publicKeyJwk}` as JSON text), sealed, with its way; none when it
+     * cannot go yet.
+     */override fun `intro`(`identity`: kotlin.String, `channelOpen`: kotlin.Boolean, `wsOpen`: kotlin.Boolean): PeerIntroOut? {
+            return FfiConverterOptionalTypePeerIntroOut.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_intro(
+        it,
+        FfiConverterString.lower(`identity`),FfiConverterBoolean.lower(`channelOpen`),FfiConverterBoolean.lower(`wsOpen`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peer's `ek` (JSON text, from [`PeerSignal::Sdp`]) with this
+     * build's [`PeerKey`]: the line key. Returns the held relayed
+     * introductions, read now.
+     */
+    @Throws(CoreFault::class)override fun `keyed`(`own`: PeerKey, `peerEk`: kotlin.String): List<PeerIntroduced> {
+            return FfiConverterSequenceTypePeerIntroduced.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_keyed(
+        it,
+        FfiConverterTypePeerKey.lower(`own`),FfiConverterString.lower(`peerEk`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 3207: the line's own introduction went without the name.
+     */override fun `nameOwed`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_name_owed(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
+     */override fun `relayIn`(`payload`: kotlin.String): PeerRelayIn {
+            return FfiConverterTypePeerRelayIn.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_relay_in(
+        it,
+        FfiConverterString.lower(`payload`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The build is gone: the key and what waited for it go.
+     */override fun `reset`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_reset(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerIntro: FfiConverter<PeerIntro, Long> {
+    override fun lower(value: PeerIntro): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): PeerIntro {
+        return PeerIntro(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): PeerIntro {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: PeerIntro) = 8UL
+
+    override fun write(value: PeerIntro, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * The line's ephemeral key for one build: fresh each time, its private half
  * kept in the core.
  */
@@ -3399,6 +3861,142 @@ public object FfiConverterTypeServerSession: FfiConverter<ServerSession, Long> {
 
 
 /**
+ * How the own introduction leaves: on the data channel as text, or (relay)
+ * as a frame to the pair room.
+ */
+data class PeerIntroOut (
+    var `relay`: kotlin.Boolean
+    , 
+    var `frame`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerIntroOut: FfiConverterRustBuffer<PeerIntroOut> {
+    override fun read(buf: ByteBuffer): PeerIntroOut {
+        return PeerIntroOut(
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PeerIntroOut) = (
+            FfiConverterBoolean.allocationSize(value.`relay`) +
+            FfiConverterString.allocationSize(value.`frame`)
+    )
+
+    override fun write(value: PeerIntroOut, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`relay`, buf)
+            FfiConverterString.write(value.`frame`, buf)
+    }
+}
+
+
+
+/**
+ * A peer's introduction and what it may change (card App part `idframe`
+ * `take`): the key proven to be the id's and the id the room's peer.
+ */
+data class PeerIntroduced (
+    var `deviceId`: kotlin.String
+    , 
+    /**
+     * The identity key, JSON text.
+     */
+    var `publicKeyJwk`: kotlin.String
+    , 
+    var `displayName`: kotlin.String?
+    , 
+    var `contact`: kotlin.Boolean
+    , 
+    var `noName`: kotlin.Boolean
+    , 
+    var `learnKey`: kotlin.Boolean
+    , 
+    var `dropName`: kotlin.Boolean
+    , 
+    /**
+     * The capabilities (JSON text, `readIdCaps` shape) when they count.
+     */
+    var `caps`: kotlin.String?
+    , 
+    /**
+     * The signed live bundle (JSON text) when it may be checked.
+     */
+    var `bundle`: kotlin.String?
+    , 
+    /**
+     * The MLS key packages (JSON list text) when they may be stored.
+     */
+    var `keyPackages`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerIntroduced: FfiConverterRustBuffer<PeerIntroduced> {
+    override fun read(buf: ByteBuffer): PeerIntroduced {
+        return PeerIntroduced(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PeerIntroduced) = (
+            FfiConverterString.allocationSize(value.`deviceId`) +
+            FfiConverterString.allocationSize(value.`publicKeyJwk`) +
+            FfiConverterOptionalString.allocationSize(value.`displayName`) +
+            FfiConverterBoolean.allocationSize(value.`contact`) +
+            FfiConverterBoolean.allocationSize(value.`noName`) +
+            FfiConverterBoolean.allocationSize(value.`learnKey`) +
+            FfiConverterBoolean.allocationSize(value.`dropName`) +
+            FfiConverterOptionalString.allocationSize(value.`caps`) +
+            FfiConverterOptionalString.allocationSize(value.`bundle`) +
+            FfiConverterOptionalString.allocationSize(value.`keyPackages`)
+    )
+
+    override fun write(value: PeerIntroduced, buf: ByteBuffer) {
+            FfiConverterString.write(value.`deviceId`, buf)
+            FfiConverterString.write(value.`publicKeyJwk`, buf)
+            FfiConverterOptionalString.write(value.`displayName`, buf)
+            FfiConverterBoolean.write(value.`contact`, buf)
+            FfiConverterBoolean.write(value.`noName`, buf)
+            FfiConverterBoolean.write(value.`learnKey`, buf)
+            FfiConverterBoolean.write(value.`dropName`, buf)
+            FfiConverterOptionalString.write(value.`caps`, buf)
+            FfiConverterOptionalString.write(value.`bundle`, buf)
+            FfiConverterOptionalString.write(value.`keyPackages`, buf)
+    }
+}
+
+
+
+/**
  * One answer of the server: any status is an answer.
  */
 data class ServerAnswer (
@@ -3897,6 +4495,243 @@ public object FfiConverterTypePairSend: FfiConverterRustBuffer<PairSend> {
 
     override fun write(value: PairSend, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * A text frame from the data channel, taken.
+ */
+sealed class PeerChannelIn {
+    
+    data class Read(
+        val `intro`: eu.aregoland.core.PeerIntroduced) : PeerChannelIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Another frame of the line's key layer, opened (its app type and text).
+     */
+    data class Frame(
+        val `appType`: kotlin.String?, 
+        val `text`: kotlin.String) : PeerChannelIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Unread(
+        val `reason`: kotlin.String) : PeerChannelIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerChannelIn : FfiConverterRustBuffer<PeerChannelIn>{
+    override fun read(buf: ByteBuffer): PeerChannelIn {
+        return when(buf.getInt()) {
+            1 -> PeerChannelIn.Read(
+                FfiConverterTypePeerIntroduced.read(buf),
+                )
+            2 -> PeerChannelIn.Frame(
+                FfiConverterOptionalString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            3 -> PeerChannelIn.Unread(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: PeerChannelIn) = when(value) {
+        is PeerChannelIn.Read -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypePeerIntroduced.allocationSize(value.`intro`)
+            )
+        }
+        is PeerChannelIn.Frame -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalString.allocationSize(value.`appType`)
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+        is PeerChannelIn.Unread -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: PeerChannelIn, buf: ByteBuffer) {
+        when(value) {
+            is PeerChannelIn.Read -> {
+                buf.putInt(1)
+                FfiConverterTypePeerIntroduced.write(value.`intro`, buf)
+                Unit
+            }
+            is PeerChannelIn.Frame -> {
+                buf.putInt(2)
+                FfiConverterOptionalString.write(value.`appType`, buf)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+            is PeerChannelIn.Unread -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * A relayed introduction, taken.
+ */
+sealed class PeerRelayIn {
+    
+    /**
+     * Kept until the line key stands (then [`PeerIntro::keyed`] reads it).
+     */
+    object Held : PeerRelayIn()
+    
+    
+    /**
+     * Four wait already: this one goes.
+     */
+    object Dropped : PeerRelayIn()
+    
+    
+    data class Read(
+        val `intro`: eu.aregoland.core.PeerIntroduced) : PeerRelayIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Unread(
+        val `reason`: kotlin.String) : PeerRelayIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerRelayIn : FfiConverterRustBuffer<PeerRelayIn>{
+    override fun read(buf: ByteBuffer): PeerRelayIn {
+        return when(buf.getInt()) {
+            1 -> PeerRelayIn.Held
+            2 -> PeerRelayIn.Dropped
+            3 -> PeerRelayIn.Read(
+                FfiConverterTypePeerIntroduced.read(buf),
+                )
+            4 -> PeerRelayIn.Unread(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: PeerRelayIn) = when(value) {
+        is PeerRelayIn.Held -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PeerRelayIn.Dropped -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PeerRelayIn.Read -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypePeerIntroduced.allocationSize(value.`intro`)
+            )
+        }
+        is PeerRelayIn.Unread -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: PeerRelayIn, buf: ByteBuffer) {
+        when(value) {
+            is PeerRelayIn.Held -> {
+                buf.putInt(1)
+                Unit
+            }
+            is PeerRelayIn.Dropped -> {
+                buf.putInt(2)
+                Unit
+            }
+            is PeerRelayIn.Read -> {
+                buf.putInt(3)
+                FfiConverterTypePeerIntroduced.write(value.`intro`, buf)
+                Unit
+            }
+            is PeerRelayIn.Unread -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -4522,6 +5357,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePeerIntroOut: FfiConverterRustBuffer<PeerIntroOut?> {
+    override fun read(buf: ByteBuffer): PeerIntroOut? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePeerIntroOut.read(buf)
+    }
+
+    override fun allocationSize(value: PeerIntroOut?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePeerIntroOut.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PeerIntroOut?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePeerIntroOut.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -4540,6 +5407,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePeerIntroduced: FfiConverterRustBuffer<List<PeerIntroduced>> {
+    override fun read(buf: ByteBuffer): List<PeerIntroduced> {
+        val len = buf.getInt()
+        return List<PeerIntroduced>(len) {
+            FfiConverterTypePeerIntroduced.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PeerIntroduced>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePeerIntroduced.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PeerIntroduced>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePeerIntroduced.write(it, buf)
         }
     }
 }

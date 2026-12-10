@@ -41,6 +41,7 @@ import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.PairLineHost
 import eu.aregoland.app.live.PairRooms
 import eu.aregoland.app.live.PeerLinks
+import eu.aregoland.app.live.introIdentity
 import eu.aregoland.app.people.ContactBans
 import eu.aregoland.app.people.PairingSend
 import eu.aregoland.app.people.PeopleList
@@ -133,8 +134,10 @@ class MainActivity : ComponentActivity() {
             // The pair line and its rooms (6147d/e): the rooms stand while the app is in front, the last one left closes the line.
             val pairLine = remember(core) { PairLineHost(keys, world.server) }
             val pairRooms = remember(core) { PairRooms(core, pairLine) }
-            // The peer links (6147g): one WebRTC data channel per pair room, built while the rooms stand.
-            val peerLinks = remember(core) { PeerLinks(context, core, pairLine, pairRooms, IceServers(session)) { keys.current()?.deviceId } }
+            // The peer links (6147g): one WebRTC data channel per pair room, built while the rooms stand; 6147h: with the introduction.
+            val peerLinks = remember(core) {
+                PeerLinks(context, core, pairLine, pairRooms, IceServers(session), me = { keys.current()?.deviceId }, identity = { introIdentity(core, keys.current()) })
+            }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->

@@ -125,6 +125,11 @@ pub mod sync;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod net;
 
+/// The line key and introduction of a native peer link (6147h): sans-IO,
+/// for the native apps; the web keeps `p2p-manager.ts`. Never on wasm32.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod peer;
+
 /// The delivery pipeline (3642l): every send under its `DELIVERY_RULES` row —
 /// park, send, receipt, resend spacing, deadline, ended orders, the ledger.
 pub mod delivery;

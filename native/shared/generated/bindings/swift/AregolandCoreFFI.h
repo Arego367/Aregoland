@@ -405,6 +405,56 @@ void uniffi_aregoland_core_fn_method_pairline_shut(uint64_t ptr, RustCallStatus 
 void uniffi_aregoland_core_fn_method_pairline_wake(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERINTRO
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERINTRO
+uint64_t uniffi_aregoland_core_fn_clone_peerintro(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_PEERINTRO
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_PEERINTRO
+void uniffi_aregoland_core_fn_free_peerintro(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_PEERINTRO_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_PEERINTRO_NEW
+uint64_t uniffi_aregoland_core_fn_constructor_peerintro_new(RustBuffer room, RustBuffer me, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_CHANNEL_IN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_CHANNEL_IN
+RustBuffer uniffi_aregoland_core_fn_method_peerintro_channel_in(uint64_t ptr, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_HAS_KEY
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_HAS_KEY
+int8_t uniffi_aregoland_core_fn_method_peerintro_has_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_INTRO
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_INTRO
+RustBuffer uniffi_aregoland_core_fn_method_peerintro_intro(uint64_t ptr, RustBuffer identity, int8_t channel_open, int8_t ws_open, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_KEYED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_KEYED
+RustBuffer uniffi_aregoland_core_fn_method_peerintro_keyed(uint64_t ptr, uint64_t own, RustBuffer peer_ek, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_NAME_OWED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_NAME_OWED
+int8_t uniffi_aregoland_core_fn_method_peerintro_name_owed(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_RELAY_IN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_RELAY_IN
+RustBuffer uniffi_aregoland_core_fn_method_peerintro_relay_in(uint64_t ptr, RustBuffer payload, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_RESET
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERINTRO_RESET
+void uniffi_aregoland_core_fn_method_peerintro_reset(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERKEY
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERKEY
 uint64_t uniffi_aregoland_core_fn_clone_peerkey(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -909,6 +959,48 @@ uint16_t uniffi_aregoland_core_checksum_method_pairline_wake(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_CHANNEL_IN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_CHANNEL_IN
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_channel_in(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_HAS_KEY
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_HAS_KEY
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_has_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_INTRO
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_INTRO
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_intro(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_KEYED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_KEYED
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_keyed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_NAME_OWED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_NAME_OWED
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_name_owed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_RELAY_IN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_RELAY_IN
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_relay_in(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_RESET
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERINTRO_RESET
+uint16_t uniffi_aregoland_core_checksum_method_peerintro_reset(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERKEY_PUBLIC_JWK
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERKEY_PUBLIC_JWK
 uint16_t uniffi_aregoland_core_checksum_method_peerkey_public_jwk(void
@@ -978,6 +1070,12 @@ uint16_t uniffi_aregoland_core_checksum_constructor_serverline_open(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PAIRLINE_OPEN
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PAIRLINE_OPEN
 uint16_t uniffi_aregoland_core_checksum_constructor_pairline_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEERINTRO_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PEERINTRO_NEW
+uint16_t uniffi_aregoland_core_checksum_constructor_peerintro_new(void
     
 );
 #endif
