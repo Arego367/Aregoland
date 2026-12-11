@@ -244,7 +244,7 @@ import { getOwnNestCard, sameDeviceId, doorLineKey } from '@/app/lib/nest/nest-c
 import { heldV3Matches } from '@/app/lib/nest/nest-piece-client';
 import { emergencyHashBody, newEmergencyCode } from '@/app/lib/nest/nest-emergency-code';
 import { nestMailAnswerKind, nestMailAnswerSignedData, nestMailAskFrame, nestMailSignedData } from '@/app/lib/nest/nest-mail-send';
-import { getNestMailProbeLine, NEST_MAIL_PROBE_TAG } from '@/app/lib/nest/nest-mail-sink';
+import { getNestMailProbeLine, holdNestMailProbe, NEST_MAIL_PROBE_TAG } from '@/app/lib/nest/nest-mail-sink';
 import { takeNestMailOnWake } from '@/app/lib/nest/nest-sync-bridge';
 import { WEEK_PLAN_HANDLED_KEY, WEEK_PLAN_STEP_COUNT, isWeekHandled, isWeekPlanImpulseDue, markWeekHandled, previousWeekDayIsos, weekDayIsos, weekStartIso } from '@/app/lib/week-plan';
 import { dropLocal, lastLocalWriteRejection, localKey, localKeyReach, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
@@ -1645,6 +1645,8 @@ const nestMailHeld = scenarioOf({
     };
     const first = await probeMail('held');
     const { id, proof, frame } = first;
+    // 5975ci: the bridge's own pickup leaves the probe on the Nest until the step `taken`.
+    holdNestMailProbe(true);
 
     // Every signed answer of my Nest for these ids, in the order it came.
     const answers: Array<{ kind: string; ok: boolean }> = [];
@@ -1699,6 +1701,7 @@ const nestMailHeld = scenarioOf({
         if (!a.ok || a.kind !== 'held') throw new Error(`auf die Nachfrage kam „${a.kind}"${a.ok ? '' : ' (nicht unterschrieben)'} statt „held"`);
       });
       await ctx.step('taken', async () => {
+        holdNestMailProbe(false);
         takeNestMailOnWake();
         const a = await next(3, 60_000);
         if (!a) throw new Error('nach dem Abholen kam in 60 s keine späte Quittung');
@@ -1725,6 +1728,7 @@ const nestMailHeld = scenarioOf({
         });
       }
     } finally {
+      holdNestMailProbe(false);
       stop();
     }
   },

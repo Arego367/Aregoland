@@ -50,9 +50,21 @@ const wantsShortHold = (payload: string): boolean => {
   try { return typeof (JSON.parse(payload) as { holdMs?: unknown })?.holdMs === "number"; } catch { return false; }
 };
 
-/** Files a probe mail as taken (one asking for a short hold stays); every other packet goes to the registered sink. */
+/**
+ * 5975ci: while the scenario holds its probe (from hand-in to its step
+ * `taken`), every pickup leaves it on the Nest — the bridge's own round (every
+ * minute, and on each wake) took it before the ask and the Nest answered
+ * „ack" instead of „held".
+ */
+let probeHeld = false;
+
+export function holdNestMailProbe(on: boolean): void {
+  probeHeld = on;
+}
+
+/** Files a probe mail as taken (one asking for a short hold, or one the scenario still holds, stays); every other packet goes to the registered sink. */
 export function sinkWithProbe(s: NestMailSink): NestMailSink {
-  return async (roomId, tag, payload) => (tag === NEST_MAIL_PROBE_TAG ? !wantsShortHold(payload) : s(roomId, tag, payload));
+  return async (roomId, tag, payload) => (tag === NEST_MAIL_PROBE_TAG ? !probeHeld && !wantsShortHold(payload) : s(roomId, tag, payload));
 }
 
 /**
