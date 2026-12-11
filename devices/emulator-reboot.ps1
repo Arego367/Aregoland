@@ -34,12 +34,38 @@ function AdbTimed([string[]]$a, [int]$sec = 30) {
 	if (Wait-Job $j -Timeout $sec) { (Receive-Job $j | Out-String).Trim() } else { Stop-Job $j; '' }
 }
 
+# 6301: an emulator that adb shows `offline` (both on 11.12 after a large
+# install) answers no adb command at all, so nothing above could restart it and
+# a seat had to ask for a hand at the laptop. Now an offline (or missing)
+# emulator is restarted with its process: the process is found by its console
+# port (the number in the serial, emulator-5554 = port 5554), its avd name read
+# from its own command line, and the mode becomes `cold` if none was given.
 $state = AdbTimed @('-s', $Serial, 'get-state')
-if ($state -ne 'device') { "emulator-reboot: $Serial is '$state', not online"; exit 1 }
+$online = ($state -eq 'device')
+if (-not $online) {
+	$why = $(if ($state -match 'error:\s*([^\r\n]+)') { $Matches[1].Trim() } elseif ($state) { $state } else { 'no answer' })
+	"emulator-reboot: $Serial is not online ($why) - restarting its process"
+	if ($Mode -ne 'weak' -and $Mode -ne 'strong') { $Mode = 'cold' }
+}
+
+function ProcOnPort([int]$port) {
+	$pids = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { $_.OwningProcess } | Select-Object -Unique)
+	foreach ($p in $pids) {
+		$w = Get-CimInstance Win32_Process -Filter "ProcessId=$p" -ErrorAction SilentlyContinue
+		if ($w -and ($w.Name -eq 'emulator.exe' -or $w.Name -like 'qemu-system*')) { return $w }
+	}
+	return $null
+}
 
 if ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
-	$avd = ((AdbTimed @('-s', $Serial, 'emu', 'avd', 'name')) -split "`r?`n")[0].Trim()
-	if (-not $avd) { "emulator-reboot: no avd name for $Serial"; exit 1 }
+	$avd = ''
+	if ($online) { $avd = ((AdbTimed @('-s', $Serial, 'emu', 'avd', 'name')) -split "`r?`n")[0].Trim() }
+	if (-not $avd) {
+		$byPort = ProcOnPort ([int]($Serial -replace '^emulator-', ''))
+		if ($byPort -and $byPort.CommandLine -match '-avd\s+("[^"]+"|\S+)') { $avd = $Matches[1].Trim('"') }
+	}
+	if (-not $avd) { "emulator-reboot: no avd name for $Serial (no adb answer, no process on its console port)"; exit 1 }
+	"avd of ${Serial}: $avd"
 	$proc = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'emulator.exe' -and $_.CommandLine -match "-avd\s+$([regex]::Escape($avd))(\s|$)" } | Select-Object -First 1
 	$cmd = $null
 	if ($proc) {
@@ -79,11 +105,15 @@ if ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
 		$cmd = ($cmd -replace '\s-dns-server\s+\S+', '').TrimEnd() + ' -dns-server ' + ($dns -join ',')
 	}
 	"$Mode restart of $avd ($Serial): $cmd"
-	AdbTimed @('-s', $Serial, 'emu', 'kill') | Out-Null
+	if ($online) { AdbTimed @('-s', $Serial, 'emu', 'kill') | Out-Null }
 	$gone = (Get-Date).AddSeconds(60)
 	while ((Get-Date) -lt $gone -and (Get-Process -Id $proc.ProcessId -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 2 }
 	if (Get-Process -Id $proc.ProcessId -ErrorAction SilentlyContinue) { Stop-Process -Id $proc.ProcessId -Force }
-	Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'qemu-system*' -and $_.ParentProcessId -eq $proc.ProcessId } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+	Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'qemu-system*' -and ($_.ParentProcessId -eq $proc.ProcessId -or $_.CommandLine -match "-avd\s+$([regex]::Escape($avd))(\s|$)") } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+	# a killed emulator leaves its lock files behind, and the new process would
+	# refuse the avd as "already running"
+	$avdDir = Join-Path $env:USERPROFILE ".android\avd\$avd.avd"
+	Get-ChildItem -Path $avdDir -Filter '*.lock' -Recurse -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 	Start-Sleep -Seconds 5
 	# Detached from this run: a WMI-created process is no child of the runner.
 	$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd }
@@ -92,6 +122,21 @@ if ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
 } else {
 	"reboot $Serial"
 	AdbTimed @('-s', $Serial, 'reboot') | Out-Null
+	# 6301: on 11.12 `adb reboot` of emulator-5556 (up 13 days, load 11) did
+	# nothing - the run read boot-completed from the old boot and said
+	# "booted" with uptime 13 days, and the emulator went offline minutes
+	# later. A reboot that does not take within a minute becomes a cold one.
+	$left = $false
+	$until = (Get-Date).AddSeconds(60)
+	while ((Get-Date) -lt $until) {
+		if ((AdbTimed @('-s', $Serial, 'get-state') 10) -ne 'device') { $left = $true; break }
+		Start-Sleep -Seconds 3
+	}
+	if (-not $left) {
+		"emulator-reboot: $Serial did not go down for the reboot within a minute - restarting its process (cold)"
+		& $PSCommandPath $Serial cold
+		exit $LASTEXITCODE
+	}
 	Start-Sleep -Seconds 15
 }
 
@@ -99,7 +144,15 @@ $deadline = (Get-Date).AddMinutes(15)
 $booted = $false
 while ((Get-Date) -lt $deadline) {
 	$b = AdbTimed @('-s', $Serial, 'shell', 'getprop', 'sys.boot_completed') 15
-	if ($b -eq '1') { $booted = $true; break }
+	# 6301: on 11.12 a plain reboot of emulator-5556 reported boot-completed
+	# while Android's package and notification services were gone ("Can't find
+	# service"), and the next install took it offline. Booted means the
+	# services answer too.
+	if ($b -eq '1') {
+		$svc = AdbTimed @('-s', $Serial, 'shell', 'service', 'check', 'package') 15
+		if ($svc -match ': found') { $booted = $true; break }
+		"boot-completed, but the package service is not there yet: $svc"
+	}
 	Start-Sleep -Seconds 10
 }
 "uptime: " + (AdbTimed @('-s', $Serial, 'shell', 'uptime'))

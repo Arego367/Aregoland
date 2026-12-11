@@ -15,7 +15,8 @@
 #   device whose ABI is x86_64 (the laptop's emulators), and there in place of
 #   its arm64 twin (the same name without -x86_64); an arm64 device never gets it.
 #   replace  if the phone holds the same app signed with another key (the
-#            Play build), uninstall it first — ITS DATA ON THE PHONE IS LOST.
+#            Play build), or /data has no room for the new APK beside the old
+#            copy (6301), uninstall it first — ITS DATA ON THE PHONE IS LOST.
 #            Without it such an install stays red and says so.
 #
 # Before: Play Protect's check for adb installs goes off (it would wait for a
@@ -55,6 +56,19 @@ $da = @(& $adb devices | Select-Object -Skip 1 | ForEach-Object { $p = $_ -split
 if ($ziel -eq 'all') { $geraete = $da } else { $geraete = @($ziel) }
 if ($geraete.Count -eq 0) { 'no device attached'; & $adb devices -l; exit 2 }
 
+# MB free on a device's /data (Available column of df), -1 if df did not answer
+function FreeMb([string]$dev) {
+	$l = @((& $adb -s $dev shell df -k /data) 2>$null | Where-Object { $_ -match '\s\d+\s+\d+\s+\d+\s' }) | Select-Object -Last 1
+	if ($l) { [int64](($l -split '\s+')[3]) / 1024 } else { -1 }
+}
+
+# the package name inside an APK (6301), from the SDK's aapt2; '' without one
+function ApkPackage([string]$file) {
+	$aapt = Get-ChildItem -Path 'C:\Android\sdk\build-tools' -Recurse -Filter 'aapt2.exe' -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+	if (-not $aapt) { return '' }
+	((& $aapt.FullName dump packagename $file) 2>$null | Select-Object -First 1 | Out-String).Trim()
+}
+
 $rc = 0
 foreach ($g in $geraete) {
 	if ($da -notcontains $g) { "${g}: not attached (adb lists: $($da -join ', '))"; $rc = 1; continue }
@@ -77,8 +91,55 @@ foreach ($g in $geraete) {
 		if ($abi -eq 'x86_64') { $istX86 -or ($x86Namen -notcontains $_.Name) } else { -not $istX86 }
 	})
 	foreach ($apk in $apks) { if ($passend -notcontains $apk) { "${g}: skipping $($apk.Name) (device ABI $abi)" } }
+	# 6301: on 11.12 a 179 MB install met emulator-5554 with a full /data ("not
+	# enough space") and emulator-5556, up 13 days at load 11, with its package
+	# service gone; a plain reboot did not take and both went offline. So: an
+	# emulator up for three days or more is restarted cold first (the days-up
+	# starvation of 5303), a device whose package service does not answer is
+	# left alone, and an APK goes only where /data holds 2.8 times its size
+	# (measured on 11.12: the 179 MB APK went in at 512 MB free, Android
+	# refused it at 440 MB) - after Android was asked to free its caches, and
+	# with `replace` after the old copy of that app was uninstalled.
+	if ($g -like 'emulator-*') {
+		$up = ((& $adb -s $g shell cat /proc/uptime) | Out-String).Trim()
+		$days = 0; if ($up -match '^(\d+)') { $days = [int64]$Matches[1] / 86400 }
+		if ($days -ge 3) {
+			"${g}: up $([int]$days) days - restarting it cold before the install"
+			& (Join-Path $PSScriptRoot 'emulator-reboot.ps1') $g cold
+			if ($LASTEXITCODE -ne 0) { "${g}: restart failed - not installing"; $rc = 1; continue }
+		}
+	}
+	$svc = ((& $adb -s $g shell service check package) 2>&1 | Out-String).Trim()
+	if ($svc -notmatch ': found') {
+		"${g}: Android's package service does not answer ($svc) - not installing; restart it first (emulator-reboot $g cold)"
+		$rc = 1; continue
+	}
 	foreach ($apk in $passend) {
-		"${g}: installing $($apk.Name)"
+		$need = [int64][Math]::Ceiling($apk.Length * 2.8 / 1MB)
+		$free = FreeMb $g
+		if ($free -ge 0 -and $free -lt $need) {
+			"${g}: /data has $([int]$free) MB free, $($apk.Name) needs about $need MB - asking Android to free caches"
+			& $adb -s $g shell pm trim-caches "$($need * 2)M" | Out-Null
+			$free = FreeMb $g
+			"${g}: /data free after trim-caches: $([int]$free) MB"
+		}
+		if ($free -ge 0 -and $free -lt $need) {
+			$paket = ApkPackage $apk.FullName
+			$da_ = $paket -and ((& $adb -s $g shell pm path $paket) | Out-String).Trim()
+			if ($ersetzen -and $da_) {
+				"${g}: uninstalling $paket to make room (replace - its data on this device is lost)"
+				& $adb -s $g uninstall $paket
+				# Android hands the space back some seconds after the uninstall
+				$until = (Get-Date).AddSeconds(60)
+				do { Start-Sleep -Seconds 5; $free = FreeMb $g } while ($free -ge 0 -and $free -lt $need -and (Get-Date) -lt $until)
+				"${g}: /data free now: $([int]$free) MB"
+			}
+		}
+		if ($free -ge 0 -and $free -lt $need) {
+			"${g}: not installing $($apk.Name) - /data has $([int]$free) MB free, about $need MB needed$(if (-not $ersetzen) { "; with 'replace' the old copy of the app is uninstalled first (its data is lost)" })"
+			$rc = 1; continue
+		}
+		"${g}: installing $($apk.Name) (/data free: $([int]$free) MB)"
 		$aus = (& $adb -s $g install -r -d $apk.FullName 2>&1 | Out-String).Trim()
 		$aus
 		if ($aus -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' -and $aus -match 'Package ([A-Za-z0-9_.]+)') {
