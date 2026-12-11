@@ -53,6 +53,7 @@ import type { MuxRoomHandlers } from "@/app/lib/signaling-mux";
 import type { LineBody, LineSendResult } from "@/app/lib/nest/nest-contact-line";
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 
 // 4459f (N2): the signed strings, which Nest a peer goes to, what a receipt
 // clears, who may hand over, the open mails' timing, the mail id, the way
@@ -193,6 +194,21 @@ function b64ToBytes(text: string): Uint8Array<ArrayBuffer> {
 export function receiptIdsOf(tag: string, payload: string): { msgIds: string[]; packetIds: string[] } | null {
   const ids = mail<string | null>("receiptIds", { tag, payload });
   return ids === null ? null : JSON.parse(ids);
+}
+
+/**
+ * 6259: whether a parked send was handed to the recipient's Nest shows in the
+ * delivery probe — the missed messages of 9./10.12 were parked with no trace
+ * of it. One line per peer and outcome per {@link HAND_LINE_MS}, content-free.
+ */
+const HAND_LINE_MS = 10 * 60_000;
+const handLines = new Map<string, number>();
+function handLine(peerId: string, way: "none" | "line" | "inbox", detail: string): void {
+  const key = `${peerId}|${way}|${detail.startsWith("nest=") ? "" : detail}`;
+  const t = Date.now();
+  if (t - (handLines.get(key) ?? 0) < HAND_LINE_MS) return;
+  handLines.set(key, t);
+  logDiag("delivery", way === "none" ? "nest hand-over skipped" : "nest hand-over", `device=${shortId(peerId)} way=${way} ${detail}`);
 }
 
 /** The Nest of the person behind this pair-room peer — the anchor itself or a proven sibling. */
@@ -368,7 +384,7 @@ export function createNestMailRoute(deps: {
     }): Promise<boolean> {
       await whenCards();
       const nest = nestForPeer(args.peerId);
-      if (!nest) return false;
+      if (!nest) { handLine(args.peerId, "none", "no Nest card of this person"); return false; }
       const idsText = mail<string | null>("offerIds", { receipt: jt(args.receipt), tag: args.tag, payload: args.payload });
       if (idsText === null) return false;
       const ids = JSON.parse(idsText) as { msgIds: string[]; packetIds: string[] };
@@ -428,6 +444,7 @@ export function createNestMailRoute(deps: {
         const entry: Pending & { proof: string } = { roomId: args.roomId, nestId: nest.nestId, msgIds: ids.msgIds, packetIds: ids.packetIds, at: t, running: true, proof };
         pending.set(id, entry);
         const head = JSON.stringify({ type: "nest_mail", v: 2, id, from: me, jwk, inner, sig, to: args.peerId, kind: args.tag, at, hold: 1 });
+        handLine(args.peerId, "line", `nest=${shortId(nest.nestId)}`);
         void (async () => {
           const r = await line.send(nest, { id, head, body: args.body ?? null }).catch((): LineSendResult => ({ ok: false, why: "error" }));
           entry.running = false;
@@ -438,9 +455,10 @@ export function createNestMailRoute(deps: {
         })();
         return true;
       }
-      if (way === "none") return false;
+      if (way === "none") { handLine(args.peerId, "none", "no way to the Nest"); return false; }
       pending.set(id, { roomId: args.roomId, nestId: nest.nestId, msgIds: ids.msgIds, packetIds: ids.packetIds, at: t, proof });
-      if (!(await viaInbox())) { pending.delete(id); return false; }
+      if (!(await viaInbox())) { pending.delete(id); handLine(args.peerId, "none", "too large for the inbox"); return false; }
+      handLine(args.peerId, "inbox", `nest=${shortId(nest.nestId)}`);
       return true;
     },
   };
