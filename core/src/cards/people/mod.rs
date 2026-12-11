@@ -80,6 +80,10 @@
 //! may send a `profile_share` and which AL-ID is taken, my own profile from
 //! another own device and its deletion, a profile's card and the Häuser it
 //! tells, a contact's card applied to a profile's contact.
+//!
+//! What a contact shares about itself (6147ch): [`shared_profiles`] — the
+//! store of shared profiles (LWW, the snapshot, the raw fields' rules, the
+//! picture in pieces) and the deleted-account list.
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -125,6 +129,7 @@ pub mod reject;
 pub mod requests;
 pub mod resend;
 pub mod search;
+pub mod shared_profiles;
 pub mod shares;
 pub mod small;
 pub mod sweep;
@@ -170,6 +175,7 @@ pub enum PeopleAction {
     Reject(reject::RejectAction),
     Consent(consent::Action),
     Absence(absence::Action),
+    SharedProfiles(shared_profiles::Action),
     Added(added::Action),
     Visibility(visibility::Action),
 }
@@ -206,6 +212,7 @@ pub enum PeopleQuery {
     Consent(consent::Query),
     OwnName(own_name::Query),
     Absence(absence::Query),
+    SharedProfiles(shared_profiles::Query),
     Added(added::Query),
     Crisis(crisis::Query),
     Visibility(visibility::Query),
@@ -262,6 +269,7 @@ impl ViewModel for People {
             PeopleQuery::Consent(q) => consent::query(cx, q),
             PeopleQuery::OwnName(q) => own_name::query(q),
             PeopleQuery::Absence(q) => absence::query(cx, q),
+            PeopleQuery::SharedProfiles(q) => shared_profiles::query(cx, q),
             PeopleQuery::Added(q) => added::query(q),
             PeopleQuery::Crisis(q) => crisis::query(q),
             PeopleQuery::Visibility(q) => visibility::query(cx, q),
@@ -300,6 +308,7 @@ impl ViewModel for People {
             PeopleAction::Reject(a) => reject::act(cx, a)?,
             PeopleAction::Consent(a) => consent::act(cx, a)?,
             PeopleAction::Absence(a) => absence::act(cx, a)?,
+            PeopleAction::SharedProfiles(a) => shared_profiles::act(cx, a)?,
             PeopleAction::Added(a) => added::act(&mut self.announced, a)?,
             PeopleAction::Visibility(a) => visibility::act(cx, a)?,
         };
@@ -527,6 +536,7 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("visibility", o) => PeopleAction::Visibility(visibility::action_of(o, &mut m)?),
         ("added", o) => PeopleAction::Added(added::action_of(o, &mut m)?),
         ("absence", o) => PeopleAction::Absence(absence::action_of(o, &mut m)?),
+        ("sharedProfiles", o) => PeopleAction::SharedProfiles(shared_profiles::action_of(o, &mut m)?),
         ("consent", o) => PeopleAction::Consent(consent::action_of(o, &mut m)?),
         ("reject", "add") => PeopleAction::Reject(reject::RejectAction::Add { text: m.string("text")?, now: num(&mut m, "now")? }),
         ("reject", "remove") => PeopleAction::Reject(reject::RejectAction::Remove { id: m.string("id")? }),
@@ -771,6 +781,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("profileShare", o) => PeopleQuery::ProfileShare(profile_share::query_of(o, &mut m)?),
         ("added", o) => PeopleQuery::Added(added::query_of(o, &mut m)?),
         ("absence", o) => PeopleQuery::Absence(absence::query_of(o, &mut m)?),
+        ("sharedProfiles", o) => PeopleQuery::SharedProfiles(shared_profiles::query_of(o, &mut m)?),
         ("ownName", o) => PeopleQuery::OwnName(own_name::query_of(o, &mut m)?),
         ("consent", o) => PeopleQuery::Consent(consent::query_of(o, &mut m)?),
         ("search", "run") => PeopleQuery::Search(search::SearchIn {

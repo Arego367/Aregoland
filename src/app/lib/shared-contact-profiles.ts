@@ -9,15 +9,20 @@
  *
  * LWW (Last-Write-Wins) über `updatedAt`: ein älteres Profil überschreibt nie
  * ein neueres (z.B. beim Catch-up nach Offline-Phasen).
+ *
+ * 6147ch: the store of shared profiles and the deleted-account list run in the
+ * core (card 4, part `sharedProfiles`, `core/src/cards/people/shared_profiles.rs`)
+ * so the native app keeps the same rule; the store functions here are the
+ * adapter. The change event and building my own share stay here.
  */
 
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import { normalizeAlId } from "@/app/auth/identity";
 import {
   reduceBirthday,
   readBirthdayParts,
   readAgeUnits,
-  sanitizeSharedBirthday,
   type SharedBirthday,
 } from "@/app/lib/birthday";
 import { writeLocal, localKey } from "@/app/lib/local-store";
@@ -27,7 +32,6 @@ import { todayLocal } from "@/app/lib/calendar-grid";
 import {
   absencesForRecipient,
   readOwnAbsences,
-  sanitizeSharedAbsences,
   type SharedAbsence,
 } from "@/app/lib/contact-absence";
 import { getAccountRoster } from "@/app/lib/account-devices";
@@ -141,36 +145,29 @@ export interface SharedProfileData {
   address?: string;
 }
 
-/** 6053: the plain text fields of a shared profile that the „Über …" card fills from. */
-const SHARED_TEXT_FIELDS = ['phone', 'email', 'address'] as const;
-/** Longest phone, e-mail or address line taken from a contact (a line, not a letter). */
-const SHARED_TEXT_MAX = 200;
-
-function sanitizeSharedText(v: unknown): string | null {
-  if (typeof v !== 'string') return null;
-  const t = v.trim().slice(0, SHARED_TEXT_MAX);
-  return t || null;
-}
-
 export interface StoredSharedProfile extends SharedProfileData {
   updatedAt: string; // ISO — LWW gegen ältere Empfänge
 }
 
 type SharedProfileMap = Record<string, StoredSharedProfile>;
 
+// Declared here for the door list (card 0.78); the core names the key itself.
+void DELETED_ACCOUNTS_KEY;
+
 export function loadSharedContactProfiles(): SharedProfileMap {
-  try { return JSON.parse(localStorage.getItem(SHARED_KEY) ?? '{}'); } catch { return {}; }
+  return JSON.parse(peopleAsk<string>('sharedProfiles', { q: 'map' })) as SharedProfileMap;
 }
 
 export function getSharedContactProfile(deviceId: string): StoredSharedProfile | null {
-  return loadSharedContactProfiles()[deviceId] ?? null;
+  const t = peopleAsk<string | null>('sharedProfiles', { q: 'get', id: deviceId });
+  return t === null ? null : (JSON.parse(t) as StoredSharedProfile);
 }
 
 /**
  * Schreibt ein eingehendes geteiltes Profil per LWW. Gibt `true` zurück, wenn
- * tatsächlich gespeichert wurde (neuer als der vorhandene Stand). Die Kerndaten
- * werden zuerst OHNE Avatar geschrieben — ein zu großes Avatar-Base64 darf bei
- * Quota-Knappheit nicht Name/Status mitreißen (gleiche Härtung wie child_profile_sync).
+ * tatsächlich gespeichert wurde (neuer als der vorhandene Stand). Die Regeln
+ * (Schnappschuss, Geburtstag, Abwesenheiten, Telefon/E-Mail/Adresse, Bild im
+ * zweiten Schreiben) stehen im Kern (6147ch).
  */
 export function saveSharedContactProfile(
   deviceId: string,
@@ -178,54 +175,17 @@ export function saveSharedContactProfile(
   updatedAt: string,
 ): boolean {
   if (!deviceId || !updatedAt) return false;
-  const all = loadSharedContactProfiles();
-  const existing = all[deviceId];
-  if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) return false;
-
-  const { avatarBase64, ...core } = profile;
-  // Der Geburtstag kommt roh vom Gerät der Gegenseite. Vor dem Speichern prüfen:
-  // ungeprüft liefe `{month: 99}` beim Formatieren still in einen falschen Monat
-  // über und eine kaputte Einheiten-Liste bis in die Anzeige. Bleibt nichts
-  // Brauchbares übrig, fällt das Feld weg — der Withdraw-Flow räumt es beim
-  // nächsten Austausch ohnehin so ab.
-  if (core.birthday !== undefined) {
-    const clean = sanitizeSharedBirthday(core.birthday);
-    if (clean) core.birthday = clean;
-    else delete core.birthday;
-  }
-  // 1827: the absences come raw from the other device as well.
-  if (core.absences !== undefined) {
-    const clean = sanitizeSharedAbsences(core.absences);
-    if (clean) core.absences = clean;
-    else delete core.absences;
-  }
-  // 6053: phone, e-mail and address come raw from the other device too —
-  // text only, trimmed, bounded; anything else is dropped.
-  for (const k of SHARED_TEXT_FIELDS) {
-    if (core[k] === undefined) continue;
-    const clean = sanitizeSharedText(core[k]);
-    if (clean) core[k] = clean;
-    else delete core[k];
-  }
-  all[deviceId] = { ...core, updatedAt };
-  // 1445: Der ehrliche Schreibweg meldet die Ablehnung selbst — der frühere
-  // `try/catch` fing sie nur zufällig mit ab.
-  if (!writeLocal(SHARED_KEY, JSON.stringify(all))) return false;
-
-  if (avatarBase64 !== undefined) {
-    all[deviceId] = { ...all[deviceId], avatarBase64 };
-    writeLocal(SHARED_KEY, JSON.stringify(all));
-  }
-  notifySharedProfilesChanged();
-  return true;
+  const saved = peopleAct<boolean>('sharedProfiles', {
+    op: 'save', id: deviceId, profile: JSON.stringify(profile), updatedAt,
+  });
+  if (saved) notifySharedProfilesChanged();
+  return saved;
 }
 
 /**
  * Schreibt ein stückweise übertragenes Avatar-Bild (Aufgabe 69b) an den bereits
- * gespeicherten geteilten Profil-Eintrag. Das Bild gehört zum Profil-Stand
- * `updatedAt`; es wird nur angewendet, wenn es nicht älter ist als der
- * gespeicherte Stand (gleicher Stand = das zum Profil gehörende Bild). Gibt
- * `true` zurück, wenn das Bild geschrieben wurde.
+ * gespeicherten geteilten Profil-Eintrag — nur wenn der gespeicherte Stand nicht
+ * neuer ist. Gibt `true` zurück, wenn das Bild geschrieben wurde.
  */
 export function saveSharedContactAvatar(
   deviceId: string,
@@ -233,56 +193,38 @@ export function saveSharedContactAvatar(
   updatedAt: string,
 ): boolean {
   if (!deviceId || !updatedAt) return false;
-  const all = loadSharedContactProfiles();
-  const existing = all[deviceId];
-  if (existing && Date.parse(existing.updatedAt) > Date.parse(updatedAt)) return false;
-  all[deviceId] = {
-    ...(existing ?? {}),
-    avatarBase64,
-    updatedAt: existing?.updatedAt ?? updatedAt,
-  };
-  return writeLocal(SHARED_KEY, JSON.stringify(all));
+  return peopleAct<boolean>('sharedProfiles', { op: 'avatar', id: deviceId, avatar: avatarBase64, updatedAt });
 }
 
 /**
  * 74: Liste der Kontakt-Aregoland-IDs, deren Konto vollständig gelöscht wurde
- * (über `profile_share` mit `reason: 'account_deleted'`). Quelle der Wahrheit
- * für die „Gelöschtes Konto"-Anzeige; ein gelöschtes Konto kommt nie zurück
- * (neue Identität = neue ID), daher gibt es keinen Aufhebe-Weg.
+ * (über `profile_share` mit `reason: 'account_deleted'`). Ein gelöschtes Konto
+ * kommt nie zurück, daher gibt es keinen Aufhebe-Weg.
  */
 export function loadDeletedAccountContacts(): string[] {
-  try { return JSON.parse(localStorage.getItem(DELETED_ACCOUNTS_KEY) ?? '[]'); }
-  catch { return []; }
+  return JSON.parse(peopleAsk<string>('sharedProfiles', { q: 'deleted' })) as string[];
 }
 
 export function isDeletedAccountContact(deviceId: string): boolean {
   if (!deviceId) return false;
-  return loadDeletedAccountContacts().includes(deviceId);
+  return peopleAsk<boolean>('sharedProfiles', { q: 'isDeleted', id: deviceId });
 }
 
 /** Markiert einen Kontakt als „Konto gelöscht" (Aufgabe 74). Idempotent. */
 export function markContactAccountDeleted(deviceId: string): void {
   if (!deviceId) return;
-  const all = loadDeletedAccountContacts();
-  if (all.includes(deviceId)) return;
-  all.push(deviceId);
-  writeLocal(DELETED_ACCOUNTS_KEY, JSON.stringify(all));
+  peopleAct<null>('sharedProfiles', { op: 'accountDeleted', id: deviceId });
 }
 
 /**
- * Entfernt den geteilten Profil-Eintrag EINES Kontakts vollständig (Name, Bild,
- * Status). Aufgerufen, wenn ein Kontakt über den `profile_share`-Kanal das
- * Löschen seines Profils meldet (Aufgabe 69a). Gibt `true` zurück, wenn ein
- * Eintrag entfernt wurde.
+ * Entfernt den geteilten Profil-Eintrag EINES Kontakts vollständig (Aufgabe
+ * 69a). Gibt `true` zurück, wenn ein Eintrag entfernt wurde.
  */
 export function removeSharedContactProfile(deviceId: string): boolean {
   if (!deviceId) return false;
-  const all = loadSharedContactProfiles();
-  if (!(deviceId in all)) return false;
-  delete all[deviceId];
-  if (!writeLocal(SHARED_KEY, JSON.stringify(all))) return false;
-  notifySharedProfilesChanged();
-  return true;
+  const removed = peopleAct<boolean>('sharedProfiles', { op: 'remove', id: deviceId });
+  if (removed) notifySharedProfilesChanged();
+  return removed;
 }
 
 /**
