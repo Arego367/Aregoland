@@ -63,6 +63,8 @@ class LineOutbox(
             acked(room, ids)
         }
         nest?.onUndeliverable = { room, receipts -> undeliverable(room, receipts) }
+        // 6147fb: a held file's frames to the peer's Nest.
+        files.toNest = { room, tag, payload -> timer.execute { runCatching { targetOf(room)?.let { peer -> nest?.offer(room, peer, tag, payload) } } } }
     }
 
     /** Hears the links: an open channel or a converged line flushes the room's waiting texts. */

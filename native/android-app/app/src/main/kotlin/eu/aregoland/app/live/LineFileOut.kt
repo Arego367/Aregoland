@@ -38,6 +38,9 @@ class LineFileOut(
     private val resume = ConcurrentHashMap<String, Pair<CountDownLatch, IntArray>>()
     private var stopHearing: (() -> Unit)? = null
 
+    /** Hands a packet of a room to the peer's Nest (`nest:frames`, 6147fb); set by the outbox. */
+    var toNest: ((room: String, tag: String, payload: String) -> Unit)? = null
+
     fun start() {
         if (stopHearing != null) return
         stopHearing = links.listen { note ->
@@ -64,6 +67,8 @@ class LineFileOut(
             return false
         }
         if (sent is PeerSent.Went) worker.execute { runCatching { stream(job) }.onFailure { log(room, "stream failed: ${it::class.simpleName}") } }
+        // 4220bo: no line — the same frames to the peer's Nest, while the head waits in the box.
+        if (sent is PeerSent.Held && sent.why == "nestFrames") worker.execute { runCatching { offerFrames(job) }.onFailure { log(room, "Nest frames failed: ${it::class.simpleName}") } }
         return true
     }
 
@@ -123,6 +128,45 @@ class LineFileOut(
         head(job)?.let { links.armFile(job.room, PeerPacket(WAY, job.msgId, it, null), from < total) }
     }
 
+    /**
+     * `offerNestFrames` with `nestFileFrames` (6147fb): the head and every
+     * chunk as the line would carry them, as one `nest:frames` packet to the
+     * peer's Nest — only when it fits the Nest's limit (`nestFits`) and the
+     * core's steps name „their frames" (`nestSteps`). A larger file (their
+     * body over the contact line, 6147dt) and my own Nest's carry (4478e)
+     * are not on native yet: then it waits for the peer's devices.
+     */
+    private fun offerFrames(job: Job) {
+        val hand = toNest ?: return
+        val size = size(job) ?: return
+        val fits = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "nestFits").put("bytes", size)) == true
+        val steps = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "nestSteps").put("theirNest", true).put("myNest", false)
+            .put("framesFit", fits).put("bodyForm", true).put("theirLine", false))
+        val list = when (steps) {
+            is org.json.JSONArray -> steps
+            is String -> runCatching { org.json.JSONArray(steps) }.getOrNull()
+            else -> null
+        } ?: return
+        if ((0 until list.length()).none { list.optString(it) == "theirFrames" }) return
+        val head = head(job) ?: return
+        val frames = org.json.JSONArray().put(JSONObject().put("tag", TAG_FILE).put("payload", head))
+        val window = core.mediaWindow().toInt()
+        val per = window / WIRE_CHUNK_RAW
+        val total = count(size)
+        var held: Pair<Int, ByteArray>? = null
+        for (i in 0 until total) {
+            val w = i / per
+            if (held?.first != w) held = w to (core.mediaReadWindow(job.mediaId, w.toUInt()) ?: return)
+            val bytes = held!!.second
+            val at = (i % per) * WIRE_CHUNK_RAW
+            if (at >= bytes.size) return
+            val piece = bytes.copyOfRange(at, minOf(bytes.size, at + WIRE_CHUNK_RAW))
+            frames.put(JSONObject().put("tag", TAG_FILE).put("payload", JSONObject().put("_t", "file_chunk").put("chunkId", job.msgId).put("idx", i)
+                .put("data", Base64.encodeToString(piece, Base64.NO_WRAP)).toString()))
+        }
+        hand(job.room, NEST_FRAMES_TAG, frames.toString())
+    }
+
     /** `awaitSendDrain`: above 64 kB wait until below 16 kB; no progress for 30 s is a stall. */
     private fun drain(room: String): Boolean {
         var buffered = links.buffered(room) ?: return false
@@ -165,6 +209,9 @@ class LineFileOut(
     companion object {
         private const val TAG = "LineFileOut"
         const val WAY = "sendFile"
+        /** The row tag of `sendFile`, and the Nest packet of several frames (`NEST_FRAMES_TAG`). */
+        private const val TAG_FILE = "file"
+        const val NEST_FRAMES_TAG = "nest:frames"
 
         /** The `filerx` key of one send: line and message id. */
         fun key(room: String, msgId: String) = "$room|$msgId"
