@@ -1,7 +1,7 @@
 name: Build Aregoland Kotlin shell (Android, test)
 
 # Kotlin shell for Android, stage 1 (cover sheet 2711). Plan:
-# Doku/Operations/Native-Shells.md; the contract it answers: 0 App Module.md 0.91.
+# Vision 1B.2A.3L Native apps; the contract it answers: 0 App Module.md 0.91.
 #
 # ADDITIVE — beside the Tauri builds, never instead of them. It builds the DEBUG
 # APK of the test shell (applicationId eu.aregoland.app.kotlin, installed beside

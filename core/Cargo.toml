@@ -1,4 +1,4 @@
-# The shared core of the native rebuild (Doku/Operations/Native-Umbau.md, N1).
+# The shared core of the native rebuild (Vision 1B.2A.3L Native apps, N1).
 # Its first module is `olm`: the 1:1 sessions on vodozemac (Aras 3496ah,
 # third-party approval 3534b/Q370), compiled to wasm32 for the web app (3534).
 [package]

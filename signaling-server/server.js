@@ -33732,7 +33732,7 @@ wss.on('connection', (ws, req) => {
       // turn away its own members' second window.
       //
       // WHAT THE MACHINE CARRIES — measured 2107a under the production cap
-      // (128 MB, 0.5 core, `Operations/Server.md`), numbers at the foot of
+      // (128 MB, 0.5 core, Vision 1B.2D.3A The servers), numbers at the foot of
       // `signaling-server/mls-raum-fassung.smoke.mjs`: all 5001 devices in, join
       // cost flat, commits up to 64 KB to every device. The number only holds
       // together with four changes of the same cover sheet — `space-mls:`

@@ -1,4 +1,4 @@
-//! The profile store (N2 frame, 3642j; Native-Umbau.md §1.2 „Local storage").
+//! The profile store (N2 frame, 3642j; Vision 1B.2A.3L §1.2 „Local storage").
 //!
 //! One trait, two homes:
 //!

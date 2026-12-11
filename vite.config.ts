@@ -1299,7 +1299,7 @@ function pdfTextDateienPlugin(): Plugin {
 }
 
 /**
- * The third-party list for the „Lizenzen" page (3640f, Native-Umbau.md §1.5):
+ * The third-party list for the „Lizenzen" page (3640f, Vision 1B.2A.3L §1.5):
  * `dist/licences.json`, made from the modules Rollup really put into the app's
  * chunks plus the service worker's (`scripts/licences.ts`). A package without
  * a licence or a licence text fails the build. Only the app's own build (the

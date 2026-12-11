@@ -1,4 +1,4 @@
-# The headless core CLI (Native-Umbau.md N1, 3640i): a test tool that signs in
+# The headless core CLI (Vision 1B.2A.3L N1, 3640i): a test tool that signs in
 # on dev as an Aregoland device of its own and talks to the web app through the
 # core (`aregoland-core`). Its own project and lock, so none of its crates —
 # tokio, a WebSocket client, P-256, reqwest — ever reach the WebAssembly

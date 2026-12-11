@@ -35,7 +35,7 @@
 //! has its own small JSON parser: `JSON.stringify` writes a lone surrogate as
 //! `\udXXX`, which a UTF-8 JSON parser refuses.
 //!
-//! The rule of the import (card 0.132, Native-Umbau 4.2): import only when
+//! The rule of the import (card 0.132, Vision 1B.2A.3L Native apps, plan 4.2): import only when
 //! everything holds. [`read`] checks every byte count, line count and digest
 //! against the index before it hands anything back, and names what failed in
 //! a [`HandoverError`] otherwise; the files stay for the next try.

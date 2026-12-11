@@ -1,4 +1,4 @@
-//! The view-model contract (N2 frame, 3642j; Native-Umbau.md §1.1 correction 1).
+//! The view-model contract (N2 frame, 3642j; Vision 1B.2A.3L §1.1 correction 1).
 //!
 //! One module card → one core module → one view model. A native app holds
 //! only drawing, navigation, platform glue and the system surfaces; it reads a

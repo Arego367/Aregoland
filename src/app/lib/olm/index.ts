@@ -1,7 +1,7 @@
 /**
  * 3534c: the 1:1 sessions on vodozemac (Olm), loaded as WebAssembly.
  *
- * The module is the shared core (`../core`, Native-Umbau.md W1), loaded once
+ * The module is the shared core (`../core`, Vision 1B.2A.3L W1), loaded once
  * per page by its one loader — since the N2 frame (3642j) this file only
  * picks the Olm classes out of it. Like the Signal port, it is loaded only
  * when the first session needs it: callers `await loadOlm()` from a dynamic

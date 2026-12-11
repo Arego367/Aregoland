@@ -1,5 +1,5 @@
 /**
- * String generator (Native-Umbau.md sheet N3, cover 3500; cards 0.30, 0.32).
+ * String generator (Vision 1B.2A.3L sheet N3, cover 3500; cards 0.30, 0.32).
  *
  * The 27 locale files → what each native platform reads:
  *

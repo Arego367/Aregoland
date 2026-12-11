@@ -1,5 +1,5 @@
 /**
- * Glyph export (Native-Umbau.md sheet N3, cover 3500; Designer 3496l).
+ * Glyph export (Vision 1B.2A.3L sheet N3, cover 3500; Designer 3496l).
  *
  * Source: Lucide as pinned in the app (`lucide-react` 0.487.0), limited to the
  * icons `src` imports. Per icon four outputs under `glyphs/`:

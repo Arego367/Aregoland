@@ -1,4 +1,4 @@
-// The setting the Olm attack smokes share (3534f, Native-Umbau.md §6 „Attack
+// The setting the Olm attack smokes share (3534f, Vision 1B.2A.3L §6 „Attack
 // tests"): Bob (the page identity) and Alice (identity "alice") with real
 // account-signed bundles from the key manager, learned by each other, and
 // Mallory — an Olm account with no bundle anyone trusts, who holds every public

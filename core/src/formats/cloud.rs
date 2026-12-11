@@ -78,7 +78,7 @@
 //! its header is under the seal and bound to the manifest's path, and the
 //! manifest is held against the item id, device and time in that path.
 //! [`ChunkSealer`] and [`ChunkOpener`] take one part at a time, so a file of
-//! any size passes through with one part in memory (Native-Umbau parity 9).
+//! any size passes through with one part in memory (Vision 1B.2A.3L parity list, 9).
 
 use zeroize::Zeroizing;
 

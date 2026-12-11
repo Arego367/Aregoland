@@ -1,5 +1,5 @@
 /**
- * The shared core as WebAssembly — its one loader (W1, Native-Umbau.md; N2
+ * The shared core as WebAssembly — its one loader (W1, Vision 1B.2A.3L; N2
  * frame 3642j). Every part of the web app that runs on the core (today the
  * 1:1 sessions, `../olm`; the module steps of N2 one card after the other)
  * asks for it here, so the page instantiates the module once.

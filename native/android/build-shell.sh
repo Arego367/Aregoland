@@ -132,7 +132,7 @@ Wird NEBEN der Tauri-App installiert (\`eu.aregoland.app.kotlin\`), mit eigenem
 Konto über Kopplung. Debug-signiert, kein Play-Store. Alle nativen Funktionen der
 Tauri-App außer einer: kein Over-the-air-Update — es wartet auf eine Entscheidung.
 Push läuft (Weckruf und Anruf an die geschlossene App). Plan:
-Doku/Operations/Native-Shells.md.
+Vision 1B.2A.3L Native apps.
 
 | Feld | Wert |
 |------|------|

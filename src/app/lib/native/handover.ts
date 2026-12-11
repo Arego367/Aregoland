@@ -1,5 +1,5 @@
 /**
- * The handover file (N4, cover 3501; `Operations/Native-Umbau.md` 4.2, card
+ * The handover file (N4, cover 3501; Vision 1B.2A.3L Native apps 4.2, card
  * `0 App Module.md` 0.132).
  *
  * The old apps (Tauri Android/Windows/Linux, the Apple WKWebView app) keep

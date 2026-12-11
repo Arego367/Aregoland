@@ -157,8 +157,7 @@ def text(findings, run_url):
     lines += [f"* {f}" for f in findings]
     lines += ["",
               "**What to do:** raise the version as card 0.99 in `0 App Module.md` describes (runner image, compose tag, "
-              "`validate` before a runner major), read the release notes of every skipped release first, and write "
-              "the new version into the version line of `Operations/Server.md`.",
+              "`validate` before a runner major) and read the release notes of every skipped release first.",
               "",
               "Not a finding: a new Forgejo major while ours is still maintained. The rules are in "
               "`.forgejo/scripts/version-watchdog.py` (card 0.100)."]

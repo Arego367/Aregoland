@@ -45,7 +45,7 @@ val webrtcAar: File = File(
 )
 
 // versionCode: above every Tauri Android release, so this app installs as an
-// update over the Tauri app (same applicationId, Native-Umbau.md §4.2). Tauri
+// update over the Tauri app (same applicationId, Vision 1B.2A.3L §4.2). Tauri
 // counts up by one per release from its committed value (desktop/android-next-release.sh);
 // checkVersionAboveTauri fails the build the day Tauri would catch up.
 val nativeVersionCode = 100_000
@@ -130,7 +130,7 @@ android {
     }
 
     lint {
-        // Android lint with its accessibility rules as errors (Native-Umbau.md §6,
+        // Android lint with its accessibility rules as errors (Vision 1B.2A.3L §6,
         // row Android UI). The Compose rules ship inside the Compose libraries.
         abortOnError = true
         checkReleaseBuilds = false

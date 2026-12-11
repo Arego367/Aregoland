@@ -2,7 +2,7 @@
 
 Written by `scripts/native-shared/vectors.ts` (`pnpm native:gen`); `pnpm build`
 fails when a committed file differs from what the app's code writes today.
-Sheet N3 of `Doku/Operations/Native-Umbau.md`. Do not edit by hand.
+Sheet N3 of Vision 1B.2A.3L Native apps. Do not edit by hand.
 
 ## How they are made
 

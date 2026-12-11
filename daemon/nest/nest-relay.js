@@ -45,7 +45,7 @@ import { updateDirOf, writeSettingsFile } from './nest-update.js';
 /** `ask` (5584a) is gone: read as the default „use", refused in a patch. */
 export const RELAY_CHOICES = ['use', 'off'];
 
-/** The ports calls need by default — the same as our own relay (Operations/Server.md). */
+/** The ports calls need by default — the same as our own relay (Vision 1B.2D.3A The servers). */
 export const RELAY_DEFAULT_PORTS = Object.freeze({ port: 3478, tlsPort: 5349, minPort: 49152, maxPort: 49251 });
 /** The relay range may not be wider than this (coturn's own default range is 16383). */
 export const RELAY_RANGE_MAX = 16383;
@@ -61,7 +61,7 @@ export const TURN_REALM = 'nest.aregoland';
 /**
  * Peers the relay never sends to: loopback, private, link-local, CGNAT,
  * multicast — so nobody can use a home Nest to reach the home network.
- * The same list as our own relay (Operations/Server.md).
+ * The same list as our own relay (Vision 1B.2D.3A The servers).
  */
 export const DENIED_PEER_RANGES = Object.freeze([
   '0.0.0.0-0.255.255.255',

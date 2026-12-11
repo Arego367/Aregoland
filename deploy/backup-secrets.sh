@@ -43,7 +43,7 @@
 # key) — a standard method, nothing home-made (A13), and openssl is a system
 # tool, so no new third-party dependency (P2).
 # The servers hold ONLY the certificate: it encrypts, it decrypts nothing. The
-# private key lies on none of the rented machines (Operations/Server.md,
+# private key lies on none of the rented machines (Vision 1B.2D.3A The servers,
 # „Backups"). Whoever takes over one of them still does not get the user data.
 #
 # Restoring lifts exactly that separation — and whatever is left lying keeps it

@@ -8,7 +8,7 @@
 #                                   one byte differs from the committed copy
 #
 # Why the built files are committed: the land gate builds the web app with
-# `env -i pnpm build` on an account without Rust (Server.md, build-gate), and
+# `env -i pnpm build` on an account without Rust (Vision 1B.2D.3A, build-gate), and
 # the deploy does the same. So the .wasm and its JS glue travel in the repo,
 # and `--check` proves they are exactly what this source builds — run by the
 # seat build's kind `wasm` (scripts/seat-build.sh), where the toolchain is.

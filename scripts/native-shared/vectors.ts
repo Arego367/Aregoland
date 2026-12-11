@@ -1,5 +1,5 @@
 /**
- * Test-vector writer (Native-Umbau.md sheet N3, cover 3500): our own formats
+ * Test-vector writer (Vision 1B.2A.3L sheet N3, cover 3500): our own formats
  * that do not touch Signal or MLS, written by the web app's real functions so
  * the native core (N1/N2) can prove it reads and writes the same bytes.
  *
@@ -1166,7 +1166,7 @@ const README = `# Test vectors — own formats (generated)
 
 Written by \`scripts/native-shared/vectors.ts\` (\`pnpm native:gen\`); \`pnpm build\`
 fails when a committed file differs from what the app's code writes today.
-Sheet N3 of \`Doku/Operations/Native-Umbau.md\`. Do not edit by hand.
+Sheet N3 of Vision 1B.2A.3L Native apps. Do not edit by hand.
 
 ## How they are made
 

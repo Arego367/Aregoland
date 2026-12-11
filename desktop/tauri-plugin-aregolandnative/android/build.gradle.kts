@@ -72,7 +72,7 @@ dependencies {
     implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
     // Passkey-Anbieter (597cw): Googles offizielles Jetpack-Baustueck fuer
     // Androids Credential Manager (CredentialProviderService, PendingIntentHandler).
-    // Von Aras freigegeben in 597dc (19.10.2026) — Operations/Server.md
+    // Von Aras freigegeben in 597dc (19.10.2026) — Vision 1B.2D.3A The servers
     // „Released by Aras". Es traegt nur die Anfrage; Schluessel und Signatur
     // macht unser eigener PasskeyAuthenticator.
     implementation("androidx.credentials:credentials:1.3.0")

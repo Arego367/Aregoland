@@ -4,7 +4,7 @@
 // Since 3510df a node keeps a house's posts only in the house's S3 bucket
 // (daemon/house-store.js); a node without one logs „kein Haus-Speicher (S3)
 // eingerichtet" and the catch-up (card 6.73, checklist P156) has nothing to
-// hand over. dev has no bucket (Operations/Server.md), so a check seat starts
+// hand over. dev has no bucket (Vision 1B.2D.3A The servers), so a check seat starts
 // this one beside its node:
 //
 //   node scripts/s3-standin.mjs [port] [folder]

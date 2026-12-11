@@ -1,5 +1,5 @@
 /**
- * Native shared assets — write or check (Native-Umbau.md sheet N3, cover 3500).
+ * Native shared assets — write or check (Vision 1B.2A.3L sheet N3, cover 3500).
  *
  *   tsx scripts/native-shared/run.ts --write [part…]   regenerate the outputs
  *   tsx scripts/native-shared/run.ts --check [part…]   fail on any difference
@@ -127,7 +127,7 @@ async function main(): Promise<void> {
     for (const f of failures.slice(0, 60)) console.error(`  - ${f}`);
     if (failures.length > 60) console.error(`  … and ${failures.length - 60} more`);
     console.error('\nA source changed without its native outputs: run `pnpm native:gen` and commit what it writes.');
-    console.error('Card: 0 App Module.md 0.1.2 (tokens), Doku/Operations/Native-Umbau.md sheet N3.');
+    console.error('Card: 0 App Module.md 0.1.2 (tokens), Vision 1B.2A.3L Native apps sheet N3.');
     process.exit(1);
   }
 }

@@ -1,5 +1,5 @@
 /**
- * The doors for the core (Native-Umbau.md sheet N2, step 3642j): every store
+ * The doors for the core (Vision 1B.2A.3L sheet N2, step 3642j): every store
  * key the web app declares through `localKey`/`localKeyFamily`
  * (`src/app/lib/local-store.ts`, card 0.78) with its reach answer, read from
  * the source with the TypeScript parser and written as

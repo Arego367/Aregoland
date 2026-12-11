@@ -4,7 +4,7 @@
 // half of the app today: the stores, the notifiers, the call service, the
 // reminder alarms, the widgets, the hardware key. The shell compiles THE SAME
 // FILES — not a copy in this folder — so a fix there reaches both shells, and
-// nothing under desktop/ changes for it (the plan, Native-Shells.md section 4).
+// nothing under desktop/ changes for it (the plan, Vision 1B.2A.3L section 4).
 //
 // One file stays out, named below:
 //   - AregolandNativePlugin.kt — the Tauri glue (app.tauri.plugin.Plugin). The

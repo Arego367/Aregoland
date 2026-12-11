@@ -46,7 +46,7 @@ import java.io.File
 /**
  * The Kotlin shell (cover sheet 2711): one WebView carrying the embedded bundle
  * under http://tauri.localhost, the seam answered by [IpcBridge] → [Commands]
- * → [NativeCommands]. Plan: Doku/Operations/Native-Shells.md; contract: 0.91.
+ * → [NativeCommands]. Plan: Vision 1B.2A.3L Native apps; contract: 0.91.
  *
  * Besides the commands, the activity gives the page what wry gives it in
  * Tauri: camera and microphone for calls (asked at run time, then granted to

@@ -1,5 +1,5 @@
 //! The primitives every format of the core is built from (N2, 3642k;
-//! Native-Umbau.md §1.2 row „Primitives"). Each one gives the bytes WebCrypto
+//! Vision 1B.2A.3L §1.2 row „Primitives"). Each one gives the bytes WebCrypto
 //! gives for the same call, so a format written here and one written by the
 //! web app are the same bytes:
 //!

@@ -1,6 +1,6 @@
 /**
  * The third-party list of the web bundle, for the „Lizenzen" page (3640f;
- * Native-Umbau.md §1.5, the rule that stayed after 3496ah: Apache-2.0 §4 and
+ * Vision 1B.2A.3L §1.5, the rule that stayed after 3496ah: Apache-2.0 §4 and
  * the MIT/BSD notices travel with what we ship).
  *
  * Written at build time as `dist/licences.json`, never typed by hand:

@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * The profile's at-rest key for the core store (Native-Umbau.md §4.1 row
+ * The profile's at-rest key for the core store (Vision 1B.2A.3L §4.1 row
  * „At-rest key", card 0 App Module.md 0.135; cover 4076).
  *
  * The core seals every value of a profile's SQLite file with 32 bytes it gets

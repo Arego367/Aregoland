@@ -1,6 +1,6 @@
 // 3395g — THE DEV STUB FOR THE SUPPORT INTAKE.
 //
-// dev has no SUPPORT_INTAKE_TOKEN on purpose (Operations/Server.md: a check run
+// dev has no SUPPORT_INTAKE_TOKEN on purpose (Vision 1B.2D.3A The servers: a check run
 // must never put a test message in front of Aras), so every send path answered
 // 503 `support_not_configured` there and „Melden“ / the support window could
 // not be checked past their send button. On dev the server now talks to this

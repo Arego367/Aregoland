@@ -72,7 +72,7 @@ server-child-shots/
 # 3435b: the build stamp CC writes into a device archive (no .git there, vite.config.ts)
 .build-commit
 
-# Native string resources (cover 3500, Native-Umbau.md N3): generated from
+# Native string resources (cover 3500, Vision 1B.2A.3L N3): generated from
 # src/i18n/locales by `pnpm native:gen` and by each platform build, never
 # committed — a committed copy of what every second sheet edits only goes stale
 # (the same reason as src/i18n/locales.generated.ts, cover 2458). Tokens,

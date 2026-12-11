@@ -21,7 +21,7 @@ maxretry = 5
 #
 #   @KZ_ANSCHLUSS@   Die KZ (CC). Sie misst jede Minute beide Maschinen und
 #                    zieht die Forgejo-Sicherungen. Ihre Adresse ist seit dem
-#                    28.08.2026 fest: 2.29.2.145 (`Operations/Server.md`).
+#                    28.08.2026 fest: 2.29.2.145 (Vision 1B.2D.3A The servers).
 #   204.168.253.41   Bau-Server — von dort laeuft der Deploy.
 #   46.225.115.51    App-Server — von dort kommt nachts die verschluesselte
 #                    Sicherung auf den Bau-Server.

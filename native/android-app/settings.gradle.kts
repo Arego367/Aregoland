@@ -1,4 +1,4 @@
-// The native Android app (Native-Umbau.md N5, cover sheet 4075): Kotlin with
+// The native Android app (Vision 1B.2A.3L N5, cover sheet 4075): Kotlin with
 // Jetpack Compose and Material 3 (Aras 4019b), no WebView. A Gradle project of
 // its own beside native/android (the Kotlin WebView shell of 2711) and the
 // Tauri build; it becomes the app eu.aregoland.app once N5 switches over.

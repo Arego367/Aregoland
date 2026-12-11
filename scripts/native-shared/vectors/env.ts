@@ -1,6 +1,6 @@
 /**
  * A deterministic, headless stand-in for the browser the app's crypto runs in
- * — only for the test-vector writer (Native-Umbau.md sheet N3, cover 3500).
+ * — only for the test-vector writer (Vision 1B.2A.3L sheet N3, cover 3500).
  *
  * The vectors must come out byte for byte the same on every machine and every
  * run, but the app's own functions draw randomness and time themselves. This

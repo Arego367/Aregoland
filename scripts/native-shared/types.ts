@@ -1,5 +1,5 @@
 /**
- * The shape every native shared-asset generator has (Native-Umbau.md sheet N3,
+ * The shape every native shared-asset generator has (Vision 1B.2A.3L sheet N3,
  * cover 3500). A generator is a build tool: it reads the web app's one source
  * and writes what the four native apps read under `native/shared/generated/`.
  * The runner (`run.ts`) writes the outputs or checks them.

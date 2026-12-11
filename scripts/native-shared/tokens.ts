@@ -1,5 +1,5 @@
 /**
- * Token generator (Native-Umbau.md sheet N3, cover 3500; card 0 App Module.md 0.1.2).
+ * Token generator (Vision 1B.2A.3L sheet N3, cover 3500; card 0 App Module.md 0.1.2).
  *
  * Reads the web app's one source — `src/styles/theme.css` (roles in OKLCH,
  * palette, radii), the appearance choices in `src/app/lib/theme.ts` (accent

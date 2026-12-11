@@ -31,7 +31,7 @@ Adresse der KZ fehlt oder sieht nicht wie eine IPv4-Adresse aus.
 Aufruf: einrichten.sh <quell-ordner> <adresse-der-kz>
 
 Die KZ ist CC und hat seit dem 28.08.2026 eine feste Adresse: 2.29.2.145
-(`Operations/Server.md`). Also: einrichten.sh <quell-ordner> 2.29.2.145
+(Vision 1B.2D.3A The servers). Also: einrichten.sh <quell-ordner> 2.29.2.145
 HINT
 	exit 1
 fi

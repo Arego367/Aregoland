@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The Windows app as a Microsoft Store package (597dg, Platforms.md). Microsoft
+  The Windows app as a Microsoft Store package (597dg, Vision 1B.2A.3L). Microsoft
   signs the package when the Store takes it; we upload it unsigned.
   scripts/build-msix.ts fills the places in double braces:
     IDENTITY_NAME, PUBLISHER, PUBLISHER_DISPLAY_NAME — as Partner Center's

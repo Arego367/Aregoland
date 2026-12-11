@@ -1,4 +1,4 @@
-//! Aregoland's shared core (Native-Umbau.md, N1). Today it holds the 1:1
+//! Aregoland's shared core (Vision 1B.2A.3L, N1). Today it holds the 1:1
 //! sessions on vodozemac (`olm`), the wire forms the web app puts around them
 //! (`wire`, 3640g), the MLS groups on openmls (`mls`, 3640h; on the web since
 //! 3901a) and the WebAssembly face (`wasm`) for the web app
