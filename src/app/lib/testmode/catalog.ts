@@ -362,6 +362,7 @@ import { deviceLockedHint } from '@/app/auth/device-trust';
 import KeyRotationPendingCard from '@/app/components/settings/KeyRotationPendingCard';
 import { EntityManagerRow, ROW_DELETE_KEY } from '@/app/components/EntityManagerSheet';
 import CustomEmojiDeleteDialog from '@/app/components/CustomEmojiDeleteDialog';
+import HouseDeleteDialog from '@/app/components/spaces/HouseDeleteDialog';
 import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
 import { createTemplate, loadTemplatesForSpace, saveTemplates } from '@/app/lib/room-task-templates';
 import { AdaptiveSheet, CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
@@ -14136,7 +14137,10 @@ const houseMemberRemoveLabel = scenarioOf({
  * stage 2 says it is gone after, „Ja, löschen" removes it from the store.
  * Nothing of the person's is read or written; the made-up house's template
  * shelf is emptied at the end whatever happens, the dialog stands off-screen
- * for a moment only.
+ * for a moment only. `house` (6251p, card 6 P38): the real `HouseDeleteDialog`
+ * — stage 1 asks and offers „Ja, übertragen", „Abbrechen" keeps the house,
+ * „Haus löschen" leads to „Bist du sicher?" with „… für alle geschlossen …",
+ * its „Abbrechen" keeps it too, and only „Ja, Haus löschen" deletes, once.
  */
 const houseDeleteStages = scenarioOf({
   id: 'house.delete-stages',
@@ -14245,6 +14249,69 @@ const houseDeleteStages = scenarioOf({
       } finally {
         done();
         saveTemplates(spaceId, []);
+      }
+    });
+
+    // 6251p (card 6 P38): the house delete question the house settings show —
+    // the real `HouseDeleteDialog`, no house of the person's touched.
+    await ctx.step('house', async () => {
+      const { root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:360px;');
+      let open = true;
+      let confirmed = 0;
+      let transferred = 0;
+      const render = () => flushSync(() => root.render(createElement(HouseDeleteDialog, {
+        open,
+        error: null,
+        onOpenChange: (o: boolean) => { open = o; render(); },
+        onConfirm: () => { confirmed += 1; open = false; render(); },
+        onTransfer: () => { transferred += 1; open = false; render(); },
+      })));
+      const houseDel = i18n.t('spaces.deleteSpace');
+      const deleted = (): number => confirmed;
+      const handed = (): number => transferred;
+      try {
+        render();
+        await settle();
+        const text = dialogText();
+        if (!text.includes(i18n.t('spaces.deleteConfirmTitle'))) throw new Error('Stufe 1 fragt nicht „Möchtest du dieses Haus wirklich löschen?"');
+        if (!text.includes(i18n.t('spaces.deleteTransferTitle'))) throw new Error('Stufe 1 bietet das Übertragen nicht an');
+        if (!dialogButton(i18n.t('spaces.deleteTransferYes'))) throw new Error('Stufe 1 hat kein „Ja, übertragen"');
+        const keep = dialogButton(cancel);
+        if (!keep) throw new Error('Stufe 1 hat kein „Abbrechen"');
+        keep.click();
+        await settle();
+        if (deleted() !== 0) throw new Error('„Abbrechen" hat das Haus gelöscht');
+        if (dialogs().length) throw new Error('„Abbrechen" ließ die Frage stehen');
+        open = true; render();
+        await settle();
+        const first = dialogButton(houseDel);
+        if (!first) throw new Error(`Stufe 1 hat kein „${houseDel}"`);
+        first.click();
+        await settle();
+        if (deleted() !== 0) throw new Error('schon Stufe 1 hat das Haus gelöscht');
+        if (!dialogText().includes(sure)) throw new Error('Stufe 2 fragt nicht „Bist du sicher?"');
+        if (!dialogText().includes(i18n.t('spaces.deleteFinalDesc'))) throw new Error('Stufe 2 sagt nicht, dass das Haus für alle geschlossen ist');
+        // AppDialog's finalVerb: one word is lowered („Löschen" → „Ja, löschen"), several stay.
+        const houseYes = i18n.t('common.confirmYes', { action: /\s/.test(houseDel.trim()) ? houseDel.trim() : houseDel.trim().charAt(0).toLocaleLowerCase() + houseDel.trim().slice(1) });
+        const second = dialogButton(houseYes);
+        if (!second) throw new Error(`Stufe 2 hat kein „${houseYes}"`);
+        const keep2 = dialogButton(cancel);
+        if (!keep2) throw new Error('Stufe 2 hat kein „Abbrechen"');
+        keep2.click();
+        await settle();
+        if (deleted() !== 0) throw new Error('„Abbrechen" in Stufe 2 hat das Haus gelöscht');
+        open = true; render();
+        await settle();
+        dialogButton(houseDel)?.click();
+        await settle();
+        const yesAgain = dialogButton(houseYes);
+        if (!yesAgain) throw new Error(`Stufe 2 hat beim zweiten Mal kein „${houseYes}"`);
+        yesAgain.click();
+        await settle();
+        if (deleted() !== 1) throw new Error(`„${houseYes}" lief ${deleted()}-mal statt einmal`);
+        if (handed() !== 0) throw new Error('das Löschen hat das Übertragen ausgelöst');
+      } finally {
+        done();
       }
     });
   },

@@ -230,6 +230,7 @@ import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import WishesTab from "./spaces/WishesTab";
 import { NodeRenameButton, NodeWishesSwitch } from "./spaces/NodeRowControls";
+import HouseDeleteDialog from "./spaces/HouseDeleteDialog";
 import { NodeKind, NodeLoad } from "./spaces/NodeLoad";
 import { actsForFounder, isFounderDevice } from "@/app/lib/founder-acting";
 import { useFounderActingTick } from "@/app/hooks/use-founder-acting";
@@ -16426,33 +16427,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         lieber zu übertragen, steht in Stufe 1 — 1617: „Ja,
                         übertragen" führt an die STELLE, an der das geht, den
                         Antrag (0.1.20: ein Hinweis führt an seine Stelle). */}
-                    <ConfirmDialog
+                    <HouseDeleteDialog
                       open={deleteStep === 1}
                       onOpenChange={(o) => { if (!o) { setDeleteStep(0); setDeleteError(null); } }}
-                      title={t('spaces.deleteConfirmTitle')}
-                      description={t('spaces.deleteConfirmDesc')}
-                      confirmLabel={t('spaces.deleteSpace')}
-                      cancelLabel={t('common.cancel')}
-                      variant="delete"
-                      finalDescription={t('spaces.deleteFinalDesc')}
-                      closeOnConfirm={false}
                       error={deleteError}
                       onConfirm={() => { void handleDeleteSpace(selectedSpace.id); }}
-                    >
-                      <div className="rounded-xl bg-surface-2 p-3 space-y-2">
-                        <p className="text-sm text-fg">{t('spaces.deleteTransferTitle')}</p>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            setDeleteStep(0);
-                            if (myRole === "founder") setSettingsOpen({ founderHandover: true });
-                          }}
-                        >
-                          {t('spaces.deleteTransferYes')}
-                        </Button>
-                      </div>
-                    </ConfirmDialog>
+                      onTransfer={() => {
+                        setDeleteStep(0);
+                        if (myRole === "founder") setSettingsOpen({ founderHandover: true });
+                      }}
+                    />
                   </div>
                   )}
                     </div>
