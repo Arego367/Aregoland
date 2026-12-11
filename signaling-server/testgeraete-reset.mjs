@@ -14,6 +14,7 @@
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs vorrang <ms> <abschnitt>…
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs auftrag <rolle> <szenario> [ende]
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs grabsteine [n]
+ *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs widerruf [stunden]
  *
  * `sweep` prints one line: `swept<TAB>accounts<TAB>houses<TAB>kept devices<TAB>roles`
  * and exits 0; anything else exits non-zero (nothing else is deleted then).
@@ -73,11 +74,15 @@ try {
   } else if (cmd === 'grabsteine' && (arg === undefined || /^\d+$/.test(arg))) {
     const { tombstones } = await ruf(`/admin/testgeraete/grabsteine?n=${arg ?? 30}`, { method: 'GET' });
     for (const t of tombstones) console.log(`${t.deletedAt ?? '-'}\t${t.reason ?? '-'}\t${t.role ?? '-'}`);
+  } else if (cmd === 'widerruf' && (arg === undefined || /^\d+$/.test(arg))) {
+    const { revocations } = await ruf(`/admin/testgeraete/widerruf?stunden=${arg ?? 24}`, { method: 'GET' });
+    for (const r of revocations) console.log(`${r.createdAt ?? '-'}\t${r.action ?? '-'}\tziel=${r.target} (${r.targetRole ?? '-'})\taussteller=${r.issuer} (${r.issuerRole ?? '-'})\tausgestellt=${r.issuedAt ?? '-'}`);
+    if (!revocations.length) console.log('keine');
   } else if (cmd === 'freigeben' && arg && (rest.length === 0 || (rest.length === 1 && rest[0] === 'weg'))) {
     const r = await ruf('/admin/testgeraete/freigeben', { method: 'POST', body: JSON.stringify({ role: arg, force: rest[0] === 'weg' }) });
     console.log(r.freed ? `${arg}: frei` : `${arg}: war nicht vergeben`);
   } else {
-    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> [weg] | ergebnisse <nach-id> | vorrang <ms> <abschnitt>… | auftrag <rolle> <szenario> [ende] | grabsteine [n]');
+    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> [weg] | ergebnisse <nach-id> | vorrang <ms> <abschnitt>… | auftrag <rolle> <szenario> [ende] | grabsteine [n] | widerruf [stunden]');
     process.exit(2);
   }
 } catch (e) {

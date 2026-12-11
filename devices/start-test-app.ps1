@@ -43,6 +43,9 @@ $Base = 'C:\kz'
 $RenewHours = 24
 $RenewTask = 'KZ-TestApp-Renew'
 $RenewLog = Join-Path $Base 'test-app-renew.log'
+# 6176z: every renew round overwrites this one line with what it decided - a round that
+# renews nothing left no trace before, and freund stood 3 days unrenewed unseen.
+$RenewLast = Join-Path $Base 'test-app-renew-last.txt'
 # The WebView2 of the test app: its processes carry this user data folder on their command line.
 $WebData = 'eu.aregoland.desktop.test\EBWebView'
 $modes = @('renew', 'renew-install', 'renew-state', 'look', 'fresh')
@@ -86,15 +89,30 @@ switch ($Role) {
 		New-Item -ItemType Directory -Force -Path $Base | Out-Null
 		Copy-Item -Path $PSCommandPath -Destination (Join-Path $Base 'start-test-app.ps1') -Force
 		$tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $Base\start-test-app.ps1 renew"
-		schtasks.exe /Create /TN $RenewTask /SC HOURLY /TR $tr /F | Out-Null
+		# 6176z: /RL HIGHEST - a test app started by a job (the runner is elevated) is
+		# a process the plain task cannot read the path of; it then saw "does not run"
+		# and freund ran 3 days unrenewed (8.-10.12) up to a 2 GB heap.
+		schtasks.exe /Create /TN $RenewTask /SC HOURLY /TR $tr /RL HIGHEST /F | Out-Null
 		"start-test-app: hourly task $RenewTask $(if ($LASTEXITCODE -eq 0) { 'laid' } else { "NOT laid (schtasks $LASTEXITCODE)" })"
+		# 6176z: one round at once, so the laying shows what the task itself sees.
+		schtasks.exe /Run /TN $RenewTask | Out-Null
+		Start-Sleep -Seconds 20
+		if (Test-Path $RenewLast) { "first round: $(Get-Content $RenewLast -Raw)".Trim() } else { 'first round: no answer within 20 s' }
 		exit 0
 	}
 	'renew-state' {
 		schtasks.exe /Query /TN $RenewTask 2>$null | Out-Null
 		"renew task: $(if ($LASTEXITCODE -eq 0) { 'laid' } else { 'missing' })"
+		# 6176z: whether the task really runs - its last run, last result, state and next run.
+		$info = Get-ScheduledTaskInfo -TaskName $RenewTask -ErrorAction SilentlyContinue
+		$task = Get-ScheduledTask -TaskName $RenewTask -ErrorAction SilentlyContinue
+		if ($info) { "renew task: state $($task.State), last run $($info.LastRunTime.ToString('s')) result $($info.LastTaskResult), next run $($info.NextRunTime.ToString('s')), missed $($info.NumberOfMissedRuns)" }
+		if ($task) { "renew task: runs as $($task.Principal.UserId) ($($task.Principal.LogonType)), action $($task.Actions[0].Execute) $($task.Actions[0].Arguments)" }
+		$laid = Join-Path $Base 'start-test-app.ps1'
+		if (Test-Path $laid) { "renew task: its script $(if ((Get-FileHash $laid).Hash -eq (Get-FileHash $PSCommandPath).Hash) { 'is this one' } else { "differs from this one (written $((Get-Item $laid).LastWriteTime.ToString('s')))" })" }
 		$at = StartedAt
 		if ($at) { "test app: since $($at.ToString('s')), biggest WebView2 process $(BiggestMB) MB" } else { 'test app: does not run' }
+		if (Test-Path $RenewLast) { "renew task: last round: $(Get-Content $RenewLast -Raw)".Trim() }
 		if (Test-Path $RenewLog) { Get-Content $RenewLog -Tail 5 }
 		exit 0
 	}
@@ -152,9 +170,10 @@ switch ($Role) {
 	}
 	'renew' {
 		$at = StartedAt
+		$seen = "$(@(AppProcs).Count) app process(es) under $dir as $env:USERNAME"
 		# Not running is left alone: a stopped test app may be a deliberate stop.
-		if (-not $at) { 'renew: the test app does not run'; exit 0 }
-		if (((Get-Date) - $at).TotalHours -lt $RenewHours) { "renew: runs since $($at.ToString('s')), not $RenewHours h yet"; exit 0 }
+		if (-not $at) { $m = "$(Get-Date -Format s) renew: the test app does not run ($seen)"; Set-Content -Path $RenewLast -Value $m -Encoding ASCII; $m; exit 0 }
+		if (((Get-Date) - $at).TotalHours -lt $RenewHours) { $m = "$(Get-Date -Format s) renew: runs since $($at.ToString('s')), not $RenewHours h yet ($seen)"; Set-Content -Path $RenewLast -Value $m -Encoding ASCII; $m; exit 0 }
 		$line = "$(Get-Date -Format s) test app: ran since $($at.ToString('s')), biggest WebView2 process $(BiggestMB) MB - renewed"
 		StopApp
 		$r = StartApp ''

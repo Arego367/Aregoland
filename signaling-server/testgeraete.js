@@ -20,6 +20,7 @@
  *   POST /testgeraete/reihe           the device's queue from now, as it orders it (3815) — only the newest per role stays
  *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id and every role's queue, for CC
  *   GET  /admin/testgeraete/grabsteine?n=<1..200>  (dev admin token) the newest tombstones: when, why, which role's device — no ids (4848)
+ *   GET  /admin/testgeraete/widerruf?stunden=<1..168>  (dev admin token) the device revocations of the last hours: device ids, their test roles, never the signature (6176ad)
  *   GET  /testgeraete/partner         the other roles' accounts (device id) — only for a role account (3461g)
  *   GET  /testgeraete/auftrag         the caller's role's order: a scenario the tester started (3964)
  *   POST /admin/testgeraete/auftrag   {role, scenario, action: start|ende} (dev admin token) starts or ends one
@@ -855,6 +856,32 @@ export function listTombstones(db, limit = 30) {
   return list.map(([d, at, reason]) => ({ deletedAt: at ?? null, reason: reason ?? null, role: roleOfDevice.get(String(d)) ?? null }));
 }
 
+/**
+ * 6176ad: the device revocations filed on dev in the last `hours` (default 24,
+ * at most 168), for CC (`cc-action dev-widerruf`). 10.12 the freund test app
+ * locked itself on „Dieses Gerät wurde entfernt" and nothing without root could
+ * say which device of its account had filed the flag. Device ids and the test
+ * role of each, if any; never the signature, nothing of a person. Read only.
+ */
+export function listRevocations(db, hours = 24, nowMs = Date.now()) {
+  const h = Math.min(Math.max(Number.isFinite(hours) ? Math.floor(hours) : 24, 1), 168);
+  const since = new Date(nowMs - h * 3_600_000).toISOString();
+  const roleOfDevice = new Map(rows(db, `SELECT device_id, role FROM testgeraete_rollen`).map(([d, r]) => [String(d), String(r)]));
+  let list = [];
+  try {
+    list = rows(db, `SELECT target_device_id, issuer_device_id, action, issued_at, created_at FROM device_revocation WHERE created_at >= ? ORDER BY created_at DESC`, [since]);
+  } catch { return []; }
+  return list.map(([target, issuer, action, issuedAt, createdAt]) => ({
+    createdAt: createdAt ?? null,
+    issuedAt: issuedAt ?? null,
+    action: action ?? null,
+    target: String(target),
+    targetRole: roleOfDevice.get(String(target)) ?? null,
+    issuer: String(issuer),
+    issuerRole: roleOfDevice.get(String(issuer)) ?? null,
+  }));
+}
+
 /** The routes; `handle` answers true when the request was one of them. */
 export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alIdOf, checkAdminAuth, sweepDeps, takeRateSlot, now = Date.now }) {
   const perRole = new Map();
@@ -1028,6 +1055,13 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (!auth.ok) { reply(res, auth.status, { error: auth.error }); return true; }
         const n = Number(new URL(req.url, 'http://x').searchParams.get('n') ?? 30);
         reply(res, 200, { tombstones: listTombstones(db, n) });
+        return true;
+      }
+      if (path === '/admin/testgeraete/widerruf' && req.method === 'GET') {
+        const auth = checkAdminAuth(req);
+        if (!auth.ok) { reply(res, auth.status, { error: auth.error }); return true; }
+        const hours = Number(new URL(req.url, 'http://x').searchParams.get('stunden') ?? 24);
+        reply(res, 200, { revocations: listRevocations(db, hours, now()) });
         return true;
       }
       if (path === '/admin/testgeraete/ergebnisse' && req.method === 'GET') {
