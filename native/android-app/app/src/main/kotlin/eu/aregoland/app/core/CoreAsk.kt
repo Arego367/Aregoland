@@ -16,6 +16,7 @@ const val CARD_ACCOUNT: UByte = 2u
 const val CARD_DASHBOARD: UByte = 3u
 const val CARD_PEOPLE: UByte = 4u
 const val CARD_HOUSE: UByte = 6u
+const val CARD_CLOUD: UByte = 10u
 const val CARD_CIRCLE: UByte = 11u
 
 /** One question, its JSON answer read. */

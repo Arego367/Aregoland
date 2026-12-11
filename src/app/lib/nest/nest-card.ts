@@ -35,9 +35,8 @@
  */
 
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
-import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { signWithAccountKey, getAccountPublicKeyJwk } from "@/app/lib/account-key";
-import { CoreCard, queryCard, queryCardOr, whenCards } from "@/app/lib/core/app-core";
+import { actCard, CoreCard, queryCard, queryCardOr, whenCards } from "@/app/lib/core/app-core";
 import { logDiag } from "@/app/lib/diagnostics";
 
 // 4459g: the card's rules are card 10's part `nestCard` (cards module); this
@@ -100,24 +99,6 @@ export function nestLineSignedData(nestId: string, key: string, at: string): str
   return ask<string>("lineSigned", { nestId: String(nestId), key: String(key), at: String(at) });
 }
 
-function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-async function verifyWith(jwk: JsonWebKey, sigB64: string, data: string): Promise<boolean> {
-  try {
-    const key = await crypto.subtle.importKey(
-      "jwk", { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"],
-    );
-    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(sigB64), new TextEncoder().encode(data));
-  } catch {
-    return false;
-  }
-}
-
 function readAll(): Record<string, ContactNest> {
   try {
     const raw = JSON.parse(readLocal(CONTACT_NESTS_KEY) ?? "{}");
@@ -138,25 +119,12 @@ export async function absorbContactNestCard(
   accountKeyJwk: JsonWebKey | null | undefined,
 ): Promise<boolean> {
   await whenCards();
-  const formText = ask<string | null>("cardForm", { contact: contactDeviceId ?? "", key: !!accountKeyJwk, card: jt(card) });
-  if (formText === null || !accountKeyJwk) return false;
-  const form = JSON.parse(formText) as { gone: boolean; nestId: string; x: string; y: string; signed: string; sig: string; line: { key: string; at: string; sig: string; signed: string } | null };
-  if (!(await verifyWith(accountKeyJwk, form.sig, form.signed))) return false;
-  if (!form.gone) {
-    let derived = "";
-    try { derived = await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: form.x, y: form.y }); } catch { derived = ""; }
-    if (!sameDeviceId(derived, form.nestId)) return false;
-  }
-  // The line part counts only when its signature holds for this Nest.
-  const line = form.line && (await verifyWith(accountKeyJwk, form.line.sig, form.line.signed)) ? { key: form.line.key, at: form.line.at } : null;
-  const all = readAll();
-  const plan = ask<string | false>("absorbPlan", { had: jt(all[contactDeviceId]), form: formText, line: jt(line) });
-  if (plan === false) return false;
-  const next = (JSON.parse(plan) as { next: ContactNest | null }).next;
-  if (next === null) delete all[contactDeviceId];
-  else all[contactDeviceId] = next;
-  writeLocal(CONTACT_NESTS_KEY, JSON.stringify(all));
-  return true;
+  // 6147de: the form, both signatures, the Nest id's self-certification, the
+  // plan and the write run whole in the core (card 10 `nestCard` `absorb`),
+  // so the native app takes a card by the same rule.
+  return actCard<boolean>(CoreCard.Cloud, {
+    nestCard: { op: "absorb", contact: contactDeviceId ?? "", card: jt(card), key: accountKeyJwk ? JSON.stringify(accountKeyJwk) : undefined },
+  });
 }
 
 /** The Nest of the contact known under this device id — or null. */

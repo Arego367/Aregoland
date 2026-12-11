@@ -3,6 +3,7 @@ package eu.aregoland.app.live
 import android.util.Log
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.CARD_CLOUD
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
@@ -94,7 +95,9 @@ class LineRoster(private val core: AppCore) {
                 return false.also { log(room, "guardian roster without a valid chain: dropped (834o)") }
             }
             val withProfiles = trust(JSONObject().put("q", "profiles").put("msg", wire).put("trusted", true)) == true
-            log(room, "guardian roster: device names for my devices and the Nest card wait for their parts (941, 6147l)")
+            log(room, "guardian roster: device names for my devices wait for their part (941)")
+            // 4220az: the chain bound the account key to the guardian — it may name the Nest.
+            takeNest(room, peer, msg)
             return save(peer, msg, withProfiles).also { forgetOutdatedNames(peer, msg, withProfiles) }
         }
         learnKey(peer, msg)
@@ -103,7 +106,20 @@ class LineRoster(private val core: AppCore) {
         val key = msg.opt("accountKeyJwk") as? JSONObject
         val keyTrusted = t.optBoolean("accountKeyTrusted") && key != null && pinned(peer, key, msg.opt("accountKeyLineage"))
         val withProfiles = isMyChild(peer) && trust(JSONObject().put("q", "profiles").put("msg", wire).put("trusted", keyTrusted)) == true
+        // 4220az: a Nest card counts only under the account key pinned to this contact.
+        if (keyTrusted) takeNest(room, peer, msg)
         return save(peer, msg, withProfiles).also { forgetOutdatedNames(peer, msg, withProfiles) }
+    }
+
+    /** `absorbContactNestCard` (6147de): the core checks the card under the sent account key and keeps it. */
+    private fun takeNest(room: String, peer: String, msg: JSONObject) {
+        val nest = msg.opt("nest")?.orNull() ?: return
+        val key = msg.opt("accountKeyJwk")?.orNull()
+        val changed = runCatching {
+            parse(core.act(CARD_CLOUD, JSONObject().put("nestCard", JSONObject().put("op", "absorb").put("contact", peer)
+                .put("card", if (nest is String) JSONObject.quote(nest) else nest.toString()).put("key", key?.toString() ?: "null")).toString())) == true
+        }.getOrElse { log(room, "Nest card not taken: ${it.message}"); false }
+        if (changed) log(room, "contact Nest card kept (6147de)")
     }
 
     /** `learnAccountKeyFromRoster` (TOFU): only while no key is bound to the contact. */

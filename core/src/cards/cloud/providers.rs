@@ -270,6 +270,12 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
             let removed = s.prune(&folder, &keep)?;
             json!({ "removed": removed, "events": s.events })
         }
+        ("nestCard", "absorb") => {
+            let contact = m.string("contact").map_err(bad)?;
+            let card = opt_jv(&mut m, "card")?;
+            let key = opt_jv(&mut m, "key")?;
+            json!(super::nest_card::absorb(cx, &contact, card.as_ref(), key.as_ref()))
+        }
         ("access", "set") => {
             let stored = access::set(cx, &m.string("value").map_err(bad)?);
             json!({ "stored": stored, "events": if stored { vec![access::CHANGED] } else { vec![] } })

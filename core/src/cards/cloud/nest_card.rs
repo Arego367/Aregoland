@@ -435,3 +435,59 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
         other => return Err(bad(format!("cloud nestCard: unknown question `{other}`"))),
     })
 }
+
+// ── absorbing a contact's card (6147de) ─────────────────────────────────────
+
+/// `verifyWith(jwk, sig, data)`: ECDSA P-256 / SHA-256 over the text, the
+/// signature raw `r‖s` in base64, the key from the JWK's point alone.
+fn verify_with(jwk: &Jv, sig: &Jv, data: &Jv) -> bool {
+    let (Some(x), Some(y)) = (str_of(jwk.get("x")), str_of(jwk.get("y"))) else { return false };
+    let (Some(sig), Some(data)) = (str_of(Some(sig)), str_of(Some(data))) else { return false };
+    let Ok(key) = crate::crypto::P256Public::from_jwk(&lossy(x), &lossy(y)) else { return false };
+    crate::js::atob(&lossy(sig)).is_some_and(|raw| key.verify(lossy(data).as_bytes(), &raw))
+}
+
+/// TS `absorbContactNestCard(contact, card, accountKeyJwk)` whole (6147de):
+/// the card's form, its signature and the Nest id's self-certification, the
+/// line part only when its own signature holds, then the plan written into
+/// `aregoland_contact_nests`. `true` when the stored state changed.
+pub(super) fn absorb(cx: &crate::viewmodel::Context, contact: &str, card: Option<&Jv>, key: Option<&Jv>) -> bool {
+    let key = key.filter(|k| k.truthy());
+    let Some(form) = card_form(contact, key.is_some(), card) else { return false };
+    let Some(key) = key else { return false };
+    if !verify_with(key, form.get("sig").unwrap_or(&Jv::Null), form.get("signed").unwrap_or(&Jv::Null)) {
+        return false;
+    }
+    if !matches!(form.get("gone"), Some(Jv::Bool(true))) {
+        let derived = match (str_of(form.get("x")), str_of(form.get("y"))) {
+            (Some(x), Some(y)) => crate::crypto::P256Public::from_jwk(&lossy(x), &lossy(y)).map(|k| crate::formats::account::device_id(&k)).unwrap_or_default(),
+            _ => String::new(),
+        };
+        let nest = str_of(form.get("nestId")).map(lossy).unwrap_or_default();
+        if !same_device(Some(&derived), Some(&nest)) {
+            return false;
+        }
+    }
+    let line = form.get("line").filter(|l| l.is_obj()).and_then(|l| {
+        verify_with(key, l.get("sig").unwrap_or(&Jv::Null), l.get("signed").unwrap_or(&Jv::Null)).then(|| {
+            let mut o = Jv::obj();
+            o.set("key", l.get("key").cloned().unwrap_or(Jv::Null));
+            o.set("at", l.get("at").cloned().unwrap_or(Jv::Null));
+            Jv::Obj(o)
+        })
+    });
+    let raw = cx.store.get(&crate::doors::keys::AREGOLAND_CONTACT_NESTS).ok().flatten().and_then(|b| String::from_utf8(b).ok());
+    let mut all = match raw.as_deref().and_then(Jv::parse) {
+        Some(Jv::Obj(o)) => o,
+        _ => Jv::obj(),
+    };
+    let Some(next) = absorb_plan(all.get(contact), &form, line.as_ref()) else { return false };
+    match next {
+        None => {
+            all.remove(contact);
+        }
+        Some(n) => all.set(contact, n),
+    }
+    let _ = cx.store.put(&crate::doors::keys::AREGOLAND_CONTACT_NESTS, Jv::Obj(all).text().as_bytes());
+    true
+}
