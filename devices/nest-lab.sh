@@ -43,6 +43,9 @@
 #       of the last `third code` (/run/aregoland-nest3-pair.log).
 #   kz-device nest start <folder> nest-lab versions
 #       which daemon each unit runs, and the laid ones.
+#   kz-device nest start <folder> nest-lab mail-log <unit> [lines]
+#       read only (5975cm): the unit's journal lines about mail and its line
+#       (why a nest_mail frame got no answer), and its last 15 lines.
 #   kz-device nest start <folder> nest-lab turn [port …]
 #       card 10 P241's VM lines, read only (5357m): `systemctl is-active
 #       aregoland-nest-turn`, the UDP and TCP listeners on 3478, 5349 and every
@@ -280,5 +283,17 @@ turn)
 	echo "— journal aregoland-nest, last [nest-relay] lines:"
 	$S journalctl -u aregoland-nest -n 400 --no-pager 2>/dev/null | grep -F '[nest-relay]' | tail -n 10 || echo "  (none)"
 	;;
-*) echo "nest-lab: lay <name> <commit|main> | keep-installed <name> | use <unit> <name|installed> | third install [name] [live|dev]|code|wait|code-a|remove | evidence <unit> [word …] | pairing-log <unit> [word …] | versions | turn [port …]"; exit 2 ;;
+mail-log)
+	# 5975cm: read only — what the Nest said about mail on its line (the
+	# „[nest-mail] verworfen: …"/„Postfach voll" lines and the line's own),
+	# e.g. `mail-log aregoland-nest3 120`.
+	unit=${2:-}; n=${3:-80}
+	[[ "$unit" =~ ^aregoland-nest[23]?$ ]] || { echo "nest-lab mail-log: unit aregoland-nest|aregoland-nest2|aregoland-nest3"; exit 2; }
+	[[ "$n" =~ ^[0-9]{1,4}$ ]] || { echo "nest-lab mail-log: lines are a number"; exit 2; }
+	echo "$unit ($($S systemctl is-active "$unit" 2>/dev/null || true)) — last $n lines with nest-mail / nest-line / mail:"
+	$S journalctl -u "$unit" -n 5000 --no-pager -o short-iso 2>/dev/null | grep -iE 'nest-mail|nest-line|mail|inbox|line' | tail -n "$n" || echo "  (none)"
+	echo "— last 15 journal lines of $unit:"
+	$S journalctl -u "$unit" -n 15 --no-pager -o short-iso 2>/dev/null || true
+	;;
+*) echo "nest-lab: lay <name> <commit|main> | keep-installed <name> | use <unit> <name|installed> | third install [name] [live|dev]|code|wait|code-a|remove | evidence <unit> [word …] | pairing-log <unit> [word …] | versions | turn [port …] | mail-log <unit> [lines]"; exit 2 ;;
 esac
