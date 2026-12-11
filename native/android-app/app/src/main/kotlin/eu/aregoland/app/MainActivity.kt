@@ -41,6 +41,7 @@ import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.LineInbox
 import eu.aregoland.app.live.LineOutbox
 import eu.aregoland.app.live.LineWake
+import eu.aregoland.app.live.NestLine
 import eu.aregoland.app.live.NestMailRoute
 import eu.aregoland.app.live.LineSelf
 import eu.aregoland.app.live.PairLineHost
@@ -142,7 +143,10 @@ class MainActivity : ComponentActivity() {
             // The peer links (6147g): one WebRTC data channel per pair room, built while the rooms stand;
             // 6147h/6147az: with the introduction and the profile's Olm sessions.
             val lineSelf = remember(core) { LineSelf(core, keys, runCatching { PeerOlm(core) }.getOrNull()) }
-            val peerLinks = remember(core) { PeerLinks(context, core, pairLine, pairRooms, IceServers(session), lineSelf) }
+            val iceServers = remember(core) { IceServers(session) }
+            val peerLinks = remember(core) { PeerLinks(context, core, pairLine, pairRooms, iceServers, lineSelf) }
+            // 6147dz: the line to a contact's Nest (its knocks answered while the app is in front).
+            val nestLine = remember(core) { NestLine(context, core, pairLine, iceServers, lineSelf) }
             // 6147bg: the 1:1 text through the core's delivery door and queue.
             // 6147df: without a ready line a text goes to the recipient's Nest as well.
             val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, LineWake(line, keys), NestMailRoute(core, pairLine, lineSelf)) }
@@ -155,12 +159,14 @@ class MainActivity : ComponentActivity() {
                         Lifecycle.Event.ON_START -> {
                             lineInbox.start()
                             lineOutbox.start()
+                            nestLine.start()
                             peerLinks.start()
                             pairRooms.start()
                         }
                         Lifecycle.Event.ON_STOP -> {
                             lineInbox.stop()
                             lineOutbox.stop()
+                            nestLine.stop()
                             peerLinks.stop()
                             pairRooms.stop()
                         }
