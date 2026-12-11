@@ -26183,6 +26183,12 @@
             "t": 900
           },
           {
+            "id": "house.delete-stages",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.audio-route",
             "s": "4.*",
             "st": "vorn",
@@ -26906,10 +26912,6 @@
           },
           {
             "id": "house.member-remove-label",
-            "st": "reihe"
-          },
-          {
-            "id": "house.delete-stages",
             "st": "reihe"
           },
           {
@@ -27409,6 +27411,12 @@
             "t": 900
           },
           {
+            "id": "house.delete-stages",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.audio-route",
             "s": "4.*",
             "st": "vorn",
@@ -28132,10 +28140,6 @@
           },
           {
             "id": "house.member-remove-label",
-            "st": "reihe"
-          },
-          {
-            "id": "house.delete-stages",
             "st": "reihe"
           },
           {
@@ -28666,6 +28670,12 @@
             "t": 900
           },
           {
+            "id": "house.delete-stages",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.audio-route",
             "s": "4.*",
             "st": "vorn",
@@ -29415,10 +29425,6 @@
           },
           {
             "id": "house.member-remove-label",
-            "st": "reihe"
-          },
-          {
-            "id": "house.delete-stages",
             "st": "reihe"
           },
           {
@@ -29867,6 +29873,12 @@
             "t": 900
           },
           {
+            "id": "house.delete-stages",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.audio-route",
             "s": "4.*",
             "st": "vorn",
@@ -30644,10 +30656,6 @@
           },
           {
             "id": "house.member-remove-label",
-            "st": "reihe"
-          },
-          {
-            "id": "house.delete-stages",
             "st": "reihe"
           },
           {
@@ -31078,6 +31086,12 @@
             "t": 900
           },
           {
+            "id": "house.delete-stages",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.audio-route",
             "s": "4.*",
             "st": "vorn",
@@ -31859,10 +31873,6 @@
           },
           {
             "id": "house.member-remove-label",
-            "st": "reihe"
-          },
-          {
-            "id": "house.delete-stages",
             "st": "reihe"
           },
           {
@@ -36950,12 +36960,14 @@
       "needs": [],
       "sections": [
         "0.1.8",
-        "6.2"
+        "6.2",
+        "4.23"
       ],
       "steps": [
         "emoji",
         "template",
-        "house"
+        "house",
+        "contact"
       ]
     },
     {
