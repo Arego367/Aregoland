@@ -1737,13 +1737,30 @@ const nestAddress = scenarioOf({
       if (list[1].netUrl !== undefined) throw new Error('ein Gast-Platz behielt eine Adresse im Internet');
       if (list[2].netUrl !== undefined) throw new Error('eine Adresse ohne http(s) blieb stehen');
     });
-    const own = getNestByteTransport().getEndpoints().filter((e) => !e.guest);
+    const transport = getNestByteTransport();
+    const own = transport.getEndpoints().filter((e) => !e.guest);
     if (!own.length) {
       ctx.skip('own', 'no own Nest entered on this device');
       return;
     }
+    // 6264x: an own entry stays without its Nest id until that Nest answers its
+    // settings (bindUnboundEndpoints binds it then) — an entry whose Nest does
+    // not answer or does not let this device in is unbound by right. So ask
+    // each unbound one first: red only when it answers and still stays unbound.
+    const unbound = own.filter((e) => !e.deviceId);
+    const states: string[] = [];
+    for (const e of unbound) {
+      const r = await transport.fetchNestSettingsState(e.url, { force: true });
+      states.push(r.kind);
+    }
+    const stillUnbound = () => transport.getEndpoints().filter((e) => !e.guest && !e.deviceId && unbound.some((u) => u.url === e.url));
+    if (unbound.length && states.every((k) => k !== 'ok')) {
+      ctx.skip('own', `own Nest entry without id whose Nest does not answer here (${states.join(', ')})`);
+      return;
+    }
     await ctx.step('own', async () => {
-      if (!own.every((e) => typeof e.deviceId === 'string' && e.deviceId.length > 0)) throw new Error('ein eigenes Nest steht ohne seine Kennung in der Liste');
+      const left = stillUnbound().filter((e) => states[unbound.findIndex((u) => u.url === e.url)] === 'ok');
+      if (left.length) throw new Error('ein eigenes Nest antwortet, bleibt aber ohne seine Kennung in der Liste');
     });
   },
 });
