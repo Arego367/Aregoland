@@ -314,6 +314,24 @@ class AregolandFcmService : FirebaseMessagingService() {
         val mutedOnly = (kind == "message" || kind == "file")
             && MutedWakeLogic.onlyMuted(data["cn"], data["ct"], MutedChatsStore.keys(applicationContext))
         if (mutedOnly) Log.i(TAG, "muted kind=$kind: no notice pkg=$packageName")
+        // 6259: the wake trail said only „type=wakeup" — which kind came and
+        // whether a notice was posted (and if not, which switch held it) could
+        // not be read afterwards when a person missed a message. One line per
+        // wake-up, closed words only (kind is content-free, nothing else).
+        if (data["_t"] == "wakeup") {
+            val notice = when {
+                kind == null -> "ohne-art"
+                kind == "sync" || kind == "deliver" || kind == "seen" -> "still-art"
+                mutedOnly -> "stummer-chat"
+                AppVisibility.visible.get() -> "app-vorn"
+                !NotifPrefsStore.pushEnabled(applicationContext) -> "aus-gesamt"
+                QuietHoursStore.isQuietNow(applicationContext) -> "ruhezeit"
+                !NotifPrefsStore.typeEnabled(applicationContext, kind) -> "aus-art"
+                !NotificationManagerCompat.from(applicationContext).areNotificationsEnabled() -> "android-aus"
+                else -> "gezeigt"
+            }
+            CallDiagStore.log(applicationContext, "wake:notice", "kind=${kind ?: "-"} meldung=$notice leise=${data["quiet"] == "1"}")
+        }
         if (kind != null && kind != "sync" && kind != "deliver" && kind != "seen"
             && !mutedOnly
             && !AppVisibility.visible.get()
@@ -356,6 +374,8 @@ class AregolandFcmService : FirebaseMessagingService() {
         // holds the process out of the freezer for the thaw window. Only with a
         // living WebView (the broadcast found the plugin) and an app not in front;
         // a high-priority push is the moment Android allows the start.
+        // 6259: a wake-up the living page took keeps only the short replay window.
+        if (pageAlive && !rn.isNullOrEmpty()) PendingWakeStore.markReached(applicationContext, rn)
         val visible = AppVisibility.visible.get()
         Log.i(TAG, "wake to page kind=${kind ?: "?"} pageAlive=$pageAlive visible=$visible")
         // 6145: only a wake that brings something to fetch or send gets the window
@@ -370,7 +390,8 @@ class AregolandFcmService : FirebaseMessagingService() {
         // this process has no page at all: Android ended the app and FCM started a
         // bare process for this push. No activity may be started from the
         // background, so nothing fetches now — the notice stands, the wake waits
-        // in PendingWakeStore (15 min, 8 at most) until the person opens the app.
+        // in PendingWakeStore (6259: 7 days, 24 at most, silent kinds not kept) until
+        // the person opens the app, which then wakes the sender back.
         if (data["_t"] == "wakeup" && !pageAlive && !visible) {
             CallDiagStore.log(applicationContext, "push:no-thaw", "grund=keine-seite ${processState()}")
         }

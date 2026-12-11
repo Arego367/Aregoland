@@ -6028,11 +6028,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         void handleWakeupRouting({
           kind: typeof data.kind === 'string' ? data.kind : undefined,
           room: typeof data.room === 'string' ? data.room : undefined,
+          // 6259: kept by the worker while no window was open (TAKE_PENDING_WAKES below).
+          replayed: data.replayed === true,
         });
       }
     };
     const swContainer = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
     listenEarly(swContainer, 'message', onSwMessage, 'use-p2p-handlers');
+    // 6259 (Regel 146): the wake-ups that came while no window was open — the
+    // worker kept them, this page wakes their senders back (as the Android
+    // shell's PendingWakeStore replay does).
+    try {
+      void swContainer?.ready.then((reg) => reg.active?.postMessage({ type: 'TAKE_PENDING_WAKES' })).catch(() => { /* no worker */ });
+    } catch { /* no worker */ }
 
     // ── Anruf-Wakeup aus der nativen Android-Hülle (440d) ─────────────────────
     // Auf dem nativen Gerät läuft der Anruf-Push NICHT über den Service Worker,

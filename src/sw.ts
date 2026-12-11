@@ -521,6 +521,64 @@ async function wakeIsMutedOnly(nonce: unknown, tags: unknown): Promise<boolean> 
   }
 }
 
+// 6259 (Regel 146): a content wake-up that found no window at all is kept, so
+// the page that opens later — also without a tap on the notice — wakes the
+// sender back (`delivery-wake.ts`), as the Android shell's PendingWakeStore
+// does. Before, nothing was kept: the message came only when the sender opened
+// their app. Content-free: kind, the pair room (already in the push), the time.
+// Seven days (the sender's trying and the Nest's hold), at most 24; the silent
+// kinds wake nobody back and are not kept.
+const PENDING_WAKES_STORE_KEY = "pendingWakes";
+const PENDING_WAKE_TTL_MS = 7 * 24 * 60 * 60_000;
+const PENDING_WAKE_MAX = 24;
+const PENDING_WAKE_SILENT = new Set(["deliver", "revoke", "sync", "seen"]);
+interface PendingWake { kind: string; room: string; at: number }
+
+async function readPendingWakes(db: IDBDatabase): Promise<PendingWake[]> {
+  const tx = db.transaction(NP_STORE, "readonly");
+  const raw: unknown = await new Promise((resolve, reject) => {
+    const req = tx.objectStore(NP_STORE).get(PENDING_WAKES_STORE_KEY);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const now = Date.now();
+  return (Array.isArray(raw) ? raw : []).filter((e): e is PendingWake =>
+    !!e && typeof e.kind === "string" && typeof e.room === "string" && typeof e.at === "number" && now - e.at <= PENDING_WAKE_TTL_MS);
+}
+
+async function writePendingWakes(db: IDBDatabase, list: PendingWake[]): Promise<void> {
+  const tx = db.transaction(NP_STORE, "readwrite");
+  tx.objectStore(NP_STORE).put(list, PENDING_WAKES_STORE_KEY);
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function keepPendingWake(kind: unknown, room: unknown): Promise<void> {
+  if (typeof kind !== "string" || PENDING_WAKE_SILENT.has(kind) || typeof room !== "string" || !room) return;
+  try {
+    const db = await openNpDB();
+    const list = await readPendingWakes(db);
+    list.push({ kind, room, at: Date.now() });
+    await writePendingWakes(db, list.slice(-PENDING_WAKE_MAX));
+  } catch {
+    /* keeping is extra — never fail the wake-up on it */
+  }
+}
+
+/** Hands the kept wake-ups to the page that asks and forgets them. */
+async function takePendingWakes(): Promise<PendingWake[]> {
+  try {
+    const db = await openNpDB();
+    const list = await readPendingWakes(db);
+    await writePendingWakes(db, []);
+    return list;
+  } catch {
+    return [];
+  }
+}
+
 async function saveCallContacts(contacts: CallContactsLite): Promise<void> {
   const db = await openNpDB();
   const tx = db.transaction(NP_STORE, "readwrite");
@@ -785,6 +843,14 @@ self.addEventListener("message", (event) => {
     event.waitUntil(
       deleteRemindersByPrefix(data.prefix).then(() => scheduleNextCheck())
     );
+  }
+
+  // 6259: the starting page takes the wake-ups no window received.
+  if (data.type === "TAKE_PENDING_WAKES") {
+    const source = event.source as Client | null;
+    event.waitUntil(takePendingWakes().then((list) => {
+      for (const w of list) source?.postMessage({ type: "push-wakeup", kind: w.kind, room: w.room, replayed: true });
+    }));
   }
 
   if (data.type === "CHECK_REMINDERS") {
@@ -1249,6 +1315,10 @@ self.addEventListener("push", (event) => {
     // zurück. Der Raum steht hier im Klartext, weil die Web-Push-Nutzlast nach
     // RFC 8291 für den Vermittler unlesbar verschlüsselt ist.
     const visible = await notifyOpenClients({ type: "push-wakeup", kind: data.kind, room: data.room });
+    // 6259: no window at all took it — keep it for the next opening.
+    if (!visible && !(await self.clients.matchAll({ type: "window", includeUncontrolled: true })).length) {
+      await keepPendingWake(data.kind, data.room);
+    }
     // App offen → sie baut die inhaltsreiche Meldung selbst (kein Doppel).
     if (!visible) {
       // 746 (B4): Ein TYP-markiertes Wecksignal (kind: message/file/contact/

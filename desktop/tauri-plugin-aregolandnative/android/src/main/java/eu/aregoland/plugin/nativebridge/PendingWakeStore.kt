@@ -34,13 +34,23 @@ object PendingWakeStore {
     private const val KEY = "entries"
 
     /**
-     * Höchstens so viele aufheben. Bewusst knapp: Jeder aufgehobene Ruf kann beim
-     * Nachholen einen Rück-Weckruf auslösen, und 20 davon auf einen Schlag wären
-     * ein Weck-Schwall (der Vermittler lässt ohnehin nur 5 je Minute durch). So
-     * viele verschiedene Gegenüber, die einen binnen einer Viertelstunde bei
-     * beendeter App erreichen wollen, gibt es real nicht.
+     * Höchstens so viele aufheben. Ein Weck-Schwall beim Nachholen droht nicht
+     * mehr: Der Rück-Weckruf geht je Gegenüber einmal, mit Sperrzeit (Kern,
+     * `transport::delivery::wake_back`) — viele Einträge desselben Absenders
+     * wecken ihn nicht öfter. 6259: mit 8 Plätzen und den stillen Rufen darin
+     * schoben die halbstündlichen Klopfer der eigenen Geräte den einen
+     * Nachrichten-Ruf binnen Stunden hinaus; darum stille Arten gar nicht
+     * aufheben ([SILENT]) und Platz für einen Tag voller Gegenüber.
      */
-    private const val MAX = 8
+    private const val MAX = 24
+
+    /**
+     * 6259: Arten, die beim Nachholen nichts anstoßen — kein Rück-Weckruf
+     * (`deliver`, `revoke`, `sync`, `seen`; Kern `wakeRouting`), und die eigene
+     * Warteschlange leert der App-Start ohnehin (die Welle). Sie belegten nur
+     * Plätze.
+     */
+    private val SILENT = setOf("deliver", "revoke", "sync", "seen")
 
     /**
      * Wie oft ein Ruf herausgegeben wird, bevor er verfällt.
@@ -59,12 +69,40 @@ object PendingWakeStore {
     private const val MAX_READS = 4
 
     /**
-     * Wie lange ein aufgehobener Weckruf gilt. Er stößt eine Zustellung an, die
-     * ohnehin nur läuft, solange beide Seiten wach sind; ein Stunden alter Ruf
-     * würde nur unnötig ein fremdes Gerät wecken. 15 Minuten decken „Meldung
-     * gesehen, später angetippt" bequem ab.
+     * Wie lange ein aufgehobener Weckruf gilt. 6259 (Regel 146: Inhalt wartet
+     * auf den Empfänger und kommt, sobald er sich von selbst meldet): Mit 15
+     * Minuten fand das Öffnen der App am nächsten Tag nichts mehr vor, weckte
+     * den Absender nicht zurück, und die Nachricht kam erst, als der Absender
+     * selbst seine App öffnete (Aras, 10.12.2026). Sieben Tage = so lange, wie
+     * der Absender eine Sendung versucht und das Nest sie hält (0.80, 10.62).
      */
-    private const val TTL_MS = 15 * 60_000L
+    private const val TTL_MS = 7 * 24 * 60 * 60_000L
+
+    /**
+     * 6259: a wake-up the living page took ([markReached]) keeps the old
+     * quarter hour — only the window „activity visible, WebView still booting"
+     * needs it. Seven days for it would wake the sender back on every later
+     * opening although the message came long ago (Regel 140).
+     */
+    private const val REACHED_TTL_MS = 15 * 60_000L
+
+    /** 6259: the page's receiver took the wake-up with this `rn` — shorten its life. */
+    @Synchronized
+    fun markReached(ctx: Context, rn: String) {
+        if (rn.isEmpty()) return
+        try {
+            val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val arr = JSONArray(prefs.getString(KEY, "[]") ?: "[]")
+            var hit = false
+            for (i in 0 until arr.length()) {
+                val e = arr.optJSONObject(i) ?: continue
+                if (e.optString("rn") == rn) { e.put("reached", true); hit = true }
+            }
+            if (hit) prefs.edit().putString(KEY, arr.toString()).commit()
+        } catch (_: Throwable) {
+            // Beiwerk — nie den Weck-Pfad daran scheitern lassen.
+        }
+    }
 
     /**
      * Einen Weckruf aufheben. Nur sinnvoll mit Kennung — ohne sie ließe sich beim
@@ -74,6 +112,7 @@ object PendingWakeStore {
     @Synchronized
     fun add(ctx: Context, rn: String, rt: String, kind: String?) {
         if (rn.isEmpty() || rt.isEmpty()) return
+        if (kind != null && kind in SILENT) return
         try {
             val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()
@@ -143,7 +182,8 @@ object PendingWakeStore {
         val out = JSONArray()
         for (i in 0 until arr.length()) {
             val entry = arr.optJSONObject(i) ?: continue
-            if (now - entry.optLong("at", 0L) > TTL_MS) continue
+            val ttl = if (entry.optBoolean("reached", false)) REACHED_TTL_MS else TTL_MS
+            if (now - entry.optLong("at", 0L) > ttl) continue
             out.put(entry)
         }
         return out
