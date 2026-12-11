@@ -69,6 +69,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "streamRules" => "streamRules",
         "nestCarry" => "nestCarry",
         "nestMail" => "nestMail",
+        "nestLine" => "nestLine",
         "nestMailTake" => "nestMailTake",
         "nestCard" => "nestCard",
         "nestSeal" => "nestSeal",
@@ -214,6 +215,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("streamRules", q) => super::stream::query(q, &mut m)?,
         ("nestCarry", q) => super::nest_carry::query(q, &mut m)?,
         ("nestMail", q) => super::nest_mail::query(q, &mut m)?,
+        ("nestLine", q) => super::nest_line::query(cx, q, &mut m)?,
         ("nestMailTake", q) => super::nest_mail_take::query(q, &mut m)?,
         ("nestCard", q) => super::nest_card::query(q, &mut m)?,
         ("nestSeal", q) => super::nest_seal::query(q, &mut m)?,
@@ -270,6 +272,7 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
             let removed = s.prune(&folder, &keep)?;
             json!({ "removed": removed, "events": s.events })
         }
+        ("nestLine", "sealFrame") => super::nest_line::seal_frame(&mut m)?,
         ("nestMail", "inboxFrame") => super::nest_mail::inbox_frame(&mut m)?,
         ("nestMail", "heldSave") => {
             // 6147df: the native route's held mails (the web writes its own `aregoland_nest_mail_held`).
