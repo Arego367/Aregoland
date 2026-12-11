@@ -42,6 +42,7 @@ import eu.aregoland.app.live.LineInbox
 import eu.aregoland.app.live.LineOutbox
 import eu.aregoland.app.live.LineWake
 import eu.aregoland.app.live.NestLine
+import eu.aregoland.app.live.LineTransfers
 import eu.aregoland.app.live.NestMailRoute
 import eu.aregoland.app.live.LineSelf
 import eu.aregoland.app.live.PairLineHost
@@ -147,6 +148,7 @@ class MainActivity : ComponentActivity() {
             val peerLinks = remember(core) { PeerLinks(context, core, pairLine, pairRooms, iceServers, lineSelf) }
             // 6147dz: the line to a contact's Nest (its knocks answered while the app is in front).
             val nestLine = remember(core) { NestLine(context, core, pairLine, iceServers, lineSelf) }
+            val lineTransfers = remember(core) { LineTransfers(core, nestLine, lineSelf) }
             // 6147bg: the 1:1 text through the core's delivery door and queue.
             // 6147df: without a ready line a text goes to the recipient's Nest as well.
             val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, LineWake(line, keys), NestMailRoute(core, pairLine, lineSelf)) }
@@ -160,12 +162,14 @@ class MainActivity : ComponentActivity() {
                             lineInbox.start()
                             lineOutbox.start()
                             nestLine.start()
+                            lineTransfers.start()
                             peerLinks.start()
                             pairRooms.start()
                         }
                         Lifecycle.Event.ON_STOP -> {
                             lineInbox.stop()
                             lineOutbox.stop()
+                            lineTransfers.stop()
                             nestLine.stop()
                             peerLinks.stop()
                             pairRooms.stop()
