@@ -30,6 +30,13 @@ export const RECONNECT_BASE_MS = 5_000;
 export const RECONNECT_MAX_MS = 5 * 60_000;
 /** After a refused proof (revoked, clock wrong) the Nest does not hammer the server. */
 export const AUTH_ERROR_DELAY_MS = 15 * 60_000;
+/**
+ * 6252: a line not logged in (auth_ok) this long after `new WebSocket` is given
+ * up and a new one scheduled. Without it a line whose handshake never finished,
+ * or whose auth got no answer, stayed forever: no `close`, so no reconnect — the
+ * Nest sat offline until restarted (aregoland-nest3, 11.12. 00:56Z, 10 h).
+ */
+export const LOGIN_TIMEOUT_MS = 30_000;
 
 // 5674: cover traffic of a child's place on a guardian's Nest. Root on the
 // host sees the line's frames come and go (sizes and times, not content). The
@@ -95,7 +102,7 @@ export function nextReconnectDelay(failures, base = RECONNECT_BASE_MS, max = REC
 export function startNestLine({
   wsUrl, deviceId, identity, store = null, log = () => {}, onMessage = null, onOnline = null,
   WebSocketImpl = WebSocket, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS,
-  baseDelayMs = RECONNECT_BASE_MS, authErrorDelayMs = AUTH_ERROR_DELAY_MS,
+  baseDelayMs = RECONNECT_BASE_MS, authErrorDelayMs = AUTH_ERROR_DELAY_MS, loginTimeoutMs = LOGIN_TIMEOUT_MS,
   cover = false, coverDelay = () => randomInt(COVER_ANSWER_DELAY_MS[0], COVER_ANSWER_DELAY_MS[1]),
   onRefused = null,
 }) {
@@ -143,6 +150,35 @@ export function startNestLine({
     }
     ws = line;
     let authRefused = false;
+    let lastError = '';
+    let loginTimer = null;
+
+    // 6252: the one way a line ends. Runs at most once per line (it unhooks the
+    // line from `ws`), from its `close` or from `drop` — so a reconnect is
+    // scheduled even when a socket never fires `close` (a hanging handshake, a
+    // close handshake the dead peer never answers).
+    const lineGone = (why) => {
+      if (line !== ws) return;
+      ws = null;
+      clearTimeout(loginTimer);
+      const wasOnline = online;
+      online = false;
+      lineNonce = null;
+      stopHeartbeat();
+      if (stopped) return;
+      const delay = authRefused ? authErrorDelayMs : nextReconnectDelay(failures++, baseDelayMs);
+      if (wasOnline) log(`[nest-line] Leitung zu (${why}) — baue neu auf.`);
+      else log(`[nest-line] Keine Leitung (${why}) — neuer Versuch in ${Math.round(delay / 1000)} s.`);
+      schedule(delay);
+    };
+    const drop = (why) => {
+      if (line !== ws) return;
+      lineGone(why);
+      try { line.terminate?.(); } catch { /* gone */ }
+      try { line.close(); } catch { /* gone */ }
+    };
+    loginTimer = setTimeout(() => drop(`nicht angemeldet nach ${Math.round(loginTimeoutMs / 1000)} s`), loginTimeoutMs);
+    loginTimer.unref?.();
     line.on('open', async () => {
       try {
         const nonce = await askLineNonce(line);
@@ -156,7 +192,7 @@ export function startNestLine({
         line.send(JSON.stringify(cover ? { ...frame, cover: true } : frame));
       } catch (err) {
         log(`[nest-line] Anmeldung nicht möglich: ${err.message}`);
-        try { line.close(); } catch { /* gone */ }
+        drop('Anmeldung nicht möglich');
       }
     });
     line.on('message', (raw) => {
@@ -169,9 +205,11 @@ export function startNestLine({
           // presence and no deliveries. Treated like a refused proof.
           authRefused = true;
           log('[nest-line] Server nahm den Nachweis nicht an — neuer Versuch später.');
-          try { line.close(); } catch { /* gone */ }
+          drop('Nachweis nicht angenommen');
           return;
         }
+        if (line !== ws) return;
+        clearTimeout(loginTimer);
         online = true;
         failures = 0;
         sessionToken = typeof msg.session_token === 'string' && msg.session_token ? msg.session_token : null;
@@ -184,7 +222,7 @@ export function startNestLine({
           clearTimeout(pongTimer);
           pongTimer = setTimeout(() => {
             log('[nest-line] Keine Antwort auf das Lebenszeichen — neue Leitung.');
-            try { line.close(); } catch { /* gone */ }
+            drop('kein Lebenszeichen');
           }, pongTimeoutMs);
           pongTimer.unref?.();
         }, heartbeatMs);
@@ -219,17 +257,11 @@ export function startNestLine({
         try { onMessage?.(msg); } catch (err) { log(`[nest-line] Fehler beim Verarbeiten: ${err.message}`); }
       }
     });
-    line.on('close', () => {
-      if (line !== ws) return;
-      const wasOnline = online;
-      online = false;
-      lineNonce = null;
-      stopHeartbeat();
-      if (stopped) return;
-      if (wasOnline) log('[nest-line] Leitung zu — baue neu auf.');
-      schedule(authRefused ? authErrorDelayMs : nextReconnectDelay(failures++, baseDelayMs));
+    line.on('close', (code) => {
+      lineGone(lastError ? `${lastError}, Code ${code ?? '?'}` : `geschlossen, Code ${code ?? '?'}`);
     });
-    line.on('error', () => { /* close follows */ });
+    // The close follows; its line names the error.
+    line.on('error', (err) => { lastError = err?.message || 'Fehler'; });
   }
 
   connect();
