@@ -24,59 +24,7 @@
  * formulierte, verlöre die Messung.
  */
 
-import { verifyAccountKeyCertificate, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
-import { readLocal } from "@/app/lib/local-store";
-import { queryCard, CoreCard } from "@/app/lib/core/app-core";
-import {
-  absorbAccountKeySuccessions,
-  accountKeyFingerprint,
-  isAccountKeyContested,
-  judgeAccountKeyAgainstPin,
-  pinVerdictAccepts,
-} from "@/app/lib/account-key-lineage";
-
-/**
- * Kontakt-Store-Schlüssel (Spiegel von `CONTACTS_KEY` in `auth/contacts.ts`) —
- * direkt gelesen, aus demselben Grund wie im Personen-Index: dieses Modul soll
- * den schweren Baum von `contacts.ts` nicht mitziehen (siehe Kopf).
- */
-const CONTACTS_STORE_KEY = "aregoland_contacts";
-
-/** Der gebundene Konto-Schlüssel des Kontakts unter dieser Kennung — oder null. */
-function boundAccountKeyOf(contactDeviceId: string): JsonWebKey | null {
-  try {
-    const all = JSON.parse(readLocal(CONTACTS_STORE_KEY) ?? "[]");
-    if (!Array.isArray(all)) return null;
-    const c = all.find((x: { deviceId?: unknown }) => x?.deviceId === contactDeviceId);
-    return c?.accountKeyJwk && typeof c.accountKeyCert === "string" && c.accountKeyCert ? c.accountKeyJwk : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 1843: Darf der Konto-Schlüssel dieser Liste für diesen Kontakt stehen?
- *
- * Mit gebundenem Schlüssel: nur derselbe, sein eindeutiger Nachfolger oder —
- * solange der gebundene nicht abgelöst ist — ein anderer, nicht abgelöster
- * (`unrelated`, Bestand vor 1843). Ist der gebundene abgelöst und hat mehr als
- * ein Ende, zählt KEINER: echter Wechsel und Gegen-Wechsel des entfernten Geräts
- * sind hier nicht zu unterscheiden (Card `4 People Module.md` 4.118).
- *
- * Ohne gebundenen Schlüssel (noch nicht gebunden, Verwalter-Linie): wenigstens
- * keiner, um den gestritten wird.
- */
-async function accountKeyFitsContact(
-  contactDeviceId: string,
-  accountKeyJwk: JsonWebKey,
-  lineage: readonly unknown[] | undefined,
-): Promise<boolean> {
-  const bound = boundAccountKeyOf(contactDeviceId);
-  if (!bound) return !(await isAccountKeyContested(accountKeyJwk, lineage));
-  const pin = await accountKeyFingerprint(bound);
-  if (!pin) return false;
-  return pinVerdictAccepts(await judgeAccountKeyAgainstPin(pin, accountKeyJwk, lineage));
-}
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { type AccountDevice } from "@/app/lib/account-devices";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 
@@ -186,64 +134,22 @@ export function canonicalRosterAttestation(
   });
 }
 
+/**
+ * 1500/1606/1843: which devices of a contact's roster are PROVEN — the anchor
+ * (the channel's id) first; `[]` = a claim. 6147cq: the whole check runs in the
+ * core's account card (part `rosterTrust`, `core/src/cards/account/roster_trust.rs`):
+ * learn the carried successions, the account key must fit the contact (bound
+ * pin's verdict, or not contested), the anchor's live chain over
+ * {@link canonicalRosterAttestation} with the CHANNEL's id, then each other
+ * device's certificate on its own (1500n). The measured reasons for each step
+ * stand in the core file and above.
+ */
 export async function verifyRosterAttestation(
   contactDeviceId: string,
   msg: DeviceRosterMessage,
 ): Promise<string[]> {
   if (!msg.rosterAttestation || !msg.accountKeyJwk || !contactDeviceId) return [];
-  // 1843: erst lernen, welche Konto-Schlüssel abgelöst sind — dann prüfen.
-  // Abgelegt unter der Kanal-Kennung (1843s) — der Speicher ruft das auch beim
-  // App-Start mit dem abgelegten Beleg, dort ist `contactDeviceId` dieselbe.
-  await absorbAccountKeySuccessions(msg.accountKeyLineage, contactDeviceId);
-  if (!(await accountKeyFitsContact(contactDeviceId, msg.accountKeyJwk, msg.accountKeyLineage))) return [];
-  const attestable = attestableDevices(msg.devices);
-  // Glied 1 braucht den Eintrag des Ausliefernden. Fehlt er, ist die Liste nicht
-  // seine — dann bleibt sie eine Behauptung (und wird trotzdem gespeichert).
-  const anchor = attestable.find((d) => d.deviceId === contactDeviceId);
-  if (!anchor) return [];
-  if (!(await verifyAccountKeyChain({
-    senderDeviceId: contactDeviceId,
-    identityPublicKeyJwk: anchor.publicKeyJwk,
-    accountKeyJwk: msg.accountKeyJwk,
-    accountKeyCert: anchor.accountKeyCert,
-    payload: canonicalRosterAttestation(contactDeviceId, attestable, msg.updatedAt),
-    accountSignature: msg.rosterAttestation,
-  }))) return [];
-  // Glied 4 je Gerät. Wer durchfällt, verliert SEINEN Beweis — nicht den der
-  // anderen (1500n). Vorher stand hier ein `return []`, und damit kostete ein
-  // einziger nicht aufgehender Eintrag die ganze Liste ihren Beweis.
-  //
-  // WARUM DAS DEN ANGRIFF NICHT ÖFFNET (gemessen, nicht abgeleitet): 1414bn ist
-  // das Einkopieren eines FREMDEN Geräts. Dessen Beglaubigung läuft über ein
-  // fremdes Konto und fällt hier durch — es kommt also gar nicht erst in die
-  // Menge hinein. Der Angreifer gewinnt durch das Weiterlaufen nichts, was er
-  // vorher nicht hatte; er behält nur den Beweis für seine EIGENEN Geräte, und
-  // der war nie strittig.
-  //
-  // WARUM ES NÖTIG IST: Ein Geschwister mit einer STEHENGEBLIEBENEN
-  // Beglaubigung über einen alten Konto-Schlüssel fällt hier ebenfalls durch —
-  // und dieser Zustand entsteht im Alltag, ohne dass jemand etwas falsch macht.
-  // Laufen zwei Konto-Schlüssel zusammen (`mergeAccountKey`, ältester gewinnt),
-  // ist die Beglaubigung des unterlegenen Geräts alt-gebunden; sein neuer
-  // Eintrag geht ohne Beglaubigung hinaus, aber `mergeDevice` lässt die alte im
-  // Speicher stehen (1221k, dort mit Absicht). Ein Fingerabdruck-Konto kann ohne
-  // Nutzer-Geste nicht neu beglaubigen — und Verwalter wie Kind sind beide
-  // Fingerabdruck-Konten. Mit dem alten `return []` verlor dort das ganze Konto
-  // seinen Beweis, bis jemand einen Finger auflegt: ein abgeschnittener
-  // EHRLICHER Weg auf **R2**-Fläche (Befund des Testers, 1500n).
-  //
-  // Der ANKER bleibt die Ausnahme — fällt SEINE Beglaubigung durch, ist oben
-  // schon `return []` passiert. Wer ausliefert, muss sich ausweisen, sonst wäre
-  // der Weiterreich-Weg wieder offen.
-  const proven: string[] = [contactDeviceId];
-  for (const d of attestable) {
-    if (d.deviceId === contactDeviceId) continue; // Anker: in Glied 1+2 schon geprüft
-    if (await verifyAccountKeyCertificate({
-      deviceId: d.deviceId,
-      identityPublicKeyJwk: d.publicKeyJwk,
-      accountKeyJwk: msg.accountKeyJwk,
-      accountKeyCert: d.accountKeyCert,
-    })) proven.push(d.deviceId);
-  }
-  return proven;
+  return actCard<string[]>(CoreCard.Account, {
+    rosterTrust: { op: "attest", contact: contactDeviceId, msg: JSON.stringify(msg) },
+  });
 }

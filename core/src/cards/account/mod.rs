@@ -3,7 +3,8 @@
 //! (`pairing`) and the recovery vault's fingerprint (`recovery`, both 3642o),
 //! the stored identity with the main-device election (`identity`, 3642 part 2),
 //! the child-link code (`childLink`, 3906b), the own account's device roster
-//! (`roster`, 3906c), the roster shared with contacts (`rosters`, 3906p), the
+//! (`roster`, 3906c), the roster shared with contacts (`rosters`, 3906p) and
+//! what such a roster proves (`rosterTrust`, 6147cq), the
 //! account key's record and rules (`accountKey`, 3906e), the account key's
 //! succession graph (`lineage`, 3906ae), the account key's certificate and
 //! device binding (`cert`, 3995a), the founder key rules (`founder`, 3995b),
@@ -171,6 +172,8 @@ pub mod child_account;
 pub mod roster;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod rosters;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod roster_trust;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod pairing;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -233,6 +236,8 @@ pub enum AccountAction {
     Roster(roster::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Rosters(rosters::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    RosterTrust(roster_trust::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Secret(secret::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -319,6 +324,8 @@ pub enum AccountQuery {
     Roster(roster::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Rosters(rosters::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    RosterTrust(roster_trust::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     Secret(secret::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -432,6 +439,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "rosters" => rosters::Action::from_value(inner).map(AccountAction::Rosters),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "rosterTrust" => roster_trust::Action::from_value(inner).map(AccountAction::RosterTrust),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "secret" => secret::Action::from_value(inner).map(AccountAction::Secret),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "rotation" => rotation::Action::from_value(inner).map(AccountAction::Rotation),
@@ -523,6 +532,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "roster" => roster::Query::from_value(inner).map(AccountQuery::Roster),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "rosters" => rosters::Query::from_value(inner).map(AccountQuery::Rosters),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "rosterTrust" => roster_trust::Query::from_value(inner).map(AccountQuery::RosterTrust),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "secret" => secret::Query::from_value(inner).map(AccountQuery::Secret),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -647,6 +658,8 @@ impl ViewModel for Account {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::Rosters(q) => rosters::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::RosterTrust(q) => roster_trust::query(&self.lineage, cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::Secret(q) => secret::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::Rotation(q) => rotation::query(&self.rotation, cx, q),
@@ -749,6 +762,8 @@ impl ViewModel for Account {
             AccountAction::Roster(a) => roster::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::Rosters(a) => rosters::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::RosterTrust(a) => roster_trust::act(&self.lineage, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::Secret(a) => secret::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]

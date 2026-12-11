@@ -48,8 +48,8 @@ import { getAllPeerDeviceNames, dropPeerDeviceNameIfOlder } from "@/app/lib/peer
 import { loadContacts, bindContactAccountKey, isBlocked } from "@/app/auth/contacts";
 import { deriveRoomId } from "@/app/auth/share";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { absorbAccountKeySuccessions, accountKeyFingerprint, isAccountKeyContested, judgeAccountKeyAgainstPin } from "@/app/lib/account-key-lineage";
-import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
+import { absorbAccountKeySuccessions } from "@/app/lib/account-key-lineage";
+import { ensureAccountKeyCert, getAccountKeyCertSig } from "@/app/lib/account-key-cert";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 import { localKey } from "@/app/lib/local-store";
@@ -393,22 +393,8 @@ const EMPTY_PROFILES = JSON.stringify({ profiles: [] });
  * bleibt gültig, damit Anruf/Chat weiter alle Geräte des Kontakts erreichen.
  */
 async function verifyProfiles(msg: DeviceRosterMessage, accountKeyTrusted: boolean): Promise<boolean> {
-  const canonical = canonicalProfiles(msg.devices);
-  if (canonical === EMPTY_PROFILES) return false;
-  if (!msg.profileSignature) return false;
-
-  if (accountKeyTrusted && msg.accountKeyJwk) {
-    try {
-      if (await verifyAnyIdentitySignature(msg.accountKeyJwk, msg.profileSignature, canonical)) return true;
-    } catch { /* unten der Geräte-Schlüssel */ }
-  }
-  const senderEntry = msg.devices.find((d) => d.deviceId === msg.senderDeviceId);
-  if (!senderEntry?.publicKeyJwk) return false;
-  try {
-    return await verifyAnyIdentitySignature(senderEntry.publicKeyJwk, msg.profileSignature, canonical);
-  } catch {
-    return false;
-  }
+  // 6147cs: the check runs in the core's account card (part `rosterTrust`).
+  return trustAsk<boolean>({ q: "profiles", msg: JSON.stringify(msg), trusted: accountKeyTrusted });
 }
 
 /**
@@ -429,31 +415,13 @@ async function verifyProfiles(msg: DeviceRosterMessage, accountKeyTrusted: boole
  * mitgelieferten Schlüssel. Diese Funktion trägt nur noch die normalen Kontakt-Linien.
  */
 async function verifyIncoming(msg: DeviceRosterMessage): Promise<RosterTrust> {
-  const canonical = canonicalRoster(msg.devices, msg.updatedAt);
+  // 6147cs: both signatures are checked in the core (part `rosterTrust`).
+  return trustAsk<RosterTrust>({ q: "incoming", msg: JSON.stringify(msg) });
+}
 
-  // Geräte-Signatur gegen den selbst-zertifizierten Public-Key des Absenders.
-  let deviceOk = false;
-  if (msg.signature) {
-    const senderEntry = msg.devices.find((d) => d.deviceId === msg.senderDeviceId);
-    if (senderEntry?.publicKeyJwk) {
-      try {
-        deviceOk = await verifyAnyIdentitySignature(senderEntry.publicKeyJwk, msg.signature, canonical);
-      } catch { /* fällt auf die Konto-Signatur zurück */ }
-    }
-  }
-
-  // Konto-Signatur (635, Schicht 2) als gleichwertiger Echtheits-Nachweis. Sie
-  // wird auch dann geprüft, wenn die Geräte-Signatur schon trägt — 941 braucht
-  // die Antwort „ist DIESER Konto-Schlüssel belegt?" für die Steckbrief-Prüfung
-  // ({@link verifyProfiles}). Am Annahme-Ergebnis ändert das nichts.
-  let accountOk = false;
-  if (msg.accountKeyJwk && msg.accountSignature) {
-    try {
-      accountOk = await verifyAnyIdentitySignature(msg.accountKeyJwk, msg.accountSignature, canonical);
-    } catch { /* ungültig → zählt nicht */ }
-  }
-
-  return { ok: deviceOk || accountOk, accountKeyTrusted: accountOk };
+/** The core's account card, part `rosterTrust` (6147cq/cs). */
+function trustAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { rosterTrust: question });
 }
 
 /** Ergebnis der Listen-Prüfung: angenommen? und trägt der Konto-Schlüssel (941)? */
@@ -554,32 +522,11 @@ async function learnAccountKeyFromRoster(
   if (!msg.accountKeyJwk || !msg.accountSignature) return;
   const stored = loadContacts().find((c) => c.deviceId === contactDeviceId)?.accountKeyJwk;
   if (stored) return; // schon gebunden → TOFU behält den ersten
-  // Der Eintrag des AUSLIEFERNDEN in seiner eigenen Liste trägt die Verankerung.
-  // Seine Beglaubigung steht dort (1221k); ältere Absender legen nur die
-  // Nachricht-weite bei — die zählt genauso, `verifyAccountKeyCertificate`
-  // bindet sie ohnehin an den Schlüssel der Kanal-Kennung.
-  const anchor = msg.devices?.find((d) => d?.deviceId === contactDeviceId);
-  if (!anchor?.publicKeyJwk) return;
-  // 1559: Der Beleg, unter dem die Kette aufgeht, wird MIT gebunden — der
-  // Personen-Index (synchron) erkennt einen bewiesenen Anker daran, dass sein
-  // Beleg danebenliegt, und wer will, kann ihn nachrechnen. Ohne Beleg bindet
-  // `bindContactAccountKey` seit 1559 nichts mehr; hier ist er immer da, weil
-  // die Kette sonst gar nicht erst aufginge.
-  const cert = anchor.accountKeyCert ?? msg.accountKeyCert;
-  const valid = await verifyAccountKeyChain({
-    senderDeviceId: contactDeviceId,
-    identityPublicKeyJwk: anchor.publicKeyJwk,
-    accountKeyJwk: msg.accountKeyJwk,
-    accountKeyCert: cert,
-    payload: canonicalRoster(msg.devices, msg.updatedAt),
-    accountSignature: msg.accountSignature,
-  });
-  // 1843: Einen Schlüssel, um den gestritten wird (ein Vorgänger hat mehr als
-  // ein Ende), bindet niemand neu — das wäre genau der Gegen-Wechsel eines
-  // entfernten Geräts, zum Anker gemacht. Abgelöste fallen schon in der Kette.
-  if (valid && cert && !(await isAccountKeyContested(msg.accountKeyJwk, msg.accountKeyLineage))) {
-    bindContactAccountKey(contactDeviceId, msg.accountKeyJwk, cert);
-  }
+  // 6147cs: the anchor's chain over the canonical roster (with the anchor's
+  // certificate, else the message's — 1221k), and a key nobody contests (1843),
+  // are judged in the core; binding stays card 4's (1559: with its proof).
+  const bind = trustAsk<{ jwk: string; cert: string } | null>({ q: "learn", contact: contactDeviceId, msg: JSON.stringify(msg) });
+  if (bind) bindContactAccountKey(contactDeviceId, JSON.parse(bind.jwk) as JsonWebKey, JSON.parse(bind.cert) as string);
 }
 
 /**
@@ -623,15 +570,8 @@ export async function handleIncomingDeviceRoster(
       console.warn('[834o] Verwalter-Roster von abweichendem Absender verworfen');
       return false;
     }
-    const senderEntry = msg.devices.find((d) => d.deviceId === msg.senderDeviceId);
-    const chainOk = await verifyAccountKeyChain({
-      senderDeviceId: contactDeviceId,
-      identityPublicKeyJwk: senderEntry?.publicKeyJwk,
-      accountKeyJwk: msg.accountKeyJwk,
-      accountKeyCert: msg.accountKeyCert,
-      payload: canonicalRoster(msg.devices, msg.updatedAt),
-      accountSignature: msg.accountSignature,
-    });
+    // 6147cs: the chain (sender key → account key → the roster) in the core.
+    const chainOk = trustAsk<boolean>({ q: "guardian", contact: contactDeviceId, msg: JSON.stringify(msg) });
     if (!chainOk) {
       console.warn('[834o] Verwalter-Roster ohne gültige Beglaubigungs-Kette verworfen');
       return false;
@@ -688,9 +628,11 @@ async function accountKeyPinnedFor(
   if (!key) return false;
   const pinned = loadContacts().find((c) => c.deviceId === contactDeviceId)?.accountKeyJwk;
   if (!pinned) return false;
-  const pinFp = await accountKeyFingerprint(pinned);
-  const verdict = await judgeAccountKeyAgainstPin(pinFp, key, lineage ?? null);
-  return verdict === "same" || verdict === "successor";
+  // 6147cs: the pin's verdict (`same` or `successor`) in the core.
+  return trustAsk<boolean>({
+    q: "pinned", key: JSON.stringify(key), stored: JSON.stringify(pinned),
+    ...(lineage ? { lineage: JSON.stringify(lineage) } : {}),
+  });
 }
 
 /**

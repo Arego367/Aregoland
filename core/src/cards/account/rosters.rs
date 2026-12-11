@@ -245,7 +245,7 @@ fn arr_strs(ids: &[String]) -> Jv {
 /// TS `canonicalRoster`: sorted by id, only the members that decide (id, key,
 /// main mark) and the version stamp — sender and receiver compute the same
 /// string whatever the order and the per-device stamps.
-fn canon_roster(devices: &Jv, updated_at: &Jv) -> Result<String, CoreError> {
+pub(super) fn canon_roster(devices: &Jv, updated_at: &Jv) -> Result<String, CoreError> {
     let mut rows = Vec::new();
     for d in devices.iterate()? {
         let mut o = JsObject::new();
@@ -262,7 +262,7 @@ fn canon_roster(devices: &Jv, updated_at: &Jv) -> Result<String, CoreError> {
 }
 
 /// TS `canonicalProfiles`: the profiles with a stamp, sorted by id.
-fn canon_profiles(devices: &Jv) -> Result<String, CoreError> {
+pub(super) fn canon_profiles(devices: &Jv) -> Result<String, CoreError> {
     let mut rows = Vec::new();
     for d in list(devices, "devices.filter")? {
         let at = prop(d, "profileAt")?;
@@ -301,7 +301,7 @@ fn canon_peer(rows: &Jv) -> Result<String, CoreError> {
 
 /// TS `attestableDevices`: only a device with id, key and account-key
 /// certificate can be attested.
-fn attestable(devices: &Jv) -> Vec<Jv> {
+pub(super) fn attestable(devices: &Jv) -> Vec<Jv> {
     let Jv::Arr(a) = devices else { return Vec::new() };
     a.iter().filter(|d| ["deviceId", "publicKeyJwk", "accountKeyCert"].iter().all(|k| truthy(d.get(k)))).cloned().collect()
 }
@@ -309,7 +309,7 @@ fn attestable(devices: &Jv) -> Vec<Jv> {
 /// TS `canonicalRosterAttestation` (1500): the sender, each device's id, its
 /// public key's point (never a private member), its certificate and main
 /// mark, sorted by id, under the attestation's own domain.
-fn canon_attestation(sender: &Jv, devices: &Jv, updated_at: &Jv) -> Result<String, CoreError> {
+pub(super) fn canon_attestation(sender: &Jv, devices: &Jv, updated_at: &Jv) -> Result<String, CoreError> {
     let mut rows = Vec::new();
     for d in list(devices, "devices.map")? {
         let mut o = JsObject::new();
