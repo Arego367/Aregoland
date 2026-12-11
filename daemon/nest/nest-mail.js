@@ -710,9 +710,11 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
  * 5673: `inboxClosed` (a child's place) — `nest_mail` is swallowed unkept.
  * 5675: `takesNew()` false (a leaving place) — inbox and line mail are refused, no receipt.
  */
-export function createNestMailbox({ line, nestId, identity, mailStore, inboxClosed = false, takesNew = () => true, log = () => {}, onRefuse = () => {} }) {
+export function createNestMailbox({ line, nestId, identity, mailStore, inboxClosed = false, takesNew = () => true, log = () => {}, onRefuse = () => {}, onKept = () => {} }) {
   // 5355: an inbox mail kept by its sender because this Nest said no — counted for the owner's Diagnose card.
   const refused = (why) => { try { onRefuse(why); } catch { /* the ring is extra */ } };
+  // 6291: a NEWLY kept mail (not a double, not an outcome) wakes the owner's devices (nest-mail-wake.js).
+  const keptNew = (kept) => { if (kept === true) { try { onKept(); } catch { /* the wake is extra */ } } };
   const inbox = `inbox:${nestId}`;
   // 5975: who sent (in the form its inbox room is named) and who carried a mail
   // this run (`ackTo`), so its later answer reaches both.
@@ -785,6 +787,7 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
       const kept = await mailStore.put(r.item, r.body ? { path: body.path, size, sha, rest: body.rest ?? null } : null);
       if (kept === null) return { ok: false, why: 'full' };
       if (kept === 'taken') { log('[nest-mail] Leitungspost verworfen: id eines anderen Absenders'); return { ok: false, why: 'id-taken' }; }
+      keptNew(kept);
       // 4354g: a carried mail names its carrier — the later answer (5975) goes there too.
       noteCarrier(r.item.id, r.item.from, v === 1 ? peerId : null);
       return { ok: true, extra: await buildMailAnswer({ kind: answerOf(kept, r.hold), id: r.item.id, from: r.item.from, nestId, identity }) };
@@ -827,6 +830,7 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
         if (kept === null) { log('[nest-mail] Postfach voll — keine Quittung, der Absender behält es.'); refused('full'); return; }
         // 5125: the id is kept for another sender — no receipt, the sender keeps it and sends again.
         if (kept === 'taken') { log('[nest-mail] verworfen: id eines anderen Absenders — keine Quittung.'); refused('id_taken'); return; }
+        keptNew(kept);
         noteCarrier(r.item.id, r.item.from, msg.ackTo);
         await sendAnswer(answerOf(kept, r.hold), r.item.id, r.item.from, msg.ackTo);
       })().catch((err) => log(`[nest-mail] Fehler: ${err.message}`));

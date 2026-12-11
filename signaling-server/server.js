@@ -17210,7 +17210,16 @@ function testgeraeteRoutes(checkAdminAuth) {
 // every kind; only towards a device of the sender's own account
 // (`pushWakeupAfterProof`). Outside `WAKEUP_SOUND_POT`: the sender's slot is
 // its whole rate, and the own-device rule of 3495 does not hush it.
-const PUSH_WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'moment', 'space', 'family', 'guardian', 'revoke', 'deliver', 'nest']);
+// 6291: `nestmail` — a Nest wakes its OWN account's devices when it kept new
+// mail for them (6259, Aras 6259am). Own devices only, as `nest`; the device
+// gets it as a plain `message` wake-up with no pair room and no chat
+// (`pushKindOf`) — the shells and the app need nothing new, and the app takes
+// its Nest mail on a message wake-up. Its sound counts in the `direct` pot of
+// the target: anyone may leave mail at a Nest, so a flood of it must not
+// ring more than a flood of messages would.
+const PUSH_WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'moment', 'space', 'family', 'guardian', 'revoke', 'deliver', 'nest', 'nestmail']);
+/** 6291: the kind the target's device reads — a Nest's mail wake reads as a message. */
+const pushKindOf = (wakeKind) => (wakeKind === 'nestmail' ? 'message' : wakeKind);
 
 /**
  * 5207h: everything after the proof of a wake-up — sender slot, IP slot, the
@@ -17234,8 +17243,10 @@ async function pushWakeupAfterProof(c, reply) {
   // target is refused outright, before the IP pot — the sender asks about its
   // own devices, so the plain answer tells it nothing it does not know (as
   // /push/sync-wakeup, 1883). The slot stays taken: a foreign try is not free.
-  if (wakeKind === 'nest' && device_id !== target_device_id && !isOwnSyncTarget(device_id, target_device_id)) {
-    console.log('[push/wakeup] kind=nest refused=not_own_device');
+  // 6291: `nestmail` likewise — a Nest wakes only its own account for its mail.
+  const ownOnly = wakeKind === 'nest' || wakeKind === 'nestmail';
+  if (ownOnly && device_id !== target_device_id && !isOwnSyncTarget(device_id, target_device_id)) {
+    console.log(`[push/wakeup] kind=${wakeKind} refused=not_own_device`);
     reply(403, { error: 'not_own_device' });
     return;
   }
@@ -17289,7 +17300,8 @@ async function pushWakeupAfterProof(c, reply) {
   // 2826m: the target's app may not have this pair room open at all (a
   // removed contact, a stranger) — knock, after the answer, so the sender
   // measures nothing (`knockPairRoom`).
-  if (!isSelf && !isTest) {
+  // 6291: a Nest's wake has no pair room with its own device — nothing to knock.
+  if (!isSelf && !isTest && !ownOnly) {
     try { knockPairRoom(device_id, target_device_id); } catch { /* best effort */ }
   }
   // Push-Tokens des Ziels laden. (Die gespiegelten Benachrichtigungs-
@@ -17397,7 +17409,7 @@ async function pushWakeupAfterProof(c, reply) {
   // dass ein Kind den eigenen Verwalter zuschüttet, ist eine Familiensache,
   // kein Angriff. Und er verrät nichts: die Antwort ist oben schon raus, die
   // Frage nach der Beziehung fällt erst danach.
-  const soundPot = WAKEUP_SOUND_POT[wakeKind];
+  const soundPot = wakeKind === 'nestmail' ? WAKEUP_SOUND_POT.message : WAKEUP_SOUND_POT[wakeKind];
   const bond = !isSelf && !!soundPot && isWakeupGuardianBond(device_id, target_device_id);
   const quiet = !isSelf
     && !!soundPot
@@ -17434,14 +17446,16 @@ async function pushWakeupAfterProof(c, reply) {
   // Beim Selbst-Test (Absender == Ziel) gibt es keinen Gegenüber — dann bleibt
   // es beim reinen Wecksignal. EISERNE REGEL: nichts davon wird gespeichert,
   // der Raum entsteht hier aus den beiden ohnehin übergebenen Kennungen.
-  const pairRoom = device_id === target_device_id
+  // 6291: none for a Nest's mail wake — the Nest is no contact to wake back.
+  const pairRoom = device_id === target_device_id || wakeKind === 'nestmail'
     ? null
     : [device_id, target_device_id].sort().join(':');
+  const pushKind = pushKindOf(wakeKind);
   const deliver = async () => {
     for (const [token, provider] of rows[0].values) {
       try {
         if (provider === 'fcm') {
-          const r = await sendFcmWakeup(token, wakeKind, isTest, pairRoom ? blindCallRoom(pairRoom) : null, quiet, wakeChat);
+          const r = await sendFcmWakeup(token, pushKind, isTest, pairRoom ? blindCallRoom(pairRoom) : null, quiet, wakeChat);
           // NUR zählen, was Google angenommen hat. Vorher zählte jeder
           // Versuch als Erfolg — der Test-Weckruf meldete „gesendet", auch
           // wenn gar nichts rausging, und der Nutzer suchte den Fehler auf
@@ -17456,18 +17470,18 @@ async function pushWakeupAfterProof(c, reply) {
           // 4892d: with the blinded pair room, as on FCM — the iPhone app,
           // woken in the background, wakes the sender back and fetches
           // (3375aa sent the kind only: the app could not run there then).
-          const r = await sendApnsWake(provider, token, { kind: wakeKind, test: isTest, quiet, chat: wakeChat, room: pairRoom ? blindCallRoom(pairRoom) : null });
+          const r = await sendApnsWake(provider, token, { kind: pushKind, test: isTest, quiet, chat: wakeChat, room: pairRoom ? blindCallRoom(pairRoom) : null });
           if (r.ok) pushed++;
           else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
         } else if (provider === 'webpush' && vapidKeys) {
           const r = await sendWebPush(
             JSON.parse(token),
             isTest
-              ? { _t: 'wakeup', kind: wakeKind, test: true, ...(quiet ? { quiet: true } : {}) }
+              ? { _t: 'wakeup', kind: pushKind, test: true, ...(quiet ? { quiet: true } : {}) }
               // 956: Der Paar-Raum im Klartext — die Web-Push-Nutzlast ist nach
               // RFC 8291 für den Vermittler unlesbar verschlüsselt, hier fällt
               // also nichts ab (gleiche Aufteilung wie beim Anruf, 905a).
-              : { _t: 'wakeup', kind: wakeKind, ...(pairRoom ? { room: pairRoom } : {}), ...(quiet ? { quiet: true } : {}),
+              : { _t: 'wakeup', kind: pushKind, ...(pairRoom ? { room: pairRoom } : {}), ...(quiet ? { quiet: true } : {}),
                 ...(wakeChat ? { cn: wakeChat.cn, ct: wakeChat.ct } : {}) },
             vapidKeys,
           );

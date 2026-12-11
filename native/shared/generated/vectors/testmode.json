@@ -26141,6 +26141,12 @@
             "t": 900
           },
           {
+            "id": "connection.nest-mail-wake",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.nest-notice",
             "s": "4.*",
             "st": "vorn",
@@ -27356,6 +27362,12 @@
           },
           {
             "id": "connection.share-link",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.nest-mail-wake",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28582,6 +28594,12 @@
             "t": 900
           },
           {
+            "id": "connection.nest-mail-wake",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.nest-notice",
             "s": "4.*",
             "st": "vorn",
@@ -29766,6 +29784,12 @@
           },
           {
             "id": "connection.share-link",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.nest-mail-wake",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30959,6 +30983,12 @@
           },
           {
             "id": "connection.share-link",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.nest-mail-wake",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -32059,6 +32089,7 @@
           "connection.share-link",
           "connection.nest-carry",
           "connection.nest-mail-held",
+          "connection.nest-mail-wake",
           "connection.nest-address",
           "connection.world",
           "connection.world-settings",
@@ -32300,6 +32331,7 @@
           "connection.share-link",
           "connection.nest-carry",
           "connection.nest-mail-held",
+          "connection.nest-mail-wake",
           "connection.nest-address",
           "connection.world",
           "connection.world-settings",
@@ -32546,6 +32578,7 @@
           "connection.share-link",
           "connection.nest-carry",
           "connection.nest-mail-held",
+          "connection.nest-mail-wake",
           "connection.nest-address",
           "connection.world",
           "connection.world-settings",
@@ -32802,6 +32835,7 @@
           "connection.share-link",
           "connection.nest-carry",
           "connection.nest-mail-held",
+          "connection.nest-mail-wake",
           "connection.nest-address",
           "connection.world",
           "connection.world-settings",
@@ -33071,6 +33105,7 @@
           "connection.share-link",
           "connection.nest-carry",
           "connection.nest-mail-held",
+          "connection.nest-mail-wake",
           "connection.nest-address",
           "connection.world",
           "connection.world-settings",
@@ -37395,6 +37430,19 @@
         "ask",
         "taken",
         "undeliverable"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-mail-wake",
+      "needs": [],
+      "sections": [
+        "10.62",
+        "4.132"
+      ],
+      "steps": [
+        "kept",
+        "woken"
       ]
     },
     {

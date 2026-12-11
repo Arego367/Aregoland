@@ -401,6 +401,11 @@ pub const SCENARIOS: &[Row] = &[
     // `undeliverable` from a probe that asks its Nest for a short hold
     // (Nest 1.79, probe tag only, 5–120 s) instead of 7 days.
     row("connection.nest-mail-held", "connection", &[], &["10.62", "0.80"], &["held", "ask", "taken", "undeliverable"], None),
+    // 6291 (card 10 10.62, card 4 4.132): my own Nest wakes my devices when it
+    // keeps new mail — a probe mail this device sends it as a contact is kept,
+    // and a `message` wake-up reaches this page through the push path within
+    // 60 s and makes it ask its Nest (Nest 1.90; a device without push skips).
+    row("connection.nest-mail-wake", "connection", &[], &["10.62", "4.132"], &["kept", "woken"], None),
     // 6264 (card 10 10.61, 10.88): the Nest's address stored, not typed —
     // the sealed address of the pairing ack opens only with its number, the
     // address form, the internet address kept on an own Nest's entry through

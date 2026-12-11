@@ -53,6 +53,7 @@ import { createRelayReach } from './nest-relay.js';
 import { readStatusFile } from './nest-update.js';
 import { listOwnDevices } from './nest-peers.js';
 import { createNestAttention, nestAttentionState } from './nest-attention.js';
+import { createNestMailWake, memoryStore } from './nest-mail-wake.js';
 import { createLineHttp } from './nest-line-http.js';
 import { openMailStore, createNestMailbox, foundCapOf } from './nest-mail.js';
 import { createNestCarrier } from './nest-carrier.js';
@@ -293,6 +294,8 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
   let carrier = null;
   // 5679: the relay's outside check (set below, read by onOnline).
   let relayReach = null;
+  // 6291: wakes the owner's devices when the mailbox keeps new mail (set below).
+  let mailWake = null;
   // 4353c: the direct line contact ↔ this Nest (knock in the inbox, `ncl:` rooms) — declared above the byte server.
   const line = cfg.wsUrl
     ? startNestLine({
@@ -300,8 +303,8 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
       // 5674: a child's place asks the server for cover frames (nest-line.js, card 10.80).
       cover: child,
       onRefused: diag ? () => diag.error('line', 'refused') : null,
-      onMessage: (msg) => { if (!attention?.handle(msg) && !contactLine?.handle(msg) && !mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
-      onOnline: () => { void mailbox?.lineUp(); void contactLine?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); void attention?.round(); void relayReach?.tick(); },
+      onMessage: (msg) => { if (!attention?.handle(msg) && !mailWake?.handle(msg) && !contactLine?.handle(msg) && !mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
+      onOnline: () => { void mailbox?.lineUp(); void contactLine?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); void attention?.round(); mailWake?.lineUp(); void relayReach?.tick(); },
     })
     : null;
   async function refreshPeers() {
@@ -317,8 +320,17 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
       listDevices: () => listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity }),
     });
   }
+  // 6291: a newly kept mail wakes the owner's devices (content-free, paced; card 10.62).
+  // 5673: a child's place keeps the owed list in memory only — a time on the
+  // host's disk would tell root when mail came.
+  if (line && account.eudiHash) {
+    mailWake = createNestMailWake({
+      store: child ? memoryStore() : store, line, nestId: account.deviceId, log,
+      listDevices: () => listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity }),
+    });
+  }
   // 5675: a leaving place takes no new mail either — no receipt, the sender keeps it.
-  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, inboxClosed: child, takesNew: () => leaving() == null, log, onRefuse: noteRefused });
+  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, inboxClosed: child, takesNew: () => leaving() == null, log, onRefuse: noteRefused, onKept: () => mailWake?.kept() });
   // 5679: the relay's outside check — the owner's place only (the relay is the
   // machine's), asked over the line's proven session; the root updater has none.
   let reachTimer = null;
@@ -404,6 +416,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
       if (peerTimer) clearInterval(peerTimer);
       if (carrierTimer) clearInterval(carrierTimer);
       if (reachTimer) clearInterval(reachTimer);
+      mailWake?.close();
       mesh?.close();
       contactLine?.close();
       line?.close();
