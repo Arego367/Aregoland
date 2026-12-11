@@ -16,8 +16,10 @@
  * device that never had a Nest must not offer its `[]` and wipe a sister's
  * list that has no stamp yet (every list from before 4237t has none).
  */
-import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
-import { localKey } from "@/app/lib/local-store";
+import { defineValuePot, potTravels, registerSyncedValue, type SyncPot } from "@/app/lib/sync-engine";
+import { syncBackfillOnce } from "@/app/lib/sync-backfill";
+import { localKey, readLocal } from "@/app/lib/local-store";
+import { logDiag } from "@/app/lib/diagnostics";
 import { CoreCard, cardsReady, queryCard, whenCards } from "@/app/lib/core/app-core";
 import {
   getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNCED_EVENT, type NestDeviceEndpoint,
@@ -51,6 +53,36 @@ export function cleanEndpoints(value: unknown): NestDeviceEndpoint[] | null {
 
 let wired = false;
 
+/** The value pot's one entry, as the engine carries it (`sync-engine.ts`, VALUE_ID). */
+interface EndpointsItem { id: "v"; value: NestDeviceEndpoint[]; updatedAt: string }
+/** A list that never carried a change stamp: older than every stamped one. */
+const NO_STAMP = "1970-01-01T00:00:00.000Z";
+
+/**
+ * 6264: a list stored before this pot existed (4237t, 3.11) has no row in the
+ * engine's change history, so no delta ever carried it — a sister device
+ * that was already linked never got it (Aras' PC had no Nest while his phone
+ * had). Once per device the list is announced like a change, with its own
+ * stamp or, without one, the oldest time: it fills a sister that has no list
+ * stand at all and never beats a list a sister changed itself.
+ */
+function backfillEndpoints(triesLeft: number): void {
+  const pot = POT_NEST_ENDPOINTS as unknown as SyncPot<EndpointsItem>;
+  // The engine wires its value pots after this file; the marker must not be
+  // spent on a pot it does not carry yet.
+  if (!potTravels(pot)) {
+    if (triesLeft > 0) setTimeout(() => backfillEndpoints(triesLeft - 1), 5_000);
+    return;
+  }
+  syncBackfillOnce(pot, () => {
+    const list = getNestByteTransport().getEndpoints();
+    if (!list.length) return [];
+    const at = readLocal(SYNC_AT_KEY) || NO_STAMP;
+    logDiag("sync", "nest addresses offered once", `n=${list.length} stamp=${at === NO_STAMP ? "none" : "own"}`);
+    return [{ id: "v", value: list, updatedAt: at }];
+  });
+}
+
 /** Once in the start chain (BackgroundPiece, before initSyncEngine). */
 export function initNestEndpointsSync(): void {
   if (wired) return;
@@ -67,7 +99,9 @@ export function initNestEndpointsSync(): void {
       if (!cardsReady()) { void whenCards(); return false; }
       const list = cleanEndpoints(value);
       if (list === null) return true; // not a list: nothing to take, nothing to retry
-      return getNestByteTransport().applySyncedEndpoints(list);
+      const ok = getNestByteTransport().applySyncedEndpoints(list);
+      logDiag("sync", "nest addresses taken", `n=${list.length} ok=${ok}`);
+      return ok;
     },
     changeEvents: [NEST_ENDPOINTS_CHANGED_EVENT],
     afterApply: () => {
@@ -75,4 +109,6 @@ export function initNestEndpointsSync(): void {
       try { window.dispatchEvent(new Event(NEST_ENDPOINTS_SYNCED_EVENT)); } catch { /* SSR/tests */ }
     },
   });
+  // After the start chain (the engine is wired in the same tick, later).
+  void whenCards().then(() => backfillEndpoints(6));
 }
