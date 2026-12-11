@@ -366,6 +366,7 @@ import KeyRotationPendingCard from '@/app/components/settings/KeyRotationPending
 import { EntityManagerRow, ROW_DELETE_KEY } from '@/app/components/EntityManagerSheet';
 import CustomEmojiDeleteDialog from '@/app/components/CustomEmojiDeleteDialog';
 import HouseDeleteDialog from '@/app/components/spaces/HouseDeleteDialog';
+import { ContactDeleteQuestion, contactDeleteWords } from '@/app/components/ContactDeleteQuestion';
 import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
 import { createTemplate, loadTemplatesForSpace, saveTemplates } from '@/app/lib/room-task-templates';
 import { AdaptiveSheet, CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
@@ -14382,6 +14383,10 @@ const houseMemberRemoveLabel = scenarioOf({
  * — stage 1 asks and offers „Ja, übertragen", „Abbrechen" keeps the house,
  * „Haus löschen" leads to „Bist du sicher?" with „… für alle geschlossen …",
  * its „Abbrechen" keeps it too, and only „Ja, Haus löschen" deletes, once.
+ * `contact` (6251ap, card 4 P71): the real `ContactDeleteQuestion` of the
+ * contact page and of the chat menu — „Kontakt „…“ löschen?", „Abbrechen"
+ * keeps, „Löschen" leads to „Bist du sicher?" with what is gone after, its
+ * „Abbrechen" keeps too, and only „Ja, löschen" deletes, once.
  */
 const houseDeleteStages = scenarioOf({
   id: 'house.delete-stages',
@@ -14553,6 +14558,70 @@ const houseDeleteStages = scenarioOf({
         if (handed() !== 0) throw new Error('das Löschen hat das Übertragen ausgelöst');
       } finally {
         done();
+      }
+    });
+
+    // 6251ap (card 4 P71): deleting a contact asks twice in the page's bar —
+    // the real `ContactDeleteQuestion` the contact page and the chat menu
+    // both show, once per place. Its own buttons, no dialog; no contact of
+    // the person's touched.
+    await ctx.step('contact', async () => {
+      for (const from of ['contact', 'chat'] as const) {
+        const { host, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:360px;');
+        const name = 'Prüf-Kontakt';
+        const words = contactDeleteWords(from);
+        let open = true;
+        let confirmed = 0;
+        const render = () => flushSync(() => root.render(open ? createElement(ContactDeleteQuestion, {
+          name,
+          from,
+          onCancel: () => { open = false; render(); },
+          onConfirm: () => { confirmed += 1; open = false; render(); },
+        }) : null));
+        const count = (): number => confirmed;
+        const button = (text: string): HTMLButtonElement | undefined => Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
+          .find((b) => b.textContent?.trim() === text);
+        const text = () => host.textContent ?? '';
+        const where = from === 'contact' ? 'Kontaktseite' : 'Chat-Menü';
+        try {
+          render();
+          await settle();
+          if (!text().includes(i18n.t('contactDetail.deleteTitle', { name }))) throw new Error(`${where}: Stufe 1 fragt nicht „Kontakt „${name}“ löschen?"`);
+          if (!text().includes(i18n.t(words.desc))) throw new Error(`${where}: Stufe 1 sagt nicht, was geschieht`);
+          const keep = button(cancel);
+          if (!keep) throw new Error(`${where}: Stufe 1 hat kein „Abbrechen"`);
+          keep.click();
+          await settle();
+          if (count() !== 0) throw new Error(`${where}: „Abbrechen" hat gelöscht`);
+          if (button(del)) throw new Error(`${where}: „Abbrechen" ließ die Frage stehen`);
+          open = true; render();
+          await settle();
+          const first = button(del);
+          if (!first) throw new Error(`${where}: Stufe 1 hat kein „${del}"`);
+          flushSync(() => first.click());
+          await settle();
+          if (count() !== 0) throw new Error(`${where}: schon Stufe 1 hat gelöscht`);
+          if (!text().includes(sure)) throw new Error(`${where}: Stufe 2 fragt nicht „Bist du sicher?"`);
+          if (!text().includes(i18n.t(words.final))) throw new Error(`${where}: Stufe 2 sagt nicht, was danach weg ist`);
+          const keep2 = button(cancel);
+          if (!keep2) throw new Error(`${where}: Stufe 2 hat kein „Abbrechen"`);
+          keep2.click();
+          await settle();
+          if (count() !== 0) throw new Error(`${where}: „Abbrechen" in Stufe 2 hat gelöscht`);
+          open = true; render();
+          await settle();
+          const again = button(del);
+          if (!again) throw new Error(`${where}: nach „Abbrechen" fragt Stufe 1 nicht von vorn`);
+          flushSync(() => again.click());
+          await settle();
+          const second = button(yes);
+          if (!second) throw new Error(`${where}: Stufe 2 hat kein „${yes}"`);
+          second.click();
+          await settle();
+          if (count() !== 1) throw new Error(`${where}: „${yes}" lief ${count()}-mal statt einmal`);
+        } finally {
+          done();
+        }
       }
     });
   },

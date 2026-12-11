@@ -20,6 +20,7 @@ import { ShieldedContext } from "@/app/components/ui/overlay";
 import AppMenu, { AppContextMenu } from "./AppMenu";
 import { CenteredAlertDialog, AlertDialogTitle } from "@/app/components/ui/AppDialog";
 import { PageDeleteQuestion } from "@/app/components/PageBar";
+import { ContactDeleteQuestion } from "@/app/components/ContactDeleteQuestion";
 import RadioCardGroup from "./RadioCardGroup";
 import { replyForWire, type WireReply } from "@/app/lib/reply-quote";
 import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, withdrawTextSending, type StoredMessage } from "@/app/lib/chats";
@@ -3489,14 +3490,12 @@ export default function ChatScreen({
         </div>
       ) : isDeleteContactDialogOpen ? (
         <div className="sticky bottom-0 z-20" data-chat-delete-question="contact">
-          <PageDeleteQuestion
-            title={t('contactDetail.deleteTitle', { name: displayName })}
-            finalDescription={t('chat.deleteContactDialog.final')}
+          <ContactDeleteQuestion
+            name={displayName}
+            from="chat"
             onCancel={() => setIsDeleteContactDialogOpen(false)}
             onConfirm={() => { setIsDeleteContactDialogOpen(false); onDeleteContact?.(chatId); }}
-          >
-            <p className="text-sm text-fg-muted">{t('chat.deleteContactDialog.desc')}</p>
-          </PageDeleteQuestion>
+          />
         </div>
       ) : (
       /* Input Area */

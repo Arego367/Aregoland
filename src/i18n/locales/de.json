@@ -11097,11 +11097,12 @@
           }
         },
         "delete-stages": {
-          "title": "Emoji, Vorlage und Haus fragen zweimal vor dem Löschen",
+          "title": "Emoji, Vorlage, Haus und Kontakt fragen zweimal vor dem Löschen",
           "steps": {
             "emoji": "Emoji: Bild und :kürzel:, Abbrechen behält, „Ja, löschen“ löscht einmal",
             "template": "Vorlage: „Vorlage „…“ löschen?“, Abbrechen behält, „Ja, löschen“ löscht",
-            "house": "Haus: Übertragen angeboten, „Bist du sicher?“, Abbrechen behält, „Ja, Haus löschen“ löscht einmal"
+            "house": "Haus: Übertragen angeboten, „Bist du sicher?“, Abbrechen behält, „Ja, Haus löschen“ löscht einmal",
+            "contact": "Kontakt: Kontaktseite und Chat-Menü fragen „Bist du sicher?“, Abbrechen behält, „Ja, löschen“ löscht einmal"
           }
         },
         "no-last-seen": {

@@ -18,7 +18,8 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
-import { PageBar, PageBarRow, PageDeleteQuestion } from "@/app/components/PageBar";
+import { PageBar, PageBarRow } from "@/app/components/PageBar";
+import { ContactDeleteQuestion } from "@/app/components/ContactDeleteQuestion";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { getInitials } from "@/app/lib/initials";
 import Button from "@/app/components/Button";
@@ -741,14 +742,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
   const canAct = isDeviceId(contact.id);
   const blocked = isBlocked(contact.id);
   const bar = !canAct ? null : asking ? (
-    <PageDeleteQuestion
-      title={t('contactDetail.deleteTitle', { name: sharedName })}
-      finalDescription={t('contactDetail.deleteFinal')}
+    <ContactDeleteQuestion
+      name={sharedName}
+      from="contact"
       onCancel={() => setAsking(false)}
       onConfirm={() => { setAsking(false); onRemoveContact?.(contact.id); onClose(); }}
-    >
-      <p className="text-sm text-fg-muted">{t('people.removeConfirmDesc')}</p>
-    </PageDeleteQuestion>
+    />
   ) : (
     <PageBar>
       <PageBarRow>
