@@ -4,13 +4,14 @@
  * 4225y (sheet Nest-Wolke-4225.html, designer 4225ae): „Dein Nest" left the
  * Geräte page. The Nest has its own page in the Wolke (cloud/NestPage.tsx),
  * Fotos / Videos / Dokumente have theirs (cloud/NestAreaPage.tsx), the capture
- * switches stand on this device's page (cloud/NestCapture.tsx). Two cards
- * keep living here, used elsewhere now:
- *   * NestStorageAddCard — the Nest's address („Nest hinzufügen" page),
+ * switches stand on this device's page (cloud/NestCapture.tsx). One card
+ * keeps living here, used elsewhere now:
  *   * NestRecoveryCard — Konto-Rettung (its own page from „Was im Nest liegt").
+ * 6264p: the address card of „Nest hinzufügen" is gone — pairing stores the
+ * address itself; a Nest at a hoster gets its internet address on its page.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleCheck, TriangleAlert, Plus, Loader2, Trash2, LifeBuoy, EyeOff, Download, Printer, RefreshCw, Clock } from "lucide-react";
+import { CircleCheck, TriangleAlert, Loader2, Trash2, LifeBuoy, EyeOff, Download, Printer, RefreshCw, Clock } from "lucide-react";
 import { getLocalEudiProof } from "@/app/auth/eudi-recovery";
 import { refreshRecoveryDepositIfStale } from "@/app/lib/nest/nest-recovery";
 import { ACCOUNT_PROOF_FP_EVENT, adoptRecoveryKey, getAccountProofRecord } from "@/app/auth/account-proof-fp";
@@ -29,75 +30,9 @@ import InlineError from "../InlineError";
 import Button from "../Button";
 import { whenCards } from "@/app/lib/core/app-core";
 import ActionRow from "../ActionRow";
-import TextField from "../TextField";
 import ReadoutField from "../ReadoutField";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
-
-/** Karte zum Hinzufügen einer neuen Nest-Speicher-Adresse. */
-export function NestStorageAddCard({ t, onAdd, existing, title }: {
-  t: TFn; onAdd: (url: string) => string | null; existing: number;
-  /** 4225y: the card's name on the „Nest hinzufügen" page („Adresse des Nests"). */
-  title?: string;
-}) {
-  const [open, setOpen] = useState(existing === 0);
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const add = () => {
-    const err = onAdd(draft);
-    if (err) { setError(err); return; }
-    setDraft("");
-    setError(null);
-  };
-
-  return (
-    <CollapsibleSection
-      variant="card"
-      title={title ?? t("settings.nestStorageAddCardTitle")}
-      subtitle={existing === 0 ? t("settings.nestStorageNone") : t("settings.nestStorageAddCardSubtitle")}
-      leading={<SectionTile icon={Plus} tone="indigo" />}
-      isOpen={open}
-      onToggle={() => setOpen((o) => !o)}
-    >
-      <div className="p-3 space-y-3">
-        <NoticeBox tone="info">{t("settings.nestStorageHint")}</NoticeBox>
-        <div className="space-y-1.5">
-          {/* Der Fehler haengt am Feld (0.1.37) statt als Hinweisbox darunter —
-              `aria-invalid` und `aria-describedby` setzt der Baustein selbst.
-              Die Adress-Tastatur kommt ueber `inputMode`; eine Form `url` gibt
-              es bewusst nicht. */}
-          <div className="flex items-end gap-2">
-            <TextField
-              id="nest-storage-url"
-              inputMode="url"
-              spellCheck={false}
-              value={draft}
-              onChange={(v) => { setDraft(v); if (error) setError(null); }}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
-              label={t("settings.nestStorageAddLabel")}
-              placeholder={t("settings.nestStoragePlaceholder")}
-              error={error ?? undefined}
-              size="sm"
-              className="flex-1 min-w-0"
-            />
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={add}
-              disabled={!draft.trim()}
-              aria-label={t("settings.nestStorageAdd")}
-              className="shrink-0"
-            >
-              <Plus size={16} aria-hidden="true" />
-              {t("settings.nestStorageAdd")}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </CollapsibleSection>
-  );
-}
 
 /**
  * Konto-Rettung — the way back when every device is lost (867; recovery key

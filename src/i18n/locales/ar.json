@@ -1542,17 +1542,9 @@
     "nestManualButton": "اختيار",
     "nestManualBusy": "جارٍ الإضافة…",
     "nestManualButtonAria": "إضافة ملفات «{{area}}» إلى Nest",
-    "nestStorageNone": "لم يتم إدخال أي عنوان بعد",
-    "nestStorageHint": "إذا أعددت جهاز تخزين يعمل دائماً (مثل خادم صغير)، فأدخل عنوانه هنا. يعرض لك الجهاز العنوان عند بدء تشغيله. يحتفظ Nest الخاص بك دائماً بكل شيء — الصور والملفات وكامل حالة التطبيق — وهو نقطة الارتكاز الثابتة: تنتقل التغييرات إليه فوراً، وتجلبها أجهزتك الأخرى من هناك. بدون اختيار، وبدون المرور عبر خادم.",
-    "nestStorageAddLabel": "عنوان جهاز التخزين",
-    "nestStoragePlaceholder": "https://nest.example.com:8443",
-    "nestStorageAdd": "إضافة",
     "nestStorageRemove": "إزالة",
     "nestStorageRemoveAria": "إزالة العنوان: {{url}}",
     "nestStorageInvalid": "هذا ليس عنواناً صحيحاً. يجب أن تكون بدايته «http://» أو «https://».",
-    "nestStorageDuplicate": "هذا العنوان مُدخل بالفعل.",
-    "nestStorageAddCardTitle": "إضافة جهاز تخزين",
-    "nestStorageAddCardSubtitle": "إدخال عنوان آخر",
     "nestSettingsReachable": "متاح",
     "nestSettingsUnreachable": "غير متاح",
     "nestSettingsUnreachableHint": "الجهاز لا يستجيب حالياً. يمكنك إدخال الاسم والحد على أي حال — وسيتم تعيينهما بمجرد أن يصبح الجهاز متاحاً مرة أخرى.",
@@ -2623,6 +2615,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "العنوان على الإنترنت (اختياري)",
+      "netAddressPlaceholder": "https://nest.example.com",
+      "netAddressHint": "مطلوب فقط إذا كان Nest الخاص بك لدى مزوّد على الإنترنت. بدون عنوان يصل إليه التطبيق عبر الاتصال المباشر."
     }
   },
   "spaceCloud": {

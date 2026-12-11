@@ -1540,17 +1540,9 @@
     "nestManualButton": "Selecteren",
     "nestManualBusy": "Wordt opgenomen…",
     "nestManualButtonAria": "Bestanden voor «{{area}}» in het Nest leggen",
-    "nestStorageNone": "Nog geen adres ingevoerd",
-    "nestStorageHint": "Heb je een altijd-aan opslagapparaat (bijv. een kleine server) ingericht, vul dan hier zijn adres in. Het wordt bij de start getoond. Jouw Nest bewaart altijd ALLES — foto's, bestanden en de hele app-stand — en is het vaste draaipunt: wijzigingen gaan meteen daarheen, je andere apparaten halen ze daar op. Geen keuze nodig, geen omweg via een server.",
-    "nestStorageAddLabel": "Adres van het opslagapparaat",
-    "nestStoragePlaceholder": "https://mijn-nest.example.com:8443",
-    "nestStorageAdd": "Toevoegen",
     "nestStorageRemove": "Verwijderen",
     "nestStorageRemoveAria": "Adres {{url}} verwijderen",
     "nestStorageInvalid": "Dat is geen geldig adres. Het moet beginnen met http:// of https://.",
-    "nestStorageDuplicate": "Dit adres is al ingevoerd.",
-    "nestStorageAddCardTitle": "Opslagapparaat toevoegen",
-    "nestStorageAddCardSubtitle": "Nog een adres invoeren",
     "nestSettingsReachable": "Bereikbaar",
     "nestSettingsUnreachable": "Niet bereikbaar",
     "nestSettingsUnreachableHint": "Het apparaat reageert nu niet. Je kunt naam en limiet toch invoeren — ze worden ingesteld zodra het apparaat weer bereikbaar is.",
@@ -2619,6 +2611,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Adres op internet (optioneel)",
+      "netAddressPlaceholder": "https://nest.voorbeeld.nl",
+      "netAddressHint": "Alleen nodig als je Nest bij een aanbieder op internet staat. Zonder adres bereikt de app hem via de directe verbinding."
     }
   },
   "spaceCloud": {

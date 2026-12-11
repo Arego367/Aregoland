@@ -1542,17 +1542,9 @@
     "nestManualButton": "Valitse",
     "nestManualBusy": "Otetaan mukaan…",
     "nestManualButtonAria": "Lisää tiedostot alueelle ”{{area}}” Nestiin",
-    "nestStorageNone": "Osoitetta ei ole vielä lisätty",
-    "nestStorageHint": "Jos olet asettanut aina päällä olevan tallennuslaitteen (esim. pienen palvelimen), lisää sen osoite tähän. Se näyttää sen sinulle käynnistyksessä. Nestisi säilyttää aina KAIKEN — kuvat, tiedostot ja koko sovelluksen tilan — ja on kiinteä keskuspiste: muutokset menevät heti sinne, muut laitteesi hakevat ne sieltä. Ilman valintaa, ilman kiertotietä palvelimen kautta.",
-    "nestStorageAddLabel": "Tallennuslaitteen osoite",
-    "nestStoragePlaceholder": "https://mein-nest.example.com:8443",
-    "nestStorageAdd": "Lisää",
     "nestStorageRemove": "Poista",
     "nestStorageRemoveAria": "Poista osoite {{url}}",
     "nestStorageInvalid": "Tämä ei ole kelvollinen osoite. Sen täytyy alkaa muodolla http:// tai https://.",
-    "nestStorageDuplicate": "Tämä osoite on jo lisätty.",
-    "nestStorageAddCardTitle": "Lisää tallennuslaite",
-    "nestStorageAddCardSubtitle": "Lisää vielä yksi osoite",
     "nestSettingsReachable": "Tavoitettavissa",
     "nestSettingsUnreachable": "Ei tavoitettavissa",
     "nestSettingsUnreachableHint": "Laite ei vastaa juuri nyt. Voit silti syöttää nimen ja rajan — ne otetaan käyttöön heti, kun laite on taas tavoitettavissa.",
@@ -2623,6 +2615,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Osoite internetissä (vapaaehtoinen)",
+      "netAddressPlaceholder": "https://nest.esimerkki.fi",
+      "netAddressHint": "Tarvitaan vain, jos Nestisi on palveluntarjoajalla internetissä. Ilman osoitetta sovellus tavoittaa sen suoran yhteyden kautta."
     }
   },
   "spaceCloud": {

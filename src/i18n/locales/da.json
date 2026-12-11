@@ -1540,17 +1540,9 @@
     "nestManualButton": "Vælg",
     "nestManualBusy": "Optages …",
     "nestManualButtonAria": "Læg filer for «{{area}}» i Nestet",
-    "nestStorageNone": "Endnu ingen adresse angivet",
-    "nestStorageHint": "Har du sat en altid-tændt lagerenhed op (f.eks. en lille server), indtaster du dens adresse her. Den viser dig adressen ved opstart. Dit Nest holder altid ALT — fotos, filer og hele app-standen — og er det faste omdrejningspunkt: ændringer går straks dertil, dine andre enheder henter dem derfra. Uden valg, uden omvej over en server.",
-    "nestStorageAddLabel": "Adresse på lagerenheden",
-    "nestStoragePlaceholder": "https://mit-nest.example.com:8443",
-    "nestStorageAdd": "Tilføj",
     "nestStorageRemove": "Fjern",
     "nestStorageRemoveAria": "Fjern adressen {{url}}",
     "nestStorageInvalid": "Det er ikke en gyldig adresse. Den skal begynde med http:// eller https://.",
-    "nestStorageDuplicate": "Denne adresse er allerede registreret.",
-    "nestStorageAddCardTitle": "Tilføj lagerenhed",
-    "nestStorageAddCardSubtitle": "Indtast endnu en adresse",
     "nestSettingsReachable": "Tilgængelig",
     "nestSettingsUnreachable": "Ikke tilgængelig",
     "nestSettingsUnreachableHint": "Enheden svarer ikke lige nu. Du kan alligevel angive navn og grænse — de bliver sat, så snart enheden er tilgængelig igen.",
@@ -2619,6 +2611,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Adresse på internettet (valgfri)",
+      "netAddressPlaceholder": "https://nest.eksempel.dk",
+      "netAddressHint": "Kun nødvendig, hvis din Nest står hos en udbyder på internettet. Uden adresse når appen den via den direkte forbindelse."
     }
   },
   "spaceCloud": {

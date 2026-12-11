@@ -1542,17 +1542,9 @@
     "nestManualButton": "Choisir",
     "nestManualBusy": "Prise en cours…",
     "nestManualButtonAria": "Mettre des fichiers pour « {{area}} » dans le Nest",
-    "nestStorageNone": "Aucune adresse enregistrée encore",
-    "nestStorageHint": "Si tu as configuré un appareil de stockage toujours allumé (p. ex. un petit serveur), tu enregistres ici son adresse. Il te la montre au démarrage. Ton Nest garde toujours TOUT — photos, fichiers et tout l'état de l'application — et il est la plaque tournante fixe : les modifications y vont aussitôt, tes autres appareils les y récupèrent. Sans sélection, sans détour par un serveur.",
-    "nestStorageAddLabel": "Adresse de l'appareil de stockage",
-    "nestStoragePlaceholder": "https://mon-nest.example.com:8443",
-    "nestStorageAdd": "Ajouter",
     "nestStorageRemove": "Retirer",
     "nestStorageRemoveAria": "Retirer l'adresse {{url}}",
     "nestStorageInvalid": "Ce n'est pas une adresse valide. Elle doit commencer par http:// ou https://.",
-    "nestStorageDuplicate": "Cette adresse est déjà enregistrée.",
-    "nestStorageAddCardTitle": "Ajouter un appareil de stockage",
-    "nestStorageAddCardSubtitle": "Enregistrer une autre adresse",
     "nestSettingsReachable": "Joignable",
     "nestSettingsUnreachable": "Injoignable",
     "nestSettingsUnreachableHint": "L'appareil ne répond pas pour le moment. Tu peux quand même saisir le nom et la limite — ils seront appliqués dès que l'appareil sera de nouveau joignable.",
@@ -2623,6 +2615,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Adresse sur internet (facultatif)",
+      "netAddressPlaceholder": "https://nest.exemple.fr",
+      "netAddressHint": "Nécessaire seulement si ton Nest est chez un hébergeur sur internet. Sans adresse, l'app le joint par la connexion directe."
     }
   },
   "spaceCloud": {

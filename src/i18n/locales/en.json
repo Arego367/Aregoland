@@ -1615,17 +1615,9 @@
     "nestManualButton": "Choose",
     "nestManualBusy": "Adding…",
     "nestManualButtonAria": "Put files for „{{area}}“ into the Nest",
-    "nestStorageNone": "No address entered yet",
-    "nestStorageHint": "If you have set up an always-on storage device (e.g. a small server), enter its address here. It shows the address when it starts. Your Nest always keeps EVERYTHING — photos, files and the full app state — and is the fixed hub: changes go there immediately and your other devices fetch them from there. No selection needed, no detour via a server.",
-    "nestStorageAddLabel": "Address of the storage device",
-    "nestStoragePlaceholder": "https://my-nest.example.com:8443",
-    "nestStorageAdd": "Add",
     "nestStorageRemove": "Remove",
     "nestStorageRemoveAria": "Remove address {{url}}",
     "nestStorageInvalid": "That's not a valid address. It has to start with http:// or https://.",
-    "nestStorageDuplicate": "This address is already entered.",
-    "nestStorageAddCardTitle": "Add storage device",
-    "nestStorageAddCardSubtitle": "Enter another address",
     "nestSettingsReachable": "Reachable",
     "nestSettingsUnreachable": "Not reachable",
     "nestSettingsUnreachableHint": "The device isn't responding right now. You can still enter a name and limit — they'll be applied as soon as it's reachable again.",
@@ -2787,7 +2779,10 @@
       "emergencyCodeLabel": "Emergency code",
       "emergencyCodeHint": "Valid until {{time}} and only once. Enter it at the Nest when it asks for it.",
       "emergencyElse": "Does that not help? Set the Nest up again and connect it again. Your files come back from your devices and the backup.",
-      "emergencyLocked": "Only a device confirmed with EUDI can create an emergency code."
+      "emergencyLocked": "Only a device confirmed with EUDI can create an emergency code.",
+      "netAddressLabel": "Address on the internet (optional)",
+      "netAddressPlaceholder": "https://nest.example.com",
+      "netAddressHint": "Only needed if your Nest is with a provider on the internet. Without an address, the app reaches it over the direct connection."
     }
   },
   "spaceCloud": {

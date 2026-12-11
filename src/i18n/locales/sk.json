@@ -1540,17 +1540,9 @@
     "nestManualButton": "Vybrať",
     "nestManualBusy": "Pridáva sa…",
     "nestManualButtonAria": "Vložiť súbory pre «{{area}}» do Nestu",
-    "nestStorageNone": "Zatiaľ nie je zadaná žiadna adresa",
-    "nestStorageHint": "Ak máš nastavené stále zapnuté úložné zariadenie (napr. malý server), zadaj tu jeho adresu. Zobrazí ti ju pri spustení. Tvoj Nest vždy uchováva VŠETKO — fotky, súbory a celý stav aplikácie — a je pevným rozbočovačom: zmeny idú okamžite tam, tvoje ostatné zariadenia si ich odtiaľ vyzdvihnú. Bez výberu, bez obchádzky cez server.",
-    "nestStorageAddLabel": "Adresa úložného zariadenia",
-    "nestStoragePlaceholder": "https://mein-nest.example.com:8443",
-    "nestStorageAdd": "Pridať",
     "nestStorageRemove": "Odstrániť",
     "nestStorageRemoveAria": "Odstrániť adresu {{url}}",
     "nestStorageInvalid": "Toto nie je platná adresa. Musí začínať na http:// alebo https://.",
-    "nestStorageDuplicate": "Táto adresa je už zadaná.",
-    "nestStorageAddCardTitle": "Pridať úložné zariadenie",
-    "nestStorageAddCardSubtitle": "Zadať ďalšiu adresu",
     "nestSettingsReachable": "Dostupné",
     "nestSettingsUnreachable": "Nedostupné",
     "nestSettingsUnreachableHint": "Zariadenie momentálne neodpovedá. Názov a limit môžeš zadať aj tak — nastavia sa, hneď ako bude zariadenie znova dostupné.",
@@ -2619,6 +2611,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Adresa na internete (nepovinné)",
+      "netAddressPlaceholder": "https://nest.priklad.sk",
+      "netAddressHint": "Potrebné len vtedy, ak je tvoj Nest u poskytovateľa na internete. Bez adresy ho aplikácia zastihne cez priame spojenie."
     }
   },
   "spaceCloud": {

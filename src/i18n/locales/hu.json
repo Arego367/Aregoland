@@ -1542,17 +1542,9 @@
     "nestManualButton": "Kiválasztás",
     "nestManualBusy": "Felvétel folyamatban…",
     "nestManualButtonAria": "A(z) „{{area}}” fájljainak behelyezése a Nestbe",
-    "nestStorageNone": "Még nincs cím megadva",
-    "nestStorageHint": "Ha van egy folyamatosan bekapcsolt tárolóeszközöd (pl. egy kis szerver), itt add meg a címét. Az eszköz induláskor kiírja neked a címet. A Nested mindig MINDENT megőriz — a fotókat, a fájlokat és a teljes alkalmazás-állapotot —, és ez az állandó központ: a változások azonnal odakerülnek, a többi eszközöd pedig onnan hozza le őket. Válogatás nélkül, szerveren keresztüli kerülőút nélkül.",
-    "nestStorageAddLabel": "A tárolóeszköz címe",
-    "nestStoragePlaceholder": "https://sajat-nest.example.com:8443",
-    "nestStorageAdd": "Hozzáadás",
     "nestStorageRemove": "Eltávolítás",
     "nestStorageRemoveAria": "A(z) {{url}} cím eltávolítása",
     "nestStorageInvalid": "Ez nem érvényes cím. http:// vagy https:// előtaggal kell kezdődnie.",
-    "nestStorageDuplicate": "Ez a cím már szerepel a listán.",
-    "nestStorageAddCardTitle": "Tárolóeszköz hozzáadása",
-    "nestStorageAddCardSubtitle": "Még egy cím megadása",
     "nestSettingsReachable": "Elérhető",
     "nestSettingsUnreachable": "Nem érhető el",
     "nestSettingsUnreachableHint": "Az eszköz most nem válaszol. A nevet és a korlátot ettől még megadhatod — akkor lépnek életbe, amint az eszköz ismét elérhető.",
@@ -2623,6 +2615,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Cím az interneten (nem kötelező)",
+      "netAddressPlaceholder": "https://nest.pelda.hu",
+      "netAddressHint": "Csak akkor kell, ha a Nested egy internetes szolgáltatónál van. Cím nélkül az app a közvetlen kapcsolaton át éri el."
     }
   },
   "spaceCloud": {

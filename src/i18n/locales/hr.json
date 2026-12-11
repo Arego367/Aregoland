@@ -1540,17 +1540,9 @@
     "nestManualButton": "Odaberi",
     "nestManualBusy": "Uvrštava se…",
     "nestManualButtonAria": "Stavi datoteke za «{{area}}» u Nest",
-    "nestStorageNone": "Još nema unesene adrese",
-    "nestStorageHint": "Ako imaš stalno uključen uređaj za pohranu (npr. mali poslužitelj), ovdje unosiš njegovu adresu. Prikazat će ti je pri pokretanju. Tvoj Nest uvijek zadržava SVE — fotografije, datoteke i cijelo stanje App-a — i predstavlja stalno čvorište: promjene odmah idu onamo, tvoji drugi uređaji ih odande preuzimaju. Bez odabira, bez zaobilaznog puta preko poslužitelja.",
-    "nestStorageAddLabel": "Adresa uređaja za pohranu",
-    "nestStoragePlaceholder": "https://mein-nest.example.com:8443",
-    "nestStorageAdd": "Dodaj",
     "nestStorageRemove": "Ukloni",
     "nestStorageRemoveAria": "Ukloni adresu {{url}}",
     "nestStorageInvalid": "To nije valjana adresa. Mora počinjati s http:// ili https://.",
-    "nestStorageDuplicate": "Ova adresa je već unesena.",
-    "nestStorageAddCardTitle": "Dodaj uređaj za pohranu",
-    "nestStorageAddCardSubtitle": "Unesi još jednu adresu",
     "nestSettingsReachable": "Dostupno",
     "nestSettingsUnreachable": "Nedostupno",
     "nestSettingsUnreachableHint": "Uređaj trenutačno ne odgovara. Naziv i limit ipak možeš unijeti — postavit će se čim uređaj ponovno bude dostupan.",
@@ -2619,6 +2611,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Adresa na internetu (neobavezno)",
+      "netAddressPlaceholder": "https://nest.primjer.hr",
+      "netAddressHint": "Potrebno samo ako je tvoj Nest kod pružatelja na internetu. Bez adrese aplikacija ga dohvaća izravnom vezom."
     }
   },
   "spaceCloud": {

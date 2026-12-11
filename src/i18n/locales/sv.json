@@ -1540,17 +1540,9 @@
     "nestManualButton": "Välj",
     "nestManualBusy": "Tas upp…",
     "nestManualButtonAria": "Lägg filer för «{{area}}» i Nestet",
-    "nestStorageNone": "Ingen adress angiven ännu",
-    "nestStorageHint": "Har du ställt in en alltid-på lagringsenhet (t.ex. en liten server), anger du dess adress här. Den visar den för dig vid start. Ditt Nest håller alltid ALLT — foton, filer och hela app-läget — och är den fasta knutpunkten: ändringar går dit direkt, dina andra enheter hämtar dem därifrån. Utan urval, utan omväg via en server.",
-    "nestStorageAddLabel": "Lagringsenhetens adress",
-    "nestStoragePlaceholder": "https://mitt-nest.example.com:8443",
-    "nestStorageAdd": "Lägg till",
     "nestStorageRemove": "Ta bort",
     "nestStorageRemoveAria": "Ta bort adressen {{url}}",
     "nestStorageInvalid": "Det är ingen giltig adress. Den måste börja med http:// eller https://.",
-    "nestStorageDuplicate": "Den här adressen är redan angiven.",
-    "nestStorageAddCardTitle": "Lägg till lagringsenhet",
-    "nestStorageAddCardSubtitle": "Ange ytterligare en adress",
     "nestSettingsReachable": "Nåbar",
     "nestSettingsUnreachable": "Inte nåbar",
     "nestSettingsUnreachableHint": "Enheten svarar inte just nu. Du kan ändå ange namn och gräns — de ställs in så snart enheten är nåbar igen.",
@@ -2619,6 +2611,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Adress på internet (valfritt)",
+      "netAddressPlaceholder": "https://nest.exempel.se",
+      "netAddressHint": "Behövs bara om ditt Nest står hos en leverantör på internet. Utan adress når appen det via den direkta anslutningen."
     }
   },
   "spaceCloud": {

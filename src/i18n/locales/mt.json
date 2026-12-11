@@ -1542,17 +1542,9 @@
     "nestManualButton": "Agħżel",
     "nestManualBusy": "Qed jiżdied…",
     "nestManualButtonAria": "Qiegħed fajls għal “{{area}}” fin-Nest",
-    "nestStorageNone": "Għad ma ddaħħal l-ebda indirizz",
-    "nestStorageHint": "Jekk issettjajt apparat tal-ħażna li jibqa’ dejjem mixgħul (eż. server żgħir), daħħal hawn l-indirizz tiegħu. Huwa juri l-indirizz meta jibda. In-Nest tiegħek dejjem iżomm KOLLOX — ritratti, fajls u l-istat sħiħ tal-app — u huwa ċ-ċentru fiss: il-bidliet imorru hemm mill-ewwel, u l-apparati l-oħra tiegħek jiġbruhom minn hemm. Mingħajr għażla, mingħajr ma jgħaddi minn server.",
-    "nestStorageAddLabel": "Indirizz tal-apparat tal-ħażna",
-    "nestStoragePlaceholder": "https://nest-tieghi.example.com:8443",
-    "nestStorageAdd": "Żid",
     "nestStorageRemove": "Neħħi",
     "nestStorageRemoveAria": "Neħħi l-indirizz {{url}}",
     "nestStorageInvalid": "Dan mhuwiex indirizz validu. Irid jibda b’http:// jew b’https://.",
-    "nestStorageDuplicate": "Dan l-indirizz diġà ddaħħal.",
-    "nestStorageAddCardTitle": "Żid apparat tal-ħażna",
-    "nestStorageAddCardSubtitle": "Daħħal indirizz ieħor",
     "nestSettingsReachable": "Aċċessibbli",
     "nestSettingsUnreachable": "Mhux aċċessibbli",
     "nestSettingsUnreachableHint": "L-apparat bħalissa mhux qed iwieġeb. Xorta tista’ ddaħħal isem u limitu — jiġu applikati malli l-apparat jerġa’ jkun aċċessibbli.",
@@ -2623,6 +2615,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Indirizz fuq l-internet (mhux obbligatorju)",
+      "netAddressPlaceholder": "https://nest.example.com",
+      "netAddressHint": "Meħtieġ biss jekk in-Nest tiegħek ikun għand fornitur fuq l-internet. Mingħajr indirizz, l-app tilħqu permezz tal-konnessjoni diretta."
     }
   },
   "spaceCloud": {

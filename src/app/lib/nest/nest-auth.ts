@@ -275,6 +275,8 @@ async function nestFetchWay(
   // 4354e: a browser page cannot reach a plain address at home at all — only
   // the direct line can; nothing is tried at the address (no mixed-content call).
   if (addressBlockedHere(url)) {
+    const viaNet = await overNet(url, init, authToken, force, call);
+    if (viaNet) return viaNet;
     const viaLine = await overLine(url, init, authToken, call);
     if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
     throw new NestUnreachableError(origin, Date.now() + LINE_ONLY_RETRY_MS);
@@ -282,6 +284,9 @@ async function nestFetchWay(
   const retryAt = act<number | null>({ op: "held", origin, now: Date.now(), force: !!opts.force });
   if (retryAt !== null) {
     // 4220ax: its address is out of reach — the direct line may still carry it.
+    // 6264p: first its address on the internet, if it has one.
+    const viaNet = await overNet(url, init, authToken, force, call);
+    if (viaNet) return viaNet;
     const viaLine = await overLine(url, init, authToken, call);
     if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
     throw new NestUnreachableError(origin, retryAt);
@@ -295,6 +300,8 @@ async function nestFetchWay(
   } catch (err) {
     if (isUnreachableFailure(err, init.signal)) {
       log(act({ op: "unreachable", origin, now: Date.now() }));
+      const viaNet = await overNet(url, init, authToken, force, call);
+      if (viaNet) return viaNet;
       const viaLine = await overLine(url, init, authToken, call);
       if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
     }
@@ -362,6 +369,57 @@ let lineRoute: NestLineRoute | null = null;
  */
 export type NestLineSealedRoute = (url: string, envelope: Uint8Array) => Promise<{ status: number; body: Uint8Array } | null>;
 let lineSealedRoute: NestLineSealedRoute | null = null;
+
+/**
+ * 6264p: an own Nest's address on the internet („Adresse im Internet“ on its
+ * page, `netUrl` of its list entry) for the origin of its home address — set
+ * by the byte transport; null = none.
+ */
+export type NestNetResolver = (origin: string) => string | null;
+let netResolver: NestNetResolver | null = null;
+export function setNestNetResolver(fn: NestNetResolver | null): void {
+  netResolver = fn;
+}
+
+/** The same request at the Nest's internet address: `url` with its origin swapped; null = none. */
+function netUrlFor(url: string): string | null {
+  if (!netResolver) return null;
+  try {
+    const u = new URL(url);
+    const net = netResolver(u.origin);
+    if (!net) return null;
+    const n = new URL(net);
+    if (n.origin === u.origin) return null;
+    return `${n.origin}${u.pathname}${u.search}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 6264p: the second way before the line — the Nest's internet address, when
+ * its home address cannot be fetched from here. The signature names no
+ * origin, so the same request goes. Its own backoff (`held`) per origin as
+ * for every address. null = no internet address, held, or not reached.
+ */
+async function overNet(url: string, init: RequestInit, authToken: string, force: boolean | undefined, call: PieceCall | null): Promise<Response | null> {
+  const net = netUrlFor(url);
+  if (!net || addressBlockedHere(net)) return null;
+  const origin = new URL(net).origin;
+  if (act<number | null>({ op: "held", origin, now: Date.now(), force: !!force }) !== null) return null;
+  try {
+    const res = await signedFetch(net, init, authToken, call);
+    log(act({ op: "reachable", origin, now: Date.now() }));
+    noteNestAnswer(url, Date.now(), "address");
+    return res;
+  } catch (err) {
+    if (isUnreachableFailure(err, init.signal)) {
+      log(act({ op: "unreachable", origin, now: Date.now() }));
+      return null;
+    }
+    throw err;
+  }
+}
 
 /** The byte transport registers (or clears) the way over the line. */
 export function setNestLineRoute(route: NestLineRoute | null, sealedRoute: NestLineSealedRoute | null = null): void {

@@ -273,12 +273,26 @@ fn clean(value: Option<&Jv>, protos: Option<&Jv>) -> Option<Jv> {
             o.set("placeId", Jv::Str(p.to_vec()));
             o.set("ownerName", Jv::Str(n.to_vec()));
         }
+        // 6264p: an own Nest's address on the internet, set on its page
+        // („Adresse im Internet“) — beside its home address, never on a
+        // guest place; http(s) only, as long as an address may be.
+        if o.get("guest").is_none() {
+            if let Some(n) = str_of(e.get("netUrl")).filter(|n| n.len() <= MAX_URL && web_address(n)) {
+                o.set("netUrl", Jv::Str(n.to_vec()));
+            }
+        }
         out.push(Jv::Obj(o));
         if out.len() >= MAX_ENDPOINTS {
             break;
         }
     }
     Some(Jv::Arr(out))
+}
+
+/// 6264p: starts with `https://` or `http://` and has something after it.
+fn web_address(u: &[u16]) -> bool {
+    let text = String::from_utf16_lossy(u);
+    ["https://", "http://"].iter().any(|p| text.len() > p.len() && text.starts_with(p))
 }
 
 /// JS `\s` / `trim()`: Unicode white space and line ends, U+FEFF too, NEL not.

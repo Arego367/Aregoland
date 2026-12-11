@@ -1542,17 +1542,9 @@
     "nestManualButton": "Vali",
     "nestManualBusy": "Võetakse vastu …",
     "nestManualButtonAria": "Pane „{{area}}“ failid Nesti",
-    "nestStorageNone": "Aadressi pole veel sisestatud",
-    "nestStorageHint": "Kui oled seadistanud alati-sees salvestusseadme (nt väikese serveri), sisesta siia selle aadress. Rakendus näitab seda sulle käivitamisel. Sinu Nest hoiab alati KÕIKE — fotosid, faile ja kogu rakenduse seisu — ning on kindel keskus: muudatused lähevad kohe sinna, sinu teised seadmed toovad need sealt. Ilma valikuta, ilma kõrvaltee-serverita.",
-    "nestStorageAddLabel": "Salvestusseadme aadress",
-    "nestStoragePlaceholder": "https://mein-nest.example.com:8443",
-    "nestStorageAdd": "Lisa",
     "nestStorageRemove": "Eemalda",
     "nestStorageRemoveAria": "Eemalda aadress {{url}}",
     "nestStorageInvalid": "See ei ole kehtiv aadress. See peab algama http:// või https://.",
-    "nestStorageDuplicate": "See aadress on juba sisestatud.",
-    "nestStorageAddCardTitle": "Lisa salvestusseade",
-    "nestStorageAddCardSubtitle": "Sisesta veel üks aadress",
     "nestSettingsReachable": "Kättesaadav",
     "nestSettingsUnreachable": "Pole kättesaadav",
     "nestSettingsUnreachableHint": "Seade ei vasta praegu. Saad nime ja piirangu ikkagi sisestada — need rakendatakse niipea, kui seade on jälle kättesaadav.",
@@ -2622,6 +2614,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Aadress internetis (vabatahtlik)",
+      "netAddressPlaceholder": "https://nest.naide.ee",
+      "netAddressHint": "Vajalik ainult siis, kui sinu Nest asub teenusepakkuja juures internetis. Ilma aadressita jõuab rakendus selleni otseühenduse kaudu."
     }
   },
   "spaceCloud": {

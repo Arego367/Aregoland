@@ -1541,17 +1541,9 @@
     "nestManualButton": "Izvēlēties",
     "nestManualBusy": "Tiek pievienots…",
     "nestManualButtonAria": "Ievietot failus jomai „{{area}}“ Nest",
-    "nestStorageNone": "Vēl nav ievadīta neviena adrese",
-    "nestStorageHint": "Ja tev ir iestatīta vienmēr ieslēgta krātuves ierīce (piem., neliels serveris), ievadi šeit tās adresi. Tā to parādīs tev startējot. Tavs Nest vienmēr patur VISU — fotogrāfijas, failus un visu lietotnes stāvokli — un ir fiksētais centrs: izmaiņas uzreiz nonāk tur, tavas pārējās ierīces tās paņem no turienes. Bez izvēles, bez apkārtceļa caur serveri.",
-    "nestStorageAddLabel": "Krātuves ierīces adrese",
-    "nestStoragePlaceholder": "https://mans-nest.example.com:8443",
-    "nestStorageAdd": "Pievienot",
     "nestStorageRemove": "Noņemt",
     "nestStorageRemoveAria": "Noņemt adresi {{url}}",
     "nestStorageInvalid": "Tā nav derīga adrese. Tai jāsākas ar http:// vai https://.",
-    "nestStorageDuplicate": "Šī adrese jau ir ievadīta.",
-    "nestStorageAddCardTitle": "Pievienot krātuves ierīci",
-    "nestStorageAddCardSubtitle": "Ievadīt vēl vienu adresi",
     "nestSettingsReachable": "Sasniedzama",
     "nestSettingsUnreachable": "Nav sasniedzama",
     "nestSettingsUnreachableHint": "Ierīce pašlaik neatbild. Nosaukumu un limitu vari ievadīt tik un tā — tie tiks iestatīti, tiklīdz ierīce būs atkal sasniedzama.",
@@ -2621,6 +2613,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Adrese internetā (pēc izvēles)",
+      "netAddressPlaceholder": "https://nest.piemers.lv",
+      "netAddressHint": "Vajadzīga tikai tad, ja tavs Nest atrodas pie pakalpojumu sniedzēja internetā. Bez adreses lietotne to sasniedz pa tiešo savienojumu."
     }
   },
   "spaceCloud": {

@@ -399,6 +399,11 @@ pub const SCENARIOS: &[Row] = &[
     // `undeliverable` from a probe that asks its Nest for a short hold
     // (Nest 1.79, probe tag only, 5–120 s) instead of 7 days.
     row("connection.nest-mail-held", "connection", &[], &["10.62", "0.80"], &["held", "ask", "taken", "undeliverable"], None),
+    // 6264 (card 10 10.61, 10.88): the Nest's address stored, not typed —
+    // the sealed address of the pairing ack opens only with its number, the
+    // address form, the internet address kept on an own Nest's entry through
+    // the list's cleaning; with an own Nest its entry carries its id.
+    row("connection.nest-address", "connection", &[], &["10.61", "10.88"], &["open", "form", "clean", "own"], None),
     // 4071 (card 11 11.31, 11.59): the timetables per group on the core —
     // plan and lesson, the merge per row, the creator's removal right, the
     // ticks; local only.

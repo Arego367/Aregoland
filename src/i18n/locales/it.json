@@ -1542,17 +1542,9 @@
     "nestManualButton": "Scegli",
     "nestManualBusy": "Acquisizione in corso…",
     "nestManualButtonAria": "Metti file per «{{area}}» nel Nest",
-    "nestStorageNone": "Ancora nessun indirizzo registrato",
-    "nestStorageHint": "Se hai configurato un dispositivo di archiviazione sempre acceso (ad es. un piccolo server), registri qui il suo indirizzo. Te lo mostra all'avvio. Il tuo Nest conserva sempre TUTTO — foto, file e tutto lo stato dell'app — ed è lo snodo fisso: le modifiche vanno subito lì, i tuoi altri dispositivi le recuperano da lì. Senza selezione, senza deviazioni tramite un server.",
-    "nestStorageAddLabel": "Indirizzo del dispositivo di archiviazione",
-    "nestStoragePlaceholder": "https://mio-nest.example.com:8443",
-    "nestStorageAdd": "Aggiungi",
     "nestStorageRemove": "Rimuovi",
     "nestStorageRemoveAria": "Rimuovi l'indirizzo {{url}}",
     "nestStorageInvalid": "Questo non è un indirizzo valido. Deve iniziare con http:// o https://.",
-    "nestStorageDuplicate": "Questo indirizzo è già registrato.",
-    "nestStorageAddCardTitle": "Aggiungi un dispositivo di archiviazione",
-    "nestStorageAddCardSubtitle": "Registra un altro indirizzo",
     "nestSettingsReachable": "Raggiungibile",
     "nestSettingsUnreachable": "Non raggiungibile",
     "nestSettingsUnreachableHint": "Il dispositivo non risponde al momento. Puoi comunque inserire nome e limite — verranno impostati appena il dispositivo sarà di nuovo raggiungibile.",
@@ -2623,6 +2615,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Indirizzo su internet (facoltativo)",
+      "netAddressPlaceholder": "https://nest.esempio.it",
+      "netAddressHint": "Serve solo se il tuo Nest si trova presso un fornitore su internet. Senza indirizzo, l'app lo raggiunge tramite la connessione diretta."
     }
   },
   "spaceCloud": {

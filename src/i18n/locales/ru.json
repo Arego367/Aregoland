@@ -1541,17 +1541,9 @@
     "nestManualButton": "Выбрать",
     "nestManualBusy": "Добавление…",
     "nestManualButtonAria": "Добавить файлы для «{{area}}» в Nest",
-    "nestStorageNone": "Адрес пока не указан",
-    "nestStorageHint": "Если у вас настроено постоянно включённое устройство хранения (например, небольшой сервер), укажите здесь его адрес. Он покажет вам его при запуске. Ваш Nest всегда хранит ВСЁ — фото, файлы и полное состояние приложения — и служит постоянным центром: изменения сразу попадают туда, а ваши другие устройства забирают их оттуда. Без выбора, без обходного пути через сервер.",
-    "nestStorageAddLabel": "Адрес устройства хранения",
-    "nestStoragePlaceholder": "https://mein-nest.example.com:8443",
-    "nestStorageAdd": "Добавить",
     "nestStorageRemove": "Удалить",
     "nestStorageRemoveAria": "Удалить адрес {{url}}",
     "nestStorageInvalid": "Это недействительный адрес. Он должен начинаться с http:// или https://.",
-    "nestStorageDuplicate": "Этот адрес уже указан.",
-    "nestStorageAddCardTitle": "Добавить устройство хранения",
-    "nestStorageAddCardSubtitle": "Указать ещё один адрес",
     "nestSettingsReachable": "Доступно",
     "nestSettingsUnreachable": "Недоступно",
     "nestSettingsUnreachableHint": "Устройство сейчас не отвечает. Вы всё равно можете указать имя и лимит — они будут установлены, как только устройство снова станет доступным.",
@@ -2621,6 +2613,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Адрес в интернете (необязательно)",
+      "netAddressPlaceholder": "https://nest.example.com",
+      "netAddressHint": "Нужен, только если твой Nest находится у провайдера в интернете. Без адреса приложение достигает его через прямое соединение."
     }
   },
   "spaceCloud": {

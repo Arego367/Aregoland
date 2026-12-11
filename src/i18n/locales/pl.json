@@ -1540,17 +1540,9 @@
     "nestManualButton": "Wybierz",
     "nestManualBusy": "Zapisywanie…",
     "nestManualButtonAria": "Umieść pliki dla «{{area}}» w Nest",
-    "nestStorageNone": "Jeszcze nie wprowadzono adresu",
-    "nestStorageHint": "Jeśli masz stale włączone urządzenie pamięci (np. mały serwer), wprowadź tutaj jego adres. Aplikacja pokaże go przy starcie. Twój Nest zawsze przechowuje WSZYSTKO — zdjęcia, pliki i cały stan aplikacji — i jest stałym centrum: zmiany trafiają tam natychmiast, a Twoje pozostałe urządzenia pobierają je stamtąd. Bez wyboru, bez okrężnej drogi przez serwer.",
-    "nestStorageAddLabel": "Adres urządzenia pamięci",
-    "nestStoragePlaceholder": "https://mein-nest.example.com:8443",
-    "nestStorageAdd": "Dodaj",
     "nestStorageRemove": "Usuń",
     "nestStorageRemoveAria": "Usuń adres {{url}}",
     "nestStorageInvalid": "To nie jest prawidłowy adres. Musi zaczynać się od http:// lub https://.",
-    "nestStorageDuplicate": "Ten adres jest już wprowadzony.",
-    "nestStorageAddCardTitle": "Dodaj urządzenie pamięci",
-    "nestStorageAddCardSubtitle": "Wprowadź kolejny adres",
     "nestSettingsReachable": "Dostępne",
     "nestSettingsUnreachable": "Niedostępne",
     "nestSettingsUnreachableHint": "Urządzenie obecnie nie odpowiada. Mimo to możesz wprowadzić nazwę i limit — zostaną ustawione, gdy tylko urządzenie znów będzie dostępne.",
@@ -2619,6 +2611,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Adres w internecie (opcjonalnie)",
+      "netAddressPlaceholder": "https://nest.przyklad.pl",
+      "netAddressHint": "Potrzebny tylko wtedy, gdy twój Nest jest u dostawcy w internecie. Bez adresu aplikacja dociera do niego przez bezpośrednie połączenie."
     }
   },
   "spaceCloud": {

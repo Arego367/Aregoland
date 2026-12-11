@@ -76,7 +76,7 @@ import {
 // 939 — „Auch im Mobilfunk hochladen": bremst nur das SELBSTTÄTIGE Verteilen.
 import { shouldDeferAutoUpload } from "@/app/lib/auto-upload-policy";
 import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
-import { nestFetch, NestUnreachableError, setNestLineRoute } from "@/app/lib/nest/nest-auth";
+import { nestFetch, NestUnreachableError, setNestLineRoute, setNestNetResolver } from "@/app/lib/nest/nest-auth";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import {
   NEST_WINDOW_CHUNKS, putNestWindow, getNestWindows, heldNestWindows, dropNestWindows, sweepNestWindows,
@@ -278,6 +278,13 @@ export interface NestDeviceEndpoint {
   guest?: true;
   placeId?: string;
   ownerName?: string;
+  /**
+   * 6264p: the own Nest's address on the internet, set on its page („Adresse
+   * im Internet“, a Nest at a hoster). Tried when `url` (its home address)
+   * cannot be fetched, before the line (`nest-auth.ts` overNet). Never on a
+   * guest place (core `nestCard` `clean`).
+   */
+  netUrl?: string;
 }
 
 /** 5354a: one guest place as the owner sees it (daemon places.js `ownerView`). */
@@ -1764,6 +1771,21 @@ export class NestByteTransport {
    * bound to this Nest yet; a later direct answer still rebinds it.
    * true = bound.
    */
+  /**
+   * 6264p: sets (or with null removes) the internet address of the own Nest
+   * behind `url`. The list travels to the own devices. false = not stored.
+   */
+  setNetUrl(url: string, netUrl: string | null): boolean {
+    const list = this.getEndpoints();
+    if (!list.some((e) => e.url === url && !e.guest)) return false;
+    return this.setEndpoints(list.map((e) => {
+      if (e.url !== url) return e;
+      const { netUrl: _old, ...rest } = e;
+      void _old;
+      return netUrl ? { ...rest, netUrl } : rest;
+    }));
+  }
+
   bindPairedNest(nestDeviceId: string): boolean {
     const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
     const list = this.getEndpoints();
@@ -3111,7 +3133,14 @@ function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 let singleton: NestByteTransport | null = null;
 
 export function getNestByteTransport(): NestByteTransport {
-  if (!singleton) singleton = new NestByteTransport();
+  if (!singleton) {
+    const t = new NestByteTransport();
+    singleton = t;
+    // 6264p: the internet address of the Nest behind a home address.
+    setNestNetResolver((origin) => t.getEndpoints().find((ep) => {
+      try { return !ep.guest && new URL(ep.url).origin === origin; } catch { return false; }
+    })?.netUrl ?? null);
+  }
   return singleton;
 }
 

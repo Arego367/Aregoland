@@ -1541,17 +1541,9 @@
     "nestManualButton": "Pasirinkti",
     "nestManualBusy": "Priimama…",
     "nestManualButtonAria": "Įdėti failus į Nest sričiai „{{area}}“",
-    "nestStorageNone": "Dar neįvestas joks adresas",
-    "nestStorageHint": "Jei turite visada įjungtą saugyklos įrenginį (pvz., mažą serverį), čia įveskite jo adresą. Jis bus rodomas paleidžiant. Jūsų Nest visada laiko VISKĄ — nuotraukas, failus ir visą programėlės būseną — ir yra fiksuotas mazgas: pakeitimai iškart keliauja ten, kiti jūsų įrenginiai juos pasiima iš ten. Be pasirinkimo, be aplinkkelio per serverį.",
-    "nestStorageAddLabel": "Saugyklos įrenginio adresas",
-    "nestStoragePlaceholder": "https://mano-nest.example.com:8443",
-    "nestStorageAdd": "Pridėti",
     "nestStorageRemove": "Pašalinti",
     "nestStorageRemoveAria": "Pašalinti adresą {{url}}",
     "nestStorageInvalid": "Tai netinkamas adresas. Jis turi prasidėti http:// arba https://.",
-    "nestStorageDuplicate": "Šis adresas jau įvestas.",
-    "nestStorageAddCardTitle": "Pridėti saugyklos įrenginį",
-    "nestStorageAddCardSubtitle": "Įvesti dar vieną adresą",
     "nestSettingsReachable": "Pasiekiamas",
     "nestSettingsUnreachable": "Nepasiekiamas",
     "nestSettingsUnreachableHint": "Įrenginys šiuo metu neatsako. Pavadinimą ir limitą vis tiek galite įvesti — jie bus pritaikyti, kai tik įrenginys vėl taps pasiekiamas.",
@@ -2621,6 +2613,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Adresas internete (neprivaloma)",
+      "netAddressPlaceholder": "https://nest.pavyzdys.lt",
+      "netAddressHint": "Reikia tik tada, jei tavo Nest yra pas paslaugų teikėją internete. Be adreso programėlė jį pasiekia tiesioginiu ryšiu."
     }
   },
   "spaceCloud": {

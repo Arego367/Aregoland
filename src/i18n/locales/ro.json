@@ -1726,17 +1726,9 @@
     "nestManualButton": "Selectează",
     "nestManualBusy": "Se adaugă…",
     "nestManualButtonAria": "Pune fișiere pentru « {{area}} » în Nest",
-    "nestStorageNone": "Încă nicio adresă introdusă",
-    "nestStorageHint": "Dacă ai configurat un dispozitiv de stocare mereu pornit (de ex. un server mic), introdu aici adresa lui. Ți-o va afișa la pornire. Nest-ul tău păstrează mereu TOTUL — fotografii, fișiere și întreaga stare a aplicației — și este placa turnantă fixă: modificările ajung imediat acolo, iar celelalte dispozitive ale tale le preiau de acolo. Fără selecție, fără ocol printr-un server.",
-    "nestStorageAddLabel": "Adresa dispozitivului de stocare",
-    "nestStoragePlaceholder": "https://mein-nest.example.com:8443",
-    "nestStorageAdd": "Adaugă",
     "nestStorageRemove": "Elimină",
     "nestStorageRemoveAria": "Elimină adresa {{url}}",
     "nestStorageInvalid": "Aceasta nu este o adresă validă. Trebuie să înceapă cu http:// sau https://.",
-    "nestStorageDuplicate": "Această adresă este deja introdusă.",
-    "nestStorageAddCardTitle": "Adaugă dispozitiv de stocare",
-    "nestStorageAddCardSubtitle": "Introdu încă o adresă",
     "nestSettingsReachable": "Accesibil",
     "nestSettingsUnreachable": "Inaccesibil",
     "nestSettingsUnreachableHint": "Dispozitivul nu răspunde momentan. Poți totuși introduce numele și limita — vor fi setate de îndată ce dispozitivul devine din nou accesibil.",
@@ -3056,6 +3048,11 @@
           "passwordPlaceholder": "••••••••"
         }
       }
+    },
+    "nestPage": {
+      "netAddressLabel": "Adresă pe internet (opțional)",
+      "netAddressPlaceholder": "https://nest.exemplu.ro",
+      "netAddressHint": "Necesară doar dacă Nest-ul tău se află la un furnizor pe internet. Fără adresă, aplicația îl accesează prin conexiunea directă."
     }
   },
   "spaceCloud": {

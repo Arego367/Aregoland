@@ -110,8 +110,7 @@ import AddEntryButton from '@/app/components/AddEntryButton';
 import ListRow from '@/app/components/ListRow';
 import SettingsCard from '@/app/components/SettingsCard';
 import { Group } from '@/app/components/settings/SettingsGroup';
-import { NestRecoveryCard, NestStorageAddCard } from '@/app/components/settings/NestSection';
-import { normalizeNestEndpointUrl } from '@/app/lib/nest/nest-byte-transport';
+import { NestRecoveryCard } from '@/app/components/settings/NestSection';
 import { nestToOpenOnTap } from '@/app/lib/nest/nest-attention-notice';
 import { getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNCED_EVENT, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
 import { isTauri } from '@/app/lib/tauri-bridge';
@@ -1294,27 +1293,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               initialCode={nestPairCode?.code}
               onLinked={() => { setNestPairCode(null); setNestView('home'); }}
             />
-            {/* 4225y (designer 4225ae): the Nest's address — pairing does not
-                store it, so it is entered here, below the code steps. */}
-            {isTauri() && (
-              <div className="mt-4">
-                <NestStorageAddCard
-                  t={t}
-                  title={t('cloud.nestPage.addressCardTitle')}
-                  existing={nestEndpoints.length}
-                  onAdd={(raw) => {
-                    const url = normalizeNestEndpointUrl(raw);
-                    if (!url) return t('settings.nestStorageInvalid');
-                    const transport = getNestByteTransport();
-                    const list = transport.getEndpoints();
-                    if (list.some((e) => e.url === url)) return t('settings.nestStorageDuplicate');
-                    transport.setEndpoints([...list, { url }]);
-                    reloadNestEndpoints();
-                    return null;
-                  }}
-                />
-              </div>
-            )}
           </div>
         </div>
       </div>

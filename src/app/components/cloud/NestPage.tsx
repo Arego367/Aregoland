@@ -104,7 +104,7 @@ function formatStorage(bytes: number): string {
 import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
 import { renameAccountDevice } from "@/app/lib/account-devices";
 import {
-  getNestByteTransport, nestUrlBlockedByPage,
+  getNestByteTransport, nestUrlBlockedByPage, normalizeNestEndpointUrl,
   type NestDeviceEndpoint, type NestRelayPatch, type NestSettings, type NestUpdateEvery, type NestUpdateMode, type NestUpdatePatch,
 } from "@/app/lib/nest/nest-byte-transport";
 import { documentsWithFolders, nestFileBytes } from "@/app/lib/nest/nest-areas";
@@ -518,6 +518,11 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
     setLimitDraft((cur) => cur ?? limitToCapacity(settings));
   }, [settings]);
 
+  // 6264p: „Adresse im Internet (freiwillig)“ — the saved one shown, empty without.
+  const [netDraft, setNetDraft] = useState(endpoint.netUrl ?? "");
+  const [netError, setNetError] = useState<string | null>(null);
+  const netChanged = netDraft.trim() !== (endpoint.netUrl ?? "");
+
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -632,9 +637,22 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
 
   const save = async () => {
     if (limitError) return;
-    setSaving(true);
     setSaved(false);
     setSaveError(null);
+    // 6264p: the internet address is this device's list (it travels to the
+    // own devices), not the Nest's — saved even while the Nest is not
+    // reached, which is when a Nest at a hoster needs it.
+    if (!guest && netChanged) {
+      const raw = netDraft.trim();
+      const net = raw ? normalizeNestEndpointUrl(raw) : null;
+      if (raw && !net) { setNetError(t("settings.nestStorageInvalid")); return; }
+      if (!transport.setNetUrl(endpoint.url, net)) { setSaveError(t("settings.nestSettingsSaveFailed")); return; }
+      setNetDraft(net ?? "");
+      setNetError(null);
+      if (!settings) { setSaved(true); return; }
+    }
+    if (!settings) return;
+    setSaving(true);
     const cleanName = (nameDraft ?? "").trim().slice(0, 80);
     // The Nest reads „500 GB" / „1.5 TB" (parseStorageLimit); empty = no limit.
     const raw = limitDraft && limitDraft.value.trim() !== "" ? `${limitDraft.value.trim().replace(",", ".")} ${limitDraft.unit}` : "";
@@ -1011,9 +1029,24 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                   error={limitError}
                 />
               </div>
+              {/* 6264p (designer order 6264p, Aras Q1646/Q1647): a Nest at a hoster. */}
+              {!guest && (
+                <TextField
+                  id={`nest-page-net-${endpoint.url}`}
+                  inputMode="url"
+                  spellCheck={false}
+                  value={netDraft}
+                  onChange={(v) => { setNetDraft(v); setSaved(false); if (netError) setNetError(null); }}
+                  label={t("cloud.nestPage.netAddressLabel")}
+                  placeholder={t("cloud.nestPage.netAddressPlaceholder")}
+                  hint={t("cloud.nestPage.netAddressHint")}
+                  error={netError ?? undefined}
+                  size="sm"
+                />
+              )}
               <InlineError>{saveError}</InlineError>
               <div className="flex items-center gap-2">
-                <Button variant="secondary" size="sm" onClick={save} disabled={saving || !settings || !!limitError}>
+                <Button variant="secondary" size="sm" onClick={save} disabled={saving || (!settings && !(netChanged && !guest)) || !!limitError}>
                   {saving ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
                   {saved ? t("settings.nestSettingsSaved") : t("common.save")}
                 </Button>
