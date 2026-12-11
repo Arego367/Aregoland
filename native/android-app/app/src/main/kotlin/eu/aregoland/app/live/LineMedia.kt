@@ -1,0 +1,83 @@
+package eu.aregoland.app.live
+
+import android.util.Base64
+import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.ask
+import eu.aregoland.core.AppCore
+import org.json.JSONObject
+import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * The storage border of a received medium (card 0 App Module.md 0.135,
+ * „Files in"; cover 6147, part 6147dn) — the web's `externalizeMedia`
+ * (`chat-media.ts`) for the native line: what a message's bytes become is the
+ * core's (card 0 part `chatmediaform` `carry`), where they lie is the core's
+ * media store ([AppCore.mediaPutWindow] / [AppCore.mediaSeal], card 0.133
+ * „The media store"). The history then carries only the `mediaId`.
+ */
+class LineMedia(private val core: AppCore) {
+
+    /** The fields a stored message takes in place of its bytes, or null when it keeps them. */
+    class Placed(val fields: JSONObject)
+
+    /**
+     * Files the bytes of a message that came from a contact (`origin`
+     * `direct`) under a fresh id. [msg] carries `type`, `fileData`,
+     * `fileMime`; the answer is the message's media fields: `mediaId` when the
+     * bytes lie in the store, else `fileData` as it came (the web's fallback
+     * when the store refuses: better the bytes at the message than a pointer
+     * to nothing). Null: no bytes to file.
+     */
+    fun externalize(msg: JSONObject): Placed? {
+        val data = msg.opt("fileData") as? String ?: return null
+        val carrier = JSONObject()
+            .put("type", msg.opt("type") ?: JSONObject.NULL)
+            .put("lead", data.take(5))
+            .put("blob", JSONObject.NULL)
+            .put("mime", msg.opt("fileMime") ?: JSONObject.NULL)
+            .put("mediaId", JSONObject.NULL)
+        val way = core.ask(CARD_APP, "chatmediaform", JSONObject().put("q", "carry")
+            .put("a", JSONObject().put("external", true).put("msg", carrier).toString())) as? JSONObject
+            ?: return Placed(JSONObject().put("fileData", data))
+        if (way.optString("do") != "put") return Placed(JSONObject().put("fileData", data))
+        val url = (way.opt("head") as? String ?: "") + data
+        val comma = url.indexOf(',')
+        val head = if (comma > 0) url.substring(0, comma) else ""
+        val bytes = runCatching { Base64.decode(url.substring(comma + 1), Base64.DEFAULT) }.getOrNull()
+            ?: return Placed(JSONObject().put("fileData", data))
+        val mime = head.removePrefix("data:").substringBefore(';').ifEmpty { "application/octet-stream" }
+        val id = newId()
+        val stored = runCatching {
+            put(id, bytes, JSONObject().put("kind", way.optString("kind")).put("mime", mime).put("origin", "direct"))
+        }.getOrDefault(false)
+        if (!stored) {
+            runCatching { core.mediaDrop(id) }
+            return Placed(JSONObject().put("fileData", data))
+        }
+        return Placed(JSONObject().put("mediaId", id))
+    }
+
+    /** Writes [bytes] window by window and seals the medium with [meta] (`size`, `windows`, `storedAt` added). */
+    fun put(id: String, bytes: ByteArray, meta: JSONObject): Boolean {
+        val window = core.mediaWindow().toInt()
+        val windows = if (bytes.isEmpty()) 0 else (bytes.size + window - 1) / window
+        for (i in 0 until windows) {
+            core.mediaPutWindow(id, i.toUInt(), bytes.copyOfRange(i * window, minOf(bytes.size, (i + 1) * window)))
+        }
+        meta.put("size", bytes.size).put("windows", windows).put("storedAt", isoOf(System.currentTimeMillis()))
+        return core.mediaSeal(id, meta.toString())
+    }
+
+    /** `newChatMediaId`: `cm-` and 16 hex digits. */
+    fun newId(): String {
+        val b = ByteArray(8).also { SecureRandom().nextBytes(it) }
+        return "cm-" + b.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    private fun isoOf(t: Long): String =
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(t))
+}

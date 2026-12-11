@@ -36,7 +36,9 @@ import org.json.JSONTokener
  * withheld), the 1:1 edit, delete and clear signals, the rest frames
  * (6147bz: delivery state; moments not on native), the have ask (6147ca),
  * the device roster ([LineRoster], 6147ci), the shared profile
- * ([LineProfile], 6147cb); house welcomes (4478) and files and groups
+ * ([LineProfile], 6147cb); an inline file goes into the media store
+ * ([LineMedia], 6147dn), and so does a buffered chunked one (6147es);
+ * house welcomes (4478), streamed files and groups
  * (6147bm) wait for their parts and are only named in the trail.
  */
 class LineInbox(
@@ -51,6 +53,7 @@ class LineInbox(
     private val block = ContactBlock(core)
     private val roster = LineRoster(core)
     private val profile = LineProfile(core)
+    private val files = LineMedia(core)
     private var stopHearing: (() -> Unit)? = null
 
     /** Starts hearing the links' frames (on the links' thread). */
@@ -122,6 +125,7 @@ class LineInbox(
                 "pkt_ack" -> log(room, "packet receipt: no packets queued on native yet")
                 "delivery_have_request" -> haveRequest(room, text)
                 "delivery_have" -> haveAnswer(room, text)
+                "file" -> fileFrame(room, text)
                 else -> log(room, "frame `$t` waits for its part (6147bm)")
             }
         }
@@ -271,14 +275,89 @@ class LineInbox(
                 val p = JSONObject(text)
                 file(room, me, p, p.optString("id").ifEmpty { null }, kind)
             }
+            // An inline file (6147dn): no id travels with it, so it gets no receipt (as on the web).
+            "file" -> {
+                val p = JSONObject(text)
+                val name = parse(kind.optString("text")) as? String ?: return
+                val m = JSONObject().put("text", name).put("type", kind.opt("type") ?: "file")
+                    .put("fileData", p.opt("fileData") ?: JSONObject.NULL)
+                    .put("fileName", p.opt("fileName") ?: JSONObject.NULL).put("fileMime", p.opt("fileMime") ?: JSONObject.NULL)
+                file(room, me, m, null, kind, media = m)
+            }
             else -> log(room, "chat frame `${kind.optString("v")}` waits for its part (6147bm)")
+        }
+    }
+
+    // ── chunked files (6147es) ─────────────────────────────────────────────
+
+    /** One buffered 1:1 file on its way in (the web's `fileBuffers` entry). */
+    private class FileBuf(val name: Any?, val mime: Any?, val chunks: Array<String?>, val at: Any?) {
+        var received = 0
+    }
+
+    /** Per line and send (`filerx` key); only read on the links' thread. */
+    private val fileBuffers = HashMap<String, FileBuf>()
+
+    /**
+     * A `file` envelope (`handleFrame`'s `msg.t === 'file'`): what it is, its
+     * count bound and slot, and the message a whole file becomes are the
+     * core's (`filerx` `frame`, `slot`, `chunkAdd`, `filed`). The legacy
+     * buffered way (a head without `size`) is taken here; a streamed file
+     * (879) waits for its part (6147et), a group file for 6147dp, a
+     * `file_resume` answers a send of mine (6147do).
+     */
+    private fun fileFrame(room: String, text: String) {
+        val me = self.me() ?: return
+        val a = JSONObject().put("text", text).put("room", room)
+        var frame = app("filerx", JSONObject().put("q", "frame").put("a", a.toString())) as? JSONObject ?: return
+        if (frame.has("need")) {
+            frame = app("filerx", JSONObject().put("q", "frame").put("a", a.put("f", JSONObject().put("streaming", false)).toString())) as? JSONObject ?: return
+        }
+        val key = (frame.opt("key") as? String)?.let { parse(it) as? String } ?: ""
+        val p = JSONObject(text)
+        when (frame.optString("v")) {
+            "start" -> {
+                if (frame.optBoolean("group")) {
+                    log(room, "group file waits for its part (6147dp)")
+                    return
+                }
+                val total = frame.getInt("totalChunks")
+                fileBuffers[key] = FileBuf(p.opt("fileName"), p.opt("fileMime"), arrayOfNulls(total), p.opt("at"))
+            }
+            "chunk" -> {
+                if (frame.optBoolean("group")) return
+                val buf = fileBuffers[key] ?: return
+                val slot = (app("filerx", JSONObject().put("q", "slot").put("a", JSONObject().put("idx", p.opt("idx") ?: JSONObject.NULL).put("length", buf.chunks.size).toString())) as? JSONObject)
+                    ?.opt("slot")?.let { (it as? Number)?.toInt() }
+                val add = app("filerx", JSONObject().put("q", "chunkAdd").put("a", JSONObject()
+                    .put("empty", slot != null && buf.chunks[slot] == null).put("received", buf.received).put("totalChunks", buf.chunks.size).toString())) as? JSONObject ?: return
+                if (!add.optBoolean("add") || slot == null) return
+                buf.chunks[slot] = p.optString("data")
+                buf.received = add.getInt("received")
+                if (!add.optBoolean("complete")) return
+                fileBuffers.remove(key)
+                val shape = app("filerx", JSONObject().put("q", "filed").put("a", JSONObject()
+                    .put("fileName", buf.name ?: JSONObject.NULL).put("fileMime", buf.mime ?: JSONObject.NULL).put("room", room).put("stream", false).toString())) as? JSONObject ?: return
+                if (shape.optBoolean("throws")) return
+                val name = parse(shape.optString("text")) as? String ?: return
+                val prefix = parse(shape.optString("dataPrefix")) as? String ?: return
+                val m = JSONObject().put("text", name).put("type", shape.optString("type", "file"))
+                    .put("fileData", prefix + buf.chunks.joinToString(""))
+                    .put("fileName", buf.name ?: JSONObject.NULL).put("fileMime", buf.mime ?: JSONObject.NULL)
+                    .put("at", buf.at ?: JSONObject.NULL)
+                // 802: a 1:1 file is acknowledged once it stands, by its chunkId (= msgId).
+                val id = if (shape.optBoolean("ack")) p.optString("chunkId").ifEmpty { null } else null
+                file(room, me, m, id, JSONObject(), media = m)
+            }
+            "stream", "streamChunk" -> log(room, "streamed file waits for its part (6147et)")
+            "refused", "resume" -> log(room, "file answer to a send: sending files is 6147do")
         }
     }
 
     // ── filing (onMessage) ─────────────────────────────────────────────────
 
     /** The message into the history and the row; its receipt once it stands. */
-    private fun file(room: String, me: String, p: JSONObject, id: String?, kind: JSONObject) {
+    private fun file(room: String, me: String, p: JSONObject, id: String?, kind: JSONObject, media: JSONObject? = null) {
         val peer = peerOf(room, me) ?: return
         val body = p.opt("text") as? String ?: return
         var chat = row(room)
@@ -314,6 +393,13 @@ class LineInbox(
             stored.put("relatedTaskId", p.opt("relatedTaskId")).put("relatedTaskTitle", p.opt("relatedTaskTitle"))
         }
         if (kind.optBoolean("callback")) stored.put("callbackRequest", true)
+        if (media != null) {
+            // The bytes go into the media store BEFORE the message into the history (`externalizeMedia`).
+            stored.put("type", media.optString("type", "file"))
+            for (k in listOf("fileName", "fileMime")) media.opt(k)?.takeIf { it != JSONObject.NULL }?.let { stored.put(k, it) }
+            val placed = files.externalize(media)?.fields
+            placed?.keys()?.forEach { k -> stored.put(k, placed.get(k)) }
+        }
         quote(p.opt("re"), history, chat)?.let { stored.put("replyTo", it) }
         val list = strings0(history)
         list.add(place.getInt("index").coerceIn(0, list.size), stored)
