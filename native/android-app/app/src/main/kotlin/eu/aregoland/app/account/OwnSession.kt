@@ -2,6 +2,7 @@ package eu.aregoland.app.account
 
 import eu.aregoland.app.help.NetProbe
 import eu.aregoland.core.CoreFault
+import eu.aregoland.core.PairSend
 import eu.aregoland.core.RequestSigner
 import eu.aregoland.core.ServerAnswer
 import eu.aregoland.core.ServerSession
@@ -59,6 +60,26 @@ class OwnSession(
 
     /** The network came back or the app came to the front. */
     fun wake() = current()?.wake()
+
+    /**
+     * 6147cx: a frame of the signed-in line itself, outside any room
+     * (`guardian_relay`, `update_presence`; card 0.133 „Roomless frames").
+     * Waits up to [waitMs] for the first login; `LineDown` before it was
+     * answered. Blocking: off the main thread.
+     */
+    fun sendFrame(frame: String, waitMs: Long = LOGIN_WAIT_MS): PairSend {
+        val s = ensure() ?: return PairSend.CLOSED
+        if (s.token() == null && waitMs > 0) s.waitToken(waitMs.toULong())
+        return s.sendFrame(frame)
+    }
+
+    /**
+     * 6147cx: the roomless frames the server sent this device (every
+     * `auth_ok` reply among them, with who is online; `presence_update`,
+     * `guardian_relay_ack`, …), oldest first, waiting up to [timeoutMs] for
+     * the first. Blocking: a reader thread of its own.
+     */
+    fun nextFrames(timeoutMs: Long): List<String> = ensure()?.nextFrames(timeoutMs.coerceAtLeast(0).toULong()).orEmpty()
 
     /** Signs out for good (account gone, app torn down); [ensure] starts anew. */
     @Synchronized

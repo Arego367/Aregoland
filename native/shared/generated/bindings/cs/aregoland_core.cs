@@ -983,6 +983,10 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1847,7 +1851,29 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     RustBuffer uniffi_aregoland_core_fn_method_serversession_next_frames(ulong @ptr,ulong @timeoutMs,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      void uniffi_aregoland_core_fn_method_serversession_relogin(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_serversession_send_frame(ulong @ptr,RustBuffer @frame,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -3200,7 +3226,29 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_next_frames(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_serversession_relogin(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_send_frame(
     );
 
     #if NET8_0_OR_GREATER
@@ -3737,9 +3785,21 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_next_frames();
+            if (checksum != 44562) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_next_frames` checksum `44562`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_relogin();
             if (checksum != 30679) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_relogin` checksum `30679`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_send_frame();
+            if (checksum != 23157) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_send_frame` checksum `23157`, library returned `{checksum}`");
             }
         }
         {
@@ -5877,9 +5937,25 @@ internal interface IServerSession {
     /// </summary>
     string DeviceId();
     /// <summary>
+    /// The roomless frames that came in (oldest first; every `auth_ok` reply
+    /// among them), waiting up to `timeout_ms` for the first; empty when the
+    /// time ran out or the session is closed. Blocking: call it off the main
+    /// thread.
+    /// </summary>
+    string[] NextFrames(ulong @timeoutMs);
+    /// <summary>
     /// A new login at once (the backoff count reset; the cached proof stays).
     /// </summary>
     void Relogin();
+    /// <summary>
+    /// A frame of the line itself, outside any room (6147cx: `guardian_relay`,
+    /// `update_presence`): sent only once the login was answered (proven or
+    /// not — the server decides what an unproven line may do); `LineDown`
+    /// before, `NotAnObject` for a text that is no JSON object, `Closed` when
+    /// the session ended or its thread did not answer in time. Blocking: call
+    /// it off the main thread.
+    /// </summary>
+    PairSend SendFrame(string @frame);
     /// <summary>
     /// Ends the session for good: the line closes, the token is forgotten.
     /// (Not `close`: the generated Kotlin class already has `AutoCloseable.close`,
@@ -6036,6 +6112,20 @@ internal class ServerSession : IServerSession, IDisposable {
     
     
     /// <summary>
+    /// The roomless frames that came in (oldest first; every `auth_ok` reply
+    /// among them), waiting up to `timeout_ms` for the first; empty when the
+    /// time ran out or the session is closed. Blocking: call it off the main
+    /// thread.
+    /// </summary>
+    public string[] NextFrames(ulong @timeoutMs) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_next_frames(thisPtr, FfiConverterUInt64.INSTANCE.Lower(@timeoutMs), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// A new login at once (the backoff count reset; the cached proof stays).
     /// </summary>
     public void Relogin() {
@@ -6045,6 +6135,22 @@ internal class ServerSession : IServerSession, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// A frame of the line itself, outside any room (6147cx: `guardian_relay`,
+    /// `update_presence`): sent only once the login was answered (proven or
+    /// not — the server decides what an unproven line may do); `LineDown`
+    /// before, `NotAnObject` for a text that is no JSON object, `Closed` when
+    /// the session ended or its thread did not answer in time. Blocking: call
+    /// it off the main thread.
+    /// </summary>
+    public PairSend SendFrame(string @frame) {
+        return CallWithPointer(thisPtr => FfiConverterTypePairSend.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_send_frame(thisPtr, FfiConverterString.INSTANCE.Lower(@frame), ref _status)
+)));
+    }
     
     
     /// <summary>

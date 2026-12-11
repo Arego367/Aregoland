@@ -29,14 +29,24 @@
 //!   (`x-support-request`) where the route table marks one (6095).
 //! ```
 //!
+//! **Roomless frames (6147cx).** What the server sends to the signed-in
+//! device outside any room — the guardians' presence (`presence_update`,
+//! the answer to `update_presence`), the guardian relay's answers
+//! (`guardian_relay_ack`, returned notes), notices — wait in a queue the app
+//! reads with [`ServerSession::next_frames`], led by every `auth_ok` reply
+//! (it carries who is online). [`ServerSession::send_frame`] sends a frame of
+//! the line itself (`guardian_relay`, `update_presence`) once the login was
+//! answered. The queue holds at most [`FRAME_QUEUE_MAX`]; past that the
+//! oldest go.
+//!
 //! What the line does NOT do (yet): it joins no room (no `inbox:<id>`), so no
-//! message is delivered to it; frames the server sends to the signed-in
-//! device (presence, notices) are read and dropped. While it is open the
-//! server counts the device as online.
+//! message is delivered to it. While it is open the server counts the device
+//! as online.
 //!
 //! The token never leaves memory: a new run signs in anew (3359).
 
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::collections::VecDeque;
+use std::sync::{mpsc as std_mpsc, Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -45,6 +55,7 @@ use tokio::sync::mpsc;
 use crate::cards::account::proof_state::UNPROVEN_RELOGIN_DELAYS_MS;
 use crate::crypto::P256Public;
 use crate::ffi::{CoreFault, RequestSigner, ServerAnswer};
+use crate::ffi_line::{PairSend, ASK_WAIT_MS};
 use crate::formats::account;
 use crate::transport::api::{self, Answer, ApiCall, Call, Refusal, SessionTokens, Step};
 use crate::transport::line::{IdentitySigner, LineNote, LoginFields, Mode, Prover, SignalLine, Signer};
@@ -55,6 +66,8 @@ use crate::transport::{LineCommand, LineEvent, LineMachine, Millis};
 pub const LINE_PATH: &str = "/ws-signal";
 /// The driver's beat: the line's timers (connect 10 s, nonce 10 s, ping 15 s) need no finer one.
 pub const TICK_MS: u64 = 1_000;
+/// The most roomless frames the queue keeps for a reader that does not read.
+pub const FRAME_QUEUE_MAX: usize = 1_024;
 
 /// Where the session stands.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -77,6 +90,17 @@ pub enum SessionState {
 struct Shared {
     tokens: SessionTokens,
     state: SessionState,
+    /// Roomless frames for the app (6147cx), oldest first.
+    frames: VecDeque<String>,
+}
+
+impl Shared {
+    fn frame(&mut self, text: String) {
+        if self.frames.len() >= FRAME_QUEUE_MAX {
+            self.frames.pop_front();
+        }
+        self.frames.push_back(text);
+    }
 }
 
 type Watch = Arc<(Mutex<Shared>, Condvar)>;
@@ -170,6 +194,7 @@ impl SessionMachine {
                 }
                 LineNote::AuthOk { proven, sent_proof, text } => {
                     let reply: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+                    s.frame(text.clone());
                     if proven && s.tokens.adopt(&self.device_id, &reply, now) {
                         self.unproven = 0;
                         self.relogin_at = None;
@@ -188,7 +213,11 @@ impl SessionMachine {
                     }
                 }
                 LineNote::AuthError { error, .. } => self.set(&mut s, SessionState::Refused { error }),
-                // No room is joined; a frame for the device has no reader yet.
+                LineNote::Frame { text, .. } => {
+                    s.frame(text);
+                    self.watch.1.notify_all();
+                }
+                // No room is joined.
                 _ => {}
             }
         }
@@ -293,7 +322,7 @@ impl ServerSession {
         let http = Net::new(&base_url).map_err(Self::net_fault)?;
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| Self::net_fault(format!("no runtime: {e}")))?;
         let prover = Prover::new(Box::new(identity)).map_err(|e| Self::net_fault(format!("no session key: {e:?}")))?.shared();
-        let watch: Watch = Arc::new((Mutex::new(Shared { tokens: SessionTokens::new(), state: SessionState::Connecting }), Condvar::new()));
+        let watch: Watch = Arc::new((Mutex::new(Shared { tokens: SessionTokens::new(), state: SessionState::Connecting, frames: VecDeque::new() }), Condvar::new()));
         let mut machine = SessionMachine::new(SignalLine::new(Mode::Login(LoginFields::default()), prover), watch.clone(), device_id.clone());
         let (tx, rx) = mpsc::unbounded_channel::<LineJob<SessionMachine>>();
         let _ = tx.send(Box::new(|m: &mut SessionMachine, now| m.start(now)));
@@ -354,6 +383,50 @@ impl ServerSession {
     /// probed, a closed one rebuilt at once.
     pub fn wake(&self) {
         self.job(Box::new(|m: &mut SessionMachine, now| m.wake(now)));
+    }
+
+    /// A frame of the line itself, outside any room (6147cx: `guardian_relay`,
+    /// `update_presence`): sent only once the login was answered (proven or
+    /// not — the server decides what an unproven line may do); `LineDown`
+    /// before, `NotAnObject` for a text that is no JSON object, `Closed` when
+    /// the session ended or its thread did not answer in time. Blocking: call
+    /// it off the main thread.
+    pub fn send_frame(&self, frame: String) -> PairSend {
+        if !matches!(self.state(), SessionState::Proven | SessionState::Unproven) {
+            return PairSend::LineDown;
+        }
+        let (tx, rx) = std_mpsc::sync_channel::<PairSend>(1);
+        self.job(Box::new(move |m: &mut SessionMachine, now| {
+            let (answer, out) = match m.line.send_line(now, &frame) {
+                Ok(out) => (PairSend::Sent, out),
+                Err(r) => (PairSend::from(r), Vec::new()),
+            };
+            let _ = tx.send(answer);
+            out
+        }));
+        rx.recv_timeout(Duration::from_millis(ASK_WAIT_MS)).unwrap_or(PairSend::Closed)
+    }
+
+    /// The roomless frames that came in (oldest first; every `auth_ok` reply
+    /// among them), waiting up to `timeout_ms` for the first; empty when the
+    /// time ran out or the session is closed. Blocking: call it off the main
+    /// thread.
+    pub fn next_frames(&self, timeout_ms: u64) -> Vec<String> {
+        let until = std::time::Instant::now() + Duration::from_millis(timeout_ms);
+        let mut s = lock(&self.watch);
+        loop {
+            if !s.frames.is_empty() {
+                return s.frames.drain(..).collect();
+            }
+            if matches!(s.state, SessionState::Closed) {
+                return Vec::new();
+            }
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Vec::new();
+            }
+            s = self.watch.1.wait_timeout(s, left).unwrap_or_else(|p| p.into_inner()).0;
+        }
     }
 
     /// A new login at once (the backoff count reset; the cached proof stays).

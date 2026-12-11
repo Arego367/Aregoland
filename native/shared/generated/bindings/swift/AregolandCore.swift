@@ -2383,9 +2383,27 @@ public protocol ServerSessionProtocol: AnyObject, Sendable {
     func deviceId()  -> String
     
     /**
+     * The roomless frames that came in (oldest first; every `auth_ok` reply
+     * among them), waiting up to `timeout_ms` for the first; empty when the
+     * time ran out or the session is closed. Blocking: call it off the main
+     * thread.
+     */
+    func nextFrames(timeoutMs: UInt64)  -> [String]
+    
+    /**
      * A new login at once (the backoff count reset; the cached proof stays).
      */
     func relogin() 
+    
+    /**
+     * A frame of the line itself, outside any room (6147cx: `guardian_relay`,
+     * `update_presence`): sent only once the login was answered (proven or
+     * not — the server decides what an unproven line may do); `LineDown`
+     * before, `NotAnObject` for a text that is no JSON object, `Closed` when
+     * the session ended or its thread did not answer in time. Blocking: call
+     * it off the main thread.
+     */
+    func sendFrame(frame: String)  -> PairSend
     
     /**
      * Ends the session for good: the line closes, the token is forgotten.
@@ -2535,6 +2553,21 @@ open func deviceId() -> String  {
 }
     
     /**
+     * The roomless frames that came in (oldest first; every `auth_ok` reply
+     * among them), waiting up to `timeout_ms` for the first; empty when the
+     * time ran out or the session is closed. Blocking: call it off the main
+     * thread.
+     */
+open func nextFrames(timeoutMs: UInt64) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_serversession_next_frames(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(timeoutMs),$0
+    )
+})
+}
+    
+    /**
      * A new login at once (the backoff count reset; the cached proof stays).
      */
 open func relogin()  {try! rustCall() {
@@ -2542,6 +2575,23 @@ open func relogin()  {try! rustCall() {
             self.uniffiCloneHandle(),$0
     )
 }
+}
+    
+    /**
+     * A frame of the line itself, outside any room (6147cx: `guardian_relay`,
+     * `update_presence`): sent only once the login was answered (proven or
+     * not — the server decides what an unproven line may do); `LineDown`
+     * before, `NotAnObject` for a text that is no JSON object, `Closed` when
+     * the session ended or its thread did not answer in time. Blocking: call
+     * it off the main thread.
+     */
+open func sendFrame(frame: String) -> PairSend  {
+    return try!  FfiConverterTypePairSend_lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_serversession_send_frame(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(frame),$0
+    )
+})
 }
     
     /**
@@ -5580,7 +5630,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_serversession_device_id() != 13584) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_serversession_next_frames() != 44562) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_serversession_relogin() != 30679) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_serversession_send_frame() != 23157) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_serversession_sign_out() != 31895) {

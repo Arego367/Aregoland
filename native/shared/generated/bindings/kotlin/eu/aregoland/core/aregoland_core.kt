@@ -796,7 +796,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_device_id(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_serversession_next_frames(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_relogin(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_serversession_send_frame(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_sign_out(
     ): Short
@@ -1002,8 +1006,12 @@ external fun uniffi_aregoland_core_fn_method_serversession_call(`ptr`: Long,`rou
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_serversession_device_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_serversession_next_frames(`ptr`: Long,`timeoutMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_serversession_relogin(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+external fun uniffi_aregoland_core_fn_method_serversession_send_frame(`ptr`: Long,`frame`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_serversession_sign_out(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_aregoland_core_fn_method_serversession_state(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1321,7 +1329,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_serversession_device_id() != 13584.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_method_serversession_next_frames() != 44562.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_serversession_relogin() != 30679.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_serversession_send_frame() != 23157.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_serversession_sign_out() != 31895.toShort()) {
@@ -4756,9 +4770,27 @@ public interface ServerSessionInterface {
     fun `deviceId`(): kotlin.String
     
     /**
+     * The roomless frames that came in (oldest first; every `auth_ok` reply
+     * among them), waiting up to `timeout_ms` for the first; empty when the
+     * time ran out or the session is closed. Blocking: call it off the main
+     * thread.
+     */
+    fun `nextFrames`(`timeoutMs`: kotlin.ULong): List<kotlin.String>
+    
+    /**
      * A new login at once (the backoff count reset; the cached proof stays).
      */
     fun `relogin`()
+    
+    /**
+     * A frame of the line itself, outside any room (6147cx: `guardian_relay`,
+     * `update_presence`): sent only once the login was answered (proven or
+     * not — the server decides what an unproven line may do); `LineDown`
+     * before, `NotAnObject` for a text that is no JSON object, `Closed` when
+     * the session ended or its thread did not answer in time. Blocking: call
+     * it off the main thread.
+     */
+    fun `sendFrame`(`frame`: kotlin.String): PairSend
     
     /**
      * Ends the session for good: the line closes, the token is forgotten.
@@ -4941,6 +4973,25 @@ open class ServerSession: Disposable, AutoCloseable, ServerSessionInterface
 
     
     /**
+     * The roomless frames that came in (oldest first; every `auth_ok` reply
+     * among them), waiting up to `timeout_ms` for the first; empty when the
+     * time ran out or the session is closed. Blocking: call it off the main
+     * thread.
+     */override fun `nextFrames`(`timeoutMs`: kotlin.ULong): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_serversession_next_frames(
+        it,
+        FfiConverterULong.lower(`timeoutMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * A new login at once (the backoff count reset; the cached proof stays).
      */override fun `relogin`()
         = 
@@ -4952,6 +5003,27 @@ open class ServerSession: Disposable, AutoCloseable, ServerSessionInterface
 }
     }
     
+    
+
+    
+    /**
+     * A frame of the line itself, outside any room (6147cx: `guardian_relay`,
+     * `update_presence`): sent only once the login was answered (proven or
+     * not — the server decides what an unproven line may do); `LineDown`
+     * before, `NotAnObject` for a text that is no JSON object, `Closed` when
+     * the session ended or its thread did not answer in time. Blocking: call
+     * it off the main thread.
+     */override fun `sendFrame`(`frame`: kotlin.String): PairSend {
+            return FfiConverterTypePairSend.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_serversession_send_frame(
+        it,
+        FfiConverterString.lower(`frame`),_status)
+}
+    }
+    )
+    }
     
 
     

@@ -35,9 +35,9 @@ import org.json.JSONTokener
  * readers (6147bk): the packet table (no handler on native yet: receipt
  * withheld), the 1:1 edit, delete and clear signals, the rest frames
  * (6147bz: delivery state; moments not on native), the have ask (6147ca),
- * the device roster ([LineRoster], 6147ci); profile/welcome (6147cb) and
- * files and groups (6147bm) wait for their parts and are only named in the
- * trail.
+ * the device roster ([LineRoster], 6147ci), the shared profile
+ * ([LineProfile], 6147cb); house welcomes (4478) and files and groups
+ * (6147bm) wait for their parts and are only named in the trail.
  */
 class LineInbox(
     private val core: AppCore,
@@ -50,6 +50,7 @@ class LineInbox(
     private val names = NameFacts(core)
     private val block = ContactBlock(core)
     private val roster = LineRoster(core)
+    private val profile = LineProfile(core)
     private var stopHearing: (() -> Unit)? = null
 
     /** Starts hearing the links' frames (on the links' thread). */
@@ -162,8 +163,8 @@ class LineInbox(
     /**
      * `takeSignal`: a 1:1 correction, „delete for both" of a message or of the
      * whole chat, and the gone slot packets, with the receipt of each
-     * (`chat-signals-receive.ts`); house welcomes, profile shares and device
-     * rosters wait for their part (6147cb).
+     * (`chat-signals-receive.ts`); the device roster (6147ci) and the shared
+     * profile (6147cb) go to their parts; a house welcome waits for 4478.
      */
     private fun takeSignal(room: String, text: String, s: JSONObject) {
         val ob = (s.opt("ob") as? String)?.let { idOf(it) }
@@ -188,7 +189,11 @@ class LineInbox(
                 val peer = peerOf(room, me) ?: return
                 roster.take(room, peer, text)?.let { issue(room, listOf(it), "door-ack") }
             }
-            else -> log(room, "signal `${s.optString("v")}` waits for its part (6147cb)")
+            // 6147cb: a contact's shared profile, the sender checked against the line's peer.
+            "profile" -> profile.take(room, self.me()?.let { peerOf(room, it) }, text)
+            // 380a: a house welcome needs the houses' native part (4478); without a receipt the sender keeps it.
+            "welcome" -> log(room, "house welcome: no houses on native yet (4478), not filed")
+            else -> log(room, "signal `${s.optString("v")}` not taken on native")
         }
     }
 
