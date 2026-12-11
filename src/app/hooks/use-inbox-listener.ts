@@ -96,7 +96,6 @@ import { isSpaceWishesMessage, applyIncomingSpaceWishes, applyIncomingNodeWishes
 import { applyIncomingPageReport } from "@/app/lib/page-reports";
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
-import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeenMessage } from "@/app/lib/space-member-seen";
 import { clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { isSpaceMemberAlIdMessage, applyIncomingMemberAlId, type SpaceMemberAlIdMessage } from "@/app/lib/space-member-al-id";
 import { isSpaceMemberNameMessage, applyIncomingMemberName } from "@/app/lib/space-member-name";
@@ -2788,7 +2787,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if ((msg as { report?: unknown }).report === true) {
             logDiag('sync', 'house leave or report arrived', `space=${shortId(encSpaceId)} peer=${shortId(encSender || '-')}`);
           }
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceDownloadGrantSyncMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceMemberAlIdMessage | SpaceWakePrefMessage | SpaceDeathMessage | SpaceDeathAckMessage | SpaceRemovalMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceDownloadGrantSyncMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberAlIdMessage | SpaceWakePrefMessage | SpaceDeathMessage | SpaceDeathAckMessage | SpaceRemovalMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 1924i: Ein Haus-Umschlag kommt nur LIVE an (379a, der Server puffert
             // nichts) und sein Absender ist beglaubigt — er ist gerade wach. Das
@@ -3019,12 +3018,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               applyIncomingCrossOwnerDelivery(payload, encSender, { spaceId: encSpaceId }).catch(() => {});
               return;
             }
-            // 903: Ebenso reist das Lebenszeichen („zuletzt hier") über denselben
-            // Envelope — eine Randnotiz am Roster-Eintrag des Absenders, KEIN
-            // Voll-Sync-Merge. Gegen die authentifizierte Absender-ID: jeder darf
-            // nur sein eigenes setzen.
-            if (isSpaceMemberSeenMessage(payload)) {
-              applyIncomingMemberSeen(payload, encSender);
+            // 6177: the sign of life („zuletzt hier") is gone (Aras). An older
+            // device may still send one; it is dropped unread, never merged.
+            if ((payload as { kind?: unknown } | null)?.kind === 'space-member-seen') {
               return;
             }
             // 880: Und ebenso der Weck-Wunsch („weck mich aus diesem Haus bei

@@ -14,7 +14,7 @@ import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal"
 import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings, Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2, Heart, Home, Clock, Globe, ShoppingBag, ExternalLink, Info, Check, X, UserPlus, UserMinus, Crown, Eye, ChevronDown, Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers, Paperclip, Mic, Play, Pause, Download, FileText, Square, Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Phone, ClipboardList, Filter, ListChecks, Rss, Euro, Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, Library, CloudDownload, Lightbulb, Loader2 } from "lucide-react";
+import { ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings, Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2, Heart, Home, Clock, Globe, ShoppingBag, ExternalLink, Info, Check, X, UserPlus, Crown, Eye, ChevronDown, Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers, Paperclip, Mic, Play, Pause, Download, FileText, Square, Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Phone, ClipboardList, Filter, ListChecks, Rss, Euro, Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, Library, CloudDownload, Lightbulb, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
@@ -89,12 +89,10 @@ import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPu
 import { normalizeFounderGoneAction, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
-import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
 import { reconcileOwnMemberDevicesForSpace } from "@/app/lib/space-member-devices-sync";
 import { publishSpaceAlId } from "@/app/lib/space-member-al-id";
 import { publishSpaceMemberName } from "@/app/lib/space-member-name";
 import { adoptRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
-import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
 import { effectiveSpacePayStatus, ensureSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, loadBlocksSetFromReports, saveBlocksSetFromReports, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, revokeSpaceBan, spaceBanNoticeFrom, spaceBanNoticeText, type SpaceBan } from "@/app/lib/space-bans";
@@ -1293,13 +1291,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (activeTab !== "members") setMembersRoomId(null);
   }, [activeTab, selectedSpace?.id]);
-  // 903: Aufräum-Blatt für inaktive Mitglieder. Der Zeitraum ist ein reiner
-  // ANSICHTS-Filter (nichts passiert von allein), die Entscheidung steht pro
-  // Person in `cleanupDecisions` und ist ohne den „Übernehmen"-Druck folgenlos.
-  const [cleanupOpen, setCleanupOpen] = useState(false);
-  const [cleanupThreshold, setCleanupThreshold] = useState<CleanupThresholdDays>(180);
-  const [cleanupDecisions, setCleanupDecisions] = useState<Record<string, CleanupAction>>({});
-  const [cleanupBusy, setCleanupBusy] = useState(false);
   // Re-render trigger after a contact was removed from a member row (localStorage write).
   const [memberRowBump, setMemberRowBump] = useState(0);
 
@@ -1698,12 +1689,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // überall auf der Tafel — der eine Ort, den beide Wege gemeinsam haben, ist
   // ihre Palette; dort steht die Zeile (0.1.56).
   const [organigramError, setOrganigramError] = useState<string | null>(null);
-  // Was der Aufräum-Lauf getan hat, in Zahlen. Die Mitglieder-Liste zeigt zwar
-  // das Ergebnis, aber nicht, WIE VIELE zu Gästen wurden und wie viele weg sind
-  // — darum bleibt das Blatt offen und trägt die Bestätigung, statt sie einem
-  // Toast mitzugeben, der nach sechs Sekunden weg ist (0.1.56).
-  const [cleanupResult, setCleanupResult] = useState<string | null>(null);
-  const [cleanupFailed, setCleanupFailed] = useState(false);
   // Absage in den Gründer-Einstellungen: die Unterschrift fürs Schließen kam
   // nicht zustande (Touch abgebrochen, Schlüssel-Chip sagt nein). Sie steht
   // unter ihrem eigenen Knopf und bleibt (0.1.56).
@@ -2059,15 +2044,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   }, [selectedSpace?.id, selectedSpace?.founderId, identity?.deviceId]);
 
-  // 903: Lebenszeichen — beim Öffnen eines Hauses den eigenen Roster-Eintrag
-  // stempeln („zuletzt hier") und den Stempel dem Gründer schicken. Der eigene
-  // Takt-Schutz (6h) steckt in `markSpaceVisited`, hier ist bewusst keine
-  // Bedingung nötig. Bumpt KEINE Space-Version und löst keinen Voll-Sync aus —
-  // sonst funkt sich ein großes Haus mit jedem Öffnen selbst zu (Card 6.23).
+  // 6177: no sign of life is stamped on opening a house any more (Aras).
   useEffect(() => {
     if (!selectedSpace || !identity) return;
-    markSpaceVisited(selectedSpace.id);
-    // 880: Beim selben Anlass prüfen, ob mein veröffentlichter Weck-Wunsch noch
+    // 880: Beim Öffnen prüfen, ob mein veröffentlichter Weck-Wunsch noch
     // zu meiner Einstellung passt, und ihn sonst mit frischem Stempel
     // richtigstellen. Fängt zwei Fälle: ein anderes eigenes Gerät hat den Modus
     // umgestellt, oder jemand hat meinen Roster-Eintrag gefälscht (der Wunsch ist
@@ -4254,10 +4234,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // gesetzt; `updateSpace` zählt die Version hoch und der Sync geht an die
   // Mitglieder. Der Stempel selbst entscheidet seit 1617 NICHTS mehr — die
   // Inaktivitäts-Nachfolge, die ihn als Zähler las, ist ersatzlos ausgebaut
-  // (Aras, 1617c). Der Takt bleibt trotzdem, und zwar aus einem eigenen Grund:
-  // der Sync, den er auslöst, verteilt den ganzen Roster samt der `lastSeen`-
-  // Stempel aller Mitglieder. Das ist der Weg, auf dem das Lebenszeichen im
-  // Haus herumkommt (`space-member-seen.ts`, Verkehr 2N statt N² pro Takt).
+  // (Aras, 1617c). The members' own sign of life (`lastSeen`) it used to carry
+  // around is gone too (6177, Aras: no „zuletzt hier" anywhere).
   //
   // WEG IST damit die Schonfrist von 203b, die eine ÜBERNAHME beim App-Start
   // verhinderte — sie schützte die Nachfolge davor, auf einem noch nicht
@@ -4268,9 +4246,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // die Haus-Version hoch und funkt einen Voll-Sync an ALLE Mitglieder. Liefe er
   // im Mount-Takt, löste JEDER App-Start eines Gründers sofort diesen Fan-Out
   // aus (der Stempel ist beim Start fast immer älter als 6 h). Das ist genau die
-  // Fan-Out-Grenze aus Card 6.23, an der auch das Lebenszeichen hängt — und
-  // `tests/space-member-seen.spec.ts` nagelt sie fest („Öffnen … ohne die
-  // Space-Version zu bumpen"): ohne diese Zeilen wird der Lauf rot.
+  // Fan-Out-Grenze aus Card 6.23.
   //
   // Der Preis ist nichts: der Takt läuft alle 5 Minuten weiter, der Heartbeat
   // ohnehin nur alle 6 Stunden. Es verschiebt die erste Auffrischung um <= 2 min.
@@ -5905,149 +5881,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           console.warn("[mls/586be] remove-reconcile after member removal failed", err),
         );
       }
-    }
-  };
-
-  // 903: „Zuletzt hier" — das Lebenszeichen in Alltagsdeutsch. Grob gerundet
-  // (heute/gestern/Tage/Monate/Jahre): der Stempel wird nur alle 6h
-  // aufgefrischt, eine Uhrzeit wäre gelogene Genauigkeit. Ohne Stempel steht
-  // „unbekannt", NICHT „nie" — das Mitglied kann vor der Einführung aktiv
-  // gewesen sein. Die drei Abstands-Texte laufen über `count` (i18n-Mehrzahl),
-  // sonst stünde bei einem Monat „vor 1 Monaten".
-  const formatLastSeen = (member: { lastSeen?: string }) => {
-    const days = daysSinceLastSeen(member);
-    if (days === null) return t('spaces.lastSeenUnknown');
-    if (days === 0) return t('spaces.lastSeenToday');
-    if (days === 1) return t('spaces.lastSeenYesterday');
-    if (days < 31) return t('spaces.lastSeenDays', { count: days });
-    if (days < 365) return t('spaces.lastSeenMonths', { count: Math.floor(days / 30) });
-    return t('spaces.lastSeenYears', { count: Math.floor(days / 365) });
-  };
-
-  // 903: Inaktive in EINEM Zug aufräumen — pro Person Gast oder Entfernen.
-  // Bewusst NICHT `handleChangeRole`/`handleRemoveMember` je Person in einer
-  // Schleife: das wären N Versions-Sprünge, N Probe-Broadcasts, N Neuigkeiten-
-  // Posts und N Sender-Key-Rotationen für einen einzigen Vorgang. Hier: eine
-  // Rechnung, ein `updateSpace`, eine Rotation, ein Abgleich.
-  // `visibleIds` sind die Personen, die im Blatt gerade WIRKLICH standen — eine
-  // Entscheidung zu jemandem, der durch einen Zeitraum-Wechsel aus der Liste
-  // gefallen ist, darf nicht unsichtbar mitlaufen.
-  const handleCleanupInactive = async (visibleIds: string[]) => {
-    if (!selectedSpace || !identity) return;
-    const visible = new Set(visibleIds);
-    const decisions: Record<string, CleanupAction> = {};
-    for (const [id, action] of Object.entries(cleanupDecisions)) {
-      if (action !== 'keep' && visible.has(id)) decisions[id] = action;
-    }
-    if (Object.keys(decisions).length === 0) return;
-    setCleanupBusy(true);
-    setCleanupFailed(false);
-    try {
-      const firstPass = applyMemberCleanup({
-        members: selectedSpace.members,
-        removedMembers: selectedSpace.removedMembers,
-        decisions,
-        founderId: selectedSpace.founderId,
-        selfDeviceId: identity.deviceId,
-      });
-      if (firstPass.guestIds.length === 0 && firstPass.removedIds.length === 0) return;
-
-      // 863: Für jede Herabstufung einen frischen, signierten Rollen-Nachweis —
-      // ohne ihn verwerfen die anderen Geräte die Änderung und grandfathern die
-      // alte Rolle. Der Fingerabdruck (falls das Konto-Zertifikat noch fehlt)
-      // wird höchstens EINMAL verlangt: `ensureAccountKeyCert` legt es beim
-      // ersten Aufruf an, die weiteren nehmen es fertig vom Stapel.
-      let members = firstPass.members;
-      for (const id of firstPass.guestIds) {
-        members = await attachRoleGrant(selectedSpace, members, id);
-      }
-
-      // 2945: The grants above may have taken a passkey prompt per member.
-      // The decisions are applied again to the CURRENT stored house, and only
-      // the signed grants are carried over — whatever the inbox listener
-      // merged meanwhile (a new member, a post, a role) stays.
-      const signedById = new Map(members.map(m => [m.deviceId, m] as const));
-      const box: { before?: Space; result?: typeof firstPass } = {};
-      const updated = patchSpace(selectedSpace.id, fresh => {
-        const again = applyMemberCleanup({
-          members: fresh.members,
-          removedMembers: fresh.removedMembers,
-          decisions,
-          founderId: fresh.founderId,
-          selfDeviceId: identity.deviceId,
-        });
-        if (again.guestIds.length === 0 && again.removedIds.length === 0) return null;
-        box.before = fresh;
-        box.result = again;
-        return {
-          ...fresh,
-          members: again.members.map(m => {
-            const signed = again.guestIds.includes(m.deviceId) ? signedById.get(m.deviceId) : undefined;
-            return signed?.roleGrant ? { ...m, roleGrant: signed.roleGrant } : m;
-          }),
-          removedMembers: again.removedMembers,
-        };
-      }, { gossip: true });
-      if (!updated || !box.before || !box.result) return;
-      const result = box.result;
-      const before = box.before;
-
-      // Card 6.99: Jeder Entfernte bekommt seine unterschriebene Mitteilung —
-      // auch aus dem Sammel-Aufräumen heraus. Sonst räumte nur auf, wer einzeln
-      // entfernt wurde.
-      if (result.removedIds.length > 0) {
-        void signAndSendRemoval(before, result.removedIds, updated.members);
-      }
-
-      // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
-      // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
-      if (identity) {
-        if (result.removedIds.length > 0) {
-          // Austritt: alle verbliebenen Mitglieder bekommen frische Sender-Keys,
-          // damit die Entfernten nichts Neues mehr mitlesen (Forward Secrecy).
-          // Deckt die Herabstufungen mit ab — der Abgleich geht gegen den
-          // FERTIGEN Mitglieder-/Kanal-Stand, nicht gegen einzelne Personen.
-          reconcileSpaceSenderKeys({
-            myDeviceId: identity.deviceId,
-            spaceId: updated.id,
-            channels: updated.channels,
-            members: updated.members,
-            rotate: true,
-          }).catch(err => console.warn("[sender-keys] rotate after cleanup failed", err));
-          if (getActiveEncryptionMode(updated) === 'mls') {
-            reconcileMlsMembershipForSpace({ space: updated, identity }).catch(err =>
-              console.warn("[mls] remove-reconcile after cleanup failed", err),
-            );
-          }
-        } else {
-          // Nur Herabstufungen: rotiert gezielt die Kanäle, deren Lese-Kreis sich
-          // durch die neuen Rollen verkleinert hat.
-          rotateSenderKeysForRevokedReaders({
-            myDeviceId: identity.deviceId,
-            spaceId: updated.id,
-            before: { channels: before.channels, members: before.members },
-            after: { channels: updated.channels, members: updated.members },
-          }).catch(err => console.warn("[sender-keys] rotate after downgrade failed", err));
-        }
-      }
-
-      // Herabgestufte direkt anfunken, damit sie ihre neue Rolle sofort sehen.
-      // Entfernte bekommen nichts: `buildSyncPayload` filtert sie ohnehin aus
-      // dem Roster: ihre Entfernung reist als Tombstone zu den Verbliebenen.
-      for (const id of result.guestIds) {
-        if (id !== identity.deviceId) void sendSpaceSyncTo(id, updated);
-      }
-      // 5951: the rest of the roster hears of the downgrades and removals directly.
-      if (result.guestIds.length > 0 || result.removedIds.length > 0) {
-        sendRosterChangeToRoster(updated, identity.deviceId, result.guestIds);
-      }
-
-      setCleanupDecisions({});
-      setCleanupResult(t('spaces.cleanupDone', { guests: result.guestIds.length, removed: result.removedIds.length }));
-    } catch {
-      setCleanupFailed(true);
-    } finally {
-      setCleanupBusy(false);
     }
   };
 
@@ -13282,14 +13115,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <span className="text-fg-muted">{formatJoinDate(member.joinedAt)}</span>
                     </div>
 
-                    {/* 903: Lebenszeichen. Steht bei jedem Mitglied, nicht nur
-                        beim Gründer — die Mitglieder-Liste selbst sieht ohnehin
-                        nur, wer im Haus ist. */}
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-fg-muted">{t('spaces.lastSeen')}</span>
-                      <span className="text-fg-muted">{formatLastSeen(member)}</span>
-                    </div>
-
                     {canManage && !isMe && member.role !== "founder" && (
                       <div className="space-y-1.5">
                         <p className="text-xs text-fg-muted font-medium" id={`assign-role-${member.deviceId}`}>{t('spaces.assignRole')}</p>
@@ -13778,21 +13603,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div className="space-y-2">
                     {regularMembers.map(renderMember)}
                   </div>
-
-                  {/* 903: Inaktive aufräumen. Nur wer entfernen ODER Rollen
-                      ändern darf — das Blatt gibt kein Recht, das die
-                      Einzel-Werkzeuge daneben nicht auch geben. */}
-                  {(canRemoveMembers || canManage) && (
-                    <Button
-                      variant="secondary"
-                      block
-                      className="mt-3 text-sm"
-                      onClick={() => { setCleanupDecisions({}); setCleanupResult(null); setCleanupFailed(false); setCleanupOpen(true); }}
-                    >
-                      <UserMinus size={14} aria-hidden="true" />
-                      {t('spaces.cleanupInactive')}
-                    </Button>
-                  )}
 
                   {/* + Mitglied einladen — nur für Gründer/Admin */}
                   {canManage && (
@@ -17669,115 +17479,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           </AdaptiveSheet>
         );
       })()}
-      {/* 903: Inaktive aufräumen. Der Zeitraum filtert nur die ANSICHT — es gibt
-          keine Frist, die von selbst zuschlägt. Gründer und Erbfolge stehen gar
-          nicht erst in der Liste (`collectCleanupCandidates`), und `applyMemberCleanup`
-          prüft das beim Übernehmen noch einmal. */}
-      {cleanupOpen && selectedSpace && identity && (() => {
-        const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId));
-        const canManage = myMember?.role === "founder" || myMember?.role === "admin";
-        const canRemove = memberGrantsPerm(myMember, selectedSpace.customRoles, "removeMembers");
-        const { inactive, unknown, protectedCount } = collectCleanupCandidates({
-          members: selectedSpace.members,
-          thresholdDays: cleanupThreshold,
-          founderId: selectedSpace.founderId,
-            selfDeviceId: identity.deviceId,
-        });
-        const visibleIds = [...inactive, ...unknown].map(m => m.deviceId);
-        const chosenCount = visibleIds.filter(id => (cleanupDecisions[id] ?? "keep") !== "keep").length;
-        // Angeboten wird nur, was der Handelnde auch einzeln dürfte.
-        const actionOptions: { value: CleanupAction; label: string }[] = [
-          { value: "keep", label: t('spaces.cleanupKeep') },
-          ...(canManage ? [{ value: "guest" as CleanupAction, label: t('spaces.cleanupToGuest') }] : []),
-          ...(canRemove ? [{ value: "remove" as CleanupAction, label: t('spaces.cleanupRemove') }] : []),
-        ];
-
-        const renderCleanupRow = (m: SpaceMember) => {
-          const name = memberDisplayName(m);
-          return (
-            <li key={m.deviceId} className="rounded-xl border border-line bg-surface p-2.5 space-y-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-surface-2 text-fg flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
-                  {(name[0] ?? "?").toUpperCase()}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm truncate">{name}</div>
-                  <div className="text-[11px] text-fg-muted truncate">
-                    {t('spaces.lastSeen')}: {formatLastSeen(m)}
-                  </div>
-                </div>
-              </div>
-              <ChoicePills<CleanupAction>
-                ariaLabel={t('spaces.cleanupActionAria', { name })}
-                value={cleanupDecisions[m.deviceId] ?? "keep"}
-                onChange={(next) => setCleanupDecisions(prev => ({ ...prev, [m.deviceId]: next }))}
-                options={actionOptions}
-              />
-            </li>
-          );
-        };
-
-        return (
-          <AdaptiveSheet open onClose={() => setCleanupOpen(false)} layer="stacked" size="md" className="space-y-4">
-            <DialogTitle className="text-sm font-bold">{t('spaces.cleanupTitle')}</DialogTitle>
-            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.cleanupHint')}</p>
-
-            <ChoicePills<string>
-              ariaLabel={t('spaces.cleanupPeriodAria')}
-              value={String(cleanupThreshold)}
-              onChange={(next) => setCleanupThreshold(Number(next) as CleanupThresholdDays)}
-              options={CLEANUP_THRESHOLD_DAYS.map(d => ({ value: String(d), label: t(`spaces.cleanupPeriod_${d}`) }))}
-            />
-
-            {inactive.length === 0 ? (
-              <p className="text-[11px] text-fg-muted">{t('spaces.cleanupNone')}</p>
-            ) : (
-              <ul className="space-y-2 max-h-64 overflow-y-auto">{inactive.map(renderCleanupRow)}</ul>
-            )}
-
-            {/* „Kein Lebenszeichen" ist NICHT „inaktiv" — eigener Abschnitt mit
-                eigener Erklärung, damit ein Gründer am Tag der Einführung nicht
-                sein halbes Haus für verwaist hält. */}
-            {unknown.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-fg-muted">{t('spaces.cleanupUnknownSection')}</p>
-                <NoticeBox tone="info">{t('spaces.cleanupUnknownHint')}</NoticeBox>
-                <ul className="space-y-2 max-h-64 overflow-y-auto">{unknown.map(renderCleanupRow)}</ul>
-              </div>
-            )}
-
-            {protectedCount > 0 && (
-              <p className="text-[11px] text-fg-muted">{t('spaces.cleanupProtectedNote', { count: protectedCount })}</p>
-            )}
-
-            {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
-                Meldung beim Erscheinen stumm. */}
-            <LiveRegion tone="polite">
-              {cleanupResult && (
-                <NoticeBox tone="safe">
-                  <p>{cleanupResult}</p>
-                </NoticeBox>
-              )}
-            </LiveRegion>
-            <InlineError>{cleanupFailed ? t('spaces.cleanupFailed') : null}</InlineError>
-            {cleanupResult ? (
-              <Button block onClick={() => { setCleanupResult(null); setCleanupOpen(false); }}>
-                {t('common.close')}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                block
-                disabled={chosenCount === 0 || cleanupBusy}
-                onClick={() => { handleCleanupInactive(visibleIds); }}
-              >
-                {chosenCount === 0 ? t('spaces.cleanupApplyNone') : t('spaces.cleanupApply', { count: chosenCount })}
-              </Button>
-            )}
-          </AdaptiveSheet>
-        );
-      })()}
-
       {/* 526b: Picker „Mitglied zuweisen" — Tastatur-Alternative zum Member→Raum-Drag im Organigramm. */}
       {orgAddMemberRoomId && selectedSpace && (() => {
         const room = (selectedSpace.rooms ?? []).find(r => r.id === orgAddMemberRoomId);
