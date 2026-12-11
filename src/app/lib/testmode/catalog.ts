@@ -8849,6 +8849,18 @@ const aboutCard = scenarioOf({
       if (got.phone !== '0176 5') throw new Error(`the phone was kept as „${String(got.phone)}"`);
       if ('email' in got) throw new Error('a non-text e-mail was kept');
       if ((got.address ?? '').length !== 200) throw new Error(`an overlong address was kept with ${(got.address ?? '').length} characters`);
+      // 6251k (P313, P58): a later share with phone, e-mail and name withheld
+      // replaces the earlier one — nothing of what was closed stays stored here.
+      const later = over([[SHARED_PROFILES_KEY, readLocal(SHARED_PROFILES_KEY) ?? '{}']], () => {
+        const t0 = Date.now();
+        saveSharedContactProfile(id, { displayName: 'Karin Test', firstName: 'Karin', phone: '0176 1111111', email: 'b@example.com', address }, new Date(t0).toISOString());
+        saveSharedContactProfile(id, { address, withheld: ['personal', 'contact'] }, new Date(t0 + 1000).toISOString());
+        return getSharedContactProfile(id);
+      });
+      if (!later) throw new Error('the later profile was not kept');
+      if (later.phone !== undefined || later.email !== undefined) throw new Error('phone or e-mail stayed stored after the contact closed „Telefon, E-Mail, Fax"');
+      if (later.displayName !== undefined || later.firstName !== undefined) throw new Error('the name stayed stored after the contact closed „Name, Spitzname, Status"');
+      if (later.address !== address) throw new Error('the address fell away although it still came');
     });
     await ctx.step('rows', async () => {
       for (const f of ['personal', 'address', 'contact'] as const) if (!VISIBILITY_FIELDS_SENT.includes(f)) throw new Error(`the row „${f}" is not shown`);
