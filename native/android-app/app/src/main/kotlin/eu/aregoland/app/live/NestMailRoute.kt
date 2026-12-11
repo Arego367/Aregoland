@@ -43,13 +43,26 @@ import java.util.concurrent.TimeUnit
  *
  * The rules (which Nest, what the receipt clears, who may hand over, the
  * mail id, the open mails' timing, the seal and the cap) are the core's;
- * here stay the rooms, the timers and the device key's signature. The line
- * to a contact's Nest (v2, bodies) is part 6147dg; my own Nest's carry 6147dh.
+ * here stay the rooms, the timers and the device key's signature.
+ *
+ * OVER THE LINE (v2, 6147fj, 4353d): when the Nest card carries a line part,
+ * the core picks the way (`nestMail` `lineFits`, `way`): a small mail takes
+ * the line to the contact's Nest when it stands already, a mail WITH A BODY
+ * (`nest:body`, a file above the inbox) only the line, else the inbox. The
+ * head `{type:'nest_mail', v:2, id, from, jwk, inner, sig, to, kind, at,
+ * hold:1}` goes through [LineTransfers] (no PWv1 seal: the line seals every
+ * frame); the line's `done` carries the Nest's `nest_mail_ack`, taken
+ * exactly like the one in the inbox. A small mail the line did not take goes
+ * to the inbox after all; a body waits for the recipient's devices. My own
+ * Nest's carry is 6147dh.
  */
 class NestMailRoute(
     private val core: AppCore,
     private val line: PairLineHost,
     private val self: LineSelf,
+    /** The line to a contact's Nest and its transfers (6147fj); null = the inbox only. */
+    private val lines: NestLine? = null,
+    private val transfers: LineTransfers? = null,
 ) {
     /** The Nest took it: clear like the device's own receipt (set by [LineOutbox]). */
     @Volatile var onAck: (room: String, msgIds: List<String>, packetIds: List<String>) -> Unit = { _, _, _ -> }
@@ -57,10 +70,12 @@ class NestMailRoute(
     /** Nobody took it within 7 days: the trying of exactly these ends (set by [LineOutbox]). */
     @Volatile var onUndeliverable: (room: String, receipts: List<String>) -> Unit = { _, _ -> }
 
-    private data class Pending(val room: String, val nestId: String, val msgIds: List<String>, val packetIds: List<String>, val at: Long, val proof: String)
+    private data class Pending(val room: String, val nestId: String, val msgIds: List<String>, val packetIds: List<String>, val at: Long, val proof: String, val running: Boolean = false)
     private data class Held(val id: String, val room: String, val nestId: String, val msgIds: List<String>, val packetIds: List<String>, val proof: String, val heldAt: Long, var askedAt: Long)
 
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "aregoland-nestmail").apply { isDaemon = true } }
+    /** The line's transfers block (opening, the Nest's answer): their own thread. */
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "aregoland-nestmail-line").apply { isDaemon = true } }
     private val pending = HashMap<String, Pending>()
     private val held = LinkedHashMap<String, Held>()
     private val waiting = HashMap<String, MutableList<String>>()
@@ -84,22 +99,23 @@ class NestMailRoute(
      * `offer`: hands one packet of [room] to the Nest of the person behind
      * [peer]. Fire and forget — the answer comes into my inbox.
      */
-    fun offer(room: String, peer: String, tag: String, payload: String) = timer.execute {
-        runCatching { hand(room, peer, tag, payload) }.onFailure { Log.w(TAG, "${room.takeLast(8)} not handed: ${it::class.simpleName}") }
+    fun offer(room: String, peer: String, tag: String, payload: String, body: LineTransfers.Body? = null, receipt: JSONObject? = null) = timer.execute {
+        runCatching { hand(room, peer, tag, payload, body, receipt) }.onFailure { Log.w(TAG, "${room.takeLast(8)} not handed: ${it::class.simpleName}") }
     }
 
     // ── the hand-over ──────────────────────────────────────────────────────
 
-    private fun hand(room: String, peer: String, tag: String, payload: String) {
+    private fun hand(room: String, peer: String, tag: String, payload: String, body: LineTransfers.Body?, receipt: JSONObject?) {
         if (core.ask(CARD_APP, "sendtable", JSONObject().put("q", "nestMayHand").put("room", room)).orNull() != true) return
         val nest = nestForPeer(peer) ?: return
         val nestId = nest.optString("nestId").ifEmpty { return }
-        val ids = parsed(mail(JSONObject().put("q", "offerIds").put("tag", tag).put("payload", payload))) as? JSONObject ?: return
+        // 4220bo: what the receipt clears, when the payload cannot say it (several frames, a body).
+        val ids = parsed(mail(JSONObject().put("q", "offerIds").put("receipt", receipt?.toString() ?: "null").put("tag", tag).put("payload", payload))) as? JSONObject ?: return
         val me = self.me() ?: return
         if (mail(JSONObject().put("q", "offerMay").put("me", JSONObject.quote(me)).put("touch", false).put("nestId", nestId).put("roomId", room)) != true) return
         val t = now()
         val open = JSONArray()
-        for ((id, p) in pending) open.put(JSONObject().put("id", id).put("at", p.at).put("running", false))
+        for ((id, p) in pending) open.put(JSONObject().put("id", id).put("at", p.at).put("running", p.running))
         (parsed(mail(JSONObject().put("q", "pendingSweep").put("now", t).put("pending", open.toString()))) as? JSONArray)?.let { stale ->
             for (i in 0 until stale.length()) pending.remove(stale.optString(i))
         }
@@ -119,21 +135,64 @@ class NestMailRoute(
             }
             return
         }
-        val had = pending[id]?.let { JSONObject().put("running", false).put("at", it.at).toString() }
+        val had = pending[id]?.let { JSONObject().put("running", it.running).put("at", it.at).toString() }
         if (mail(JSONObject().put("q", "resendHold").put("now", t).put("had", had ?: "null")) == true) return
         val proof = sha256Hex(inner)
         val signed = mail(JSONObject().put("q", "mailSigned").put("nestId", nestId).put("from", me).put("id", id).put("sha", proof)) as? String ?: return
         val sig = self.sign(signed) ?: return
         val jwk = self.publicJwk() ?: return
-        val frame = core.act(CARD_CLOUD, JSONObject().put("nestMail", JSONObject().put("op", "inboxFrame")
-            .put("nestId", nestId).put("nestJwk", nest.opt("jwk").toString()).put("id", id).put("from", me)
-            .put("jwk", JSONObject().put("kty", "EC").put("crv", "P-256").put("x", jwk.optString("x")).put("y", jwk.optString("y")).toString())
-            .put("inner", inner).put("sig", sig).put("to", peer).put("kind", tag).put("at", isoOf(t))).toString())
-        val text = parsed(frame) as? String ?: return Unit.also { Log.i(TAG, "${room.takeLast(8)} mail ${id.takeLast(6)} over the inbox cap or no Nest key") }
-        pending[id] = Pending(room, nestId, strings(ids.optJSONArray("msgIds")), strings(ids.optJSONArray("packetIds")), t, proof)
-        listen(me)
-        sendInto("$INBOX$nestId", text)
-        Log.i(TAG, "${room.takeLast(8)} mail ${id.takeLast(6)} handed to the Nest")
+        val ownJwk = JSONObject().put("kty", "EC").put("crv", "P-256").put("x", jwk.optString("x")).put("y", jwk.optString("y"))
+        val at = isoOf(t)
+        val msgIds = strings(ids.optJSONArray("msgIds"))
+        val packetIds = strings(ids.optJSONArray("packetIds"))
+        // v1: sealed to the Nest's key into its inbox — never a body (it does not go through the server).
+        val viaInbox = fun(): Boolean {
+            if (body != null) return false
+            val frame = core.act(CARD_CLOUD, JSONObject().put("nestMail", JSONObject().put("op", "inboxFrame")
+                .put("nestId", nestId).put("nestJwk", nest.opt("jwk").toString()).put("id", id).put("from", me)
+                .put("jwk", ownJwk.toString())
+                .put("inner", inner).put("sig", sig).put("to", peer).put("kind", tag).put("at", at)).toString())
+            val text = parsed(frame) as? String
+            if (text == null) {
+                Log.i(TAG, "${room.takeLast(8)} mail ${id.takeLast(6)} over the inbox cap or no Nest key")
+                return false
+            }
+            pending[id] = Pending(room, nestId, msgIds, packetIds, now(), proof)
+            listen(me)
+            sendInto("$INBOX$nestId", text)
+            Log.i(TAG, "${room.takeLast(8)} mail ${id.takeLast(6)} handed to the Nest")
+            return true
+        }
+        // 4353d: the line — for a body always, for a small mail when it stands already (the core's `way`).
+        val lineOk = lines != null && transfers != null &&
+            mail(JSONObject().put("q", "lineFits").put("hasLine", nest.optJSONObject("line") != null).put("innerLen", inner.length)) == true
+        val way = mail(JSONObject().put("q", "way").put("line", lineOk)
+            .put("open", lineOk && body == null && lines?.isOpen(nest) == true).put("body", body != null)) as? String
+        val lineTo = lines
+        val sender = transfers
+        if (lineOk && way == "line" && lineTo != null && sender != null) {
+            pending[id] = Pending(room, nestId, msgIds, packetIds, t, proof, running = true)
+            val head = JSONObject().put("type", "nest_mail").put("v", 2).put("id", id).put("from", me).put("jwk", ownJwk)
+                .put("inner", inner).put("sig", sig).put("to", peer).put("kind", tag).put("at", at).put("hold", 1).toString()
+            worker.execute {
+                val r = runCatching { if (lineTo.open(nest)) sender.send(nest, id, head, body) else LineTransfers.Result.Failed("no-line") }
+                    .getOrElse { LineTransfers.Result.Failed("error") }
+                timer.execute {
+                    pending[id]?.let { pending[id] = it.copy(running = false, at = now()) }
+                    val extra = (r as? LineTransfers.Result.Done)?.extra as? JSONObject
+                    if (extra != null) {
+                        answer(extra.toString())
+                        return@execute
+                    }
+                    Log.i(TAG, "${room.takeLast(8)} mail ${id.takeLast(6)} not taken over the line (${(r as? LineTransfers.Result.Failed)?.why})")
+                    // A small mail tries the inbox after all; a body waits for the recipient's devices.
+                    if (!viaInbox()) pending.remove(id)
+                }
+            }
+            return
+        }
+        if (way == "none") return
+        viaInbox()
     }
 
     /** `nestForPeer`: the contact whose anchor or attested device [peer] is, and that contact's Nest card. */

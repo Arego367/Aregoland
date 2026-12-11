@@ -38,8 +38,11 @@ class LineFileOut(
     private val resume = ConcurrentHashMap<String, Pair<CountDownLatch, IntArray>>()
     private var stopHearing: (() -> Unit)? = null
 
-    /** Hands a packet of a room to the peer's Nest (`nest:frames`, 6147fb); set by the outbox. */
-    var toNest: ((room: String, tag: String, payload: String) -> Unit)? = null
+    /**
+     * Hands a packet of a room to the peer's Nest (`nest:frames` 6147fb,
+     * `nest:body` 6147fj) with what its receipt clears; set by the outbox.
+     */
+    var toNest: ((room: String, tag: String, payload: String, receipt: JSONObject, body: LineTransfers.Body?) -> Unit)? = null
 
     fun start() {
         if (stopHearing != null) return
@@ -132,23 +135,36 @@ class LineFileOut(
      * `offerNestFrames` with `nestFileFrames` (6147fb): the head and every
      * chunk as the line would carry them, as one `nest:frames` packet to the
      * peer's Nest — only when it fits the Nest's limit (`nestFits`) and the
-     * core's steps name „their frames" (`nestSteps`). A larger file (their
-     * body over the contact line, 6147dt) and my own Nest's carry (4478e)
-     * are not on native yet: then it waits for the peer's devices.
+     * core's steps name „their frames" (`nestSteps`). A larger file goes as
+     * one `nest:body` mail over the line to their Nest (`theirBody`,
+     * `offerNestBody`, 6147fj): head, how the body cuts into chunks, and the
+     * body's size and hash. My own Nest's carry (4478e) is not on native
+     * yet: without their line it waits for the peer's devices.
      */
     private fun offerFrames(job: Job) {
         val hand = toNest ?: return
         val size = size(job) ?: return
         val fits = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "nestFits").put("bytes", size)) == true
         val steps = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "nestSteps").put("theirNest", true).put("myNest", false)
-            .put("framesFit", fits).put("bodyForm", true).put("theirLine", false))
+            .put("framesFit", fits).put("bodyForm", true).put("theirLine", true))
         val list = when (steps) {
             is org.json.JSONArray -> steps
             is String -> runCatching { org.json.JSONArray(steps) }.getOrNull()
             else -> null
         } ?: return
-        if ((0 until list.length()).none { list.optString(it) == "theirFrames" }) return
+        val has = { step: String -> (0 until list.length()).any { list.optString(it) == step } }
         val head = head(job) ?: return
+        val receipt = JSONObject().put("msgIds", org.json.JSONArray().put(job.msgId)).put("packetIds", org.json.JSONArray())
+        if (has("theirBody")) {
+            val body = LineTransfers.mediaBody(core, job.mediaId) ?: return
+            val payload = JSONObject().put("first", JSONObject().put("tag", TAG_FILE).put("payload", head))
+                .put("chunks", JSONObject().put("tag", TAG_FILE).put("base", JSONObject().put("_t", "file_chunk").put("chunkId", job.msgId))
+                    .put("cut", "b64").put("unit", WIRE_CHUNK_RAW))
+                .put("body", JSONObject().put("size", body.size).put("sha", body.sha))
+            hand(job.room, NEST_BODY_TAG, payload.toString(), receipt, body)
+            return
+        }
+        if (!has("theirFrames")) return
         val frames = org.json.JSONArray().put(JSONObject().put("tag", TAG_FILE).put("payload", head))
         val window = core.mediaWindow().toInt()
         val per = window / WIRE_CHUNK_RAW
@@ -164,7 +180,7 @@ class LineFileOut(
             frames.put(JSONObject().put("tag", TAG_FILE).put("payload", JSONObject().put("_t", "file_chunk").put("chunkId", job.msgId).put("idx", i)
                 .put("data", Base64.encodeToString(piece, Base64.NO_WRAP)).toString()))
         }
-        hand(job.room, NEST_FRAMES_TAG, frames.toString())
+        hand(job.room, NEST_FRAMES_TAG, frames.toString(), receipt, null)
     }
 
     /** `awaitSendDrain`: above 64 kB wait until below 16 kB; no progress for 30 s is a stall. */
@@ -212,6 +228,8 @@ class LineFileOut(
         /** The row tag of `sendFile`, and the Nest packet of several frames (`NEST_FRAMES_TAG`). */
         private const val TAG_FILE = "file"
         const val NEST_FRAMES_TAG = "nest:frames"
+        /** A mail with a body, over the line only (`NEST_BODY_TAG`). */
+        const val NEST_BODY_TAG = "nest:body"
 
         /** The `filerx` key of one send: line and message id. */
         fun key(room: String, msgId: String) = "$room|$msgId"
