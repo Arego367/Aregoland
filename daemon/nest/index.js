@@ -36,7 +36,7 @@ import { openPairingLog, startPairingLogSweep } from './pairing-log.js';
 import { loadNestConfig } from './nest-config.js';
 import { loadOrCreateIdentity } from '../identity.js';
 import { openNestStore } from './account-store.js';
-import { runNestPairing, pairAgainAnswer } from './account-pairing.js';
+import { runNestPairing, pairAgainAnswer, homeAddrFor } from './account-pairing.js';
 import { createFsStorage } from './fs-storage.js';
 import { createNestStorage, DISK_SAFETY_MARGIN_BYTES } from './nest-storage.js';
 import { openPlaceRegistry } from './places.js';
@@ -59,6 +59,7 @@ import { createNestCarrier } from './nest-carrier.js';
 import { createContactLine, setChildLine } from './nest-contact-line.js';
 import { startTimeFlattener } from './child-place.js';
 import { startHome } from './nest-home.js';
+import { localIPv4 } from './nest-mdns.js';
 
 const say = (...args) => console.log(...args);
 const log = say;
@@ -459,6 +460,7 @@ async function main() {
         cfg, identity, store, log: detail, say,
         ...(linked ? { onlyAccount: existing.eudiHash } : {}),
         onCode: (code) => home?.setCode(code),
+        homeAddr: () => homeAddrFor(cfg, home?.host, localIPv4()),
       });
     } finally {
       home?.close();
@@ -500,6 +502,7 @@ async function main() {
         const linked = await runNestPairing({
           cfg, identity, store, log,
           onCode: (code) => home.setCode(code),
+          homeAddr: () => homeAddrFor(cfg, home.host, localIPv4()),
         });
         if (linked) {
           home.setLinked({ name: store.get('owner_name') ?? '', alId: store.get('owner_al_id') ?? '' });

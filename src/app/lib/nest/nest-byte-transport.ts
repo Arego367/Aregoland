@@ -1775,6 +1775,35 @@ export class NestByteTransport {
     return true;
   }
 
+  /**
+   * 6264 (Aras Q1603): the app stores a just-paired Nest's address itself —
+   * nobody types it. Called after {@link bindPairedNest}: when no address is
+   * bound to this Nest yet, `http://<name or ip>:<port>` from the Nest's
+   * pairing info (1.89+) goes into the list with the Nest's id, the name
+   * first (it survives a new home-network address). A Nest before 1.89 says
+   * nothing: `http://al-nest.local:8765`, its default. An address that is
+   * wrong or out of reach costs nothing — the fetch falls back to the line,
+   * which finds the Nest by its id. The list travels to the own devices
+   * (`setEndpoints`, pot `nest_endpoints`). true = stored.
+   */
+  storePairedNest(nestDeviceId: string, addr?: { name: string | null; ip: string | null; port: number }): boolean {
+    const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
+    const list = this.getEndpoints();
+    if (list.some((e) => !!e.deviceId && hex(e.deviceId) === hex(nestDeviceId))) return false;
+    const hosts = addr ? [addr.name, addr.ip] : ["al-nest.local"];
+    const port = addr?.port ?? 8765;
+    for (const host of hosts) {
+      if (!host) continue;
+      const url = normalizeNestEndpointUrl(`http://${host}:${port}`);
+      if (!url || list.some((e) => e.url === url)) continue;
+      const ok = this.setEndpoints([...list, { url, deviceId: nestDeviceId }]);
+      logDiag("sync", "nest address stored at pairing", `peer=${diagShortId(nestDeviceId)} way=${!addr ? "default" : host === addr.name ? "name" : "ip"} ok=${ok}`);
+      return ok;
+    }
+    logDiag("sync", "nest address not stored at pairing", `peer=${diagShortId(nestDeviceId)} why=${addr ? "taken" : "default-taken"}`);
+    return false;
+  }
+
   // ── App-Einstellungen des Nests (588b) ───────────────────────────────────────
   // Geräte-Name + Speicher-Limit werden in der App gesetzt und über DENSELBEN
   // gekoppelten Kanal (Bearer-Token aus dem Konto-Geheimnis, verschlüsselter Body)

@@ -35,6 +35,7 @@ import {
   sendNestPairAnchor,
   waitForNestPairAck,
   nestTakeoverFor,
+  takePairedNestAddr,
   type NestPairInfo,
   type NestTakeoverDevice,
 } from "@/app/lib/nest-pairing";
@@ -108,6 +109,9 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
     // 6209: the address typed on this page before the code is this Nest's —
     // bound now, so a page that reaches it only over the line finds its peer.
     if (confirmed) getNestByteTransport().bindPairedNest(to.deviceId);
+    // 6264 (Aras Q1603): no address for this Nest yet — the app stores the
+    // one the Nest named in its code, nobody types it.
+    if (confirmed) void takePairedNestAddr(to.deviceId).then((addr) => getNestByteTransport().storePairedNest(to.deviceId, addr));
     setState((cur) => (cur === 'waiting' ? (confirmed ? 'sent' : 'unconfirmed') : cur));
     if (confirmed) onLinked?.();
   }, [onLinked]);

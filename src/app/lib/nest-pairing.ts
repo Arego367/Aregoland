@@ -70,6 +70,81 @@ export interface NestPairInfo {
   verifierOnly?: boolean;
 }
 
+/** 6264: the Nest's home-network address from its pairing info (daemon `homeAddrFor`). */
+export interface NestHomeAddr {
+  /** Its mDNS name, e.g. `al-nest.local`; null without one. */
+  name: string | null;
+  /** Its private IPv4 in the home network; null without one. */
+  ip: string | null;
+  /** The byte port. */
+  port: number;
+}
+
+/** The opened `addr` of the ack, only in the form the Nest writes it; else undefined. */
+export function readNestHomeAddr(raw: unknown): NestHomeAddr | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const port = typeof r.port === "number" && Number.isInteger(r.port) && r.port > 0 && r.port <= 65535 ? r.port : null;
+  const name = typeof r.name === "string" && /^[a-z0-9-]{1,63}\.local$/i.test(r.name) ? r.name.toLowerCase() : null;
+  const ip = typeof r.ip === "string" && /^(10|172|192)\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(r.ip) ? r.ip : null;
+  if (port === null || (!name && !ip)) return undefined;
+  return { name, ip, port };
+}
+
+/** Must match daemon/nest/account-crypto.js `PAIR_ADDR_INFO`. */
+const PAIR_ADDR_INFO = "aregoland/nest-pair-addr/v1";
+
+function b64urlBytes(text: string): Uint8Array {
+  const pad = text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4);
+  const bin = atob(pad);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+/**
+ * 6264: opens the Nest's sealed address from its pairing ack with the ack
+ * number this device put into the anchor (daemon `sealPairAddr`). undefined
+ * when it does not open or is not an address.
+ */
+export async function openPairAddr(nonce: string, sealed: string): Promise<NestHomeAddr | undefined> {
+  try {
+    const raw = b64urlBytes(sealed);
+    if (raw.length < 13) return undefined;
+    const ikm = await crypto.subtle.importKey("raw", b64urlBytes(nonce) as BufferSource, "HKDF", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey(
+      { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: new TextEncoder().encode(PAIR_ADDR_INFO) },
+      ikm, { name: "AES-GCM", length: 256 }, false, ["decrypt"],
+    );
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, key, raw.slice(12));
+    return readNestHomeAddr(JSON.parse(new TextDecoder().decode(plain)));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 6264: the ack numbers of the running pairings, per Nest — only in this
+ * page's memory and only until the Nest's ack came (the core keeps its own
+ * copy for the proof, `rememberAckNonce`); and the address the ack carried.
+ */
+const pairNonces = new Map<string, string[]>();
+const pairedAddrs = new Map<string, Promise<NestHomeAddr | undefined>>();
+
+async function openWithAny(nonces: string[], sealed: string): Promise<NestHomeAddr | undefined> {
+  for (const n of nonces) {
+    const addr = await openPairAddr(n, sealed);
+    if (addr) return addr;
+  }
+  return undefined;
+}
+
+/** 6264: the home-network address the Nest sent with its ack (once; undefined without one). */
+export async function takePairedNestAddr(nestDeviceId: string): Promise<NestHomeAddr | undefined> {
+  const k = deviceIdHex(nestDeviceId) ?? nestDeviceId;
+  const a = pairedAddrs.get(k);
+  pairedAddrs.delete(k);
+  return a;
+}
+
 /** Form-Test für Code S (6 Zeichen aus dem Terminal-Alphabet, ohne 0/O/1/I). */
 export function isNestShortCode(raw: string): boolean {
   return /^[A-Z2-9]{6}$/.test(raw.trim().toUpperCase().replace(/\s/g, ""));
@@ -272,6 +347,8 @@ export async function sendNestPairAnchor(target: NestPairInfo): Promise<void> {
   await whenCards();
   const ackNonce = newAckNonce();
   rememberAckNonce("nest", target.deviceId, ackNonce);
+  const nk = deviceIdHex(target.deviceId) ?? target.deviceId;
+  pairNonces.set(nk, [...(pairNonces.get(nk) ?? []), ackNonce].slice(-4));
   const anchor = JSON.stringify({
     v: NEST_ANCHOR_VERSION,
     eudi_hash: eudiHash,
@@ -322,8 +399,18 @@ export function waitForNestPairAck(targetDeviceId: string, timeoutMs = 120000): 
       if (typeof from === "string" && expected && deviceIdHex(from) === expected) {
         // 1301u/1301aq: ohne gültigen Beweis → weiter warten, kein Erfolg.
         const scannerId = loadIdentity()?.deviceId ?? "";
-        void judgeAck("nest", scannerId, targetDeviceId, detail?.proof).then((urteil) => {
-          if (urteil === "accept") finish(true);
+        void judgeAck("nest", scannerId, targetDeviceId, detail?.proof).then(async (urteil) => {
+          if (urteil === "accept") {
+            // 6264: the Nest's address, opened before the card goes on.
+            // Set before any wait: a second waiter on the same ack (the
+            // card arms two) finds the same opening and awaits it.
+            const nonces = pairNonces.get(expected) ?? [];
+            pairNonces.delete(expected);
+            const sealed = typeof detail?.addr === "string" ? detail.addr : null;
+            if (nonces.length && sealed) pairedAddrs.set(expected, openWithAny(nonces, sealed));
+            await pairedAddrs.get(expected);
+            finish(true);
+          }
           else console.warn("[1301aq] Nest-Bestätigung ohne gültigen Beweis verworfen");
         });
       }

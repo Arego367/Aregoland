@@ -259,6 +259,30 @@ export async function nestAckProof(nonce, scannerId, targetId) {
   const sig = new Uint8Array(await subtle.sign('HMAC', key, msg));
   return Buffer.from(sig).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
+/**
+ * 6264: the Nest's home-network address in its pairing ack, sealed with a key
+ * from the anchor's ack number (`ack_nonce`) — a secret only the app and this
+ * Nest hold (it travelled inside the anchor sealed to this Nest's key). The
+ * server relays the ack and cannot open it. HKDF-SHA-256 (no salt, info
+ * `aregoland/nest-pair-addr/v1`) → AES-GCM-256; `base64url(iv ‖ ciphertext)`.
+ * Mirrored by the app (`openPairAddr`, nest-pairing.ts).
+ */
+export async function sealPairAddr(nonce, addr) {
+  const pad = String(nonce).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(nonce).length + 3) % 4);
+  const ikm = await subtle.importKey('raw', Uint8Array.from(Buffer.from(pad, 'base64')), 'HKDF', false, ['deriveKey']);
+  const key = await subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode(PAIR_ADDR_INFO) },
+    ikm, { name: 'AES-GCM', length: 256 }, false, ['encrypt'],
+  );
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(addr))));
+  const out = new Uint8Array(iv.length + ct.length);
+  out.set(iv, 0);
+  out.set(ct, iv.length);
+  return Buffer.from(out).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+const PAIR_ADDR_INFO = 'aregoland/nest-pair-addr/v1';
+
 const NEST_ANCHOR_VERSION = 2;
 
 // Versions-Kennung des Rendezvous-Payloads (server-sichtbar, base64-JSON). Eigener

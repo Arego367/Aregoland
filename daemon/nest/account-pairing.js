@@ -40,6 +40,7 @@ import {
   NEST_PAIR_ACK_TYPE,
   nestAckProof,
   nestKeyHalf,
+  sealPairAddr,
 } from './account-crypto.js';
 
 /** Code A aus der Datei (2098bq): so lange wird auf ihn gewartet. Großzügig —
@@ -47,6 +48,28 @@ import {
 const CODE_A_FILE_TIMEOUT_MS = 15 * 60 * 1000;
 /** Und so oft wird nachgesehen, ob die Datei schon da ist. */
 const CODE_A_FILE_POLL_MS = 1000;
+
+/**
+ * 6264: the Nest's home-network address for the pairing ack — `name` (its
+ * mDNS name, `al-nest[-n].local`, null without one), `ip` (its own private
+ * IPv4, null without one) and `port` (the byte port). null while the byte
+ * door is off (port 0): then there is nothing to reach.
+ */
+export function homeAddrFor(cfg, host, ips) {
+  const port = Number(cfg?.bytePort) | 0;
+  if (port <= 0 || port > 65535) return null;
+  const name = typeof host === 'string' && /^[a-z0-9-]{1,63}$/i.test(host) ? `${host.toLowerCase()}.local` : null;
+  const ip = (ips ?? []).map((o) => o?.address).find((a) => typeof a === 'string' && isLocalIPv4(a) && !a.startsWith('127.')) ?? null;
+  if (!name && !ip) return null;
+  return { name, ip, port };
+}
+
+function isLocalIPv4(a) {
+  const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(a);
+  if (!v4) return false;
+  const [x, y] = [Number(v4[1]), Number(v4[2])];
+  return x === 10 || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168);
+}
 
 /** Sammelt den öffentlichen Info-Block für den Annehmen-Dialog (wer/was/wo/wann).
  *  Alles öffentlich, kein Geheimnis. `ts` = wann der Code erzeugt wurde. */
@@ -507,7 +530,7 @@ export async function linkAsStorageDevice({ serverUrl, eudiHash, identity, devic
  * Scheitert das, steht die Kopplung trotzdem; die App zeigt dann „noch nicht
  * bestätigt", obwohl sie geklappt hat.
  */
-function sendPairAck({ wsUrl, scannerId, deviceId, ackNonce, log }) {
+function sendPairAck({ wsUrl, scannerId, deviceId, ackNonce, addr = null, log }) {
   // 1301u: Beweis vorab rechnen. Ohne Zahl (ältere App) oder bei einem Fehler
   // geht die Bestätigung ohne Beweis raus — eine gelungene Kopplung darf nicht
   // als gescheitert enden.
@@ -526,7 +549,7 @@ function sendPairAck({ wsUrl, scannerId, deviceId, ackNonce, log }) {
     ws.on('open', () => {
       try {
         ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${scannerId}` }));
-        ws.send(JSON.stringify({ type: NEST_PAIR_ACK_TYPE, from: deviceId, ok: true, ...(proof ? { proof } : {}) }));
+        ws.send(JSON.stringify({ type: NEST_PAIR_ACK_TYPE, from: deviceId, ok: true, ...(proof ? { proof } : {}), ...(addr ? { addr } : {}) }));
         log('[nest-pairing] Erfolgs-Bestätigung an die App gesendet.');
       } catch {}
       setTimeout(() => { clearTimeout(timer); finish(); }, 800);
@@ -597,7 +620,7 @@ export function anchorFits(anchor, onlyAccount = null) {
 export async function runNestPairing({
   cfg, identity, store, log, say = log, onlyAccount = null,
   keepEveryMs = KEEP_CODE_MS, collect = collectAnchors, link = linkAsStorageDevice, ack = sendPairAck,
-  register = registerNestRendezvous, onCode = null,
+  register = registerNestRendezvous, onCode = null, homeAddr = null,
 }) {
   const deviceId = await deriveDeviceIdFromJwk(identity.publicKeyJwk);
 
@@ -660,7 +683,12 @@ export async function runNestPairing({
   // Der App bestätigen, dass die Kopplung vollzogen ist (sonst „noch nicht
   // bestätigt"). Reiner Live-Relay an deren Inbox (Server speichert nichts).
   if (from) {
-    await ack({ wsUrl: cfg.wsUrl, scannerId: from, deviceId, ackNonce, log });
+    // 6264 (Aras Q1603): where the app finds this Nest in the home network —
+    // sealed with the anchor's ack number, which only the app and this Nest
+    // know (it came inside the sealed anchor): the server relays it unread.
+    const here = ackNonce && homeAddr ? homeAddr() : null;
+    const addr = here ? await sealPairAddr(ackNonce, here).catch(() => null) : null;
+    await ack({ wsUrl: cfg.wsUrl, scannerId: from, deviceId, ackNonce, addr, log });
   }
 
   const account = {

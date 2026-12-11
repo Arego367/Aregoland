@@ -218,7 +218,7 @@ export const INBOX_PROOF_WHY = {
     where: 'judgeAck (pairing-ack-proof.ts) in waitForAccountAnchorAck; judgeJoinedId + joinedKeyProofData in beitretendesGeraetMerken (beide device-pairing.ts)',
   },
   nest_pair_anchor_ack: {
-    why: 'Dasselbe fuer den Nest-Knoten (nestAckProof in daemon/nest/account-crypto.js, von tests/pairing-ack-proof.smoke.mjs gegen die App gerechnet).',
+    why: 'Dasselbe fuer den Nest-Knoten (nestAckProof in daemon/nest/account-crypto.js). Seit 6264 traegt der Rahmen auch die Heimnetz-Adresse des Nests (`addr`), verschlossen mit einem Schluessel aus derselben Zahl: geoeffnet und gespeichert wird sie erst nach dem angenommenen Beweis, und nur ein Nest, das die Zahl aus dem Anker kennt, kann sie so verschliessen.',
     where: 'judgeAck (pairing-ack-proof.ts) in waitForNestPairAck (nest-pairing.ts)',
   },
   child_fsk_upgraded: {

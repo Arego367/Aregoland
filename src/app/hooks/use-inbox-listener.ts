@@ -1913,6 +1913,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             detail: {
               from: typeof msg.from === 'string' ? msg.from : null,
               proof: typeof msg.proof === 'string' ? msg.proof : null,
+              // 6264: the Nest's home-network address, sealed (nest-pairing.ts openPairAddr).
+              addr: typeof msg.addr === 'string' && msg.addr.length <= 512 ? msg.addr : null,
             },
           }));
           return;
