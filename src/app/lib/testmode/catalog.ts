@@ -263,7 +263,9 @@ import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme
 import { actCard, appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
 import { CallMachine, RING_TIMEOUT_MS, type CallCommand } from '@/app/lib/call-machine';
 import { ringAcceptMaxMs } from '@/app/lib/call-care';
-import { reportAbsence } from '@/app/lib/absence-sync';
+import { reportAbsence, withdrawAbsence } from '@/app/lib/absence-sync';
+import { ABSENCE_ARRIVE_WAIT_MS, ABSENCE_ARRIVES_SCENARIO, absenceTestNote, absenceTestNoteRefused } from '@/app/lib/testmode/absence-partner';
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { findAbsenceStatus, getAbsencesBySpace, placeAbsencesForSpace, shownAbsenceType } from '@/app/lib/member-absence';
 import { devicesAwaitingResend } from '@/app/lib/child-settings-resend';
 import { calendarInviteDigest, heldCalendarInvite, holdCalendarInviteForGuardian, withdrawHeldCalendarInvite } from '@/app/lib/calendar-guardian-hold';
@@ -10601,7 +10603,8 @@ const timetableCopy = scenarioOf({
  */
 const absenceSickConsent = scenarioOf({
   id: 'house.absence-sick-consent',
-  timeoutMs: 10_000,
+  // 6251q: the founder step waits up to 120 s for the founder's answer.
+  timeoutMs: 180_000,
   async run(ctx) {
     await whenCards();
     const spaceId = 'testlauf-abwesenheit-4650';
@@ -10635,6 +10638,38 @@ const absenceSickConsent = scenarioOf({
     }
     await ctx.step('gone', async () => {
       if (getAbsencesBySpace(spaceId).length !== 0) throw new Error('the test report is still stored');
+    });
+    // 6251q (P203): the way to the founder. A member of the standing Testhaus
+    // reports „Krank" there — first without consent (refused, nothing goes),
+    // then with it — and the founder's device answers once the report stands
+    // on its board as „Krank" and the refused one never came (absence-partner.ts).
+    // The test report is withdrawn at once. P203's reds (5523p/ab) were reports
+    // that never reached the founder.
+    const { identity } = getTestBridge();
+    const founder = ctx.role === TESTHAUS_FOUNDER_ROLE ? null : (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
+    const house = founder ? standingTesthaus(founder.deviceId) : null;
+    const me = house ? hausIdentity(house.id) : null;
+    if (ctx.role === TESTHAUS_FOUNDER_ROLE) return ctx.skip('founder', 'this device is the founder — it answers the members');
+    if (!founder || !house || !me || !testhausHas(house.id, me.deviceId) || !testhausHas(house.id, identity.deviceId)) {
+      return ctx.skip('founder', `not a member of ${TESTHAUS_FOUNDER_ROLE}'s Testhaus yet — house.testhaus takes it in`);
+    }
+    await ctx.step('founder', async () => {
+      const nonce = newNonce();
+      const today = new Date().toISOString().slice(0, 10);
+      const report = { memberId: me.deviceId, spaceId: house.id, type: 'sick' as const, startDate: today, endDate: today, reportedBy: me.deviceId };
+      let refused = false;
+      try { await reportAbsence({ ...report, note: absenceTestNoteRefused(nonce) }); } catch { refused = true; }
+      if (!refused) throw new Error('„Krank" went to the founder without its consent');
+      const made = await reportAbsence({ ...report, note: absenceTestNote(nonce), sickConsentAt: new Date().toISOString() });
+      try {
+        await sendText(founder.deviceId, testText(ABSENCE_ARRIVES_SCENARIO, nonce));
+        await waitFor(() => hasReceipt(founder.deviceId, nonce) || partnerSaid(founder.deviceId, nonce) !== null,
+          CHAT_EVENTS, ABSENCE_ARRIVE_WAIT_MS + 30_000, ctx.signal, `${founder.role} hat nicht geantwortet`);
+        const said = partnerSaid(founder.deviceId, nonce);
+        if (said !== null) throw new Error(`${founder.role}: ${said}`);
+      } finally {
+        await withdrawAbsence(house.id, made.id).catch(() => {});
+      }
     });
   },
 });

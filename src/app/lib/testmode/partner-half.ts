@@ -39,6 +39,7 @@ import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joi
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
 import { GUARDIAN_RELAY_SCENARIO, relayToGuardian } from '@/app/lib/testmode/guardian-relay-partner';
+import { ABSENCE_ARRIVES_SCENARIO, absenceArrived } from '@/app/lib/testmode/absence-partner';
 import { callDiagCount, callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled, LEFT_COPY_DROPPED, LEFT_TAKEN } from '@/app/lib/call-diagnostics';
 import { deriveRoomId } from '@/app/auth/share';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
@@ -922,6 +923,13 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === GUARDIAN_RELAY_SCENARIO) {
         const nonce = t.nonce;
         void relayToGuardian(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 6251q: a Testhaus member asks whether its „Krank" report stands on this
+      // founder's board. Not awaited, as the guardian relay above.
+      if (t.scenario === ABSENCE_ARRIVES_SCENARIO) {
+        const nonce = t.nonce;
+        void absenceArrived(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 3964: the held call scenario asks this device into its test house's call.
