@@ -33,6 +33,8 @@ class LineMedia(private val core: AppCore) {
      * to nothing). Null: no bytes to file.
      */
     fun externalize(msg: JSONObject): Placed? {
+        // A streamed file lies in the store already (6147et).
+        (msg.opt("mediaId") as? String)?.let { return Placed(JSONObject().put("mediaId", it)) }
         val data = msg.opt("fileData") as? String ?: return null
         val carrier = JSONObject()
             .put("type", msg.opt("type") ?: JSONObject.NULL)
@@ -78,6 +80,9 @@ class LineMedia(private val core: AppCore) {
         return "cm-" + b.joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
-    private fun isoOf(t: Long): String =
-        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(t))
+    companion object {
+        /** An ISO time in UTC (no `java.time`: minSdk 24). */
+        fun isoOf(t: Long): String =
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(t))
+    }
 }

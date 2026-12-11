@@ -37,8 +37,8 @@ import org.json.JSONTokener
  * (6147bz: delivery state; moments not on native), the have ask (6147ca),
  * the device roster ([LineRoster], 6147ci), the shared profile
  * ([LineProfile], 6147cb); an inline file goes into the media store
- * ([LineMedia], 6147dn), and so does a buffered chunked one (6147es);
- * house welcomes (4478), streamed files and groups
+ * ([LineMedia], 6147dn), and so does a buffered chunked one (6147es)
+ * and a streamed one ([LineStreamRx], 6147et); house welcomes (4478) and groups
  * (6147bm) wait for their parts and are only named in the trail.
  */
 class LineInbox(
@@ -54,6 +54,10 @@ class LineInbox(
     private val roster = LineRoster(core)
     private val profile = LineProfile(core)
     private val files = LineMedia(core)
+    private val stream = LineStreamRx(core, links,
+        file = { room, m, id -> self.me()?.let { me -> file(room, me, m, id, JSONObject(), media = m) } },
+        has = { room, id -> has(room, id) },
+        log = { room, text -> log(room, text) })
     private var stopHearing: (() -> Unit)? = null
 
     /** Starts hearing the links' frames (on the links' thread). */
@@ -303,7 +307,7 @@ class LineInbox(
      * count bound and slot, and the message a whole file becomes are the
      * core's (`filerx` `frame`, `slot`, `chunkAdd`, `filed`). The legacy
      * buffered way (a head without `size`) is taken here; a streamed file
-     * (879) waits for its part (6147et), a group file for 6147dp, a
+     * (879) goes to [LineStreamRx] (6147et), a group file waits for 6147dp, a
      * `file_resume` answers a send of mine (6147do).
      */
     private fun fileFrame(room: String, text: String) {
@@ -311,10 +315,11 @@ class LineInbox(
         val a = JSONObject().put("text", text).put("room", room)
         var frame = app("filerx", JSONObject().put("q", "frame").put("a", a.toString())) as? JSONObject ?: return
         if (frame.has("need")) {
-            frame = app("filerx", JSONObject().put("q", "frame").put("a", a.put("f", JSONObject().put("streaming", false)).toString())) as? JSONObject ?: return
+            val k = (frame.opt("key") as? String)?.let { parse(it) as? String } ?: ""
+            frame = app("filerx", JSONObject().put("q", "frame").put("a", a.put("f", JSONObject().put("streaming", stream.streaming(k))).toString())) as? JSONObject ?: return
         }
-        val key = (frame.opt("key") as? String)?.let { parse(it) as? String } ?: ""
         val p = JSONObject(text)
+        val key = (frame.opt("key") as? String)?.let { parse(it) as? String } ?: "$room|${p.opt("chunkId")}"
         when (frame.optString("v")) {
             "start" -> {
                 if (frame.optBoolean("group")) {
@@ -349,7 +354,14 @@ class LineInbox(
                 val id = if (shape.optBoolean("ack")) p.optString("chunkId").ifEmpty { null } else null
                 file(room, me, m, id, JSONObject(), media = m)
             }
-            "stream", "streamChunk" -> log(room, "streamed file waits for its part (6147et)")
+            "stream" -> {
+                if (p.opt("groupId") != null) {
+                    log(room, "group file waits for its part (6147dp)")
+                    return
+                }
+                stream.begin(room, key, p)
+            }
+            "streamChunk" -> stream.chunk(key, p)
             "refused", "resume" -> log(room, "file answer to a send: sending files is 6147do")
         }
     }

@@ -26,8 +26,10 @@ use zeroize::Zeroizing;
 use crate::crypto;
 use crate::ffi::{AppCore, CoreFault};
 
-/// The largest window, in bytes (4 MiB — the web's Nest body window).
-pub const MEDIA_WINDOW: u32 = 4 * 1024 * 1024;
+/// The largest window, in bytes: one part of the incoming chunk store (400
+/// wire chunks of 10,500 bytes, 4,200,000 — 6147et), so a streamed file's
+/// parts are its windows and are never copied.
+pub const MEDIA_WINDOW: u32 = (crate::cards::app::file_chunk_store::PART_CHUNKS * crate::cards::app::file_chunk_store::WIRE_CHUNK_RAW) as u32;
 const SEAL_V1: u8 = 1;
 const META: &str = "meta";
 
