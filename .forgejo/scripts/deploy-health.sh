@@ -196,7 +196,7 @@ done
 # ab. Kommt dort kein JSON, findet die Wurzel ihr Haus nie.
 # 3400br: die Antwort kommt vom Knoten auf KZ. Ist KZ nicht
 # erreichbar (502/504), haelt das KEINEN App-Deploy auf — die
-# beiden haben nichts miteinander zu tun (wie /al/); die Wurzel
+# beiden haben nichts miteinander zu tun (wie /cc/); die Wurzel
 # geht dann in die App, und die zweite Frage unten entfaellt.
 PR=$(curl -sk -o /dev/null -w "%{http_code} %{content_type}" https://aregoland.eu/public-root)
 KNOTEN_DA=1
