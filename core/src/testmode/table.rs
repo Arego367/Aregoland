@@ -353,7 +353,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4892ag: the background fetch on one device — sign rule, wake-up to the page, Nest mail on a message wake-up (4.132, 0.1.68).
     row("chat.background-fetch", "chat", &[], &["4.132", "0.1.68"], &["sign", "wake", "nest"], None),
     // 6290: the ticks behind the time over the core's fold, made-up devices — only here, sent, delivered, group count, not deliverable, words (0.1.68). Nothing is stored or sent.
-    row("chat.delivery-ticks", "chat", &[], &["0.1.68", "4.132"], &["here", "sent", "delivered", "group", "undeliverable", "words"], None),
+    row("chat.delivery-ticks", "chat", &[], &["0.1.68", "4.132", "0.89"], &["here", "sent", "delivered", "group", "undeliverable", "words"], None),
     // 5595d: a file on its way into a chat on one device — kind, running, stopped after 20 s, second head, handed over (0.1.111).
     row("chat.incoming-transfer", "chat", &[], &["0.1.111"], &["kind", "running", "stalled", "second-head", "end"], None),
     // 5984ci: the waiting chat signals and the history restore on one device, made-up rooms — correction, deletion, clear, restore (4.89, 4.85). Nothing is stored or sent.

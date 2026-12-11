@@ -628,7 +628,7 @@ const readMark = scenarioOf({
 });
 
 /**
- * 6290 (card 0.1.68, 4.132): the ticks behind the time of an own chat message,
+ * 6290 (card 0.1.68, 4.132, 0.89 „The chat sign"): the ticks behind the time of an own chat message,
  * over the core's fold with made-up devices and records — nothing is stored
  * or sent. `here`: parked, accepted nowhere → only the time. `sent`: a Nest
  * of the recipient holds it → one tick. `delivered`: the recipient's device
