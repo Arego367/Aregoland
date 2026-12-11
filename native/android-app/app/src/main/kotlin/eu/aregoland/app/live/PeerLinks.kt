@@ -142,7 +142,6 @@ class PeerLinks(
     private val links = HashMap<String, Link>()
     private val listeners = CopyOnWriteArrayList<(Note) -> Unit>()
     private var stopHearing: (() -> Unit)? = null
-    private var factory: PeerConnectionFactory? = null
     private val numbers: JSONObject by lazy { (lineAsk(JSONObject().put("q", "names")) as JSONObject).getJSONObject("renegotiate") }
 
     /** Hears every note of every link, on the links' thread. Returns the way to stop hearing. */
@@ -218,7 +217,7 @@ class PeerLinks(
             is PairNote.Signal -> note.room
             else -> null
         }
-        if (room?.startsWith(NestMailRoute.INBOX) == true) return
+        if (room?.startsWith(NestMailRoute.INBOX) == true || room?.startsWith(MeshLinks.NEST_LINE_PREFIX) == true) return
         when (note) {
             is PairNote.Joined -> link(note.room).let { l ->
                 l.refused = false
@@ -741,11 +740,7 @@ class PeerLinks(
         scheduleRenegotiate(l)
     }
 
-    @Synchronized
-    private fun factory(): PeerConnectionFactory = factory ?: run {
-        PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions())
-        PeerConnectionFactory.builder().createPeerConnectionFactory().also { factory = it }
-    }
+    private fun factory(): PeerConnectionFactory = RtcFactory.get(appContext)
 
     private fun log(l: Link, text: String) = Log.i(TAG, "${l.room.takeLast(8)} $text")
 
