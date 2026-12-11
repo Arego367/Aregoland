@@ -1781,7 +1781,8 @@ export class NestByteTransport {
    * bound to this Nest yet, `http://<name or ip>:<port>` from the Nest's
    * pairing info (1.89+) goes into the list with the Nest's id, the name
    * first (it survives a new home-network address). A Nest before 1.89 says
-   * nothing: `http://al-nest.local:8765`, its default. An address that is
+   * nothing: `http://al-nest.local:8765`, its default; one another Nest holds
+   * already: `http://nest-<id>.local:<port>`. An address that is
    * wrong or out of reach costs nothing — the fetch falls back to the line,
    * which finds the Nest by its id. The list travels to the own devices
    * (`setEndpoints`, pot `nest_endpoints`). true = stored.
@@ -1790,17 +1791,21 @@ export class NestByteTransport {
     const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
     const list = this.getEndpoints();
     if (list.some((e) => !!e.deviceId && hex(e.deviceId) === hex(nestDeviceId))) return false;
-    const hosts = addr ? [addr.name, addr.ip] : ["al-nest.local"];
+    // Last: a name of this Nest's own (6264i) — it resolves nowhere, the
+    // line finds the Nest by its id; else a second Nest whose only candidate
+    // another Nest already holds would get no entry and no card.
+    const hosts = [...(addr ? [addr.name, addr.ip] : ["al-nest.local"]), `nest-${hex(nestDeviceId).toLowerCase().slice(0, 16)}.local`];
     const port = addr?.port ?? 8765;
     for (const host of hosts) {
       if (!host) continue;
       const url = normalizeNestEndpointUrl(`http://${host}:${port}`);
       if (!url || list.some((e) => e.url === url)) continue;
       const ok = this.setEndpoints([...list, { url, deviceId: nestDeviceId }]);
-      logDiag("sync", "nest address stored at pairing", `peer=${diagShortId(nestDeviceId)} way=${!addr ? "default" : host === addr.name ? "name" : "ip"} ok=${ok}`);
+      const way = host === hosts[hosts.length - 1] ? "own" : !addr ? "default" : host === addr.name ? "name" : "ip";
+      logDiag("sync", "nest address stored at pairing", `peer=${diagShortId(nestDeviceId)} way=${way} ok=${ok}`);
       return ok;
     }
-    logDiag("sync", "nest address not stored at pairing", `peer=${diagShortId(nestDeviceId)} why=${addr ? "taken" : "default-taken"}`);
+    logDiag("sync", "nest address not stored at pairing", `peer=${diagShortId(nestDeviceId)} why=taken`);
     return false;
   }
 
