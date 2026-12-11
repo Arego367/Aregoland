@@ -21,6 +21,7 @@
  *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id and every role's queue, for CC
  *   GET  /admin/testgeraete/grabsteine?n=<1..200>  (dev admin token) the newest tombstones: when, why, which role's device — no ids (4848)
  *   GET  /admin/testgeraete/widerruf?stunden=<1..168>  (dev admin token) the device revocations of the last hours: device ids, their test roles, never the signature (6176ad)
+ *   GET  /admin/testgeraete/kennungen  (dev admin token) each taken role's AL-ID — test accounts only, for the tester to tell a phone's contacts apart (6283)
  *   GET  /testgeraete/partner         the other roles' accounts (device id) — only for a role account (3461g)
  *   GET  /testgeraete/auftrag         the caller's role's order: a scenario the tester started (3964)
  *   POST /admin/testgeraete/auftrag   {role, scenario, action: start|ende} (dev admin token) starts or ends one
@@ -502,6 +503,16 @@ export function listRoles(db) {
     lastAt: last.get(role)?.at ?? null,
     lastVersion: last.get(role)?.version ?? null,
   }));
+}
+
+/**
+ * 6283: each taken role's AL-ID. A phone lists its contacts by AL-ID only
+ * (AL-T-…), and the tester driving a check by hand must know which contact is
+ * which role. Only role accounts (test accounts on dev) stand in this table;
+ * behind the admin token, read through `cc-action dev-testrolle liste`.
+ */
+export function roleAlIds(db) {
+  return rows(db, `SELECT role, al_id FROM testgeraete_rollen ORDER BY role`).map(([role, alId]) => ({ role, alId }));
 }
 
 /**
@@ -1055,6 +1066,12 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (!auth.ok) { reply(res, auth.status, { error: auth.error }); return true; }
         const n = Number(new URL(req.url, 'http://x').searchParams.get('n') ?? 30);
         reply(res, 200, { tombstones: listTombstones(db, n) });
+        return true;
+      }
+      if (path === '/admin/testgeraete/kennungen' && req.method === 'GET') {
+        const auth = checkAdminAuth(req);
+        if (!auth.ok) { reply(res, auth.status, { error: auth.error }); return true; }
+        reply(res, 200, { roles: roleAlIds(db) });
         return true;
       }
       if (path === '/admin/testgeraete/widerruf' && req.method === 'GET') {

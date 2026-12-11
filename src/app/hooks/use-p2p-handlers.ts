@@ -6021,6 +6021,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Hintergrund-Empfang (PWA mit lebendem Fenster): der SW reicht den
         // stillen Weckruf herein — Leitung wecken + Warteschlange nachreichen,
         // statt ihn wie bisher nur im Diagnose-Log verpuffen zu lassen.
+        // 6283: the web's wake in the push probe, as the native one stands there —
+        // `nachgereicht` when the worker kept it while no window was open (6259).
+        logDiag('push', 'push-wakeup (web)', `type=${typeof data.kind === 'string' ? data.kind : '?'} room=${shortId(typeof data.room === 'string' ? data.room : undefined)}${data.replayed === true ? ' nachgereicht' : ''}`);
         wakeForIncomingDelivery('sw', typeof data.kind === 'string' ? data.kind : undefined);
         // 956: … und den Absender anstoßen, der die Sendung noch hat. Auf dem
         // Web-Push-Weg steht der Paar-Raum im Klartext in der Nutzlast (die ist

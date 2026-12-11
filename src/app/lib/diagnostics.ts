@@ -83,6 +83,8 @@ import { isCallDiagnosticsEnabled, setCallDiagnosticsEnabled } from "@/app/lib/c
 import { localKey, localKeyFamily } from "@/app/lib/local-store";
 import { deviceZone } from "@/app/lib/diag-time";
 import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
+import { isPlaygroundHost } from "@/app/lib/playground-host";
+import { TEST_APP } from "@/app/lib/test-app";
 // 3642bk: the rules below run in the core (`core/src/cards/app/diag.rs`): the
 // switches, the ring of every probe (load, repeat collapse, cap, what the
 // batched write stores), the native push mirror, what a line may carry (ids,
@@ -552,6 +554,16 @@ export function initDiagnosticsProbes(): void {
 
   // 571: Netz-Sonde — Mithörer um window.fetch (zentral, deckt alle Server-Kontakte).
   installNetworkProbe();
+
+  // 6283: in the test app's bundle on dev only (`__TEST_APP__`, card 0.130), a
+  // browser member's probe texts for the tester's readout
+  // (devices/browser-roles.ps1 `read`, through the laptop's loopback debug
+  // port). The same content-free text „Kopieren" gives; the store bundle and
+  // live never lay the global.
+  if (TEST_APP && isPlaygroundHost()) {
+    (window as unknown as { __aregolandProbeText?: (id: ProbeId, since?: number) => string }).__aregolandProbeText =
+      (id, since = 0) => (DIAG_PROBES.includes(id) ? getProbeText(id, id, since) : "");
+  }
 
   // Push-Sonde: Weck-Rufe und Token-/Berechtigungs-Wechsel der nativen Hülle.
   window.addEventListener("aregolandnative:push-wakeup", (e) => {

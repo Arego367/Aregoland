@@ -27,6 +27,7 @@
  * `freigeben` (4114af) refuses a role whose device was at work in the last
  * 20 minutes (exit 3, the line names the device): someone uses it right now —
  * agree with them, or `freigeben <rolle> weg` takes it all the same.
+ * `liste` prints `<role><TAB>frei` or `<role><TAB>vergeben<TAB><device><TAB>al=<AL-ID>` (6283).
  * `grabsteine` (4848): the newest tombstones, one per line:
  * `<deleted_at><TAB><reason><TAB><role or ->` — never an id.
  */
@@ -57,7 +58,9 @@ const [cmd, arg, ...rest] = process.argv.slice(2);
 try {
   if (cmd === 'liste') {
     const { roles } = await ruf('/testgeraete/rollen', { method: 'GET' });
-    for (const r of roles) console.log(`${r.role}\t${r.taken ? `vergeben\t${r.device}` : 'frei'}`);
+    // 6283: a taken role's AL-ID as a fourth column (`al=<id>`) — CC's readers take the first three.
+    const ids = new Map((await ruf('/admin/testgeraete/kennungen', { method: 'GET' })).roles.map((k) => [k.role, k.alId]));
+    for (const r of roles) console.log(`${r.role}\t${r.taken ? `vergeben\t${r.device}${ids.get(r.role) ? `\tal=${ids.get(r.role)}` : ''}` : 'frei'}`);
   } else if (cmd === 'sweep') {
     const r = await ruf('/admin/testgeraete/sweep', { method: 'POST', body: '{}' });
     console.log(`swept\t${r.accounts}\t${r.spaces}\t${r.kept}\t${r.roles}`);

@@ -15,6 +15,22 @@
 #   ... browser-roles start   starts the ones that do not run (the logon call)
 #   ... browser-roles stop    ends the three; their profiles (accounts) stay
 #   ... browser-roles state   which runs, which browser is missing
+#   ... browser-roles stop <role> / start <role>   the same for one member (6283)
+#   ... browser-roles page-close <role>   (Edge, Chrome) closes the member's dev
+#       page but keeps its browser running on a blank tab - its service worker
+#       stays and takes the wakes while no window of the app is open (6259)
+#   ... browser-roles page-open <role> [hash]   opens dev again in that browser,
+#       as a person would - no notice touched (`#testwelt=1` unless a hash is given)
+#   ... browser-roles read <role> [minutes]   (Edge, Chrome) what the open page
+#       shows: its address, the screen's text (the open chat's last messages
+#       stand there) and the delivery and push probe lines of the last minutes
+#       (60 unless given) - read through the browser's debug port.
+#
+# The debug port (6283): Edge listens on 127.0.0.1:9222, Chrome on 9223 - the
+# laptop's loopback only (--remote-debugging-address), never the network; it
+# reaches nothing but the member's own test profile on dev. A member started
+# before 6283 has no port: `stop <role>` then `start <role>`. The page offers its
+# probe texts there on dev only (diagnostics.ts `__aregolandProbeText`).
 #   ... browser-roles renew   restarts the one member whose browser has run
 #       longest, if that is $RenewHours or more (5085) - at most one per call,
 #       so the three keep apart by an hour. `install` lays it as the hourly
@@ -44,10 +60,10 @@ $RenewTask = 'KZ-Browser-Renew'
 $RenewLog = Join-Path $Base 'browser-renew.log'
 
 $Browsers = @(
-	@{ Role = 'edge-laptop'; Proc = 'msedge.exe'; Kind = 'chromium'; Exe = @(
+	@{ Role = 'edge-laptop'; Proc = 'msedge.exe'; Kind = 'chromium'; Port = 9222; Exe = @(
 		"${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
 		"$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") },
-	@{ Role = 'chrome-laptop'; Proc = 'chrome.exe'; Kind = 'chromium'; Exe = @(
+	@{ Role = 'chrome-laptop'; Proc = 'chrome.exe'; Kind = 'chromium'; Port = 9223; Exe = @(
 		"$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
 		"${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
 		"$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") },
@@ -101,6 +117,7 @@ function Launch($b, [string]$url) {
 		$cmd = "`"$exe`" -profile `"$dir`" -no-remote -new-window `"$url`""
 	} else {
 		$cmd = "`"$exe`" --user-data-dir=`"$dir`" --no-first-run --no-default-browser-check --use-fake-ui-for-media-stream " +
+			"--remote-debugging-port=$($b.Port) --remote-debugging-address=127.0.0.1 " +
 			"--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --new-window `"$url`""
 	}
 	# Detached from this run (as start-test-app.ps1 does): a WMI-created process is no child of the runner.
@@ -108,7 +125,69 @@ function Launch($b, [string]$url) {
 	"$($b.Role): started $($b.Proc) (pid $($r.ProcessId), return $($r.ReturnValue)) on $url"
 }
 
-switch ($args[0]) {
+# 6283: the members a call names - one by its role, or all three.
+# A function's output is its answer, so a refusal is written straight to the job's output.
+function Quit([int]$code, [string]$line) { [Console]::Out.WriteLine($line); exit $code }
+
+function Pick([string]$role) {
+	if (-not $role) { return $Browsers }
+	$b = @($Browsers | Where-Object { $_.Role -eq $role })
+	if (-not $b.Count) { Quit 2 "no member '$role': $(($Browsers | ForEach-Object { $_.Role }) -join ', ')" }
+	$b[0]
+}
+
+function Stop-Member($b) {
+	foreach ($p in (Running $b)) { Stop-Process -Id $p.ProcessId -ErrorAction SilentlyContinue }
+	"$($b.Role): stopped"
+}
+
+# 6283: the member's debug port, for the calls that need it.
+function PortOf($b) {
+	if (-not $b.Port) { Quit 2 "$($b.Role): no debug port (Firefox) - read, page-close and page-open need Edge or Chrome" }
+	if (-not (Running $b).Count) { Quit 3 "$($b.Role): does not run - start $($b.Role)" }
+	$b.Port
+}
+
+function Targets([int]$port) {
+	# PowerShell 5.1 hands a JSON array on as ONE object - held in a variable, it is unrolled.
+	try { $list = Invoke-RestMethod -Uri "http://127.0.0.1:$port/json/list" -TimeoutSec 5 }
+	catch { Quit 3 "no debug port on 127.0.0.1:$port - started before 6283? stop <role>, then start <role>" }
+	$list
+}
+
+function DevPage([int]$port) {
+	Targets $port | Where-Object { $_.type -eq 'page' -and $_.url -like "$Dev*" } | Select-Object -First 1
+}
+
+# One DevTools call on a page's socket; answers the result object.
+function Cdp([string]$ws, [string]$method, $params) {
+	$sock = New-Object System.Net.WebSockets.ClientWebSocket
+	$ct = [Threading.CancellationToken]::None
+	try {
+		$sock.ConnectAsync([Uri]$ws, $ct).Wait(10000) | Out-Null
+		$msg = @{ id = 1; method = $method; params = $params } | ConvertTo-Json -Depth 6 -Compress
+		$out = [Text.Encoding]::UTF8.GetBytes($msg)
+		$sock.SendAsync((New-Object ArraySegment[byte] -ArgumentList @(, $out)), 'Text', $true, $ct).Wait(10000) | Out-Null
+		$buf = New-Object byte[] 65536
+		$ms = New-Object IO.MemoryStream
+		$until = (Get-Date).AddSeconds(30)
+		while ((Get-Date) -lt $until) {
+			$t = $sock.ReceiveAsync((New-Object ArraySegment[byte] -ArgumentList @(, $buf)), $ct)
+			if (-not $t.Wait(30000)) { break }
+			$ms.Write($buf, 0, $t.Result.Count)
+			if ($t.Result.EndOfMessage) {
+				$text = [Text.Encoding]::UTF8.GetString($ms.ToArray())
+				$ms.SetLength(0)
+				$r = $text | ConvertFrom-Json
+				if ($r.id -eq 1) { return $r }
+			}
+		}
+		$null
+	} finally { $sock.Dispose() }
+}
+
+$Cmd, $Arg1, $Arg2 = $args[0], $args[1], $args[2]
+switch ($Cmd) {
 	'install' {
 		New-Item -ItemType Directory -Force -Path $Base, $Home_ | Out-Null
 		Copy-Item -Force $PSCommandPath (Join-Path $Base 'browser-roles.ps1')
@@ -120,12 +199,42 @@ switch ($args[0]) {
 		foreach ($b in $Browsers) { Launch $b "$Dev#testwelt=1&einrichten=$($b.Role)" }
 		'each page sets itself up within a few minutes; /api/testgeraete shows the roles then'
 	}
-	'start' { foreach ($b in $Browsers) { Launch $b "$Dev#testwelt=1" } }
-	'stop' {
-		foreach ($b in $Browsers) {
-			foreach ($p in (Running $b)) { Stop-Process -Id $p.ProcessId -ErrorAction SilentlyContinue }
-			"$($b.Role): stopped"
-		}
+	'start' { foreach ($b in (Pick $Arg1)) { Launch $b "$Dev#testwelt=1" } }
+	'stop' { foreach ($b in (Pick $Arg1)) { Stop-Member $b } }
+	'page-close' {
+		if (-not $Arg1) { 'browser-roles page-close <role>'; exit 2 }
+		$b = Pick $Arg1; $port = PortOf $b
+		$pages = @(Targets $port | Where-Object { $_.type -eq 'page' -and $_.url -like "$Dev*" })
+		# A blank tab first: the browser must not end with its last window.
+		Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$port/json/new?about:blank" -TimeoutSec 5 | Out-Null
+		foreach ($p in $pages) { Invoke-RestMethod -Uri "http://127.0.0.1:$port/json/close/$($p.id)" -TimeoutSec 5 | Out-Null }
+		"$($b.Role): closed $($pages.Count) dev page(s) at $(Get-Date -Format s); the browser runs on (its service worker stays)"
+	}
+	'page-open' {
+		if (-not $Arg1) { 'browser-roles page-open <role> [hash]'; exit 2 }
+		$b = Pick $Arg1; $port = PortOf $b
+		$hash = if ($Arg2) { [string]$Arg2 } else { 'testwelt=1' }
+		$url = "$Dev#$($hash.TrimStart('#'))"
+		# Escaped whole: a bare '#' would end the request's address there.
+		Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$port/json/new?$([Uri]::EscapeDataString($url))" -TimeoutSec 5 | Out-Null
+		"$($b.Role): opened $url at $(Get-Date -Format s)"
+	}
+	'read' {
+		if (-not $Arg1) { 'browser-roles read <role> [minutes]'; exit 2 }
+		$b = Pick $Arg1; $port = PortOf $b
+		$min = if ([string]$Arg2 -match '^\d+$') { [int]$Arg2 } else { 60 }
+		$page = DevPage $port
+		if (-not $page) { "$($b.Role): no dev page open"; exit 3 }
+		$since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $min * 60000
+		$expr = "(() => { const p = window.__aregolandProbeText; const t = (id) => p ? p(id, $since) : '(this build offers no probe text)'; " +
+			"return ['== address', location.href, '== screen', (document.body ? document.body.innerText : '').slice(-6000), " +
+			"'== delivery probe', t('delivery'), '== push probe', t('push')].join('\n'); })()"
+		$r = Cdp $page.webSocketDebuggerUrl 'Runtime.evaluate' @{ expression = $expr; returnByValue = $true }
+		if (-not $r) { "$($b.Role): the page did not answer"; exit 1 }
+		if ($r.error) { "$($b.Role): $($r.error.message)"; exit 1 }
+		if ($r.result.exceptionDetails) { "$($b.Role): the page threw: $($r.result.exceptionDetails.exception.description)"; exit 1 }
+		"$($b.Role) at $(Get-Date -Format s), the last $min min:"
+		$r.result.result.value
 	}
 	'renew' {
 		$old = @($Browsers | Where-Object { (ExeOf $_) -and (Running $_).Count } |
@@ -154,6 +263,6 @@ switch ($args[0]) {
 		foreach ($b in $Browsers) { if ((Running $b).Count) { "$($b.Role): since $((StartedAt $b).ToString('s')), biggest process $(BiggestMB $b) MB" } }
 		if (Test-Path $RenewLog) { Get-Content $RenewLog -Tail 5 }
 	}
-	default { 'browser-roles install | start | stop | renew | state'; exit 2 }
+	default { 'browser-roles install | start [role] | stop [role] | renew | state | page-close <role> | page-open <role> [hash] | read <role> [minutes]'; exit 2 }
 }
 exit 0
