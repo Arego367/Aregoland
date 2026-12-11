@@ -20,11 +20,13 @@
 #       page but keeps its browser running on a blank tab - its service worker
 #       stays and takes the wakes while no window of the app is open (6259)
 #   ... browser-roles page-open <role> [hash]   opens dev again in that browser,
-#       as a person would - no notice touched (`#testwelt=1` unless a hash is given)
+#       as a person would - no notice touched (`#testwelt=1` unless a hash is given);
+#       it (and every start) allows dev's notices first (6259, Allow-Notices)
 #   ... browser-roles read <role> [minutes]   (Edge, Chrome) what the open page
 #       shows: its address, the screen's text (the open chat's last messages
 #       stand there) and the delivery and push probe lines of the last minutes
-#       (60 unless given) - read through the browser's debug port.
+#       (60 unless given) and whether notices are allowed - read through the
+#       browser's debug port.
 #
 # The debug port (6283): Edge listens on 127.0.0.1:9222, Chrome on 9223 - the
 # laptop's loopback only (--remote-debugging-address), never the network; it
@@ -60,10 +62,10 @@ $RenewTask = 'KZ-Browser-Renew'
 $RenewLog = Join-Path $Base 'browser-renew.log'
 
 $Browsers = @(
-	@{ Role = 'edge-laptop'; Proc = 'msedge.exe'; Kind = 'chromium'; Port = 9222; Exe = @(
+	@{ Role = 'edge-laptop'; Proc = 'msedge.exe'; Kind = 'chromium'; Port = 9222; Policy = 'Microsoft\Edge'; Exe = @(
 		"${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
 		"$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") },
-	@{ Role = 'chrome-laptop'; Proc = 'chrome.exe'; Kind = 'chromium'; Port = 9223; Exe = @(
+	@{ Role = 'chrome-laptop'; Proc = 'chrome.exe'; Kind = 'chromium'; Port = 9223; Policy = 'Google\Chrome'; Exe = @(
 		"$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
 		"${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
 		"$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") },
@@ -81,8 +83,21 @@ $FirefoxPrefs = @(
 	'user_pref("browser.startup.homepage_override.mstone", "ignore");',
 	'user_pref("browser.sessionstore.resume_from_crash", false);',
 	'user_pref("dom.timeout.enable_budget_timer_throttling", false);',
-	'user_pref("widget.windows.window_occlusion_tracking.enabled", false);'
+	'user_pref("widget.windows.window_occlusion_tracking.enabled", false);',
+	'user_pref("permissions.default.desktop-notification", 1);'
 )
+
+# 6259: a member allows dev's notices, as a person who said yes - without it the
+# page never subscribes to Web Push, the server holds no address for it
+# (`[push/wakeup] ... reason=no_tokens`) and no wake ever reaches its service
+# worker. Edge and Chrome by the user's own policy (HKCU, no admin; only dev's
+# address), Firefox by the pref above. Read live by a running browser.
+function Allow-Notices($b) {
+	if (-not $b.Policy) { return }
+	$key = "HKCU:\Software\Policies\$($b.Policy)\NotificationsAllowedForUrls"
+	New-Item -Path $key -Force | Out-Null
+	Set-ItemProperty -Path $key -Name '1' -Value $Dev.TrimEnd('/')
+}
 
 function ExeOf($b) { $b.Exe | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1 }
 function DirOf($b) { Join-Path $Home_ $b.Role }
@@ -112,6 +127,7 @@ function Launch($b, [string]$url) {
 	if ((Running $b).Count) { "$($b.Role): runs"; return }
 	$dir = DirOf $b
 	New-Item -ItemType Directory -Force -Path $dir | Out-Null
+	Allow-Notices $b
 	if ($b.Kind -eq 'firefox') {
 		Set-Content -Path (Join-Path $dir 'user.js') -Value $FirefoxPrefs -Encoding ASCII
 		$cmd = "`"$exe`" -profile `"$dir`" -no-remote -new-window `"$url`""
@@ -213,6 +229,7 @@ switch ($Cmd) {
 	'page-open' {
 		if (-not $Arg1) { 'browser-roles page-open <role> [hash]'; exit 2 }
 		$b = Pick $Arg1; $port = PortOf $b
+		Allow-Notices $b
 		$hash = if ($Arg2) { [string]$Arg2 } else { 'testwelt=1' }
 		$url = "$Dev#$($hash.TrimStart('#'))"
 		# Escaped whole: a bare '#' would end the request's address there.
@@ -228,6 +245,7 @@ switch ($Cmd) {
 		$since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $min * 60000
 		$expr = "(() => { const p = window.__aregolandProbeText; const t = (id) => p ? p(id, $since) : '(this build offers no probe text)'; " +
 			"return ['== address', location.href, '== screen', (document.body ? document.body.innerText : '').slice(-6000), " +
+			"'== notices', (typeof Notification === 'undefined' ? 'none' : Notification.permission), " +
 			"'== delivery probe', t('delivery'), '== push probe', t('push')].join('\n'); })()"
 		$r = Cdp $page.webSocketDebuggerUrl 'Runtime.evaluate' @{ expression = $expr; returnByValue = $true }
 		if (-not $r) { "$($b.Role): the page did not answer"; exit 1 }
