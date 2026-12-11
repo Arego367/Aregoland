@@ -1023,6 +1023,12 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1568,6 +1574,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     RustBuffer uniffi_aregoland_core_fn_method_peerintro_arm_file(ulong @ptr,RustBuffer @packet,sbyte @delivery,sbyte @rest,double @now,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      sbyte uniffi_aregoland_core_fn_method_peerintro_asks_name(ulong @ptr,sbyte @viaEcdh,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1711,6 +1728,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     void uniffi_aregoland_core_fn_method_peerintro_refuse_send(ulong @ptr,RustBuffer @msgId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      RustBuffer uniffi_aregoland_core_fn_method_peerintro_relay_in(ulong @ptr,RustBuffer @payload,double @now,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1723,6 +1751,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_aregoland_core_fn_method_peerintro_reset(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_peerintro_seal_more(ulong @ptr,RustBuffer @way,RustBuffer @body,double @now,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -3262,6 +3301,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_peerintro_arm_file(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_peerintro_asks_name(
     );
 
@@ -3405,6 +3455,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_peerintro_refuse_send(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_peerintro_relay_in(
     );
 
@@ -3417,6 +3478,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_aregoland_core_checksum_method_peerintro_reset(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_peerintro_seal_more(
     );
 
     #if NET8_0_OR_GREATER
@@ -4103,6 +4175,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_arm_file();
+            if (checksum != 39375) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_arm_file` checksum `39375`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_asks_name();
             if (checksum != 15691) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_asks_name` checksum `15691`, library returned `{checksum}`");
@@ -4181,6 +4259,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_refuse_send();
+            if (checksum != 53595) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_refuse_send` checksum `53595`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_relay_in();
             if (checksum != 34844) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_relay_in` checksum `34844`, library returned `{checksum}`");
@@ -4190,6 +4274,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_reset();
             if (checksum != 42656) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_reset` checksum `42656`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerintro_seal_more();
+            if (checksum != 21085) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerintro_seal_more` checksum `21085`, library returned `{checksum}`");
             }
         }
         {
@@ -5619,6 +5709,12 @@ internal interface IPeerIntro {
     /// </summary>
     uint Acked(string[] @ids);
     /// <summary>
+    /// A streamed send's receipt timer, once its chunks went: [delivery] —
+    /// the peer receipts files, [rest] — chunks were left to send. Returns
+    /// the wait in ms, none when nothing is armed (6147ez).
+    /// </summary>
+    ulong? ArmFile(PeerPacket @packet, bool @delivery, bool @rest, double @now);
+    /// <summary>
     /// Whether the next introduction carries the name (then say whether the peer may see it).
     /// </summary>
     bool AsksName(bool @viaEcdh);
@@ -5671,6 +5767,11 @@ internal interface IPeerIntro {
     /// </summary>
     bool OnOlm();
     /// <summary>
+    /// 2943 (I MED 4): the receiver refused this send for good (`file_resume`
+    /// with `refused`): it is dropped from the box and never sent again (6147ez).
+    /// </summary>
+    void RefuseSend(string @msgId);
+    /// <summary>
     /// The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
     /// </summary>
     PeerTaken RelayIn(string @payload, double @now);
@@ -5678,6 +5779,11 @@ internal interface IPeerIntro {
     /// The build is gone: the key, the channel's proof and what waited for the key go.
     /// </summary>
     void Reset();
+    /// <summary>
+    /// A further piece of a streamed send (a file's chunk), sealed under the
+    /// way's tag like its head; none when it cannot seal (6147ez).
+    /// </summary>
+    PeerWire? SealMore(string @way, string @body, double @now);
     /// <summary>
     /// One plain packet out (6147j): the row's checks, then sealed — or held
     /// until the line stands, or refused. [channel_open] and [blocked] are
@@ -5793,6 +5899,19 @@ internal class PeerIntro : IPeerIntro, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_acked(thisPtr, FfiConverterSequenceString.INSTANCE.Lower(@ids), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A streamed send's receipt timer, once its chunks went: [delivery] —
+    /// the peer receipts files, [rest] — chunks were left to send. Returns
+    /// the wait in ms, none when nothing is armed (6147ez).
+    /// </summary>
+    public ulong? ArmFile(PeerPacket @packet, bool @delivery, bool @rest, double @now) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalUInt64.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_arm_file(thisPtr, FfiConverterTypePeerPacket.INSTANCE.Lower(@packet), FfiConverterBoolean.INSTANCE.Lower(@delivery), FfiConverterBoolean.INSTANCE.Lower(@rest), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
 )));
     }
     
@@ -5941,6 +6060,19 @@ internal class PeerIntro : IPeerIntro, IDisposable {
     
     
     /// <summary>
+    /// 2943 (I MED 4): the receiver refused this send for good (`file_resume`
+    /// with `refused`): it is dropped from the box and never sent again (6147ez).
+    /// </summary>
+    public void RefuseSend(string @msgId) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_refuse_send(thisPtr, FfiConverterString.INSTANCE.Lower(@msgId), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
     /// The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
     /// </summary>
     public PeerTaken RelayIn(string @payload, double @now) {
@@ -5961,6 +6093,18 @@ internal class PeerIntro : IPeerIntro, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// A further piece of a streamed send (a file's chunk), sealed under the
+    /// way's tag like its head; none when it cannot seal (6147ez).
+    /// </summary>
+    public PeerWire? SealMore(string @way, string @body, double @now) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalTypePeerWire.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerintro_seal_more(thisPtr, FfiConverterString.INSTANCE.Lower(@way), FfiConverterString.INSTANCE.Lower(@body), FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+)));
+    }
     
     
     /// <summary>
@@ -9995,6 +10139,37 @@ class FfiConverterOptionalTypePeerIntroOut: FfiConverterRustBuffer<PeerIntroOut?
         } else {
             stream.WriteByte(1);
             FfiConverterTypePeerIntroOut.INSTANCE.Write((PeerIntroOut)value, stream);
+        }
+    }
+}
+
+
+
+
+class FfiConverterOptionalTypePeerWire: FfiConverterRustBuffer<PeerWire?> {
+    public static FfiConverterOptionalTypePeerWire INSTANCE = new FfiConverterOptionalTypePeerWire();
+
+    public override PeerWire? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypePeerWire.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(PeerWire? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypePeerWire.INSTANCE.AllocationSize((PeerWire)value);
+        }
+    }
+
+    public override void Write(PeerWire? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypePeerWire.INSTANCE.Write((PeerWire)value, stream);
         }
     }
 }

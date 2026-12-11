@@ -401,6 +401,29 @@ impl PeerIntro {
         self.with(|l| l.held_out()) as u32
     }
 
+    /// 2943 (I MED 4): the receiver refused this send for good (`file_resume`
+    /// with `refused`): it is dropped from the box and never sent again (6147ez).
+    pub fn refuse_send(&self, msg_id: String) {
+        self.with(|l| l.refuse_send(&msg_id))
+    }
+
+    /// A streamed send's receipt timer, once its chunks went: [delivery] —
+    /// the peer receipts files, [rest] — chunks were left to send. Returns
+    /// the wait in ms, none when nothing is armed (6147ez).
+    pub fn arm_file(&self, packet: PeerPacket, delivery: bool, rest: bool, now: f64) -> Option<u64> {
+        let p = intro::send::Packet { way: packet.way, msg_id: packet.msg_id, body: packet.body, items: packet.items };
+        self.with(|l| l.arm_file(p, delivery, rest, now))
+    }
+
+    /// A further piece of a streamed send (a file's chunk), sealed under the
+    /// way's tag like its head; none when it cannot seal (6147ez).
+    pub fn seal_more(&self, way: String, body: String, now: f64) -> Option<PeerWire> {
+        self.with(|l| l.seal_more(&way, &body, now)).map(|w| match w {
+            intro::send::Wire::Binary(bytes) => PeerWire::Binary { bytes },
+            intro::send::Wire::Text(text) => PeerWire::Text { text },
+        })
+    }
+
     /// The own introduction, sealed, with its way; none when it cannot go yet.
     pub fn intro(&self, ask: PeerIntroAsk, now: f64) -> Option<PeerIntroOut> {
         let ask = intro::IntroAsk {

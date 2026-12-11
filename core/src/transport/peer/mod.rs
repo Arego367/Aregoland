@@ -305,6 +305,21 @@ impl IntroLine {
         self.outbox.held()
     }
 
+    /// The receiver refused this send for good (6147ez).
+    pub fn refuse_send(&mut self, id: &str) {
+        self.outbox.refuse(id)
+    }
+
+    /// A streamed send's receipt timer, once its chunks went (6147ez).
+    pub fn arm_file(&mut self, p: Packet, delivery: bool, rest: bool, now: f64) -> Option<u64> {
+        self.outbox.arm_file(p, delivery, rest, now)
+    }
+
+    /// A further piece of a streamed send, sealed under its row's tag (6147ez).
+    pub fn seal_more(&mut self, way: &str, body: &str, now: f64) -> Option<send::Wire> {
+        send::seal_more(self, way, body, now)
+    }
+
     /// Whether the next introduction carries the name, so the app must say
     /// whether the peer may see it (`idframe` `send` `askName`).
     pub fn asks_name(&self, via_ecdh: bool) -> bool {

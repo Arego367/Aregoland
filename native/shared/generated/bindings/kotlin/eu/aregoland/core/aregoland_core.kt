@@ -758,6 +758,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_acked(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_arm_file(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_asks_name(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_channel_binary(
@@ -784,9 +786,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_on_olm(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_refuse_send(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_relay_in(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_reset(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_peerintro_seal_more(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_send(
     ): Short
@@ -982,6 +988,8 @@ external fun uniffi_aregoland_core_fn_constructor_peerintro_new(`room`: RustBuff
 ): Long
 external fun uniffi_aregoland_core_fn_method_peerintro_acked(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Int
+external fun uniffi_aregoland_core_fn_method_peerintro_arm_file(`ptr`: Long,`packet`: RustBuffer.ByValue,`delivery`: Byte,`rest`: Byte,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_peerintro_asks_name(`ptr`: Long,`viaEcdh`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
 external fun uniffi_aregoland_core_fn_method_peerintro_channel_binary(`ptr`: Long,`bytes`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
@@ -1008,10 +1016,14 @@ external fun uniffi_aregoland_core_fn_method_peerintro_next_late(`ptr`: Long,uni
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_peerintro_on_olm(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
+external fun uniffi_aregoland_core_fn_method_peerintro_refuse_send(`ptr`: Long,`msgId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 external fun uniffi_aregoland_core_fn_method_peerintro_relay_in(`ptr`: Long,`payload`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_peerintro_reset(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+external fun uniffi_aregoland_core_fn_method_peerintro_seal_more(`ptr`: Long,`way`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_peerintro_send(`ptr`: Long,`packet`: RustBuffer.ByValue,`channelOpen`: Byte,`blocked`: Byte,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_clone_peerkey(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1344,6 +1356,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_peerintro_acked() != 63134.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_arm_file() != 39375.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_peerintro_asks_name() != 15691.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1383,10 +1398,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_peerintro_on_olm() != 15572.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_refuse_send() != 53595.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_peerintro_relay_in() != 34844.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_peerintro_reset() != 42656.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerintro_seal_more() != 21085.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_peerintro_send() != 56649.toShort()) {
@@ -3461,6 +3482,13 @@ public interface PeerIntroInterface {
     fun `acked`(`ids`: List<kotlin.String>): kotlin.UInt
     
     /**
+     * A streamed send's receipt timer, once its chunks went: [delivery] —
+     * the peer receipts files, [rest] — chunks were left to send. Returns
+     * the wait in ms, none when nothing is armed (6147ez).
+     */
+    fun `armFile`(`packet`: PeerPacket, `delivery`: kotlin.Boolean, `rest`: kotlin.Boolean, `now`: kotlin.Double): kotlin.ULong?
+    
+    /**
      * Whether the next introduction carries the name (then say whether the peer may see it).
      */
     fun `asksName`(`viaEcdh`: kotlin.Boolean): kotlin.Boolean
@@ -3525,6 +3553,12 @@ public interface PeerIntroInterface {
     fun `onOlm`(): kotlin.Boolean
     
     /**
+     * 2943 (I MED 4): the receiver refused this send for good (`file_resume`
+     * with `refused`): it is dropped from the box and never sent again (6147ez).
+     */
+    fun `refuseSend`(`msgId`: kotlin.String)
+    
+    /**
      * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
      */
     fun `relayIn`(`payload`: kotlin.String, `now`: kotlin.Double): PeerTaken
@@ -3533,6 +3567,12 @@ public interface PeerIntroInterface {
      * The build is gone: the key, the channel's proof and what waited for the key go.
      */
     fun `reset`()
+    
+    /**
+     * A further piece of a streamed send (a file's chunk), sealed under the
+     * way's tag like its head; none when it cannot seal (6147ez).
+     */
+    fun `sealMore`(`way`: kotlin.String, `body`: kotlin.String, `now`: kotlin.Double): PeerWire?
     
     /**
      * One plain packet out (6147j): the row's checks, then sealed — or held
@@ -3665,6 +3705,24 @@ open class PeerIntro: Disposable, AutoCloseable, PeerIntroInterface
     UniffiLib.uniffi_aregoland_core_fn_method_peerintro_acked(
         it,
         FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A streamed send's receipt timer, once its chunks went: [delivery] —
+     * the peer receipts files, [rest] — chunks were left to send. Returns
+     * the wait in ms, none when nothing is armed (6147ez).
+     */override fun `armFile`(`packet`: PeerPacket, `delivery`: kotlin.Boolean, `rest`: kotlin.Boolean, `now`: kotlin.Double): kotlin.ULong? {
+            return FfiConverterOptionalULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_arm_file(
+        it,
+        FfiConverterTypePeerPacket.lower(`packet`),FfiConverterBoolean.lower(`delivery`),FfiConverterBoolean.lower(`rest`),FfiConverterDouble.lower(`now`),_status)
 }
     }
     )
@@ -3881,6 +3939,22 @@ open class PeerIntro: Disposable, AutoCloseable, PeerIntroInterface
 
     
     /**
+     * 2943 (I MED 4): the receiver refused this send for good (`file_resume`
+     * with `refused`): it is dropped from the box and never sent again (6147ez).
+     */override fun `refuseSend`(`msgId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_refuse_send(
+        it,
+        FfiConverterString.lower(`msgId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
      */override fun `relayIn`(`payload`: kotlin.String, `now`: kotlin.Double): PeerTaken {
             return FfiConverterTypePeerTaken.lift(
@@ -3908,6 +3982,23 @@ open class PeerIntro: Disposable, AutoCloseable, PeerIntroInterface
 }
     }
     
+    
+
+    
+    /**
+     * A further piece of a streamed send (a file's chunk), sealed under the
+     * way's tag like its head; none when it cannot seal (6147ez).
+     */override fun `sealMore`(`way`: kotlin.String, `body`: kotlin.String, `now`: kotlin.Double): PeerWire? {
+            return FfiConverterOptionalTypePeerWire.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerintro_seal_more(
+        it,
+        FfiConverterString.lower(`way`),FfiConverterString.lower(`body`),FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -8967,6 +9058,38 @@ public object FfiConverterOptionalTypePeerIntroOut: FfiConverterRustBuffer<PeerI
         } else {
             buf.put(1)
             FfiConverterTypePeerIntroOut.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePeerWire: FfiConverterRustBuffer<PeerWire?> {
+    override fun read(buf: ByteBuffer): PeerWire? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePeerWire.read(buf)
+    }
+
+    override fun allocationSize(value: PeerWire?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePeerWire.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PeerWire?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePeerWire.write(value, buf)
         }
     }
 }

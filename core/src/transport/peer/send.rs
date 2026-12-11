@@ -11,8 +11,13 @@
 //! a line not on Olm holds it), and the line steps (`line`, `nest`): without
 //! a ready line (channel open, with a line key or Olm) a `line` row goes
 //! nowhere and a `nest` row is HELD in this box until the line stands (the
-//! hand-off to the peer's Nest is part 6147l). The streamed and group ways
-//! (`refused`, `nestFrames`, `ownNest` rows) are not plain sends here yet.
+//! hand-off to the peer's Nest is part 6147l). The streamed 1:1 file
+//! (`sendFile`, 6147ez): `refused` drops a send the receiver refused for
+//! good ([`SendBox::refuse`], 2943 I MED 4), `nestFrames` HOLDS it without a
+//! ready line (`Held("nestFrames")`, the frames to the Nest are 6147fb); its
+//! head goes as the packet, each further chunk is sealed under the row's tag
+//! ([`seal_more`]) and its receipt timer is armed once the chunks went
+//! ([`SendBox::arm_file`]). The group ways (`ownNest`) are not here yet.
 //!
 //! **The seal** is the web's: on Olm towards a peer that announced the
 //! compact wire, the packed plaintext (`pack_plaintext_checked`, the proof on
@@ -38,6 +43,8 @@ use crate::cards::app::send_table;
 
 /// What is held for one line at most; a further packet is refused, never an older one dropped.
 pub const HELD_MAX: usize = 500;
+/// How many sends refused for good one box remembers (the oldest goes first).
+pub const REFUSED_MAX: usize = 200;
 
 /// One plain packet: its send way (a row of `sendtable`), the message id
 /// that arms the receipt, the text that goes and, for the `items` check, how
@@ -108,6 +115,15 @@ pub struct SendBox {
     held: VecDeque<Packet>,
     /// Sent and waiting for the receipt: the packet and its deadline.
     waiting: Vec<(Packet, f64)>,
+    /// The message ids the receiver refused for good (`file_resume` with `refused`).
+    refused: VecDeque<String>,
+}
+
+/// A further piece of a streamed send (a file's chunk) sealed under its row's tag, as the head was.
+pub fn seal_more(line: &mut dyn Sealer, way: &str, body: &str, now: f64) -> Option<Wire> {
+    let row = send_table::query(&json!({ "q": "row", "way": way })).ok()?;
+    let tag = row.get("tag").and_then(Value::as_str)?;
+    line.seal(wire_app_type(tag), body, now)
 }
 
 impl SendBox {
@@ -178,6 +194,31 @@ impl SendBox {
         self.waiting.iter().map(|(_, at)| *at).reduce(f64::min)
     }
 
+    /// 2943 (I MED 4): the receiver refused this send for good — a later try is dropped, never sent again.
+    pub fn refuse(&mut self, id: &str) {
+        if self.refused.iter().any(|r| r == id) {
+            return;
+        }
+        if self.refused.len() >= REFUSED_MAX {
+            self.refused.pop_front();
+        }
+        self.refused.push_back(id.to_string());
+        self.held.retain(|p| p.msg_id.as_deref() != Some(id));
+        self.waiting.retain(|(p, _)| p.msg_id.as_deref() != Some(id));
+    }
+
+    /// 5984s (802, 879): a streamed send's receipt timer, once its chunks
+    /// went — as the row says (`arm` with `delivery`: the peer receipts
+    /// files, `rest`: chunks were left to send). Returns the wait.
+    pub fn arm_file(&mut self, p: Packet, delivery: bool, rest: bool, now: f64) -> Option<u64> {
+        let q = json!({ "q": "arm", "way": p.way, "id": p.msg_id.is_some(), "room": self.room, "delivery": delivery, "rest": rest });
+        let ms = send_table::query(&q).ok().and_then(|v| v.as_u64())?;
+        let id = p.msg_id.clone();
+        self.waiting.retain(|(w, _)| w.msg_id != id);
+        self.waiting.push((p, now + ms as f64));
+        Some(ms)
+    }
+
     /// How many packets wait for the line.
     pub fn held(&self) -> usize {
         self.held.len()
@@ -195,7 +236,9 @@ impl SendBox {
                 "closed" if pair && !(ready && line.proven()) => return Sent::Held { why: "closed".into() },
                 "line" if !ready => return Sent::Dropped { why: "no line".into() },
                 "nest" if !ready => return Sent::Held { why: "nest".into() },
-                "refused" | "nestFrames" | "ownNest" => return Sent::Dropped { why: format!("`{}` is not a plain way on the native line", p.way) },
+                "refused" if p.msg_id.as_ref().is_some_and(|id| self.refused.contains(id)) => return Sent::Dropped { why: "refused".into() },
+                "nestFrames" if !ready => return Sent::Held { why: "nestFrames".into() },
+                "ownNest" => return Sent::Dropped { why: format!("`{}` is not a plain way on the native line", p.way) },
                 _ => {}
             }
         }

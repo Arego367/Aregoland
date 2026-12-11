@@ -1526,6 +1526,13 @@ public protocol PeerIntroProtocol: AnyObject, Sendable {
     func acked(ids: [String])  -> UInt32
     
     /**
+     * A streamed send's receipt timer, once its chunks went: [delivery] —
+     * the peer receipts files, [rest] — chunks were left to send. Returns
+     * the wait in ms, none when nothing is armed (6147ez).
+     */
+    func armFile(packet: PeerPacket, delivery: Bool, rest: Bool, now: Double)  -> UInt64?
+    
+    /**
      * Whether the next introduction carries the name (then say whether the peer may see it).
      */
     func asksName(viaEcdh: Bool)  -> Bool
@@ -1590,6 +1597,12 @@ public protocol PeerIntroProtocol: AnyObject, Sendable {
     func onOlm()  -> Bool
     
     /**
+     * 2943 (I MED 4): the receiver refused this send for good (`file_resume`
+     * with `refused`): it is dropped from the box and never sent again (6147ez).
+     */
+    func refuseSend(msgId: String) 
+    
+    /**
      * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
      */
     func relayIn(payload: String, now: Double)  -> PeerTaken
@@ -1598,6 +1611,12 @@ public protocol PeerIntroProtocol: AnyObject, Sendable {
      * The build is gone: the key, the channel's proof and what waited for the key go.
      */
     func reset() 
+    
+    /**
+     * A further piece of a streamed send (a file's chunk), sealed under the
+     * way's tag like its head; none when it cannot seal (6147ez).
+     */
+    func sealMore(way: String, body: String, now: Double)  -> PeerWire?
     
     /**
      * One plain packet out (6147j): the row's checks, then sealed — or held
@@ -1685,6 +1704,23 @@ open func acked(ids: [String]) -> UInt32  {
     uniffi_aregoland_core_fn_method_peerintro_acked(
             self.uniffiCloneHandle(),
         FfiConverterSequenceString.lower(ids),$0
+    )
+})
+}
+    
+    /**
+     * A streamed send's receipt timer, once its chunks went: [delivery] —
+     * the peer receipts files, [rest] — chunks were left to send. Returns
+     * the wait in ms, none when nothing is armed (6147ez).
+     */
+open func armFile(packet: PeerPacket, delivery: Bool, rest: Bool, now: Double) -> UInt64?  {
+    return try!  FfiConverterOptionUInt64.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_arm_file(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePeerPacket_lower(packet),
+        FfiConverterBool.lower(delivery),
+        FfiConverterBool.lower(rest),
+        FfiConverterDouble.lower(now),$0
     )
 })
 }
@@ -1846,6 +1882,18 @@ open func onOlm() -> Bool  {
 }
     
     /**
+     * 2943 (I MED 4): the receiver refused this send for good (`file_resume`
+     * with `refused`): it is dropped from the box and never sent again (6147ez).
+     */
+open func refuseSend(msgId: String)  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_refuse_send(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(msgId),$0
+    )
+}
+}
+    
+    /**
      * The payload of a relayed introduction ([`PeerSignal::Relay`], not a call).
      */
 open func relayIn(payload: String, now: Double) -> PeerTaken  {
@@ -1866,6 +1914,21 @@ open func reset()  {try! rustCall() {
             self.uniffiCloneHandle(),$0
     )
 }
+}
+    
+    /**
+     * A further piece of a streamed send (a file's chunk), sealed under the
+     * way's tag like its head; none when it cannot seal (6147ez).
+     */
+open func sealMore(way: String, body: String, now: Double) -> PeerWire?  {
+    return try!  FfiConverterOptionTypePeerWire.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerintro_seal_more(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(way),
+        FfiConverterString.lower(body),
+        FfiConverterDouble.lower(now),$0
+    )
+})
 }
     
     /**
@@ -5990,6 +6053,30 @@ fileprivate struct FfiConverterOptionTypePeerIntroOut: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePeerWire: FfiConverterRustBuffer {
+    typealias SwiftType = PeerWire?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePeerWire.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePeerWire.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]?
 
@@ -6366,6 +6453,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_peerintro_acked() != 63134) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_peerintro_arm_file() != 39375) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_peerintro_asks_name() != 15691) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6405,10 +6495,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_peerintro_on_olm() != 15572) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_peerintro_refuse_send() != 53595) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_peerintro_relay_in() != 34844) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerintro_reset() != 42656) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerintro_seal_more() != 21085) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerintro_send() != 56649) {
