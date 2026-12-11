@@ -623,6 +623,42 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     
     func unsubscribe(id: UInt64) 
     
+    /**
+     * Removes the medium; true when there was one.
+     */
+    func mediaDrop(mediaId: String) throws  -> Bool
+    
+    /**
+     * The ids of every whole medium on this device.
+     */
+    func mediaIds() throws  -> [String]
+    
+    /**
+     * The sealed medium's meta (with its `id`), or null while it is not whole.
+     */
+    func mediaMeta(mediaId: String) throws  -> String?
+    
+    /**
+     * Writes window `index` of the medium `media_id` (at most [`MEDIA_WINDOW`] bytes), sealed.
+     */
+    func mediaPutWindow(mediaId: String, index: UInt32, bytes: Data) throws 
+    
+    /**
+     * Window `index` of the medium, opened; null when it is not there.
+     */
+    func mediaReadWindow(mediaId: String, index: UInt32) throws  -> Data?
+    
+    /**
+     * Closes the medium with its meta (`{size, windows, name?, mime?, sha?}`);
+     * false when a window is missing or the sizes do not add up.
+     */
+    func mediaSeal(mediaId: String, meta: String) throws  -> Bool
+    
+    /**
+     * The largest window [`AppCore::media_put_window`] takes, in bytes.
+     */
+    func mediaWindow()  -> UInt32
+    
 }
 /**
  * One open profile.
@@ -765,6 +801,92 @@ open func unsubscribe(id: UInt64)  {try! rustCall() {
         FfiConverterUInt64.lower(id),$0
     )
 }
+}
+    
+    /**
+     * Removes the medium; true when there was one.
+     */
+open func mediaDrop(mediaId: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_media_drop(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mediaId),$0
+    )
+})
+}
+    
+    /**
+     * The ids of every whole medium on this device.
+     */
+open func mediaIds()throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_media_ids(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The sealed medium's meta (with its `id`), or null while it is not whole.
+     */
+open func mediaMeta(mediaId: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_media_meta(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mediaId),$0
+    )
+})
+}
+    
+    /**
+     * Writes window `index` of the medium `media_id` (at most [`MEDIA_WINDOW`] bytes), sealed.
+     */
+open func mediaPutWindow(mediaId: String, index: UInt32, bytes: Data)throws   {try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_media_put_window(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mediaId),
+        FfiConverterUInt32.lower(index),
+        FfiConverterData.lower(bytes),$0
+    )
+}
+}
+    
+    /**
+     * Window `index` of the medium, opened; null when it is not there.
+     */
+open func mediaReadWindow(mediaId: String, index: UInt32)throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_media_read_window(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mediaId),
+        FfiConverterUInt32.lower(index),$0
+    )
+})
+}
+    
+    /**
+     * Closes the medium with its meta (`{size, windows, name?, mime?, sha?}`);
+     * false when a window is missing or the sizes do not add up.
+     */
+open func mediaSeal(mediaId: String, meta: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_media_seal(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mediaId),
+        FfiConverterString.lower(meta),$0
+    )
+})
+}
+    
+    /**
+     * The largest window [`AppCore::media_put_window`] takes, in bytes.
+     */
+open func mediaWindow() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_appcore_media_window(
+            self.uniffiCloneHandle(),$0
+    )
+})
 }
     
 
@@ -5772,6 +5894,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
+    typealias SwiftType = Data?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePeerOlm: FfiConverterRustBuffer {
     typealias SwiftType = PeerOlm?
 
@@ -6137,6 +6283,27 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_unsubscribe() != 18716) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_media_ids() != 36231) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_media_meta() != 43143) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_media_put_window() != 7169) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_media_read_window() != 52031) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_media_seal() != 52727) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_media_window() != 787) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_serverline_call() != 10956) {

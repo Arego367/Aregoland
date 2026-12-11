@@ -320,6 +320,41 @@ uint64_t uniffi_aregoland_core_fn_method_appcore_subscribe(uint64_t ptr, uint64_
 void uniffi_aregoland_core_fn_method_appcore_unsubscribe(uint64_t ptr, uint64_t id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_DROP
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_DROP
+int8_t uniffi_aregoland_core_fn_method_appcore_media_drop(uint64_t ptr, RustBuffer media_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_IDS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_IDS
+RustBuffer uniffi_aregoland_core_fn_method_appcore_media_ids(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_META
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_META
+RustBuffer uniffi_aregoland_core_fn_method_appcore_media_meta(uint64_t ptr, RustBuffer media_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_PUT_WINDOW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_PUT_WINDOW
+void uniffi_aregoland_core_fn_method_appcore_media_put_window(uint64_t ptr, RustBuffer media_id, uint32_t index, RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_READ_WINDOW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_READ_WINDOW
+RustBuffer uniffi_aregoland_core_fn_method_appcore_media_read_window(uint64_t ptr, RustBuffer media_id, uint32_t index, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_SEAL
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_SEAL
+int8_t uniffi_aregoland_core_fn_method_appcore_media_seal(uint64_t ptr, RustBuffer media_id, RustBuffer meta, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_WINDOW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_WINDOW
+uint32_t uniffi_aregoland_core_fn_method_appcore_media_window(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERLINE
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERLINE
 uint64_t uniffi_aregoland_core_fn_clone_serverline(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1127,6 +1162,48 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_subscribe(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_UNSUBSCRIBE
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_UNSUBSCRIBE
 uint16_t uniffi_aregoland_core_checksum_method_appcore_unsubscribe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_DROP
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_DROP
+uint16_t uniffi_aregoland_core_checksum_method_appcore_media_drop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_IDS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_IDS
+uint16_t uniffi_aregoland_core_checksum_method_appcore_media_ids(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_META
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_META
+uint16_t uniffi_aregoland_core_checksum_method_appcore_media_meta(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_PUT_WINDOW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_PUT_WINDOW
+uint16_t uniffi_aregoland_core_checksum_method_appcore_media_put_window(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_READ_WINDOW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_READ_WINDOW
+uint16_t uniffi_aregoland_core_checksum_method_appcore_media_read_window(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_SEAL
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_SEAL
+uint16_t uniffi_aregoland_core_checksum_method_appcore_media_seal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_WINDOW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_WINDOW
+uint16_t uniffi_aregoland_core_checksum_method_appcore_media_window(void
     
 );
 #endif

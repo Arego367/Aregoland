@@ -59,6 +59,9 @@ pub mod ffi_peer;
 // The native mesh line (6147dx, card 0.133): the core's mesh for a native driver (the Nest line).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_mesh;
+// The native chat media store (6147ef, card 0.133): file bytes sealed beside the profile.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_media;
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!("aregoland_core");
 // MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).

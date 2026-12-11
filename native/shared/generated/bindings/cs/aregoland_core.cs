@@ -1009,6 +1009,20 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1115,6 +1129,83 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_aregoland_core_fn_method_appcore_unsubscribe(ulong @ptr,ulong @id,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_appcore_media_drop(ulong @ptr,RustBuffer @mediaId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_media_ids(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_media_meta(ulong @ptr,RustBuffer @mediaId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_appcore_media_put_window(ulong @ptr,RustBuffer @mediaId,uint @index,RustBuffer @bytes,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_media_read_window(ulong @ptr,RustBuffer @mediaId,uint @index,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_appcore_media_seal(ulong @ptr,RustBuffer @mediaId,RustBuffer @meta,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     uint uniffi_aregoland_core_fn_method_appcore_media_window(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2874,6 +2965,83 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_media_drop(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_media_ids(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_media_meta(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_media_put_window(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_media_read_window(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_media_seal(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_media_window(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_serverline_call(
     );
 
@@ -3773,6 +3941,48 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_media_drop();
+            if (checksum != 58383) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_media_drop` checksum `58383`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_media_ids();
+            if (checksum != 36231) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_media_ids` checksum `36231`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_media_meta();
+            if (checksum != 43143) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_media_meta` checksum `43143`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_media_put_window();
+            if (checksum != 7169) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_media_put_window` checksum `7169`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_media_read_window();
+            if (checksum != 52031) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_media_read_window` checksum `52031`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_media_seal();
+            if (checksum != 52727) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_media_seal` checksum `52727`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_media_window();
+            if (checksum != 787) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_media_window` checksum `787`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serverline_call();
             if (checksum != 10956) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serverline_call` checksum `10956`, library returned `{checksum}`");
@@ -4489,6 +4699,41 @@ internal interface IAppCore {
     /// </summary>
     ulong Subscribe(ChangeListener @listener);
     void Unsubscribe(ulong @id);
+    /// <summary>
+    /// Removes the medium; true when there was one.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    bool MediaDrop(string @mediaId);
+    /// <summary>
+    /// The ids of every whole medium on this device.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string[] MediaIds();
+    /// <summary>
+    /// The sealed medium's meta (with its `id`), or null while it is not whole.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string? MediaMeta(string @mediaId);
+    /// <summary>
+    /// Writes window `index` of the medium `media_id` (at most [`MEDIA_WINDOW`] bytes), sealed.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    void MediaPutWindow(string @mediaId, uint @index, byte[] @bytes);
+    /// <summary>
+    /// Window `index` of the medium, opened; null when it is not there.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    byte[]? MediaReadWindow(string @mediaId, uint @index);
+    /// <summary>
+    /// Closes the medium with its meta (`{size, windows, name?, mime?, sha?}`);
+    /// false when a window is missing or the sizes do not add up.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    bool MediaSeal(string @mediaId, string @meta);
+    /// <summary>
+    /// The largest window [`AppCore::media_put_window`] takes, in bytes.
+    /// </summary>
+    uint MediaWindow();
 }
 /// <summary>
 /// One open profile.
@@ -4650,6 +4895,91 @@ internal class AppCore : IAppCore, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// Removes the medium; true when there was one.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public bool MediaDrop(string @mediaId) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_media_drop(thisPtr, FfiConverterString.INSTANCE.Lower(@mediaId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The ids of every whole medium on this device.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string[] MediaIds() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_media_ids(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The sealed medium's meta (with its `id`), or null while it is not whole.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string? MediaMeta(string @mediaId) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_media_meta(thisPtr, FfiConverterString.INSTANCE.Lower(@mediaId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Writes window `index` of the medium `media_id` (at most [`MEDIA_WINDOW`] bytes), sealed.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public void MediaPutWindow(string @mediaId, uint @index, byte[] @bytes) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_media_put_window(thisPtr, FfiConverterString.INSTANCE.Lower(@mediaId), FfiConverterUInt32.INSTANCE.Lower(@index), FfiConverterByteArray.INSTANCE.Lower(@bytes), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Window `index` of the medium, opened; null when it is not there.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public byte[]? MediaReadWindow(string @mediaId, uint @index) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalByteArray.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_media_read_window(thisPtr, FfiConverterString.INSTANCE.Lower(@mediaId), FfiConverterUInt32.INSTANCE.Lower(@index), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Closes the medium with its meta (`{size, windows, name?, mime?, sha?}`);
+    /// false when a window is missing or the sizes do not add up.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public bool MediaSeal(string @mediaId, string @meta) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_media_seal(thisPtr, FfiConverterString.INSTANCE.Lower(@mediaId), FfiConverterString.INSTANCE.Lower(@meta), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The largest window [`AppCore::media_put_window`] takes, in bytes.
+    /// </summary>
+    public uint MediaWindow() {
+        return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_media_window(thisPtr,  ref _status)
+)));
+    }
     
     
 
@@ -9541,6 +9871,37 @@ class FfiConverterOptionalString: FfiConverterRustBuffer<string?> {
         } else {
             stream.WriteByte(1);
             FfiConverterString.INSTANCE.Write((string)value, stream);
+        }
+    }
+}
+
+
+
+
+class FfiConverterOptionalByteArray: FfiConverterRustBuffer<byte[]?> {
+    public static FfiConverterOptionalByteArray INSTANCE = new FfiConverterOptionalByteArray();
+
+    public override byte[]? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterByteArray.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(byte[]? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterByteArray.INSTANCE.AllocationSize((byte[])value);
+        }
+    }
+
+    public override void Write(byte[]? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterByteArray.INSTANCE.Write((byte[])value, stream);
         }
     }
 }

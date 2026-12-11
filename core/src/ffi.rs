@@ -91,6 +91,15 @@ pub struct AppCore {
     pending: Arc<Mutex<Vec<Card>>>,
     listeners: Listeners,
     next: Mutex<u64>,
+    /// 6147ef: the chat media store beside the profile (`ffi_media`).
+    media: crate::ffi_media::MediaFiles,
+}
+
+impl AppCore {
+    /// The chat media store (6147ef) — its door is `ffi_media`'s.
+    pub(crate) fn media(&self) -> &crate::ffi_media::MediaFiles {
+        &self.media
+    }
 }
 
 fn card_of(n: u8) -> Result<Card, CoreFault> {
@@ -149,12 +158,13 @@ impl AppCore {
         };
         let key: [u8; 32] = seal_key.as_slice().try_into().map_err(|_| format(format!("the seal key has {} bytes, not 32", seal_key.len())))?;
         let store = SqliteStore::open(Path::new(&path), &key)?;
+        let media = crate::ffi_media::MediaFiles::new(&path, &key)?;
         let changes = Changes::new();
         let pending: Arc<Mutex<Vec<Card>>> = Arc::default();
         let into = pending.clone();
         changes.subscribe(move |card| into.lock().unwrap_or_else(|p| p.into_inner()).push(card));
         let model = AppModel::new(Context { store: Arc::new(store), world, changes, clock: Clock::system() });
-        Ok(Arc::new(AppCore { model: Mutex::new(model), pending, listeners: Mutex::default(), next: Mutex::new(0) }))
+        Ok(Arc::new(AppCore { model: Mutex::new(model), pending, listeners: Mutex::default(), next: Mutex::new(0), media }))
     }
 
     /// The card numbers the core carries, in card order.

@@ -704,6 +704,20 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_appcore_unsubscribe(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_appcore_media_drop(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_appcore_media_ids(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_appcore_media_meta(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_appcore_media_put_window(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_appcore_media_read_window(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_appcore_media_seal(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_appcore_media_window(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_serverline_call(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_pairline_device_id(
@@ -890,6 +904,20 @@ external fun uniffi_aregoland_core_fn_method_appcore_subscribe(`ptr`: Long,`list
 ): Long
 external fun uniffi_aregoland_core_fn_method_appcore_unsubscribe(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+external fun uniffi_aregoland_core_fn_method_appcore_media_drop(`ptr`: Long,`mediaId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_appcore_media_ids(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_media_meta(`ptr`: Long,`mediaId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_media_put_window(`ptr`: Long,`mediaId`: RustBuffer.ByValue,`index`: Int,`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_appcore_media_read_window(`ptr`: Long,`mediaId`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_media_seal(`ptr`: Long,`mediaId`: RustBuffer.ByValue,`meta`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_appcore_media_window(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Int
 external fun uniffi_aregoland_core_fn_clone_serverline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_aregoland_core_fn_free_serverline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1233,6 +1261,27 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_unsubscribe() != 18716.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_media_ids() != 36231.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_media_meta() != 43143.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_media_put_window() != 7169.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_media_read_window() != 52031.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_media_seal() != 52727.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_media_window() != 787.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_serverline_call() != 10956.toShort()) {
@@ -1990,6 +2039,42 @@ public interface AppCoreInterface {
     
     fun `unsubscribe`(`id`: kotlin.ULong)
     
+    /**
+     * Removes the medium; true when there was one.
+     */
+    fun `mediaDrop`(`mediaId`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * The ids of every whole medium on this device.
+     */
+    fun `mediaIds`(): List<kotlin.String>
+    
+    /**
+     * The sealed medium's meta (with its `id`), or null while it is not whole.
+     */
+    fun `mediaMeta`(`mediaId`: kotlin.String): kotlin.String?
+    
+    /**
+     * Writes window `index` of the medium `media_id` (at most [`MEDIA_WINDOW`] bytes), sealed.
+     */
+    fun `mediaPutWindow`(`mediaId`: kotlin.String, `index`: kotlin.UInt, `bytes`: kotlin.ByteArray)
+    
+    /**
+     * Window `index` of the medium, opened; null when it is not there.
+     */
+    fun `mediaReadWindow`(`mediaId`: kotlin.String, `index`: kotlin.UInt): kotlin.ByteArray?
+    
+    /**
+     * Closes the medium with its meta (`{size, windows, name?, mime?, sha?}`);
+     * false when a window is missing or the sizes do not add up.
+     */
+    fun `mediaSeal`(`mediaId`: kotlin.String, `meta`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * The largest window [`AppCore::media_put_window`] takes, in bytes.
+     */
+    fun `mediaWindow`(): kotlin.UInt
+    
     companion object
 }
 
@@ -2188,6 +2273,124 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
 }
     }
     
+    
+
+    
+    /**
+     * Removes the medium; true when there was one.
+     */
+    @Throws(CoreFault::class)override fun `mediaDrop`(`mediaId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_media_drop(
+        it,
+        FfiConverterString.lower(`mediaId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The ids of every whole medium on this device.
+     */
+    @Throws(CoreFault::class)override fun `mediaIds`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_media_ids(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The sealed medium's meta (with its `id`), or null while it is not whole.
+     */
+    @Throws(CoreFault::class)override fun `mediaMeta`(`mediaId`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_media_meta(
+        it,
+        FfiConverterString.lower(`mediaId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Writes window `index` of the medium `media_id` (at most [`MEDIA_WINDOW`] bytes), sealed.
+     */
+    @Throws(CoreFault::class)override fun `mediaPutWindow`(`mediaId`: kotlin.String, `index`: kotlin.UInt, `bytes`: kotlin.ByteArray)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_media_put_window(
+        it,
+        FfiConverterString.lower(`mediaId`),FfiConverterUInt.lower(`index`),FfiConverterByteArray.lower(`bytes`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Window `index` of the medium, opened; null when it is not there.
+     */
+    @Throws(CoreFault::class)override fun `mediaReadWindow`(`mediaId`: kotlin.String, `index`: kotlin.UInt): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_media_read_window(
+        it,
+        FfiConverterString.lower(`mediaId`),FfiConverterUInt.lower(`index`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Closes the medium with its meta (`{size, windows, name?, mime?, sha?}`);
+     * false when a window is missing or the sizes do not add up.
+     */
+    @Throws(CoreFault::class)override fun `mediaSeal`(`mediaId`: kotlin.String, `meta`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_media_seal(
+        it,
+        FfiConverterString.lower(`mediaId`),FfiConverterString.lower(`meta`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The largest window [`AppCore::media_put_window`] takes, in bytes.
+     */override fun `mediaWindow`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_media_window(
+        it,
+        _status)
+}
+    }
+    )
+    }
     
 
     
@@ -8636,6 +8839,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteArray?> {
+    override fun read(buf: ByteBuffer): kotlin.ByteArray? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterByteArray.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ByteArray?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterByteArray.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ByteArray?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterByteArray.write(value, buf)
         }
     }
 }

@@ -87,14 +87,17 @@ object CoreHost {
 
     /**
      * The person's „Daten auf diesem Gerät löschen" on the start's problem
-     * screen: the profile's store (with SQLite's journal files) and its wrapped
-     * key. True when none of them is left. Never called on an open core.
+     * screen: the profile's store (with SQLite's journal files), its chat
+     * media folder and its wrapped key. True when none of them is left. Never called on an open core.
      */
     fun wipe(root: File, world: World, profile: String): Boolean {
         val store = storeFile(root, world, profile)
         val files = listOf(store, File(store.path + "-wal"), File(store.path + "-shm"), sealFile(root, world, profile), File(sealFile(root, world, profile).path + ".tmp"))
         for (f in files) if (f.exists()) f.delete()
-        return files.none { it.exists() }
+        // 6147ef: the chat media store beside the store file (`<store>.media`, card 0.133).
+        val media = File(store.path + ".media")
+        if (media.exists()) media.deleteRecursively()
+        return files.none { it.exists() } && !media.exists()
     }
 
     private fun openCore(store: File, key: ByteArray, world: World): AppCore =
