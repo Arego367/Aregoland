@@ -32,6 +32,8 @@ pub const HOUSE_INVITE_PREFIX: &str = "[Testlauf-Haus]";
 const HOUSE_NAME_PREFIX: &str = "Testlauf-Haus ";
 const FILE_PREFIX: &str = "testlauf-";
 const FILE_SUFFIX: &str = ".png";
+/// 6251aq (card 4 P38): the test PDF — `media.picture` sends one beside the picture.
+const DOC_SUFFIX: &str = ".pdf";
 
 /// Concatenation of UTF-16 pieces.
 fn cat(parts: &[&[u16]]) -> U16 {
@@ -240,13 +242,21 @@ pub fn test_file_name(scenario: &[u16], nonce: &[u16]) -> U16 {
     cat(&[&u16s(FILE_PREFIX), scenario, &[b'-' as u16], nonce, &u16s(FILE_SUFFIX)])
 }
 
-/// A test picture's scenario and nonce, or `None` (no name reads as `""`).
-/// The scenario's name may hold `-`, so the nonce is what follows the LAST
-/// `-` (a nonce has none) — the split the web's greedy pattern finds.
+/// The file name a test PDF carries: `testlauf-<scenario>-<nonce>.pdf` (6251aq).
+pub fn test_document_name(scenario: &[u16], nonce: &[u16]) -> U16 {
+    cat(&[&u16s(FILE_PREFIX), scenario, &[b'-' as u16], nonce, &u16s(DOC_SUFFIX)])
+}
+
+/// A test picture's or test PDF's scenario and nonce, or `None` (no name
+/// reads as `""`). The scenario's name may hold `-`, so the nonce is what
+/// follows the LAST `-` (a nonce has none) — the split the web's greedy
+/// pattern finds.
 pub fn read_test_file_name(name: Option<&[u16]>) -> Option<(U16, U16)> {
     let name = name.unwrap_or(&[]);
     let body = after(name, &u16s(FILE_PREFIX))?;
-    let body = body.strip_suffix(u16s(FILE_SUFFIX).as_slice())?;
+    let body = body
+        .strip_suffix(u16s(FILE_SUFFIX).as_slice())
+        .or_else(|| body.strip_suffix(u16s(DOC_SUFFIX).as_slice()))?;
     let dash = body.iter().rposition(|&u| u == b'-' as u16)?;
     let (scenario, nonce) = (&body[..dash], &body[dash + 1..]);
     (is_scenario(scenario) && is_nonce(nonce)).then(|| (scenario.to_vec(), nonce.to_vec()))

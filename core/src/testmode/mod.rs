@@ -272,6 +272,7 @@ impl TestMode {
                 Jv::Str(text::announce_gave_up_text(role, minutes, &waits))
             }
             "testFileName" => Jv::Str(text::test_file_name(m.str("scenario")?, m.str("nonce")?)),
+            "testDocumentName" => Jv::Str(text::test_document_name(m.str("scenario")?, m.str("nonce")?)),
             "readTestFileName" => opt(text::read_test_file_name(m.opt_str("name")?).map(|(s, n)| pair(("scenario", s), ("nonce", n)))),
             "houseInviteText" => Jv::Str(text::house_invite_text(m.str("nonce")?, m.str("code")?)),
             "readHouseInviteText" => opt(text::read_house_invite_text(m.str("text")?).map(|(n, c)| pair(("nonce", n), ("code", c)))),

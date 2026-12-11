@@ -358,7 +358,7 @@ pub const SCENARIOS: &[Row] = &[
     row("chat.incoming-transfer", "chat", &[], &["0.1.111"], &["kind", "running", "stalled", "second-head", "end"], None),
     // 5984ci: the waiting chat signals and the history restore on one device, made-up rooms — correction, deletion, clear, restore (4.89, 4.85). Nothing is stored or sent.
     row("chat.signal-queues", "chat", &[], &["4.89", "4.85"], &["edit", "delete", "clear", "restore"], None),
-    row("media.picture", "media", &["partner"], &["4.72", "4.126"], &["partner", "send", "receipt"], None),
+    row("media.picture", "media", &["partner"], &["4.72", "4.75", "4.126"], &["partner", "send", "receipt", "delete-both"], None),
     row("media.pictures", "media", &["partner"], &["4.72"], &["partner", "send", "receipt"], None),
     row("media.moment-video-cellular", "media", &[], &["11.9"], &["rule", "words"], None),
     // 5230: an audio in a moment (11.9, P125) — a voice file without a type known by its ending, a PDF refused, the Opus place stripped, a WAV's length read as a tile reads it, the receive rule; built in memory, nothing stored or sent.

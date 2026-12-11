@@ -10619,11 +10619,12 @@
       },
       "media": {
         "picture": {
-          "title": "Bild an Partner",
+          "title": "Bild und PDF an Partner, Bild für beide löschen",
           "steps": {
             "partner": "Partner wählen",
-            "send": "Bild senden",
-            "receipt": "Partner bestätigt"
+            "send": "Bild und PDF senden",
+            "receipt": "Partner bestätigt beide",
+            "delete-both": "Bild „Für beide löschen“, beim Partner weg"
           }
         },
         "group-attachment": {

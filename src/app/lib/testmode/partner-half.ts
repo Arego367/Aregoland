@@ -23,6 +23,9 @@
  *     the partner's child with its code → child-link-partner.ts.
  *   * a Nest invitation from a partner device (5737, connection.nest-invite)
  *     → declined.
+ *   * a test PDF `testlauf-<scenario>-<nonce>.pdf` → answered as a picture;
+ *     `media.picture-gone` (6251aq) → answered once the partner's test
+ *     picture deleted „Für beide löschen" is gone here → media-gone-partner.ts.
  */
 
 import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-requests';
@@ -40,6 +43,7 @@ import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
 import { GUARDIAN_RELAY_SCENARIO, relayToGuardian } from '@/app/lib/testmode/guardian-relay-partner';
 import { ABSENCE_ARRIVES_SCENARIO, absenceArrived } from '@/app/lib/testmode/absence-partner';
+import { PICTURE_GONE_SCENARIO, pictureGone } from '@/app/lib/testmode/media-gone-partner';
 import { callDiagCount, callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled, LEFT_COPY_DROPPED, LEFT_TAKEN } from '@/app/lib/call-diagnostics';
 import { deriveRoomId } from '@/app/auth/share';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
@@ -930,6 +934,13 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === ABSENCE_ARRIVES_SCENARIO) {
         const nonce = t.nonce;
         void absenceArrived(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 6251aq: a partner deleted its test picture „Für beide löschen" and asks
+      // whether it is gone here. Not awaited, as the guardian relay above.
+      if (t.scenario === PICTURE_GONE_SCENARIO) {
+        const nonce = t.nonce;
+        void pictureGone(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 3964: the held call scenario asks this device into its test house's call.

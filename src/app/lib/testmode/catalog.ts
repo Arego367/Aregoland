@@ -79,7 +79,7 @@ import { ownShareableName, resolveContactDetailName, resolvePeerName } from '@/a
 import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
 import { callDiagnosticsTrail, callKeyLinesSince, getCallDiagnosticsText, iceTallySince, isCallDiagnosticsEnabled, logCallDiag, setCallDiagnosticsEnabled, trailTail } from '@/app/lib/call-diagnostics';
-import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
+import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName, TEST_PDF_B64 } from '@/app/lib/testmode/test-text';
 import { answerOrder, fetchOrder, type Partner } from '@/app/lib/testmode/roles-api';
 import { orderStands } from '@/app/lib/testmode/order';
 import { isLinkedChildSelfDetermined, isMyChild, loadLinkedChildren, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
@@ -339,7 +339,8 @@ import { ensureSealCert, getOpeningKey, getOwnSealCert, getOwnSealingKey, verify
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
 import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
 import { GUARDIAN_RELAY_ACK_WAIT_MS, GUARDIAN_RELAY_SCENARIO } from '@/app/lib/testmode/guardian-relay-partner';
-import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, sendText, sendTextWithId, testFileName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
+import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, deleteForBothWith, sendText, sendTextWithId, testFileName, testDocumentName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
+import { PICTURE_GONE_SCENARIO, pictureGoneNonce } from '@/app/lib/testmode/media-gone-partner';
 import { createElement, useRef, useState, type ReactElement } from 'react';
 import MultiSelect from '@/app/components/MultiSelect';
 import { flushSync } from 'react-dom';
@@ -953,22 +954,39 @@ const founderDevices = scenarioOf({
  * 3461bl: a picture to a partner device, which answers it — sent, carried,
  * arrived. 4073: a partner still on another build gets a second wait (it is
  * reloading for the new code), so the run may last up to 5 minutes.
+ * 6251aq (card 4 P38, 4.72/4.75): beside the picture a PDF, as „Dokument"
+ * sends one — both answered, so both arrived. `delete-both`: the picture is
+ * deleted „Für beide löschen" the chat menu's way (`deleteMessageForBoth`),
+ * and the partner answers once it is gone from its history there — the list
+ * „Medien und Dokumente" reads that history.
  */
 const picture = scenarioOf({
   id: 'media.picture',
-  timeoutMs: 30_000 + RECEIPT_WAIT_MS + RECEIPT_RELOAD_WAIT_MS,
+  timeoutMs: 30_000 + 2 * RECEIPT_WAIT_MS + RECEIPT_RELOAD_WAIT_MS,
   async run(ctx) {
     const p = await ctx.step('partner', () => partnerContact());
     const nonce = newNonce();
+    const docNonce = newNonce();
     const name = testFileName('media.picture', nonce);
-    await ctx.step('send', () => sendTestPicture(p.deviceId, name));
+    const docName = testDocumentName('media.picture', docNonce);
+    let pictureId = '';
+    await ctx.step('send', async () => {
+      pictureId = await sendTestPicture(p.deviceId, name);
+      await sendTestPicture(p.deviceId, docName, TEST_PDF_B64, 'application/pdf');
+    });
     await ctx.step('receipt', async () => {
       try {
-        await waitForReceipt(p, nonce, ctx.signal, `${p.role} hat das Bild nicht bestätigt`);
+        await waitForReceipt(p, [nonce, docNonce], ctx.signal, `${p.role} hat das Bild oder das PDF nicht bestätigt`);
       } catch (err) {
         if (ctx.signal.aborted) throw err;
-        throw new Error(`${err instanceof Error ? err.message : String(err)}${await pictureArrivalNote(p.deviceId, [name])}`);
+        throw new Error(`${err instanceof Error ? err.message : String(err)}${await pictureArrivalNote(p.deviceId, [name, docName])}`);
       }
+    });
+    await ctx.step('delete-both', async () => {
+      await deleteForBothWith(p.deviceId, pictureId);
+      const gone = pictureGoneNonce(nonce);
+      await sendText(p.deviceId, testText(PICTURE_GONE_SCENARIO, gone));
+      await waitForReceipt(p, gone, ctx.signal, `bei ${p.role} steht das Bild nach „Für beide löschen" noch`);
     });
   },
 });

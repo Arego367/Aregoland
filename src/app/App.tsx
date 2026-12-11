@@ -132,7 +132,7 @@ import { hasFskFor, isScreenFskBlocked, FSK_UPDATED_EVENT } from "@/app/lib/fsk-
 import { isTileReachable, isTileShown, subscribeTileGate } from "@/app/lib/tile-gate";
 import { OPEN_COOKING_EVENT, OPEN_FOOD_OFFER_EVENT, SHARE_RECIPE_EVENT, type CircleEventPreset, type OpenCookingDetail, type OpenFoodOfferDetail, type ShareRecipeDetail } from "@/app/lib/cooking-nav";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
-import { fanOutText, fanOutFile, fanOutChatSignal } from "@/app/lib/message-fanout";
+import { fanOutText, fanOutFile, fanOutChatSignal, deleteMessageForBoth } from "@/app/lib/message-fanout";
 import {
   loadContacts, saveContact, blockContact, wirePersonQueues,
 } from "@/app/auth/contacts";
@@ -191,8 +191,6 @@ import { saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { kreisDeviceId, kreisIdentity, kreisIdentityId } from "@/app/lib/identities/kreis-identity";
 import { returnToMainNamespace } from "@/app/lib/identities/one-view";
 import { resolveAllKnownRooms } from "@/app/lib/call-targets";
-import { removeEditPending } from "@/app/lib/chat-signals";
-import { forgetContactSend } from "@/app/lib/contact-delivery";
 import { markMissedCallsSeen, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { purgeSafeSpaceGroups } from "@/app/lib/safe-space";
 import { removeGroupForMe } from "@/app/lib/group-teardown";
@@ -4180,25 +4178,7 @@ export default function App() {
   const sendP2PDelete = useCallback(async (msgId: string): Promise<boolean> => {
     const sides = chatSignalSides();
     if (!sides) return false;
-    const { me, peerId } = sides;
-    // 802 (4.77): Queue + Sende-Historie der Nachricht über ALLE Ziel-Rooms räumen —
-    // sonst erstünde die gelöschte Nachricht beim nächsten Flush aus der Outbox wieder
-    // auf (der Empfänger-Dedupe greift nach seinem eigenen Delete nicht mehr).
-    // Der WEITE Satz, aus demselben Grund wie beim Bearbeiten (1561): einen
-    // Room zu viel zu räumen ist folgenlos, einen zu wenig nicht.
-    for (const t of resolveAllKnownRooms(me.deviceId, peerId)) {
-      removePendingMessages(t.roomId, [msgId]);
-      // Eine noch wartende Text-Korrektur derselben Nachricht mit-räumen: das
-      // Löschen ersetzt sie. Sonst käme die Korrektur nach dem Löschen an.
-      removeEditPending(t.roomId, msgId);
-      void removePendingFiles(t.roomId, [msgId]);
-      forgetContactSend(t.roomId, 'msg', msgId);
-      forgetContactSend(t.roomId, 'file', msgId);
-    }
-    // 4349: through the delivery door (row `message-delete`) — until 4349 a
-    // one-way call that was lost while the other side was off.
-    const out = await fanOutChatSignal(manager, me.deviceId, peerId, { kind: 'message-delete', msgId }, sides.waker);
-    return out.delivered;
+    return deleteMessageForBoth(manager, sides.me.deviceId, sides.peerId, msgId, sides.waker);
   }, [manager, chatSignalSides]);
 
   /**

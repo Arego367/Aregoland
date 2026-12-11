@@ -15,9 +15,9 @@ import { getSigningKey } from '@/app/auth/identity';
 import { deriveRoomId } from '@/app/auth/share';
 import { CHATS_CHANGED_EVENT, loadHistory, loadPendingFiles, saveHistory } from '@/app/lib/chats';
 import { clockStamp } from '@/app/lib/clock-format';
-import { fanOutFile, fanOutText } from '@/app/lib/message-fanout';
+import { deleteMessageForBoth, fanOutFile, fanOutText } from '@/app/lib/message-fanout';
 
-export { TEST_PREFIX, RECEIPT_PREFIX, newNonce, testText, readTestText, receiptText, testFileName, readTestFileName } from '@/app/lib/testmode/test-text';
+export { TEST_PREFIX, RECEIPT_PREFIX, newNonce, testText, readTestText, receiptText, testFileName, testDocumentName, readTestFileName } from '@/app/lib/testmode/test-text';
 import { newNonce, receiptText, TEST_PNG_B64 } from '@/app/lib/testmode/test-text';
 
 let partnerCache: { at: number; list: Partner[] } | null = null;
@@ -166,11 +166,23 @@ export async function sendTextWithId(peerId: string, text: string): Promise<stri
  * was dropped instead of resent, and the scenario waited for a receipt that
  * could never come.
  */
-export async function sendTestPicture(peerId: string, fileName: string, data: string = TEST_PNG_B64, mime: string = 'image/png'): Promise<void> {
+export async function sendTestPicture(peerId: string, fileName: string, data: string = TEST_PNG_B64, mime: string = 'image/png'): Promise<string> {
   const { manager, identity } = getTestBridge();
   const msgId = `testlauf-${Date.now()}-${newNonce()}`;
   // 5365l: `data`/`mime` — a camera frame (media.chat-camera) instead of the 1×1 PNG.
+  // 6251aq: a PDF (`TEST_PDF_B64`, 'application/pdf') the same way, as „Dokument" sends one.
   await fanOutFile(manager, identity.deviceId, peerId, data, fileName, mime, msgId, {
+    deviceId: identity.deviceId,
+    publicKeyJwk: identity.publicKeyJwk,
+    signingKey: getSigningKey(identity),
+  });
+  return msgId;
+}
+
+/** 6251aq: „Für beide löschen" of a message this device sent `peerId` — the chat menu's own way. */
+export async function deleteForBothWith(peerId: string, msgId: string): Promise<boolean> {
+  const { manager, identity } = getTestBridge();
+  return deleteMessageForBoth(manager, identity.deviceId, peerId, msgId, {
     deviceId: identity.deviceId,
     publicKeyJwk: identity.publicKeyJwk,
     signingKey: getSigningKey(identity),

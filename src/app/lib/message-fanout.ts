@@ -63,6 +63,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import {
   addDeletePending, addEditPending, clearPendingChatClear, removeDeletePending, removeEditPending, savePendingChatClear,
 } from "@/app/lib/chat-signals";
+import { resolveAllKnownRooms } from "@/app/lib/call-targets";
 
 /** Ergebnis eines Fan-outs über alle Geräte eines Kontakts. */
 export interface FanoutResult {
@@ -324,4 +325,37 @@ export async function fanOutChatSignal(
   };
   const out = await deliver(signal.kind, { fromDeviceId: myDeviceId, anchors: [contactDeviceId] }, wire);
   return { delivered: out.delivered, parked: out.parkedDeviceIds.length > 0 };
+}
+
+/**
+ * „Für beide löschen" of one message (4.72): out of every queue that could
+ * still send it, then the delete signal to every device of the contact. The
+ * chat menu (App's `sendP2PDelete`) and the scenario `media.picture` (6251aq,
+ * card 4 P38) both go through here, so the scenario deletes as a person does.
+ */
+export async function deleteMessageForBoth(
+  manager: P2PManager,
+  myDeviceId: string,
+  peerId: string,
+  msgId: string,
+  waker: FanoutWaker,
+): Promise<boolean> {
+  // 802 (4.77): Queue + Sende-Historie der Nachricht über ALLE Ziel-Rooms räumen —
+  // sonst erstünde die gelöschte Nachricht beim nächsten Flush aus der Outbox wieder
+  // auf (der Empfänger-Dedupe greift nach seinem eigenen Delete nicht mehr).
+  // Der WEITE Satz, aus demselben Grund wie beim Bearbeiten (1561): einen
+  // Room zu viel zu räumen ist folgenlos, einen zu wenig nicht.
+  for (const t of resolveAllKnownRooms(myDeviceId, peerId)) {
+    removePendingMessages(t.roomId, [msgId]);
+    // Eine noch wartende Text-Korrektur derselben Nachricht mit-räumen: das
+    // Löschen ersetzt sie. Sonst käme die Korrektur nach dem Löschen an.
+    removeEditPending(t.roomId, msgId);
+    void removePendingFiles(t.roomId, [msgId]);
+    forgetContactSend(t.roomId, "msg", msgId);
+    forgetContactSend(t.roomId, "file", msgId);
+  }
+  // 4349: through the delivery door (row `message-delete`) — until 4349 a
+  // one-way call that was lost while the other side was off.
+  const out = await fanOutChatSignal(manager, myDeviceId, peerId, { kind: "message-delete", msgId }, waker);
+  return out.delivered;
 }

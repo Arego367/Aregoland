@@ -91,12 +91,19 @@ export function testFileName(scenario: string, nonce: string): string {
   return askTestCore({ q: 'testFileName', scenario, nonce });
 }
 
+/** 6251aq: the test PDF's name, `testlauf-<scenario>-<nonce>.pdf` — answered by the partner as a picture is. */
+export function testDocumentName(scenario: string, nonce: string): string {
+  return askTestCore({ q: 'testDocumentName', scenario, nonce });
+}
+
 export function readTestFileName(name: string | undefined): { scenario: string; nonce: string } | null {
   return askTestCore({ q: 'readTestFileName', name });
 }
 
 /** A 1×1 PNG — the test picture; no camera, no person in it. */
 export const TEST_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+/** 6251aq: the smallest PDF a document row takes — header and end mark, no page. */
+export const TEST_PDF_B64 = btoa('%PDF-1.4\n%Testlauf\n%%EOF\n');
 
 /**
  * 3511: the house scenario's invitation to a partner — the founder device sends
