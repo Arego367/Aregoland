@@ -2,12 +2,22 @@
 # Android device, through PCAPdroid (a VPN-based capture app, no root; a test
 # tool, rule 203) and its control API, ending in a host list.
 #
+#   kz-device laptop start <folder> capture key=<api key>   (once: keeps the key on the laptop)
 #   kz-device laptop start <folder> capture start [package] [serial]
 #   ... use the app (the hand, a step file) ...
 #   kz-device laptop start <folder> capture stop [serial]
 #
 #   package  default eu.aregoland.app.native (the native debug build)
 #   serial   default RZGL618P50X (the Galaxy A17)
+#
+# The control API asks „allow control?" at EVERY request from adb (a shell
+# caller is no app it can remember, 6147ck) — unless the request carries
+# PCAPdroid's API key (`api_key`, PCAPdroid 1.8.6+). Once per device: open
+# PCAPdroid, pass its first-run intro (Skip, notification permission), then
+# Settings > Control permissions > menu > generate an API key, and hand it to
+# `capture key=<key>`; it is kept in %LOCALAPPDATA%\kz-capture-key-<serial>.txt.
+# The first capture also asks Android's VPN consent: allow it with the hand
+# and run start again (the request that asked does not go on by itself).
 #
 # start: installs PCAPdroid from its GitHub release if it is missing, removes
 # the last capture file and starts the capture of that one app into
@@ -27,8 +37,10 @@ $ErrorActionPreference = 'Continue'
 $what = if ($args.Count -gt 0) { "$($args[0])" } else { '' }
 $pkg = 'eu.aregoland.app.native'
 $serial = 'RZGL618P50X'
-foreach ($a in ($args | Select-Object -Skip 1)) { if ("$a" -match '^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$') { $pkg = "$a" } else { $serial = "$a" } }
-if ($what -ne 'start' -and $what -ne 'stop') { 'capture: start [package] [serial] | stop [serial]'; exit 2 }
+foreach ($a in ($args | Select-Object -Skip 1 | Where-Object { "$_" -notlike 'key=*' })) { if ("$a" -match '^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$') { $pkg = "$a" } else { $serial = "$a" } }
+$keyArg = ($args | Where-Object { "$_" -like 'key=*' } | Select-Object -First 1)
+if ($keyArg) { $what = 'key' }
+if ($what -ne 'start' -and $what -ne 'stop' -and $what -ne 'key') { 'capture: key=<api key> [serial] | start [package] [serial] | stop [serial]'; exit 2 }
 
 $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
 if (-not $adb -and (Test-Path 'C:\Android\sdk\platform-tools\adb.exe')) { $adb = 'C:\Android\sdk\platform-tools\adb.exe' }
@@ -47,6 +59,18 @@ $pcapdroid = 'com.emanuelef.remote_capture'
 $ctrl = "$pcapdroid/.activities.CaptureCtrl"
 $file = '/sdcard/Download/PCAPdroid/kz-capture.pcap'
 
+$keyFile = Join-Path $env:LOCALAPPDATA "kz-capture-key-$serial.txt"
+if ($what -eq 'key') {
+	$k = "$keyArg".Substring(4).Trim()
+	if (-not $k) { 'capture: key= is empty'; exit 2 }
+	Set-Content -Path $keyFile -Value $k -Encoding ASCII
+	"capture: API key kept for $serial"
+	exit 0
+}
+$apiKey = if (Test-Path $keyFile) { (Get-Content $keyFile -Raw).Trim() } else { '' }
+$keyExtra = if ($apiKey) { @('-e', 'api_key', $apiKey) } else { @() }
+if (-not $apiKey) { "capture: no API key for $serial yet - PCAPdroid will ask on the phone at every request (see the head of capture.ps1)" }
+
 $state = (Adb @('-s', $serial, 'get-state') 20).Trim()
 if ($state -ne 'device') { "capture: $serial is '$state', not online"; exit 1 }
 
@@ -63,19 +87,22 @@ if ($what -eq 'start') {
 		} catch { "capture: PCAPdroid not installed: $($_.Exception.Message)"; exit 1 }
 	}
 	"package: " + ((Adb @('-s', $serial, 'shell', 'pm', 'path', $pkg) 30).Trim())
-	Adb @('-s', $serial, 'shell', 'am', 'start', '-e', 'action', 'stop', '-n', $ctrl) 30 | Out-Null
+	Adb (@('-s', $serial, 'shell', 'am', 'start', '-e', 'action', 'stop') + $keyExtra + @('-n', $ctrl)) 30 | Out-Null
 	Start-Sleep -Seconds 2
 	Adb @('-s', $serial, 'shell', 'rm', '-f', $file) 30 | Out-Null
-	(Adb @('-s', $serial, 'shell', 'am', 'start', '-e', 'action', 'start', '-e', 'app_filter', $pkg,
+	(Adb (@('-s', $serial, 'shell', 'am', 'start', '-e', 'action', 'start') + $keyExtra + @('-e', 'app_filter', $pkg,
 		'-e', 'pcap_dump_mode', 'pcap_file', '-e', 'pcap_name', 'kz-capture.pcap',
-		'--ei', 'max_pkts_per_flow', '20', '--ei', 'snaplen', '1500', '-n', $ctrl) 30).Trim()
+		'--ei', 'max_pkts_per_flow', '20', '--ei', 'snaplen', '1500', '-n', $ctrl)) 30).Trim()
 	Start-Sleep -Seconds 4
+	# Whether it runs: PCAPdroid's VPN stands while it captures.
+	$vpn = (Adb @('-s', $serial, 'shell', 'dumpsys', 'connectivity') 30) -match 'VPN.*CONNECTED|type: VPN'
 	Shot 'capture-start'
+	if (-not $vpn) { 'capture: no capture running yet - a question on the phone? (screenshot) allow it with the hand, then start again'; exit 1 }
 	'capture started for ' + $pkg + ' (if the screenshot shows a PCAPdroid or VPN question: allow it with the hand, then start again)'
 	exit 0
 }
 
-Adb @('-s', $serial, 'shell', 'am', 'start', '-e', 'action', 'stop', '-n', $ctrl) 30 | Out-Null
+Adb (@('-s', $serial, 'shell', 'am', 'start', '-e', 'action', 'stop') + $keyExtra + @('-n', $ctrl)) 30 | Out-Null
 Start-Sleep -Seconds 3
 $local = Join-Path $env:KZ_RESULT "capture-$serial.pcap"
 (Adb @('-s', $serial, 'pull', $file, $local) 120).Trim()
