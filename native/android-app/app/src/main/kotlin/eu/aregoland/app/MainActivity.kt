@@ -41,6 +41,7 @@ import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.LineInbox
 import eu.aregoland.app.live.LineOutbox
 import eu.aregoland.app.live.LineWake
+import eu.aregoland.app.live.NestMailRoute
 import eu.aregoland.app.live.LineSelf
 import eu.aregoland.app.live.PairLineHost
 import eu.aregoland.app.live.PairRooms
@@ -143,7 +144,8 @@ class MainActivity : ComponentActivity() {
             val lineSelf = remember(core) { LineSelf(core, keys, runCatching { PeerOlm(core) }.getOrNull()) }
             val peerLinks = remember(core) { PeerLinks(context, core, pairLine, pairRooms, IceServers(session), lineSelf) }
             // 6147bg: the 1:1 text through the core's delivery door and queue.
-            val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, LineWake(line, keys)) }
+            // 6147df: without a ready line a text goes to the recipient's Nest as well.
+            val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, LineWake(line, keys), NestMailRoute(core, pairLine, lineSelf)) }
             // 6147k: what comes in on the line — the 1:1 text and the receipts.
             val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox) }
             DisposableEffect(pairRooms) {

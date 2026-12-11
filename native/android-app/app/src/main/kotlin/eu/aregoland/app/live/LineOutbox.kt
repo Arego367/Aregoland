@@ -43,6 +43,8 @@ class LineOutbox(
     private val links: PeerLinks,
     /** The delivery wake (6147bq); null = the door sends no wake-up. */
     private val waker: LineWake? = null,
+    /** The hand-over to the recipient's Nest (6147df); null = none. */
+    private val nest: NestMailRoute? = null,
 ) {
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "aregoland-outbox").apply { isDaemon = true } }
     private var queueSave: ScheduledFuture<*>? = null
@@ -50,8 +52,19 @@ class LineOutbox(
     private val recheck = HashMap<String, ScheduledFuture<*>>()
     private var stopHearing: (() -> Unit)? = null
 
+    init {
+        // 4220az: the Nest's signed receipt is the normal „delivered" — the link and the queue take it like the device's own.
+        nest?.onAck = { room, msgIds, packetIds ->
+            val ids = msgIds + packetIds
+            links.acked(room, ids)
+            acked(room, ids)
+        }
+        nest?.onUndeliverable = { room, receipts -> undeliverable(room, receipts) }
+    }
+
     /** Hears the links: an open channel or a converged line flushes the room's waiting texts. */
     fun start() {
+        nest?.start()
         if (stopHearing != null) return
         stopHearing = links.listen { note ->
             when (note) {
@@ -69,6 +82,7 @@ class LineOutbox(
     }
 
     fun stop() {
+        nest?.stop()
         stopHearing?.invoke()
         stopHearing = null
         waker?.stop()
@@ -101,6 +115,26 @@ class LineOutbox(
             if (ids.length() > 0) queue(JSONObject().put("op", "qRemove").put("target", target).put("receipts", ids))
             for (i in 0 until ids.length()) delivery(JSONObject().put("op", "cForget").put("room", room).put("kind", "msg").put("key", ids.getString(i)))
         }.onFailure { log(room, "clear not taken: ${it::class.simpleName}") }
+    }
+
+    /**
+     * `nestUndeliverable` → `endTryingForReceipts` (5975): the contact's Nest
+     * deleted these untaken after 7 days — their orders' trying ends now.
+     */
+    fun undeliverable(room: String, receipts: List<String>) = timer.execute {
+        runCatching {
+            val target = targetOf(room) ?: return@runCatching
+            for (r in receipts) if (r.isNotEmpty()) queue(JSONObject().put("op", "qDeadlines").put("now", now()).put("target", target).put("until", now()).put("receipt", r))
+        }.onFailure { log(room, "end of trying not taken: ${it::class.simpleName}") }
+    }
+
+    /** `offerNest`: the peer behind [room] and the row's tag; the route does the rest on its own thread. */
+    private fun offerNest(room: String, payload: String) {
+        val route = nest ?: return
+        val peer = targetOf(room) ?: return
+        val row = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "row").put("way", "send"))
+        val tag = (if (row is String) runCatching { JSONObject(row) }.getOrNull() else row as? JSONObject)?.optString("tag").orEmpty()
+        if (tag.isNotEmpty()) route.offer(room, peer, tag, payload)
     }
 
     /** `onDeliveryAck` (the queue's half): what the receipt clears on [room]. */
@@ -203,6 +237,8 @@ class LineOutbox(
         t.reply?.let { payload.put("re", it) }
         if (t.callback) payload.put("cb", 1)
         val sent = links.sendPacket(room, PeerPacket("send", t.msgId, payload.toString(), null))
+        // No ready line and the row says `nest` (4220az): the same packet to the recipient's Nest as well; the door still parks.
+        if (sent is PeerSent.Held && sent.why == "nest") offerNest(room, payload.toString())
         if (sent !is PeerSent.Went) log(room, "text ${t.msgId.takeLast(6)} waits${attempts?.let { " (attempt $it)" }.orEmpty()}")
         return sent is PeerSent.Went
     }

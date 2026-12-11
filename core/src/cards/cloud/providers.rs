@@ -270,6 +270,12 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
             let removed = s.prune(&folder, &keep)?;
             json!({ "removed": removed, "events": s.events })
         }
+        ("nestMail", "inboxFrame") => super::nest_mail::inbox_frame(&mut m)?,
+        ("nestMail", "heldSave") => {
+            // 6147df: the native route's held mails (the web writes its own `aregoland_nest_mail_held`).
+            let list = m.string("list").map_err(bad)?;
+            json!(matches!(Jv::parse(&list), Some(Jv::Arr(_))) && cx.store.put(&crate::doors::keys::AREGOLAND_NEST_MAIL_HELD, list.as_bytes()).is_ok())
+        }
         ("nestCard", "absorb") => {
             let contact = m.string("contact").map_err(bad)?;
             let card = opt_jv(&mut m, "card")?;

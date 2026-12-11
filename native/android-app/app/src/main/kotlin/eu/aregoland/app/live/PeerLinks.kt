@@ -208,6 +208,17 @@ class PeerLinks(
     // ── the pair line's notes ──────────────────────────────────────────────
 
     private fun heard(note: PairNote) {
+        // 6147df: the inbox rooms (`inbox:<device>`) carry Nest mail, not a pair line — no link there.
+        val room = when (note) {
+            is PairNote.Joined -> note.room
+            is PairNote.PeerJoined -> note.room
+            is PairNote.PeerLeft -> note.room
+            is PairNote.Refused -> note.room
+            is PairNote.Rejected -> note.room
+            is PairNote.Signal -> note.room
+            else -> null
+        }
+        if (room?.startsWith(NestMailRoute.INBOX) == true) return
         when (note) {
             is PairNote.Joined -> link(note.room).let { l ->
                 l.refused = false

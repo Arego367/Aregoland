@@ -42,6 +42,15 @@ class LineSelf(
         return JSONObject().put("deviceId", id.deviceId).put("displayName", name.ifEmpty { id.deviceId }).put("publicKeyJwk", jwk).toString()
     }
 
+    /** `signData(getSigningKey(identity), text)`: raw `r‖s`, base64, by the device key; null when it would not sign (6147df). */
+    fun sign(text: String): String? {
+        val id = keys.current() ?: return null
+        return keys.signer(id).sign(text)
+    }
+
+    /** The device's public identity key (its JWK), null before sign-in. */
+    fun publicJwk(): JSONObject? = keys.current()?.let { runCatching { JSONObject(it.publicKeyJwk) }.getOrNull() }
+
     /** The own signed live bundle (379e), signed by the device key; null when it would not sign. */
     fun bundle(now: Long = System.currentTimeMillis()): String? {
         val id = keys.current() ?: return null

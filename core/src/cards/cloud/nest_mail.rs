@@ -288,10 +288,77 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
                 && get(msg.as_ref(), "jwk").is_some_and(Jv::truthy);
             Value::Bool(ok)
         }
+        "answerHolds" => {
+            // 6147df: one of the Nest's three answers, checked whole — its head,
+            // the Nest it names, the key it carries hashing to that Nest's id
+            // and its signature over the answer's string. The kind, or null.
+            let msg = arg(m, "msg")?;
+            let (me, nest) = (s(m, "me")?, s(m, "nestId")?);
+            Value::from(answer_holds(msg.as_ref(), &me, &nest))
+        }
         "limits" => json!({
             "sealedMax": NEST_MAIL_MAX_SEALED_CHARS, "resendMs": NEST_MAIL_RESEND_MS, "pendingMs": NEST_MAIL_PENDING_MS, "lineInnerMax": LINE_INNER_MAX_CHARS,
             "holdMs": NEST_MAIL_HOLD_MS, "askMs": NEST_MAIL_ASK_MS,
         }),
         other => return Err(bad(format!("cloud nestMail: unknown question `{other}`"))),
     })
+}
+
+// ── the native route's crypto (6147df) ─────────────────────────────────────
+
+/// A JWK's point as the core's key, or `None`.
+fn key_of(jwk: Option<&Jv>) -> Option<crate::crypto::P256Public> {
+    let (x, y) = (text(get(jwk, "x"))?, text(get(jwk, "y"))?);
+    crate::crypto::P256Public::from_jwk(&x, &y).ok()
+}
+
+/// `onAck`'s checks in one: the kind when the answer holds for `nest`.
+fn answer_holds(msg: Option<&Jv>, me: &str, nest: &str) -> Option<&'static str> {
+    let kind = match text(get(msg, "type")).as_deref() {
+        Some("nest_mail_ack") => "ack",
+        Some("nest_mail_held") => "held",
+        Some("nest_mail_undeliverable") => "undeliverable",
+        _ => return None,
+    };
+    if !matches!(get(msg, "v"), Some(Jv::Num(n)) if *n == 1.0) {
+        return None;
+    }
+    let (id, at, sig, named) = (text(get(msg, "id"))?, text(get(msg, "at"))?, text(get(msg, "sig"))?, text(get(msg, "nest"))?);
+    if !same_device(Some(&named), Some(nest)) {
+        return None;
+    }
+    let key = key_of(get(msg, "jwk"))?;
+    if !same_device(Some(&crate::formats::account::device_id(&key)), Some(nest)) {
+        return None;
+    }
+    let word = match kind {
+        "held" => "nest-mail-held",
+        "undeliverable" => "nest-mail-undeliverable",
+        _ => "nest-mail-ack",
+    };
+    let data = format!("aregoland/{word}/v1|{id}|{}|{}|{at}", id_hex(me), id_hex(nest));
+    let raw = crate::js::atob(&sig)?;
+    key.verify(data.as_bytes(), &raw).then_some(kind)
+}
+
+/// 6147df: `viaInbox`'s frame — `{inner, sig, to, kind, at, hold: 1}` sealed
+/// (PWv1) to the Nest's key, base64, in `{type:'nest_mail', v:1, id, from,
+/// jwk, sealed}`; null when the Nest's key does not read or the seal is over
+/// the inbox cap. An action: the seal draws a fresh key and IV.
+pub(super) fn inbox_frame(m: &mut Obj) -> Result<Value, CoreError> {
+    let s = |m: &mut Obj, k: &str| -> Result<String, CoreError> { m.string(k).map_err(bad) };
+    let (nest, id, from, inner, sig, to, kind, at) =
+        (s(m, "nestId")?, s(m, "id")?, s(m, "from")?, s(m, "inner")?, s(m, "sig")?, s(m, "to")?, s(m, "kind")?, s(m, "at")?);
+    let nest_jwk = arg(m, "nestJwk")?;
+    let jwk = arg(m, "jwk")?;
+    let Some(key) = key_of(nest_jwk.as_ref()) else { return Ok(Value::Null) };
+    let body = json!({ "inner": inner, "sig": sig, "to": to, "kind": kind, "at": at, "hold": 1 }).to_string();
+    let Ok(blob) = crate::formats::cross_owner::seal(&nest, &key, body.as_bytes()) else { return Ok(Value::Null) };
+    use base64::Engine as _;
+    let sealed = base64::engine::general_purpose::STANDARD.encode(blob);
+    if sealed.len() as f64 > NEST_MAIL_MAX_SEALED_CHARS {
+        return Ok(Value::Null);
+    }
+    let jwk: Value = jwk.map(|j| serde_json::from_str(&j.text()).unwrap_or(Value::Null)).unwrap_or(Value::Null);
+    Ok(Value::String(json!({ "type": "nest_mail", "v": 1, "id": id, "from": from, "jwk": jwk, "sealed": sealed }).to_string()))
 }
