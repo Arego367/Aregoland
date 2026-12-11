@@ -7372,7 +7372,7 @@ const nestGuestPlace = scenarioOf({
         if (res.status === 404 || res.status === 405) continue; // a Nest before 1.48
         if (res.status === 409) {
           const e = await res.json().catch(() => null) as { error?: string } | null;
-          if (e?.error === 'full' || e?.error === 'no_limit' || e?.error === 'no_own_disk') continue; // no room for a guest now
+          if (e?.error === 'full' || e?.error === 'over_limit' || e?.error === 'no_limit' || e?.error === 'no_own_disk') continue; // no room for a guest now (6221: over_limit = the shares already given out leave too little)
           throw new Error(`das Nest verweigert den Platz: ${e?.error ?? res.status}`);
         }
         if (!res.ok) throw new Error(`das Nest antwortet ${res.status} auf „Platz öffnen" (${base})`);
@@ -7537,7 +7537,7 @@ const nestChildPlace = scenarioOf({
         if (res.status === 404 || res.status === 405) continue; // a Nest before 1.48
         if (res.status === 409) {
           const e = await res.json().catch(() => null) as { error?: string } | null;
-          if (e?.error === 'full' || e?.error === 'no_limit' || e?.error === 'no_own_disk') continue; // no room for a guest now
+          if (e?.error === 'full' || e?.error === 'over_limit' || e?.error === 'no_limit' || e?.error === 'no_own_disk') continue; // no room for a guest now (6221: over_limit = the shares already given out leave too little)
           throw new Error(`das Nest verweigert den Kinder-Platz: ${e?.error ?? res.status}`);
         }
         if (!res.ok) throw new Error(`das Nest antwortet ${res.status} auf „Kinder-Platz öffnen" (${base})`);
