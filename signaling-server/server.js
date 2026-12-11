@@ -7809,6 +7809,13 @@ const PAIR_KNOCK_WINDOW_MS = 15_000;
 const pairKnockMissed = new Map(); // pair room → { senderId, targetId, at }
 const PAIR_KNOCK_MISSED_MS = 30_000;
 const PAIR_KNOCK_MISSED_MAX = 10_000;
+// 6293: a Nest that woke a contact's device for its owner (`push_wakeup` kind
+// `carry`) is told once when that device takes its inbox seat, so it hands the
+// carried packet on at once instead of at its next spaced try. Memory only,
+// for CARRY_WATCH_MS — nothing is stored (S2); keyed by the target's hex id.
+const carryWatch = new Map(); // targetHex → { target, nests: Set<nestDeviceId>, at }
+const CARRY_WATCH_MS = 2 * 60 * 60_000;
+const CARRY_WATCH_MAX = 10_000;
 const pushSyncWakeupRateLimit = new Map(); // deviceId → [timestamp, ...] — stiller Geräte-Abgleich-Weckruf (483g)
 // 2943 (step J MED 2): keys `sender|sibling` (5/min each) and `all|sender`
 // (this many per minute, room for a large own-device cluster).
@@ -12146,6 +12153,34 @@ function knockPairRoom(senderId, targetId) {
   return deliverLiveOnly(targetId, JSON.stringify({ type: 'pair_knock', peer: senderId }), { attest: true }).delivered;
 }
 
+/** 6293: note that `nestId` waits for `targetId`'s inbox seat (see `carryWatch`). */
+function noteCarryWatch(targetId, nestId) {
+  const hex = deviceIdHex(targetId);
+  if (!hex || !nestId) return;
+  const now = Date.now();
+  if (!carryWatch.has(hex) && carryWatch.size >= CARRY_WATCH_MAX) {
+    for (const [k, v] of carryWatch) if (now - v.at > CARRY_WATCH_MS) carryWatch.delete(k);
+    if (carryWatch.size >= CARRY_WATCH_MAX) return;
+  }
+  const w = carryWatch.get(hex) ?? { target: targetId, nests: new Set(), at: now };
+  w.nests.add(nestId);
+  w.at = now;
+  carryWatch.set(hex, w);
+}
+
+/** 6293: the target took its inbox seat — each waiting Nest hears it once (`carry_target_up`). */
+function carryTargetSeated(targetId) {
+  const hex = deviceIdHex(targetId);
+  const w = hex ? carryWatch.get(hex) : null;
+  if (!w) return;
+  carryWatch.delete(hex);
+  if (Date.now() - w.at > CARRY_WATCH_MS) return;
+  const frame = JSON.stringify({ type: 'carry_target_up', target: w.target });
+  for (const nest of w.nests) {
+    try { deliverLiveOnly(nest, frame); } catch { /* best effort */ }
+  }
+}
+
 /** 5932: a knock that found its sender not seated yet — kept for {@link PAIR_KNOCK_MISSED_MS}. */
 function noteMissedPairKnock(roomKey, senderId, targetId) {
   const now = Date.now();
@@ -12883,6 +12918,8 @@ function inboxPlatzNehmen(ws, roomId) {
     return 'voll';
   }
   room.add(ws);
+  // 6293: a Nest carrying for this device waits for exactly this seat.
+  if (carryWatch.size) carryTargetSeated(roomId.slice('inbox:'.length));
   return 'sitzt';
 }
 
@@ -32747,6 +32784,8 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
   'device_revoked', 'device_suspended', 'device_hold_changed', 'child_device_hold_changed',
   'contact_request', 'contact_share', 'contact_reverse', 'contact_removed', 'sym_pairing',
   'presence_update', 'support_reply', 'cloud_device_mode_changed',
+  // 6293: the inbox seat a Nest waits for — built only by carryTargetSeated.
+  'carry_target_up',
   'space_node_registered', 'space_node_revoked', 'space_founder_transfer',
   // 2702fh — a moderating node's sealed Wünsche packet: built only by the node_wishes_send handler.
   'node_wishes',
@@ -34056,6 +34095,39 @@ wss.on('connection', (ws, req) => {
         && (sender === session.device_id || !!session.identities?.has(sender));
       if (!provenSender) { answer(403); return; }
       if (!target) { answer(400); return; }
+      // 6293: a Nest carries a packet of its owner to a contact's device that
+      // is not reached (nest-carrier.js) and asks for its wake. The Nest is a
+      // device of the owner's own account (`isOwnSyncTarget`, as `nest` and
+      // `nestmail`), so the wake goes out AS THE OWNER's device `for`: a plain
+      // `message` wake with the owner↔target pair room — the target's ban of
+      // the owner, its pots and the owner's 5/min slot all hold as for the
+      // owner's own wake, and the woken device wakes the owner back as ever.
+      // Nothing new reaches the Nest or the server: both already know the
+      // owner, the target and that a packet waits. A target of the owner's own
+      // account is refused (own devices sync, nothing is carried to them).
+      if (msg.kind === 'carry') {
+        const owner = typeof msg.for === 'string' ? msg.for.slice(0, 64) : '';
+        if (!owner || owner === sender || !isOwnSyncTarget(sender, owner) || isOwnSyncTarget(owner, target)) {
+          console.log('[push/wakeup] kind=carry refused=not_own_device');
+          answer(403);
+          return;
+        }
+        let answered = false;
+        try {
+          await pushWakeupAfterProof(
+            { device_id: owner, target_device_id: target, wakeKind: 'message', isTest: false, delayMs: 0, wakeChat: null, ip: ws._callerIp || '', rateMap: pushWakeupRateLimit, rateMax: 5 },
+            (status) => {
+              if (answered) return;
+              answered = true;
+              if (status === 200) noteCarryWatch(target, sender);
+              answer(status);
+            });
+          if (!answered) { noteCarryWatch(target, sender); answer(200); }
+        } catch {
+          if (!answered) answer(500);
+        }
+        return;
+      }
       const wakeKind = PUSH_WAKEUP_KINDS.has(msg.kind) ? msg.kind : 'message';
       const rateMap = WAKEUP_SOUND_POT[wakeKind] ? pushWakeupRateLimit : pushSilentWakeupRateLimit;
       const wakeChat = (wakeKind === 'message' || wakeKind === 'file') ? wakeChatTags(msg) : null;

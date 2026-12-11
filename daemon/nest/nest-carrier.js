@@ -57,6 +57,21 @@
 // order (core nestSeal), and shows the No (0.80, no reason named). The held
 // state lives in memory: after a restart the mail goes once more and the
 // target's Nest answers `held` again (it keeps a mail once).
+//
+// 6293 — THE CARRIER WAKES THE TARGET (6259, rule point 3+4). A try that got no
+// receipt means the target device was not reached — typically its app is
+// ended. From the next try on this Nest asks the server for a content-free wake
+// of that device (`push_wakeup` kind `carry`, `for` = the order's author). The
+// server sends it as the AUTHOR's plain message wake (the Nest is a device of
+// the same account): the target's ban of the author, its pots and the author's
+// slot hold, and the device shows the usual coarse „New message". Paced: a
+// target is woken at most once per WAKE_GAP_MS and at most WAKES_PER_ORDER
+// times for one order (a burst of orders is one wake); at most WAKES_PER_TICK
+// requests per round (the author's 5/min slot). The server then tells this
+// Nest once when that device takes its inbox seat (`carry_target_up`, within
+// two hours) and the order's next try goes at once — the message is there when
+// the person opens the app. Nothing new reaches the Nest: it already holds the
+// target and the author of every order.
 
 import { deriveDeviceIdFromJwk } from './account-crypto.js';
 import { mailAnswerSignedData } from './nest-mail.js';
@@ -83,6 +98,16 @@ export const FINAL_REFUSALS = new Set(['no_cloud']);
 export const MAIL_ASK_MS = 10 * 60_000;
 /** 5975: the target Nest's three signed answers. */
 const ANSWER_KIND = { nest_mail_ack: 'ack', nest_mail_held: 'held', nest_mail_undeliverable: 'undeliverable' };
+/** 6293: a target is woken at most once in this time. */
+export const WAKE_GAP_MS = 30 * 60_000;
+/** 6293: at most this many wakes for one order. */
+export const WAKES_PER_ORDER = 2;
+/** 6293: at most this many wake requests per round (the author's 5/min slot). */
+export const WAKES_PER_TICK = 3;
+/** 6293: how long a wake request waits for the server's answer. */
+export const WAKE_ANSWER_MS = 15_000;
+/** 6293: the target took its inbox seat — the next try goes after this pause. */
+export const TARGET_UP_DELAY_MS = 1_500;
 /** 4896: the largest door taken from an order. */
 const DOOR_MAX_CHARS = 16 * 1024;
 
@@ -121,6 +146,7 @@ export function createNestCarrier({
   // getter) and the store of sealed objects (`nest-storage.js`), for an order
   // that carries a body.
   contactLine = () => null, objects = null,
+  wakeGapMs = WAKE_GAP_MS, wakeAnswerMs = WAKE_ANSWER_MS, targetUpDelayMs = TARGET_UP_DELAY_MS,
 }) {
   /** Per order id: tries of this Nest, when next, others' attempts seen, held until. */
   const state = new Map();
@@ -140,6 +166,44 @@ export function createNestCarrier({
     if (syncStore.itemsOfPot(CARRY_POT).some((r) => r.id === id)) delivered.set(id, true);
     else delivered.delete(id);
   };
+
+  // 6293: the wake of a target not reached — per target hex: when last woken.
+  const wokenAt = new Map();
+  const wakeWaiting = new Map(); // req → resolve
+  let wakeSeq = 0;
+  function askWake(owner, target) {
+    const req = `cw${Date.now().toString(36)}${(wakeSeq++).toString(36)}`;
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { wakeWaiting.delete(req); resolve(null); }, wakeAnswerMs);
+      t.unref?.();
+      wakeWaiting.set(req, (status) => { clearTimeout(t); wakeWaiting.delete(req); resolve(status); });
+      // Who, to whom, for whom — no content, no kind of packet, no count.
+      if (!line.send({ type: 'push_wakeup', req, device_id: nestId, target_device_id: target, kind: 'carry', for: owner })) {
+        wakeWaiting.get(req)?.(null);
+      }
+    });
+  }
+  /**
+   * 6293: the order's last try got no receipt — wake its target, paced. A
+   * refusal ends the wakes for that order; no answer or a full slot leaves it
+   * for a later try.
+   */
+  async function wakeTarget(order, st) {
+    const key = idHex(order.target);
+    st.wakes = (st.wakes ?? 0) + 1;
+    wokenAt.set(key, now());
+    const status = await askWake(order.carry.from, order.target);
+    if (status === 200) { log('[nest-carrier] Empfänger nicht erreicht — sein Gerät geweckt.'); return; }
+    if (status === null || status === 429) {
+      st.wakes -= 1;
+      wokenAt.delete(key);
+      return;
+    }
+    st.wakeRefused = true;
+    log(`[nest-carrier] Wecken des Empfängers abgelehnt (${status}).`);
+  }
+  const mayWake = (order, st, t) => st.tries >= 1 && !st.wakeRefused && (st.wakes ?? 0) < WAKES_PER_ORDER
+    && t - (wokenAt.get(idHex(order.target)) ?? -Infinity) >= wakeGapMs;
 
   const sendInto = (target, frame) => {
     const room = `inbox:${target}`;
@@ -222,6 +286,12 @@ export function createNestCarrier({
     if (line?.isOnline && !line.isOnline()) return 0;
     const t = now();
     let sent = 0;
+    let wakes = 0;
+    const wake = (order, st) => {
+      if (wakes >= WAKES_PER_TICK || !mayWake(order, st, t)) return;
+      wakes += 1;
+      void wakeTarget(order, st).catch((err) => log(`[nest-carrier] Fehler: ${err.message}`));
+    };
     for (const { id, item: order, raw, updatedAt: rowAt } of orders()) {
       if (delivered.has(id)) { removeOrder(id, { ...order, updatedAt: order.updatedAt ?? rowAt }, raw); continue; }
       if (Number.isFinite(order.triesUntil) && t > order.triesUntil) continue;
@@ -255,6 +325,7 @@ export function createNestCarrier({
         const body = bodyOf(c.body);
         const cl = contactLine();
         if (!body || !cl) continue;
+        wake(order, st);
         st.tries += 1;
         st.nextAt = t + Math.min(CARRY_SPACING_MAX_MS, CARRY_SPACING_FIRST_MS * 2 ** (st.tries - 1));
         countTry(id, order, raw, rowAt, st.tries);
@@ -264,6 +335,7 @@ export function createNestCarrier({
         void deliverBody(cl, order, carryFrame, nestFrame, c.nest, body, door, st).catch((err) => log(`[nest-carrier] Fehler: ${err.message}`));
         continue;
       }
+      wake(order, st);
       sendInto(order.target, carryFrame);
       if (nestFrame) sendInto(c.nest.id, nestFrame);
       st.tries += 1;
@@ -324,6 +396,26 @@ export function createNestCarrier({
     /** 5355: how many orders wait to be handed on (the Diagnose card's „Wartet auf Weitergabe"). */
     waiting: () => orders().length,
     handle(msg) {
+      // 6293: the answer to this carrier's wake request.
+      if (msg?.type === 'push_wakeup_result' && typeof msg.req === 'string' && wakeWaiting.has(msg.req)) {
+        wakeWaiting.get(msg.req)(typeof msg.status === 'number' ? msg.status : null);
+        return true;
+      }
+      // 6293: a woken target took its inbox seat — its orders' next try goes now.
+      if (msg?.type === 'carry_target_up') {
+        const key = idHex(msg.target);
+        let due = 0;
+        for (const { id, item } of orders()) {
+          const st = state.get(id);
+          if (st && !st.held && !st.ended && idHex(item.target) === key) { st.nextAt = 0; st.holdUntil = 0; due++; }
+        }
+        if (due) {
+          log(`[nest-carrier] Empfänger wieder da — ${due} Sendung(en) gehen jetzt.`);
+          const timer = setTimeout(() => { void tick().catch((err) => log(`[nest-carrier] Fehler: ${err.message}`)); }, targetUpDelayMs);
+          timer.unref?.();
+        }
+        return true;
+      }
       if (msg?.type !== 'nest_carry_ack' && !ANSWER_KIND[msg?.type]) return false;
       if (msg.v !== 1 || typeof msg.id !== 'string') return true;
       void onAck(msg).catch((err) => log(`[nest-carrier] Fehler: ${err.message}`));
