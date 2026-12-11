@@ -112,6 +112,9 @@ class PeerLinks(
 
         /** No receipt in time for these ids on [room]: they wait in the box again (set their sign back, wake the peer). */
         data class Late(override val room: String, val ids: List<String>) : Note
+
+        /** A held streamed send's head went at a flush (6147fa): its chunks follow ([LineFileOut]). */
+        data class Head(override val room: String, val way: String, val msgId: String) : Note
     }
 
     private class Link(val room: String) {
@@ -190,6 +193,41 @@ class PeerLinks(
         // A listener (the inbox's receipt) already runs on the links' thread.
         if (Thread.currentThread() === linksThread) return runCatching(work).getOrElse { PeerSent.Dropped("send failed") }
         return runCatching { thread.submit(java.util.concurrent.Callable { work() }).get(SEND_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrElse { PeerSent.Dropped("links busy") }
+    }
+
+    // ── streamed sends (6147fa) ──────────────────────────────────────────
+
+    /** Runs [work] on the links' thread (at once when already there); [fallback] when it cannot. */
+    private fun <T> onLinks(fallback: T, work: () -> T): T {
+        if (Thread.currentThread() === linksThread) return runCatching(work).getOrElse { fallback }
+        return runCatching { thread.submit(java.util.concurrent.Callable { work() }).get(SEND_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrElse { fallback }
+    }
+
+    /** A further piece of a streamed send on [room] (a file's chunk): sealed under [way]'s tag and on the channel. */
+    fun sendMore(room: String, way: String, body: String): Boolean = onLinks(false) {
+        val l = links[room] ?: return@onLinks false
+        if (!isOpen(l)) return@onLinks false
+        val wire = l.intro?.sealMore(way, body, now()) ?: return@onLinks false
+        putWire(l, wire)
+    }
+
+    /** The bytes waiting on [room]'s channel; null without an open one. */
+    fun buffered(room: String): Long? = onLinks(null) {
+        links[room]?.channel?.takeIf { it.state() == DataChannel.State.OPEN }?.bufferedAmount()
+    }
+
+    /** The chunks of a streamed send went: its receipt timer as the row says ([rest]: chunks were left to send). */
+    fun armFile(room: String, packet: PeerPacket, rest: Boolean) = onLinks(Unit) {
+        val l = links[room] ?: return@onLinks
+        val delivery = l.caps?.let { runCatching { JSONObject(it).optBoolean("deliveryCapable") }.getOrNull() } == true
+        l.intro?.armFile(packet, delivery, rest, now())
+        armLate(l)
+    }
+
+    /** 2943 (I MED 4): the receiver refused this send for good — it never goes again. */
+    fun refuseSend(room: String, msgId: String) = onLinks(Unit) {
+        links[room]?.intro?.refuseSend(msgId)
+        Unit
     }
 
     /** The peer's receipt (`msg_ack`) for [ids] on [room]: they no longer wait. */
@@ -506,17 +544,19 @@ class PeerLinks(
     /** A sealed packet onto the channel; a held or refused one only into the trail. */
     private fun put(l: Link, way: String, sent: PeerSent) {
         when (sent) {
-            is PeerSent.Went -> {
-                val ch = l.channel
-                val ok = when (val w = sent.wire) {
-                    is PeerWire.Binary -> ch?.send(DataChannel.Buffer(ByteBuffer.wrap(w.bytes), true))
-                    is PeerWire.Text -> ch?.send(DataChannel.Buffer(ByteBuffer.wrap(w.text.toByteArray(Charsets.UTF_8)), false))
-                } == true
-                if (!ok) log(l, "$way: channel refused the frame")
-            }
+            is PeerSent.Went -> if (!putWire(l, sent.wire)) log(l, "$way: channel refused the frame")
             is PeerSent.Held -> log(l, "$way held (${sent.why})")
             is PeerSent.Dropped -> log(l, "$way not sent (${sent.why})")
         }
+    }
+
+    /** A sealed frame onto [l]'s channel; false when it did not take it. */
+    private fun putWire(l: Link, wire: PeerWire): Boolean {
+        val ch = l.channel
+        return when (wire) {
+            is PeerWire.Binary -> ch?.send(DataChannel.Buffer(ByteBuffer.wrap(wire.bytes), true))
+            is PeerWire.Text -> ch?.send(DataChannel.Buffer(ByteBuffer.wrap(wire.text.toByteArray(Charsets.UTF_8)), false))
+        } == true
     }
 
     /** The line stands (anew): what waited in the box goes now. */
@@ -524,7 +564,10 @@ class PeerLinks(
         val intro = l.intro ?: return
         if (intro.heldOut() == 0u) return
         val out = intro.flush(isOpen(l), blocked(l), now())
-        for (f in out) put(l, f.way, f.sent)
+        for (f in out) {
+            put(l, f.way, f.sent)
+            if (f.way in STREAMED && f.sent is PeerSent.Went) f.msgId?.let { tell(Note.Head(l.room, f.way, it)) }
+        }
         if (out.isNotEmpty()) log(l, "flushed ${out.size}, still held ${intro.heldOut()}")
         armLate(l)
     }
@@ -758,5 +801,7 @@ class PeerLinks(
 
         /** How long a caller waits for the links' thread to put bytes on a channel. */
         const val SEND_WAIT_MS = 2_000L
+        /** The send ways that stream: their head is the packet, their chunks follow ([LineFileOut]). */
+        val STREAMED = setOf("sendFile")
     }
 }

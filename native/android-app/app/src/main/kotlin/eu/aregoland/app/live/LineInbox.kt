@@ -362,7 +362,11 @@ class LineInbox(
                 stream.begin(room, key, p)
             }
             "streamChunk" -> stream.chunk(key, p)
-            "refused", "resume" -> log(room, "file answer to a send: sending files is 6147do")
+            // 879 / 2943 (I MED 4): the receiver's answer to my head — where it resumes, or refused for good.
+            "resume" -> (frame.opt("fromIdx") as? Number)?.let { outbox?.files?.resumed(key, it.toInt()) }
+            "refused" -> (frame.opt("chunkId") as? String)?.let { parse(it) as? String }?.let { id ->
+                outbox?.files?.refused(room, id, frame.opt("reason")?.toString())
+            }
         }
     }
 

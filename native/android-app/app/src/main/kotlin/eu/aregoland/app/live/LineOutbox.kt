@@ -52,6 +52,9 @@ class LineOutbox(
     private val recheck = HashMap<String, ScheduledFuture<*>>()
     private var stopHearing: (() -> Unit)? = null
 
+    /** The 1:1 files out (6147fa): a medium of the media store to a room, streamed. */
+    val files = LineFileOut(core, links)
+
     init {
         // 4220az: the Nest's signed receipt is the normal „delivered" — the link and the queue take it like the device's own.
         nest?.onAck = { room, msgIds, packetIds ->
@@ -65,6 +68,7 @@ class LineOutbox(
     /** Hears the links: an open channel or a converged line flushes the room's waiting texts. */
     fun start() {
         nest?.start()
+        files.start()
         if (stopHearing != null) return
         stopHearing = links.listen { note ->
             when (note) {
@@ -83,6 +87,7 @@ class LineOutbox(
 
     fun stop() {
         nest?.stop()
+        files.stop()
         stopHearing?.invoke()
         stopHearing = null
         waker?.stop()
@@ -139,6 +144,7 @@ class LineOutbox(
 
     /** `onDeliveryAck` (the queue's half): what the receipt clears on [room]. */
     fun acked(room: String, ids: List<String>) = timer.execute {
+        files.acked(room, ids)
         runCatching { cleared(room, ids) }.onFailure { log(room, "receipt not taken: ${it::class.simpleName}") }
     }
 
