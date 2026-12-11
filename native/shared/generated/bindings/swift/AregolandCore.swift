@@ -818,6 +818,264 @@ public func FfiConverterTypeAppCore_lower(_ value: AppCore) -> UInt64 {
 
 
 /**
+ * One mesh, its links per peer.
+ */
+public protocol MeshLineProtocol: AnyObject, Sendable {
+    
+    /**
+     * What to do and what came, in order.
+     */
+    func drain()  -> [MeshOut]
+    
+    /**
+     * Whether `peer` is reachable now (a direct channel, or the relay where allowed).
+     */
+    func isReachable(peer: String)  -> Bool
+    
+    /**
+     * The room of `peer` (where its offer, answer and ice go), if linked.
+     */
+    func roomOf(peer: String)  -> String?
+    
+    /**
+     * Sends one frame to `peer` (in pieces when large); false when no way stands.
+     */
+    func sendTo(peer: String, raw: String)  -> Bool
+    
+    /**
+     * The peers this mesh links to (joins their rooms, drops the others').
+     */
+    func setPeers(peers: [String]) 
+    
+    /**
+     * Ends every link (leaves the rooms, closes the channels — drain after).
+     */
+    func stop() 
+    
+    /**
+     * One note of the line or the peer connection.
+     */
+    func take(ev: MeshIn) 
+    
+    /**
+     * The retry timers; call about every second while the mesh stands.
+     */
+    func tick() 
+    
+}
+/**
+ * One mesh, its links per peer.
+ */
+open class MeshLine: MeshLineProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aregoland_core_fn_clone_meshline(self.handle, $0) }
+    }
+    /**
+     * A mesh on `channel_id` for this device `own`, its rooms named with
+     * `prefix` (`ncl:` for the Nest line); `relay` = whether a frame may go
+     * through the server's room when no direct channel stands.
+     */
+public convenience init(channelId: String, own: String, prefix: String, relay: Bool) {
+    let handle =
+        try! rustCall() {
+    uniffi_aregoland_core_fn_constructor_meshline_new(
+        FfiConverterString.lower(channelId),
+        FfiConverterString.lower(own),
+        FfiConverterString.lower(prefix),
+        FfiConverterBool.lower(relay),$0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aregoland_core_fn_free_meshline(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * What to do and what came, in order.
+     */
+open func drain() -> [MeshOut]  {
+    return try!  FfiConverterSequenceTypeMeshOut.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_meshline_drain(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Whether `peer` is reachable now (a direct channel, or the relay where allowed).
+     */
+open func isReachable(peer: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_meshline_is_reachable(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),$0
+    )
+})
+}
+    
+    /**
+     * The room of `peer` (where its offer, answer and ice go), if linked.
+     */
+open func roomOf(peer: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_meshline_room_of(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),$0
+    )
+})
+}
+    
+    /**
+     * Sends one frame to `peer` (in pieces when large); false when no way stands.
+     */
+open func sendTo(peer: String, raw: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_meshline_send_to(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peer),
+        FfiConverterString.lower(raw),$0
+    )
+})
+}
+    
+    /**
+     * The peers this mesh links to (joins their rooms, drops the others').
+     */
+open func setPeers(peers: [String])  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_meshline_set_peers(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(peers),$0
+    )
+}
+}
+    
+    /**
+     * Ends every link (leaves the rooms, closes the channels — drain after).
+     */
+open func stop()  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_meshline_stop(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+    /**
+     * One note of the line or the peer connection.
+     */
+open func take(ev: MeshIn)  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_meshline_take(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeMeshIn_lower(ev),$0
+    )
+}
+}
+    
+    /**
+     * The retry timers; call about every second while the mesh stands.
+     */
+open func tick()  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_meshline_tick(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeshLine: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = MeshLine
+
+    public static func lift(_ handle: UInt64) throws -> MeshLine {
+        return MeshLine(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: MeshLine) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeshLine {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: MeshLine, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeshLine_lift(_ handle: UInt64) throws -> MeshLine {
+    return try FfiConverterTypeMeshLine.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeshLine_lower(_ value: MeshLine) -> UInt64 {
+    return FfiConverterTypeMeshLine.lower(value)
+}
+
+
+
+
+
+
+/**
  * The shared signaling line of a native app's pair rooms (card 0.135,
  * 6147d). Open from [`PairLine::open`] until [`PairLine::shut`] or until
  * the object is dropped; the socket itself stands only while a room is
@@ -3688,6 +3946,356 @@ public func FfiConverterTypeCoreFault_lower(_ value: CoreFault) -> RustBuffer {
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * What the driver tells the mesh.
+ */
+
+public enum MeshIn: Equatable, Hashable {
+    
+    /**
+     * The shared line went down.
+     */
+    case lineDown
+    /**
+     * The server confirmed a room, with its size.
+     */
+    case joined(room: String, peers: UInt32
+    )
+    case peerJoined(room: String
+    )
+    case peerLeft(room: String
+    )
+    case rejected(room: String, reason: String
+    )
+    /**
+     * A frame in a room (offer, answer, ice, relay).
+     */
+    case signal(room: String, text: String
+    )
+    /**
+     * The direct attempt reached ICE checking.
+     */
+    case directChecking(peer: String
+    )
+    case directOpen(peer: String
+    )
+    /**
+     * One text message on the open direct channel.
+     */
+    case directFrame(peer: String, text: String
+    )
+    case directClosed(peer: String
+    )
+    case directFailed(peer: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MeshIn: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeshIn: FfiConverterRustBuffer {
+    typealias SwiftType = MeshIn
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeshIn {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .lineDown
+        
+        case 2: return .joined(room: try FfiConverterString.read(from: &buf), peers: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 3: return .peerJoined(room: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .peerLeft(room: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .rejected(room: try FfiConverterString.read(from: &buf), reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 6: return .signal(room: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 7: return .directChecking(peer: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 8: return .directOpen(peer: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 9: return .directFrame(peer: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 10: return .directClosed(peer: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 11: return .directFailed(peer: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MeshIn, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .lineDown:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .joined(room,peers):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(room, into: &buf)
+            FfiConverterUInt32.write(peers, into: &buf)
+            
+        
+        case let .peerJoined(room):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(room, into: &buf)
+            
+        
+        case let .peerLeft(room):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(room, into: &buf)
+            
+        
+        case let .rejected(room,reason):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(room, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
+            
+        
+        case let .signal(room,text):
+            writeInt(&buf, Int32(6))
+            FfiConverterString.write(room, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case let .directChecking(peer):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(peer, into: &buf)
+            
+        
+        case let .directOpen(peer):
+            writeInt(&buf, Int32(8))
+            FfiConverterString.write(peer, into: &buf)
+            
+        
+        case let .directFrame(peer,text):
+            writeInt(&buf, Int32(9))
+            FfiConverterString.write(peer, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case let .directClosed(peer):
+            writeInt(&buf, Int32(10))
+            FfiConverterString.write(peer, into: &buf)
+            
+        
+        case let .directFailed(peer):
+            writeInt(&buf, Int32(11))
+            FfiConverterString.write(peer, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeshIn_lift(_ buf: RustBuffer) throws -> MeshIn {
+    return try FfiConverterTypeMeshIn.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeshIn_lower(_ value: MeshIn) -> RustBuffer {
+    return FfiConverterTypeMeshIn.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What the driver does, or what came.
+ */
+
+public enum MeshOut: Equatable, Hashable {
+    
+    case joinRoom(peer: String, room: String
+    )
+    case leaveRoom(room: String
+    )
+    /**
+     * A frame into a room after `after_ms`.
+     */
+    case room(room: String, text: String, afterMs: UInt32
+    )
+    /**
+     * Probe or rebuild the shared line.
+     */
+    case wakeLine
+    /**
+     * Build the peer connection: offer when `initiator`, else answer `offer` (its frame text).
+     */
+    case startDirect(peer: String, initiator: Bool, offer: String?
+    )
+    case closeDirect(peer: String
+    )
+    /**
+     * One frame (or piece) on the direct channel.
+     */
+    case direct(peer: String, frame: String
+    )
+    /**
+     * A peer is freshly reachable.
+     */
+    case reachable(peer: String
+    )
+    /**
+     * One whole frame from a peer.
+     */
+    case frame(peer: String, text: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MeshOut: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeshOut: FfiConverterRustBuffer {
+    typealias SwiftType = MeshOut
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MeshOut {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .joinRoom(peer: try FfiConverterString.read(from: &buf), room: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .leaveRoom(room: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .room(room: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf), afterMs: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 4: return .wakeLine
+        
+        case 5: return .startDirect(peer: try FfiConverterString.read(from: &buf), initiator: try FfiConverterBool.read(from: &buf), offer: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        case 6: return .closeDirect(peer: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 7: return .direct(peer: try FfiConverterString.read(from: &buf), frame: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 8: return .reachable(peer: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 9: return .frame(peer: try FfiConverterString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MeshOut, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .joinRoom(peer,room):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(peer, into: &buf)
+            FfiConverterString.write(room, into: &buf)
+            
+        
+        case let .leaveRoom(room):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(room, into: &buf)
+            
+        
+        case let .room(room,text,afterMs):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(room, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            FfiConverterUInt32.write(afterMs, into: &buf)
+            
+        
+        case .wakeLine:
+            writeInt(&buf, Int32(4))
+        
+        
+        case let .startDirect(peer,initiator,offer):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(peer, into: &buf)
+            FfiConverterBool.write(initiator, into: &buf)
+            FfiConverterOptionString.write(offer, into: &buf)
+            
+        
+        case let .closeDirect(peer):
+            writeInt(&buf, Int32(6))
+            FfiConverterString.write(peer, into: &buf)
+            
+        
+        case let .direct(peer,frame):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(peer, into: &buf)
+            FfiConverterString.write(frame, into: &buf)
+            
+        
+        case let .reachable(peer):
+            writeInt(&buf, Int32(8))
+            FfiConverterString.write(peer, into: &buf)
+            
+        
+        case let .frame(peer,text):
+            writeInt(&buf, Int32(9))
+            FfiConverterString.write(peer, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeshOut_lift(_ buf: RustBuffer) throws -> MeshOut {
+    return try FfiConverterTypeMeshOut.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeshOut_lower(_ value: MeshOut) -> RustBuffer {
+    return FfiConverterTypeMeshOut.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * What happened on the pair line, in order ([`LineNote`] without the login
  * line's notes). `other_side` is the server's `gegenseite`.
  */
@@ -5360,6 +5968,31 @@ fileprivate struct FfiConverterSequenceTypePeerTaken: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeMeshOut: FfiConverterRustBuffer {
+    typealias SwiftType = [MeshOut]
+
+    public static func write(_ value: [MeshOut], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMeshOut.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MeshOut] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MeshOut]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMeshOut.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePairNote: FfiConverterRustBuffer {
     typealias SwiftType = [PairNote]
 
@@ -5393,6 +6026,20 @@ public func sealForRecipient(recipientDeviceId: String, recipientJwk: String, te
         FfiConverterString.lower(recipientDeviceId),
         FfiConverterString.lower(recipientJwk),
         FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * The room of a pair in a mesh (`pairRoom`): `prefix` + base64url of
+ * SHA-256 of `channel|a|b`, the two ids sorted.
+ */
+public func meshPairRoom(prefix: String, channelId: String, own: String, peer: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_func_mesh_pair_room(
+        FfiConverterString.lower(prefix),
+        FfiConverterString.lower(channelId),
+        FfiConverterString.lower(own),
+        FfiConverterString.lower(peer),$0
     )
 })
 }
@@ -5459,6 +6106,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_func_seal_for_recipient() != 47258) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_func_mesh_pair_room() != 9861) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_func_peer_ice_frame() != 53164) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5520,6 +6170,30 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_pairline_wake() != 41515) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_meshline_drain() != 63037) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_meshline_is_reachable() != 34317) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_meshline_room_of() != 28180) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_meshline_send_to() != 43157) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_meshline_set_peers() != 64737) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_meshline_stop() != 43128) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_meshline_take() != 59509) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_meshline_tick() != 17742) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerintro_acked() != 63134) {
@@ -5661,6 +6335,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_pairline_open() != 51074) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_constructor_meshline_new() != 34714) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_peerintro_new() != 48549) {

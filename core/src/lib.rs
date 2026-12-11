@@ -56,6 +56,9 @@ pub mod ffi_line;
 // The native peer link's frames and ephemeral key (6147g, card 0.135).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_peer;
+// The native mesh line (6147dx, card 0.133): the core's mesh for a native driver (the Nest line).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_mesh;
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!("aregoland_core");
 // MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).

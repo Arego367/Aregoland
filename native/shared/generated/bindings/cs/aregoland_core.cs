@@ -987,6 +987,28 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1280,6 +1302,127 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_aregoland_core_fn_method_pairline_wake(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_clone_meshline(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_free_meshline(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_constructor_meshline_new(RustBuffer @channelId,RustBuffer @own,RustBuffer @prefix,sbyte @relay,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_meshline_drain(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_meshline_is_reachable(ulong @ptr,RustBuffer @peer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_meshline_room_of(ulong @ptr,RustBuffer @peer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_meshline_send_to(ulong @ptr,RustBuffer @peer,RustBuffer @raw,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_meshline_set_peers(ulong @ptr,RustBuffer @peers,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_meshline_stop(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_meshline_take(ulong @ptr,RustBuffer @ev,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_meshline_tick(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1972,6 +2115,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     RustBuffer uniffi_aregoland_core_fn_func_mesh_pair_room(RustBuffer @prefix,RustBuffer @channelId,RustBuffer @own,RustBuffer @peer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      RustBuffer uniffi_aregoland_core_fn_func_peer_ice_frame(RustBuffer @candidate,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2599,6 +2753,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_func_mesh_pair_room(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_func_peer_ice_frame(
     );
 
@@ -2820,6 +2985,94 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_aregoland_core_checksum_method_pairline_wake(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_meshline_drain(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_meshline_is_reachable(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_meshline_room_of(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_meshline_send_to(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_meshline_set_peers(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_meshline_stop(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_meshline_take(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_meshline_tick(
     );
 
     #if NET8_0_OR_GREATER
@@ -3347,6 +3600,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_constructor_meshline_new(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_constructor_peerintro_new(
     );
 
@@ -3440,6 +3704,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_seal_for_recipient();
             if (checksum != 47258) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_seal_for_recipient` checksum `47258`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_mesh_pair_room();
+            if (checksum != 9861) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_mesh_pair_room` checksum `9861`, library returned `{checksum}`");
             }
         }
         {
@@ -3566,6 +3836,54 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_pairline_wake();
             if (checksum != 41515) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_pairline_wake` checksum `41515`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_meshline_drain();
+            if (checksum != 63037) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_meshline_drain` checksum `63037`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_meshline_is_reachable();
+            if (checksum != 34317) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_meshline_is_reachable` checksum `34317`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_meshline_room_of();
+            if (checksum != 28180) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_meshline_room_of` checksum `28180`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_meshline_send_to();
+            if (checksum != 43157) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_meshline_send_to` checksum `43157`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_meshline_set_peers();
+            if (checksum != 64737) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_meshline_set_peers` checksum `64737`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_meshline_stop();
+            if (checksum != 43128) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_meshline_stop` checksum `43128`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_meshline_take();
+            if (checksum != 59509) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_meshline_take` checksum `59509`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_meshline_tick();
+            if (checksum != 17742) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_meshline_tick` checksum `17742`, library returned `{checksum}`");
             }
         }
         {
@@ -3848,6 +4166,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_pairline_open();
             if (checksum != 51074) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_pairline_open` checksum `51074`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_meshline_new();
+            if (checksum != 34714) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_meshline_new` checksum `34714`, library returned `{checksum}`");
             }
         }
         {
@@ -4366,6 +4690,267 @@ class FfiConverterTypeAppCore: FfiConverter<AppCore, ulong> {
     }
 
     public override void Write(AppCore value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// One mesh, its links per peer.
+/// </summary>
+internal interface IMeshLine {
+    /// <summary>
+    /// What to do and what came, in order.
+    /// </summary>
+    MeshOut[] Drain();
+    /// <summary>
+    /// Whether `peer` is reachable now (a direct channel, or the relay where allowed).
+    /// </summary>
+    bool IsReachable(string @peer);
+    /// <summary>
+    /// The room of `peer` (where its offer, answer and ice go), if linked.
+    /// </summary>
+    string? RoomOf(string @peer);
+    /// <summary>
+    /// Sends one frame to `peer` (in pieces when large); false when no way stands.
+    /// </summary>
+    bool SendTo(string @peer, string @raw);
+    /// <summary>
+    /// The peers this mesh links to (joins their rooms, drops the others').
+    /// </summary>
+    void SetPeers(string[] @peers);
+    /// <summary>
+    /// Ends every link (leaves the rooms, closes the channels — drain after).
+    /// </summary>
+    void Stop();
+    /// <summary>
+    /// One note of the line or the peer connection.
+    /// </summary>
+    void Take(MeshIn @ev);
+    /// <summary>
+    /// The retry timers; call about every second while the mesh stands.
+    /// </summary>
+    void Tick();
+}
+/// <summary>
+/// One mesh, its links per peer.
+/// </summary>
+internal class MeshLine : IMeshLine, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public MeshLine(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~MeshLine() {
+        Destroy();
+    }
+    /// <summary>
+    /// A mesh on `channel_id` for this device `own`, its rooms named with
+    /// `prefix` (`ncl:` for the Nest line); `relay` = whether a frame may go
+    /// through the server's room when no direct channel stands.
+    /// </summary>
+    public MeshLine(string @channelId, string @own, string @prefix, bool @relay) :
+        this(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_constructor_meshline_new(FfiConverterString.INSTANCE.Lower(@channelId), FfiConverterString.INSTANCE.Lower(@own), FfiConverterString.INSTANCE.Lower(@prefix), FfiConverterBoolean.INSTANCE.Lower(@relay), ref _status)
+)) {}
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_aregoland_core_fn_free_meshline(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_aregoland_core_fn_clone_meshline(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <summary>
+    /// What to do and what came, in order.
+    /// </summary>
+    public MeshOut[] Drain() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeMeshOut.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_meshline_drain(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Whether `peer` is reachable now (a direct channel, or the relay where allowed).
+    /// </summary>
+    public bool IsReachable(string @peer) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_meshline_is_reachable(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The room of `peer` (where its offer, answer and ice go), if linked.
+    /// </summary>
+    public string? RoomOf(string @peer) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_meshline_room_of(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Sends one frame to `peer` (in pieces when large); false when no way stands.
+    /// </summary>
+    public bool SendTo(string @peer, string @raw) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_meshline_send_to(thisPtr, FfiConverterString.INSTANCE.Lower(@peer), FfiConverterString.INSTANCE.Lower(@raw), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The peers this mesh links to (joins their rooms, drops the others').
+    /// </summary>
+    public void SetPeers(string[] @peers) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_meshline_set_peers(thisPtr, FfiConverterSequenceString.INSTANCE.Lower(@peers), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Ends every link (leaves the rooms, closes the channels — drain after).
+    /// </summary>
+    public void Stop() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_meshline_stop(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// One note of the line or the peer connection.
+    /// </summary>
+    public void Take(MeshIn @ev) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_meshline_take(thisPtr, FfiConverterTypeMeshIn.INSTANCE.Lower(@ev), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// The retry timers; call about every second while the mesh stands.
+    /// </summary>
+    public void Tick() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_meshline_tick(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+
+    
+}
+class FfiConverterTypeMeshLine: FfiConverter<MeshLine, ulong> {
+    public static FfiConverterTypeMeshLine INSTANCE = new FfiConverterTypeMeshLine();
+
+
+    public override ulong Lower(MeshLine value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override MeshLine Lift(ulong value) {
+        return new MeshLine(value);
+    }
+
+    public override MeshLine Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(MeshLine value) {
+        return 8;
+    }
+
+    public override void Write(MeshLine value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
     }
 }
@@ -6997,6 +7582,457 @@ class FfiConverterTypeCoreFault : FfiConverterRustBuffer<CoreFault>, CallStatusE
 
 
 /// <summary>
+/// What the driver tells the mesh.
+/// </summary>
+internal record MeshIn {
+    
+    /// <summary>
+    /// The shared line went down.
+    /// </summary>
+    public record LineDown: MeshIn {}
+    
+    
+    /// <summary>
+    /// The server confirmed a room, with its size.
+    /// </summary>
+    public record Joined (
+        string Room,
+        uint Peers
+    ) : MeshIn {}
+    
+    public record PeerJoined (
+        string Room
+    ) : MeshIn {}
+    
+    public record PeerLeft (
+        string Room
+    ) : MeshIn {}
+    
+    public record Rejected (
+        string Room,
+        string Reason
+    ) : MeshIn {}
+    
+    /// <summary>
+    /// A frame in a room (offer, answer, ice, relay).
+    /// </summary>
+    public record Signal (
+        string Room,
+        string Text
+    ) : MeshIn {}
+    
+    /// <summary>
+    /// The direct attempt reached ICE checking.
+    /// </summary>
+    public record DirectChecking (
+        string Peer
+    ) : MeshIn {}
+    
+    public record DirectOpen (
+        string Peer
+    ) : MeshIn {}
+    
+    /// <summary>
+    /// One text message on the open direct channel.
+    /// </summary>
+    public record DirectFrame (
+        string Peer,
+        string Text
+    ) : MeshIn {}
+    
+    public record DirectClosed (
+        string Peer
+    ) : MeshIn {}
+    
+    public record DirectFailed (
+        string Peer
+    ) : MeshIn {}
+    
+
+    
+}
+
+class FfiConverterTypeMeshIn : FfiConverterRustBuffer<MeshIn>{
+    public static FfiConverterRustBuffer<MeshIn> INSTANCE = new FfiConverterTypeMeshIn();
+
+    public override MeshIn Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new MeshIn.LineDown(
+                );
+            case 2:
+                return new MeshIn.Joined(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterUInt32.INSTANCE.Read(stream)
+                );
+            case 3:
+                return new MeshIn.PeerJoined(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 4:
+                return new MeshIn.PeerLeft(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 5:
+                return new MeshIn.Rejected(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 6:
+                return new MeshIn.Signal(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 7:
+                return new MeshIn.DirectChecking(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 8:
+                return new MeshIn.DirectOpen(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 9:
+                return new MeshIn.DirectFrame(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 10:
+                return new MeshIn.DirectClosed(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 11:
+                return new MeshIn.DirectFailed(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeMeshIn.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(MeshIn value) {
+        switch (value) {
+            case MeshIn.LineDown variant_value:
+                return 4;
+            case MeshIn.Joined variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room)
+                    + FfiConverterUInt32.INSTANCE.AllocationSize(variant_value.Peers);
+            case MeshIn.PeerJoined variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room);
+            case MeshIn.PeerLeft variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room);
+            case MeshIn.Rejected variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Reason);
+            case MeshIn.Signal variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Text);
+            case MeshIn.DirectChecking variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Peer);
+            case MeshIn.DirectOpen variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Peer);
+            case MeshIn.DirectFrame variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Peer)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Text);
+            case MeshIn.DirectClosed variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Peer);
+            case MeshIn.DirectFailed variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Peer);
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeMeshIn.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(MeshIn value, BigEndianStream stream) {
+        switch (value) {
+            case MeshIn.LineDown variant_value:
+                stream.WriteInt(1);
+                break;
+            case MeshIn.Joined variant_value:
+                stream.WriteInt(2);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                FfiConverterUInt32.INSTANCE.Write(variant_value.Peers, stream);
+                break;
+            case MeshIn.PeerJoined variant_value:
+                stream.WriteInt(3);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                break;
+            case MeshIn.PeerLeft variant_value:
+                stream.WriteInt(4);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                break;
+            case MeshIn.Rejected variant_value:
+                stream.WriteInt(5);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.Reason, stream);
+                break;
+            case MeshIn.Signal variant_value:
+                stream.WriteInt(6);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.Text, stream);
+                break;
+            case MeshIn.DirectChecking variant_value:
+                stream.WriteInt(7);
+                FfiConverterString.INSTANCE.Write(variant_value.Peer, stream);
+                break;
+            case MeshIn.DirectOpen variant_value:
+                stream.WriteInt(8);
+                FfiConverterString.INSTANCE.Write(variant_value.Peer, stream);
+                break;
+            case MeshIn.DirectFrame variant_value:
+                stream.WriteInt(9);
+                FfiConverterString.INSTANCE.Write(variant_value.Peer, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.Text, stream);
+                break;
+            case MeshIn.DirectClosed variant_value:
+                stream.WriteInt(10);
+                FfiConverterString.INSTANCE.Write(variant_value.Peer, stream);
+                break;
+            case MeshIn.DirectFailed variant_value:
+                stream.WriteInt(11);
+                FfiConverterString.INSTANCE.Write(variant_value.Peer, stream);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeMeshIn.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
+/// What the driver does, or what came.
+/// </summary>
+internal record MeshOut {
+    
+    public record JoinRoom (
+        string Peer,
+        string Room
+    ) : MeshOut {}
+    
+    public record LeaveRoom (
+        string Room
+    ) : MeshOut {}
+    
+    /// <summary>
+    /// A frame into a room after `after_ms`.
+    /// </summary>
+    public record Room (
+        string RoomValue,
+        string Text,
+        uint AfterMs
+    ) : MeshOut {}
+    
+    /// <summary>
+    /// Probe or rebuild the shared line.
+    /// </summary>
+    public record WakeLine: MeshOut {}
+    
+    
+    /// <summary>
+    /// Build the peer connection: offer when `initiator`, else answer `offer` (its frame text).
+    /// </summary>
+    public record StartDirect (
+        string Peer,
+        bool Initiator,
+        string? Offer
+    ) : MeshOut {}
+    
+    public record CloseDirect (
+        string Peer
+    ) : MeshOut {}
+    
+    /// <summary>
+    /// One frame (or piece) on the direct channel.
+    /// </summary>
+    public record Direct (
+        string Peer,
+        string Frame
+    ) : MeshOut {}
+    
+    /// <summary>
+    /// A peer is freshly reachable.
+    /// </summary>
+    public record Reachable (
+        string Peer
+    ) : MeshOut {}
+    
+    /// <summary>
+    /// One whole frame from a peer.
+    /// </summary>
+    public record Frame (
+        string Peer,
+        string Text
+    ) : MeshOut {}
+    
+
+    
+}
+
+class FfiConverterTypeMeshOut : FfiConverterRustBuffer<MeshOut>{
+    public static FfiConverterRustBuffer<MeshOut> INSTANCE = new FfiConverterTypeMeshOut();
+
+    public override MeshOut Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1:
+                return new MeshOut.JoinRoom(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 2:
+                return new MeshOut.LeaveRoom(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 3:
+                return new MeshOut.Room(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterUInt32.INSTANCE.Read(stream)
+                );
+            case 4:
+                return new MeshOut.WakeLine(
+                );
+            case 5:
+                return new MeshOut.StartDirect(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterBoolean.INSTANCE.Read(stream),
+                    FfiConverterOptionalString.INSTANCE.Read(stream)
+                );
+            case 6:
+                return new MeshOut.CloseDirect(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 7:
+                return new MeshOut.Direct(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 8:
+                return new MeshOut.Reachable(
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 9:
+                return new MeshOut.Frame(
+                    FfiConverterString.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeMeshOut.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(MeshOut value) {
+        switch (value) {
+            case MeshOut.JoinRoom variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Peer)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room);
+            case MeshOut.LeaveRoom variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Room);
+            case MeshOut.Room variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.RoomValue)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Text)
+                    + FfiConverterUInt32.INSTANCE.AllocationSize(variant_value.AfterMs);
+            case MeshOut.WakeLine variant_value:
+                return 4;
+            case MeshOut.StartDirect variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Peer)
+                    + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.Initiator)
+                    + FfiConverterOptionalString.INSTANCE.AllocationSize(variant_value.Offer);
+            case MeshOut.CloseDirect variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Peer);
+            case MeshOut.Direct variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Peer)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Frame);
+            case MeshOut.Reachable variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Peer);
+            case MeshOut.Frame variant_value:
+                return 4
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Peer)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Text);
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeMeshOut.AllocationSize()", value));
+        }
+    }
+
+    public override void Write(MeshOut value, BigEndianStream stream) {
+        switch (value) {
+            case MeshOut.JoinRoom variant_value:
+                stream.WriteInt(1);
+                FfiConverterString.INSTANCE.Write(variant_value.Peer, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                break;
+            case MeshOut.LeaveRoom variant_value:
+                stream.WriteInt(2);
+                FfiConverterString.INSTANCE.Write(variant_value.Room, stream);
+                break;
+            case MeshOut.Room variant_value:
+                stream.WriteInt(3);
+                FfiConverterString.INSTANCE.Write(variant_value.RoomValue, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.Text, stream);
+                FfiConverterUInt32.INSTANCE.Write(variant_value.AfterMs, stream);
+                break;
+            case MeshOut.WakeLine variant_value:
+                stream.WriteInt(4);
+                break;
+            case MeshOut.StartDirect variant_value:
+                stream.WriteInt(5);
+                FfiConverterString.INSTANCE.Write(variant_value.Peer, stream);
+                FfiConverterBoolean.INSTANCE.Write(variant_value.Initiator, stream);
+                FfiConverterOptionalString.INSTANCE.Write(variant_value.Offer, stream);
+                break;
+            case MeshOut.CloseDirect variant_value:
+                stream.WriteInt(6);
+                FfiConverterString.INSTANCE.Write(variant_value.Peer, stream);
+                break;
+            case MeshOut.Direct variant_value:
+                stream.WriteInt(7);
+                FfiConverterString.INSTANCE.Write(variant_value.Peer, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.Frame, stream);
+                break;
+            case MeshOut.Reachable variant_value:
+                stream.WriteInt(8);
+                FfiConverterString.INSTANCE.Write(variant_value.Peer, stream);
+                break;
+            case MeshOut.Frame variant_value:
+                stream.WriteInt(9);
+                FfiConverterString.INSTANCE.Write(variant_value.Peer, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.Text, stream);
+                break;
+            default:
+                throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeMeshOut.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
 /// What happened on the pair line, in order ([`LineNote`] without the login
 /// line's notes). `other_side` is the server's `gegenseite`.
 /// </summary>
@@ -8820,6 +9856,52 @@ class FfiConverterSequenceTypePeerTaken: FfiConverterRustBuffer<PeerTaken[]> {
 
 
 
+class FfiConverterSequenceTypeMeshOut: FfiConverterRustBuffer<MeshOut[]> {
+    public static FfiConverterSequenceTypeMeshOut INSTANCE = new FfiConverterSequenceTypeMeshOut();
+
+    public override MeshOut[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new MeshOut[length];
+        var readFn = FfiConverterTypeMeshOut.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(MeshOut[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeMeshOut.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(MeshOut[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeMeshOut.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypePairNote: FfiConverterRustBuffer<PairNote[]> {
     public static FfiConverterSequenceTypePairNote INSTANCE = new FfiConverterSequenceTypePairNote();
 
@@ -8875,6 +9957,18 @@ internal static class AregolandCoreMethods {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_func_seal_for_recipient(FfiConverterString.INSTANCE.Lower(@recipientDeviceId), FfiConverterString.INSTANCE.Lower(@recipientJwk), FfiConverterString.INSTANCE.Lower(@text), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// The room of a pair in a mesh (`pairRoom`): `prefix` + base64url of
+    /// SHA-256 of `channel|a|b`, the two ids sorted.
+    /// </summary>
+    public static string MeshPairRoom(string @prefix, string @channelId, string @own, string @peer) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_func_mesh_pair_room(FfiConverterString.INSTANCE.Lower(@prefix), FfiConverterString.INSTANCE.Lower(@channelId), FfiConverterString.INSTANCE.Lower(@own), FfiConverterString.INSTANCE.Lower(@peer), ref _status)
 ));
     }
 

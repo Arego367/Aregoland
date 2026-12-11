@@ -682,6 +682,8 @@ internal object IntegrityCheckingUniffiLib {
     }
     external fun uniffi_aregoland_core_checksum_func_seal_for_recipient(
     ): Short
+    external fun uniffi_aregoland_core_checksum_func_mesh_pair_room(
+    ): Short
     external fun uniffi_aregoland_core_checksum_func_peer_ice_frame(
     ): Short
     external fun uniffi_aregoland_core_checksum_func_peer_read_signal(
@@ -723,6 +725,22 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aregoland_core_checksum_method_pairline_shut(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_pairline_wake(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_meshline_drain(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_meshline_is_reachable(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_meshline_room_of(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_meshline_send_to(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_meshline_set_peers(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_meshline_stop(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_meshline_take(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_meshline_tick(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_peerintro_acked(
     ): Short
@@ -818,6 +836,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_constructor_pairline_open(
     ): Short
+    external fun uniffi_aregoland_core_checksum_constructor_meshline_new(
+    ): Short
     external fun uniffi_aregoland_core_checksum_constructor_peerintro_new(
     ): Short
     external fun uniffi_aregoland_core_checksum_constructor_peerkey_fresh(
@@ -903,6 +923,28 @@ external fun uniffi_aregoland_core_fn_method_pairline_send(`ptr`: Long,`room`: R
 external fun uniffi_aregoland_core_fn_method_pairline_shut(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_aregoland_core_fn_method_pairline_wake(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_clone_meshline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_free_meshline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_constructor_meshline_new(`channelId`: RustBuffer.ByValue,`own`: RustBuffer.ByValue,`prefix`: RustBuffer.ByValue,`relay`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_aregoland_core_fn_method_meshline_drain(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_meshline_is_reachable(`ptr`: Long,`peer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_meshline_room_of(`ptr`: Long,`peer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_meshline_send_to(`ptr`: Long,`peer`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_meshline_set_peers(`ptr`: Long,`peers`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_meshline_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_meshline_take(`ptr`: Long,`ev`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_meshline_tick(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_aregoland_core_fn_clone_peerintro(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
@@ -1027,6 +1069,8 @@ external fun uniffi_aregoland_core_fn_init_callback_vtable_changelistener(`vtabl
 external fun uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(`vtable`: UniffiVTableCallbackInterfaceRequestSigner,
 ): Unit
 external fun uniffi_aregoland_core_fn_func_seal_for_recipient(`recipientDeviceId`: RustBuffer.ByValue,`recipientJwk`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_func_mesh_pair_room(`prefix`: RustBuffer.ByValue,`channelId`: RustBuffer.ByValue,`own`: RustBuffer.ByValue,`peer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_func_peer_ice_frame(`candidate`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1158,6 +1202,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_func_seal_for_recipient() != 47258.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_func_mesh_pair_room() != 9861.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_func_peer_ice_frame() != 53164.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1219,6 +1266,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_pairline_wake() != 41515.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_meshline_drain() != 63037.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_meshline_is_reachable() != 34317.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_meshline_room_of() != 28180.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_meshline_send_to() != 43157.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_meshline_set_peers() != 64737.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_meshline_stop() != 43128.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_meshline_take() != 59509.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_meshline_tick() != 17742.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_peerintro_acked() != 63134.toShort()) {
@@ -1360,6 +1431,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_constructor_pairline_open() != 51074.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_constructor_meshline_new() != 34714.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_constructor_peerintro_new() != 48549.toShort()) {
@@ -2165,6 +2239,424 @@ public object FfiConverterTypeAppCore: FfiConverter<AppCore, Long> {
     override fun allocationSize(value: AppCore) = 8UL
 
     override fun write(value: AppCore, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * One mesh, its links per peer.
+ */
+public interface MeshLineInterface {
+    
+    /**
+     * What to do and what came, in order.
+     */
+    fun `drain`(): List<MeshOut>
+    
+    /**
+     * Whether `peer` is reachable now (a direct channel, or the relay where allowed).
+     */
+    fun `isReachable`(`peer`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * The room of `peer` (where its offer, answer and ice go), if linked.
+     */
+    fun `roomOf`(`peer`: kotlin.String): kotlin.String?
+    
+    /**
+     * Sends one frame to `peer` (in pieces when large); false when no way stands.
+     */
+    fun `sendTo`(`peer`: kotlin.String, `raw`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * The peers this mesh links to (joins their rooms, drops the others').
+     */
+    fun `setPeers`(`peers`: List<kotlin.String>)
+    
+    /**
+     * Ends every link (leaves the rooms, closes the channels — drain after).
+     */
+    fun `stop`()
+    
+    /**
+     * One note of the line or the peer connection.
+     */
+    fun `take`(`ev`: MeshIn)
+    
+    /**
+     * The retry timers; call about every second while the mesh stands.
+     */
+    fun `tick`()
+    
+    companion object
+}
+
+/**
+ * One mesh, its links per peer.
+ */
+open class MeshLine: Disposable, AutoCloseable, MeshLineInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    /**
+     * A mesh on `channel_id` for this device `own`, its rooms named with
+     * `prefix` (`ncl:` for the Nest line); `relay` = whether a frame may go
+     * through the server's room when no direct channel stands.
+     */
+    constructor(`channelId`: kotlin.String, `own`: kotlin.String, `prefix`: kotlin.String, `relay`: kotlin.Boolean) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_constructor_meshline_new(
+    
+        FfiConverterString.lower(`channelId`),FfiConverterString.lower(`own`),FfiConverterString.lower(`prefix`),FfiConverterBoolean.lower(`relay`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aregoland_core_fn_free_meshline(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aregoland_core_fn_clone_meshline(handle, status)
+        }
+    }
+
+    
+    /**
+     * What to do and what came, in order.
+     */override fun `drain`(): List<MeshOut> {
+            return FfiConverterSequenceTypeMeshOut.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_meshline_drain(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Whether `peer` is reachable now (a direct channel, or the relay where allowed).
+     */override fun `isReachable`(`peer`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_meshline_is_reachable(
+        it,
+        FfiConverterString.lower(`peer`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The room of `peer` (where its offer, answer and ice go), if linked.
+     */override fun `roomOf`(`peer`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_meshline_room_of(
+        it,
+        FfiConverterString.lower(`peer`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Sends one frame to `peer` (in pieces when large); false when no way stands.
+     */override fun `sendTo`(`peer`: kotlin.String, `raw`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_meshline_send_to(
+        it,
+        FfiConverterString.lower(`peer`),FfiConverterString.lower(`raw`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peers this mesh links to (joins their rooms, drops the others').
+     */override fun `setPeers`(`peers`: List<kotlin.String>)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_meshline_set_peers(
+        it,
+        FfiConverterSequenceString.lower(`peers`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Ends every link (leaves the rooms, closes the channels — drain after).
+     */override fun `stop`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_meshline_stop(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * One note of the line or the peer connection.
+     */override fun `take`(`ev`: MeshIn)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_meshline_take(
+        it,
+        FfiConverterTypeMeshIn.lower(`ev`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The retry timers; call about every second while the mesh stands.
+     */override fun `tick`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_meshline_tick(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMeshLine: FfiConverter<MeshLine, Long> {
+    override fun lower(value: MeshLine): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): MeshLine {
+        return MeshLine(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): MeshLine {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: MeshLine) = 8UL
+
+    override fun write(value: MeshLine, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -5964,6 +6456,619 @@ public object FfiConverterTypeCoreFault : FfiConverterRustBuffer<CoreFault> {
 
 
 /**
+ * What the driver tells the mesh.
+ */
+sealed class MeshIn {
+    
+    /**
+     * The shared line went down.
+     */
+    object LineDown : MeshIn()
+    
+    
+    /**
+     * The server confirmed a room, with its size.
+     */
+    data class Joined(
+        val `room`: kotlin.String, 
+        val `peers`: kotlin.UInt) : MeshIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class PeerJoined(
+        val `room`: kotlin.String) : MeshIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class PeerLeft(
+        val `room`: kotlin.String) : MeshIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Rejected(
+        val `room`: kotlin.String, 
+        val `reason`: kotlin.String) : MeshIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A frame in a room (offer, answer, ice, relay).
+     */
+    data class Signal(
+        val `room`: kotlin.String, 
+        val `text`: kotlin.String) : MeshIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The direct attempt reached ICE checking.
+     */
+    data class DirectChecking(
+        val `peer`: kotlin.String) : MeshIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class DirectOpen(
+        val `peer`: kotlin.String) : MeshIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * One text message on the open direct channel.
+     */
+    data class DirectFrame(
+        val `peer`: kotlin.String, 
+        val `text`: kotlin.String) : MeshIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class DirectClosed(
+        val `peer`: kotlin.String) : MeshIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class DirectFailed(
+        val `peer`: kotlin.String) : MeshIn()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMeshIn : FfiConverterRustBuffer<MeshIn>{
+    override fun read(buf: ByteBuffer): MeshIn {
+        return when(buf.getInt()) {
+            1 -> MeshIn.LineDown
+            2 -> MeshIn.Joined(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            3 -> MeshIn.PeerJoined(
+                FfiConverterString.read(buf),
+                )
+            4 -> MeshIn.PeerLeft(
+                FfiConverterString.read(buf),
+                )
+            5 -> MeshIn.Rejected(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            6 -> MeshIn.Signal(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            7 -> MeshIn.DirectChecking(
+                FfiConverterString.read(buf),
+                )
+            8 -> MeshIn.DirectOpen(
+                FfiConverterString.read(buf),
+                )
+            9 -> MeshIn.DirectFrame(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            10 -> MeshIn.DirectClosed(
+                FfiConverterString.read(buf),
+                )
+            11 -> MeshIn.DirectFailed(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: MeshIn) = when(value) {
+        is MeshIn.LineDown -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is MeshIn.Joined -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+                + FfiConverterUInt.allocationSize(value.`peers`)
+            )
+        }
+        is MeshIn.PeerJoined -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+            )
+        }
+        is MeshIn.PeerLeft -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+            )
+        }
+        is MeshIn.Rejected -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+        is MeshIn.Signal -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+        is MeshIn.DirectChecking -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peer`)
+            )
+        }
+        is MeshIn.DirectOpen -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peer`)
+            )
+        }
+        is MeshIn.DirectFrame -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peer`)
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+        is MeshIn.DirectClosed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peer`)
+            )
+        }
+        is MeshIn.DirectFailed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peer`)
+            )
+        }
+    }
+
+    override fun write(value: MeshIn, buf: ByteBuffer) {
+        when(value) {
+            is MeshIn.LineDown -> {
+                buf.putInt(1)
+                Unit
+            }
+            is MeshIn.Joined -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`room`, buf)
+                FfiConverterUInt.write(value.`peers`, buf)
+                Unit
+            }
+            is MeshIn.PeerJoined -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`room`, buf)
+                Unit
+            }
+            is MeshIn.PeerLeft -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`room`, buf)
+                Unit
+            }
+            is MeshIn.Rejected -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`room`, buf)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is MeshIn.Signal -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`room`, buf)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+            is MeshIn.DirectChecking -> {
+                buf.putInt(7)
+                FfiConverterString.write(value.`peer`, buf)
+                Unit
+            }
+            is MeshIn.DirectOpen -> {
+                buf.putInt(8)
+                FfiConverterString.write(value.`peer`, buf)
+                Unit
+            }
+            is MeshIn.DirectFrame -> {
+                buf.putInt(9)
+                FfiConverterString.write(value.`peer`, buf)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+            is MeshIn.DirectClosed -> {
+                buf.putInt(10)
+                FfiConverterString.write(value.`peer`, buf)
+                Unit
+            }
+            is MeshIn.DirectFailed -> {
+                buf.putInt(11)
+                FfiConverterString.write(value.`peer`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What the driver does, or what came.
+ */
+sealed class MeshOut {
+    
+    data class JoinRoom(
+        val `peer`: kotlin.String, 
+        val `room`: kotlin.String) : MeshOut()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class LeaveRoom(
+        val `room`: kotlin.String) : MeshOut()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A frame into a room after `after_ms`.
+     */
+    data class Room(
+        val `room`: kotlin.String, 
+        val `text`: kotlin.String, 
+        val `afterMs`: kotlin.UInt) : MeshOut()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Probe or rebuild the shared line.
+     */
+    object WakeLine : MeshOut()
+    
+    
+    /**
+     * Build the peer connection: offer when `initiator`, else answer `offer` (its frame text).
+     */
+    data class StartDirect(
+        val `peer`: kotlin.String, 
+        val `initiator`: kotlin.Boolean, 
+        val `offer`: kotlin.String?) : MeshOut()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class CloseDirect(
+        val `peer`: kotlin.String) : MeshOut()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * One frame (or piece) on the direct channel.
+     */
+    data class Direct(
+        val `peer`: kotlin.String, 
+        val `frame`: kotlin.String) : MeshOut()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A peer is freshly reachable.
+     */
+    data class Reachable(
+        val `peer`: kotlin.String) : MeshOut()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * One whole frame from a peer.
+     */
+    data class Frame(
+        val `peer`: kotlin.String, 
+        val `text`: kotlin.String) : MeshOut()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMeshOut : FfiConverterRustBuffer<MeshOut>{
+    override fun read(buf: ByteBuffer): MeshOut {
+        return when(buf.getInt()) {
+            1 -> MeshOut.JoinRoom(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            2 -> MeshOut.LeaveRoom(
+                FfiConverterString.read(buf),
+                )
+            3 -> MeshOut.Room(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            4 -> MeshOut.WakeLine
+            5 -> MeshOut.StartDirect(
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterOptionalString.read(buf),
+                )
+            6 -> MeshOut.CloseDirect(
+                FfiConverterString.read(buf),
+                )
+            7 -> MeshOut.Direct(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            8 -> MeshOut.Reachable(
+                FfiConverterString.read(buf),
+                )
+            9 -> MeshOut.Frame(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: MeshOut) = when(value) {
+        is MeshOut.JoinRoom -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peer`)
+                + FfiConverterString.allocationSize(value.`room`)
+            )
+        }
+        is MeshOut.LeaveRoom -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+            )
+        }
+        is MeshOut.Room -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`room`)
+                + FfiConverterString.allocationSize(value.`text`)
+                + FfiConverterUInt.allocationSize(value.`afterMs`)
+            )
+        }
+        is MeshOut.WakeLine -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is MeshOut.StartDirect -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peer`)
+                + FfiConverterBoolean.allocationSize(value.`initiator`)
+                + FfiConverterOptionalString.allocationSize(value.`offer`)
+            )
+        }
+        is MeshOut.CloseDirect -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peer`)
+            )
+        }
+        is MeshOut.Direct -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peer`)
+                + FfiConverterString.allocationSize(value.`frame`)
+            )
+        }
+        is MeshOut.Reachable -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peer`)
+            )
+        }
+        is MeshOut.Frame -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peer`)
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+    }
+
+    override fun write(value: MeshOut, buf: ByteBuffer) {
+        when(value) {
+            is MeshOut.JoinRoom -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`peer`, buf)
+                FfiConverterString.write(value.`room`, buf)
+                Unit
+            }
+            is MeshOut.LeaveRoom -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`room`, buf)
+                Unit
+            }
+            is MeshOut.Room -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`room`, buf)
+                FfiConverterString.write(value.`text`, buf)
+                FfiConverterUInt.write(value.`afterMs`, buf)
+                Unit
+            }
+            is MeshOut.WakeLine -> {
+                buf.putInt(4)
+                Unit
+            }
+            is MeshOut.StartDirect -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`peer`, buf)
+                FfiConverterBoolean.write(value.`initiator`, buf)
+                FfiConverterOptionalString.write(value.`offer`, buf)
+                Unit
+            }
+            is MeshOut.CloseDirect -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`peer`, buf)
+                Unit
+            }
+            is MeshOut.Direct -> {
+                buf.putInt(7)
+                FfiConverterString.write(value.`peer`, buf)
+                FfiConverterString.write(value.`frame`, buf)
+                Unit
+            }
+            is MeshOut.Reachable -> {
+                buf.putInt(8)
+                FfiConverterString.write(value.`peer`, buf)
+                Unit
+            }
+            is MeshOut.Frame -> {
+                buf.putInt(9)
+                FfiConverterString.write(value.`peer`, buf)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
  * What happened on the pair line, in order ([`LineNote`] without the login
  * line's notes). `other_side` is the server's `gegenseite`.
  */
@@ -7781,6 +8886,34 @@ public object FfiConverterSequenceTypePeerTaken: FfiConverterRustBuffer<List<Pee
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeMeshOut: FfiConverterRustBuffer<List<MeshOut>> {
+    override fun read(buf: ByteBuffer): List<MeshOut> {
+        val len = buf.getInt()
+        return List<MeshOut>(len) {
+            FfiConverterTypeMeshOut.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MeshOut>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMeshOut.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MeshOut>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMeshOut.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypePairNote: FfiConverterRustBuffer<List<PairNote>> {
     override fun read(buf: ByteBuffer): List<PairNote> {
         val len = buf.getInt()
@@ -7814,6 +8947,20 @@ public object FfiConverterSequenceTypePairNote: FfiConverterRustBuffer<List<Pair
     UniffiLib.uniffi_aregoland_core_fn_func_seal_for_recipient(
     
         FfiConverterString.lower(`recipientDeviceId`),FfiConverterString.lower(`recipientJwk`),FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The room of a pair in a mesh (`pairRoom`): `prefix` + base64url of
+         * SHA-256 of `channel|a|b`, the two ids sorted.
+         */ fun `meshPairRoom`(`prefix`: kotlin.String, `channelId`: kotlin.String, `own`: kotlin.String, `peer`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_func_mesh_pair_room(
+    
+        FfiConverterString.lower(`prefix`),FfiConverterString.lower(`channelId`),FfiConverterString.lower(`own`),FfiConverterString.lower(`peer`),_status)
 }
     )
     }

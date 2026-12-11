@@ -405,6 +405,61 @@ void uniffi_aregoland_core_fn_method_pairline_shut(uint64_t ptr, RustCallStatus 
 void uniffi_aregoland_core_fn_method_pairline_wake(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_MESHLINE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_MESHLINE
+uint64_t uniffi_aregoland_core_fn_clone_meshline(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_MESHLINE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_MESHLINE
+void uniffi_aregoland_core_fn_free_meshline(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_MESHLINE_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_MESHLINE_NEW
+uint64_t uniffi_aregoland_core_fn_constructor_meshline_new(RustBuffer channel_id, RustBuffer own, RustBuffer prefix, int8_t relay, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_DRAIN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_DRAIN
+RustBuffer uniffi_aregoland_core_fn_method_meshline_drain(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_IS_REACHABLE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_IS_REACHABLE
+int8_t uniffi_aregoland_core_fn_method_meshline_is_reachable(uint64_t ptr, RustBuffer peer, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_ROOM_OF
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_ROOM_OF
+RustBuffer uniffi_aregoland_core_fn_method_meshline_room_of(uint64_t ptr, RustBuffer peer, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_SEND_TO
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_SEND_TO
+int8_t uniffi_aregoland_core_fn_method_meshline_send_to(uint64_t ptr, RustBuffer peer, RustBuffer raw, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_SET_PEERS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_SET_PEERS
+void uniffi_aregoland_core_fn_method_meshline_set_peers(uint64_t ptr, RustBuffer peers, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_STOP
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_STOP
+void uniffi_aregoland_core_fn_method_meshline_stop(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_TAKE
+void uniffi_aregoland_core_fn_method_meshline_take(uint64_t ptr, RustBuffer ev, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_TICK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_MESHLINE_TICK
+void uniffi_aregoland_core_fn_method_meshline_tick(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERINTRO
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERINTRO
 uint64_t uniffi_aregoland_core_fn_clone_peerintro(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -717,6 +772,11 @@ void uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(const UniffiVTa
 RustBuffer uniffi_aregoland_core_fn_func_seal_for_recipient(RustBuffer recipient_device_id, RustBuffer recipient_jwk, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_MESH_PAIR_ROOM
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_MESH_PAIR_ROOM
+RustBuffer uniffi_aregoland_core_fn_func_mesh_pair_room(RustBuffer prefix, RustBuffer channel_id, RustBuffer own, RustBuffer peer, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_ICE_FRAME
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_ICE_FRAME
 RustBuffer uniffi_aregoland_core_fn_func_peer_ice_frame(RustBuffer candidate, RustCallStatus *_Nonnull out_status
@@ -1004,6 +1064,12 @@ uint16_t uniffi_aregoland_core_checksum_func_seal_for_recipient(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_MESH_PAIR_ROOM
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_MESH_PAIR_ROOM
+uint16_t uniffi_aregoland_core_checksum_func_mesh_pair_room(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_ICE_FRAME
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_ICE_FRAME
 uint16_t uniffi_aregoland_core_checksum_func_peer_ice_frame(void
@@ -1127,6 +1193,54 @@ uint16_t uniffi_aregoland_core_checksum_method_pairline_shut(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PAIRLINE_WAKE
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PAIRLINE_WAKE
 uint16_t uniffi_aregoland_core_checksum_method_pairline_wake(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_DRAIN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_DRAIN
+uint16_t uniffi_aregoland_core_checksum_method_meshline_drain(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_IS_REACHABLE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_IS_REACHABLE
+uint16_t uniffi_aregoland_core_checksum_method_meshline_is_reachable(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_ROOM_OF
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_ROOM_OF
+uint16_t uniffi_aregoland_core_checksum_method_meshline_room_of(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_SEND_TO
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_SEND_TO
+uint16_t uniffi_aregoland_core_checksum_method_meshline_send_to(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_SET_PEERS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_SET_PEERS
+uint16_t uniffi_aregoland_core_checksum_method_meshline_set_peers(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_STOP
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_STOP
+uint16_t uniffi_aregoland_core_checksum_method_meshline_stop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_TAKE
+uint16_t uniffi_aregoland_core_checksum_method_meshline_take(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_TICK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_TICK
+uint16_t uniffi_aregoland_core_checksum_method_meshline_tick(void
     
 );
 #endif
@@ -1409,6 +1523,12 @@ uint16_t uniffi_aregoland_core_checksum_constructor_serverline_open(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PAIRLINE_OPEN
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_PAIRLINE_OPEN
 uint16_t uniffi_aregoland_core_checksum_constructor_pairline_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_MESHLINE_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_MESHLINE_NEW
+uint16_t uniffi_aregoland_core_checksum_constructor_meshline_new(void
     
 );
 #endif

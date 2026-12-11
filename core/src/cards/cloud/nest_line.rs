@@ -4,8 +4,9 @@
 //! strings and the derivations here are the same byte for byte, and the
 //! Nest's half (`daemon/nest/nest-contact-line.js`) is the far end of both.
 //!
-//! * `room` {lineKey} → `ncl:` + the channel id (HKDF-SHA-256 of the line key,
-//!   info `aregoland-nest-contact-line/v1|channel`, base64url, 32 characters);
+//! * `channel` {lineKey} → the mesh's channel id (HKDF-SHA-256 of the line
+//!   key, info `aregoland-nest-contact-line/v1|channel`, base64url, 32
+//!   characters); the room per pair is the mesh's (`pair_room` with `ncl:`);
 //! * `kid` {lineKey} → the key's id a v2 knock names (5146);
 //! * `knock` {lineKey, to, from, at, kid?} → `{data, proof}`: the knock's
 //!   string (v1, or v2 with the kid) and its HMAC proof under the knock key —
@@ -155,7 +156,7 @@ fn check_knock(cx: &Context, msg: Option<&Jv>, own: &str, now: f64) -> Result<St
 pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
     let s = |m: &mut Obj, k: &str| -> Result<String, CoreError> { m.string(k).map_err(bad) };
     Ok(match q {
-        "room" => Value::String(format!("ncl:{}", channel_id(&s(m, "lineKey")?)?)),
+        "channel" => Value::String(channel_id(&s(m, "lineKey")?)?),
         "kid" => Value::String(line_kid(&s(m, "lineKey")?)),
         "knock" => {
             let (key, to, from, at) = (s(m, "lineKey")?, s(m, "to")?, s(m, "from")?, s(m, "at")?);
