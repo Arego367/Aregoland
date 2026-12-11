@@ -1,0 +1,226 @@
+package eu.aregoland.app.account
+
+import eu.aregoland.app.core.CARD_ACCOUNT
+import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.orNull
+import eu.aregoland.app.people.NameFacts
+import eu.aregoland.core.AppCore
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.security.SecureRandom
+
+/**
+ * What a child's device holds for its guardians (card 2 2.5.8, card 4 4.38;
+ * cover 4477cr, part 1 of 4477cq) — the native side of the web's
+ * `parent-inbox-forwarding.ts` `forwardStrangerRequestToGuardians` and of
+ * `guardian-relay-outbox.ts` `enqueueSealedGuardianRelay`. Every rule is the
+ * core's:
+ *
+ *  * whether a stranger's request goes (once a day per stranger and kind) and
+ *    its two forms — the stub that waits in the clear and the full form that
+ *    only travels sealed: card 2 `parentInbox` (op `mark` / `forget`, q
+ *    `stranger`);
+ *  * whether the full form fits, its key, the guardian devices a report is
+ *    sealed for (q `devices`, purpose `reports`: the anchored guardians and
+ *    their proven devices, each with a key that certifies itself — a device
+ *    without one is named, not skipped), whether a set of envelopes may go
+ *    (q `set`), the held packages (op `queue`, `migrate`): card 2
+ *    `guardianRelay`;
+ *  * the key each device is sealed for: card 2 `sealKeys` `sealing` (the
+ *    certified seal key, else the identity key); the padding and the PWCv1
+ *    seal: `guardianRelay` q `seal`.
+ *
+ * Sealed at arrival, so the stranger's name and text never wait in the clear
+ * (302); nothing goes out yet — the send over the server line is 4477cs, the
+ * receipts 4477ct. Not on native yet: the proven second devices of a guardian
+ * (the attested lists come from server answers the native app does not hear
+ * yet), so only the guardians' anchored devices are sealed for.
+ */
+class GuardianRelay(
+    private val core: AppCore,
+    /** This device's id (the child's), null before an identity stands. */
+    private val me: () -> String?,
+) {
+    private val random = SecureRandom()
+
+    /** A stranger's request to this child account (`forwardStrangerRequestToGuardians`). */
+    data class Stranger(
+        val fromDeviceId: String,
+        /** The name the core's `childLock` route gave (a ShareableName as JSON). */
+        val fromDisplayName: Any?,
+        val fromPublicKeyJwk: JSONObject?,
+        /** `message`, `call` or `connect`. */
+        val kind: String,
+        val preview: String? = null,
+    )
+
+    /**
+     * Hands a stranger's request to the guardians' queue. True when it lies
+     * there; when it never got in, the day's mark is taken back so the next
+     * request of the same stranger tries again.
+     */
+    fun forwardStranger(req: Stranger, now: Long = System.currentTimeMillis()): Boolean {
+        val mark = inbox(true, JSONObject().put("op", "mark").put("from", req.fromDeviceId).put("kind", req.kind).put("now", now)) as? JSONObject
+        if (mark?.optBoolean("go") != true) return false
+        val queued = runCatching {
+            val forms = inbox(false, JSONObject().put("q", "stranger").put("req", request(req).toString())) as JSONObject
+            enqueueSealed(JSONObject(forms.getString("stub")), JSONObject(forms.getString("full")))
+        }.getOrDefault(false)
+        if (!queued) inbox(true, JSONObject().put("op", "forget").put("from", req.fromDeviceId).put("kind", req.kind).put("at", now))
+        return queued
+    }
+
+    /**
+     * `enqueueSealedGuardianRelay`: the full form sealed for every guardian
+     * device now, the stub held with the envelopes. True only when the entry
+     * really lies in the queue.
+     */
+    internal fun enqueueSealed(stub: JSONObject, full: JSONObject): Boolean {
+        val key = relay(JSONObject().put("q", "key").put("payload", stub)) as? String
+        if (key.isNullOrEmpty()) return false
+        if (relay(JSONObject().put("q", "fits").put("json", full.toString())) != true) return false
+        val child = me() ?: return false
+        val relayId = newRelayId()
+        val recipients = recipients()
+        var sealed = JSONArray()
+        var unsealedFor = JSONArray()
+        if (recipients.length() > 0) {
+            val payload = JSONObject(full.toString()).put("child_id", child).put("relay_id", relayId)
+            val out = runCatching {
+                relay(JSONObject().put("q", "seal").put("json", payload.toString()).put("recipients", sealingKeys(recipients))) as JSONObject
+            }.getOrNull()
+            sealed = out?.optJSONArray("sealed") ?: JSONArray()
+            unsealedFor = out?.optJSONArray("failed") ?: JSONArray()
+            val set = relay(JSONObject().put("q", "set").put("sealed", sealed).put("live", recipients.length()).put("entrySealed", false)) as? JSONObject
+            if (set?.opt("failed").orNull() != null) sealed = JSONArray()
+        }
+        migrate()
+        val queue = JSONObject().put("op", "queue").put("payload", stub.toString()).put("relayId", relayId).put("shelfMax", SHELF_MAX)
+        if (sealed.length() > 0) {
+            queue.put("sealed", sealed).put("sealedFor", JSONArray((0 until recipients.length()).map { recipients.getJSONObject(it).getString("deviceId") }))
+        }
+        if (unsealedFor.length() > 0) queue.put("unsealedFor", unsealedFor)
+        val r = relayAct(queue) as? JSONObject ?: return false
+        if (r.opt("refused").orNull() != null) return false
+        return r.optBoolean("stored")
+    }
+
+    /** The guardian devices a report is sealed for, `[{deviceId, jwk|null}]` (q `devices`, purpose `reports`). */
+    internal fun recipients(): JSONArray {
+        val out = relay(JSONObject().put("q", "devices").put("guardians", guardianFacts().toString()).put("purpose", "reports"))
+        return when (out) {
+            is String -> JSONArray(out)
+            is JSONArray -> out
+            else -> JSONArray()
+        }
+    }
+
+    /**
+     * `guardianDeviceFacts`: each anchored guardian with the key it is known
+     * by (the contact's, else the learned one) and his shared device list; no
+     * attested list on native yet.
+     */
+    private fun guardianFacts(): JSONArray {
+        val guardians = (core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "guardians")) as? String)?.let(::JSONArray) ?: JSONArray()
+        val contacts = NameFacts(core).contacts()
+        val out = JSONArray()
+        for (i in 0 until guardians.length()) {
+            val id = guardians.opt(i)?.let { if (it == JSONObject.NULL) "" else it.toString() } ?: ""
+            val key = if (id.isEmpty()) null else contacts.firstOrNull { it.optString("deviceId") == id }?.optJSONObject("publicKeyJwk") ?: learned(id)
+            val devices = if (id.isEmpty()) JSONArray() else rosterDevices(id)
+            out.put(JSONObject().put("id", id).put("key", key ?: JSONObject.NULL).put("devices", devices).put("attested", JSONArray()))
+        }
+        return out
+    }
+
+    /** Each recipient's key as the seal takes it: the certified seal key, else the identity key (`getSealingKey`). */
+    private fun sealingKeys(recipients: JSONArray): JSONArray {
+        val out = JSONArray()
+        for (i in 0 until recipients.length()) {
+            val r = recipients.getJSONObject(i)
+            val device = r.getString("deviceId")
+            val jwk = r.optJSONObject("jwk")
+            val seal = jwk?.let {
+                (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "sealing").put("device", device).put("identity", it.toString())).orNull() as? String)?.let(::JSONObject)
+            } ?: jwk
+            out.put(JSONObject().put("deviceId", device).put("jwk", seal ?: JSONObject.NULL))
+        }
+        return out
+    }
+
+    private fun request(req: Stranger): JSONObject {
+        val o = JSONObject().put("fromDeviceId", req.fromDeviceId).put("fromDisplayName", req.fromDisplayName ?: JSONObject.NULL)
+        req.fromPublicKeyJwk?.let { o.put("fromPublicKeyJwk", it) }
+        o.put("kind", req.kind)
+        req.preview?.let { o.put("preview", it) }
+        return o
+    }
+
+    private fun learned(id: String): JSONObject? =
+        (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "learned").put("device", id)).orNull() as? String)?.let(::JSONObject)
+
+    /** `getContactDevices` as the facts wire them: `{deviceId, key}`. */
+    private fun rosterDevices(id: String): JSONArray {
+        val text = core.ask(CARD_ACCOUNT, "rosters", JSONObject().put("q", "devices").put("contact", id)) as? String ?: return JSONArray()
+        val list = JSONArray(text)
+        val out = JSONArray()
+        for (i in 0 until list.length()) {
+            val d = list.optJSONObject(i) ?: continue
+            out.put(JSONObject().put("deviceId", d.opt("deviceId") ?: JSONObject.NULL).put("key", d.opt("publicKeyJwk") ?: JSONObject.NULL))
+        }
+        return out
+    }
+
+    /** `loadItems`: an entry without its relay id gets one. */
+    private fun migrate() {
+        val missing = (relay(JSONObject().put("q", "missing")) as? Number)?.toInt() ?: 0
+        if (missing > 0) relayAct(JSONObject().put("op", "migrate").put("ids", JSONArray((0 until missing).map { newRelayId() })))
+    }
+
+    /** `newRelayId`: 12 random bytes as hex. */
+    private fun newRelayId(): String = ByteArray(12).also(random::nextBytes).joinToString("") { "%02x".format(it) }
+
+    private fun relay(q: JSONObject): Any? = core.ask(CARD_ACCOUNT, "guardianRelay", q)
+
+    private fun relayAct(op: JSONObject): Any? =
+        JSONTokener(core.act(CARD_ACCOUNT, JSONObject().put("guardianRelay", op).toString())).nextValue()
+
+    /**
+     * `askInbox`: card 2 `parentInbox`, answering the core's needs (`dateParse`,
+     * `rid`) as the web does.
+     */
+    private fun inbox(act: Boolean, body: JSONObject): Any? {
+        val answers = JSONObject()
+        while (true) {
+            val call = JSONObject().put("parentInbox", JSONObject(body.toString()).put("answers", answers)).toString()
+            val out = JSONTokener(if (act) core.act(CARD_ACCOUNT, call) else core.query(CARD_ACCOUNT, call)).nextValue()
+            val need = (out as? JSONObject)?.optJSONArray("need") ?: return out
+            for (i in 0 until need.length()) {
+                val n = need.getJSONObject(i)
+                val args = n.getJSONArray("args")
+                answers.put(n.getString("key"), when (n.getString("fn")) {
+                    "dateParse" -> parseDate(args.opt(0)?.takeIf { it != JSONObject.NULL }?.let { JSONTokener(it.toString()).nextValue() as? String })
+                    "rid" -> "${JSONTokener(args.getString(0)).nextValue()}_${System.currentTimeMillis().toString(36)}_${(random.nextDouble() * 2_176_782_336L).toLong().toString(36).padStart(6, '0').take(6)}"
+                    else -> throw IllegalStateException("parent inbox: the core asked ${n.getString("fn")}")
+                })
+            }
+        }
+    }
+
+    /** `Date.parse` for the ISO stamps the core asks about; null where it does not parse. */
+    private fun parseDate(s: String?): Any {
+        if (s == null) return JSONObject.NULL
+        val formats = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX", "yyyy-MM-dd")
+        for (f in formats) {
+            val df = java.text.SimpleDateFormat(f, java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC"); isLenient = false }
+            runCatching { return df.parse(s)!!.time }
+        }
+        return JSONObject.NULL
+    }
+
+    companion object {
+        /** `LOCAL_SHELF_MAX_CHARS` (local-store.ts). */
+        const val SHELF_MAX = 512 * 1024
+    }
+}

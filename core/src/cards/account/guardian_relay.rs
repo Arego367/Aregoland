@@ -112,6 +112,13 @@ pub enum Query {
     Key { payload: Value },
     Fits { json: Option<String> },
     Pad { json: String },
+    /// 4477cr — the native apps' `sealForRecipients`: [`Query::Pad`] once, then
+    /// the PWCv1 seal (`formats::cross_owner::seal`, a fresh ephemeral key and IV
+    /// each) per recipient `{deviceId, jwk}` (the jwk the certified seal key
+    /// card 2 `sealKeys` `sealing` chose, or null). `{sealed: [base64], failed:
+    /// [deviceId]}` in recipient order — a recipient without a usable key is
+    /// named, never skipped (3642af). The web keeps its WebCrypto seal.
+    Seal { json: String, recipients: Value },
     Current { payload: Value },
     Waiting { relay_id: String },
     /// TS `guardianRelayAckSignedData`.
@@ -214,6 +221,18 @@ pub enum Action {
     SetAckWait { ms: f64 },
 }
 
+/// TS `padPlaintext`: u32be length, the bytes, zeros to 2048.
+fn padded(json: &str) -> Result<Vec<u8>, CoreError> {
+    let body = json.as_bytes();
+    if body.len() > guardian::PAYLOAD_LIMIT {
+        return Err(CoreError::Format("Error: guardian_relay_payload_too_large".into()));
+    }
+    let mut out = vec![0u8; PADDED_LEN];
+    out[..4].copy_from_slice(&(body.len() as u32).to_be_bytes());
+    out[4..4 + body.len()].copy_from_slice(body);
+    Ok(out)
+}
+
 fn rosters(m: &mut Members) -> Result<Vec<Roster>, String> {
     m.list("guardians")?
         .into_iter()
@@ -235,6 +254,7 @@ impl Query {
             "key" => Query::Key { payload: m.required("payload")? },
             "fits" => Query::Fits { json: m.opt_string("json")? },
             "pad" => Query::Pad { json: m.string("json")? },
+            "seal" => Query::Seal { json: m.string("json")?, recipients: m.required("recipients")? },
             "current" => Query::Current { payload: m.required("payload")? },
             "waiting" => Query::Waiting { relay_id: m.string("relayId")? },
             "ackData" => Query::AckData { guardian: m.string("guardian")?, child: m.string("child")?, relay_id: m.string("relayId")? },
@@ -475,16 +495,27 @@ pub fn query(mem: &Relay, cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::Items => json!(Jv::Arr(load(cx)?).text()),
         Query::Key { payload } => json!(relay_key(&Jv::from_value(&payload))),
         Query::Fits { json } => json!(fits(json.as_deref())),
-        Query::Pad { json } => {
-            // TS `padPlaintext`: u32be length, the bytes, zeros to 2048.
-            let body = json.as_bytes();
-            if body.len() > guardian::PAYLOAD_LIMIT {
-                return Err(CoreError::Format("Error: guardian_relay_payload_too_large".into()));
+        Query::Pad { json } => json!(crypto::b64(&padded(&json)?)),
+        Query::Seal { json, recipients } => {
+            let block = padded(&json)?;
+            let Value::Array(list) = recipients else { return Err(CoreError::Format("guardian relay seal: the recipients are no list".into())) };
+            let mut sealed: Vec<String> = Vec::new();
+            let mut failed: Vec<String> = Vec::new();
+            for r in &list {
+                let device = r.get("deviceId").and_then(Value::as_str).unwrap_or_default().to_string();
+                let part = |k: &str| r.get("jwk").and_then(|j| j.get(k)).and_then(Value::as_str);
+                let blob = match (part("x"), part("y")) {
+                    (Some(x), Some(y)) if !device.is_empty() => crypto::P256Public::from_jwk(x, y)
+                        .ok()
+                        .and_then(|key| crate::formats::cross_owner::seal(&device, &key, &block).ok()),
+                    _ => None,
+                };
+                match blob {
+                    Some(b) => sealed.push(crypto::b64(&b)),
+                    None => failed.push(device),
+                }
             }
-            let mut out = vec![0u8; PADDED_LEN];
-            out[..4].copy_from_slice(&(body.len() as u32).to_be_bytes());
-            out[4..4 + body.len()].copy_from_slice(body);
-            json!(crypto::b64(&out))
+            json!({ "sealed": sealed, "failed": failed })
         }
         Query::Current { payload } => {
             let key = relay_key(&Jv::from_value(&payload));
