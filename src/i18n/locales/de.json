@@ -11079,19 +11079,19 @@
             "words": "Texte des Anhang-Speichers"
           }
         },
-        "member-cleanup": {
-          "title": "Inaktive Mitglieder aufräumen",
-          "steps": {
-            "filter": "Der Zeitraum filtert nur, ohne Lebenszeichen steht für sich",
-            "protected": "Gründer und eigenes Gerät bleiben unangetastet",
-            "apply": "Gast, Entfernen und Behalten wirken wie gewählt"
-          }
-        },
         "delete-stages": {
           "title": "Emoji und Vorlage fragen zweimal vor dem Löschen",
           "steps": {
             "emoji": "Emoji: Bild und :kürzel:, Abbrechen behält, „Ja, löschen“ löscht einmal",
             "template": "Vorlage: „Vorlage „…“ löschen?“, Abbrechen behält, „Ja, löschen“ löscht"
+          }
+        },
+        "no-last-seen": {
+          "title": "Kein „Zuletzt hier“ im Haus",
+          "steps": {
+            "merge": "Der Abgleich der Mitglieder behält kein „Zuletzt hier“",
+            "payload": "Der Hausstand verschickt kein „Zuletzt hier“",
+            "words": "Die Texte von „Zuletzt hier“ und „Inaktive aufräumen“ sind weg"
           }
         },
         "member-remove-label": {

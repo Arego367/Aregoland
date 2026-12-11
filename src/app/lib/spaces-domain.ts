@@ -159,24 +159,6 @@ export interface SpaceMember {
    */
   updatedAt?: string;
   /**
-   * Lebenszeichen: wann dieses Mitglied das Haus zuletzt GEÖFFNET hat. Wird vom
-   * Mitglied selbst gesetzt (`markSpaceVisited`, `space-member-seen.ts`, Takt
-   * 6h) und beim Empfang MONOTON gemergt (nur der spätere Stempel gewinnt,
-   * `maxIso` — wie `joinedAt`), damit ein alter Sync die Anzeige nicht
-   * zurückdreht.
-   *
-   * BEWUSST NICHT an `updatedAt` gehängt: das ist der LWW-Anker des
-   * Roster-Merges und bumpt bei jedem Rollenwechsel — daran gehängt sähe jeder
-   * aktiv aus, dessen Rolle mal jemand angefasst hat.
-   *
-   * Der Stempel ist selbst gesetzt und nicht signiert — man kann sich „aktiv"
-   * schummeln. Die einzige Folge wäre, dass ein Gründer einen nicht aufräumt;
-   * dagegen wird bewusst nichts gebaut. Die Gegenrichtung (jemanden fälschlich
-   * als inaktiv hinstellen) ist durch die Monotonie ausgeschlossen — ein
-   * älterer Stempel gewinnt nie.
-   */
-  lastSeen?: string;
-  /**
    * 880: Weck-Wunsch dieses Mitglieds für DIESES Haus — die einzige Angabe, aus
    * der ein Absender ablesen kann, ob er den Empfänger bei geschlossener App
    * wecken darf. Vom Mitglied selbst gesetzt (`publishSpaceWakePref`,
@@ -189,7 +171,7 @@ export interface SpaceMember {
    * halten will, muss dafür sorgen, dass der ABSENDER gar nicht erst weckt —
    * und dazu muss der Absender den Wunsch kennen.
    *
-   * VERTRAUEN: nicht signiert, wie {@link lastSeen}. Ein Mitglied kann im
+   * VERTRAUEN: nicht signiert, wie {@link displayName}. Ein Mitglied kann im
    * Roster den Wunsch eines anderen fälschen und ihn damit gegenüber Dritten
    * stummstellen. Drei Riegel begrenzen das: `wakeAt` wird gegen die Zukunft
    * gekappt (`clampMemberStamps`), sodass keine Fälschung dauerhaft gewinnt;
@@ -205,7 +187,7 @@ export interface SpaceMember {
    * 880: LWW-Anker von {@link wake} — bei zwei Ständen gewinnt der jüngere
    * Stempel. BEWUSST NICHT an `updatedAt` gehängt (dem Roster-LWW): sonst
    * setzte ein Rollenwechsel von einem Gerät, das den Wunsch noch nicht kennt,
-   * die Wahl des Mitglieds zurück — derselbe Grund wie bei {@link lastSeen}.
+   * die Wahl des Mitglieds zurück.
    */
   wakeAt?: string;
   /**
@@ -222,7 +204,7 @@ export interface SpaceMember {
    *
    * SELBST GESETZT: Jedes Mitglied trägt nur seine EIGENE ein
    * (`space-member-al-id.ts`), auf demselben Vertrauens-Niveau wie
-   * {@link displayName}, {@link lastSeen} und {@link wake} — nicht signiert,
+   * {@link displayName} und {@link wake} — nicht signiert,
    * also grundsätzlich fälschbar. Bewusst so: sie ist eine ANZEIGE, kein Recht.
    * Nichts autorisiert über sie; jede Entscheidung im Haus (Rollen, Zugang,
    * Weck-Erlaubnis) hängt weiter an der Geräte-ID. Drei Riegel begrenzen die
@@ -852,8 +834,7 @@ export interface Space {
   // „Gesehen"-Status pro Empfänger ist lokal (siehe REPORT_SEEN_KEY).
   reports?: SpaceReport[];
   // ISO-Stempel des letzten Gründer-Heartbeats. Der Gründer frischt ihn alle 6h
-  // auf; der Sync, der ihn trägt, verteilt beiläufig den ganzen Roster samt der
-  // `lastSeen`-Stempel aller Mitglieder (siehe `space-member-seen.ts`). Der
+  // auf (das Lebenszeichen der Mitglieder, `lastSeen`, ist seit 6177 weg). Der
   // Stempel selbst löst seit 1617 NICHTS mehr aus — die Inaktivitäts-Nachfolge,
   // die ihn als Zähler benutzte, ist ersatzlos ausgebaut. Er bleibt, weil er den
   // 6h-Takt drosselt (nur auffrischen, wenn älter) und weil er beim Empfang

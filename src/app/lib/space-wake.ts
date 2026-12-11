@@ -258,9 +258,8 @@ export function isSpaceWakePrefMessage(payload: unknown): payload is SpaceWakePr
  *
  * Wer über den Deckel fällt, zieht den Wunsch beiläufig über den Roster des
  * nächsten Haus-Syncs nach (`buildSyncPayload`) — er geht also niemandem
- * verloren, er kommt bei den Übrigen nur später an. Zuerst bedient werden die
- * ZULETZT AKTIVEN (`lastSeen`, 6.81): wer gerade im Haus schreibt, ist der, von
- * dem als Nächstes ein Weck-Ruf käme. Der Gründer ist immer dabei — über ihn
+ * verloren, er kommt bei den Übrigen nur später an. Bedient werden die ersten
+ * des Rosters in seiner Reihenfolge. Der Gründer ist immer dabei — über ihn
  * läuft die Weiterverteilung an alle anderen.
  */
 export function publishSpaceWakePref(spaceId: string, wake: SpaceWakePref): void {

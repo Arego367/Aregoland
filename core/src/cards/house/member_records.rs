@@ -1,16 +1,16 @@
 //! What a member says about itself in a house, and the records beside it
 //! (4010e; card 6 6.141 part 3e) — the web's `space-member-al-id.ts`,
 //! `space-roster-contact-al-id.ts`, `space-member-name.ts`,
-//! `space-member-seen.ts`, `space-member-cleanup.ts`, `space-member-bundles.ts`,
+//! `space-member-bundles.ts`,
 //! `space-bundle-exchange.ts` and `space-al-id-grant.ts`:
 //!
-//! * the member's own AL-ID, its name (a profile's nickname, 3301) and „I was
-//!   here" (`lastSeen`, 903) — each stamped on its own roster entry and told
+//! * the member's own AL-ID and its name (a profile's nickname, 3301) — each
+//!   stamped on its own roster entry and told
 //!   to the founder only, taken in from the authenticated sender only, the
 //!   stamp capped against the future, never adding a member;
 //! * the AL-ID of a contact from a roster, first hand only (2943);
-//! * the founder's clean-up of members who are gone: who is listed, what a
-//!   decision does, the founder (field and role) and this device untouchable;
+//! * „I was here" (`lastSeen`, 903) and the founder's clean-up of quiet
+//!   members are gone (6177, Aras: no „zuletzt hier" anywhere);
 //! * the pre-key bundles in the roster (1291, 3510bh) and on the meta line —
 //!   the shapes, the own offer and frame, and which bundles count;
 //! * the house's AL-H-ID the founder signs (6.15): the canonical string, the
@@ -41,29 +41,25 @@ use crate::jsv::text;
 use crate::jsv::wire::Members;
 use serde_json::Value;
 
-pub const OPS: [&str; 33] = [
+pub const OPS: [&str; 26] = [
     "isSpaceMemberAlIdMessage", "publishSpaceAlId", "rollBackAlId", "applyIncomingMemberAlId",
     "adoptRosterAlIdsIntoContacts", "adoptStoredRosterAlIdsIntoContacts",
     "isSpaceMemberNameMessage", "publishSpaceMemberName", "rollBackName", "applyIncomingMemberName",
-    "isSpaceMemberSeenMessage", "daysSinceLastSeen", "markSpaceVisited", "rollBackSeen", "applyIncomingMemberSeen",
-    "collectCleanupCandidates", "applyMemberCleanup",
     "computeBestMemberBundles", "computeBestDeviceBundles", "applyMemberBundles", "rememberMemberBundle",
     "isPeerBundleOffer", "ownBundleOffer", "isSpaceBundleFrame", "buildSpaceBundleFrame", "acceptSpaceBundleFrame",
     "normalizeSpaceAlId", "spaceAlIdCanonical", "createSpaceAlIdGrant", "verifySpaceAlIdGrant",
     "spaceAlIdGrantIsCurrent", "spaceAlIdForDisplay", "resolveIncomingSpaceAlIdGrant",
 ];
 /// The ops that write the house store: their last round is an action.
-pub const WRITERS: [&str; 9] = [
+pub const WRITERS: [&str; 6] = [
     "publishSpaceAlId", "rollBackAlId", "applyIncomingMemberAlId", "publishSpaceMemberName", "rollBackName",
-    "applyIncomingMemberName", "markSpaceVisited", "rollBackSeen", "applyIncomingMemberSeen",
+    "applyIncomingMemberName",
 ];
 /// `rememberMemberBundle` writes too, and answers its own value.
 pub const PLAIN_WRITERS: [&str; 1] = ["rememberMemberBundle"];
 
 /// `CLOCK_SKEW_TOLERANCE_MS`: a stamp further ahead is capped to now.
 const CLOCK_SKEW_TOLERANCE_MS: f64 = 5.0 * 60.0 * 1000.0;
-/// `MEMBER_SEEN_REFRESH_MS`: „I was here" at most every six hours.
-pub const MEMBER_SEEN_REFRESH_MS: f64 = 6.0 * 60.0 * 60.0 * 1000.0;
 /// `MAX_NAME_LENGTH` of a name a member sends (UTF-16 units).
 const MAX_NAME_LENGTH: usize = 200;
 /// `CLEANUP_THRESHOLD_DAYS`: the periods the clean-up sheet offers (a view filter).
@@ -613,270 +609,8 @@ fn incoming_name(r: &mut Run, p: &mut Pot, payload: Option<&Jv>, sender: Option<
     apply_name(r, p, &space, sender, &Jv::Str(name), &at)
 }
 
-// ── „I was here" (903) ──────────────────────────────────────────────────────
-
-/// `daysSinceLastSeen(member, nowMs)`: `null` = none known.
-fn days_since(r: &mut Run, member: Option<&Jv>, now: f64) -> S<Jv> {
-    let ts = stamp_ms(r, dot(member, "lastSeen")?.as_ref())?;
-    if ts == 0.0 {
-        return Ok(Jv::Null);
-    }
-    Ok(Jv::Num(((now - ts) / DAY_MS).floor().max(0.0)))
-}
-
-/// `applyLastSeen(spaceId, deviceId, lastSeenIso)` — monotone; the change
-/// event fires whenever it writes (`writeRawSpaces`).
-fn apply_last_seen(r: &mut Run, p: &mut Pot, space: &Jv, device: &Jv, at: &Jv) -> S<bool> {
-    let clamped = clamp_future(r, at)?;
-    if unreadable(r, &clamped)? {
-        return Ok(false);
-    }
-    let spaces = p.read(r);
-    let Some(idx) = space_index(&spaces, Some(space))? else { return Ok(false) };
-    let members = members_of(&spaces[idx])?;
-    let Some(m_idx) = member_index(&members, Some(device))? else { return Ok(false) };
-    let entry = elements(Some(&members))?[m_idx].clone();
-    if stamp_ms(r, dot(Some(&entry), "lastSeen")?.as_ref())? >= stamp_ms(r, Some(&clamped))? {
-        return Ok(false);
-    }
-    let mut next_members = elements(Some(&members))?.clone();
-    next_members[m_idx] = with(&entry, &[("lastSeen", clamped)]);
-    let mut next = spaces.clone();
-    next[idx] = with_members(&next[idx], next_members);
-    p.write(r, next);
-    p.changed = true;
-    Ok(true)
-}
-
-/// `markSpaceVisited(spaceId)` with `me`.
-fn mark_visited(r: &mut Run, p: &mut Pot, space: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
-    let (Some(space), Some(me)) = (space.filter(|s| s.truthy()), me.filter(|m| m.truthy())) else { return Ok(nothing()) };
-    let spaces = p.read(r);
-    let Some(idx) = space_index(&spaces, Some(space))? else { return Ok(nothing()) };
-    let house = spaces[idx].clone();
-    let members = js::or(dot(Some(&house), "members")?.as_ref(), Jv::Arr(Vec::new()));
-    let mut mine = None;
-    for m in elements(Some(&members))? {
-        if m.truthy() && has_device(m, Some(me))? {
-            mine = Some(m.clone());
-            break;
-        }
-    }
-    let Some(mine) = mine else { return Ok(nothing()) };
-    let member_id = dot(Some(&mine), "deviceId")?.unwrap_or(Jv::Null);
-    if r.at - stamp_ms(r, dot(Some(&mine), "lastSeen")?.as_ref())? < MEMBER_SEEN_REFRESH_MS {
-        return Ok(nothing());
-    }
-    let at = iso_of(r.at);
-    let prev = dot(Some(&mine), "lastSeen")?;
-    if !apply_last_seen(r, p, space, &member_id, &at)? {
-        return Ok(nothing());
-    }
-    let founder = dot(Some(&house), "founderId")?;
-    if !truthy(founder.as_ref()) || founder_sender(&house, Some(&member_id))? {
-        return Ok(published(true, None, None, None));
-    }
-    let mut msg = Jv::obj();
-    msg.set("kind", js::s("space-member-seen"));
-    msg.set("space_id", space.clone());
-    msg.set("device_id", member_id.clone());
-    msg.set("last_seen", at.clone());
-    let mut back = Jv::obj();
-    back.set("deviceId", member_id);
-    back.set("stamp", at);
-    if let Some(v) = prev {
-        back.set("prev", v);
-    }
-    Ok(published(true, founder, Some(Jv::Obj(msg)), Some(Jv::Obj(back))))
-}
-
-/// `rollBackLastSeen(spaceId, memberId, stamp, prev)`.
-fn roll_back_seen(r: &mut Run, p: &mut Pot, space: Option<&Jv>, member: Option<&Jv>, stamp: Option<&Jv>, prev: Option<&Jv>) -> S<()> {
-    let spaces = p.read(r);
-    let Some(idx) = space_index(&spaces, space)? else { return Ok(()) };
-    let members = members_of(&spaces[idx])?;
-    let Some(m_idx) = member_index(&members, member)? else { return Ok(()) };
-    let entry = elements(Some(&members))?[m_idx].clone();
-    if !same(dot(Some(&entry), "lastSeen")?.as_ref(), stamp) {
-        return Ok(());
-    }
-    let mut o = js::rest(&entry, &["lastSeen"]);
-    if let Some(v) = prev.filter(|v| v.truthy()) {
-        o.set("lastSeen", v.clone());
-    }
-    let mut next_members = elements(Some(&members))?.clone();
-    next_members[m_idx] = Jv::Obj(o);
-    let mut next = spaces.clone();
-    next[idx] = with_members(&next[idx], next_members);
-    p.write(r, next);
-    p.changed = true;
-    Ok(())
-}
-
-/// `applyIncomingMemberSeen(payload, senderDeviceId)`.
-fn incoming_seen(r: &mut Run, p: &mut Pot, payload: Option<&Jv>, sender: Option<&Jv>) -> S<()> {
-    if !truthy(sender) {
-        return Ok(());
-    }
-    let device = dot(payload, "device_id")?;
-    if !nonempty_str(device.as_ref()) {
-        return Ok(());
-    }
-    let space = dot(payload, "space_id")?;
-    if !nonempty_str(space.as_ref()) {
-        return Ok(());
-    }
-    let Some(at) = dot(payload, "last_seen")?.filter(|a| matches!(a, Jv::Str(_))) else { return Ok(()) };
-    if unreadable(r, &at)? {
-        return Ok(());
-    }
-    let (device, space) = (device.unwrap(), space.unwrap());
-    if !same(Some(&device), sender) {
-        let spaces = p.read(r);
-        let house = match space_index(&spaces, Some(&space))? {
-            Some(i) => Some(spaces[i].clone()),
-            None => None,
-        };
-        let members = match opt(house.as_ref(), "members")? {
-            None | Some(Jv::Null) => Jv::Arr(Vec::new()),
-            Some(v) => v,
-        };
-        let mut claimed = None;
-        for m in elements(Some(&members))? {
-            if same(opt(Some(m), "deviceId")?.as_ref(), Some(&device)) {
-                claimed = Some(m.clone());
-                break;
-            }
-        }
-        match claimed {
-            Some(c) if c.truthy() && has_device(&c, sender)? => {}
-            _ => return Ok(()),
-        }
-    }
-    apply_last_seen(r, p, &space, &device, &at)?;
-    Ok(())
-}
-
-// ── the founder's clean-up (903) ────────────────────────────────────────────
-
-/// `guardedIds(members, args)`.
-fn guarded(members: &[Jv], args: Option<&Jv>) -> S<Vec<Jv>> {
-    let mut out: Vec<Jv> = Vec::new();
-    let add = |v: Jv, out: &mut Vec<Jv>| {
-        if !out.iter().any(|x| x.strict_eq(&v)) {
-            out.push(v);
-        }
-    };
-    for k in ["founderId", "selfDeviceId"] {
-        if let Some(v) = dot(args, k)?.filter(|v| v.truthy()) {
-            add(v, &mut out);
-        }
-    }
-    for m in members {
-        let founder_role = opt(Some(m), "role")?.is_some_and(|v| v.is_str("founder"));
-        let roles = opt(Some(m), "roles")?;
-        let in_roles = match &roles {
-            Some(Jv::Arr(a)) => a.iter().any(|x| x.is_str("founder")),
-            _ => false,
-        };
-        if founder_role || in_roles {
-            // A member without an id is never listed, so it needs no guard.
-            if let Some(id) = dot(Some(m), "deviceId")? {
-                add(id, &mut out);
-            }
-        }
-    }
-    Ok(out)
-}
-
 fn has(set: &[Jv], v: &Jv) -> bool {
     set.iter().any(|x| x.strict_eq(v))
-}
-
-/// `args.nowMs ?? Date.now()`.
-fn now_of(r: &Run, args: Option<&Jv>) -> S<f64> {
-    Ok(match dot(args, "nowMs")? {
-        None | Some(Jv::Null) => r.at,
-        Some(v) => pjs::number(Some(&v)),
-    })
-}
-
-/// `collectCleanupCandidates(args)`.
-fn candidates(r: &mut Run, args: Option<&Jv>) -> S<Jv> {
-    let now = now_of(r, args)?;
-    let members = elements(dot(args, "members")?.as_ref())?.clone();
-    let guard = guarded(&members, args)?;
-    let threshold = pjs::number(dot(args, "thresholdDays")?.as_ref());
-    let (mut inactive, mut unknown, mut protected) = (Vec::new(), Vec::new(), 0.0);
-    for m in &members {
-        let Some(id) = opt(Some(m), "deviceId")?.filter(|d| d.truthy()) else { continue };
-        let days = days_since(r, Some(m), now)?;
-        let would = match days {
-            Jv::Num(d) => d >= threshold,
-            _ => true,
-        };
-        if !would {
-            continue;
-        }
-        if has(&guard, &id) {
-            protected += 1.0;
-            continue;
-        }
-        match days {
-            Jv::Num(d) => inactive.push((d, m.clone())),
-            _ => unknown.push(m.clone()),
-        }
-    }
-    inactive.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-    let mut o = Jv::obj();
-    o.set("inactive", Jv::Arr(inactive.into_iter().map(|(_, m)| m).collect()));
-    o.set("unknown", Jv::Arr(unknown));
-    o.set("protectedCount", Jv::Num(protected));
-    Ok(Jv::Obj(o))
-}
-
-/// `applyMemberCleanup(args)` — a reckoning, nothing stored or sent.
-fn apply_cleanup(r: &mut Run, args: Option<&Jv>) -> S<Jv> {
-    let now = now_of(r, args)?;
-    if !now.is_finite() {
-        return Err(Stop::Err(crate::viewmodel::CoreError::Format("RangeError: Invalid time value".into())));
-    }
-    let stamp = iso_of(now);
-    let members = elements(dot(args, "members")?.as_ref())?.clone();
-    let guard = guarded(&members, args)?;
-    let decisions = dot(args, "decisions")?;
-    let (mut kept, mut guests, mut removed) = (Vec::new(), Vec::new(), Vec::new());
-    for m in &members {
-        let id = opt(Some(m), "deviceId")?;
-        let action = match id.as_ref().filter(|d| d.truthy()) {
-            Some(d) if !has(&guard, d) => pjs::index(decisions.as_ref(), &lossy(&tpl(Some(d))))?,
-            _ => None,
-        };
-        let id = dot(Some(m), "deviceId")?.unwrap_or(Jv::Null);
-        if action.as_ref().is_some_and(|a| a.is_str("remove")) {
-            removed.push(id);
-            continue;
-        }
-        if action.as_ref().is_some_and(|a| a.is_str("guest")) {
-            guests.push(id);
-            kept.push(with(m, &[("role", js::s("guest")), ("roles", Jv::Arr(vec![js::s("guest")])), ("updatedAt", stamp.clone())]));
-            continue;
-        }
-        kept.push(m.clone());
-    }
-    let mut list = match dot(args, "removedMembers")? {
-        None | Some(Jv::Null) => Vec::new(),
-        Some(v) => super::sync::members::iterate(&v)?,
-    };
-    for id in &removed {
-        list = super::sync::roster::add_removed(r.ask, r.at, Some(&Jv::Arr(list)), Some(id.clone()), Some(stamp.clone()))?;
-    }
-    let mut o = Jv::obj();
-    o.set("members", Jv::Arr(kept));
-    o.set("removedMembers", Jv::Arr(list));
-    o.set("guestIds", Jv::Arr(guests));
-    o.set("removedIds", Jv::Arr(removed));
-    Ok(Jv::Obj(o))
 }
 
 // ── the bundles (1291, 3510bh) ──────────────────────────────────────────────
@@ -1417,7 +1151,6 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let out = match op {
         "isSpaceMemberAlIdMessage" => Jv::Bool(has_kind(a("payload")?.as_ref(), "space-member-al-id")),
         "isSpaceMemberNameMessage" => Jv::Bool(has_kind(a("payload")?.as_ref(), "space-member-name")),
-        "isSpaceMemberSeenMessage" => Jv::Bool(has_kind(a("payload")?.as_ref(), "space-member-seen")),
         "publishSpaceAlId" => {
             let (s, me, al) = (a("spaceId")?, a("me")?, a("alId")?);
             let ret = publish_al_id(r, &mut p, s.as_ref(), me.as_ref(), al.as_ref())?;
@@ -1453,37 +1186,6 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             let (pl, s, me) = (a("payload")?, a("senderDeviceId")?, a("me")?);
             let ret = incoming_name(r, &mut p, pl.as_ref(), s.as_ref(), me.as_ref())?;
             written(&p, Some(Jv::Bool(ret)), None)
-        }
-        "daysSinceLastSeen" => {
-            let (mem, now) = (a("member")?, a("nowMs")?);
-            let now = match now {
-                None => r.at,
-                Some(v) => pjs::number(Some(&v)),
-            };
-            days_since(r, mem.as_ref(), now)?
-        }
-        "markSpaceVisited" => {
-            let (s, me) = (a("spaceId")?, a("me")?);
-            let ret = mark_visited(r, &mut p, s.as_ref(), me.as_ref())?;
-            written(&p, Some(ret), None)
-        }
-        "rollBackSeen" => {
-            let (s, d, st, pr) = (a("spaceId")?, a("deviceId")?, a("stamp")?, a("prev")?);
-            roll_back_seen(r, &mut p, s.as_ref(), d.as_ref(), st.as_ref(), pr.as_ref())?;
-            written(&p, None, None)
-        }
-        "applyIncomingMemberSeen" => {
-            let (pl, s) = (a("payload")?, a("senderDeviceId")?);
-            incoming_seen(r, &mut p, pl.as_ref(), s.as_ref())?;
-            written(&p, None, None)
-        }
-        "collectCleanupCandidates" => {
-            let args = a("args")?;
-            candidates(r, args.as_ref())?
-        }
-        "applyMemberCleanup" => {
-            let args = a("args")?;
-            apply_cleanup(r, args.as_ref())?
         }
         "computeBestMemberBundles" => {
             let (l, i) = (a("localMembers")?, a("incomingMembers")?);

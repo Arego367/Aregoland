@@ -14,7 +14,7 @@
  * im verschlüsselten Haus-Sync mit wie der Rest des Mitglieds-Eintrags. Der
  * Server sieht nur den opaken Umschlag.
  *
- * DER WEG ist derselbe wie beim Lebenszeichen (`space-member-seen.ts`) und
+ * DER WEG ist derselbe wie beim Namen (`space-member-name.ts`) und
  * beim Weck-Wunsch (`space-wake.ts`), aus denselben Gründen:
  *
  * 1. **Kein eigener Voll-Sync.** Die Kennung bumpt die Space-Version NICHT und
@@ -28,8 +28,8 @@
  *    `loadAlId()`. Nach dem ersten Öffnen eines Hauses also nie wieder, bis die
  *    AL-ID selbst wechselt (Wunsch-ID, Zwangstausch).
  *
- * VERTRAUEN: nicht signiert, wie {@link SpaceMember.displayName},
- * `lastSeen` und `wake`. Die AL-ID ist eine ANZEIGE, kein Recht — nichts wird
+ * VERTRAUEN: nicht signiert, wie {@link SpaceMember.displayName}
+ * und `wake`. Die AL-ID ist eine ANZEIGE, kein Recht — nichts wird
  * über sie autorisiert, jede Entscheidung im Haus hängt weiter an der
  * Geräte-ID. Drei Riegel begrenzen die Fälschung: der Empfang nimmt nur die
  * Kennung des Olm-authentifizierten Absenders an (ein Mitglied kann also
@@ -55,7 +55,7 @@ import { houseRoles, houseRolesAct, houseText as T } from '@/app/lib/core/house-
 // ── Transport-Nutzlast (reist über den Haus-Sync-Envelope) ───────────────────
 //
 // `kind: 'space-member-al-id'` diskriminiert sie vom Voll-Sync und den anderen
-// Domänen (`space-member-seen`, `space-room-rights`, `cloud-folder-key`, …).
+// Domänen (`space-member-name`, `space-room-rights`, `cloud-folder-key`, …).
 // `space_id` ist die Klartext-Routing-Hilfe für den Server, alles andere liegt
 // im verschlüsselten Teil.
 

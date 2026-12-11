@@ -309,7 +309,7 @@ import {
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { canSeeChannel, canSeeContent, filterChannelsForRecipient, filterChildConfigsForRecipient as careFor6178, filterReportsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeIncomingReports, mergeSpaceChannels, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, memberCanModerateBlocks, computeModerateAcl, type CustomRole, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
+import { buildSyncPayload, canSeeChannel, canSeeContent, filterChannelsForRecipient, filterChildConfigsForRecipient as careFor6178, filterReportsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeIncomingReports, mergeSpaceChannels, mergeSpaceMembers, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, memberCanModerateBlocks, computeModerateAcl, type CustomRole, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
 import { canonicalRoleMatrix, resolveIncomingRoleMatrix, roleMatrixSenderBehind } from '@/app/lib/space-role-matrix-signature';
 import { boundedVersionMeta, MAX_PRIVILEGED_VERSION_JUMP, sanitizeIncomingVersionMeta, SPACE_VERSIONS_KEY, SpaceVersionStore, type SpaceVersionMeta } from '@/app/lib/gossip';
 import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
@@ -346,7 +346,6 @@ import { barDay, barLadder, barMonth, barSteps, barWeek } from '@/app/lib/calend
 import { planMonthCell, weekPillShape } from '@/app/lib/calendar-pill-layout';
 import { loadDaysConfig, saveDaysConfig } from '@/app/lib/days-config';
 import { computeRollingDates, computeRollingDatesBefore, toDateStr } from '@/app/lib/calendar-grid';
-import { collectCleanupCandidates, applyMemberCleanup } from '@/app/lib/space-member-cleanup';
 import {
   chatSignalAckGate, chatSignalClearMay, chatSignalKeep, chatSignalMove, chatSignalQueues, chatSignalWrite,
 } from '@/app/lib/chat-signals';
@@ -13931,65 +13930,43 @@ const houseAttachmentStorage = scenarioOf({
 });
 
 /**
- * 6008e (card 6.82): „Inaktive aufräumen" on this device's core, with made-up
- * members only — nothing is stored, signed or sent, no real house is read.
- * `filter` — the period is a view filter: who has a sign of life older than
- * it is offered, a member without any sign of life stands in its own pot and
- * never in the period's; `protected` — the founder (field and role) and the
- * own device are never offered, and a stale decision list naming them changes
- * nothing; `apply` — „Gast" sets the role list to exactly guest with a fresh
- * stamp, „Entfernen" takes the member out and leaves its tombstone, „Behalten"
- * changes nothing.
+ * 6177 (card 6.81): there is no „zuletzt hier" any more (Aras) — no device
+ * stores, sends or shows when someone was in a house. On this device's core,
+ * made-up members only, nothing stored or sent: `merge` — a roster merge drops
+ * the sign of life `lastSeen` of the incoming AND the local entries, also from
+ * an old sender's full replacement; `payload` — a house's state as it travels
+ * carries no `lastSeen` on any member; `words` — the texts of the line and of
+ * „Inaktive aufräumen" are gone.
  */
-const houseMemberCleanup = scenarioOf({
-  id: 'house.member-cleanup',
+const houseNoLastSeen = scenarioOf({
+  id: 'house.no-last-seen',
   timeoutMs: 20_000,
   async run(ctx) {
-    const DAY = 86_400_000;
-    const now = Date.now();
-    const iso = (ms: number) => new Date(ms).toISOString();
-    const m = (deviceId: string, roles: string[], seenDaysAgo: number | null) => ({
-      deviceId, displayName: deviceId, role: roles[0], roles, joinedAt: iso(now - 500 * DAY),
-      ...(seenDaysAgo === null ? {} : { lastSeen: iso(now - seenDaysAgo * DAY) }),
-    }) as unknown as SpaceMember;
-    const members = [
-      m('tm-founder', ['founder'], 400),
-      m('tm-self', ['admin'], 400),
-      m('tm-still', ['admin', 'Lehrer'], 300),
-      m('tm-warm', ['admin'], 100),
-      m('tm-fresh', ['admin'], 1),
-      m('tm-none', ['admin'], null),
-    ];
-    const guard = { founderId: 'tm-founder', selfDeviceId: 'tm-self' };
-    const ids = (list: readonly SpaceMember[]) => list.map((x) => x.deviceId).join(',');
-    await ctx.step('filter', async () => {
-      const at90 = collectCleanupCandidates({ members, thresholdDays: 90, nowMs: now, ...guard });
-      if (ids(at90.inactive) !== 'tm-still,tm-warm') throw new Error(`ab 3 Monaten angeboten: „${ids(at90.inactive)}“ statt tm-still,tm-warm (längste Stille zuerst)`);
-      const at180 = collectCleanupCandidates({ members, thresholdDays: 180, nowMs: now, ...guard });
-      if (ids(at180.inactive) !== 'tm-still') throw new Error(`ab 6 Monaten angeboten: „${ids(at180.inactive)}“ statt tm-still`);
-      for (const c of [at90, at180]) {
-        if (ids(c.unknown) !== 'tm-none') throw new Error(`ohne Lebenszeichen: „${ids(c.unknown)}“ statt tm-none`);
+    const at = new Date(Date.now() - 60 * 60_000).toISOString();
+    const A = 'tm-ls-founder';
+    const B = 'tm-ls-member';
+    const C = 'tm-ls-local';
+    const m = (deviceId: string, role: string) => ({ deviceId, displayName: deviceId, role, roles: [role], joinedAt: at, updatedAt: at, lastSeen: at }) as unknown as SpaceMember;
+    const seen = (list: readonly unknown[]) => list.filter((x) => x && typeof x === 'object' && 'lastSeen' in (x as object)).map((x) => (x as SpaceMember).deviceId);
+    await ctx.step('merge', async () => {
+      const r = mergeSpaceRoster({ members: [m(A, 'founder'), m(B, 'guest'), m(C, 'guest')] }, { members: [m(A, 'founder'), m(B, 'guest')] as never, removedMembers: [] }, A, A);
+      const left = seen(r.members);
+      if (left.length) throw new Error(`„zuletzt hier" blieb gespeichert bei ${left.join(',')}`);
+      const old = mergeSpaceMembers([m(A, 'founder'), m(B, 'guest')], [m(A, 'founder'), m(B, 'guest')] as never);
+      const oldLeft = seen(old);
+      if (oldLeft.length) throw new Error(`ein alter Absender hinterließ „zuletzt hier" bei ${oldLeft.join(',')}`);
+    });
+    await ctx.step('payload', async () => {
+      const house = { id: `tm-ls-house-${newNonce()}`, name: 'Prüfhaus', founderId: A, members: [m(A, 'founder'), m(B, 'guest')], channels: [], rooms: [], customRoles: [] } as unknown as Space;
+      const out = buildSyncPayload(house);
+      if (!out) throw new Error('kein Hausstand gebaut');
+      const sent = seen(out.members);
+      if (sent.length) throw new Error(`„zuletzt hier" reist mit bei ${sent.join(',')}`);
+    });
+    await ctx.step('words', async () => {
+      for (const key of ['spaces.lastSeen', 'spaces.lastSeenToday', 'spaces.cleanupInactive', 'spaces.cleanupTitle']) {
+        if (i18n.exists(key)) throw new Error(`der Text ${key} steht noch da`);
       }
-    });
-    await ctx.step('protected', async () => {
-      const c = collectCleanupCandidates({ members, thresholdDays: 90, nowMs: now, ...guard });
-      const offered = [...c.inactive, ...c.unknown].map((x) => x.deviceId);
-      if (offered.includes('tm-founder') || offered.includes('tm-self')) throw new Error(`Gründer oder eigenes Gerät angeboten: ${offered.join(',')}`);
-      if (c.protectedCount !== 2) throw new Error(`geschützt gezählt: ${c.protectedCount} statt 2`);
-      const r = applyMemberCleanup({ members, decisions: { 'tm-founder': 'remove', 'tm-self': 'guest' }, nowMs: now, ...guard });
-      if (r.removedIds.length || r.guestIds.length) throw new Error(`eine veraltete Liste traf Geschützte: ${JSON.stringify(r)}`);
-      if (ids(r.members) !== ids(members)) throw new Error('eine veraltete Liste hat den Roster verändert');
-    });
-    await ctx.step('apply', async () => {
-      const r = applyMemberCleanup({ members, decisions: { 'tm-still': 'guest', 'tm-warm': 'remove', 'tm-fresh': 'keep' }, nowMs: now, ...guard });
-      if (r.guestIds.join(',') !== 'tm-still' || r.removedIds.join(',') !== 'tm-warm') throw new Error(`Ergebnis ${JSON.stringify({ guest: r.guestIds, removed: r.removedIds })}`);
-      const still = r.members.find((x) => x.deviceId === 'tm-still');
-      if (!still || JSON.stringify(still.roles) !== '["guest"]') throw new Error(`herabgestuft hat die Rollen ${JSON.stringify(still?.roles)} statt genau Gast`);
-      if (!still.updatedAt) throw new Error('die Herabstufung trägt keinen frischen Stempel');
-      if (r.members.some((x) => x.deviceId === 'tm-warm')) throw new Error('entfernt steht noch im Roster');
-      if (!r.removedMembers.some((x) => x.deviceId === 'tm-warm')) throw new Error('entfernt ohne Tombstone — der Haus-Abgleich brächte die Person zurück');
-      const fresh = r.members.find((x) => x.deviceId === 'tm-fresh');
-      if (JSON.stringify(fresh?.roles) !== '["admin"]') throw new Error('„Behalten“ hat etwas verändert');
     });
   },
 });
@@ -17527,7 +17504,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseCustomRoles,
   houseSettings,
   houseAttachmentStorage,
-  houseMemberCleanup,
+  houseNoLastSeen,
   houseMemberRemoveLabel,
   houseDeleteStages,
   menschenPages,

@@ -21,7 +21,7 @@
 //! * The proven device list, the pre-key bundles and an `is_child` flag never
 //!   come from the line (cut from every incoming member); the local ones stay.
 //! * Every incoming stamp more than five minutes ahead of now is clamped to
-//!   now; `joinedAt` and `lastSeen` merge as their maximum, the wake choice,
+//!   now; `joinedAt` merges as its maximum (`lastSeen` is dropped, 6177), the wake choice,
 //!   the AL-ID (shape-checked) and the name each by their own stamp, the
 //!   rest of a member by `updatedAt` (a tie: the incoming one).
 //! * A wake choice changes only when the AUTHENTICATED sender is that member
@@ -79,7 +79,7 @@ const MAX_NAME: usize = 200;
 /// `MAX_AL_ID_LENGTH`.
 const MAX_AL_ID: usize = 64;
 /// The stamps `clampMemberStamps` clamps, in its order.
-const STAMPS: [&str; 6] = ["updatedAt", "joinedAt", "lastSeen", "wakeAt", "alIdAt", "displayNameAt"];
+const STAMPS: [&str; 5] = ["updatedAt", "joinedAt", "wakeAt", "alIdAt", "displayNameAt"];
 
 /// The ops of this part (`None` = not one of them).
 pub fn run(cx: &Context, ask: &mut Ask, op: &str, m: &mut Members) -> Option<Run<Value>> {
@@ -611,7 +611,7 @@ fn pick_name(ask: &mut Ask, local: Option<&Jv>, inc: Option<&Jv>) -> R<Fields> {
 fn sanitize_incoming(ask: &mut Ask, m: &Jv, now: f64) -> R<Jv> {
     let mut cur = m.clone();
     let mut cut = false;
-    for k in ["memberDevices", "signalBundle", "deviceBundles", "is_child"] {
+    for k in ["memberDevices", "signalBundle", "deviceBundles", "is_child", "lastSeen"] {
         if dot(Some(m), k)?.is_some() {
             cut = true;
             break;
@@ -619,7 +619,7 @@ fn sanitize_incoming(ask: &mut Ask, m: &Jv, now: f64) -> R<Jv> {
     }
     if cut {
         let mut o = m.spread();
-        for k in ["memberDevices", "signalBundle", "deviceBundles", "is_child"] {
+        for k in ["memberDevices", "signalBundle", "deviceBundles", "is_child", "lastSeen"] {
             o.remove(k);
         }
         cur = Jv::Obj(o);
@@ -662,14 +662,13 @@ fn sanitize_incoming(ask: &mut Ask, m: &Jv, now: f64) -> R<Jv> {
     Ok(Jv::Obj(o))
 }
 
-/// Spreads `...lastSeen`, `...wake`, `...alId`, `...name`, `...rewardAwards`.
-fn spread_merged(o: &mut JsObject<Jv>, joined: Option<Jv>, last: Option<Jv>, picks: Vec<Fields>, awards: Option<Jv>) {
+/// Spreads `...wake`, `...alId`, `...name`, `...rewardAwards`. The sign of
+/// life `lastSeen` is gone (6177): an old entry's stamp is dropped here.
+fn spread_merged(o: &mut JsObject<Jv>, joined: Option<Jv>, picks: Vec<Fields>, awards: Option<Jv>) {
     if let Some(j) = joined.filter(Jv::truthy) {
         o.set("joinedAt", j);
     }
-    if let Some(l) = last.filter(Jv::truthy) {
-        o.set("lastSeen", l);
-    }
+    o.remove("lastSeen");
     for (k, v) in picks.into_iter().flatten() {
         o.set(k, v);
     }
@@ -690,6 +689,17 @@ fn keep_local(o: &mut JsObject<Jv>, local: &Jv) -> R<()> {
         }
     }
     Ok(())
+}
+
+/// A member without the sign of life `lastSeen` (6177: gone, Aras) — an
+/// entry stored before keeps it only until its house's next merge.
+fn without_seen(m: &Jv) -> R<Jv> {
+    if dot(Some(m), "lastSeen")?.is_none() {
+        return Ok(m.clone());
+    }
+    let mut o = m.spread();
+    o.remove("lastSeen");
+    Ok(Jv::Obj(o))
 }
 
 // ── the old sender's full replacement ──────────────────────────────────────
@@ -716,6 +726,8 @@ fn merge_members(ask: &mut Ask, existing: Option<&Jv>, incoming: Option<&Jv>, op
         // 3404: an old sender's `is_child` is dropped.
         let mut rest = inc.spread();
         rest.remove("is_child");
+        // 6177: no sign of life is kept, from an old sender either.
+        rest.remove("lastSeen");
         let normalized = store::normalize_roles(rest);
         let wf = may(&g, id.as_ref(), local.as_ref())?;
         let Some(local) = local.filter(Jv::truthy) else {
@@ -724,12 +736,11 @@ fn merge_members(ask: &mut Ask, existing: Option<&Jv>, incoming: Option<&Jv>, op
         };
         // mergeSpaceMembersEntry
         let awards = merge_awards(dot(Some(&local), "rewardAwards")?.as_ref(), dot(Some(inc), "rewardAwards")?.as_ref());
-        let last = max_iso(ask, dot(Some(&local), "lastSeen")?, dot(Some(inc), "lastSeen")?);
         let wake = pick_wake(ask, Some(&local), if wf { Some(inc) } else { None })?;
         let al = pick_al_id(ask, Some(&local), Some(inc))?;
         let name = pick_name(ask, Some(&local), Some(inc))?;
         let mut o = if wf { normalized } else { without_wake(normalized) };
-        spread_merged(&mut o, None, last, vec![wake, al, name], awards);
+        spread_merged(&mut o, None, vec![wake, al, name], awards);
         keep_local(&mut o, &local)?;
         out.push(Jv::Obj(o));
     }
@@ -1002,7 +1013,7 @@ fn merge_roster(ask: &mut Ask, now: f64, local: Option<&Jv>, incoming: Option<&J
     // Union + each member's last writer.
     let mut by_id: Keyed<Jv> = Keyed::new();
     for m in &local_items {
-        by_id.set(dot(Some(m), "deviceId")?, m.clone());
+        by_id.set(dot(Some(m), "deviceId")?, without_seen(m)?);
     }
     for raw in mb::iterate(&inc_members)? {
         let inc = sanitize_incoming(ask, &raw, now)?;
@@ -1017,7 +1028,6 @@ fn merge_roster(ask: &mut Ask, now: f64, local: Option<&Jv>, incoming: Option<&J
         };
         let awards = merge_awards(dot(Some(&lm_), "rewardAwards")?.as_ref(), dot(Some(&inc), "rewardAwards")?.as_ref());
         let joined = max_iso(ask, dot(Some(&lm_), "joinedAt")?, dot(Some(&inc), "joinedAt")?);
-        let last = max_iso(ask, dot(Some(&lm_), "lastSeen")?, dot(Some(&inc), "lastSeen")?);
         let wake = pick_wake(ask, Some(&lm_), if wf { Some(&inc) } else { None })?;
         let al = pick_al_id(ask, Some(&lm_), Some(&inc))?;
         let name = pick_name(ask, Some(&lm_), Some(&inc))?;
@@ -1026,12 +1036,12 @@ fn merge_roster(ask: &mut Ask, now: f64, local: Option<&Jv>, incoming: Option<&J
         let merged = if inc_stamp >= local_stamp {
             let n = normalize(&inc)?;
             let mut o = if wf { n } else { without_wake(n) };
-            spread_merged(&mut o, joined, last, vec![wake, al, name], awards);
+            spread_merged(&mut o, joined, vec![wake, al, name], awards);
             keep_local(&mut o, &lm_)?;
             o
         } else {
             let mut o = lm_.spread();
-            spread_merged(&mut o, joined, last, vec![wake, al, name], awards);
+            spread_merged(&mut o, joined, vec![wake, al, name], awards);
             o
         };
         by_id.set(id, Jv::Obj(merged));

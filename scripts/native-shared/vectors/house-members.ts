@@ -2,10 +2,10 @@
  * House member-record vectors (N2, 4010e; card 6 part 3e „member records"):
  * written by the web app's own functions in `space-member-al-id.ts`,
  * `space-roster-contact-al-id.ts`, `space-member-name.ts`,
- * `space-member-seen.ts`, `space-member-cleanup.ts`, `space-member-bundles.ts`,
+ * `space-member-bundles.ts`,
  * `space-bundle-exchange.ts` and `space-al-id-grant.ts` — what a member says
- * about itself in a house (its AL-ID, its name, „I was here") and how it is
- * taken in, the founder's clean-up of members who are gone, the pre-key
+ * about itself in a house (its AL-ID and its name) and how it is
+ * taken in, the pre-key
  * bundles that ride in the roster and on the meta line, and the house's own
  * AL-H-ID the founder signs.
  *
@@ -62,8 +62,6 @@ export async function build() {
     const alIdMod = await import('../../../src/app/lib/space-member-al-id');
     const contactMod = await import('../../../src/app/lib/space-roster-contact-al-id');
     const nameMod = await import('../../../src/app/lib/space-member-name');
-    const seenMod = await import('../../../src/app/lib/space-member-seen');
-    const cleanup = await import('../../../src/app/lib/space-member-cleanup');
     const bundles = await import('../../../src/app/lib/space-member-bundles');
     const exch = await import('../../../src/app/lib/space-bundle-exchange');
     const grant = await import('../../../src/app/lib/space-al-id-grant');
@@ -232,7 +230,6 @@ export async function build() {
     for (const v of [{ kind: 'space-member-al-id' }, { kind: 'space-member-name' }, { kind: 'space-member-seen' }, null, 'space-member-al-id', { kind: 5 }]) {
       await add(`kind: al-id ${JSON.stringify(v)}`, 'isSpaceMemberAlIdMessage', null, { payload: v }, () => alIdMod.isSpaceMemberAlIdMessage(v));
       await add(`kind: name ${JSON.stringify(v)}`, 'isSpaceMemberNameMessage', null, { payload: v }, () => nameMod.isSpaceMemberNameMessage(v));
-      await add(`kind: seen ${JSON.stringify(v)}`, 'isSpaceMemberSeenMessage', null, { payload: v }, () => seenMod.isSpaceMemberSeenMessage(v));
     }
 
     // publishSpaceAlId — the member tells the founder; the founder only stamps.
@@ -325,61 +322,6 @@ export async function build() {
     await incName('my own', { ...nameMsg(), device_id: F.deviceId }, F.deviceId);
     await incName('a stranger', { ...nameMsg(), device_id: X.deviceId }, X.deviceId);
     await incName('no house id', nameMsg({ space_id: '' }), M.deviceId);
-
-    // markSpaceVisited / applyIncomingMemberSeen / daysSinceLastSeen
-    await add('seen: a member opens the house', 'markSpaceVisited', M, { spaceId: S }, sending(() => seenMod.markSpaceVisited(S)));
-    await add('seen: from its second device', 'markSpaceVisited', null, { spaceId: S }, sending(() => seenMod.markSpaceVisited(S)),
-      { seed: { aregoland_identity: JSON.stringify({ deviceId: 'm-tablet', displayName: 'T' }) } });
-    await add('seen: fresh enough', 'markSpaceVisited', M, { spaceId: S }, sending(() => seenMod.markSpaceVisited(S)),
-      { seed: { aregoland_spaces: spacesText([house({ members: [member(F.deviceId, { role: 'founder', roles: ['founder'] }), member(M.deviceId, { lastSeen: iso(NOW - 5 * HOUR) })] })]) } });
-    await add('seen: just over six hours', 'markSpaceVisited', M, { spaceId: S }, sending(() => seenMod.markSpaceVisited(S)),
-      { seed: { aregoland_spaces: spacesText([house({ members: [member(F.deviceId, { role: 'founder', roles: ['founder'] }), member(M.deviceId, { lastSeen: iso(NOW - 6 * HOUR) })] })]) } });
-    await add('seen: the founder only stamps', 'markSpaceVisited', F, { spaceId: S }, sending(() => seenMod.markSpaceVisited(S)));
-    await add('seen: not a member', 'markSpaceVisited', X, { spaceId: S }, sending(() => seenMod.markSpaceVisited(S)));
-    await add('seen: an unknown house', 'markSpaceVisited', M, { spaceId: 'unknown' }, sending(() => seenMod.markSpaceVisited('unknown')), { space: 'unknown' });
-    await add('seen: no house id', 'markSpaceVisited', M, { spaceId: '' }, sending(() => seenMod.markSpaceVisited('')), { space: '' });
-    await add('seen: no identity', 'markSpaceVisited', null, { spaceId: S }, sending(() => seenMod.markSpaceVisited(S)));
-    const seenMsg = (extra: Record<string, unknown> = {}) => ({ kind: 'space-member-seen', space_id: S, device_id: M.deviceId, last_seen: iso(NOW - HOUR), ...extra });
-    for (const [label, payload, sender] of [
-      ['a member\'s own', seenMsg(), M.deviceId], ['from its second device', seenMsg(), 'm-tablet'], ['for somebody else', seenMsg(), 'anna'],
-      ['a device of nobody', seenMsg({ device_id: 'm-tablet' }), 'm-tablet'], ['older than stored', seenMsg({ last_seen: iso(NOW - 500 * DAY) }), M.deviceId],
-      ['from the future', seenMsg({ last_seen: iso(NOW + DAY) }), M.deviceId], ['an unreadable stamp', seenMsg({ last_seen: 'bald' }), M.deviceId],
-      ['no sender', seenMsg(), ''], ['no device', seenMsg({ device_id: '' }), M.deviceId], ['another house', seenMsg({ space_id: 'unknown' }), M.deviceId],
-      ['a stranger', seenMsg({ device_id: X.deviceId }), X.deviceId], ['onto an unreadable stamp', seenMsg({ device_id: 'emil' }), 'emil'],
-    ] as Array<[string, unknown, string]>) {
-      await add(`seen in: ${label}`, 'applyIncomingMemberSeen', F, { payload, senderDeviceId: sender }, () => seenMod.applyIncomingMemberSeen(payload as never, sender));
-    }
-    for (const [label, m, now] of [
-      ['two days', { lastSeen: iso(NOW - 2 * DAY) }, NOW], ['none', {}, NOW], ['unreadable', { lastSeen: 'x' }, NOW], ['in the future', { lastSeen: iso(NOW + DAY) }, NOW],
-      ['just under a day', { lastSeen: iso(NOW - DAY + 1) }, NOW], ['the clock default', { lastSeen: iso(NOW - 3 * DAY) }, undefined],
-    ] as Array<[string, unknown, number | undefined]>) {
-      await add(`days: ${label}`, 'daysSinceLastSeen', null, { member: m, nowMs: now }, () => seenMod.daysSinceLastSeen(m as never, now));
-    }
-    await add('seen: the beat', 'MEMBER_SEEN_REFRESH_MS', null, {}, () => seenMod.MEMBER_SEEN_REFRESH_MS);
-
-    // ── the founder's clean-up ───────────────────────────────────────────────
-    const roll = house().members;
-    for (const [label, a] of [
-      ['a year', { members: roll, thresholdDays: 365, founderId: F.deviceId, selfDeviceId: F.deviceId, nowMs: NOW }],
-      ['ninety days', { members: roll, thresholdDays: 90, founderId: F.deviceId, selfDeviceId: F.deviceId, nowMs: NOW }],
-      ['no guards', { members: roll, thresholdDays: 90, nowMs: NOW }],
-      ['myself', { members: roll, thresholdDays: 90, founderId: F.deviceId, selfDeviceId: M.deviceId, nowMs: NOW }],
-      ['with junk', { members: [...roll, null, { deviceId: '' }, { deviceId: 'old', lastSeen: iso(NOW - 900 * DAY) }], thresholdDays: 180, founderId: F.deviceId, nowMs: NOW }],
-      ['the clock default', { members: roll, thresholdDays: 90, founderId: F.deviceId }],
-    ] as Array<[string, Record<string, unknown>]>) {
-      await add(`cleanup candidates: ${label}`, 'collectCleanupCandidates', null, { args: a }, () => cleanup.collectCleanupCandidates(a as never));
-    }
-    for (const [label, a] of [
-      ['guest and remove', { members: roll, removedMembers: house().removedMembers, decisions: { anna: 'guest', ben: 'remove', [M.deviceId]: 'keep' }, founderId: F.deviceId, selfDeviceId: F.deviceId, nowMs: NOW }],
-      ['the guarded stay', { members: roll, decisions: { [F.deviceId]: 'remove', dora: 'guest', cara: 'remove' }, founderId: F.deviceId, selfDeviceId: 'cara', nowMs: NOW }],
-      ['an unknown action', { members: roll, decisions: { anna: 'ban', ben: 'remove' }, founderId: F.deviceId, nowMs: NOW }],
-      ['remove again', { members: roll, removedMembers: [{ deviceId: 'ben', removedAt: iso(NOW - 9 * DAY) }], decisions: { ben: 'remove' }, nowMs: NOW }],
-      ['the clock default', { members: roll, decisions: { anna: 'guest' }, founderId: F.deviceId }],
-      ['nothing decided', { members: roll, decisions: {} }],
-    ] as Array<[string, Record<string, unknown>]>) {
-      await add(`cleanup apply: ${label}`, 'applyMemberCleanup', null, { args: a }, () => cleanup.applyMemberCleanup(a as never));
-    }
-    await add('cleanup: the periods', 'CLEANUP_THRESHOLD_DAYS', null, {}, () => cleanup.CLEANUP_THRESHOLD_DAYS);
 
     // ── the bundles in the roster ────────────────────────────────────────────
     const entries = (m: Map<string, unknown>) => [...m.entries()];
@@ -525,7 +467,7 @@ export async function build() {
     for (const id of bundleIds) await peerStore.forgetLearnedBundle(id);
     await actAs(null);
     return {
-      note: 'Card 6 member records (4010e): every case is one web function of space-member-al-id.ts / space-roster-contact-al-id.ts / space-member-name.ts / space-member-seen.ts / space-member-cleanup.ts / space-member-bundles.ts / space-bundle-exchange.ts / space-al-id-grant.ts with its arguments (args, each JSON text), the moment it ran (now), the stores before (seed) and after (stores), the bundles learned before (known: device id → account signature), what it read of this device (device, JSON text each) and its answer (ret, JSON text or "throws <name>"). A sending case answers {stamped, announcedTo, sent, stores: <right after the stamp>}; every send fails in this rig. genuine: for each offer and expected device, whether verifyPeerBundle takes it. Maps are written as their entries.',
+      note: 'Card 6 member records (4010e): every case is one web function of space-member-al-id.ts / space-roster-contact-al-id.ts / space-member-name.ts / space-member-bundles.ts / space-bundle-exchange.ts / space-al-id-grant.ts with its arguments (args, each JSON text), the moment it ran (now), the stores before (seed) and after (stores), the bundles learned before (known: device id → account signature), what it read of this device (device, JSON text each) and its answer (ret, JSON text or "throws <name>"). A sending case answers {stamped, announcedTo, sent, stores: <right after the stamp>}; every send fails in this rig. genuine: for each offer and expected device, whether verifyPeerBundle takes it. Maps are written as their entries.',
       people: Object.fromEntries(Object.entries({ F, M, X }).map(([k, p]) => [k, { id: p.deviceId, publicJwk: p.idPub, accountJwk: p.acctPub }])),
       genuine,
       cases,

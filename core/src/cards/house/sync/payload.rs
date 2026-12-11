@@ -412,11 +412,10 @@ fn member_row(ask: &mut Ask, m: &Jv, rec: Option<&Jv>, members: Option<&Jv>, me:
     let mut o = pick(m, &["deviceId", "displayName", "role"])?;
     o.set("roles", mb::role_list(m)?);
     put(&mut o, "joinedAt", dot(Some(m), "joinedAt")?);
-    for k in ["updatedAt", "lastSeen"] {
-        let v = dot(Some(m), k)?;
-        if truthy(v.as_ref()) {
-            put(&mut o, k, v);
-        }
+    // 6177: the sign of life `lastSeen` no longer travels (Aras).
+    let v = dot(Some(m), "updatedAt")?;
+    if truthy(v.as_ref()) {
+        put(&mut o, "updatedAt", v);
     }
     for (a, b) in [("wake", "wakeAt"), ("alId", "alIdAt")] {
         let x = dot(Some(m), a)?;

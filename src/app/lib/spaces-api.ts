@@ -1110,9 +1110,6 @@ export interface SpaceSyncPayload {
   // 863: `roleGrant` = Gründer-signierter Rollen-Nachweis dieses Mitglieds
   // (space-role-signature.ts). Optional/abwärtskompatibel — fehlt er, grandfathert
   // der Empfänger die lokal bekannten Rollen und verwirft eine ungeprüfte Elevation.
-  // `lastSeen` = Lebenszeichen „zuletzt hier" (vom Mitglied selbst gesetzt,
-  // beim Empfang monoton gemergt — `mergeSpaceRoster`). Reist mit dem Roster
-  // mit, statt einen eigenen Sync auszulösen.
   // 880: `wake`/`wakeAt` = Weck-Wunsch des Mitglieds für dieses Haus (all/
   // mentions/muted) samt LWW-Stempel. Reist ebenfalls beiläufig im Roster mit;
   // der ABSENDER eines Haus-Ereignisses liest daraus, wen er wecken darf
@@ -1122,7 +1119,7 @@ export interface SpaceSyncPayload {
   // Empfänger prüft die Kette lokal (`space-member-devices.ts`), bevor er sie
   // übernimmt — ungeprüft wird das Feld beim Merge abgeschnitten. Optional/
   // abwärtskompatibel: ohne das Feld ist es ein Ein-Geräte-Mitglied wie bisher.
-  members: { deviceId: string; displayName: ShareableName; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; lastSeen?: string; wake?: import('./spaces-domain').SpaceWakePref; wakeAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[]; roleGrant?: import('./space-role-signature').RoleGrant; memberDevices?: import('./spaces-domain').SpaceMemberDevices }[];
+  members: { deviceId: string; displayName: ShareableName; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; wake?: import('./spaces-domain').SpaceWakePref; wakeAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[]; roleGrant?: import('./space-role-signature').RoleGrant; memberDevices?: import('./spaces-domain').SpaceMemberDevices }[];
   // Entfernungs-Tombstones des Rosters. Semantik der FELD-Anwesenheit: trägt
   // der Payload das Feld (auch leer), spricht der Sender Tombstones — der
   // Empfänger merged den Roster per Union + LWW + Tombstones statt zu ersetzen

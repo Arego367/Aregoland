@@ -451,8 +451,9 @@ fn plan_pref(cx: &Context, ask: &mut Ask, space_id: Option<&Jv>, device: Option<
 }
 
 /// `directFanoutTargets(space, myId)`: the founder first (when a member
-/// holds him), then by `lastSeen`, newest first, at most 50.
-fn fanout(ask: &mut Ask, space: Option<&Jv>, me: &Jv) -> R<Vec<Jv>> {
+/// holds him), then the roster in its order, at most 50 (the `lastSeen`
+/// order is gone with the sign of life, 6177).
+fn fanout(_ask: &mut Ask, space: Option<&Jv>, me: &Jv) -> R<Vec<Jv>> {
     let mut members: Vec<Jv> = Vec::new();
     for m in mb::or_empty(opt(space, "members")?.as_ref())? {
         let id = opt(Some(&m), "deviceId")?;
@@ -460,13 +461,6 @@ fn fanout(ask: &mut Ask, space: Option<&Jv>, me: &Jv) -> R<Vec<Jv>> {
             members.push(m);
         }
     }
-    let mut stamped = Vec::with_capacity(members.len());
-    for m in &members {
-        let seen = dot(Some(m), "lastSeen")?;
-        let s = if truthy(seen.as_ref()) { stamp(ask, seen.as_ref()) } else { 0.0 };
-        stamped.push((s, m.clone()));
-    }
-    stamped.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     let mut picked: Vec<Jv> = Vec::new();
     let founder = opt(space, "founderId")?;
     if truthy(founder.as_ref()) && !same(founder.as_ref(), Some(me)) {
@@ -481,7 +475,7 @@ fn fanout(ask: &mut Ask, space: Option<&Jv>, me: &Jv) -> R<Vec<Jv>> {
             picked.push(founder.clone().unwrap());
         }
     }
-    for (_, m) in stamped {
+    for m in members {
         if picked.len() >= DIRECT_FANOUT_MAX {
             break;
         }
