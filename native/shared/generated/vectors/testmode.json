@@ -26885,7 +26885,7 @@
             "st": "reihe"
           },
           {
-            "id": "house.member-cleanup",
+            "id": "house.no-last-seen",
             "st": "reihe"
           },
           {
@@ -28095,7 +28095,7 @@
             "st": "reihe"
           },
           {
-            "id": "house.member-cleanup",
+            "id": "house.no-last-seen",
             "st": "reihe"
           },
           {
@@ -29362,7 +29362,7 @@
             "st": "reihe"
           },
           {
-            "id": "house.member-cleanup",
+            "id": "house.no-last-seen",
             "st": "reihe"
           },
           {
@@ -30575,7 +30575,7 @@
             "st": "reihe"
           },
           {
-            "id": "house.member-cleanup",
+            "id": "house.no-last-seen",
             "st": "reihe"
           },
           {
@@ -31774,7 +31774,7 @@
             "st": "reihe"
           },
           {
-            "id": "house.member-cleanup",
+            "id": "house.no-last-seen",
             "st": "reihe"
           },
           {
@@ -32091,7 +32091,7 @@
           "house.custom-roles",
           "house.settings",
           "house.attachment-storage",
-          "house.member-cleanup",
+          "house.no-last-seen",
           "house.member-remove-label",
           "house.delete-stages",
           "house.founder-side",
@@ -32331,7 +32331,7 @@
           "house.custom-roles",
           "house.settings",
           "house.attachment-storage",
-          "house.member-cleanup",
+          "house.no-last-seen",
           "house.member-remove-label",
           "house.delete-stages",
           "house.founder-side",
@@ -32581,7 +32581,7 @@
           "house.custom-roles",
           "house.settings",
           "house.attachment-storage",
-          "house.member-cleanup",
+          "house.no-last-seen",
           "house.member-remove-label",
           "house.delete-stages",
           "house.founder-side",
@@ -32838,7 +32838,7 @@
           "house.custom-roles",
           "house.settings",
           "house.attachment-storage",
-          "house.member-cleanup",
+          "house.no-last-seen",
           "house.member-remove-label",
           "house.delete-stages",
           "house.founder-side",
@@ -33108,7 +33108,7 @@
           "house.custom-roles",
           "house.settings",
           "house.attachment-storage",
-          "house.member-cleanup",
+          "house.no-last-seen",
           "house.member-remove-label",
           "house.delete-stages",
           "house.founder-side",
@@ -36823,15 +36823,15 @@
     },
     {
       "category": "house",
-      "id": "house.member-cleanup",
+      "id": "house.no-last-seen",
       "needs": [],
       "sections": [
-        "6.82"
+        "6.81"
       ],
       "steps": [
-        "filter",
-        "protected",
-        "apply"
+        "merge",
+        "payload",
+        "words"
       ]
     },
     {
