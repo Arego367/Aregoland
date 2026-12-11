@@ -70,6 +70,10 @@ pub enum Query {
     Pinned { key: Option<Jv>, lineage: Option<Jv>, stored: Option<Jv> },
     /// The guardian line's chain (834o).
     Guardian { contact: String, msg: Jv },
+    /// `keepSelfCertified(devices, withProfiles)` without the seal
+    /// certificates (6147ci): each entry as kept (`rosters` `kept`), only when
+    /// its key hashes to its id (`isKeySelfCertifying`); JSON texts.
+    Kept { devices: Jv, with_profiles: bool },
 }
 
 fn json_text(m: &mut Members, k: &str) -> Result<Jv, String> {
@@ -92,6 +96,7 @@ impl Query {
             "learn" => Query::Learn { contact: m.string("contact")?, msg: json_text(&mut m, "msg")?, stored: opt_json_text(&mut m, "stored")? },
             "pinned" => Query::Pinned { key: opt_json_text(&mut m, "key")?, lineage: opt_json_text(&mut m, "lineage")?, stored: opt_json_text(&mut m, "stored")? },
             "guardian" => Query::Guardian { contact: m.string("contact")?, msg: json_text(&mut m, "msg")? },
+            "kept" => Query::Kept { devices: json_text(&mut m, "devices")?, with_profiles: m.bool("withProfiles")? },
             other => return Err(format!("rosterTrust question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -334,5 +339,19 @@ pub fn query(lineage: &Lineage, cx: &Context, q: Query) -> Result<Value, CoreErr
         Query::Learn { contact, msg, stored } => learn(lineage, cx, &contact, &msg, stored.as_ref())?,
         Query::Pinned { key, lineage: carried, stored } => json!(pinned(lineage, cx, key.as_ref(), carried.as_ref(), stored.as_ref())),
         Query::Guardian { contact, msg } => json!(guardian(lineage, cx, &contact, &msg)?),
+        Query::Kept { devices, with_profiles } => {
+            let now = cx.clock.now();
+            let mut out = Vec::new();
+            if let Jv::Arr(list) = &devices {
+                for d in list.iter().filter(|d| d.truthy()) {
+                    let Some(entry) = super::rosters::kept(d, with_profiles, now) else { continue };
+                    let (Some(id), Some(jwk)) = (d.get("deviceId"), d.get("publicKeyJwk")) else { continue };
+                    if cert::self_certifying(id, jwk) {
+                        out.push(entry.text());
+                    }
+                }
+            }
+            json!(out)
+        }
     })
 }

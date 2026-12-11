@@ -34,9 +34,10 @@ import org.json.JSONTokener
  * its relay to the guardians is 4477cq. The typed frames go by the core's
  * readers (6147bk): the packet table (no handler on native yet: receipt
  * withheld), the 1:1 edit, delete and clear signals, the rest frames
- * (6147bz: delivery state; moments not on native), the have ask (6147ca);
- * profile/roster/welcome (6147cb) and files and groups (6147bm) wait for
- * their parts and are only named in the trail.
+ * (6147bz: delivery state; moments not on native), the have ask (6147ca),
+ * the device roster ([LineRoster], 6147ci); profile/welcome (6147cb) and
+ * files and groups (6147bm) wait for their parts and are only named in the
+ * trail.
  */
 class LineInbox(
     private val core: AppCore,
@@ -48,6 +49,7 @@ class LineInbox(
     private val own = OwnFacts(core)
     private val names = NameFacts(core)
     private val block = ContactBlock(core)
+    private val roster = LineRoster(core)
     private var stopHearing: (() -> Unit)? = null
 
     /** Starts hearing the links' frames (on the links' thread). */
@@ -180,6 +182,12 @@ class LineInbox(
                 ack("yes")
             }
             "slotGone" -> ack("never")
+            // 6147ci: the peer is the line's, never the packet field; the STATE is acknowledged (1817w).
+            "roster" -> {
+                val me = self.me() ?: return
+                val peer = peerOf(room, me) ?: return
+                roster.take(room, peer, text)?.let { issue(room, listOf(it), "door-ack") }
+            }
             else -> log(room, "signal `${s.optString("v")}` waits for its part (6147cb)")
         }
     }

@@ -437,7 +437,7 @@ fn upgrade(io: &mut Io, contact: &str, msg: &Jv, attested: &[String], before: &[
 /// TS `keepSelfCertified`'s entry of one device (after the web checked its
 /// key): the members that are known, the main mark as a strict `true`, a
 /// stamp that is text or the epoch, the profile only where it was proven.
-fn kept(device: &Jv, with_profiles: bool, now: i64) -> Option<Jv> {
+pub(super) fn kept(device: &Jv, with_profiles: bool, now: i64) -> Option<Jv> {
     if !device.truthy() || !truthy(device.get("deviceId")) || !truthy(device.get("publicKeyJwk")) {
         return None;
     }
