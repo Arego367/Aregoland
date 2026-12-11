@@ -125,6 +125,18 @@
       "ret": {
         "bytesGone": [],
         "nextChangeAt": 1792587600000,
+        "signs": {
+          "m1": {
+            "kind": "delivered",
+            "n": 1,
+            "total": 2
+          },
+          "f3": {
+            "kind": "delivered",
+            "n": 1,
+            "total": 1
+          }
+        },
         "states": {
           "f1": "in-delivery",
           "f2": "in-delivery",
@@ -156,6 +168,7 @@
       "ret": {
         "bytesGone": [],
         "nextChangeAt": null,
+        "signs": {},
         "states": {}
       },
       "same": [
@@ -1987,6 +2000,18 @@
           "f2"
         ],
         "nextChangeAt": 1793188800000,
+        "signs": {
+          "m1": {
+            "kind": "delivered",
+            "n": 2,
+            "total": 2
+          },
+          "f3": {
+            "kind": "delivered",
+            "n": 1,
+            "total": 1
+          }
+        },
         "states": {
           "f1": "not-delivered",
           "f2": "not-delivered",
@@ -2018,6 +2043,7 @@
       "ret": {
         "bytesGone": [],
         "nextChangeAt": null,
+        "signs": {},
         "states": {}
       },
       "same": [
@@ -3821,6 +3847,18 @@
           "f2"
         ],
         "nextChangeAt": null,
+        "signs": {
+          "m1": {
+            "kind": "delivered",
+            "n": 2,
+            "total": 2
+          },
+          "f3": {
+            "kind": "delivered",
+            "n": 1,
+            "total": 1
+          }
+        },
         "states": {
           "f1": "not-delivered",
           "f2": "not-delivered",
@@ -3852,6 +3890,7 @@
       "ret": {
         "bytesGone": [],
         "nextChangeAt": null,
+        "signs": {},
         "states": {}
       },
       "same": [
@@ -5643,6 +5682,18 @@
       "ret": {
         "bytesGone": [],
         "nextChangeAt": null,
+        "signs": {
+          "m1": {
+            "kind": "delivered",
+            "n": 2,
+            "total": 2
+          },
+          "f3": {
+            "kind": "delivered",
+            "n": 1,
+            "total": 1
+          }
+        },
         "states": {
           "f1": "not-delivered",
           "f2": "not-delivered",
@@ -5674,6 +5725,7 @@
       "ret": {
         "bytesGone": [],
         "nextChangeAt": null,
+        "signs": {},
         "states": {}
       },
       "same": [

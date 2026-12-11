@@ -749,7 +749,12 @@
       "deleteForBoth": "Ħassar għat-tnejn"
     },
     "delivery": {
-      "announceNotDelivered": "Messaġġ ma twassalx."
+      "announceNotDelivered": "Messaġġ ma twassalx.",
+      "sent": "Mibgħut",
+      "delivered": "Wasal",
+      "deliveredCount": "Wasal għand {{n}} minn {{total}}",
+      "countShort": "{{n}} minn {{total}}",
+      "undeliverable": "Bħalissa ma jistax jitwassal"
     },
     "toast": {
       "copied": "Messaġġ ikkopjat",

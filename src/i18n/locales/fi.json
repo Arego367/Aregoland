@@ -749,7 +749,12 @@
       "deleteForBoth": "Poista molemmilta"
     },
     "delivery": {
-      "announceNotDelivered": "Viestiä ei toimitettu."
+      "announceNotDelivered": "Viestiä ei toimitettu.",
+      "sent": "Lähetetty",
+      "delivered": "Toimitettu",
+      "deliveredCount": "Toimitettu {{n}}/{{total}}",
+      "countShort": "{{n}}/{{total}}",
+      "undeliverable": "Ei toimitettavissa juuri nyt"
     },
     "toast": {
       "copied": "Viesti kopioitu",

@@ -748,7 +748,12 @@
       "deleteForBoth": "Usuń dla obu stron"
     },
     "delivery": {
-      "announceNotDelivered": "Wiadomość nie została dostarczona."
+      "announceNotDelivered": "Wiadomość nie została dostarczona.",
+      "sent": "Wysłano",
+      "delivered": "Dostarczono",
+      "deliveredCount": "Dostarczono do {{n}} z {{total}}",
+      "countShort": "{{n}} z {{total}}",
+      "undeliverable": "Obecnie nie można dostarczyć"
     },
     "toast": {
       "copied": "Wiadomość skopiowana",

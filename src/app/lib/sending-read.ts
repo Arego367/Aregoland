@@ -30,6 +30,7 @@ import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { heldTriesUntil, knownKind, tryingEnded, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import type { CalendarEvent } from "@/app/types";
 import { deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
+import { nestHeldTargets } from "@/app/lib/nest/nest-mail-held";
 
 function earliest(a: number | null, b: number | null): number | null {
   if (a === null) return b;
@@ -91,9 +92,22 @@ function devicesOf(...records: Array<SendingRecord | null | undefined>): string[
   return records.flatMap((r) => (r ? [...Object.keys(r.parked ?? {}), ...Object.keys(r.reached ?? {}), ...Object.keys(r.ended ?? {})] : []));
 }
 
+/**
+ * 6290 (card 0.1.68): the sign behind the time of an own chat message, beside
+ * its state — „sent" (a Nest of the recipient holds it), „delivered" (a device
+ * of the recipient has it; in a group `n` of `total` persons), „undeliverable"
+ * (a day after sending accepted nowhere). The core decides it.
+ */
+export type ChatSign =
+  | { kind: "sent" }
+  | { kind: "delivered"; n: number; total: number }
+  | { kind: "undeliverable" };
+
 export interface ChatSendingStates {
   /** `msgId` → its state. A message without a state is not in the map. */
   states: Map<string, SendingState>;
+  /** 6290: `msgId` → its sign. A message with only the time is not in the map. */
+  signs: Map<string, ChatSign>;
   /**
    * The not-delivered file sendings whose bytes are gone on this device — the
    * one case in which the menu names a reason instead of „send again"
@@ -114,10 +128,17 @@ export type SendingMediumOf = (msgId: string) => { mediaId?: string; fileData?: 
  * the bytes are asked at the message's own medium instead: gone there, the
  * menu names the reason as for a waiting file.
  */
-export async function readChatSendingStates(msgIds: readonly string[], now: number = Date.now(), mediumOf?: SendingMediumOf): Promise<ChatSendingStates> {
+export async function readChatSendingStates(
+  msgIds: readonly string[],
+  now: number = Date.now(),
+  mediumOf?: SendingMediumOf,
+  /** 6290: when each message was sent — „Currently not deliverable" counts a day from it. */
+  sentAtOf?: (msgId: string) => number | undefined,
+): Promise<ChatSendingStates> {
   const states = new Map<string, SendingState>();
+  const signs = new Map<string, ChatSign>();
   const bytesGone = new Set<string>();
-  if (msgIds.length === 0) return { states, bytesGone, nextChangeAt: null };
+  if (msgIds.length === 0) return { states, signs, bytesGone, nextChangeAt: null };
   const wanted = new Set(msgIds);
   // 1827: the deadline the sender sees is the held one (card 4's absence; the rule is the core's).
   const runs = (by: Record<string, number> | undefined) => Object.values(by ?? {}).reduce((a, b) => a + (b || 0), 0);
@@ -139,12 +160,17 @@ export async function readChatSendingStates(msgIds: readonly string[], now: numb
   const ledger = readSendingLedger(); // 3948: one read for the whole fold
   const records: Record<string, string | null> = {};
   for (const m of wanted) records[m] = recordText(ledger.get(chatSending(m)));
-  const r = deliveryAsk<{ states: Array<[string, SendingState]>; check: Array<[string, number[]]>; nextChangeAt: number | null }>({
-    q: "srState", kind: "chat", msgs: [...wanted], records, text, files,
+  // 6290: which of them a Nest holds for its owner (accepted on the way) and when each was sent.
+  const held = nestHeldTargets(wanted);
+  const sent: Array<[string, number]> = [];
+  if (sentAtOf) for (const m of wanted) { const at = sentAtOf(m); if (typeof at === "number" && Number.isFinite(at)) sent.push([m, at]); }
+  const r = deliveryAsk<{ states: Array<[string, SendingState]>; signs?: Array<[string, ChatSign]>; check: Array<[string, number[]]>; nextChangeAt: number | null }>({
+    q: "srState", kind: "chat", msgs: [...wanted], records, text, files, held, sent,
     same: samePairs([...text.map((o) => o.target), ...files.map((f) => f.target), ...[...wanted].flatMap((m) => devicesOf(ledger.get(chatSending(m))))]),
     now,
   });
   for (const [m, s] of r.states) states.set(m, s);
+  for (const [m, sign] of r.signs ?? []) signs.set(m, sign);
   // The reason stands only where NOTHING could be sent again — the core says
   // which ended files to look at and what their bytes mean.
   for (const [m, idx] of r.check) {
@@ -162,7 +188,7 @@ export async function readChatSendingStates(msgIds: readonly string[], now: numb
       if (deliveryAsk<boolean>({ q: "srBytesGone", have })) bytesGone.add(m);
     }
   }
-  return { states, bytesGone, nextChangeAt: r.nextChangeAt };
+  return { states, signs, bytesGone, nextChangeAt: r.nextChangeAt };
 }
 
 export interface InvitationState {

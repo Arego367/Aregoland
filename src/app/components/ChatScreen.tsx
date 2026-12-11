@@ -45,7 +45,7 @@ import VoicePlayer from "@/app/components/VoicePlayer";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
 import { useGroupMembershipEnded } from "@/app/hooks/use-group-membership-ended";
 import { membershipEndedSentence } from "@/app/lib/group-membership-ended";
-import { readChatSendingStates, type ChatSendingStates } from "@/app/lib/sending-read";
+import { readChatSendingStates, type ChatSendingStates, type ChatSign } from "@/app/lib/sending-read";
 import { resendChatSending } from "@/app/lib/sending-resend";
 import type { SendingState } from "@/app/lib/sending-state";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -455,7 +455,7 @@ function GalleryVideoFile({ msg, children }: { msg: Message; children: React.Rea
   return null;
 }
 
-export function AudioMessage({ msg, timestamp, sendingState }: { msg: Message; timestamp?: string; sendingState?: SendingState | null }) {
+export function AudioMessage({ msg, timestamp, sendingState, sendingSign }: { msg: Message; timestamp?: string; sendingState?: SendingState | null; sendingSign?: ChatSign | null }) {
   const src = useMediaUrl(msg) ?? '';
   // Fehlen die Bytes hier ganz (1830), sagt die Stelle es, statt still leer zu bleiben.
   if (!src) return msg.mediaId ? <MissingMediaNotice msg={msg} origin="direct" /> : null;
@@ -467,7 +467,7 @@ export function AudioMessage({ msg, timestamp, sendingState }: { msg: Message; t
           <span>{timestamp}</span>
           {/* 1834 (0.1.68): dasselbe Zeichen hinter derselben Uhrzeit wie in jeder
               anderen eigenen Blase — hier steht die Uhrzeit unter dem Regler. */}
-          <SendingSign state={sendingState} />
+          <SendingSign state={sendingState} sign={sendingSign} />
         </span>
       )}
     />
@@ -528,7 +528,7 @@ function linkifyText(text: string): (string | JSX.Element)[] {
 const isPairRoom = (roomId: string) => roomId.includes(':');
 
 /** Vor dem ersten Lesen weiß der Chat über keine Sendung etwas — also kein Zeichen. */
-const EMPTY_SENDING_STATES: ChatSendingStates = { states: new Map(), bytesGone: new Set(), nextChangeAt: null };
+const EMPTY_SENDING_STATES: ChatSendingStates = { states: new Map(), signs: new Map(), bytesGone: new Set(), nextChangeAt: null };
 
 
 // Gleiche Initialen wie in der Menschen-Liste (MenschenScreen.getInitials).
@@ -598,11 +598,15 @@ export default function ChatScreen({
   const sending = useSendingRead<ChatSendingStates>(
     `${roomId}|${ownSendingIds.join(',')}`,
     // 5743: a file whose ended order left asks its bytes at the message's own medium.
-    (now) => readChatSendingStates(ownSendingIds, now, (id) => messages.find((m) => m.id === id)),
+    // 6290: and its send time — „Currently not deliverable" counts a day from it.
+    (now) => readChatSendingStates(ownSendingIds, now, (id) => messages.find((m) => m.id === id), (id) => messages.find((m) => m.id === id)?.at),
     EMPTY_SENDING_STATES,
   );
   const sendingStateOf = (msg: Message): SendingState | null =>
     msg.sender === 'me' ? sending.states.get(msg.id) ?? null : null;
+  // 6290 (0.1.68): the ticks behind the time — Sent, Delivered (in a group with the count), or Currently not deliverable.
+  const sendingSignOfMsg = (msg: Message): ChatSign | null =>
+    msg.sender === 'me' ? sending.signs.get(msg.id) ?? null : null;
   // Wird eine Nachricht nicht zugestellt, WÄHREND der Chat offen ist, sagt es der
   // Ansage-Bereich einmal höflich (0.1.64) — nicht beim Öffnen für alles, was
   // schon vorher nicht ankam, und nie „zugestellt" (das wäre Geplapper).
@@ -3179,7 +3183,7 @@ export default function ChatScreen({
                   <span className="font-medium">{isMe ? t('absence.callbackMine') : t('absence.callbackTheirs', { name: displayName })}</span>
                   <span aria-hidden="true">·</span>
                   <span className="text-xs whitespace-nowrap">{formatClockStamp(msg.timestamp)}</span>
-                  {isMe && <SendingSign state={state} />}
+                  {isMe && <SendingSign state={state} sign={sendingSignOfMsg(msg)} />}
                 </div>
                 {isMe ? (
                   <div className="flex flex-wrap justify-center gap-2">
@@ -3250,7 +3254,7 @@ export default function ChatScreen({
                       </span>
                       <span className="flex items-center gap-1 text-[10px] text-fg-muted mt-0.5">
                         <span>{formatClockStamp(msg.timestamp)}</span>
-                        <SendingSign state={sendingStateOf(msg)} />
+                        <SendingSign state={sendingStateOf(msg)} sign={sendingSignOfMsg(msg)} />
                       </span>
                     </span>
                   </button>
@@ -3387,7 +3391,7 @@ export default function ChatScreen({
                     <ImageBubble msg={msg} onPreview={setPreviewImage} />
                   )}
                   {isVoiceMessage(msg) && hasMedia(msg) && (
-                    <AudioMessage msg={msg} timestamp={formatClockStamp(msg.timestamp)} sendingState={sendingStateOf(msg)} />
+                    <AudioMessage msg={msg} timestamp={formatClockStamp(msg.timestamp)} sendingState={sendingStateOf(msg)} sendingSign={sendingSignOfMsg(msg)} />
                   )}
                   {msg.type === 'file' && !isVoiceMessage(msg) && hasMedia(msg) && (
                     <FileBubble msg={msg} />
@@ -3422,7 +3426,7 @@ export default function ChatScreen({
                           wo das Gerät es nicht weiß, gar nichts. 454az hatte das
                           Häkchen als Lese-Anzeige entfernt; es kommt nicht zurück,
                           es gibt jetzt ein Zeichen für den Zustand der Sendung. */}
-                      <SendingSign state={sendingStateOf(msg)} />
+                      <SendingSign state={sendingStateOf(msg)} sign={sendingSignOfMsg(msg)} />
                     </div>
                   )}
                 </div>

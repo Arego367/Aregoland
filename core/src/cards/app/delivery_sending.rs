@@ -147,6 +147,36 @@ fn same_pairs(o: &O) -> Result<Vec<(String, String)>, CoreError> {
         .collect()
 }
 
+/// 6290: `[[message, target], …]` — absent means none.
+fn msg_pairs(o: &O, k: &str) -> Result<Vec<(String, String)>, CoreError> {
+    match o.get(k) {
+        None | Some(Value::Null) => Ok(vec![]),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|p| match p.as_array().map(Vec::as_slice) {
+                Some([Value::String(m), Value::String(t)]) => Ok((m.clone(), t.clone())),
+                _ => Err(bad(k)),
+            })
+            .collect(),
+        _ => Err(bad(k)),
+    }
+}
+
+/// 6290: `[[message, time], …]` — absent means none.
+fn msg_times(o: &O, k: &str) -> Result<Vec<(String, f64)>, CoreError> {
+    match o.get(k) {
+        None | Some(Value::Null) => Ok(vec![]),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|p| match p.as_array().map(Vec::as_slice) {
+                Some([Value::String(m), Value::Number(t)]) => t.as_f64().filter(|t| t.is_finite()).map(|t| (m.clone(), t)).ok_or_else(|| bad(k)),
+                _ => Err(bad(k)),
+            })
+            .collect(),
+        _ => Err(bad(k)),
+    }
+}
+
 fn state_text(s: Option<SendingState>) -> String {
     s.map_or("null".to_string(), |s| format!("\"{}\"", s.as_str()))
 }
@@ -188,7 +218,7 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
 fn state(o: &O) -> Result<String, CoreError> {
     let kind = text(o, "kind")?;
     let members: &[&str] = match kind.as_str() {
-        "chat" => &["q", "kind", "msgs", "records", "text", "files", "same", "now"],
+        "chat" => &["q", "kind", "msgs", "records", "text", "files", "held", "sent", "same", "now"],
         "invitation" => &["q", "kind", "id", "invitees", "me", "record", "first", "removal", "calendar", "same", "now"],
         "withdrawal" => &["q", "kind", "object", "id", "record", "orders", "same", "now"],
         "task" => &["q", "kind", "object", "id", "members", "me", "task", "invite", "first", "status", "prefix", "removal", "same", "now"],
@@ -214,10 +244,18 @@ fn state(o: &O) -> Result<String, CoreError> {
                 }
             }
             let lookup = |m: &str| by.iter().find(|(k, _)| k == m).map(|(_, r)| Record(r.0.clone()));
-            let c = sr::chat(&msgs, &lookup, &orders(o, "text")?, &files(o)?, &is_same, now);
+            let c = sr::chat(&msgs, &lookup, &orders(o, "text")?, &files(o)?, &msg_pairs(o, "held")?, &msg_times(o, "sent")?, &is_same, now);
             let states: Vec<String> = c.states.iter().map(|(m, s)| format!("[{},\"{}\"]", js_str(m), s.as_str())).collect();
+            let signs: Vec<String> = c
+                .signs
+                .iter()
+                .map(|(m, s)| match s {
+                    sr::ChatSign::Delivered { n, total } => format!("[{},{{\"kind\":\"{}\",\"n\":{},\"total\":{}}}]", js_str(m), s.kind(), n, total),
+                    _ => format!("[{},{{\"kind\":\"{}\"}}]", js_str(m), s.kind()),
+                })
+                .collect();
             let check: Vec<String> = c.check.iter().map(|(m, f)| format!("[{},[{}]]", js_str(m), f.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(","))).collect();
-            format!("{{\"states\":[{}],\"check\":[{}],\"nextChangeAt\":{}}}", states.join(","), check.join(","), next_text(c.next_change_at))
+            format!("{{\"states\":[{}],\"signs\":[{}],\"check\":[{}],\"nextChangeAt\":{}}}", states.join(","), signs.join(","), check.join(","), next_text(c.next_change_at))
         }
         "invitation" => {
             let (r, f, w) = (record(o, "record")?, record(o, "first")?, record(o, "removal")?);

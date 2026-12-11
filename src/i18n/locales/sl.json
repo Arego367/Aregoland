@@ -748,7 +748,12 @@
       "deleteForBoth": "Izbriši za oba"
     },
     "delivery": {
-      "announceNotDelivered": "Sporočilo ni bilo dostavljeno."
+      "announceNotDelivered": "Sporočilo ni bilo dostavljeno.",
+      "sent": "Poslano",
+      "delivered": "Dostavljeno",
+      "deliveredCount": "Dostavljeno {{n}} od {{total}}",
+      "countShort": "{{n}} od {{total}}",
+      "undeliverable": "Trenutno ni mogoče dostaviti"
     },
     "toast": {
       "copied": "Sporočilo kopirano",

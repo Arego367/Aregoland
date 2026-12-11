@@ -749,7 +749,12 @@
       "deleteForBoth": "Borrar para los dos"
     },
     "delivery": {
-      "announceNotDelivered": "Un mensaje no se ha entregado."
+      "announceNotDelivered": "Un mensaje no se ha entregado.",
+      "sent": "Enviado",
+      "delivered": "Entregado",
+      "deliveredCount": "Entregado a {{n}} de {{total}}",
+      "countShort": "{{n}} de {{total}}",
+      "undeliverable": "No se puede entregar en este momento"
     },
     "toast": {
       "copied": "Mensaje copiado",

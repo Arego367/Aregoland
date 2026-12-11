@@ -52,7 +52,7 @@ import { contactNests, sameDeviceId, type ContactNest } from "@/app/lib/nest/nes
 import type { MuxRoomHandlers } from "@/app/lib/signaling-mux";
 import type { LineBody, LineSendResult } from "@/app/lib/nest/nest-contact-line";
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
-import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { readNestHeld, writeNestHeld, type NestHeldMail } from "@/app/lib/nest/nest-mail-held";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 
 // 4459f (N2): the signed strings, which Nest a peer goes to, what a receipt
@@ -146,25 +146,12 @@ export function nestMailAskFrame(id: string, from: string, proof: string): Recor
  * 5975 (option C, part C3): a mail my contact's Nest answered `held` — kept
  * there, not yet taken by one of their devices. Kept on this device until
  * the Nest's late receipt or its `undeliverable` comes, at most
- * {@link HELD_KEEP_MS}: what the receipt clears, which Nest holds it, the
- * proof the ask names (the packet's sha256 hex) and when it was last asked.
+ * {@link HELD_KEEP_MS}. The store is `nest-mail-held.ts` (6290: the chat's
+ * „Sent" reads it).
  */
-interface Held {
-  id: string;
-  roomId: string;
-  nestId: string;
-  msgIds: string[];
-  packetIds: string[];
-  proof: string;
-  heldAt: number;
-  askedAt: number;
-}
+type Held = NestHeldMail;
 /** The sender's queue lifetime (7 days trying + 7 lying, 0.80) — a held record older than that has no order left to clear. */
 const HELD_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
-const HELD_KEY = localKey("aregoland_nest_mail_held", {
-  stays: "transport",
-  why: "Welche Post das Nest eines Kontakts hält und wonach dieses Gerät dort fragt — gehört zur Warteschlange dieses Geräts; die Aufträge selbst reisen über den Topf delivery_order.",
-});
 
 export function nestMailAckSignedData(id: string, from: string, nest: string, at: string): string {
   return mail<string>("ackSigned", { id, from, nest, at });
@@ -251,8 +238,8 @@ export function createNestMailRoute(deps: {
   // 5975: the held mails, read once from this device's store and written on every change.
   const held = new Map<string, Held>();
   // A new app run asks at its first flush (askedAt 0): the late receipt may have come while it was closed.
-  for (const h of readLocalList<Held>(HELD_KEY)) if (h && typeof h.id === "string" && now() - (h.heldAt ?? 0) < HELD_KEEP_MS) held.set(h.id, { ...h, askedAt: 0 });
-  const saveHeld = () => { writeLocalList(HELD_KEY, [...held.values()]); };
+  for (const h of readNestHeld()) if (h && typeof h.id === "string" && now() - (h.heldAt ?? 0) < HELD_KEEP_MS) held.set(h.id, { ...h, askedAt: 0 });
+  const saveHeld = () => { writeNestHeld([...held.values()]); };
   // Read once the cards module is there (`offer` waits for it).
   const askMs = () => mail<{ askMs: number }>("limits").askMs;
   /** Frames waiting for their inbox room to be joined. */

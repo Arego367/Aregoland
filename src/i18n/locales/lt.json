@@ -748,7 +748,12 @@
       "deleteForBoth": "Ištrinti abiem"
     },
     "delivery": {
-      "announceNotDelivered": "Žinutė nebuvo pristatyta."
+      "announceNotDelivered": "Žinutė nebuvo pristatyta.",
+      "sent": "Išsiųsta",
+      "delivered": "Pristatyta",
+      "deliveredCount": "Pristatyta {{n}} iš {{total}}",
+      "countShort": "{{n}} iš {{total}}",
+      "undeliverable": "Šiuo metu pristatyti negalima"
     },
     "toast": {
       "copied": "Žinutė nukopijuota",

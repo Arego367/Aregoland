@@ -748,7 +748,12 @@
       "deleteForBoth": "Удалить у обоих"
     },
     "delivery": {
-      "announceNotDelivered": "Сообщение не доставлено."
+      "announceNotDelivered": "Сообщение не доставлено.",
+      "sent": "Отправлено",
+      "delivered": "Доставлено",
+      "deliveredCount": "Доставлено {{n}} из {{total}}",
+      "countShort": "{{n}} из {{total}}",
+      "undeliverable": "Сейчас доставить невозможно"
     },
     "toast": {
       "copied": "Сообщение скопировано",

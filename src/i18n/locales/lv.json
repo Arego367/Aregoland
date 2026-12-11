@@ -748,7 +748,12 @@
       "deleteForBoth": "Dzēst abiem"
     },
     "delivery": {
-      "announceNotDelivered": "Ziņa netika piegādāta."
+      "announceNotDelivered": "Ziņa netika piegādāta.",
+      "sent": "Nosūtīts",
+      "delivered": "Piegādāts",
+      "deliveredCount": "Piegādāts {{n}} no {{total}}",
+      "countShort": "{{n}} no {{total}}",
+      "undeliverable": "Pašlaik nevar piegādāt"
     },
     "toast": {
       "copied": "Ziņa nokopēta",

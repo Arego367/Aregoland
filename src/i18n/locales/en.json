@@ -846,7 +846,13 @@
     "delivery": {
       "notDelivered": "not delivered",
       "announceNotDelivered": "A message was not delivered.",
-      "fileGone": "The file is no longer on this device. If you still have it, you can send it again."
+      "fileGone": "The file is no longer on this device. If you still have it, you can send it again.",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "deliveredCount": "Delivered to {{n}} of {{total}}",
+      "countShort": "{{n}} of {{total}}",
+      "undeliverable": "Currently not deliverable",
+      "offline": "not sent, no network"
     },
     "call": {
       "errLocked": "Calling does not work here right now — this chat is locked.",

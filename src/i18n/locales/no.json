@@ -748,7 +748,12 @@
       "deleteForBoth": "Slett for begge"
     },
     "delivery": {
-      "announceNotDelivered": "En melding ble ikke levert."
+      "announceNotDelivered": "En melding ble ikke levert.",
+      "sent": "Sendt",
+      "delivered": "Levert",
+      "deliveredCount": "Levert til {{n}} av {{total}}",
+      "countShort": "{{n}} av {{total}}",
+      "undeliverable": "Kan ikke leveres akkurat nå"
     },
     "toast": {
       "copied": "Melding kopiert",

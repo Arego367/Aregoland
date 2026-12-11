@@ -749,7 +749,12 @@
       "deleteForBoth": "Διαγραφή και για τους δύο"
     },
     "delivery": {
-      "announceNotDelivered": "Ένα μήνυμα δεν παραδόθηκε."
+      "announceNotDelivered": "Ένα μήνυμα δεν παραδόθηκε.",
+      "sent": "Στάλθηκε",
+      "delivered": "Παραδόθηκε",
+      "deliveredCount": "Παραδόθηκε σε {{n}} από {{total}}",
+      "countShort": "{{n}} από {{total}}",
+      "undeliverable": "Δεν μπορεί να παραδοθεί αυτή τη στιγμή"
     },
     "toast": {
       "copied": "Το μήνυμα αντιγράφηκε",

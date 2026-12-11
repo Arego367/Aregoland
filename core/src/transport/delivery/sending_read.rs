@@ -124,10 +124,91 @@ fn plain(orders: &[&Order]) -> Vec<SendingOrder> {
     orders.iter().map(|o| SendingOrder { target: o.target.clone(), tries_until: o.tries_until }).collect()
 }
 
+/// 6290 (card 0.1.68, Aras 6259am, 6290b): the sign behind the time of an own
+/// chat message, beside its state. „Sent": accepted on the way — a Nest of a
+/// recipient holds it (its signed `held`), nobody's device has it yet.
+/// „Delivered": a device of the recipient has it (its own receipt, or its
+/// Nest's receipt, which since 5975 option C comes only once one of the
+/// owner's devices took it); in a group with the count of persons (never
+/// devices, never names) while not all have it. „Undeliverable" (Regel 146):
+/// a day after sending still accepted nowhere — in a group for any member.
+/// Never „read": there is no read receipt, not even as a setting.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ChatSign {
+    Sent,
+    Delivered { n: usize, total: usize },
+    Undeliverable,
+}
+
+/// 6290: how long a message may be accepted nowhere before „Currently not deliverable".
+pub const UNDELIVERABLE_AFTER_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
+
+impl ChatSign {
+    pub fn kind(self) -> &'static str {
+        match self {
+            ChatSign::Sent => "sent",
+            ChatSign::Delivered { .. } => "delivered",
+            ChatSign::Undeliverable => "undeliverable",
+        }
+    }
+}
+
+/// 6290: the sign of one chat sending whose fold is in delivery or delivered.
+/// `recipients` the record's parked targets (or, without a record, the order
+/// targets), `held` the targets whose Nest holds this message, `sent_at` when
+/// it was sent. Returns the sign and the moment the clock alone changes it.
+fn chat_sign(m: &Maps, recipients: &[String], held: &[String], sent_at: Option<f64>, same: Same, now: Millis) -> (Option<ChatSign>, Option<f64>) {
+    let mut persons: Vec<Vec<String>> = Vec::new();
+    for d in recipients.iter().filter(|d| !d.is_empty()) {
+        match persons.iter_mut().find(|g| g.iter().any(|x| x == d || same(x, d))) {
+            Some(g) => {
+                if !g.iter().any(|x| x == d) {
+                    g.push(d.clone());
+                }
+            }
+            None => persons.push(vec![d.clone()]),
+        }
+    }
+    let total = persons.len();
+    if total == 0 {
+        return (None, None);
+    }
+    if m.done {
+        return (Some(ChatSign::Delivered { n: total, total }), None);
+    }
+    let belongs = |g: &[String], d: &str| g.iter().any(|x| x == d || same(x, d));
+    let reached = |g: &[String]| m.reached.iter().any(|(d, r)| get(&m.parked, d) == Some(r.as_str()) && belongs(g, d));
+    let accepted = |g: &[String]| reached(g) || held.iter().any(|d| belongs(g, d));
+    let n = persons.iter().filter(|g| reached(g)).count();
+    if n == total {
+        return (Some(ChatSign::Delivered { n, total }), None);
+    }
+    let nowhere = persons.iter().any(|g| !accepted(g));
+    let mut next = None;
+    if nowhere {
+        if let Some(at) = sent_at.filter(|t| t.is_finite()) {
+            let due = at + UNDELIVERABLE_AFTER_MS;
+            if now as f64 >= due {
+                return (Some(ChatSign::Undeliverable), None);
+            }
+            next = Some(due);
+        }
+    }
+    if n > 0 {
+        return (Some(ChatSign::Delivered { n, total }), next);
+    }
+    if persons.iter().any(|g| accepted(g)) {
+        return (Some(ChatSign::Sent), next);
+    }
+    (None, next)
+}
+
 /// The states of my chat sendings.
 pub struct ChatStates {
     /// In the order of the asked ids.
     pub states: Vec<(String, SendingState)>,
+    /// 6290: the sign behind the time, for the sendings that have one.
+    pub signs: Vec<(String, ChatSign)>,
     /// The not-delivered sendings whose ended files the platform must look at
     /// for their bytes, with those files' places in `files`.
     pub check: Vec<(String, Vec<usize>)>,
@@ -136,14 +217,24 @@ pub struct ChatStates {
 
 /// `readChatSendingStates`, first half: `records` the ledger's `chat:<id>`
 /// records by message id; `text` the text queue's orders; `files` the waiting files.
-pub fn chat(msgs: &[String], records: &dyn Fn(&str) -> Option<Record>, text: &[Order], files: &[File], same: Same, now: Millis) -> ChatStates {
+/// 6290: `held` (message, target) the Nest-held messages, `sent` (message, time) when each was sent.
+pub fn chat(
+    msgs: &[String],
+    records: &dyn Fn(&str) -> Option<Record>,
+    text: &[Order],
+    files: &[File],
+    held: &[(String, String)],
+    sent: &[(String, f64)],
+    same: Same,
+    now: Millis,
+) -> ChatStates {
     let mut wanted: Vec<&String> = vec![];
     for m in msgs {
         if !wanted.contains(&m) {
             wanted.push(m);
         }
     }
-    let mut out = ChatStates { states: vec![], check: vec![], next_change_at: None };
+    let mut out = ChatStates { states: vec![], signs: vec![], check: vec![], next_change_at: None };
     if msgs.is_empty() {
         return out;
     }
@@ -181,6 +272,15 @@ pub fn chat(msgs: &[String], records: &dyn Fn(&str) -> Option<Record>, text: &[O
         let Some(state) = f.state else { continue };
         out.states.push((msg.clone(), state));
         if state != SendingState::NotDelivered {
+            // 6290: who it is for — the parked targets, or without a record the orders' targets.
+            let recipients = if m.parked.is_empty() { mine.iter().map(|o| o.target.clone()).collect() } else { keys(&m.parked) };
+            let held_here: Vec<String> = held.iter().filter(|(hm, _)| hm == msg).map(|(_, t)| t.clone()).collect();
+            let at = sent.iter().find(|(sm, _)| sm == msg).map(|(_, t)| *t);
+            let (sign, next) = chat_sign(&m, &recipients, &held_here, at, same, now);
+            out.next_change_at = earliest(out.next_change_at, next);
+            if let Some(sign) = sign {
+                out.signs.push((msg.clone(), sign));
+            }
             continue;
         }
         let ended: Vec<usize> = by_msg.iter().find(|(m, _)| m == msg).map(|(_, l)| l.iter().copied().filter(|&i| files[i].ended).collect()).unwrap_or_default();

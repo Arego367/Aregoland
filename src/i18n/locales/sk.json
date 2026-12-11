@@ -748,7 +748,12 @@
       "deleteForBoth": "Zmazať pre oboch"
     },
     "delivery": {
-      "announceNotDelivered": "Správa nebola doručená."
+      "announceNotDelivered": "Správa nebola doručená.",
+      "sent": "Odoslané",
+      "delivered": "Doručené",
+      "deliveredCount": "Doručené {{n}} z {{total}}",
+      "countShort": "{{n}} z {{total}}",
+      "undeliverable": "Momentálne sa nedá doručiť"
     },
     "toast": {
       "copied": "Správa skopírovaná",

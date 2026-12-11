@@ -748,7 +748,12 @@
       "deleteForBoth": "Изтриване за двамата"
     },
     "delivery": {
-      "announceNotDelivered": "Едно съобщение не беше доставено."
+      "announceNotDelivered": "Едно съобщение не беше доставено.",
+      "sent": "Изпратено",
+      "delivered": "Доставено",
+      "deliveredCount": "Доставено до {{n}} от {{total}}",
+      "countShort": "{{n}} от {{total}}",
+      "undeliverable": "В момента не може да се достави"
     },
     "toast": {
       "copied": "Съобщението е копирано",

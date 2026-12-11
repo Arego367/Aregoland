@@ -749,7 +749,12 @@
       "deleteForBoth": "Törlés mindkettőnknél"
     },
     "delivery": {
-      "announceNotDelivered": "Egy üzenetet nem sikerült kézbesíteni."
+      "announceNotDelivered": "Egy üzenetet nem sikerült kézbesíteni.",
+      "sent": "Elküldve",
+      "delivered": "Kézbesítve",
+      "deliveredCount": "Kézbesítve: {{n}} / {{total}}",
+      "countShort": "{{n}} / {{total}}",
+      "undeliverable": "Jelenleg nem kézbesíthető"
     },
     "toast": {
       "copied": "Üzenet másolva",

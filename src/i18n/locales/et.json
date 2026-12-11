@@ -749,7 +749,12 @@
       "deleteForBoth": "Kustuta mõlema jaoks"
     },
     "delivery": {
-      "announceNotDelivered": "Üks sõnum jäi kohale toimetamata."
+      "announceNotDelivered": "Üks sõnum jäi kohale toimetamata.",
+      "sent": "Saadetud",
+      "delivered": "Kohale toimetatud",
+      "deliveredCount": "Kohale toimetatud {{n}}/{{total}}",
+      "countShort": "{{n}}/{{total}}",
+      "undeliverable": "Praegu ei saa kohale toimetada"
     },
     "toast": {
       "copied": "Sõnum kopeeritud",

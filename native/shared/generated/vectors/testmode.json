@@ -26153,6 +26153,12 @@
             "t": 900
           },
           {
+            "id": "chat.delivery-ticks",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "chat.signal-queues",
             "s": "4.*",
             "st": "vorn",
@@ -27362,6 +27368,12 @@
           },
           {
             "id": "chat.background-fetch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "chat.delivery-ticks",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28600,6 +28612,12 @@
             "t": 900
           },
           {
+            "id": "chat.delivery-ticks",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "chat.signal-queues",
             "s": "4.*",
             "st": "vorn",
@@ -29778,6 +29796,12 @@
           },
           {
             "id": "chat.background-fetch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "chat.delivery-ticks",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30965,6 +30989,12 @@
           },
           {
             "id": "chat.background-fetch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "chat.delivery-ticks",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -32046,6 +32076,7 @@
           "connection.column-frame",
           "connection.module-gear",
           "chat.background-fetch",
+          "chat.delivery-ticks",
           "chat.incoming-transfer",
           "chat.signal-queues",
           "media.moment-video-cellular",
@@ -32286,6 +32317,7 @@
           "connection.column-frame",
           "connection.module-gear",
           "chat.background-fetch",
+          "chat.delivery-ticks",
           "chat.incoming-transfer",
           "chat.signal-queues",
           "media.moment-video-cellular",
@@ -32534,6 +32566,7 @@
           "chat.receipt-queue",
           "chat.read-mark",
           "chat.background-fetch",
+          "chat.delivery-ticks",
           "chat.incoming-transfer",
           "chat.signal-queues",
           "media.picture",
@@ -32789,6 +32822,7 @@
           "chat.receipt-queue",
           "chat.read-mark",
           "chat.background-fetch",
+          "chat.delivery-ticks",
           "chat.incoming-transfer",
           "chat.signal-queues",
           "media.picture",
@@ -33057,6 +33091,7 @@
           "chat.receipt-queue",
           "chat.read-mark",
           "chat.background-fetch",
+          "chat.delivery-ticks",
           "chat.incoming-transfer",
           "chat.signal-queues",
           "media.picture",
@@ -37068,6 +37103,23 @@
         "sign",
         "wake",
         "nest"
+      ]
+    },
+    {
+      "category": "chat",
+      "id": "chat.delivery-ticks",
+      "needs": [],
+      "sections": [
+        "0.1.68",
+        "4.132"
+      ],
+      "steps": [
+        "here",
+        "sent",
+        "delivered",
+        "group",
+        "undeliverable",
+        "words"
       ]
     },
     {

@@ -2117,7 +2117,12 @@
       "notDelivered": "nicht zugestellt",
       "offline": "nicht gesendet, kein Netz",
       "announceNotDelivered": "Eine Nachricht wurde nicht zugestellt.",
-      "fileGone": "Die Datei ist auf diesem Gerät nicht mehr da. Wenn du sie noch hast, kannst du sie neu schicken."
+      "fileGone": "Die Datei ist auf diesem Gerät nicht mehr da. Wenn du sie noch hast, kannst du sie neu schicken.",
+      "sent": "Gesendet",
+      "delivered": "Zugestellt",
+      "deliveredCount": "Zugestellt an {{n}} von {{total}}",
+      "countShort": "{{n}} von {{total}}",
+      "undeliverable": "Zurzeit nicht zustellbar"
     },
     "toast": {
       "copied": "Nachricht kopiert",
@@ -10569,9 +10574,20 @@
         "background-fetch": {
           "title": "Nachricht im Hintergrund abholen",
           "steps": {
-            "sign": "Beim Absender steht nur ein Fehler, kein Haken",
+            "sign": "Ohne Annahme unterwegs steht kein Haken, nur ein Fehler",
             "wake": "Ein Weckruf erreicht die Seite",
             "nest": "Ein Weckruf holt die Post aus der Box"
+          }
+        },
+        "delivery-ticks": {
+          "title": "Haken hinter der Uhrzeit",
+          "steps": {
+            "here": "Nur auf diesem Gerät: nur die Uhrzeit",
+            "sent": "Vom Nest angenommen: ein Haken",
+            "delivered": "Auf einem Gerät angekommen: zwei Haken",
+            "group": "Gruppe: zwei Haken mit „2 von 3“",
+            "undeliverable": "Nach einem Tag nirgends angenommen: „Zurzeit nicht zustellbar“",
+            "words": "Die Texte sind da"
           }
         },
         "incoming-transfer": {

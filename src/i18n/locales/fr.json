@@ -749,7 +749,12 @@
       "deleteForBoth": "Supprimer pour tous les deux"
     },
     "delivery": {
-      "announceNotDelivered": "Un message n’a pas été distribué."
+      "announceNotDelivered": "Un message n’a pas été distribué.",
+      "sent": "Envoyé",
+      "delivered": "Distribué",
+      "deliveredCount": "Distribué à {{n}} sur {{total}}",
+      "countShort": "{{n}} sur {{total}}",
+      "undeliverable": "Distribution impossible pour le moment"
     },
     "toast": {
       "copied": "Message copié",

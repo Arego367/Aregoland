@@ -748,7 +748,12 @@
       "deleteForBoth": "Ta bort för båda"
     },
     "delivery": {
-      "announceNotDelivered": "Ett meddelande levererades inte."
+      "announceNotDelivered": "Ett meddelande levererades inte.",
+      "sent": "Skickat",
+      "delivered": "Levererat",
+      "deliveredCount": "Levererat till {{n}} av {{total}}",
+      "countShort": "{{n}} av {{total}}",
+      "undeliverable": "Kan inte levereras just nu"
     },
     "toast": {
       "copied": "Meddelande kopierat",

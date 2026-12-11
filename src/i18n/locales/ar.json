@@ -749,7 +749,12 @@
       "deleteForBoth": "حذف عند الطرفين"
     },
     "delivery": {
-      "announceNotDelivered": "لم تُسلَّم رسالة."
+      "announceNotDelivered": "لم تُسلَّم رسالة.",
+      "sent": "أُرسلت",
+      "delivered": "وصلت",
+      "deliveredCount": "وصلت إلى {{n}} من {{total}}",
+      "countShort": "{{n}} من {{total}}",
+      "undeliverable": "يتعذر التوصيل حاليًا"
     },
     "toast": {
       "copied": "تم نسخ الرسالة",

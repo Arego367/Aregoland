@@ -748,7 +748,12 @@
       "deleteForBoth": "Voor beiden verwijderen"
     },
     "delivery": {
-      "announceNotDelivered": "Een bericht is niet afgeleverd."
+      "announceNotDelivered": "Een bericht is niet afgeleverd.",
+      "sent": "Verzonden",
+      "delivered": "Afgeleverd",
+      "deliveredCount": "Afgeleverd bij {{n}} van {{total}}",
+      "countShort": "{{n}} van {{total}}",
+      "undeliverable": "Momenteel niet af te leveren"
     },
     "toast": {
       "copied": "Bericht gekopieerd",
