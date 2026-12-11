@@ -16,6 +16,11 @@
 //    gilt die Leitung als halb-offen und wird neu aufgebaut — vorher sah ein
 //    toter TCP-Pfad wie offen aus (`readyState === 1`) und der Knoten empfing
 //    still nichts mehr.
+// 7. 6297: eine Leitung endet auf genau einem Weg (`gone`), aus ihrem `close`,
+//    aus einem `error` vor dem `open` oder aus `drop` (Lebenszeichen weg,
+//    Anmeldung nicht in LOGIN_TIMEOUT_MS) — vorher plante nur `close` den neuen
+//    Versuch, und Nodes eingebauter WebSocket meldete einen gescheiterten
+//    Handshake nur mit `error`: der Knoten blieb 16 h weg.
 
 import { WebSocket } from './websocket-client.js';
 import { importPrivateKey, signWithKey } from './identity.js';
@@ -26,6 +31,12 @@ const AUTH_ERROR_MIN_DELAY_MS = 5 * 60_000;
 const AUTH_ERROR_MAX_DELAY_MS = 60 * 60_000;
 const HEARTBEAT_MS = 30_000;
 const PONG_TIMEOUT_MS = 15_000;
+/**
+ * 6297: a line not logged in (node_auth_ok) this long after `new WebSocket` is
+ * dropped and rebuilt — a handshake that hangs or a server that never answers
+ * `node_auth` no longer holds the node away for good (the 6252 shape of nest-line.js).
+ */
+export const LOGIN_TIMEOUT_MS = 30_000;
 
 /**
  * 5567: what the node key signs for its house line address (mirror: the core's
@@ -35,7 +46,7 @@ export function canonicalNodeHouseLineString(nodeId, url) {
   return `${nodeId}:node-house-line:v1:${url}`;
 }
 
-export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, houseLineUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null, onRevoked = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main', onOut = null }) {
+export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, houseLineUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, loginTimeoutMs = LOGIN_TIMEOUT_MS, onAuthOk = null, onRevoked = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main', onOut = null }) {
   let ws = null;
   let stopped = false;
   let signKey = null;
@@ -46,6 +57,9 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
   let heartbeatTimer = null;
   let pongTimer = null;
   let statusTimer = null;
+  let loginTimer = null;
+  // 6297: ends the current line and schedules the next — set per line by connect().
+  let dropLine = null;
 
   function stopHeartbeat() {
     clearInterval(heartbeatTimer);
@@ -96,12 +110,9 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
         log('[ws] kein Lebenszeichen vom Server — Leitung wird neu aufgebaut');
         // The built-in WebSocket has no hard kill: terminate() is a clean close
         // that waits for the peer's close frame. A half-open peer never sends
-        // it, so 'close' may not fire for many minutes. Drop the socket here
-        // and reconnect at once; its late 'close' is ignored (ws !== sock).
-        ws = null;
-        stopHeartbeat();
-        try { sock.terminate(); } catch {}
-        scheduleReconnect();
+        // it, so 'close' may not fire for many minutes. drop() unhooks the
+        // socket and reconnects at once; its late 'close' is ignored.
+        dropLine?.('kein Lebenszeichen');
       }, pongTimeoutMs);
     }, heartbeatMs);
   }
@@ -176,7 +187,7 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
     if (msg.type === 'node_auth_error') {
       authErrors += 1;
       log(`[ws] node_auth_error: ${msg.error ?? 'unbekannt'} — Verbindung wird geschlossen`);
-      try { ws.close(); } catch {}
+      dropLine?.('Anmeldung abgelehnt');
       // 3510cn: the house took this node off while it was away — its keys go.
       if (msg.error === 'node_revoked' && typeof onRevoked === 'function') onRevoked();
       return;
@@ -189,6 +200,8 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
     }
     if (msg.type === 'node_auth_ok') {
       log(`[ws] node_auth_ok — Knoten ${msg.node_id} online für Space ${msg.space_id}`);
+      clearTimeout(loginTimer);
+      loginTimer = null;
       nextDelay = baseDelay;
       authErrors = 0;
       joinScopedRooms();
@@ -212,29 +225,59 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
     let sock;
     try {
       sock = new WebSocket(wsUrl);
-      ws = sock;
     } catch (err) {
       log(`[ws] Verbindung fehlgeschlagen: ${err.message}`);
       scheduleReconnect();
       return;
     }
-    ws.on('open', () => {
+    ws = sock;
+    let opened = false;
+
+    // 6297: the one way a line ends. Runs at most once per socket (it unhooks
+    // the socket from `ws`), from its `close`, an `error` before `open`, or
+    // `drop` — so a reconnect is scheduled even when the socket never fires
+    // `close` (a failed handshake on Node's built-in WebSocket fires only
+    // `error`; a hanging handshake fires nothing).
+    const gone = (why) => {
+      if (ws !== sock) return; // an older socket — its successor is already running
+      ws = null;
+      dropLine = null;
+      clearTimeout(loginTimer);
+      loginTimer = null;
+      stopHeartbeat();
+      log(`[ws] Leitung weg (${why})`);
+      scheduleReconnect();
+    };
+    const drop = (why) => {
+      if (ws !== sock) return;
+      gone(why);
+      try { sock.terminate(); } catch {}
+    };
+    dropLine = drop;
+    clearTimeout(loginTimer);
+    loginTimer = setTimeout(() => drop(`nicht angemeldet nach ${Math.round(loginTimeoutMs / 1000)} s`), loginTimeoutMs);
+    loginTimer.unref?.();
+
+    sock.on('open', () => {
+      opened = true;
+      if (ws !== sock) return;
       startHeartbeat(sock);
       authenticate().catch((err) => {
         log(`[ws] authenticate-Fehler: ${err.message}`);
-        try { ws.close(); } catch {}
+        drop('Anmeldung nicht möglich');
       });
     });
-    ws.on('message', onMessage);
-    ws.on('error', (err) => {
-      log(`[ws] Socket-Fehler: ${err.message}`);
+    sock.on('message', (raw) => {
+      if (ws !== sock) return;
+      return onMessage(raw);
     });
-    ws.on('close', (code, reason) => {
+    sock.on('error', (err) => {
+      log(`[ws] Socket-Fehler: ${err?.message ?? 'unbekannt'}`);
+      if (!opened) gone('Fehler vor dem Öffnen');
+    });
+    sock.on('close', (code, reason) => {
       log(`[ws] geschlossen (code=${code}, reason=${reason?.toString() ?? ''})`);
-      if (ws !== sock) return; // an older socket — its successor is already running
-      ws = null;
-      stopHeartbeat();
-      scheduleReconnect();
+      gone(`geschlossen, Code ${code ?? '?'}`);
     });
   }
 
@@ -259,6 +302,9 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
     stop() {
       stopped = true;
       clearTimeout(reconnectTimer);
+      clearTimeout(loginTimer);
+      loginTimer = null;
+      dropLine = null;
       stopHeartbeat();
       try { ws?.close(); } catch {}
     },
