@@ -14,7 +14,9 @@
 #   pkg <package>          the app (default: the Aregoland app in front, else the
 #                          first installed of eu.aregoland.app.kotlin, eu.aregoland.app;
 #                          when a launch hands over to the other app, the steps follow it)
-#   launch                 start the app (monkey, launcher intent)
+#   launch                 start the app (monkey, launcher intent) - after `unlock`'s
+#                          wake and keyguard pass, as `reach`'s relaunch (5492f: a launch
+#                          onto the lock screen waited 6 min behind it)
 #   reach <text>           back out (relaunching if needed) until <text> shows - e.g. `reach Menschen`
 #   close                  like swiping it away: HOME, then `am kill` - never
 #                          force-stop (a stopped app gets no FCM at all)
@@ -23,7 +25,7 @@
 #                          build); its pid is kept for `pid-new` after `launch` (4929aj)
 #   lock / unlock          screen off / wake + dismiss the keyguard. A device with a
 #                          PIN keeps its screen on (`lockpin=yes` locks anyway);
-#                          `unlock` stops at a PIN keypad - only a person can pass it
+#                          `unlock` stops at a PIN keypad without the PIN file (below)
 #   tap <text>             wait up to 20 s for a node whose text or description
 #                          is <text> or ends with it (`tap~ <text>`: contains it),
 #                          scrolling down, then up, until it shows; then into the
@@ -268,6 +270,46 @@ function Safe-Bottom {
 	}
 	$script:safeBottomOf[$script:dev] = $line
 	return $line
+}
+
+# 5492f: wake the device and pass its keyguard - `unlock`, and before every
+# `launch` and relaunch: P137's prepare launched the test app onto the
+# Galaxy's lock screen (12.12, run 20261212-134116-4944) and `reach` waited
+# 6 min for a page that stood behind it. 28 step files launch without an
+# `unlock` of their own; none of them means to launch onto a locked screen
+# (the locked rounds `lock` after their launch). At a PIN keypad the PIN comes
+# from C:\kz\pin-<serial>.txt (laptop only, never logged; 3202dc).
+function Keyguard-Up {
+	$w = Adb shell dumpsys window
+	if ($w -match 'isKeyguardShowing=(true|false)') { return $w -match 'isKeyguardShowing=true' }
+	return $w -match 'mCurrentFocus=\S*\s*\S*\s*(Keyguard|Bouncer)'
+}
+
+function Pass-Keyguard {
+	Adb shell input keyevent 224 | Out-Null
+	Start-Sleep -Seconds 1
+	Adb shell wm dismiss-keyguard | Out-Null
+	Start-Sleep -Seconds 2
+	# On One UI the lock screen is the NotificationShade window: focus alone
+	# cannot tell it from an open shade, where a typed PIN would land in the
+	# shade - `isKeyguardShowing=true` (dumpsys window, read on the Galaxy
+	# 12.12) says it is the lock.
+	if (Keyguard-Up) {
+		if (Has-Pin) {
+			# 3202dc (P104's locked round): the device's PIN from a file on the
+			# laptop, typed on its keypad - never into a step file, never in a
+			# log. Without the file a job cannot pass the keypad.
+			$pinFile = "C:\kz\pin-$($script:dev).txt"
+			if (-not (Test-Path $pinFile)) { Fail "$($script:dev) stands at its PIN keypad - a job cannot unlock it without $pinFile (the PIN, one line); a person enters the PIN once" }
+			$pin = (Get-Content $pinFile -TotalCount 1).Trim()
+			if ($pin -notmatch '^\d{4,16}$') { Fail "$pinFile holds no PIN (4 to 16 digits on its first line)" }
+			Adb shell input text $pin | Out-Null
+			Adb shell input keyevent 66 | Out-Null
+			Start-Sleep -Seconds 3
+			if (Keyguard-Up) { Fail "$($script:dev) still stands at its keypad after the PIN from $pinFile" }
+			Say "  unlocked with the PIN from $pinFile"
+		}
+	}
 }
 
 # Does the device have a screen lock with a credential (PIN, pattern)?
@@ -1046,7 +1088,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$script:pkgOf[$rest] = $script:pkg
 		}
 		'pkg' { $script:pkgFixed = $rest; if ($script:dev) { $script:pkg = $rest } }
-		'launch' { Need-Dev; Adb shell monkey -p $script:pkg -c android.intent.category.LAUNCHER 1 | Out-Null; Start-Sleep -Seconds 4; Follow-Front }
+		'launch' { Need-Dev; Pass-Keyguard; Adb shell monkey -p $script:pkg -c android.intent.category.LAUNCHER 1 | Out-Null; Start-Sleep -Seconds 4; Follow-Front }
 		'reach' {
 			# Back out of whatever screen the app stands on until <text> shows
 			# (e.g. a dashboard tile); relaunch when back left the app.
@@ -1054,6 +1096,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$found = $false
 			for ($i = 0; $i -lt 8 -and -not $found; $i++) {
 				if ((Front-Pkg) -ne $script:pkg) {
+					Pass-Keyguard
 					Adb shell monkey -p $script:pkg -c android.intent.category.LAUNCHER 1 | Out-Null
 					Start-Sleep -Seconds 4
 					Follow-Front
@@ -1190,29 +1233,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if ((Adb shell dumpsys power) -match 'mWakefulness=Awake') { Adb shell input keyevent 26 | Out-Null }
 			Start-Sleep -Seconds 1
 		}
-		'unlock' {
-			Need-Dev
-			Adb shell input keyevent 224 | Out-Null
-			Start-Sleep -Seconds 1
-			Adb shell wm dismiss-keyguard | Out-Null
-			Start-Sleep -Seconds 2
-			if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationShade|Keyguard|Bouncer)') {
-				if (Has-Pin) {
-					# 3202dc (P104's locked round): the device's PIN from a file on the
-					# laptop, typed on its keypad - never into a step file, never in a
-					# log. Without the file a job cannot pass the keypad.
-					$pinFile = "C:\kz\pin-$($script:dev).txt"
-					if (-not (Test-Path $pinFile)) { Fail "$($script:dev) stands at its PIN keypad - a job cannot unlock it without $pinFile (the PIN, one line); a person enters the PIN once" }
-					$pin = (Get-Content $pinFile -TotalCount 1).Trim()
-					if ($pin -notmatch '^\d{4,16}$') { Fail "$pinFile holds no PIN (4 to 16 digits on its first line)" }
-					Adb shell input text $pin | Out-Null
-					Adb shell input keyevent 66 | Out-Null
-					Start-Sleep -Seconds 3
-					if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationShade|Keyguard|Bouncer)') { Fail "$($script:dev) still stands at its keypad after the PIN from $pinFile" }
-					Say "  unlocked with the PIN from $pinFile"
-				}
-			}
-		}
+		'unlock' { Need-Dev; Pass-Keyguard }
 		{ $_ -eq 'tap' -or $_ -eq 'tap~' -or $_ -eq 'tap?' -or $_ -eq 'tap~?' } {
 			Need-Dev
 			$contains = ($cmd -eq 'tap~' -or $cmd -eq 'tap~?')
