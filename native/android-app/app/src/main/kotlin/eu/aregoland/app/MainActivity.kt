@@ -22,6 +22,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.account.OwnSession
+import eu.aregoland.app.people.MyCode
+import eu.aregoland.app.people.OwnContactCode
 import eu.aregoland.app.account.FirstRunState
 import eu.aregoland.app.account.OwnAccount
 import eu.aregoland.app.account.OwnLevel
@@ -231,6 +233,8 @@ class MainActivity : ComponentActivity() {
                 remember(core) { Manual.of(context, core) },
                 diagnostics,
                 remember(core) { SecurityStatus.of(context, keys) },
+                // 4477dm: my own contact code registers over the same session (route code-create).
+                remember(core) { MyCode(core, OwnContactCode(core, keys) { route, body -> session.call(route, emptyList(), "[]", body, requestId = null) }) },
             )
             return
         }

@@ -20,9 +20,11 @@ import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
+import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.ui.help.HelpHost
 import eu.aregoland.app.ui.people.PeopleHost
+import eu.aregoland.app.ui.people.QrHost
 
 /*
  * The app's places after the first run (card 3, cover 4477f): the start page
@@ -97,6 +99,7 @@ fun AppHome(
     manual: Manual? = null,
     diagnostics: Diagnostics? = null,
     security: SecurityStatus? = null,
+    myCode: MyCode? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val stack = remember { PlaceStack(saved) }
@@ -146,11 +149,11 @@ fun AppHome(
             onMenu = onMenu,
             onWeather = { open(Place.Weather) },
         )
-        else -> PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, onBack = { LoadTimes.asked(); stack.back(); keep() }, onMenu = onMenu)
+        else -> PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, onBack = { LoadTimes.asked(); stack.back(); keep() }, onMenu = onMenu)
     }
 }
 
-/** What stands on a place: Menschen's native screen (4477s), Hilfe (6097b), else the placeholder page. */
+/** What stands on a place: Menschen's native screen (4477s), Hilfe (6097b), the QR screen (4477dm), else the placeholder page. */
 @Composable
 private fun PlaceView(
     place: Place,
@@ -162,9 +165,15 @@ private fun PlaceView(
     manual: Manual?,
     diagnostics: Diagnostics?,
     security: SecurityStatus?,
+    myCode: MyCode?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
+    // 4477dm: „QR-Code" shows my own code where I may show it; below that age the placeholder stays until scanning stands (4477dj).
+    if (place == Place.Menu(MenuEntry.QR_CODE) && myCode != null && remember(myCode) { myCode.mayShow() }) {
+        QrHost(myCode, onBack, onMenu)
+        return
+    }
     if (place == Place.Module("menschen") && people != null) {
         PeopleHost(people, onBack, onMenu)
         return
