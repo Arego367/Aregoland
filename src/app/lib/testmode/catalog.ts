@@ -11789,6 +11789,34 @@ const messageKinds = scenarioOf({
 });
 
 /**
+ * 6296: the account part `rosterTrust` lives in the core's START module; the
+ * web app must route it there (`START_MODULE_ACCOUNT_PARTS`), or every device
+ * roster of a contact or guardian is refused (4.49, 4.51, 0.134.5). A roster
+ * nobody signed is refused without a throw; this device's own roster, when it
+ * shares one, is accepted. Pure: nothing is written.
+ */
+const rosterTrust = scenarioOf({
+  id: 'connection.roster-trust',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const incoming = (msg: unknown) =>
+      queryCard<{ ok: boolean; accountKeyTrusted: boolean }>(CoreCard.Account, { rosterTrust: { q: 'incoming', msg: JSON.stringify(msg) } });
+    await ctx.step('stranger', async () => {
+      const got = incoming({ devices: [], updatedAt: '2026-12-12T00:00:00.000Z' });
+      if (got?.ok !== false) throw new Error(`eine unsignierte Geräteliste gilt: ${JSON.stringify(got)}`);
+    });
+    await ctx.step('own', async () => {
+      const msg = await buildMyDeviceRosterMessage();
+      // A single device shares no list, and a touch account without an account
+      // key sends it unsigned (691) — the routing is proven by the step before.
+      if (!msg || (!msg.signature && !('accountSignature' in msg && msg.accountSignature))) return;
+      const got = incoming(msg);
+      if (!got?.ok) throw new Error('die eigene, unterschriebene Geräteliste wird abgewiesen');
+    });
+  },
+});
+
+/**
  * 6188: a phone field links as `tel:` only when a dialable number is left
  * (`telHref`, at least three digits). The public page's „Kontakt" line (6.102)
  * and the emergency contacts (2.3.4) render through it: a field like
@@ -18046,6 +18074,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   liveRegionProbe,
   messageKinds,
   telLink,
+  rosterTrust,
   updateReady,
   silentRestart,
   notifTexts,

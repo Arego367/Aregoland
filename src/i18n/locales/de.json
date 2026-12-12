@@ -10134,6 +10134,13 @@
             "emergency": "Notfall-Anlaufstelle wählt nur echte Nummern"
           }
         },
+        "roster-trust": {
+          "title": "Geräteliste eines Kontakts wird geprüft",
+          "steps": {
+            "stranger": "Unsignierte Geräteliste wird abgewiesen, ohne Fehler",
+            "own": "Eigene unterschriebene Geräteliste gilt"
+          }
+        },
         "silent-restart": {
           "title": "Stiller Neustart",
           "steps": {

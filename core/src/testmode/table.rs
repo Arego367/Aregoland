@@ -94,6 +94,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.message-kinds", "connection", &[], &["0.1.12", "0.1.56"], &["boxes", "error", "plain"], None),
     // 6188: a phone field links as tel: only with a dialable number — public page Kontakt (6.102), emergency contacts (2.3.4).
     row("connection.tel-link", "connection", &[], &["6.102", "2.3.4"], &["rule", "page", "emergency"], None),
+    // 6296: the account part rosterTrust answers on the web (start module) — a stranger's roster refused, the own accepted (4.49, 4.51, 0.134.5).
+    row("connection.roster-trust", "connection", &[], &["4.49", "4.51", "0.134.5"], &["stranger", "own"], None),
     // 4193p: „Neue Version bereit" in the banner row (0.1.79), a stand-in restart — nothing restarts.
     row("connection.update-ready", "connection", &[], &["0.1.79"], &["entry", "restart", "dismiss", "reopen"], None),
     // 5548: the silent restart after 10 min in the background, every platform (2.9.2).
