@@ -90,6 +90,17 @@ class OwnContactCode(
     fun qrText(code: Code): String =
         JSONTokener(core.ask(CARD_PEOPLE, "wire", JSONObject().put("q", "stamp").put("type", "contact").put("body", JSONObject.quote(code.qrBody))) as String).nextValue() as String
 
+    /**
+     * `encodePayload(createSharePayload(identity, 5 min))` (4477dt): my full
+     * payload for the share link `?qr=` — base64 of its UTF-8 text, valid five
+     * minutes from [now]; null without an identity. The link carries the
+     * whole payload (no scan, so no size limit); the QR carries only the code.
+     */
+    fun shareEncoded(now: Long = System.currentTimeMillis()): String? {
+        val identity = keys.current() ?: return null
+        return Base64.encodeToString(fullText(identity, now).toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+    }
+
     /** My AL-ID as stored (card 2 `identity` `alId`), null while the server has not given one. */
     fun alId(): String? = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "alId")).orNull() as? String
 

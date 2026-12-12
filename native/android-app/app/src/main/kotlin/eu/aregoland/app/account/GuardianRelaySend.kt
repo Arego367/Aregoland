@@ -1,0 +1,191 @@
+package eu.aregoland.app.account
+
+import android.util.Log
+import eu.aregoland.app.core.CARD_ACCOUNT
+import eu.aregoland.app.core.ask
+import eu.aregoland.core.AppCore
+import eu.aregoland.core.PairSend
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * Sends what waits in the guardians' queue (card 2 2.5.8, card 4 4.38;
+ * cover 4477cs, part 2 of 4477cq) — the native side of the web's
+ * `guardian-relay-outbox.ts` `runFlush`. Every rule is the core's (card 2
+ * `guardianRelay`): whether a run sends at all (q `flushes`), which devices
+ * count, are missing and can be served now (q `plan`), whether a set of
+ * envelopes may go and its frame (q `set`), the wait for a receipt
+ * (op `sent`, q `ackWait`, op `ackExpired`) and whether an entry is done or
+ * held (op `settle`).
+ *
+ * Runs one after the other on one thread, so two occasions never read the
+ * same delivery history before one writes it (the web's `flushChain`).
+ * Best-effort and quiet: no line or no key, and the entry stays for the next
+ * occasion. The frame goes over the signed-in server line
+ * ([OwnSession.sendFrame]); the server passes it on only to guardian devices
+ * that are connected and buffers nothing.
+ *
+ * Not here: waking guardians who are away (`itemWake`, and the devices an
+ * unanswered receipt names — handed to [onWake]) and the receipts themselves
+ * are 4477ct.
+ */
+class GuardianRelaySend(
+    private val core: AppCore,
+    private val relay: GuardianRelay,
+    private val session: OwnSession,
+    /** This device's id (the child's), null before an identity stands. */
+    private val me: () -> String?,
+    /** `signData` by the device key for a signed notice; null when it would not sign. */
+    private val sign: (String) -> String?,
+    /** The device's public identity key, null before sign-in. */
+    private val publicJwk: () -> JSONObject?,
+) {
+    private val runner = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "guardian-relay").apply { isDaemon = true } }
+
+    /** The guardian devices whose receipt did not come in time (4477ct wakes them). */
+    @Volatile
+    var onWake: ((List<String>) -> Unit)? = null
+
+    /**
+     * One run after the ones before it. [anyBack]: a guardian device has just
+     * signed on, so every device still missing counts as reachable.
+     */
+    fun flush(anyBack: Boolean = false) {
+        runner.execute {
+            try {
+                run(anyBack)
+            } catch (e: Exception) {
+                Log.w(TAG, "flush failed: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun run(anyBack: Boolean) {
+        if (relay.items().length() == 0) return
+        // 1874 G: the end at the object first, before any exit below.
+        pruneGone()
+        val child = me() ?: return
+        // 2912x: sealed entries whose devices all stopped being guardian devices.
+        val ended = relay.act(JSONObject().put("op", "pruneEnded").put("current", JSONArray(relay.deviceIds("pulls"))).put("guardiansAny", relay.guardiansAny())) as? JSONObject
+        ended?.optJSONArray("gone")?.let { if (it.length() > 0) Log.i(TAG, "dropped_recipients_gone ${it.length()}") }
+
+        val recipients = relay.recipients()
+        val live = JSONArray((0 until recipients.length()).map { recipients.getJSONObject(it).getString("deviceId") })
+        relay.items()
+        if (relay.ask(JSONObject().put("q", "flushes").put("live", recipients.length())) != true) return
+
+        val items = relay.items()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val relayId = item.optString("relayId")
+            val plan = relay.ask(
+                JSONObject().put("q", "plan").put("item", item.toString()).put("anyBack", anyBack)
+                    .put("live", live).put("current", JSONArray(relay.deviceIds("pulls"))).put("guardians", relay.rosters()),
+            ) as? JSONObject ?: continue
+            val reachable = plan.optJSONArray("reachable") ?: JSONArray()
+            if (reachable.length() > 0) send(item, relayId, child, recipients, reachable)
+            settle(relayId, live)
+        }
+    }
+
+    /** One entry to the reachable devices: its own envelopes, or sealed now for every guardian device. */
+    private fun send(item: JSONObject, relayId: String, child: String, recipients: JSONArray, reachable: JSONArray) {
+        val entrySealed = item.optJSONArray("sealed")
+        val sealed = if (entrySealed != null) {
+            entrySealed
+        } else {
+            // Sealed for ALL guardian devices, not only the missing ones: the
+            // envelope count stays that of a fresh report (no readable counter).
+            val payload = (item.optJSONObject("payload") ?: JSONObject())
+            val full = JSONObject(payload.toString()).put("child_id", child).put("relay_id", relayId)
+            val out = relay.seal(signed(full), recipients)
+            relay.act(JSONObject().put("op", "unsealed").put("relayId", relayId).put("failed", out?.optJSONArray("failed") ?: JSONArray()))
+            out?.optJSONArray("sealed") ?: JSONArray()
+        }
+        val set = relay.ask(
+            JSONObject().put("q", "set").put("sealed", sealed).put("live", recipients.length())
+                .put("entrySealed", entrySealed != null).put("failed", 0),
+        ) as? JSONObject ?: return
+        if (!set.isNull("failed")) Log.i(TAG, "seal_failed ${set.optString("failed")}")
+        val frame = set.optString("frame").takeIf { !set.isNull("frame") && it.isNotEmpty() } ?: return
+        // Sent is not delivered: the devices now wait for their receipt.
+        if (session.sendFrame(frame) == PairSend.SENT) {
+            Log.i(TAG, "sent ${reachable.length()}")
+            awaitAck(relayId, reachable)
+        }
+    }
+
+    /** `awaitAck`: the core notes the send; after its wait, the devices without a receipt are handed to [onWake]. */
+    private fun awaitAck(relayId: String, devices: JSONArray) {
+        val sentAt = relay.act(JSONObject().put("op", "sent").put("relayId", relayId).put("devices", devices)) ?: return
+        val wait = (relay.ask(JSONObject().put("q", "ackWait")) as? Number)?.toLong() ?: return
+        runner.schedule({
+            try {
+                relay.items()
+                val expired = relay.act(JSONObject().put("op", "ackExpired").put("relayId", relayId).put("devices", devices).put("sentAt", sentAt)) as? JSONArray
+                val ids = (0 until (expired?.length() ?: 0)).map { expired!!.getString(it) }
+                if (ids.isNotEmpty() && me() != null) onWake?.invoke(ids)
+            } catch (e: Exception) {
+                Log.w(TAG, "ack wait failed: ${e.javaClass.simpleName}")
+            }
+        }, wait, TimeUnit.MILLISECONDS)
+    }
+
+    /** `settleEntry`: done, held or still waiting — the core says. */
+    private fun settle(relayId: String, live: JSONArray) {
+        val out = relay.act(
+            JSONObject().put("op", "settle").put("relayId", relayId).put("live", live)
+                .put("current", JSONArray(relay.deviceIds("pulls"))).put("guardians", relay.rosters()),
+        ) as? JSONObject ?: return
+        when {
+            out.has("done") -> Log.i(TAG, "done ${out.optInt("done")}")
+            out.has("held") -> Log.i(TAG, "${out.optString("held")} ${out.optInt("known")}")
+        }
+    }
+
+    /**
+     * `pruneGoneRelays`: entries whose object is gone (q `gone`). Where the
+     * core asks for a fact of another store, the native app holds none of
+     * them yet, so the entry is kept — keeping costs an envelope, dropping
+     * could mean a guardian never learns of it (P16).
+     */
+    private fun pruneGone() {
+        val items = relay.items()
+        val at = JSONArray()
+        for (n in 0 until items.length()) {
+            val payload = items.optJSONObject(n)?.optJSONObject("payload") ?: continue
+            val out = relay.ask(JSONObject().put("q", "gone").put("payload", payload).put("facts", JSONObject())) as? JSONObject ?: continue
+            if (!out.has("ask") && out.optBoolean("gone")) at.put(n)
+        }
+        if (at.length() == 0) return
+        Log.i(TAG, "dropped_object_gone ${at.length()}")
+        relay.act(JSONObject().put("op", "pruneGone").put("at", at).put("count", items.length()))
+    }
+
+    /**
+     * `signChildNotice`: a pure notice carries this device's signature over
+     * the payload (card 2 `childAccount` q `noticeKind` / `noticeData` /
+     * `noticeSigned`); other kinds, or no signature, go unchanged — unsigned
+     * rather than not at all (P16).
+     */
+    private fun signed(payload: JSONObject): JSONObject {
+        return runCatching { withSignature(payload) }.getOrNull() ?: payload
+    }
+
+    private fun withSignature(payload: JSONObject): JSONObject {
+        if (account("noticeKind", JSONObject().put("t", payload.optString("t"))) != true) return payload
+        val jwk = publicJwk() ?: return payload
+        val data = account("noticeData", JSONObject().put("payload", payload.toString())) as? String ?: return payload
+        val sig = sign(data) ?: return payload
+        val out = account("noticeSigned", JSONObject().put("payload", payload.toString()).put("sig", sig).put("jwk", jwk.toString())) as? JSONObject ?: return payload
+        return if (out.optBoolean("fits")) JSONObject(out.getString("payload")) else payload
+    }
+
+    private fun account(q: String, args: JSONObject): Any? = core.ask(CARD_ACCOUNT, "childAccount", args.put("q", q))
+
+    private companion object {
+        const val TAG = "GuardianRelaySend"
+    }
+}

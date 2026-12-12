@@ -1,5 +1,11 @@
 package eu.aregoland.app.ui.people
 
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -96,8 +102,15 @@ import kotlinx.coroutines.withContext
  *
  * QR and short code are one code (599d): one registration feeds both; at
  * the end both renew together. The code registers when the screen opens.
- * Not yet: „Teilen" and „Als Bild speichern" (their own part), the tab
- * „Scannen" (4477dj) — until it stands there is no tab bar (a single tab is a
+ * „Teilen" and „Als Bild speichern" (4477dt), only from 12 and not while
+ * expired: „Teilen" hands the Android share sheet „Aregoland", the line
+ * „{name} auf Aregoland hinzufügen" and the link `?qr=` with my full payload,
+ * drawn fresh for five minutes at each tap ([OwnContactCode.shareEncoded];
+ * the web's handleShare); „Als Bild speichern" asks Android where to put
+ * `Aregoland-QR-<AL-ID>.png` (the system's „save as", no storage
+ * permission) and writes the QR there on white with a 24-pixel margin, as the
+ * web's downloadQrTilePng. Both leave the device only at the person's own
+ * tap, to the place they pick. Not yet: the tab „Scannen" (4477dj) — until it stands there is no tab bar (a single tab is a
  * choice without a choice).
  */
 
@@ -129,8 +142,62 @@ fun QrHost(my: MyCode, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
             }
         }
     }
-    QrScreen(state, facts, onRenew = { round++ }, onBack = onBack, onMenu = onMenu)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val shareTitle = facts?.first?.ifEmpty { null } ?: facts?.second ?: ""
+    val shareLine = label(R.string.qrScreen__shareText, shareTitle)
+    val pending = remember { mutableStateOf<Array<BooleanArray>?>(null) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        val matrix = pending.value
+        pending.value = null
+        if (uri == null || matrix == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            runCatching { context.contentResolver.openOutputStream(uri)?.use { qrPng(matrix).compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        }
+    }
+    QrScreen(
+        state, facts,
+        onRenew = { round++ },
+        onShare = {
+            scope.launch {
+                val encoded = withContext(Dispatchers.IO) { runCatching { my.code.shareEncoded() }.getOrNull() } ?: return@launch
+                val url = SHARE_LINK_BASE + "?qr=" + java.net.URLEncoder.encode(encoded, "UTF-8")
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, "Aregoland")
+                    .putExtra(Intent.EXTRA_TEXT, "$shareLine\n$url")
+                runCatching { context.startActivity(Intent.createChooser(send, "Aregoland")) }
+            }
+        },
+        onSave = {
+            val ready = state as? CodeState.Ready
+            if (ready != null) {
+                pending.value = ready.qr
+                runCatching { save.launch("Aregoland-QR-${facts?.second ?: "code"}.png") }
+            }
+        },
+        onBack = onBack,
+        onMenu = onMenu,
+    )
 }
+
+/** `SHARE_LINK_BASE` (share-link.ts): the share link always points at the live app. */
+private const val SHARE_LINK_BASE = "https://app.aregoland.eu/"
+
+/** The QR as a picture: [MODULE_PX] per module, black on white, a 24-pixel white margin (downloadQrTilePng). */
+private fun qrPng(matrix: Array<BooleanArray>): Bitmap {
+    val n = matrix.size
+    val side = n * MODULE_PX + 2 * MARGIN_PX
+    val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+    bmp.eraseColor(android.graphics.Color.WHITE)
+    val px = IntArray(MODULE_PX * MODULE_PX) { android.graphics.Color.BLACK }
+    for (y in 0 until n) for (x in 0 until n) {
+        if (matrix[y][x]) bmp.setPixels(px, 0, MODULE_PX, MARGIN_PX + x * MODULE_PX, MARGIN_PX + y * MODULE_PX, MODULE_PX, MODULE_PX)
+    }
+    return bmp
+}
+
+private const val MODULE_PX = 10
+private const val MARGIN_PX = 24
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,6 +205,8 @@ private fun QrScreen(
     state: CodeState,
     facts: Triple<String, String?, Boolean>?,
     onRenew: () -> Unit,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
@@ -178,7 +247,7 @@ private fun QrScreen(
                     tone = Aregoland.colors.iconBlue to Aregoland.colors.iconBlueSoft,
                     open = open == "qr",
                     onToggle = { open = if (open == "qr") null else "qr" },
-                ) { QrCard(state, left, expired, facts, onRenew) }
+                ) { QrCard(state, left, expired, facts, onRenew, onShare, onSave) }
                 if (facts?.third == true) {
                     FoldCard(
                         title = label(R.string.qrScreen__shortCodeBoxTitle),
@@ -234,7 +303,15 @@ private fun clock(ms: Long): String {
 }
 
 @Composable
-private fun QrCard(state: CodeState, left: Long, expired: Boolean, facts: Triple<String, String?, Boolean>?, onRenew: () -> Unit) {
+private fun QrCard(
+    state: CodeState,
+    left: Long,
+    expired: Boolean,
+    facts: Triple<String, String?, Boolean>?,
+    onRenew: () -> Unit,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
+) {
     val c = Aregoland.colors
     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         // The timer pill; its seconds stay out of the reading queue, the end is said once below.
@@ -304,6 +381,24 @@ private fun QrCard(state: CodeState, left: Long, expired: Boolean, facts: Triple
         )
         Text(label(R.string.qrScreen__scanHint), color = c.textMuted, fontSize = 14.sp, textAlign = TextAlign.Center)
         Text(label(R.string.qrScreen__autoRenew), color = c.textMuted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 8.dp))
+        // 1349e: share and save only from 12 — both make something that leaves the room; hidden below, not greyed.
+        if (facts?.third == true) {
+            val usable = state is CodeState.Ready && !expired
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = onShare,
+                    enabled = usable,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.accentFg),
+                ) {
+                    Glyph(R.drawable.ic_share_2, contentDescription = null, size = 20.dp)
+                    Text(label(R.string.common__share), modifier = Modifier.padding(start = 8.dp))
+                }
+                OutlinedIconButton(onClick = onSave, enabled = usable, modifier = Modifier.size(48.dp)) {
+                    Glyph(R.drawable.ic_download, label(R.string.qrScreen__saveAsImage), size = 20.dp)
+                }
+            }
+        }
     }
 }
 

@@ -32,8 +32,9 @@ import java.security.SecureRandom
  *    seal: `guardianRelay` q `seal`.
  *
  * Sealed at arrival, so the stranger's name and text never wait in the clear
- * (302); nothing goes out yet — the send over the server line is 4477cs, the
- * receipts 4477ct. Not on native yet: the proven second devices of a guardian
+ * (302). What lies in the queue goes out over the server line
+ * ([GuardianRelaySend], 4477cs): after each queueing ([onQueued]) and when the
+ * line signs in; the receipts are 4477ct. Not on native yet: the proven second devices of a guardian
  * (the attested lists come from server answers the native app does not hear
  * yet), so only the guardians' anchored devices are sealed for.
  */
@@ -43,6 +44,10 @@ class GuardianRelay(
     private val me: () -> String?,
 ) {
     private val random = SecureRandom()
+
+    /** Called after an entry was queued (the send flushes then, 4477cs). */
+    @Volatile
+    var onQueued: (() -> Unit)? = null
 
     /** A stranger's request to this child account (`forwardStrangerRequestToGuardians`). */
     data class Stranger(
@@ -68,6 +73,7 @@ class GuardianRelay(
             enqueueSealed(JSONObject(forms.getString("stub")), JSONObject(forms.getString("full")))
         }.getOrDefault(false)
         if (!queued) inbox(true, JSONObject().put("op", "forget").put("from", req.fromDeviceId).put("kind", req.kind).put("at", now))
+        if (queued) runCatching { onQueued?.invoke() }
         return queued
     }
 
@@ -121,7 +127,7 @@ class GuardianRelay(
      * by (the contact's, else the learned one) and his shared device list; no
      * attested list on native yet.
      */
-    private fun guardianFacts(): JSONArray {
+    internal fun guardianFacts(): JSONArray {
         val guardians = (core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "guardians")) as? String)?.let(::JSONArray) ?: JSONArray()
         val contacts = NameFacts(core).contacts()
         val out = JSONArray()
@@ -133,6 +139,50 @@ class GuardianRelay(
         }
         return out
     }
+
+    /** `guardianDevicesFor(purpose)`: the guardian device ids for [purpose] (`pulls`: every device of a guardian now, key or not). */
+    internal fun deviceIds(purpose: String): List<String> {
+        val out = relay(JSONObject().put("q", "devices").put("guardians", guardianFacts().toString()).put("purpose", purpose))
+        val list = when (out) {
+            is String -> runCatching { JSONArray(out) }.getOrNull()
+            is JSONArray -> out
+            else -> null
+        } ?: return emptyList()
+        return (0 until list.length()).mapNotNull { list.opt(it)?.let { v -> (v as? JSONObject)?.optString("deviceId") ?: v.toString() } }
+    }
+
+    /** `guardianRosters`: each guardian with the device ids known of him. */
+    internal fun rosters(): JSONArray {
+        val guardians = (core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "guardians")) as? String)?.let(::JSONArray) ?: JSONArray()
+        val out = JSONArray()
+        for (i in 0 until guardians.length()) {
+            val id = guardians.opt(i)?.let { if (it == JSONObject.NULL) "" else it.toString() } ?: ""
+            val devices = if (id.isEmpty()) JSONArray() else rosterDevices(id)
+            out.put(JSONObject().put("id", id).put("devices", JSONArray((0 until devices.length()).map { devices.getJSONObject(it).opt("deviceId")?.let { d -> if (d == JSONObject.NULL) "" else d.toString() } ?: "" })))
+        }
+        return out
+    }
+
+    /** Whether the account names any guardian at all. */
+    internal fun guardiansAny(): Boolean {
+        val guardians = (core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "guardians")) as? String)?.let(::JSONArray) ?: return false
+        return (0 until guardians.length()).any { guardians.opt(it)?.let { v -> v != JSONObject.NULL && v.toString().isNotEmpty() } == true }
+    }
+
+    /** `loadItems`: the held entries (relay ids given first). */
+    internal fun items(): JSONArray {
+        migrate()
+        val text = relay(JSONObject().put("q", "items")) as? String ?: return JSONArray()
+        return runCatching { JSONArray(text) }.getOrDefault(JSONArray())
+    }
+
+    /** The seal of [payload] for [recipients] (q `seal`): `{sealed, failed}`, null when it threw. */
+    internal fun seal(payload: JSONObject, recipients: JSONArray): JSONObject? =
+        runCatching { relay(JSONObject().put("q", "seal").put("json", payload.toString()).put("recipients", sealingKeys(recipients))) as JSONObject }.getOrNull()
+
+    internal fun ask(q: JSONObject): Any? = relay(q)
+
+    internal fun act(op: JSONObject): Any? = relayAct(op)
 
     /** Each recipient's key as the seal takes it: the certified seal key, else the identity key (`getSealingKey`). */
     private fun sealingKeys(recipients: JSONArray): JSONArray {
