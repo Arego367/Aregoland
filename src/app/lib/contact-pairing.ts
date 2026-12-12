@@ -234,8 +234,11 @@ async function sealOwnName(
   recipientPublicKeyJwk: JsonWebKey,
   /** 1859: only for a pairing — the proof that I redeemed a code of the target. */
   proof?: string | null,
+  /** 4936ax: the heal mark (see {@link sendHealAsk}) — sealed, the server never sees it. */
+  healAsk = false,
 ): Promise<string> {
-  const content = pairingAsk<string>({ q: "sealName", payload: JSON.stringify(full), proof: proof ?? null });
+  let content = pairingAsk<string>({ q: "sealName", payload: JSON.stringify(full), proof: proof ?? null });
+  if (healAsk) content = JSON.stringify({ ...(JSON.parse(content) as Record<string, unknown>), heal_ask: true });
   return encryptStringForRecipient(targetDeviceId, recipientPublicKeyJwk, content);
 }
 
@@ -259,6 +262,8 @@ async function deliverShare(
   /** 1377f: das Haus, aus dem die Anfrage kommt — der Grund, den der Server
    *  prüft (beide sind darin). Nur bei der Kontakt-Anfrage. */
   spaceId?: string,
+  /** 4936ax: a pairing that only asks a contact who still holds me to answer (`sendHealAsk`). */
+  healAsk = false,
 ): Promise<PostResult> {
   if (!identity) return { ok: false, status: 0, error: null, delivered: null };
   const full = createSharePayload(identity, sentPayloadTtl());
@@ -289,7 +294,7 @@ async function deliverShare(
       // asked me; see `pairing-offers.ts`.
       const pairingKey = plan.proof ? redeemedPairingKeyFor(targetDeviceId) : null;
       const proof = pairingKey ? await pairingProof(pairingKey, identity.deviceId, targetDeviceId) : null;
-      const sealed = await sealOwnName(full, targetDeviceId, recipientPublicKeyJwk, proof);
+      const sealed = await sealOwnName(full, targetDeviceId, recipientPublicKeyJwk, proof, healAsk && kind === "sym-pairing");
       const body = JSON.stringify({
         payload: encodePayload(strippedPayload(full)),
         sealed,
@@ -499,6 +504,34 @@ export async function sendSymPairing(
   return result.ok;
 }
 
+/**
+ * 4936ax (P244) — the heal ask beside a contact request. 5734 heals a
+ * one-sided pair on the side that still holds me: it answers my request with
+ * a pairing. But a request reaches it only through the server's switch
+ * „Kontakt-Anfragen von Unbekannten" (4.30), off by default from 12 — and the
+ * server cannot know that the target still holds me, so between two ordinary
+ * adults the request was dropped and the pair never healed. A pairing is
+ * always delivered (the server only flags whether a request would have passed,
+ * 1859); this one carries a sealed mark `heal_ask`. The target acts on it only
+ * if it still holds me with the same key — then it answers as 5734 does, with
+ * its pairing, which connects here because I asked (`noteAskedContact`).
+ * Anyone else drops it unseen: it is never shown as a request, so the switch
+ * still keeps strangers out. Plain pairings carry no mark, so two sides that
+ * hold each other never answer each other back and forth. Best-effort, no
+ * outbox of its own: the request's outbox resends the request, and this with it.
+ */
+export async function sendHealAsk(
+  identity: UserIdentity | null,
+  targetDeviceId: string,
+  recipientPublicKeyJwk: JsonWebKey,
+): Promise<boolean> {
+  try {
+    return (await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk, true, undefined, true)).ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Ergebnis einer Kontakt-Anfrage (343a/343c). `reason: "requests_disabled"`
  *  bedeutet: der Empfänger nimmt keine Anfragen von Unbekannten an (343c). */
 export interface ContactRequestResult {
@@ -598,6 +631,9 @@ export async function sendContactRequest(
   const parkedNow = parkBeforeSend(job);
   const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true, spaceId);
   settleAfterSend(r, job, parkedNow);
+  // 4936ax: the request may be dropped at the target's switch although the
+  // target still holds me (a one-sided pair) — the heal ask reaches it anyway.
+  void sendHealAsk(identity, targetDeviceId, recipientPublicKeyJwk);
   // 746 (B2) / 1377f: taken but not handed live → a content-free wake, at most
   // once a day per job (the outbox's claim); the answer — sent, „takes no
   // requests" (343c) or failed — is the core's (`requestAfter`).

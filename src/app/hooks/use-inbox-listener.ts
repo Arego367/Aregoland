@@ -4548,16 +4548,19 @@ export function useInboxListener(args: InboxListenerArgs) {
             let alId = p.al_id;
             // 1859: the proof of a redeemed code travels in the same sealed part.
             let pairingProofRaw: unknown = null;
+            // 4936ax: a heal ask (`sendHealAsk`) — answered only by a side that still holds the sender.
+            let healAsk = false;
             const openingKey = getOpeningKey(identity);
             if (symSealed && openingKey) {
               try {
                 const json = await decryptStringFromSender(
                   openingKey, identity.deviceId, symSealed,
                 );
-                const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_proof?: unknown };
+                const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_proof?: unknown; heal_ask?: unknown };
                 if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
                 if (typeof parsed.al_id === 'string' && parsed.al_id) alId = parsed.al_id;
                 pairingProofRaw = parsed.pairing_proof;
+                healAsk = parsed.heal_ask === true;
               } catch { /* Klartext-Fallback */ }
             }
 
@@ -4571,6 +4574,25 @@ export function useInboxListener(args: InboxListenerArgs) {
             // side only — and only if the server says a request would have got
             // through (block, "no requests from strangers").
             const evidence = identity ? await judgePairing(p.deviceId, identity.deviceId, pairingProofRaw) : 'none';
+            if (evidence === 'none' && healAsk) {
+              // 4936ax (P244): the sender asked me (its request may have been
+              // dropped at my switch) and has lost me. Held with the same key
+              // → answered as 5734 answers a request, a pairing back, at most
+              // once an hour. Anyone else: dropped unseen — never a request
+              // row, so „Kontakt-Anfragen von Unbekannten" still holds.
+              const heldKey = furtherId
+                ? findIdentityContact(furtherId, p.deviceId)?.publicKeyJwk
+                : getContactStatus(p.deviceId) !== 'removed'
+                  ? loadContacts().find((c) => c.deviceId === p.deviceId)?.publicKeyJwk
+                  : undefined;
+              if (heldKey && sameDeviceKey(heldKey, p.publicKeyJwk)) {
+                removeContactRequest(p.deviceId, furtherId ?? undefined);
+                if (await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined)) {
+                  console.warn('[4936ax] heal ask from a held contact — one-sided pair, pairing sent back');
+                }
+              }
+              return;
+            }
             if (evidence === 'none') {
               const known = furtherId
                 ? !!findIdentityContact(furtherId, p.deviceId)
