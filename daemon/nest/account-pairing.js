@@ -244,6 +244,9 @@ export function askLineNonce(ws, timeoutMs = 3_000) {
  * passt. `first` löst mit dem ersten Anker auf (dann beginnt die Abfrage),
  * `anchors` wächst weiter, `close()` beendet das Zuhören.
  */
+/** 6297: a pairing line not open this long is dropped and tried again. */
+export const OPEN_TIMEOUT_MS = 30_000;
+
 export function collectAnchors({
   wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnectMs, log,
   // 3510al: the house node collects its own anchor kind the same way.
@@ -265,32 +268,60 @@ export function collectAnchors({
 
   const connect = () => {
     if (closed) return;
+    let sock;
     try {
-      ws = new WebSocket(wsUrl);
+      sock = new WebSocket(wsUrl);
     } catch (err) {
       log(`${tag} Verbindung fehlgeschlagen: ${err.message} — neuer Versuch …`);
       setTimeout(connect, reconnectMs);
       return;
     }
-    ws.on('open', async () => {
-      const opened = ws;
+    ws = sock;
+    let opened = false;
+    let openTimer = null;
+    // 6297: the one way a line ends, at most once per socket — from its
+    // `close`, an `error` before `open`, or `drop`. Before, only `close` started
+    // the next try, and Node's built-in WebSocket answers a refused handshake
+    // (the server restarting while someone pairs) with `error` alone: the
+    // listener stopped for good and the anchor never arrived.
+    const gone = () => {
+      if (ws !== sock) return;
+      ws = null;
+      clearTimeout(openTimer);
+      if (!closed) setTimeout(connect, reconnectMs);
+    };
+    const drop = () => {
+      if (ws !== sock) return;
+      gone();
+      try { sock.terminate?.(); } catch {}
+      try { sock.close(); } catch {}
+    };
+    openTimer = setTimeout(() => {
+      log(`${tag} Leitung nicht offen nach ${Math.round(OPEN_TIMEOUT_MS / 1000)} s — neuer Versuch …`);
+      drop();
+    }, OPEN_TIMEOUT_MS);
+    openTimer.unref?.();
+    sock.on('open', async () => {
+      opened = true;
+      clearTimeout(openTimer);
+      if (ws !== sock) return;
       let joinFrame;
       try {
-        const nonce = await askLineNonce(opened);
+        const nonce = await askLineNonce(sock);
         if (!nonce) throw new Error('Server gab dieser Leitung keine Zufallszahl');
         joinFrame = await buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk, nonce });
       } catch (err) {
         // Ohne Nachweis kommt der Anker nie an — sagen, statt still zu warten.
         log(`${tag} Nachweis konnte nicht unterschrieben werden: ${err.message} — neuer Versuch …`);
-        try { opened.close(); } catch {}
+        drop();
         return;
       }
-      if (opened !== ws || opened.readyState !== 1) return;
-      try { opened.send(JSON.stringify(joinFrame)); } catch {}
+      if (sock !== ws || sock.readyState !== 1) return;
+      try { sock.send(JSON.stringify(joinFrame)); } catch {}
       if (!anchors.length) log(`${tag} Warte auf das Annehmen in der App …`);
     });
-    ws.on('message', async (raw) => {
-      if (closed) return;
+    sock.on('message', async (raw) => {
+      if (closed || ws !== sock) return;
       let msg;
       try { msg = JSON.parse(raw.toString()); } catch { return; }
       if (msg.type === 'inbox_listen_refused') {
@@ -300,16 +331,16 @@ export function collectAnchors({
         // falsch, steht die Zeile bei jedem Anlauf wieder da (P14).
         log(`${tag} Der Server nimmt den Nachweis dieses Geräts nicht an — `
           + 'bitte die Uhrzeit des Servers prüfen (NTP). Neuer Versuch …');
-        try { ws.close(); } catch {}
+        drop();
         return;
       }
       if (msg.type !== anchorType || typeof msg.sealed !== 'string') return;
       try {
-        const opened = await openAnchor(msg.sealed);
+        const openedAnchor = await openAnchor(msg.sealed);
         // Ein Deckel: wer Anker flutet, verdrängt nicht den des Besitzers —
         // die ersten zählen, danach wird verworfen.
         if (anchors.length >= 32) return;
-        const anchor = { ...opened, from: typeof msg.from === 'string' ? msg.from : null };
+        const anchor = { ...openedAnchor, from: typeof msg.from === 'string' ? msg.from : null };
         anchors.push(anchor);
         resolveFirst(anchor);
         handOut();
@@ -318,8 +349,12 @@ export function collectAnchors({
         log(`${tag} Anker nicht entschlüsselbar (wird ignoriert): ${err.message}`);
       }
     });
-    ws.on('close', () => { if (!closed) setTimeout(connect, reconnectMs); });
-    ws.on('error', (err) => { log(`${tag} Socket-Fehler: ${err.message}`); try { ws.close(); } catch {} });
+    sock.on('close', () => gone());
+    sock.on('error', (err) => {
+      log(`${tag} Socket-Fehler: ${err?.message ?? 'unbekannt'}`);
+      if (!opened) gone();
+      else drop();
+    });
   };
   connect();
   return {
