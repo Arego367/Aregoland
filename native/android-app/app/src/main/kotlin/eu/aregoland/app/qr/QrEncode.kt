@@ -10,19 +10,20 @@ package eu.aregoland.app.qr
 object QrEncode {
     enum class Ecl(val formatBits: Int, val index: Int) { L(1, 0), M(0, 1), Q(3, 2), H(2, 3) }
 
-    private val ECC_CODEWORDS_PER_BLOCK = arrayOf(
+    internal val ECC_CODEWORDS_PER_BLOCK = arrayOf(
         intArrayOf(-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30),
         intArrayOf(-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28),
         intArrayOf(-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30),
         intArrayOf(-1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30),
     )
-    private val NUM_EC_BLOCKS = arrayOf(
+    internal val NUM_EC_BLOCKS = arrayOf(
         intArrayOf(-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25),
         intArrayOf(-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49),
         intArrayOf(-1, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68),
         intArrayOf(-1, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81),
     )
-    private const val MAX_VERSION = 40
+    internal const val MIN_VERSION = 1
+    internal const val MAX_VERSION = 40
 
     /** The module matrix for [text] (UTF-8); throws when it does not fit version 40. */
     fun encode(text: String, ecl: Ecl = Ecl.M): Array<BooleanArray> {
@@ -87,7 +88,7 @@ object QrEncode {
 
     // ── geometry ───────────────────────────────────────────────────────────
 
-    private fun rawDataModules(ver: Int): Int {
+    internal fun rawDataModules(ver: Int): Int {
         var result = (16 * ver + 128) * ver + 64
         if (ver >= 2) {
             val numAlign = ver / 7 + 2
@@ -227,6 +228,19 @@ object QrEncode {
         }
     }
 
+    /**
+     * Which modules of a [version] code are function patterns (finders,
+     * timing, alignment, format/version areas) — the web's
+     * `functionModuleMap`. Built from the same [drawFunctionPatterns] the
+     * encoder uses; the reader needs it to skip those modules.
+     */
+    internal fun functionModuleMap(version: Int): Array<BooleanArray> {
+        val size = version * 4 + 17
+        val isFunction = Array(size) { BooleanArray(size) }
+        drawFunctionPatterns(Array(size) { BooleanArray(size) }, isFunction, version)
+        return isFunction
+    }
+
     private fun drawFormatBits(m: Array<BooleanArray>, ecl: Ecl, mask: Int) {
         val size = m.size
         val data = (ecl.formatBits shl 3) or mask
@@ -280,7 +294,7 @@ object QrEncode {
         }
     }
 
-    private fun applyMask(m: Array<BooleanArray>, f: Array<BooleanArray>, mask: Int) {
+    internal fun applyMask(m: Array<BooleanArray>, f: Array<BooleanArray>, mask: Int) {
         val size = m.size
         for (y in 0 until size) for (x in 0 until size) {
             if (f[y][x]) continue
