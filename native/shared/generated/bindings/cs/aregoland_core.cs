@@ -1073,6 +1073,12 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1256,6 +1262,39 @@ static class _UniFFILib {
     public static extern
 #endif
      uint uniffi_aregoland_core_fn_method_appcore_media_window(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_account_key_sign(ulong @ptr,RustBuffer @data,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_appcore_own_nest_keep(ulong @ptr,RustBuffer @key,RustBuffer @value,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_own_nest_kept(ulong @ptr,RustBuffer @key,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -3444,6 +3483,39 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_account_key_sign(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_own_nest_keep(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_own_nest_kept(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_serverline_call(
     );
 
@@ -4607,6 +4679,24 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_account_key_sign();
+            if (checksum != 7852) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_account_key_sign` checksum `7852`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_own_nest_keep();
+            if (checksum != 55375) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_own_nest_keep` checksum `55375`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_own_nest_kept();
+            if (checksum != 31597) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_own_nest_kept` checksum `31597`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serverline_call();
             if (checksum != 10956) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serverline_call` checksum `10956`, library returned `{checksum}`");
@@ -5466,6 +5556,23 @@ internal interface IAppCore {
     /// The largest window [`AppCore::media_put_window`] takes, in bytes.
     /// </summary>
     uint MediaWindow();
+    /// <summary>
+    /// `signWithAccountKey(data)`: ECDSA P-256 / SHA-256 over the text with
+    /// the stored account key (`aregoland_account_key`, its `privateKeyJwk`),
+    /// raw `r‖s` in base64 as WebCrypto gives it; null when this device holds
+    /// no account key.
+    /// </summary>
+    string? AccountKeySign(string @data);
+    /// <summary>
+    /// Writes one own-Nest key; null removes it.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    void OwnNestKeep(string @key, string? @value);
+    /// <summary>
+    /// The stored text of one own-Nest key, or null.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string? OwnNestKept(string @key);
 }
 /// <summary>
 /// One open profile.
@@ -5710,6 +5817,45 @@ internal class AppCore : IAppCore, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_method_appcore_media_window(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// `signWithAccountKey(data)`: ECDSA P-256 / SHA-256 over the text with
+    /// the stored account key (`aregoland_account_key`, its `privateKeyJwk`),
+    /// raw `r‖s` in base64 as WebCrypto gives it; null when this device holds
+    /// no account key.
+    /// </summary>
+    public string? AccountKeySign(string @data) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_account_key_sign(thisPtr, FfiConverterString.INSTANCE.Lower(@data), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Writes one own-Nest key; null removes it.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public void OwnNestKeep(string @key, string? @value) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_own_nest_keep(thisPtr, FfiConverterString.INSTANCE.Lower(@key), FfiConverterOptionalString.INSTANCE.Lower(@value), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// The stored text of one own-Nest key, or null.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string? OwnNestKept(string @key) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_own_nest_kept(thisPtr, FfiConverterString.INSTANCE.Lower(@key), ref _status)
 )));
     }
     

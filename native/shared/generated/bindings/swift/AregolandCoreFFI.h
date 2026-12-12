@@ -355,6 +355,21 @@ int8_t uniffi_aregoland_core_fn_method_appcore_media_seal(uint64_t ptr, RustBuff
 uint32_t uniffi_aregoland_core_fn_method_appcore_media_window(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_ACCOUNT_KEY_SIGN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_ACCOUNT_KEY_SIGN
+RustBuffer uniffi_aregoland_core_fn_method_appcore_account_key_sign(uint64_t ptr, RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_OWN_NEST_KEEP
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_OWN_NEST_KEEP
+void uniffi_aregoland_core_fn_method_appcore_own_nest_keep(uint64_t ptr, RustBuffer key, RustBuffer value, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_OWN_NEST_KEPT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_OWN_NEST_KEPT
+RustBuffer uniffi_aregoland_core_fn_method_appcore_own_nest_kept(uint64_t ptr, RustBuffer key, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERLINE
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_SERVERLINE
 uint64_t uniffi_aregoland_core_fn_clone_serverline(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1369,6 +1384,24 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_media_seal(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_WINDOW
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_WINDOW
 uint16_t uniffi_aregoland_core_checksum_method_appcore_media_window(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_ACCOUNT_KEY_SIGN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_ACCOUNT_KEY_SIGN
+uint16_t uniffi_aregoland_core_checksum_method_appcore_account_key_sign(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_OWN_NEST_KEEP
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_OWN_NEST_KEEP
+uint16_t uniffi_aregoland_core_checksum_method_appcore_own_nest_keep(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_OWN_NEST_KEPT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_OWN_NEST_KEPT
+uint16_t uniffi_aregoland_core_checksum_method_appcore_own_nest_kept(void
     
 );
 #endif

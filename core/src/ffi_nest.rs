@@ -16,6 +16,10 @@
 //! * The wraps of R under the account secret ([`nest_rest_wrap`],
 //!   [`nest_rest_unwrap`], [`nest_rest_wrap_kid`], [`nest_rest_new_secret`]).
 //!
+//! * On [`AppCore`] (6256g): the three own-Nest keys the native app keeps
+//!   but the store door only lets it read — or, for R, not even read — and
+//!   the account key's signature over a text (the private half stays here).
+//!
 //! The rules (when to sign, seal, which way, how R is found) stay card 10's
 //! JSON parts; the requests and timers are the app's.
 
@@ -24,7 +28,9 @@ use std::sync::Arc;
 use zeroize::Zeroizing;
 
 use crate::crypto;
-use crate::ffi::CoreFault;
+use crate::doors::{keys, LocalKey};
+use crate::store::Store as _;
+use crate::ffi::{AppCore, CoreFault};
 use crate::formats::{nest, nest_rest};
 
 fn bad(detail: impl std::fmt::Display) -> CoreFault {
@@ -244,3 +250,52 @@ pub fn nest_rest_unwrap(account_secret: String, kid: String, wrapped: String) ->
     nest_rest::unwrap_rest_secret(&account_secret, &kid, &wrapped).ok()
 }
 
+
+/// The own-Nest keys a native caller keeps through [`AppCore::own_nest_keep`]:
+/// the own Nest card (`aregoland_own_nest_card`, cache), the checked v2 key
+/// per address (`aregoland_nest_seal2`, device) and the rest secrets per
+/// address (`aregoland_nest_rest_secrets`, secret — read only here).
+fn own_nest_key(name: &str) -> Result<LocalKey, CoreFault> {
+    match name {
+        "aregoland_own_nest_card" => Ok(keys::AREGOLAND_OWN_NEST_CARD),
+        "aregoland_nest_seal2" => Ok(keys::AREGOLAND_NEST_SEAL2),
+        "aregoland_nest_rest_secrets" => Ok(keys::AREGOLAND_NEST_REST_SECRETS),
+        other => Err(bad(format!("{other:?} is no own-Nest key"))),
+    }
+}
+
+fn store_fault(e: impl std::fmt::Debug) -> CoreFault {
+    CoreFault::Store { detail: format!("nest: {e:?}") }
+}
+
+#[uniffi::export]
+impl AppCore {
+    /// The stored text of one own-Nest key, or null.
+    pub fn own_nest_kept(&self, key: String) -> Result<Option<String>, CoreFault> {
+        let k = own_nest_key(&key)?;
+        let raw = self.store().get(&k).map_err(store_fault)?;
+        Ok(raw.map(|b| String::from_utf8_lossy(&b).into_owned()))
+    }
+
+    /// Writes one own-Nest key; null removes it.
+    pub fn own_nest_keep(&self, key: String, value: Option<String>) -> Result<(), CoreFault> {
+        let k = own_nest_key(&key)?;
+        match value {
+            Some(v) => self.store().put(&k, v.as_bytes()),
+            None => self.store().remove(&k),
+        }
+        .map_err(store_fault)
+    }
+
+    /// `signWithAccountKey(data)`: ECDSA P-256 / SHA-256 over the text with
+    /// the stored account key (`aregoland_account_key`, its `privateKeyJwk`),
+    /// raw `r‖s` in base64 as WebCrypto gives it; null when this device holds
+    /// no account key.
+    pub fn account_key_sign(&self, data: String) -> Option<String> {
+        let raw = self.store().get(&keys::AREGOLAND_ACCOUNT_KEY).ok().flatten()?;
+        let rec: serde_json::Value = serde_json::from_slice(&raw).ok()?;
+        let d = rec.get("privateKeyJwk")?.get("d")?.as_str()?;
+        let key = crypto::P256Secret::from_jwk_d(d).ok()?;
+        Some(crypto::b64(&key.sign(data.as_bytes())))
+    }
+}

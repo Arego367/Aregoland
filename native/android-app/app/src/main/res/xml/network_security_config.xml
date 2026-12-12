@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  6256e: plain http for the own Nest. A Nest at home is reached by the address
+  the person typed (http://192.168.x.y:8765, card 10 „Adresse des Nests"); it
+  has no certificate, and every request to it goes inside the sealed envelope
+  (OwnNest.kt, POST /nest/sealed), so the home network sees only that this
+  device talks to its Nest. Android forbids all cleartext from targetSdk 28;
+  a LAN address range cannot be named here, so the base allows it — as the
+  Tauri app does (tauri-plugin-aregolandnative network_security_config.xml).
+  The Aregoland servers stay https only; the app reaches them through the
+  core's own pinned TLS, never this stack.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">aregoland.eu</domain>
+        <domain includeSubdomains="true">aregoland.de</domain>
+    </domain-config>
+</network-security-config>

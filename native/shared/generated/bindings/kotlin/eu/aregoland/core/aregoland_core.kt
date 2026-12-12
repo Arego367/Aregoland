@@ -726,6 +726,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_appcore_media_window(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_appcore_account_key_sign(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_appcore_own_nest_keep(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_method_appcore_own_nest_kept(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_serverline_call(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_pairline_device_id(
@@ -962,6 +968,12 @@ external fun uniffi_aregoland_core_fn_method_appcore_media_seal(`ptr`: Long,`med
 ): Byte
 external fun uniffi_aregoland_core_fn_method_appcore_media_window(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Int
+external fun uniffi_aregoland_core_fn_method_appcore_account_key_sign(`ptr`: Long,`data`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_own_nest_keep(`ptr`: Long,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_appcore_own_nest_kept(`ptr`: Long,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_clone_serverline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_aregoland_core_fn_free_serverline(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1394,6 +1406,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_media_window() != 787.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_account_key_sign() != 7852.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_own_nest_keep() != 55375.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_own_nest_kept() != 31597.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_serverline_call() != 10956.toShort()) {
@@ -2241,6 +2262,24 @@ public interface AppCoreInterface {
      */
     fun `mediaWindow`(): kotlin.UInt
     
+    /**
+     * `signWithAccountKey(data)`: ECDSA P-256 / SHA-256 over the text with
+     * the stored account key (`aregoland_account_key`, its `privateKeyJwk`),
+     * raw `r‖s` in base64 as WebCrypto gives it; null when this device holds
+     * no account key.
+     */
+    fun `accountKeySign`(`data`: kotlin.String): kotlin.String?
+    
+    /**
+     * Writes one own-Nest key; null removes it.
+     */
+    fun `ownNestKeep`(`key`: kotlin.String, `value`: kotlin.String?)
+    
+    /**
+     * The stored text of one own-Nest key, or null.
+     */
+    fun `ownNestKept`(`key`: kotlin.String): kotlin.String?
+    
     companion object
 }
 
@@ -2553,6 +2592,58 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_media_window(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * `signWithAccountKey(data)`: ECDSA P-256 / SHA-256 over the text with
+     * the stored account key (`aregoland_account_key`, its `privateKeyJwk`),
+     * raw `r‖s` in base64 as WebCrypto gives it; null when this device holds
+     * no account key.
+     */override fun `accountKeySign`(`data`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_account_key_sign(
+        it,
+        FfiConverterString.lower(`data`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Writes one own-Nest key; null removes it.
+     */
+    @Throws(CoreFault::class)override fun `ownNestKeep`(`key`: kotlin.String, `value`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_own_nest_keep(
+        it,
+        FfiConverterString.lower(`key`),FfiConverterOptionalString.lower(`value`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The stored text of one own-Nest key, or null.
+     */
+    @Throws(CoreFault::class)override fun `ownNestKept`(`key`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_own_nest_kept(
+        it,
+        FfiConverterString.lower(`key`),_status)
 }
     }
     )

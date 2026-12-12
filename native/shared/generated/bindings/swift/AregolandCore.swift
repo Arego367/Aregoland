@@ -659,6 +659,24 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
      */
     func mediaWindow()  -> UInt32
     
+    /**
+     * `signWithAccountKey(data)`: ECDSA P-256 / SHA-256 over the text with
+     * the stored account key (`aregoland_account_key`, its `privateKeyJwk`),
+     * raw `r‖s` in base64 as WebCrypto gives it; null when this device holds
+     * no account key.
+     */
+    func accountKeySign(data: String)  -> String?
+    
+    /**
+     * Writes one own-Nest key; null removes it.
+     */
+    func ownNestKeep(key: String, value: String?) throws 
+    
+    /**
+     * The stored text of one own-Nest key, or null.
+     */
+    func ownNestKept(key: String) throws  -> String?
+    
 }
 /**
  * One open profile.
@@ -885,6 +903,45 @@ open func mediaWindow() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
     uniffi_aregoland_core_fn_method_appcore_media_window(
             self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * `signWithAccountKey(data)`: ECDSA P-256 / SHA-256 over the text with
+     * the stored account key (`aregoland_account_key`, its `privateKeyJwk`),
+     * raw `r‖s` in base64 as WebCrypto gives it; null when this device holds
+     * no account key.
+     */
+open func accountKeySign(data: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_appcore_account_key_sign(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(data),$0
+    )
+})
+}
+    
+    /**
+     * Writes one own-Nest key; null removes it.
+     */
+open func ownNestKeep(key: String, value: String?)throws   {try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_own_nest_keep(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterOptionString.lower(value),$0
+    )
+}
+}
+    
+    /**
+     * The stored text of one own-Nest key, or null.
+     */
+open func ownNestKept(key: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_own_nest_kept(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),$0
     )
 })
 }
@@ -7235,6 +7292,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_media_window() != 787) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_account_key_sign() != 7852) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_own_nest_keep() != 55375) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_own_nest_kept() != 31597) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_serverline_call() != 10956) {
