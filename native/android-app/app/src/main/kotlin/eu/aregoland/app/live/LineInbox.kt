@@ -50,11 +50,12 @@ class LineInbox(
     private val links: PeerLinks,
     /** The queue a receipt clears (6147bg). */
     private val outbox: LineOutbox? = null,
+    /** The guardians' queue a stranger's request to a child account goes to (4477cr); the app shares it with the send (4477dx). */
+    private val relay: GuardianRelay = GuardianRelay(core) { self.me() },
 ) {
     private val own = OwnFacts(core)
     private val names = NameFacts(core)
     private val block = ContactBlock(core)
-    private val relay = GuardianRelay(core) { self.me() }
     private val roster = LineRoster(core)
     private val profile = LineProfile(core)
     private val files = LineMedia(core)

@@ -82,18 +82,46 @@ class RequestAnswer(
     fun accept(req: JSONObject, unknown: String, now: Long = System.currentTimeMillis()): Accepted? {
         if (req.opt("identityId").orNull() != null) return null
         val id = req.optString("deviceId")
-        val me = me() ?: return null
+        if (!addMutual(req, null, now)) return null
+        remove(req)
+        val sent = pairBack(id, req, now)
+        return Accepted(names.requestName(id, req.opt("displayName").orNull() as? String, unknown), sent)
+    }
+
+    /**
+     * `acceptContactPayload` (contact-accept.ts, 4477di): a redeemed or
+     * scanned code's share payload, already checked (not expired, nonce
+     * unused, key fits the id), added as a mutual contact at once — the code
+     * itself is the consent; the pairing back goes as at an accept. Null when
+     * the store refused it (own device, own account, a younger removal).
+     */
+    fun acceptShared(share: JSONObject, alId: String?, unknown: String, now: Long = System.currentTimeMillis()): Accepted? {
+        val id = share.optString("deviceId")
+        if (!addMutual(share, alId, now)) return null
+        val sent = pairBack(id, share, now)
+        return Accepted(names.requestName(id, share.opt("displayName").orNull() as? String, unknown), sent)
+    }
+
+    /** The contact saved, marked mutual and given its 1:1 row; false when the store refused it. */
+    private fun addMutual(share: JSONObject, alId: String?, now: Long): Boolean {
+        val id = share.optString("deviceId")
+        val me = me() ?: return false
         val contact = JSONObject()
             .put("deviceId", id)
-            .put("displayName", req.opt("displayName") ?: JSONObject.NULL)
-            .put("publicKeyJwk", req.opt("publicKeyJwk") ?: JSONObject.NULL)
+            .put("displayName", share.opt("displayName") ?: JSONObject.NULL)
+            .put("publicKeyJwk", share.opt("publicKeyJwk") ?: JSONObject.NULL)
             .put("addedAt", iso(now))
-        val anchor = provenAnchor(req)
+        alId?.let { contact.put("alId", it) }
+        val anchor = provenAnchor(share)
         for (k in anchor.keys()) contact.put(k, anchor.get(k))
-        if (!saveContact(contact, me)) return null
+        if (!saveContact(contact, me)) return false
         people("chats", JSONObject().put("op", "setStatus").put("id", id).put("status", MUTUAL))
-        chatRow(id, me, req.opt("displayName").orNull() as? String ?: "", now)
-        remove(req)
+        chatRow(id, me, share.opt("displayName").orNull() as? String ?: "", now)
+        return true
+    }
+
+    /** The pairing back, queued in the sender outbox (the offline path) and sent at once (4477ba); true when the server took it. */
+    private fun pairBack(id: String, share: JSONObject, now: Long): Boolean {
         people(
             "outbox",
             JSONObject().put("op", "add").put("now", now).put("keys", JSONArray(OUTBOX_KEYS)).put(
@@ -101,17 +129,15 @@ class RequestAnswer(
                 JSONObject()
                     .put("kind", SYM_PAIRING)
                     .put("targetDeviceId", id)
-                    .put("targetDisplayName", req.opt("displayName").orNull() ?: JSONObject.NULL)
-                    .put("recipientPublicKeyJwk", req.opt("publicKeyJwk") ?: JSONObject.NULL)
+                    .put("targetDisplayName", share.opt("displayName").orNull() ?: JSONObject.NULL)
+                    .put("recipientPublicKeyJwk", share.opt("publicKeyJwk") ?: JSONObject.NULL)
                     .put("queuedAt", now)
                     .toString(),
             ),
         )
-        // The pairing back goes now (4477ba); whatever it answers, the job stays queued until the core ends it.
-        val key = req.optJSONObject("publicKeyJwk")
-        val sent = pairing?.let { p -> runCatching { p.sendSym(id, key, active = true, now = now) }.getOrDefault(false) } ?: false
-        val shown = names.requestName(id, req.opt("displayName").orNull() as? String, unknown)
-        return Accepted(shown, sent)
+        // Whatever it answers, the job stays queued until the core ends it.
+        val key = share.optJSONObject("publicKeyJwk")
+        return pairing?.let { p -> runCatching { p.sendSym(id, key, active = true, now = now) }.getOrDefault(false) } ?: false
     }
 
     /** `provenAccountAnchor(req)`: the anchor's fields to bind, or none (unproven, refused, contested). */

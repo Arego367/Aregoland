@@ -21,7 +21,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.account.DeviceKeys
+import eu.aregoland.app.account.GuardianRelay
+import eu.aregoland.app.account.GuardianRelaySend
 import eu.aregoland.app.account.OwnSession
+import eu.aregoland.app.account.ServerFrames
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.OwnContactCode
 import eu.aregoland.app.account.FirstRunState
@@ -156,7 +159,20 @@ class MainActivity : ComponentActivity() {
             // 6147df: without a ready line a text goes to the recipient's Nest as well.
             val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, LineWake(line, keys), NestMailRoute(core, pairLine, lineSelf, nestLine, lineTransfers)) }
             // 6147k: what comes in on the line — the 1:1 text and the receipts.
-            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox) }
+            // 4477cr/cs/dx: the guardians' queue of a child account and its send over the server line —
+            // a run after each queueing and whenever the line signs in anew (`auth_ok`).
+            val guardianRelay = remember(core) { GuardianRelay(core) { lineSelf.me() } }
+            val relaySend = remember(core) {
+                GuardianRelaySend(core, guardianRelay, session, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk)
+                    .also { s -> guardianRelay.onQueued = { s.flush() } }
+            }
+            remember(core) {
+                ServerFrames(session).also { f ->
+                    f.listen { type, _ -> if (type == "auth_ok") relaySend.flush() }
+                    f.start()
+                }
+            }
+            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay) }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
