@@ -2089,6 +2089,7 @@
       "calendarToast_other": "{{count}} gemeinsame Termine sind wieder da."
     },
     "today": "Heute",
+    "yesterday": "Gestern",
     "edited": "bearbeitet",
     "menu": {
       "search": "Suchen",
@@ -10135,6 +10136,14 @@
             "rule": "Nur ein Feld mit mindestens drei Ziffern wird zum Anruf-Link",
             "page": "Telefon ohne Nummer steht auf der Haus-Seite als Text",
             "emergency": "Notfall-Anlaufstelle wählt nur echte Nummern"
+          }
+        },
+        "chat-day-bar": {
+          "title": "Chat zeigt den Tag der Nachrichten",
+          "steps": {
+            "label": "Heute, Gestern, ältere Tage als Datum",
+            "midnight": "Nach Mitternacht wird aus Heute Gestern",
+            "cuts": "Eine Tagesleiste vor der ersten Nachricht jedes Tages"
           }
         },
         "roster-trust": {

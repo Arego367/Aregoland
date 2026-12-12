@@ -746,6 +746,7 @@
     "startRecording": "Record voice message",
     "stopRecording": "Stop recording and send",
     "today": "Today",
+    "yesterday": "Yesterday",
     "edited": "edited",
     "menu": {
       "search": "Search",

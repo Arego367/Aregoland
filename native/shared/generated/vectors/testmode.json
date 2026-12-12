@@ -26051,6 +26051,12 @@
             "t": 900
           },
           {
+            "id": "connection.chat-day-bar",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.roster-trust",
             "s": "4.*",
             "st": "vorn",
@@ -27292,6 +27298,12 @@
           },
           {
             "id": "connection.wake-stranger",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.chat-day-bar",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28532,6 +28544,12 @@
             "t": 900
           },
           {
+            "id": "connection.chat-day-bar",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.roster-trust",
             "s": "4.*",
             "st": "vorn",
@@ -29742,6 +29760,12 @@
           },
           {
             "id": "connection.wake-stranger",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.chat-day-bar",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30961,6 +30985,12 @@
           },
           {
             "id": "connection.wake-stranger",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.chat-day-bar",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -32110,6 +32140,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.chat-day-bar",
           "connection.roster-trust",
           "connection.nest-card",
           "connection.update-ready",
@@ -32356,6 +32387,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.chat-day-bar",
           "connection.roster-trust",
           "connection.nest-card",
           "connection.update-ready",
@@ -32602,6 +32634,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.chat-day-bar",
           "connection.roster-trust",
           "connection.nest-card",
           "connection.update-ready",
@@ -32863,6 +32896,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.chat-day-bar",
           "connection.roster-trust",
           "connection.nest-card",
           "connection.update-ready",
@@ -33137,6 +33171,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.chat-day-bar",
           "connection.roster-trust",
           "connection.nest-card",
           "connection.update-ready",
@@ -35200,6 +35235,19 @@
         "rule",
         "page",
         "emergency"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.chat-day-bar",
+      "needs": [],
+      "sections": [
+        "4.124"
+      ],
+      "steps": [
+        "label",
+        "midnight",
+        "cuts"
       ]
     },
     {

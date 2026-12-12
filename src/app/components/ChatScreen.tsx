@@ -3,7 +3,9 @@ import { VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from "@/app/lib/voice-reco
 import { TEST_APP, TEST_HANGUP_EVENT } from "@/app/lib/test-app";
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { identityIdOfChat, shownPlaceOf } from '@/app/lib/identities/identity-place';
-import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense, Fragment, type ReactNode } from "react";
+import { useToday } from "@/app/hooks/use-today";
+import { chatDayLabel, dayBarCuts, messageDayKey } from "@/app/lib/message-when";
 import { createPortal } from "react-dom";
 import { ArrowLeft, ChevronDown, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, RotateCw, AlertCircle, Home, Flag, Bookmark, BookmarkX, CalendarOff, Phone, Cloud as CloudIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
@@ -2146,6 +2148,34 @@ export default function ChatScreen({
   const shownMessageIds = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
   // 4433e (0.1.118): a long chat draws its newest messages, older ones as the person scrolls up.
   const tail = useTailWindow(messages, roomId, scrollAreaRef);
+  // 6261 (4.124): a day bar before the first shown message of each local day —
+  // „Heute", „Gestern", older days as their date. `today` is live, so the words
+  // move on at midnight while the chat stays open. A message without a moment
+  // (old entries) and one that draws nothing open no bar. Each message sits in
+  // a Fragment keyed by its id, so a bar appearing above it never remounts it.
+  const today = useToday();
+  const withDayBars = (shown: Message[], draw: (msg: Message) => ReactNode): ReactNode[] => {
+    const drawn = shown
+      .map((msg) => ({ msg, el: draw(msg) }))
+      .filter((x) => x.el !== null && x.el !== undefined && x.el !== false);
+    const bars = dayBarCuts(drawn.map((x) => messageDayKey(x.msg)));
+    const words = { today: t('chat.today'), yesterday: t('chat.yesterday') };
+    return drawn.map(({ msg, el }, i) => {
+      const day = bars[i];
+      return (
+        <Fragment key={msg.id}>
+          {day !== null && (
+            <div className="flex justify-center my-4" data-day-bar={day}>
+              {/* deckend, nicht /80 — siehe Anruf-Pille: eine Hintergrund-Vorlage darf
+                  nicht durchscheinen, sonst stimmt der Auto-Kontrast nicht mehr. */}
+              <span className="bg-surface border border-line text-fg-muted text-xs px-3 py-1 rounded-full shadow-sm">{chatDayLabel(day, today, words)}</span>
+            </div>
+          )}
+          {el}
+        </Fragment>
+      );
+    });
+  };
   const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
     const area = scrollAreaRef.current;
     stickToBottomRef.current = true;
@@ -3012,12 +3042,6 @@ export default function ChatScreen({
 
       {/* Messages Area */}
       <div ref={scrollAreaRef} className="flex-1 overflow-y-auto p-4 space-y-4 bg-background">
-        <div className="flex justify-center my-4">
-          {/* deckend, nicht /80 — siehe Anruf-Pille: eine Hintergrund-Vorlage darf
-              nicht durchscheinen, sonst stimmt der Auto-Kontrast nicht mehr. */}
-          <span className="bg-surface border border-line text-fg-muted text-xs px-3 py-1 rounded-full shadow-sm">{t('chat.today')}</span>
-        </div>
-
         {/* 1827: the contact's absence — one line on top, „Hinweis ausblenden"
             hides it for today; the header stays as it is. */}
         {!isGroup && contactAbsence && !absenceLineHidden && (
@@ -3115,7 +3139,7 @@ export default function ChatScreen({
 
         {/* 4433e (0.1.118): above the oldest drawn message — near the view, the next ones are drawn. */}
         {tail.hiddenCount > 0 && <div ref={tail.sentinelRef} aria-hidden="true" className="h-px shrink-0" />}
-        {tail.shown.map((msg) => {
+        {withDayBars(tail.shown, (msg) => {
           // 440ae: Anruf-Verlaufs-Zeile (zentrierte Pille mit Telefon-Icon,
           // Richtung, Medium, Dauer und Uhrzeit) — wie eine normale Anrufliste.
           if (msg.type === 'call') {
