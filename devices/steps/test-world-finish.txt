@@ -24,7 +24,8 @@ sleep 20
 # the same steps as test-world-level.txt.
 reach Menschen|People
 tap Menü|Menu
-tap Einstellungen|Settings
+# a menu row: where it stands - a scrolling tap can close the menu (6302)
+tap! Einstellungen|Settings
 tap~ FSK-Stufe
 tap~ Deine Stufe
 tap~ Ab 18

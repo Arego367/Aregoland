@@ -69,6 +69,12 @@ function ApkPackage([string]$file) {
 	((& $aapt.FullName dump packagename $file) 2>$null | Select-Object -First 1 | Out-String).Trim()
 }
 
+# Google apps of the emulators' Play image that no check uses (6302)
+$emuUnused = @('com.google.android.youtube', 'com.google.android.apps.youtube.music', 'com.google.android.apps.maps',
+	'com.google.android.apps.photos', 'com.google.android.gm', 'com.google.android.apps.docs', 'com.google.android.calendar',
+	'com.google.android.apps.wellbeing', 'com.google.android.apps.accessibility.voiceaccess',
+	'com.google.android.accessibility.switchaccess', 'com.google.android.apps.safetyhub', 'com.google.android.apps.restore')
+
 $rc = 0
 foreach ($g in $geraete) {
 	if ($da -notcontains $g) { "${g}: not attached (adb lists: $($da -join ', '))"; $rc = 1; continue }
@@ -107,6 +113,19 @@ foreach ($g in $geraete) {
 			"${g}: up $([int]$days) days - restarting it cold before the install"
 			& (Join-Path $PSScriptRoot 'emulator-reboot.ps1') $g cold
 			if ($LASTEXITCODE -ne 0) { "${g}: restart failed - not installing"; $rc = 1; continue }
+		}
+		# 6302: the room on the emulators' 6 GB /data went to Play's own updates
+		# of Google apps no check uses (YouTube, Maps, Photos, Gmail, ...): on
+		# 12.12 dropping them gave back 1.2 GB on each (5556: 440 -> 1672 MB
+		# free). Their updates go and they are removed for the user, so Play
+		# does not update them again; `cmd package install-existing <pkg>`
+		# brings one back. WebView, Chrome, Play services and the Play Store
+		# stay - our apps and the push path need them.
+		foreach ($p in $emuUnused) {
+			if (((& $adb -s $g shell pm list packages --user 0 $p) | Out-String) -match "(?m)^package:$([regex]::Escape($p))\s*$") {
+				& $adb -s $g shell pm uninstall-system-updates $p | Out-Null
+				"${g}: dropped unused $p ($(((& $adb -s $g shell pm uninstall --user 0 $p) 2>&1 | Out-String).Trim()))"
+			}
 		}
 	}
 	$svc = ((& $adb -s $g shell service check package) 2>&1 | Out-String).Trim()

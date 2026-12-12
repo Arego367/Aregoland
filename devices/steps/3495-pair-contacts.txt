@@ -1,31 +1,54 @@
 # Make A and B contacts by short code, unattended: A shows its code, the job
 # reads it off A's screen and types it on B. Both apps in ONE world and online:
 # world=test or world=live is checked on both before anything is tapped.
-#   adb-steps devices/steps/3495-pair-contacts.txt a=RZGL618P50X b=emulator-5554 world=live
-# "Kontakt hinzufügen" is an entry of the Menschen screen's header menu (Menü);
-# a child account has it disabled (menschen.addContactDisabled) - A and B must
-# be accounts that may add contacts.
+#   adb-steps devices/steps/3495-pair-contacts.txt a=RZGL618P50X b=emulator-5554 world=live pkg=eu.aregoland.app
+# pkg: the app on both (live: eu.aregoland.app, test: eu.aregoland.app.test) -
+# without it the app in front was taken, often the seat test app (6302)
+# "Kontakt hinzufügen" is a button on Einstellungen > Menschen > Kontakte (card
+# 4.16, 4936n); a locked child account has it disabled
+# (menschen.addContactDisabled) - A and B must be accounts that may add contacts.
+pkg {pkg}
+# each part starts the app cold: `reach Menschen` also stops at a row ending
+# in „Menschen" („Blockierte Menschen" on the page an earlier run left, 6302)
 on {b}
+close
+launch
+sleep 6
 reach Menschen|People
 world {world}
 on {a}
+close
+launch
+sleep 6
 reach Menschen|People
 world {world}
 tap Menschen|People
 tap-end @ Menschen|People
 # The own short code: Menü -> QR-Code -> "Kurzcode zum Durchsagen" (tap opens
 # it); six letters/digits shown spaced ("C B K 9 E B"), valid 5 min, single
-# use (3495ai). The "Kontakt hinzufügen" sheet only TAKES a code.
-tap QR-Code|QR Code
+# use (3495ai). The QR-Code screen opens with the card "QR-Code zum Scannen"
+# open, which pushes the short code card off a phone's screen: close it first
+# (only one card is open at a time; measured by the tester, 6290n).
+# a menu row: where it stands - a scrolling tap closed the menu (6302)
+tap! QR-Code|QR Code
+tap~ QR-Code zum Scannen|QR code to scan
 # the row also carries a description, so by a part (3495al)
 tap~ Kurzcode zum Durchsagen|Short code to read out
 read ^([A-Z0-9](?:\s[A-Z0-9]){5})$ into short
 shot a-code
 back
 on {b}
+close
+launch
+sleep 6
 reach Menschen|People
 tap Menschen|People
 tap-end @ Menschen|People
+# adding a contact: Menü -> Einstellungen -> Menschen -> Kontakte -> "Kontakt
+# hinzufügen" (card 4.16; the People menu holds only the account items)
+tap! Einstellungen|Settings
+tap Menschen|People
+tap Kontakte|Contacts
 tap Kontakt hinzufügen|Add contact
 # the page opens with the own-code card on top; „+ Kontakt" lies collapsed
 # below it and opens on tap (5181)

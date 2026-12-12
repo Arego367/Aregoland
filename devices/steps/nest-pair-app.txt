@@ -1,0 +1,31 @@
+# Pair a Nest of the Nest-Test VM to the account of the REAL app on one of the
+# laptop's Android devices (6302: emulator-5554, the „B with own Nest" of card 4
+# P314). First on the VM: `kz-device nest job nest-second code` (or `nest-lab
+# third code`) - its terminal shows the 12 characters („G S N E 3 3 – D K J 3
+# 2 T"); give them without spaces and dash. Then `nest-second wait` (or
+# `nest-lab third wait`) says „Verbunden mit …".
+# No address and no relay: the pairing and the Nest's mail line go through the
+# server's signaling; the Nest's address (Nest page, „Adresse im Netz") only
+# matters for direct byte transfers, which the emulator cannot reach (it does
+# not resolve nest-test.mshome.net).
+#   adb-steps devices/steps/nest-pair-app.txt a=emulator-5554 code=GSNE33DKJ32T
+on {a}
+pkg eu.aregoland.app
+launch
+sleep 6
+# the dashboard tile; English names it „Documents"
+reach Wolke|Documents
+tap Wolke|Documents
+tap Hinzufügen|Add
+# the row carries a description, so by a part
+tap~ Nest hinzufügen|Add a nest
+# the card searches the home network first; the code button stands below
+tap Code eingeben|Enter code
+tap-field Code S
+type {code}
+back
+sleep 1
+tap Verbinden|Connect
+sleep 20
+screen
+shot nest-paired

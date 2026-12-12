@@ -4,7 +4,8 @@ on {a}
 reach Menschen|People
 tap Menschen|People
 # the list shows only who had activity - find {toB} by the search (3495ay)
-tap-end @ Menschen|People
+# the magnifier stands in the header itself, before the gear and the account
+# avatar (card 0.1.1 exception 7) - not in the avatar menu (6302)
 tap Suchen|Search
 tap-field *
 type {toB}
