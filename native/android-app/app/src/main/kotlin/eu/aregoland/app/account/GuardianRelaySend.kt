@@ -27,9 +27,21 @@ import java.util.concurrent.TimeUnit
  * ([OwnSession.sendFrame]); the server passes it on only to guardian devices
  * that are connected and buffers nothing.
  *
+ * What comes back on the line ([onFrame], cover 4477ct): the full presence
+ * of `auth_ok` (a new line: what was in flight over the old one is cleared,
+ * `reconnected`) and of `presence_update` (op `presence`, then a run); a
+ * guardian device's sign-on asking for this child (`guardian_pull_child_state`
+ * → op `returned`: a run at once or one trailing run after the core's gap,
+ * op `backFire`); the guardian's signed receipt (`guardian_relay_ack` → op
+ * `ack` — every check is the core's: this child, an anchored guardian device
+ * with the key the message was sealed for, the signature, the account size —
+ * then op `ackDone` and `settle`).
+ *
  * Not here: waking guardians who are away (`itemWake`, and the devices an
- * unanswered receipt names — handed to [onWake]) and the receipts themselves
- * are 4477ct.
+ * unanswered receipt names — handed to [onWake]), the pull at connect
+ * (`pullFrames`), answering the guardian's pull itself
+ * (`handleGuardianPullChildState`) and the child's own record that a guardian
+ * has it (`noteGuardianBitteReached`).
  */
 class GuardianRelaySend(
     private val core: AppCore,
@@ -58,6 +70,93 @@ class GuardianRelaySend(
                 run(anyBack)
             } catch (e: Exception) {
                 Log.w(TAG, "flush failed: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** The line's roomless frames ([ServerFrames]): presence, a guardian's return, a receipt. */
+    fun onFrame(type: String, frame: JSONObject) {
+        when (type) {
+            "auth_ok" -> presence(online(frame), reconnected = true)
+            "presence_update" -> if (frame.optJSONObject("statuses") != null) presence(online(frame), reconnected = false)
+            "guardian_pull_child_state" -> if (frame.opt("child_id") is String) later { returned(frame) }
+            "guardian_relay_ack" -> if (frame.opt("child_id") is String) later { ack(frame) }
+        }
+    }
+
+    /** `noteGuardianPresence`: the full presence, then a run. */
+    private fun presence(online: List<String>, reconnected: Boolean) = later {
+        relay.act(JSONObject().put("op", "presence").put("online", JSONArray(online)).put("reconnected", reconnected))
+        run(false)
+    }
+
+    /** Who is online by this frame: every id that came with its key, and every status `true`. */
+    private fun online(frame: JSONObject): List<String> {
+        val ids = LinkedHashSet<String>()
+        frame.optJSONObject("keys")?.keys()?.forEach { ids.add(it) }
+        frame.optJSONObject("statuses")?.let { st -> st.keys().forEach { if (st.opt(it) == true) ids.add(it) } }
+        return ids.filter { it.isNotEmpty() }
+    }
+
+    /** `noteGuardianReturned` + `runGuardianBack`: a run now, or one trailing run after the core's gap. */
+    private fun returned(frame: JSONObject) {
+        val child = me().orEmpty()
+        val message = JSONObject().put("child_id", frame.opt("child_id") ?: JSONObject.NULL).put("pull_id", frame.opt("pull_id") ?: JSONObject.NULL)
+        val plan = relay.act(JSONObject().put("op", "returned").put("message", message).put("child", child)) as? JSONObject ?: return
+        if (plan.optBoolean("run")) {
+            run(true)
+            return
+        }
+        val timer = (plan.opt("timer") as? Number)?.toLong() ?: return
+        if (backPending) return
+        backPending = true
+        runner.schedule({
+            backPending = false
+            try {
+                relay.act(JSONObject().put("op", "backFire"))
+                run(true)
+            } catch (e: Exception) {
+                Log.w(TAG, "back run failed: ${e.javaClass.simpleName}")
+            }
+        }, timer, TimeUnit.MILLISECONDS)
+    }
+
+    @Volatile
+    private var backPending = false
+
+    /** `handleGuardianRelayAck`: the core checks and books the receipt; a booked one is done for that device and settled. */
+    private fun ack(frame: JSONObject) {
+        val child = me().orEmpty()
+        fun ask() = relay.act(
+            JSONObject().put("op", "ack").put("message", frame).put("child", child)
+                .put("recipients", relay.recipients()).put("guardians", relay.rosters()),
+        ) as? JSONObject
+        var out = ask() ?: return
+        if (out.optString("verdict") == "ids") {
+            relay.items()
+            out = ask() ?: return
+        }
+        when (val verdict = out.optString("verdict")) {
+            "noSize" -> Log.i(TAG, "ack_without_size")
+            "marked" -> {
+                if (!out.isNull("acked")) Log.i(TAG, "acked ${out.optInt("acked")}")
+                if (out.has("stored") && !out.optBoolean("stored") && out.isNull("text")) return
+                val relayId = frame.opt("relay_id") as? String ?: ""
+                relay.act(JSONObject().put("op", "ackDone").put("relayId", relayId).put("device", frame.opt("device_id") as? String ?: ""))
+                val recipients = relay.recipients()
+                settle(relayId, JSONArray((0 until recipients.length()).map { recipients.getJSONObject(it).getString("deviceId") }))
+            }
+            else -> Log.i(TAG, "ack $verdict")
+        }
+    }
+
+    /** One job on the relay's thread, after the ones before it. */
+    private fun later(job: () -> Unit) {
+        runner.execute {
+            try {
+                job()
+            } catch (e: Exception) {
+                Log.w(TAG, "relay job failed: ${e.javaClass.simpleName}")
             }
         }
     }
