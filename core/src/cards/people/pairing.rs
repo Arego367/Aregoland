@@ -67,6 +67,11 @@ pub enum Query {
     Deliver { kind: String, has_key: bool },
     SealName { payload: String, proof: Option<String> },
     Strip { payload: String },
+    /// TS `encryptStringWithCode` (short-code-crypto.ts, 599d): `text` sealed
+    /// with the six-character code alone, `enc:sc1:…` (formats::pins, 4477dh).
+    CodeSeal { code: String, text: String },
+    /// TS `decryptStringWithCode`: the text, or `null` when the code does not open it.
+    CodeOpen { code: String, stored: String },
     AskedForKey { at: Option<f64>, now: f64, learned: bool },
     Redeliver { kind: String, profile: bool, has_key: bool, has_recommended: bool },
     /// One answer of a post (`status` none = no answer), its try (0-based), the last status seen.
@@ -134,6 +139,8 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
         "deliver" => Query::Deliver { kind: m.string("kind")?, has_key: flag(m, "hasKey")? },
         "sealName" => Query::SealName { payload: m.string("payload")?, proof: opt_text(m, "proof") },
         "strip" => Query::Strip { payload: m.string("payload")? },
+        "codeSeal" => Query::CodeSeal { code: m.string("code")?, text: m.string("text")? },
+        "codeOpen" => Query::CodeOpen { code: m.string("code")?, stored: m.string("stored")? },
         "askedForKey" => Query::AskedForKey { at: m.opt_number("at")?, now: m.number("now")?, learned: flag(m, "learned")? },
         "postAnswer" => Query::PostAnswer { attempt: m.number("attempt")?, status: m.opt_number("status")?, delivered: m.value("delivered").unwrap_or(Value::Null), error: m.value("error").unwrap_or(Value::Null), last: m.number("last")? },
         "symRetry" => Query::SymRetry { delivered: m.value("delivered").unwrap_or(Value::Null), status: m.number("status")? },
@@ -319,6 +326,9 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
         Query::Deliver { kind, has_key } => json!({ "lookContact": !has_key && kind == "sym-pairing", "proof": kind == "sym-pairing" }),
         Query::SealName { payload, proof } => json!(seal_name(&payload, proof.as_deref())?),
         Query::Strip { payload } => json!(strip(&payload)?),
+        Query::CodeSeal { code, text } => json!(crate::formats::pins::short_code_seal(&code, &text)
+            .map_err(|_| CoreError::Format("pairing: the short code could not seal".into()))?),
+        Query::CodeOpen { code, stored } => crate::formats::pins::short_code_open(&code, &stored).map_or(Value::Null, |t| json!(t)),
         Query::AskedForKey { at, now, learned } => match at {
             None => json!({ "take": false, "drop": false }),
             Some(at) if now - at >= ASKED_FOR_KEY_MS => json!({ "take": false, "drop": true }),
