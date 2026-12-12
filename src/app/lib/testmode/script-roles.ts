@@ -19,8 +19,14 @@ export const SCRIPT_SENDER_ROLE = 'skript-sender';
  * as its guardian (scripts/devices/server-child.mjs); the partner of elternteil only.
  */
 export const SCRIPT_CHILD_ROLE = 'skript-kind';
+/**
+ * 3202cq — P104 (card 4.36): R, the adult contact of the Galaxy
+ * (android-erwachsen) and of a fresh browser B, who recommends B to A
+ * (scripts/devices/server-recommender.mjs); the partner of android-erwachsen only.
+ */
+export const SCRIPT_RECOMMENDER_ROLE = 'skript-empfehler';
 
-const SCRIPT_ROLES: readonly string[] = [SCRIPT_SENDER_ROLE, SCRIPT_CHILD_ROLE];
+const SCRIPT_ROLES: readonly string[] = [SCRIPT_SENDER_ROLE, SCRIPT_CHILD_ROLE, SCRIPT_RECOMMENDER_ROLE];
 
 /** The only scenarios a script role's page runs. */
 export const SCRIPT_ROLE_SCENARIOS: readonly string[] = ['connection.contacts'];

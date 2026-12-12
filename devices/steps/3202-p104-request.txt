@@ -1,0 +1,31 @@
+# 3202cq, card 4 P104 (4.36): A's side - the Galaxy's test app (role
+# android-erwachsen, an adult keystore account at 18) takes R's
+# recommendation of B and sends B a request, then leaves Aregoland open in
+# the background (HOME, never `close`: P104 checks that the request goes out
+# WITHOUT the app being started again). The whole run:
+#   1. B: a fresh browser account (kz-browser) with „Kontakt-Anfragen von
+#      Unbekannten" on (P16); its QR-Code screen shows „Kurzcode zum Durchsagen".
+#   2. R: node scripts/devices/server-recommender.mjs pair <B's code>  -> toB
+#   3. B's tab closed (kz-browser close <b>).
+#   4. R: node scripts/devices/server-recommender.mjs recommend <toB> --to <A's AL-ID>
+#   5. this file:
+#   adb-steps devices/steps/3202-p104-request.txt a=RZGL618P50X pkg=eu.aregoland.app.test from=<R's AL-ID>
+#   6. B reopens; its request notice must come within 20 minutes, once.
+# For B2 (A locked before B2 reopens) run 3202-p104-request-locked.txt instead.
+on {a}
+pkg {pkg}
+unlock
+launch
+leave-testlauf 40
+reach Menschen|People
+tap Menschen|People
+# the recommendation's row: „Von <R> empfohlen", its button „Ansehen"
+wait~ Von {from} empfohlen 600
+tap-row Ansehen @ Von {from} empfohlen
+wait Anfragen 30
+shot p104-recommendation
+tap Anfragen
+gone Anfragen 30
+shot p104-sent
+# Aregoland stays open in the background - HOME, not closed
+home

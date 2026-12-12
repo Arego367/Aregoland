@@ -51,6 +51,11 @@ export const TEST_ROLES = Object.freeze([
   { role: 'freund', label: 'Freund' },
   { role: 'grosseltern', label: 'Großelternteil' },
   { role: 'kind2', label: 'Zweites Kind' },
+  // 3202cq (CEO, P104 card 4.36): an adult on an Android phone — a keystore
+  // account at level 18, the Galaxy's test app. Until then the only Android
+  // account was kind (a child, 12): no request from a keystore adult could be
+  // checked. Tied to its device (`ROLE_DEVICE`).
+  { role: 'android-erwachsen', label: 'Android-Erwachsen' },
   // 3489ka/kb (Aras 24.10.): no Android emulators on the laptop any more — their
   // roles elternteil2 and freund2 (3653ar) went with them.
   // 3544e (Aras, cover sheet 3544): four browser members, each its own account —
@@ -131,10 +136,21 @@ const SCENARIO_ROLES_SQL = TEST_SCENARIO_ROLES.map((r) => `'${r}'`).join(', ');
 //                  reads what arrived (scripts/devices/server-sender.mjs).
 //   skript-kind    P152 (card 2, 3964h): the child below 12 linked to the
 //                  iPhone (elternteil) as its guardian (scripts/devices/server-child.mjs).
+//   skript-empfehler  P104 (card 4.36, 3202cq): R, the adult contact of the
+//                  Galaxy (android-erwachsen) and of a fresh browser B, who
+//                  recommends B to A (scripts/devices/server-recommender.mjs).
 export const TEST_SCRIPT_ROLES = Object.freeze([
   { role: 'skript-sender', partnerOf: 'kind' },
   { role: 'skript-kind', partnerOf: 'elternteil' },
+  { role: 'skript-empfehler', partnerOf: 'android-erwachsen' },
 ]);
+
+/**
+ * 3202cq (rule 148: a role stays with its device): the device kind a role may
+ * be taken from — the label the app sends (`deviceLabel`). A role not named
+ * here goes with whatever device takes it, as before.
+ */
+export const ROLE_DEVICE = Object.freeze({ 'android-erwachsen': 'Android-Handy' });
 const scriptRole = (role) => TEST_SCRIPT_ROLES.find((r) => r.role === role) ?? null;
 /** A role the server accepts to be taken and freed: the picker's, the scenario accounts', the scripts'. */
 export function isKnownRole(role) {
@@ -542,6 +558,7 @@ export function takeRole(db, { role, deviceId, alId, deviceLabel, now }) {
   if (!alId) return { ok: false, status: 409, error: 'no_al_id' };
   const label = String(deviceLabel ?? '').trim().slice(0, LABEL_MAX);
   if (!label) return { ok: false, status: 400, error: 'device_label_missing' };
+  if (ROLE_DEVICE[role] && label !== ROLE_DEVICE[role]) return { ok: false, status: 409, error: 'wrong_device' };
   const own = rows(db, `SELECT role FROM testgeraete_rollen WHERE al_id = ?`, [alId]);
   if (own.length) {
     return own[0][0] === role ? { ok: true, role } : { ok: false, status: 409, error: 'already_holds', holds: own[0][0] };
@@ -721,7 +738,7 @@ export function resultsAfter(db, nach) {
 }
 
 /** The first TEST_ROLES are the app roles; the browser roles follow (3544e). */
-const APP_ROLE_COUNT = 5;
+const APP_ROLE_COUNT = 6;
 
 /**
  * 3489ic: where `role` stands in `own`'s partner list. A ring, not one fixed

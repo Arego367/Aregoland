@@ -49,7 +49,7 @@ export async function fetchVorrang(): Promise<Record<string, number> | null> {
   }
 }
 
-export type TakeOutcome = 'taken' | 'role_taken' | 'already_holds' | 'no_session' | 'failed';
+export type TakeOutcome = 'taken' | 'role_taken' | 'already_holds' | 'wrong_device' | 'no_session' | 'failed';
 
 /** Takes `role` for this device's new account; waits for its session first. */
 export async function takeRoleOnServer(role: string, deviceLabel: string): Promise<{ outcome: TakeOutcome; holds?: string }> {
@@ -66,6 +66,8 @@ export async function takeRoleOnServer(role: string, deviceLabel: string): Promi
     const body = (await res.json().catch(() => null)) as { error?: string; holds?: string } | null;
     if (body?.error === 'role_taken') return { outcome: 'role_taken' };
     if (body?.error === 'already_holds') return { outcome: 'already_holds', holds: body.holds };
+    // 3202cq: a role tied to one kind of device (ROLE_DEVICE in testgeraete.js).
+    if (body?.error === 'wrong_device') return { outcome: 'wrong_device' };
     return { outcome: 'failed' };
   } catch {
     return { outcome: 'failed' };

@@ -247,6 +247,7 @@ export default tseslint.config(
       "scripts/listen-latch-start-check.mjs",
       "scripts/measure-cold-start.mjs",
       "scripts/devices/server-sender.mjs",
+      "scripts/devices/server-recommender.mjs",
       "devices/store-shots.cjs",
       "devices/webkit-reload-probe.cjs",
     ],

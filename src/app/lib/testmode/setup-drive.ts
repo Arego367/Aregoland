@@ -44,9 +44,9 @@ const PASSED_LEVEL_KEY = 'aregoland_testeinrichten_stufe0';
 
 /** The role names the role pick shows (de.json testmode.role.names). */
 const ROLE_NAMES: Record<string, string> = {
-  kind: 'Kind', elternteil: 'Elternteil', freund: 'Freund', grosseltern: 'Großelternteil', kind2: 'Zweites Kind',
+  kind: 'Kind', elternteil: 'Elternteil', freund: 'Freund', grosseltern: 'Großelternteil', kind2: 'Zweites Kind', 'android-erwachsen': 'Android-Erwachsen',
   'safari-mac': 'Safari (Mac)', 'firefox-laptop': 'Firefox (Laptop)', 'edge-laptop': 'Edge (Laptop)', 'chrome-laptop': 'Chrome (Laptop)',
-  'skript-sender': 'Skript-Sender (Server)', 'skript-kind': 'Skript-Kind (Server)',
+  'skript-sender': 'Skript-Sender (Server)', 'skript-kind': 'Skript-Kind (Server)', 'skript-empfehler': 'Skript-Empfehler (Server)',
 };
 
 /** The name the role pick shows for `role`, as the drive looks for it. */

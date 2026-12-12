@@ -76,6 +76,7 @@ export default function TestRolePickScreen({ onTaken }: { onTaken: (role: string
     if (r.outcome === "taken") return onTaken(role);
     if (r.outcome === "already_holds" && r.holds) return onTaken(r.holds);
     if (r.outcome === "role_taken") { setError(t("testmode.role.takenMeanwhile")); void load(); return; }
+    if (r.outcome === "wrong_device") { setError(t("testmode.role.wrongDevice")); return; }
     setError(t(r.outcome === "no_session" ? "testmode.role.noSession" : "testmode.role.takeFailed"));
   };
 
