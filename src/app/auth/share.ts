@@ -414,10 +414,21 @@ export interface RegisteredShortCode {
  *  - `retry-later` der Server hat geantwortet, aber gerade nicht angenommen.
  */
 export class ShortCodeRegisterError extends Error {
-  constructor(readonly reason: 'offline' | 'retry-later') {
+  /** 6324: for `offline`, what the network said on the last ask (e.g. iOS „Load failed"). */
+  constructor(readonly reason: 'offline' | 'retry-later', readonly detail = '') {
     super(reason === 'offline' ? 'Signaling-Server nicht erreichbar' : 'Kurzcode gerade nicht angenommen');
   }
 }
+
+/**
+ * 6324: the pauses before a code POST that got no HTTP answer at all is sent
+ * again. The iPhone's own code went red once on a bare network error (12.12,
+ * the scenarios before and after green) — a short gap is no reason to show
+ * „Server nicht erreichbar" on the QR card. The same code goes again: had the
+ * first one arrived after all, the 409 draws a fresh one (as 3632 does for
+ * the node code). An answer of any status counts at once.
+ */
+const SHORT_CODE_RESEND_PAUSES_MS: readonly number[] = [1500, 4000];
 
 export async function registerShortCode(payload: ContactSharePayload): Promise<RegisteredShortCode> {
   const { mintIssuedPairingKey } = await loadPairingOffers();
@@ -440,19 +451,26 @@ export async function registerShortCode(payload: ContactSharePayload): Promise<R
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateClientCode();
     const sealed = await encryptStringWithCode(code, JSON.stringify(sealedContent));
-    const token = getSessionToken();
-    let res: Response;
-    try {
-      res = await fetch('/code', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { 'x-session-token': token } : {}),
-        },
-        body: JSON.stringify({ code, payload: encodedPublic, sealed }),
-      });
-    } catch {
-      throw new ShortCodeRegisterError('offline');
+    let res: Response | null = null;
+    let lastNetError = '';
+    for (let ask = 0; res === null; ask++) {
+      const token = getSessionToken();
+      try {
+        res = await fetch('/code', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'x-session-token': token } : {}),
+          },
+          body: JSON.stringify({ code, payload: encodedPublic, sealed }),
+        });
+      } catch (err) {
+        lastNetError = err instanceof Error ? err.message : String(err);
+        if (ask >= SHORT_CODE_RESEND_PAUSES_MS.length) {
+          throw new ShortCodeRegisterError('offline', `${ask + 1}× ${lastNetError}`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, SHORT_CODE_RESEND_PAUSES_MS[ask]));
+      }
     }
     if (res.status === 409) continue; // Kollision → neuer Code
     if (!res.ok) throw new ShortCodeRegisterError('retry-later');

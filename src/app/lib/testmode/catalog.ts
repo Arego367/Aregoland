@@ -9190,7 +9190,7 @@ const ownCode = scenarioOf({
       try {
         r = await registerShortCode(createSharePayload(identity, 5 * 60 * 1000));
       } catch (err) {
-        throw new Error(err instanceof ShortCodeRegisterError ? `der Server nahm den Kurzcode nicht (${err.reason})` : String(err));
+        throw new Error(err instanceof ShortCodeRegisterError ? `der Server nahm den Kurzcode nicht (${err.reason}${err.detail ? `: ${err.detail}` : ''})` : String(err));
       }
       if (!isShortCode(r.code)) throw new Error(`der Kurzcode „${r.code}" hat nicht die Form A–Z/2–9 ×6`);
       if (!r.presence) throw new Error('kein Anwesenheits-Nachweis zum Kurzcode — der QR wäre nur ein getippter Code');
