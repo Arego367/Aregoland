@@ -127,6 +127,20 @@ object IncomingCallNotifier {
     }
 
     /**
+     * 6216: the in-app ringtone ([RingtonePlayer]) took over the sound. A call
+     * notification still standing (over the lock screen it is not cleared — it
+     * is the only channel there) is posted again on the silent channel: Android
+     * stops a playing notification sound when its update carries none, and the
+     * notification itself (lock screen, full screen, accept/decline) stays.
+     * One call, one ringtone.
+     */
+    fun silenceForInAppRing(ctx: Context) {
+        val room = currentRoom ?: return
+        CallDiagStore.log(ctx, "ring:one-source", "room=${CallDiagStore.shortId(room)} notif→silent")
+        buildAndNotify(ctx, room, currentCallType, currentCallerName)
+    }
+
+    /**
      * 440y: Anrufer-Namen nachreichen. Die WebView loest ihn REIN lokal auf
      * (Kontakt/Profil) und meldet ihn ueber das Plugin — er steht nie im Push.
      * Greift nur, solange ein Anruf klingelt; baut die Benachrichtigung mit dem
@@ -141,7 +155,8 @@ object IncomingCallNotifier {
 
     private fun buildAndNotify(ctx: Context, room: String, callType: String, callerName: String?) {
         // 2941: Ruhezeit wie in der App — der Anruf wird gezeigt, aber still.
-        val quiet = QuietHoursStore.isQuietNow(ctx)
+        // 6216: also silent while the in-app ringtone rings — one source of sound.
+        val quiet = QuietHoursStore.isQuietNow(ctx) || RingtonePlayer.isActive()
         ensureCallChannel(ctx)
 
         val fullScreenPi = activityPendingIntent(ctx, REQ_FULLSCREEN, ACTION_CALL_INCOMING, room, callType)

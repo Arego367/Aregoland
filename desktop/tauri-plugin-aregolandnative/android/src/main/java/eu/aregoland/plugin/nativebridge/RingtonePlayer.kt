@@ -23,10 +23,22 @@ import android.util.Log
  * (Ringtone.isLooping erst ab API 28). USAGE_NOTIFICATION_RINGTONE legt den Ton
  * auf den Klingel-Stream — die App-Logik (Ruhezeiten/Stumm) entscheidet bereits
  * im WebView, ob ueberhaupt gestartet wird.
+ *
+ * 6216: ONE call = ONE ringtone. Over the lock screen the system call
+ * notification stays (it is the only channel there) and rang with its own
+ * channel sound while this player rang the same tone a moment later — two
+ * offset rings that sound like the call came twice. Whoever rings second hands
+ * the sound to one source: starting here silences a ringing call notification
+ * ([IncomingCallNotifier.silenceForInAppRing]), and a notification posted while
+ * this player runs goes out on the silent channel ([isActive]).
  */
 object RingtonePlayer {
     private const val TAG = "AregoRingtone"
     private var player: MediaPlayer? = null
+
+    /** 6216: is the in-app ringtone ringing now (read by IncomingCallNotifier). */
+    @Synchronized
+    fun isActive(): Boolean = player != null
 
     @Synchronized
     fun start(ctx: Context) {
@@ -53,6 +65,8 @@ object RingtonePlayer {
             }
             player = mp
             mp.prepareAsync()
+            // 6216: the system call notification must not ring alongside.
+            IncomingCallNotifier.silenceForInAppRing(ctx)
         } catch (t: Throwable) {
             Log.w(TAG, "start failed", t)
             stopLocked()
