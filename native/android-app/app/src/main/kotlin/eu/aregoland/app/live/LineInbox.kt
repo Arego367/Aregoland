@@ -1,7 +1,9 @@
 package eu.aregoland.app.live
 
 import android.util.Log
+import eu.aregoland.app.account.GuardianRelay
 import eu.aregoland.app.account.OwnFacts
+import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
@@ -31,7 +33,8 @@ import org.json.JSONTokener
  * A text is acknowledged only once it STANDS in the history (1844/2013); a
  * twin is acknowledged from the history. A stranger's message to a child
  * account goes nowhere on this device and is acknowledged all the same (P9);
- * its relay to the guardians is 4477cq. The typed frames go by the core's
+ * it waits sealed in the guardians' queue ([GuardianRelay], 4477cr; the send
+ * is 4477cs). The typed frames go by the core's
  * readers (6147bk): the packet table (no handler on native yet: receipt
  * withheld), the 1:1 edit, delete and clear signals, the rest frames
  * (6147bz: delivery state; moments not on native), the have ask (6147ca),
@@ -51,6 +54,7 @@ class LineInbox(
     private val own = OwnFacts(core)
     private val names = NameFacts(core)
     private val block = ContactBlock(core)
+    private val relay = GuardianRelay(core) { self.me() }
     private val roster = LineRoster(core)
     private val profile = LineProfile(core)
     private val files = LineMedia(core)
@@ -381,7 +385,18 @@ class LineInbox(
             // 4.9: a stranger's message to a child account never reaches this device's history.
             val route = names.names("childLock", JSONObject().put("id", peer).put("senderName", JSONObject.NULL).put("unknown", ""), peer)
             if (route != null && route != false) {
-                log(room, "stranger to a child account: not filed (guardians' relay 4477cq)")
+                // `routeStrangerForChildLock`: `true` drops it (strangers off), a name hands it to the guardians.
+                val name = (route as? JSONObject)?.opt("name")?.orNull()
+                val queued = name != null && runCatching {
+                    relay.forwardStranger(GuardianRelay.Stranger(
+                        fromDeviceId = peer,
+                        fromDisplayName = name,
+                        fromPublicKeyJwk = learnedKey(peer),
+                        kind = "message",
+                        preview = if (body.length > 60) body.take(60) + "..." else body,
+                    ))
+                }.getOrDefault(false)
+                log(room, "stranger to a child account: not filed" + if (name == null) "" else if (queued) ", held for the guardians" else ", guardians' queue refused it")
                 if (id != null) receipt(room, listOf(id), "never", null)
                 return
             }
@@ -487,6 +502,10 @@ class LineInbox(
         }
         links.sendPacket(room, packet)
     }
+
+    /** The stranger's key as this device learned it (card 2 `sealKeys` `learned`), for the guardians' answer. */
+    private fun learnedKey(peer: String): JSONObject? =
+        (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "learned").put("device", peer)).orNull() as? String)?.let(::JSONObject)
 
     /** 3404g: a dropped stranger's ids are acknowledged, never filed. */
     private fun ackStranger(room: String, text: String) {
