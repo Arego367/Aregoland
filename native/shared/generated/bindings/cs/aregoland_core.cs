@@ -1079,6 +1079,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -2439,6 +2441,17 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_aregoland_core_fn_method_serversession_next_frames(ulong @ptr,ulong @timeoutMs,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_serversession_redeem_code(ulong @ptr,RustBuffer @code,RustBuffer @presence,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -4308,6 +4321,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_redeem_code(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_serversession_relogin(
     );
 
@@ -5126,6 +5150,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_next_frames();
             if (checksum != 44562) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_next_frames` checksum `44562`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_redeem_code();
+            if (checksum != 39746) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_redeem_code` checksum `39746`, library returned `{checksum}`");
             }
         }
         {
@@ -8405,6 +8435,16 @@ internal interface IServerSession {
     /// </summary>
     string[] NextFrames(ulong @timeoutMs);
     /// <summary>
+    /// `redeemShortCode(code, presence)` (share.ts, 1349e): route
+    /// `code-redeem` with the code as its path, and — where the code came
+    /// from a contact QR — its presence proof as `x-arego-presence`, so the
+    /// server answers the scan's gate (in person) and not the typed one's.
+    /// A proof not of its form (28 of A–Z, 2–9) is refused before anything
+    /// is sent. Blocking, as [`Self::call`].
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    ServerAnswer RedeemCode(string @code, string? @presence);
+    /// <summary>
     /// A new login at once (the backoff count reset; the cached proof stays).
     /// </summary>
     void Relogin();
@@ -8582,6 +8622,23 @@ internal class ServerSession : IServerSession, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_method_serversession_next_frames(thisPtr, FfiConverterUInt64.INSTANCE.Lower(@timeoutMs), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// `redeemShortCode(code, presence)` (share.ts, 1349e): route
+    /// `code-redeem` with the code as its path, and — where the code came
+    /// from a contact QR — its presence proof as `x-arego-presence`, so the
+    /// server answers the scan's gate (in person) and not the typed one's.
+    /// A proof not of its form (28 of A–Z, 2–9) is refused before anything
+    /// is sent. Blocking, as [`Self::call`].
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public ServerAnswer RedeemCode(string @code, string? @presence) {
+        return CallWithPointer(thisPtr => FfiConverterTypeServerAnswer.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_redeem_code(thisPtr, FfiConverterString.INSTANCE.Lower(@code), FfiConverterOptionalString.INSTANCE.Lower(@presence), ref _status)
 )));
     }
     

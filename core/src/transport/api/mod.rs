@@ -95,10 +95,26 @@ pub struct Route {
     /// „Jetzt senden" from the daily diagnostics send by
     /// `x-diagnostics-kind: manual`, before it reads the body).
     pub header: Option<(&'static str, &'static str)>,
+    /// The route reads a presence proof ([`Call::presence`], 1349e): the
+    /// 28 characters a contact QR carries beside its short code, sent as
+    /// [`PRESENCE_HEADER`] so the server knows the code was scanned in
+    /// person and not typed (the scan's lower level gate).
+    pub presence: bool,
 }
 
 /// The header that names one support request (server `readSupportRequestId`).
 pub const REQUEST_ID_HEADER: &str = "x-support-request";
+
+/// The header that carries a contact QR's presence proof (share.ts
+/// `redeemShortCode`): a header, never the address — an address lands in
+/// every access log on the way, and the proof is the code's key for five
+/// minutes.
+pub const PRESENCE_HEADER: &str = "x-arego-presence";
+
+/// The presence proof's form (share.ts `PRESENCE_PROOF_RE`): 28 of A–Z and 2–9.
+pub fn presence_ok(p: &str) -> bool {
+    p.len() == 28 && p.bytes().all(|b| b.is_ascii_uppercase() || (b'2'..=b'9').contains(&b))
+}
 
 /// The server's form of a request id: 32 lowercase hex digits (anything
 /// else is answered 400 `invalid_request_id`).
@@ -313,11 +329,14 @@ pub struct Call {
     /// reads one ([`Route::request_id`]); the same id on every retry of the
     /// same request. Ignored on any other route.
     pub request_id: Option<String>,
+    /// The presence proof, sent as [`PRESENCE_HEADER`] where the route reads
+    /// one ([`Route::presence`]) and only of its form ([`presence_ok`]).
+    pub presence: Option<String>,
 }
 
 impl Call {
     pub fn new(route: &'static Route, signer_id: &str) -> Call {
-        Call { route, signer_id: signer_id.into(), path: vec![], query: vec![], body: vec![], public_jwk: None, request_id: None }
+        Call { route, signer_id: signer_id.into(), path: vec![], query: vec![], body: vec![], public_jwk: None, request_id: None, presence: None }
     }
     pub fn path(mut self, seg: &str) -> Self {
         self.path.push(seg.into());
@@ -652,13 +671,18 @@ fn place_signer(sig: &Sig, call: &mut Call, headers: &mut Vec<(String, String)>)
 }
 
 /// The request id goes where the route reads one, and nowhere else; the
-/// route's fixed header with it.
+/// route's fixed header with it, and the presence proof where it is read.
 fn place_request_id(call: &Call, headers: &mut Vec<(String, String)>) {
     if let (true, Some(id)) = (call.route.request_id, call.request_id.as_ref()) {
         headers.push((REQUEST_ID_HEADER.into(), id.clone()));
     }
     if let Some((k, v)) = call.route.header {
         headers.push((k.into(), v.into()));
+    }
+    if let (true, Some(p)) = (call.route.presence, call.presence.as_ref()) {
+        if presence_ok(p) {
+            headers.push((PRESENCE_HEADER.into(), p.clone()));
+        }
     }
 }
 

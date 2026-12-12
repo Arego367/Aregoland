@@ -269,7 +269,7 @@ class MainActivity : ComponentActivity() {
                 remember(core) { MyCode(core, OwnContactCode(core, keys) { route, body -> session.call(route, emptyList(), "[]", body, requestId = null) }) },
                 remember(core) { SettingsFacts(core) },
                 // 4477eb: a typed short code redeemed over the same session (route code-redeem, GET /code/<code>).
-                remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing)) { route, path -> session.call(route, path, "[]", "[]") } },
+                remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing)) { code, presence -> session.redeemCode(code, presence) } },
             )
             return
         }

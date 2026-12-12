@@ -64,16 +64,20 @@ const fn live_hdr(tag: &'static str, parts: &'static [Part]) -> Sig {
 }
 
 const fn r(name: &'static str, method: Method, path: &'static str, auth: Auth) -> Route {
-    Route { name, method, path, auth, request_id: false, header: None }
+    Route { name, method, path, auth, request_id: false, header: None, presence: false }
+}
+/// A route that reads a contact QR's presence proof (1349e, `x-arego-presence`).
+const fn rpr(name: &'static str, method: Method, path: &'static str, auth: Auth) -> Route {
+    Route { name, method, path, auth, request_id: false, header: None, presence: true }
 }
 /// A route that reads the `x-support-request` id (6095): a retry with the
 /// same id finds the ticket already standing instead of making a second one.
 const fn rid(name: &'static str, method: Method, path: &'static str, auth: Auth) -> Route {
-    Route { name, method, path, auth, request_id: true, header: None }
+    Route { name, method, path, auth, request_id: true, header: None, presence: false }
 }
 /// A route with one fixed header (6097aw).
 const fn rh(name: &'static str, method: Method, path: &'static str, auth: Auth, header: (&'static str, &'static str)) -> Route {
-    Route { name, method, path, auth, request_id: false, header: Some(header) }
+    Route { name, method, path, auth, request_id: false, header: Some(header), presence: false }
 }
 
 use Auth::*;
@@ -108,7 +112,7 @@ pub static ROUTES: &[Route] = &[
     // ── one-time codes, TURN (18322–18458) ─────────────────────────────────
     r("turn-credentials", Get, "/turn-credentials", Session),
     r("code-create", Post, "/code", Session),
-    r("code-redeem", Get, "/code/{}", Session),
+    rpr("code-redeem", Get, "/code/{}", Session),
     // ── house register, subscription, founder (20145–20736) ────────────────
     r("register-space", Post, "/spaces", Signed(pipe("register-space", &[F("space_id"), Id, Ts], "gruender_id", "gruender_public_key_jwk"))),
     r("space-sub-init", Post, "/spaces/{}/subscription", Signed(pipe("space-sub-init", &[P(0), Id, Ts], "gruender_id", "gruender_public_key_jwk"))),

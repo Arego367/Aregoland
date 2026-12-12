@@ -58,6 +58,17 @@ class OwnSession(
         return NetProbe.timed(route, body) { s.call(route, path, query, body, publicJwk, requestId) }
     }
 
+    /**
+     * A short code redeemed (route `code-redeem`, `GET /code/<code>`), with a
+     * contact QR's presence proof as `x-arego-presence` where the code was
+     * scanned (1349e, 4477ex); a typed code passes none.
+     */
+    fun redeemCode(code: String, presence: String?, waitMs: Long = LOGIN_WAIT_MS): ServerAnswer {
+        val s = ensure() ?: throw CoreFault.Refused("sign")
+        if (s.token() == null && waitMs > 0) s.waitToken(waitMs.toULong())
+        return NetProbe.timed("code-redeem", "[]") { s.redeemCode(code, presence) }
+    }
+
     /** The network came back or the app came to the front. */
     fun wake() = current()?.wake()
 

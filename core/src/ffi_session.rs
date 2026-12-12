@@ -294,6 +294,44 @@ pub struct ServerSession {
 }
 
 impl ServerSession {
+    /// One prepared call sent with the session: signed or with the token,
+    /// a refused token dropped and the login renewed (see [`Self::call`]).
+    fn run(&self, call: Call, route: &str) -> Result<ServerAnswer, CoreFault> {
+        let rt = self.rt.lock().unwrap_or_else(|p| p.into_inner());
+        let mut m = ApiCall::new(call);
+        let mut step = m.start(now_ms(), &lock(&self.watch).tokens);
+        let mut last = None;
+        let answer = loop {
+            step = match step {
+                Step::Sign { canonical } => {
+                    let Some(sig) = sign_with(self.signer.as_ref(), &canonical) else {
+                        break Err(CoreFault::Refused { rule: "sign".into() });
+                    };
+                    m.signed(&sig, now_ms(), &lock(&self.watch).tokens)
+                }
+                Step::Send(req) => {
+                    let resp = match rt.block_on(self.http.request(req)) {
+                        Ok(r) => r,
+                        Err(e) => break Err(Self::net_fault(e)),
+                    };
+                    let next = m.on_response(&resp, now_ms(), &mut lock(&self.watch).tokens);
+                    last = Some(resp);
+                    next
+                }
+                Step::Done(done) => match (last.take(), done) {
+                    (Some(resp), _) => break Ok(ServerAnswer { status: resp.status, body: String::from_utf8_lossy(&resp.body).into_owned() }),
+                    (None, Answer::Refused(Refusal::NoSession)) => break Err(CoreFault::Refused { rule: "session".into() }),
+                    (None, other) => break Err(format(format!("{route}: {other:?}"))),
+                },
+            };
+        };
+        drop(rt);
+        if m.effects.relogin {
+            self.relogin();
+        }
+        answer
+    }
+
     fn job(&self, job: LineJob<SessionMachine>) {
         if let Some(tx) = self.jobs.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
             let _ = tx.send(job);
@@ -485,39 +523,27 @@ impl ServerSession {
         if let Some(j) = public_jwk {
             call.public_jwk = Some(serde_json::from_str(&j).map_err(|e| format(format!("the public key is no JSON: {e}")))?);
         }
-        let rt = self.rt.lock().unwrap_or_else(|p| p.into_inner());
-        let mut m = ApiCall::new(call);
-        let mut step = m.start(now_ms(), &lock(&self.watch).tokens);
-        let mut last = None;
-        let answer = loop {
-            step = match step {
-                Step::Sign { canonical } => {
-                    let Some(sig) = sign_with(self.signer.as_ref(), &canonical) else {
-                        break Err(CoreFault::Refused { rule: "sign".into() });
-                    };
-                    m.signed(&sig, now_ms(), &lock(&self.watch).tokens)
-                }
-                Step::Send(req) => {
-                    let resp = match rt.block_on(self.http.request(req)) {
-                        Ok(r) => r,
-                        Err(e) => break Err(Self::net_fault(e)),
-                    };
-                    let next = m.on_response(&resp, now_ms(), &mut lock(&self.watch).tokens);
-                    last = Some(resp);
-                    next
-                }
-                Step::Done(done) => match (last.take(), done) {
-                    (Some(resp), _) => break Ok(ServerAnswer { status: resp.status, body: String::from_utf8_lossy(&resp.body).into_owned() }),
-                    (None, Answer::Refused(Refusal::NoSession)) => break Err(CoreFault::Refused { rule: "session".into() }),
-                    (None, other) => break Err(format(format!("{route}: {other:?}"))),
-                },
-            };
-        };
-        drop(rt);
-        if m.effects.relogin {
-            self.relogin();
+        self.run(call, &route)
+    }
+
+    /// `redeemShortCode(code, presence)` (share.ts, 1349e): route
+    /// `code-redeem` with the code as its path, and — where the code came
+    /// from a contact QR — its presence proof as `x-arego-presence`, so the
+    /// server answers the scan's gate (in person) and not the typed one's.
+    /// A proof not of its form (28 of A–Z, 2–9) is refused before anything
+    /// is sent. Blocking, as [`Self::call`].
+    pub fn redeem_code(&self, code: String, presence: Option<String>) -> Result<ServerAnswer, CoreFault> {
+        let route = "code-redeem";
+        let r = api::route(route).ok_or_else(|| format(format!("no route {route:?}")))?;
+        let mut call = Call::new(r, &self.device_id);
+        call.path = vec![code];
+        if let Some(p) = presence {
+            if !api::presence_ok(&p) {
+                return Err(format(format!("{route}: the presence proof is not 28 of A-Z and 2-9")));
+            }
+            call.presence = Some(p);
         }
-        answer
+        self.run(call, route)
     }
 }
 

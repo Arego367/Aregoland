@@ -43,14 +43,14 @@ import java.text.Normalizer
 class ShortCodeRedeem(
     private val core: AppCore,
     private val answer: RequestAnswer,
-    /** One session call: route, path parts → the answer. */
-    private val call: (String, List<String>) -> ServerAnswer,
+    /** The redeem call: the code and a scanned code's presence proof (null when typed) → the answer. */
+    private val call: (String, String?) -> ServerAnswer,
 ) {
     private val own = OwnFacts(core)
 
     /** How it ended: added (name, AL-ID, pairing back taken by the server) or refused with the text's key. */
     sealed class Outcome {
-        data class Added(val name: String, val alId: String?, val sent: Boolean) : Outcome()
+        data class Added(val name: String, val alId: String?, val sent: Boolean, val inPerson: Boolean = false) : Outcome()
         data class Refused(val text: String) : Outcome()
     }
 
@@ -74,12 +74,17 @@ class ShortCodeRedeem(
                     ?.let { JSONObject(it).optString("deviceId").ifEmpty { null } }
             }.getOrNull()
 
-    /** `redeemAndProcess(code)`: [code] as typed; [unknown] names a nameless person. */
-    fun redeem(code: String, unknown: String, now: Long = System.currentTimeMillis()): Outcome {
-        if (inPersonOnly()) return Outcome.Refused(QR_ONLY)
+    /**
+     * `redeemAndProcess(code)`: [code] as typed, or scanned with its
+     * [presence] proof (1349e: then the in-person gate holds, not the typed
+     * one, and the outcome says `inPerson`); [unknown] names a nameless person.
+     */
+    fun redeem(code: String, unknown: String, now: Long = System.currentTimeMillis(), presence: String? = null): Outcome {
+        val proof = presence?.takeIf { PRESENCE.matches(it) }
+        if (proof == null && inPersonOnly()) return Outcome.Refused(QR_ONLY)
         val normalized = code.uppercase().replace(Regex("\\s"), "")
         if (normalized.length != CODE_LENGTH) return Outcome.Refused(NOT_FOUND)
-        val res = runCatching { call(ROUTE, listOf(normalized)) }.getOrElse { return Outcome.Refused(OFFLINE) }
+        val res = runCatching { call(normalized, proof) }.getOrElse { return Outcome.Refused(OFFLINE) }
         val status = res.status.toInt()
         if (status == 0) return Outcome.Refused(OFFLINE)
         if (status == 404) return Outcome.Refused(NOT_FOUND)
@@ -91,7 +96,10 @@ class ShortCodeRedeem(
         val body = runCatching { JSONTokener(res.body).nextValue() as? JSONObject }.getOrNull() ?: return Outcome.Refused(NOT_FOUND)
         val p = decode(body.optString("payload")) ?: return Outcome.Refused(NOT_FOUND)
         (body.opt("sealed").orNull() as? String)?.takeIf { it.isNotEmpty() }?.let { open(normalized, it, p, now) }
-        return process(p, unknown, now)
+        return when (val out = process(p, unknown, now)) {
+            is Outcome.Added -> out.copy(inPerson = proof != null)
+            else -> out
+        }
     }
 
     /** `processPayloadNow`: the checks, then the mutual add. */
@@ -165,7 +173,8 @@ class ShortCodeRedeem(
 
     companion object {
         const val CODE_LENGTH = 6
-        private const val ROUTE = "code-redeem"
+        /** `PRESENCE_PROOF_RE`: the proof a contact QR carries beside its code. */
+        val PRESENCE = Regex("^[A-Z2-9]{28}$")
 
         // The outcome texts, by their keys in the strings (designer order 4477df).
         const val QR_ONLY = "addContact.qrOnlyHint"

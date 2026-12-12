@@ -876,6 +876,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_next_frames(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_serversession_redeem_code(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_relogin(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_send_frame(
@@ -1181,6 +1183,8 @@ external fun uniffi_aregoland_core_fn_method_serversession_call(`ptr`: Long,`rou
 external fun uniffi_aregoland_core_fn_method_serversession_device_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_serversession_next_frames(`ptr`: Long,`timeoutMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_serversession_redeem_code(`ptr`: Long,`code`: RustBuffer.ByValue,`presence`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_serversession_relogin(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
@@ -1631,6 +1635,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_serversession_next_frames() != 44562.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_serversession_redeem_code() != 39746.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_serversession_relogin() != 30679.toShort()) {
@@ -6834,6 +6841,16 @@ public interface ServerSessionInterface {
     fun `nextFrames`(`timeoutMs`: kotlin.ULong): List<kotlin.String>
     
     /**
+     * `redeemShortCode(code, presence)` (share.ts, 1349e): route
+     * `code-redeem` with the code as its path, and — where the code came
+     * from a contact QR — its presence proof as `x-arego-presence`, so the
+     * server answers the scan's gate (in person) and not the typed one's.
+     * A proof not of its form (28 of A–Z, 2–9) is refused before anything
+     * is sent. Blocking, as [`Self::call`].
+     */
+    fun `redeemCode`(`code`: kotlin.String, `presence`: kotlin.String?): ServerAnswer
+    
+    /**
      * A new login at once (the backoff count reset; the cached proof stays).
      */
     fun `relogin`()
@@ -7040,6 +7057,28 @@ open class ServerSession: Disposable, AutoCloseable, ServerSessionInterface
     UniffiLib.uniffi_aregoland_core_fn_method_serversession_next_frames(
         it,
         FfiConverterULong.lower(`timeoutMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * `redeemShortCode(code, presence)` (share.ts, 1349e): route
+     * `code-redeem` with the code as its path, and — where the code came
+     * from a contact QR — its presence proof as `x-arego-presence`, so the
+     * server answers the scan's gate (in person) and not the typed one's.
+     * A proof not of its form (28 of A–Z, 2–9) is refused before anything
+     * is sent. Blocking, as [`Self::call`].
+     */
+    @Throws(CoreFault::class)override fun `redeemCode`(`code`: kotlin.String, `presence`: kotlin.String?): ServerAnswer {
+            return FfiConverterTypeServerAnswer.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_serversession_redeem_code(
+        it,
+        FfiConverterString.lower(`code`),FfiConverterOptionalString.lower(`presence`),_status)
 }
     }
     )

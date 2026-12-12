@@ -3486,6 +3486,16 @@ public protocol ServerSessionProtocol: AnyObject, Sendable {
     func nextFrames(timeoutMs: UInt64)  -> [String]
     
     /**
+     * `redeemShortCode(code, presence)` (share.ts, 1349e): route
+     * `code-redeem` with the code as its path, and — where the code came
+     * from a contact QR — its presence proof as `x-arego-presence`, so the
+     * server answers the scan's gate (in person) and not the typed one's.
+     * A proof not of its form (28 of A–Z, 2–9) is refused before anything
+     * is sent. Blocking, as [`Self::call`].
+     */
+    func redeemCode(code: String, presence: String?) throws  -> ServerAnswer
+    
+    /**
      * A new login at once (the backoff count reset; the cached proof stays).
      */
     func relogin() 
@@ -3658,6 +3668,24 @@ open func nextFrames(timeoutMs: UInt64) -> [String]  {
     uniffi_aregoland_core_fn_method_serversession_next_frames(
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(timeoutMs),$0
+    )
+})
+}
+    
+    /**
+     * `redeemShortCode(code, presence)` (share.ts, 1349e): route
+     * `code-redeem` with the code as its path, and — where the code came
+     * from a contact QR — its presence proof as `x-arego-presence`, so the
+     * server answers the scan's gate (in person) and not the typed one's.
+     * A proof not of its form (28 of A–Z, 2–9) is refused before anything
+     * is sent. Blocking, as [`Self::call`].
+     */
+open func redeemCode(code: String, presence: String?)throws  -> ServerAnswer  {
+    return try  FfiConverterTypeServerAnswer_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_serversession_redeem_code(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(code),
+        FfiConverterOptionString.lower(presence),$0
     )
 })
 }
@@ -7517,6 +7545,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_serversession_next_frames() != 44562) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_serversession_redeem_code() != 39746) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_serversession_relogin() != 30679) {
