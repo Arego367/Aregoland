@@ -43,6 +43,11 @@
 #       of the last `third code` (/run/aregoland-nest3-pair.log).
 #   kz-device nest start <folder> nest-lab versions
 #       which daemon each unit runs, and the laid ones.
+#   kz-device nest start <folder> nest-lab orders <unit>
+#       read only (6314): the owner's waiting orders the Nest carries (pot
+#       delivery_order, clear carrier part only): per order its id, stamp,
+#       target, author device, Nest/body/door flags, triesUntil, attemptsBy;
+#       and the journal's last [nest-carrier] lines.
 #   kz-device nest start <folder> nest-lab mail-log <unit> [lines]
 #       read only (5975cm): the unit's journal lines about mail and its line
 #       (why a nest_mail frame got no answer), and its last 15 lines.
@@ -283,6 +288,43 @@ turn)
 	echo "— journal aregoland-nest, last [nest-relay] lines:"
 	$S journalctl -u aregoland-nest -n 400 --no-pager 2>/dev/null | grep -F '[nest-relay]' | tail -n 10 || echo "  (none)"
 	;;
+orders)
+	# 6314: read only — which orders the Nest keeps carrying, to whom, until when.
+	need_unit "${2:-}"
+	unit=$2
+	cd /
+	data=$(data_of "$unit")
+	code=$($S systemctl show -p WorkingDirectory --value "$unit" 2>/dev/null || true)
+	[ -d "$code/node_modules/better-sqlite3" ] || code=$INSTALLED
+	echo "— $unit runs: $code — $(cat "$code/nest/version.json" 2>/dev/null); now $(date -u +%FT%TZ)"
+	$S -u aregoland-nest env NODE_PATH="$code/node_modules" node -e '
+		const Database = require("better-sqlite3");
+		const db = new Database(process.argv[1], { readonly: true, fileMustExist: true });
+		const iso = (t) => (Number.isFinite(t) ? new Date(t).toISOString() : String(t));
+		const short = (id) => String(id ?? "").replace(/^AC-/i, "").replace(/-/g, "").toUpperCase().slice(0, 10);
+		const rows = db.prepare("SELECT id, updated_at, origin, payload, sealed FROM sync_items WHERE pot = ? ORDER BY updated_at").all("delivery_order");
+		console.log(`— delivery_order rows: ${rows.length}; deletion notes: ${db.prepare("SELECT COUNT(*) AS n FROM sync_tombstones WHERE pot = ?").get("delivery_order").n}`);
+		const now = Date.now();
+		for (const r of rows) {
+			let item; try { item = JSON.parse(r.payload); } catch { console.log(`   ${r.id}: broken row`); continue; }
+			const o = item && item.v === 2 ? item.carrier : item;
+			const c = o?.carry ?? {};
+			const tu = o?.triesUntil;
+			const state = !Number.isFinite(tu) ? "NO deadline (tried forever)" : tu < now ? `ended ${Math.round((now - tu) / 60000)} min ago` : `ends in ${Math.round((tu - now) / 60000)} min`;
+			console.log(`   ${r.id} v${item?.v ?? 1} stamp=${r.updated_at} origin=${r.origin ?? "-"} bytes=${r.payload.length}`);
+			console.log(`      target=${short(o?.target)} author=${short(c.from)} carryId=${c.id ?? "-"} nest=${c.nest ? short(c.nest.id) + (c.nest.proof ? "+proof" : "") : "-"} body=${c.body ? c.body.size + " B" : "-"} door=${c.door ? "yes" : "-"}`);
+			console.log(`      triesUntil=${iso(tu)} (${state}) attemptsBy=${JSON.stringify(Object.fromEntries(Object.entries(o?.attemptsBy ?? {}).map(([k, v]) => [short(k), v])))}`);
+		}
+	' "$data/nest.db"
+	echo "— last 30 [nest-carrier] lines of $unit:"
+	$S journalctl -u "$unit" -n 20000 --no-pager -o short-iso 2>/dev/null | grep -F '[nest-carrier]' | tail -n 30 || echo "  (none)"
+	echo "— [nest-carrier] lines in the whole journal, by kind (count, first, last):"
+	$S journalctl -u "$unit" --no-pager -o short-iso 2>/dev/null | grep -F '[nest-carrier]' \
+		| sed -E 's/^([^ ]+) .*\[nest-carrier\] /\1 /; s/[0-9]+ (wartende|Sendung)/N \1/' \
+		| awk '{ t=$1; $1=""; k=$0; n[k]++; if (!(k in f)) f[k]=t; l[k]=t } END { for (k in n) printf "   %5d  %s .. %s %s\n", n[k], f[k], l[k], k }' | sort -k2 || true
+	echo "— first [nest-carrier] line in the journal:"
+	$S journalctl -u "$unit" --no-pager -o short-iso 2>/dev/null | grep -F '[nest-carrier]' | head -n 1 || true
+	;;
 mail-log)
 	# 5975cm: read only — what the Nest said about mail on its line (the
 	# „[nest-mail] verworfen: …"/„Postfach voll" lines and the line's own),
@@ -295,5 +337,5 @@ mail-log)
 	echo "— last 15 journal lines of $unit:"
 	$S journalctl -u "$unit" -n 15 --no-pager -o short-iso 2>/dev/null || true
 	;;
-*) echo "nest-lab: lay <name> <commit|main> | keep-installed <name> | use <unit> <name|installed> | third install [name] [live|dev]|code|wait|code-a|remove | evidence <unit> [word …] | pairing-log <unit> [word …] | versions | turn [port …] | mail-log <unit> [lines]"; exit 2 ;;
+*) echo "nest-lab: lay <name> <commit|main> | keep-installed <name> | use <unit> <name|installed> | third install [name] [live|dev]|code|wait|code-a|remove | evidence <unit> [word …] | pairing-log <unit> [word …] | versions | turn [port …] | mail-log <unit> [lines] | orders <unit>"; exit 2 ;;
 esac

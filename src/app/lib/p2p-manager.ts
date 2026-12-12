@@ -4257,11 +4257,13 @@ export class P2PManager {
    * receipt would rest on); `false` leaves it at the Nest for the next round.
    */
   async ingestFromNest(roomId: string, tag: string, payload: string): Promise<boolean> {
-    if (!this.peerForRoom(roomId)) return false;
+    // 6314: each No says why on the Diagnose page (probe „sync", the kind's tag only).
+    const no = (why: string) => { logDiag('sync', 'nest ingest not filed', `${why} tag=${String(tag).slice(0, 40)}`); return false; };
+    if (!this.peerForRoom(roomId)) return no('no-contact');
     // 4220bo / 4931z: one frame of a handed kind, or several frames of a file,
     // moment or attachment in their order — the core's (`nestin` `mail`).
     const taken = nestIn<{ take: boolean; frames?: string }>('mail', { tag, payload });
-    if (!taken.take) return false;
+    if (!taken.take) return no('kind');
     const frames = JSON.parse(taken.frames as string) as NestFrame[];
     const live = this.conns.get(roomId);
     const c = live && !live.destroyed ? live : ({ roomId, destroyed: false } as unknown as Conn);
@@ -4277,7 +4279,8 @@ export class P2PManager {
       this.nestIngestVerdicts = null;
     }
     // Every handed kind answers filed-or-not; no answer at all is no yes.
-    return nestIn<boolean>('filed', { verdicts: await Promise.all(verdicts) });
+    const all = await Promise.all(verdicts);
+    return nestIn<boolean>('filed', { verdicts: all }) || no(all.length ? 'handler' : 'no-answer');
   }
 
   /**
